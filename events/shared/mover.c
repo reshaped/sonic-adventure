@@ -32,20 +32,54 @@ void event_mover_step(struct task *task)
     struct angles turned;
 
 #ifdef NONMATCHING
-    /* a skip can kill a follow move's base while the move has steps left.
-     * in EV0008, Start during the claw's 50-step follow leaves the move
-     * short of its end when the script's EVENT_KILL(ev0008_claw_0) runs,
-     * and task_free_work leaves base's work null. MOVER_FOLLOW,
-     * MOVER_FOLLOW_ANGLES, MOVER_FOLLOW_TURN and MOVER_FACING would read its
-     * place and angles from 0x20 on, which faults on the PC. a move whose
-     * base is gone ends, leaving target where the move last set it. the mode
-     * is tested first: only the follow moves set base, which the others leave
-     * at -1 */
-    if ((work->mode == MOVER_FOLLOW || work->mode == MOVER_FOLLOW_ANGLES ||
-         work->mode == MOVER_FOLLOW_TURN || work->mode == MOVER_FACING) &&
-        move != NULL && move->base != NULL && move->base->work == NULL) {
-        END_MOVE(task, move);
-        return;
+    /* a skip can kill a move's target or base before its steps run out,
+     * leaving that task's work null: EV0008's claw, EV006D's bird. such a
+     * move goes to the _END mode its step ends through, which stops
+     * event_mover_pay, and the next step ends it. only the follow modes set
+     * base */
+    if (move != NULL) {
+        int end = MOVER_IDLE; /* the stepping mode's _END, or none */
+        int follows = FALSE;  /* whether the mode reads base */
+
+        switch (work->mode) {
+        case MOVER_LINE:
+            end = MOVER_LINE_END;
+            break;
+        case MOVER_TURN:
+            end = MOVER_TURN_END;
+            break;
+        case MOVER_FOLLOW:
+            end = MOVER_FOLLOW_END;
+            follows = TRUE;
+            break;
+        case MOVER_FOLLOW_ANGLES:
+            end = MOVER_FOLLOW_ANGLES_END;
+            follows = TRUE;
+            break;
+        case MOVER_FOLLOW_TURN:
+            end = MOVER_FOLLOW_TURN_END;
+            follows = TRUE;
+            break;
+        case MOVER_FACING:
+            /* as MOVER_FACING's step ends it */
+            end = MOVER_FOLLOW_TURN_END;
+            follows = TRUE;
+            break;
+        case MOVER_WELD0:
+            end = MOVER_WELD0_END;
+            break;
+        case MOVER_WELD1:
+            end = MOVER_WELD1_END;
+            break;
+        default:
+            break;
+        }
+        if (end != MOVER_IDLE &&
+            (move->target->work == NULL ||
+             (follows && move->base != NULL && move->base->work == NULL))) {
+            work->mode = end;
+            return;
+        }
     }
 #endif
     switch (work->mode) {
