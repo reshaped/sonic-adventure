@@ -31,6 +31,57 @@ void event_mover_step(struct task *task)
     NJS_VECTOR moved;
     struct angles turned;
 
+#ifdef NONMATCHING
+    /* a skip can kill a move's target or base before its steps run out,
+     * leaving that task's work null: EV0008's claw, EV006D's bird. such a
+     * move goes to the _END mode its step ends through, which stops
+     * event_mover_pay, and the next step ends it. only the follow modes set
+     * base */
+    if (move != NULL) {
+        int end = MOVER_IDLE; /* the stepping mode's _END, or none */
+        int follows = FALSE; /* whether the mode reads base */
+
+        switch (work->mode) {
+        case MOVER_LINE:
+            end = MOVER_LINE_END;
+            break;
+        case MOVER_TURN:
+            end = MOVER_TURN_END;
+            break;
+        case MOVER_FOLLOW:
+            end = MOVER_FOLLOW_END;
+            follows = TRUE;
+            break;
+        case MOVER_FOLLOW_ANGLES:
+            end = MOVER_FOLLOW_ANGLES_END;
+            follows = TRUE;
+            break;
+        case MOVER_FOLLOW_TURN:
+            end = MOVER_FOLLOW_TURN_END;
+            follows = TRUE;
+            break;
+        case MOVER_FACING:
+            /* as MOVER_FACING's step ends it */
+            end = MOVER_FOLLOW_TURN_END;
+            follows = TRUE;
+            break;
+        case MOVER_WELD0:
+            end = MOVER_WELD0_END;
+            break;
+        case MOVER_WELD1:
+            end = MOVER_WELD1_END;
+            break;
+        default:
+            break;
+        }
+        if (end != MOVER_IDLE &&
+            (move->target->work == NULL ||
+             (follows && move->base != NULL && move->base->work == NULL))) {
+            work->mode = end;
+            return;
+        }
+    }
+#endif
     switch (work->mode) {
     case MOVER_IDLE:
         break;
