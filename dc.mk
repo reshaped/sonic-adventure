@@ -715,8 +715,8 @@ tools/sh-elf/bin/sh-elf-gcc:
 	$(Q)rm -rf tools/sh-elf.src build/toolchain
 
 # Fetch the complete library by commit and verify each file against its hash.
-# The commit is upstream's own: the tree carries no change to SH4ZAM
-SH4ZAM_AT := https://raw.githubusercontent.com/gyrovorbis/sh4zam/99b96bb0b7f3afa1ca866ce936b6e8a254e597ed
+# The commit is upstream's v0.11.0: the tree carries no change to SH4ZAM
+SH4ZAM_AT := https://raw.githubusercontent.com/gyrovorbis/sh4zam/64f92d006918b5f99f231bda4264916bbff6b3e0
 $(SH4ZAM): $(if $(UNFETCHED),FORCE)
 	@$(call status,fetch,$@)
 	$(Q)rm -f $(FETCHED) && mkdir -p $(@D) && $(call fetch,$(SH4ZAM_AT)/$(@:tools/sh4zam/%=%),$@)

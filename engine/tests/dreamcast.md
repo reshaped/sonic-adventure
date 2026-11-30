@@ -1,6 +1,6 @@
 # Dreamcast checks
 
-These checks used a disc built with SH-4 GCC 16.2.0 and commit `810f9b4f` from a SH4ZAM fork. That revision is SH4ZAM `3ef3764` with the register-pinned FSCA outputs from upstream pull request 94. The tree fetches upstream commit `99b96bb0`. These checks haven't run with that revision. The disc ran in Flycast with its HLE BIOS. For the mesh, readout and stick test ELFs, see [dreamcast.py](dreamcast.py).
+These checks used a disc built with SH-4 GCC 16.2.0 and commit `810f9b4f` from a SH4ZAM fork. That revision is SH4ZAM `3ef3764` with the register-pinned FSCA outputs from upstream pull request 94. The tree fetches upstream v0.11.0, commit `64f92d00`. These checks haven't run with that revision. The disc ran in Flycast with its HLE BIOS. For the mesh, readout and stick test ELFs, see [dreamcast.py](dreamcast.py).
 
 ## Speed Highway
 
