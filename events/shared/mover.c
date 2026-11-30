@@ -39,7 +39,7 @@ void event_mover_step(struct task *task)
      * base */
     if (move != NULL) {
         int end = MOVER_IDLE; /* the stepping mode's _END, or none */
-        int follows = FALSE;  /* whether the mode reads base */
+        int follows = FALSE; /* whether the mode reads base */
 
         switch (work->mode) {
         case MOVER_LINE:
