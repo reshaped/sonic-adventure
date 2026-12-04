@@ -15,6 +15,7 @@
 /* ninja.h declares port_draw_aspect, through port.h and dreamcast.h */
 #include <ninja.h>
 #include <sg_xpt.h>
+#include <sh4zam/shz_scalar.h>
 
 #include "sa1/screen.h"
 #include "sa1/strip.h"
@@ -43,10 +44,8 @@ ALWAYS_INLINE Uint32 *sa1_line_3d(Uint32 *sq, const NJS_POINT3COL *p,
     Float x1 = (p->p[1].x * scale_x * z1) + sa1_live_ninja_screen.cx;
     Float y0 = (p->p[0].y * scale_y * z0) + sa1_live_ninja_screen.cy;
     Float y1 = (p->p[1].y * scale_y * z1) + sa1_live_ninja_screen.cy;
-    Float dx = x0 - x1;
-    Float dy = y0 - y1;
-    Float length2 = (dx * dx) + (dy * dy);
-    Float inv_length;
+    shz_vec2_t along = shz_vec2_init(x0 - x1, y0 - y1);
+    shz_vec2_t unit;
     Float side_x;
     Float side_y;
     Float wide_x;
@@ -58,13 +57,14 @@ ALWAYS_INLINE Uint32 *sa1_line_3d(Uint32 *sq, const NJS_POINT3COL *p,
     Uint32 color0 = p->col[0].color;
     Uint32 color1 = p->col[1].color;
 
-    /* as sa1_send_edge: ends that project to one point send nothing */
-    if (!(length2 > 0.0F)) {
+    /* as sa1_send_edge: ends that project to one point send nothing, and
+     * SH4ZAM's shz_vec2_normalize scales by FSRRA of a length2 above 0 */
+    if (!(shz_vec2_magnitude_sqr(along) > 0.0F)) {
         return sq;
     }
-    inv_length = 1.0F / _builtin_sqrtf(length2);
-    side_x = dy * inv_length * SA1_HALF_WIDTH;
-    side_y = -(dx * inv_length * SA1_HALF_WIDTH);
+    unit = shz_vec2_normalize(along);
+    side_x = unit.y * SA1_HALF_WIDTH;
+    side_y = -(unit.x * SA1_HALF_WIDTH);
     wide_x = side_x * 2.0F;
     wide_y = side_y * 2.0F;
     sq = sa1_send_vertex(sq, KM_VERTEXPARAM_NORMAL, x0 - side_x, y0 - side_y,

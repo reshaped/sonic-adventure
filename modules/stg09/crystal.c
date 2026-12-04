@@ -108,7 +108,17 @@ static void casino_crystal_draw(struct task *task)
         casino_set_texture(CASINO_TEXTURES_ACTS_12);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
+#ifdef NONMATCHING
+        /* casino_crystal_run turns the crystal after this draw, on a
+         * frame's first step alone. the second picture's pass draws it half
+         * that turn back */
+        TURN_VIA(njRotateY,
+                 work->ang.y + VARS(work)->turned -
+                     (frame_redrawing ? casino_crystal_turn / 2 : 0),
+                 ang);
+#else
         TURN_VIA(njRotateY, work->ang.y + VARS(work)->turned, ang);
+#endif
         draw_model(object->model);
         njPopMatrix(1);
     }

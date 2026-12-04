@@ -20,8 +20,10 @@ extern Uint32 sa1_live_attr_or;
 extern struct nj_parameterkm sa1_live_header;
 extern Uint32 sa1_live_texture;
 extern NJS_TEXLIST *sa1_live_texlist;
-/* the list the last meshset opened, and its write pointer's top bits, for
- * njEndVertex */
+/* the list a draw last opened, and its write pointer's top bits, for
+ * njEndVertex. each draw that reads them sets them first, as the njStart
+ * functions do. so a draw that sends nothing leaves them as the last one
+ * that set them */
 extern Uint32 sa1_live_sq_base;
 extern Uint32 **sa1_live_list;
 

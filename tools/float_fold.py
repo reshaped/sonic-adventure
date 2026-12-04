@@ -1,4 +1,4 @@
-"""make dc's fold of static initializers, for tools/floats.py: each one's
+"""The fold of static initializers, for tools/floats.py: each one's
 value as SHC folds it, written in its place where GCC could give another;
 and under -aggressive=2, the divisions SHC computes otherwise, which it
 refuses.

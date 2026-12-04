@@ -373,6 +373,15 @@ static void uni_a_spike_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    /* the step turns the spike ahead of its draw, on a frame's first step
+     * alone. the second picture's pass draws it half a turn on, and puts
+     * the work back after */
+    if (present_drawing(task)) {
+        work->ang.x += 0x200 / 2;
+        work->ang.z += 0x300 / 2;
+    }
+#endif
     njSetTexture(&togeball_togeball_texlist);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPushMatrix(NULL);
@@ -566,6 +575,15 @@ static void uni_b_spike_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    /* the step turns the spike ahead of its draw, on a frame's first step
+     * alone. the second picture's pass draws it half a turn on, and puts
+     * the work back after */
+    if (present_drawing(task)) {
+        work->ang.x += 0x200 / 2;
+        work->ang.z += 0x300 / 2;
+    }
+#endif
     njSetTexture(&togeball_togeball_texlist);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPushMatrix(NULL);
@@ -819,6 +837,15 @@ static void uni_c_fireball_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    /* the step turns the fireball ahead of its draw, on a frame's first step
+     * alone. the second picture's pass draws it half a turn on, and puts
+     * the work back after */
+    if (present_drawing(task)) {
+        work->ang.x += 0x200 / 2;
+        work->ang.z += 0x300 / 2;
+    }
+#endif
     njSetTexture(&uni_c_unibody_texlist);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPushMatrix(NULL);
@@ -1169,9 +1196,21 @@ static void uni_a_draw_body(struct task_work *work,
     njSetTexture(&uni_a_unibody_texlist);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPushMatrix(NULL);
+#ifdef NONMATCHING
+    /* the step bobs the body by its phase, which it turns by 0x300 after
+     * the draw on each step. the body has children, so the second
+     * picture's pass draws it by the frame's last phase. it takes that
+     * turn back there, and bobs the body as the last step drew it */
+    njTranslate(NULL, work->pos.x,
+                work->pos.y + (njSin(record->angles[UNI_PHASE] -
+                                     (frame_redrawing ? 0x300 : 0)) *
+                               0.4F),
+                work->pos.z);
+#else
     njTranslate(NULL, work->pos.x,
                 work->pos.y + (njSin(record->angles[UNI_PHASE]) * 0.4F),
                 work->pos.z);
+#endif
     TURN(njRotateY, work->ang.y);
     njRotateY(NULL, MODEL_TURN);
     draw_tree(&uni_a_object);
@@ -1195,9 +1234,21 @@ static void uni_c_draw_body(struct task_work *work,
     njSetTexture(&uni_c_unibody_texlist);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPushMatrix(NULL);
+#ifdef NONMATCHING
+    /* the step bobs the body by its phase, which it turns by 0x300 after
+     * the draw on each step. the body has children, so the second
+     * picture's pass draws it by the frame's last phase. it takes that
+     * turn back there, and bobs the body as the last step drew it */
+    njTranslate(NULL, work->pos.x,
+                work->pos.y + (njSin(record->angles[UNI_PHASE] -
+                                     (frame_redrawing ? 0x300 : 0)) *
+                               0.4F),
+                work->pos.z);
+#else
     njTranslate(NULL, work->pos.x,
                 work->pos.y + (njSin(record->angles[UNI_PHASE]) * 0.4F),
                 work->pos.z);
+#endif
     TURN(njRotateY, work->ang.y);
     njRotateY(NULL, MODEL_TURN);
     draw_tree(&uni_c_object);

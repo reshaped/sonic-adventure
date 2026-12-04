@@ -362,10 +362,10 @@ void headless(Run &run)
 
 /* a window's raster. the window grows, shows 16:9 and shrinks to nothing.
  * it then takes two sizes under the picture's own, and grows past it. at
- * resolution 2 the picture is larger than the window shows it until the
- * last. at 0 the picture follows the window, but never under WIDTH by
- * HEIGHT. each size under that scales the picture down to an image of its
- * own */
+ * resolution 2 the picture is larger than the window shows it until then.
+ * at 0 the picture follows the window, but never under WIDTH by HEIGHT.
+ * each size under that scales the picture down to an image of its own. last
+ * it narrows to a pixel's width, which holds no row of the picture */
 void windowed(Run &run, uint32_t resolution)
 {
     static const pc::Image small = image_of(8, 8);
@@ -404,6 +404,8 @@ void windowed(Run &run, uint32_t resolution)
     submit(run, __LINE__, raster, 1, 2, batches, true);
     size(2000, 1500);
     submit(run, __LINE__, raster, 0, 2, batches, true);
+    size(1, 600);
+    submit(run, __LINE__, raster, 1, 2, batches, true);
     retire(run, __LINE__, raster, 0);
     retire(run, __LINE__, raster, 1);
 }

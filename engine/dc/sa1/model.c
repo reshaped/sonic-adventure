@@ -20,12 +20,21 @@
  * bytes.
  *
  * where model.src computes a float from the same inputs, the code here takes
- * its operations in their order. so the result keeps model.src's bits.
- * model.src holds no FMAC, and make dc fuses no product into a sum here. some
- * of model.src's tests branch on a false FCMP/GT, which a NaN gives. the tests
- * here spell those !(a > b), which holds for a NaN where a <= b doesn't.
+ * its operations in their order, but where a departure below says otherwise.
+ * model.src holds no FMAC, where make dc may fuse a product into a sum. some
+ * of model.src's tests branch on a false FCMP/GT, which a NaN gives. the
+ * tests here spell those not_greater(a, b), C's !(a > b), which holds for a
+ * NaN, as a <= b does under make dc's -mno-ieee and not under IEEE's
+ * compare. GCC compiles C's !(a > b) to a call of libgcc's __unordsf2 and
+ * then FCMP/GT, which would take the kernels past their windows.
+ * not_greater runs the one FCMP/GT.
  *
  * apart from the aspect, the code here departs from model.src in these ways.
+ * - near_clip takes the screen's scales back by their reciprocals, which
+ *   sa1_live_screen takes by FSRRA. model.src's near_clip_tex divides 1 by
+ *   each by FDIV. FSRRA's reciprocal lies within 2^-21 of the exact one, by
+ *   the SH-4 manual. so a cut's x and y may lie that fraction of their
+ *   distance from the screen's center off model.src's.
  * - the draws project and count a model's points alone. model.src's
  *   project_points takes the 12 bytes past an odd count as one more point. its
  *   @bug tag says so.
@@ -41,7 +50,9 @@
  *   by SPHERE_PAD. so a model within the pad of an edge is drawn where
  *   model.src's cull_model drops it.
  * - a land draw sends nothing for a model that model_off_screen or
- *   points_off_screen finds off the screen.
+ *   points_off_screen finds off the screen. it then leaves header.h's list
+ *   words as the last draw that set them left them, where model.src's last
+ *   meshset sets them.
  * - send_clipped_strips sends nothing for a triangle off the screen that
  *   near_clip would cut, by triangle_off_screen's test. model.src's near clip
  *   sends what is left of it at z >= 1.
@@ -69,7 +80,7 @@
  *   the meshset, at its depth, shows in its place. it parts too where a
  *   translucent polygon sent before it, at its depth, shows over it. the
  *   translucent list, which the TA takes after the flip and the PVR sorts,
- *   loses the meshset.
+ *   loses the meshset. header.h's list words then name the opaque list.
  * - sa1_live_screen takes the screen's width and height too, for
  *   model_off_screen and off_edges. it takes the draws' scratch once, as
  *   view.scratch. model.src's project_points reads _nj_vertex_buf_ at each
@@ -103,6 +114,7 @@
  * point_alpha out of line. so does clipped_untextured, which
  * strips_untextured, its one caller, would take whole into the rare kernel's
  * window */
+#include <float_compare.h>
 #include <kamui.h>
 #include <machine.h>
 #include <ninja.h>
@@ -131,15 +143,6 @@
 /* the color, less its alpha, model.src gives a point of an
  * NJD_FLAG_IGNORE_LIGHT material in the translucent list */
 #define UNLIT_WHITE 0x00ffffff
-/* a list's write pointer, split for the store queues as njkm.c splits it.
- * SQ_ADDRESS keeps its low 26 bits, its address in the store queue area at
- * SQ_BASE. SQ_AREA moves its bits 26 to 28 into QACR0's and QACR1's area
- * field */
-#define SQ_ADDRESS 0x03ffffff
-#define SQ_BASE 0xe0000000
-#define SQ_AREA(ptr) (((ptr) >> 24) & 0x1c)
-#define QACR0 (*(volatile Uint32 *)0xff000038)
-#define QACR1 (*(volatile Uint32 *)0xff00003c)
 
 /* the flags of a triangle's points a, b and c in a clipped strip. a point is
  * flagged unless 0 < 1/z <= 1, which puts it at z >= 1. a NaN 1/z flags it */
@@ -161,6 +164,7 @@
 #define OFF_RIGHT 0x2
 #define OFF_TOP 0x4
 #define OFF_BOTTOM 0x8
+#define OFF_ALL 0xf
 
 /* a land model's points can lie past its bounding sphere. over every stage's
  * land, the farthest lies 1.4143 times r from the center. model_off_screen
@@ -230,13 +234,14 @@ _Static_assert(sizeof(struct point) == 16, "a point isn't 16 bytes");
  * sets first, and the cache's first OC_SETS / 2 only past its last */
 
 /* claim each line wholly inside [start, end) by MOVCA.L, which reads no
- * memory. as SH4ZAM's shz_dcache_alloc_line says, a claimed line's first word
- * holds what R0 held until written. its other words are undefined until then.
- * an interrupt's loads may evict a claimed line before the code writes it. the
- * cache then writes those words to RAM. the code's stores fetch the line
- * again, so each word they write lands. so a claim holds where the code writes
- * each word of the line before anything reads it. no other data may share the
- * line */
+ * memory. as the SH-4 software manual gives MOVCA.L, a claimed line's first
+ * word holds what R0 held until written. its other words are undefined until
+ * then. SH4ZAM's shz_dcache_alloc_line runs MOVCA.L with R0 as it lies, where
+ * its page says the line is zeroed. an interrupt's loads may evict a claimed
+ * line before the code writes it. the cache then writes those words to RAM.
+ * the code's stores fetch the line again, so each word they write lands. so a
+ * claim holds where the code writes each word of the line before anything
+ * reads it. no other data may share the line */
 static inline void claim_lines(void *start, void *end)
 {
     Uint32 line = (Uint32)end & ~(OC_LINE - 1);
@@ -316,6 +321,15 @@ struct edge {
     Float across, depth;
 };
 
+/* the last triangle triangle_off_screen tested all three corners of: where
+ * the next triangle of its strip starts, one index past its own, and the
+ * off_edges bits of its b and c. that next triangle shares those corners as
+ * its own a and b */
+struct off_window {
+    const Sint16 *next;
+    int b, c;
+};
+
 /* what the draws project by, as sa1_live_screen copies it. the picture's
  * aspect stands in for Ninja's x aspect */
 static struct {
@@ -335,6 +349,9 @@ static struct {
     struct edge left, right, top, bottom;
     /* _nj_screen_'s width and height */
     Float w, h;
+    /* what triangle_off_screen keeps for the next triangle of a strip.
+     * project_points forgets it */
+    struct off_window off;
 } view;
 
 /* Ninja's constant attributes and material mode, as take_constant_attr last
@@ -344,18 +361,24 @@ static Uint32 attr_and;
 static Uint32 attr_or;
 static enum alpha_mode alpha_mode;
 
-/* the edge where across * x + depth * z is 0, scaled to a unit normal */
+/* the edge where across * x + depth * z is 0, scaled to a unit normal by
+ * SH4ZAM's shz_vec2_normalize. across is a screen's scale or its negative,
+ * and a scale lies above 0, so the squares' sum does too. FSRRA of it gives
+ * the normal's scale within 2^-21 */
 static struct edge screen_edge(Float across, Float depth)
 {
-    Float inv = 1.0F / __builtin_sqrtf((across * across) + (depth * depth));
-    struct edge edge = {across * inv, depth * inv};
+    shz_vec2_t normal = shz_vec2_normalize(shz_vec2_init(across, depth));
+    struct edge edge = {normal.x, normal.y};
 
     return edge;
 }
 
 /* copy the screen into view, with aspect_x for Ninja's x aspect, and make its
  * edges. a point lies on the screen where 0 <= x * scale_x / z + cx <= w. y
- * does the same with scale_y, cy and h */
+ * does the same with scale_y, cy and h. the scales lie above 0: the screen's
+ * distance does, which njSetPerspective gives for an angle of view under a
+ * half turn, and so do the aspects, which are 1 or 16:9's 3/4. so SH4ZAM's
+ * shz_invf_fsrra, FSRRA of a scale's square, gives its reciprocal */
 static void sa1_live_screen(Float aspect_x, void *scratch)
 {
     view.screen.cx = sa1_live_ninja_screen.cx;
@@ -365,8 +388,8 @@ static void sa1_live_screen(Float aspect_x, void *scratch)
     view.screen.near = sa1_live_near_clip;
     view.screen.scale_x = aspect_x * view.dist;
     view.screen.scale_y = sa1_live_aspect_y * view.dist;
-    view.inv_scale_x = 1.0F / view.screen.scale_x;
-    view.inv_scale_y = 1.0F / view.screen.scale_y;
+    view.inv_scale_x = shz_invf_fsrra(view.screen.scale_x);
+    view.inv_scale_y = shz_invf_fsrra(view.screen.scale_y);
     view.left = screen_edge(view.screen.scale_x, view.screen.cx);
     view.right = screen_edge(-view.screen.scale_x,
                              sa1_live_ninja_screen.w - view.screen.cx);
@@ -440,9 +463,8 @@ static inline shz_vec3_t view_point(const NJS_POINT3 *p)
  * the sphere is out when it lies wholly nearer than near or past the far clip.
  * it is out too where an edge test puts it wholly past the 2D clip, padded by
  * SPHERE_PAD. the edge tests project the sphere's sides at its far z, center.z
- * + r, which lies past near. so FSRRA of its square gives its reciprocal, as
- * SH4ZAM's shz_invf_fsrra takes it. shz_inv_sqrtf_fsrra_sh4, the SH-4 back
- * end's entry, runs FSRRA whatever its argument */
+ * + r, which lies past near, 1 or more. so SH4ZAM's shz_invf_fsrra, FSRRA of
+ * its square, gives its reciprocal */
 static inline Bool sphere_in_view(shz_vec3_t center, Float r, Float near,
                                   Float side, Float bottom, Float top)
 {
@@ -452,15 +474,15 @@ static inline Bool sphere_in_view(shz_vec3_t center, Float r, Float near,
     Float far;
     Float inv;
 
-    if (!(center.z > near - r) || center.z > sa1_live_far_clip + r) {
+    if (not_greater(center.z, near - r) || center.z > sa1_live_far_clip + r) {
         return FALSE;
     }
     far = center.z + r;
-    inv = shz_inv_sqrtf_fsrra_sh4(far * far);
+    inv = shz_invf_fsrra(far);
     side *= inv;
     bottom *= inv;
     top *= inv;
-    if (!((center.x + r) * side + cx > clip[0].x - SPHERE_PAD) ||
+    if (not_greater((center.x + r) * side + cx, clip[0].x - SPHERE_PAD) ||
         (center.x - r) * side + cx > clip[1].x + SPHERE_PAD) {
         return FALSE;
     }
@@ -469,7 +491,7 @@ static inline Bool sphere_in_view(shz_vec3_t center, Float r, Float near,
      * FR9 and compares y with FR8, the right edge, in cull_model at
      * 0x8c03821c and 0x8c038224 */
     return (center.y + r) * top + cy > clip[0].y - SPHERE_PAD &&
-           !((center.y - r) * bottom + cy > clip[1].x + SPHERE_PAD);
+           not_greater((center.y - r) * bottom + cy, clip[1].x + SPHERE_PAD);
 }
 
 OUT_OF_LINE Bool model_in_view(const NJS_MODEL *model)
@@ -486,11 +508,12 @@ OUT_OF_LINE Bool model_in_view(const NJS_MODEL *model)
 
 /* whether a sphere of radius reach lies wholly past edge. across and z are its
  * center's in view space. across is its x for a side edge, and its y for the
- * top or bottom */
+ * top or bottom. the edge's dot with them is SH4ZAM's, in model.src's order */
 static inline Bool past_edge(struct edge edge, Float across, Float z,
                              Float reach)
 {
-    return (edge.across * across) + (edge.depth * z) < -reach;
+    return shz_vec2_dot(shz_vec2_init(edge.across, edge.depth),
+                        shz_vec2_init(across, z)) < -reach;
 }
 
 /* whether model's sphere of LAND_REACH times r lies wholly past one edge of
@@ -534,9 +557,16 @@ static inline void prefetch_ahead(const void *p)
  * the strips read XMTRX unchanged, since the kernel puts it back. an interrupt
  * may come between the kernel's FRCHGs or FSCHGs. Shinobi's syIntMasterISR
  * saves FPSCR and both banks, runs under an FPSCR of its own, and puts them
- * back */
+ * back.
+ *
+ * it forgets the bits view.off keeps, which hold for the points the last
+ * projection wrote. a draw that sends clipped strips projects its model
+ * first. only a projection writes a point's screen words, and sa1_live_screen
+ * sets view's ahead of a draw. so the bits triangle_off_screen takes from
+ * view.off are those off_edges gives for the points as they stand */
 OUT_OF_LINE int project_points(const NJS_MODEL *model, struct point *points)
 {
+    view.off.next = NULL;
     return zam_xmtrx_project_points(&model->points->x, model->nbPoint,
                                     &view.screen, points,
                                     KM_VERTEXPARAM_NORMAL);
@@ -582,8 +612,8 @@ OUT_OF_LINE Bool points_off_screen(const NJS_MODEL *model)
 {
     shz_vec3_t center = view_point(&model->center);
 
-    if (!(__builtin_fabsf(center.x) + __builtin_fabsf(center.y) +
-              __builtin_fabsf(center.z) + (LAND_REACH * model->r) <
+    if (!(shz_fabsf(center.x) + shz_fabsf(center.y) + shz_fabsf(center.z) +
+              (LAND_REACH * model->r) <
           PLANE_REACH)) {
         return FALSE;
     }
@@ -695,9 +725,9 @@ void sa1_live_forget(void)
 static inline Bool bake_near(const struct bake *bake, const NJS_MODEL *model,
                              Float x, Float y, Float z)
 {
-    return bake->model == model && __builtin_fabsf(bake->x - x) < BAKE_REACH &&
-           __builtin_fabsf(bake->y - y) < BAKE_REACH &&
-           __builtin_fabsf(bake->z - z) < BAKE_REACH;
+    return bake->model == model && shz_fabsf(bake->x - x) < BAKE_REACH &&
+           shz_fabsf(bake->y - y) < BAKE_REACH &&
+           shz_fabsf(bake->z - z) < BAKE_REACH;
 }
 
 /* whether bake is model's, made for a light within BAKE_REACH of (x, y, z)
@@ -736,7 +766,8 @@ bake_make(struct bake *bake, const NJS_MODEL *model, Float x, Float y, Float z)
     bake_used += count;
     for (i = 0; i < count; i++) {
         shz_vec4_t n = next_vector(&normal, 1.0F);
-        int a = palette_entry((int)(zam_fipr(light, n) * HALF_255 + HALF_255));
+        int a =
+            palette_entry((int)(shz_vec4_dot(light, n) * HALF_255 + HALF_255));
 
         entry[i] = (Sint8)(a - BAKE_MIDDLE);
     }
@@ -825,7 +856,7 @@ static inline shz_vec4_t turn_light(void)
     shz_vec3_t turned = shz_xmtrx_transform_vec3_transpose(
         shz_vec3_init(sa1_live_light.x, sa1_live_light.y, sa1_live_light.z));
 
-    return shz_vec4_init(turned.x, turned.y, turned.z, 0.0F);
+    return shz_vec3_vec4(turned, 0.0F);
 }
 
 /* shade each of model's points from sa1_live_palette. the dot of its normal
@@ -861,13 +892,18 @@ OUT_OF_LINE void shade_points(const NJS_MODEL *model, struct point *points,
         return;
     }
     if (count > 1) {
-        zam_vec4_dot_palette_pairs(light, (const Float **)&normal,
-                                   (Uint32 **)&lit, count / 2, palette, offsets,
-                                   SA_PALETTE_ENTRIES);
+        const Float *from = &normal->x;
+        Uint32 *to = &lit->base.color;
+
+        zam_vec4_dot_palette_pairs(light, &from, &to, count / 2, palette,
+                                   offsets, SA_PALETTE_ENTRIES);
+        normal = (const NJS_VECTOR *)from;
+        lit = (struct colors *)to;
     }
     if (count % 2 != 0) {
         shz_vec4_t n = next_vector(&normal, 1.0F);
-        int a = palette_entry((int)(zam_fipr(light, n) * HALF_255 + HALF_255));
+        int a =
+            palette_entry((int)(shz_vec4_dot(light, n) * HALF_255 + HALF_255));
 
         lit[0].base.color = palette[a * 2];
         lit[0].offset = offsets[a * 2];
@@ -883,27 +919,31 @@ OUT_OF_LINE void shade_points(const NJS_MODEL *model, struct point *points,
  * without NJD_FLAG_IGNORE_LIGHT, nothing is written where shared or the first
  * point's alpha already holds the new byte. the first point's never matches an
  * alpha of 128 or more, as the @bug below says. with it, nothing is written
- * where the first point already holds its new color, unless write_all is TRUE.
+ * where the first point already holds its new color, unless ninja is TRUE.
  * set_point_alpha takes unlit as UNLIT_WHITE. set_point_alpha_unlit, which
  * draw_meshes_like_ninja's send_meshes calls, takes unlit from its caller with
- * write_all TRUE. an unshaded draw's first point may hold that color by chance
- * where the others don't */
+ * ninja TRUE. an unshaded draw's first point may hold that color by chance
+ * where the others don't. where ninja is TRUE, ALPHA_CONSTANT holds the alpha
+ * between 0 and 1 by SH4ZAM's shz_saturatef, as njDrawModel's pack_argb_body
+ * does. a NaN alpha then gives 0, as there. model.src keeps the low byte of
+ * any alpha times 255 */
 ALWAYS_INLINE int point_alpha(struct colors *colors, int count,
                               const NJS_MATERIAL *material, Uint32 flags,
-                              int shared, Uint32 unlit, Bool write_all)
+                              int shared, Uint32 unlit, Bool ninja)
 {
     Float alpha = (Float)material->diffuse.argb.a * INV_255;
     int value;
     int i;
 
     if (alpha_mode == ALPHA_CONSTANT) {
-        alpha = sa1_live_material.a;
+        alpha =
+            ninja ? shz_saturatef(sa1_live_material.a) : sa1_live_material.a;
     } else if (alpha_mode == ALPHA_OFFSET) {
         alpha += sa1_live_material.a;
         if (alpha > 1.0F) {
             alpha = 1.0F;
         }
-        if (!(alpha > 0.0F)) {
+        if (not_greater(alpha, 0.0F)) {
             alpha = 0.0F;
         }
     }
@@ -911,7 +951,7 @@ ALWAYS_INLINE int point_alpha(struct colors *colors, int count,
     if (flags & NJD_FLAG_IGNORE_LIGHT) {
         Uint32 color = (Uint32)value << 24 | unlit;
 
-        if (!write_all && colors[0].base.color == color) {
+        if (!ninja && colors[0].base.color == color) {
             return shared;
         }
         for (i = 0; i < count; i++) {
@@ -1013,7 +1053,8 @@ static inline struct vertex *send_untextured(struct vertex *sq, Uint32 control,
 /* write a textured vertex at sq from p, u and v, and send it. return the
  * address past it. FMOV.S takes no displacement, so the asm writes down from
  * the vertex's end, as model.src's strips_tex does. its PREF sends the queue.
- * it names no memory: it writes only the store queue area, which no C reads */
+ * its memory output names the vertex, which it writes whole. sq is its
+ * address, in the register the asm steps */
 ALWAYS_INLINE struct vertex *send_textured(struct vertex *sq, Uint32 control,
                                            struct vertex_words p, Float u,
                                            Float v)
@@ -1029,7 +1070,7 @@ ALWAYS_INLINE struct vertex *send_textured(struct vertex *sq, Uint32 control,
         "fmov.s %[x],@-%[sq]\n\t"
         "mov.l %[control],@-%[sq]\n\t"
         "pref @%[sq]"
-        : [sq] "+r"(sq)
+        : [sq] "+r"(sq), "=m"(*sq)
         : [control] "r"(control), [x] "f"(p.x), [y] "f"(p.y), [rhw] "f"(p.rhw),
           [u] "f"(u), [v] "f"(v), [base] "f"(p.base), [offset] "f"(p.offset));
     return sq + 1;
@@ -1118,8 +1159,8 @@ static inline struct vertex *send_next(struct vertex *sq, Uint32 control,
  * a cycle on the EXTS.W before it. the last vertex writes
  * KM_VERTEXPARAM_ENDOFSTRIP over its control word before its PREF. the asm's
  * memory operands name what it reads: the polygon's indices and uvs and
- * strips' points and colors. it writes only the store queue area, as
- * send_textured does */
+ * strips' points and colors. its memory output names what it writes: the
+ * strip's vertices, from sq on */
 ALWAYS_INLINE struct vertex *send_mesh_uv_strip(struct vertex *sq,
                                                 const struct strips *strips,
                                                 int count, const Sint16 **mesh,
@@ -1184,7 +1225,8 @@ ALWAYS_INLINE struct vertex *send_mesh_uv_strip(struct vertex *sq,
         "add #32,%[sq]\n\t"
         "fschg"
         : [sq] "+r"(sq), [mesh] "+r"(*mesh), [vertuv] "+r"(*vertuv),
-          [left] "+r"(left), [k] "=&z"(k), [pair] "=&r"(pair), [tex] "=&r"(tex)
+          [left] "+r"(left), [k] "=&z"(k), [pair] "=&r"(pair), [tex] "=&r"(tex),
+          "=m"(*(struct vertex(*)[])sq)
         : [colors] "r"(strips->colors), [points] "r"(strips->points),
           [points8] "r"(points8), [end] "r"(KM_VERTEXPARAM_ENDOFSTRIP),
           [scale] "f"(INV_255), "m"(*(const Sint16(*)[])(*mesh)),
@@ -1418,15 +1460,16 @@ static inline Uint32 blend(Uint32 a, Uint32 b, Sint32 t)
 }
 
 /* set cut where the edge from a to b crosses z = 1, projected by scale_x and
- * scale_y. its colors blend a's toward b's by t in 16.16 fixed point. an
- * untextured cut takes no u or v */
+ * scale_y. its x, y, u and v move from a's toward b's by SH4ZAM's shz_lerpf,
+ * t * (b - a) + a, model.src's product and sum. its colors blend a's toward
+ * b's by t in 16.16 fixed point. an untextured cut takes no u or v */
 static void cut_edge(struct corner *cut, const struct corner *a,
                      const struct corner *b, enum uv uv)
 {
     Float t = (1.0F - a->z) / (b->z - a->z);
     Sint32 fraction = (Sint32)(t * 65536.0F);
-    Float x = (b->x - a->x) * t + a->x;
-    Float y = (b->y - a->y) * t + a->y;
+    Float x = shz_lerpf(a->x, b->x, t);
+    Float y = shz_lerpf(a->y, b->y, t);
 
     cut->at.x = x * view.screen.scale_x + view.screen.cx;
     cut->at.y = y * view.screen.scale_y + view.screen.cy;
@@ -1434,8 +1477,8 @@ static void cut_edge(struct corner *cut, const struct corner *a,
     cut->base = blend(a->base, b->base, fraction);
     cut->offset = blend(a->offset, b->offset, fraction);
     if (uv != NO_UV) {
-        cut->u = (b->u - a->u) * t + a->u;
-        cut->v = (b->v - a->v) * t + a->v;
+        cut->u = shz_lerpf(a->u, b->u, t);
+        cut->v = shz_lerpf(a->v, b->v, t);
     }
 }
 
@@ -1488,8 +1531,8 @@ OUT_OF_LINE struct vertex *near_clip(struct vertex *sq,
         take_corner(&corners[i], strips, uv, index[i],
                     uv == MESH_UV ? &vertuv[i] : NULL);
     }
-    if (!(corners[0].z > 1.0F) && !(corners[1].z > 1.0F) &&
-        !(corners[2].z > 1.0F)) {
+    if (not_greater(corners[0].z, 1.0F) && not_greater(corners[1].z, 1.0F) &&
+        not_greater(corners[2].z, 1.0F)) {
         return sq;
     }
     /* each edge runs from the corner before. a cut lies on it when one end is
@@ -1522,7 +1565,7 @@ static inline int point_flag(const struct strips *strips, int index)
 {
     Float rhw = strips->points[index].at.rhw;
 
-    return rhw > 0.0F && !(rhw > 1.0F) ? 0 : FLAGGED_A;
+    return rhw > 0.0F && not_greater(rhw, 1.0F) ? 0 : FLAGGED_A;
 }
 
 /* the edges of the screen p lies past, as OFF_ bits. take_corner rebuilds from
@@ -1532,28 +1575,32 @@ static inline int point_flag(const struct strips *strips, int index)
  * the left edge. it does so at either sign of z. rounding toward zero keeps
  * that sign or gives 0, which counts past no edge. the other three edges go
  * the same way. p lies past none beyond OFF_REACH, or where a word of it is a
- * NaN or infinite. view.w in the reach test bounds |z| under OFF_REACH /
- * view.w */
-static inline int off_edges(const struct screen *p)
+ * NaN, or x or y is infinite. an infinite 1/z with x and y finite would pass
+ * the reach test, but no projection gives one: x is the turned x times 1/z,
+ * plus cx, as zam_xmtrx_project_points' comment says, and an infinite 1/z
+ * makes that infinite or NaN. w in the reach test bounds |z| under
+ * OFF_REACH / w. cx and cy are view.screen's, and w and h view's, which
+ * triangle_off_screen reads once a call */
+static inline int off_edges(const struct screen *p, Float cx, Float cy, Float w,
+                            Float h)
 {
     Float rhw = p->rhw;
     int edges = 0;
 
-    if (!(__builtin_fabsf(p->x - view.screen.cx) +
-              __builtin_fabsf(p->y - view.screen.cy) + view.w <
-          OFF_REACH * __builtin_fabsf(rhw))) {
+    if (not_greater(OFF_REACH * shz_fabsf(rhw),
+                    shz_fabsf(p->x - cx) + shz_fabsf(p->y - cy) + w)) {
         return 0;
     }
     if ((p->x + OFF_EDGE) * rhw < 0.0F) {
         edges |= OFF_LEFT;
     }
-    if ((view.w + OFF_EDGE - p->x) * rhw < 0.0F) {
+    if ((w + OFF_EDGE - p->x) * rhw < 0.0F) {
         edges |= OFF_RIGHT;
     }
     if ((p->y + OFF_EDGE) * rhw < 0.0F) {
         edges |= OFF_TOP;
     }
-    if ((view.h + OFF_EDGE - p->y) * rhw < 0.0F) {
+    if ((h + OFF_EDGE - p->y) * rhw < 0.0F) {
         edges |= OFF_BOTTOM;
     }
     return edges;
@@ -1562,20 +1609,46 @@ static inline int off_edges(const struct screen *p)
 /* whether the triangle of points index[0] to index[2] of strips has every
  * corner past one edge, by off_edges. the whole triangle then lies past that
  * edge's plane. the part near_clip would keep, at z >= 1, projects past the
- * edge */
+ * edge.
+ *
+ * it ANDs the bits of a, b and c in turn, and stops where none is left. a
+ * call that reaches c keeps the index one past its own, and its b's and c's
+ * bits, in view.off. where index is that one, index[0] and index[1] are the
+ * words it read as index[1] and index[2]. so this a and b are its b and c,
+ * whose bits hold, as project_points says, and only c takes off_edges */
 OUT_OF_LINE Bool triangle_off_screen(const struct strips *strips,
                                      const Sint16 *index)
 {
     const struct point *points = strips->points;
-    int edges = off_edges(&points[index[0]].at);
+    Float cx = view.screen.cx;
+    Float cy = view.screen.cy;
+    Float w = view.w;
+    Float h = view.h;
+    int ab, b, c;
 
-    if (edges != 0) {
-        edges &= off_edges(&points[index[1]].at);
+    if (index == view.off.next) {
+        b = view.off.c;
+        ab = view.off.b & b;
+    } else {
+        int i;
+
+        ab = OFF_ALL;
+        b = 0;
+        /* at -O3 GCC makes a copy of off_edges for each of a and b */
+#pragma GCC unroll 1
+        for (i = 0; i < 2 && ab != 0; i++) {
+            b = off_edges(&points[index[i]].at, cx, cy, w, h);
+            ab &= b;
+        }
     }
-    if (edges != 0) {
-        edges &= off_edges(&points[index[2]].at);
+    if (ab == 0) {
+        return FALSE;
     }
-    return edges != 0;
+    c = off_edges(&points[index[2]].at, cx, cy, w, h);
+    view.off.next = index + 1;
+    view.off.b = b;
+    view.off.c = c;
+    return (ab & c) != 0;
 }
 
 /* send strips as send_strips does, for a model with near points. a polygon of
@@ -1729,8 +1802,9 @@ OUT_OF_LINE struct vertex *strips_culled(struct vertex *sq,
 }
 
 /* the color, less its alpha, that Ninja's njDrawModel packs from the constant
- * material. it rounds each channel toward zero, as sdk/ninja/njModel.c's
- * pack_argb_body does */
+ * material. it clamps each channel to 0 to 1 by SH4ZAM's shz_saturatef and
+ * rounds it toward zero, as sdk/ninja/njModel.c's pack_argb_body does. a NaN
+ * channel gives 0, where pack_argb_body's FTRC gives H'80000000 for it */
 static Uint32 constant_rgb(void)
 {
     const NJS_ARGB *material = &sa1_live_material;
@@ -1739,14 +1813,7 @@ static Uint32 constant_rgb(void)
     int i;
 
     for (i = 0; i < 3; i++) {
-        Float c = channels[i];
-
-        if (0.0F > c) {
-            c = 0.0F;
-        } else if (c > 1.0F) {
-            c = 1.0F;
-        }
-        rgb = rgb << 8 | (Uint32)(Sint32)(c * 255.0F);
+        rgb = rgb << 8 | (Uint32)(Sint32)(shz_saturatef(channels[i]) * 255.0F);
     }
     return rgb;
 }
@@ -1870,10 +1937,10 @@ ALWAYS_INLINE void send_meshes(const NJS_MODEL *model, struct point *points,
             }
         }
         at = (Uint32)*list;
-        sq = (struct polygon_header *)((at & SQ_ADDRESS) | SQ_BASE);
+        sq = (struct polygon_header *)((at & ZAM_SQ_ADDRESS) | ZAM_SQ_BASE);
         sa1_live_sq_base = at & LIST_TOP;
-        QACR0 = SQ_AREA(at);
-        QACR1 = SQ_AREA(at);
+        ZAM_QACR0 = ZAM_SQ_AREA(at);
+        ZAM_QACR1 = ZAM_SQ_AREA(at);
         if (drawn & NJD_FLAG_USE_TEXTURE) {
             sq->texture = header->TexturePARAMBUFFER;
         }
@@ -1916,7 +1983,7 @@ ALWAYS_INLINE void send_meshes(const NJS_MODEL *model, struct point *points,
                               : strips_textured(end, &strips);
             }
         }
-        *list = (Uint32 *)(((Uint32)end & SQ_ADDRESS) | (at & LIST_TOP));
+        *list = (Uint32 *)(((Uint32)end & ZAM_SQ_ADDRESS) | (at & LIST_TOP));
     }
 }
 
@@ -2039,7 +2106,8 @@ ALWAYS_INLINE void sa1_live_nested(const NJS_MODEL *model)
  * constant attributes its sa1_live_run took. a model that model_off_screen or
  * points_off_screen finds off the screen is neither projected nor sent. where
  * one of its points lies past view.screen.near, its meshsets still set the
- * header words. the run then leaves them as model.src's does */
+ * header words. the run then leaves them as model.src's does, but for the
+ * list words, as header.h says */
 ALWAYS_INLINE void sa1_live_land(const NJS_MODEL *model)
 {
     int near_points;

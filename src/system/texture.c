@@ -1058,7 +1058,8 @@ void texture_release_stage_within(const Uint8 *start, const Uint8 *end)
 /* whether textures are stage_act's. stage_act must be the current stage's
  * act, so that B_CHAOS7 is loaded when it is Chaos 7's. Chaos 7's textures
  * lie in B_CHAOS7, and while another module holds MODULE_AREA, their
- * address holds its bytes. so they are read only for Chaos 7's act */
+ * address holds its bytes. so they are read only for Chaos 7's act. each of
+ * the four walks of act_list reads them through this */
 static Bool act_textures_match(struct act_textures *textures, Uint16 stage_act)
 {
     if (textures == &chaos7_act_textures &&
@@ -1103,7 +1104,11 @@ Bool texture_act_in_use(Uint16 stage_act)
     struct act_textures **act;
 
     for (act = act_list; *act != NULL; act++) {
+#ifdef NONMATCHING
+        if (act_textures_match(*act, stage_act)) {
+#else
         if ((*act)->stage_act == stage_act) {
+#endif
             /* @hack redundant: the else after the return of TRUE, which has the
              * loop read the next entry into R3 (MOV.L @R5,R3 at 0x8c09eea2);
              * without it, R2 takes it and 2 of 23 words differ */
@@ -1158,6 +1163,14 @@ void texture_release_acts(void)
 
     for (act = act_list; *act != NULL; act++) {
         textures = *act;
+#ifdef NONMATCHING
+        /* Chaos 7's record is read only while the current stage is Chaos 7,
+         * as act_textures_match says */
+        if (textures == &chaos7_act_textures &&
+            !act_textures_match(textures, stage_get_stage_act())) {
+            continue;
+        }
+#endif
         if (textures->users != 0) {
             textures->users = 0;
             pvm = textures->pvms;
@@ -1173,12 +1186,35 @@ void texture_release_acts(void)
 void texture_load_pvm(char *name, NJS_TEXLIST *texlist)
 {
     NJS_TEXLIST loaded;
+    /* @bug memory: names takes 14,336 bytes of a stack that strt2.c gives
+     * 13,312, from STACK_BOTTOM up to STACK_TOP. the frame's 14,360 bytes
+     * (R14, PR and the ADD R0,R15 of 14,352 at 0x8c09efa6) reach below the
+     * stack's bottom from any depth, and names starts at its foot (R15 + 8,
+     * at 0x8c09efae), so the load writes the archive's first names below
+     * the stack */
+#ifdef NONMATCHING
+    /* repairs the names the tag names: this side's scratch names share one
+     * name's room, which each of the archive's names takes in turn, and
+     * which nothing reads */
+    char names[PVM_NAME_SIZE];
+#else
     char names[PVM_TEXTURES * PVM_NAME_SIZE];
+#endif
     NJS_TEXNAME *textures;
     int count;
     int i;
 
+#ifdef NONMATCHING
+    /* the list as njSetPvmTextureList sets it, but for each name's room.
+     * nbTexture takes PVM_TEXTURES, as the native slice's loader reads it */
+    loaded.textures = pvm_textures;
+    loaded.nbTexture = PVM_TEXTURES;
+    for (i = 0; i < PVM_TEXTURES; i++) {
+        pvm_textures[i].filename = names;
+    }
+#else
     njSetPvmTextureList(&loaded, pvm_textures, names, PVM_TEXTURES);
+#endif
     /* @bug logic: load_prs's result goes unread (the BSR at 0x8c09efc2), so
      * where the file didn't open the loop below copies what an earlier load
      * left in pvm_textures into texlist, as this file's textures */

@@ -451,6 +451,27 @@ static void pirate_a_run(struct task *task)
     }
 }
 
+#ifdef NONMATCHING
+/* the four pirates' draws share it, as pirate.h says */
+Float pirate_halfway(struct task *task, NJS_POINT3 *at, Float frames_per_unit)
+{
+    struct task_work *work = task->work;
+    struct pirate_state *state = PIRATE_VARS(work)->state;
+    Float frame = PIRATE_VARS(work)->frame;
+
+    *at = state->pos.point;
+    if (frame_redrawing && work->mode == PIRATE_WALKING) {
+        at->x -= state->speed.vector.x * 0.5F;
+        at->z -= state->speed.vector.z * 0.5F;
+        if (!present_rewound(task)) {
+            frame = HALFWAY_BACK(frame, njScalor(&state->speed.vector) *
+                                            frames_per_unit);
+        }
+    }
+    return frame;
+}
+
+#endif
 static void pirate_a_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -459,6 +480,10 @@ static void pirate_a_draw(struct task *task)
     Float lift;
     Angle ang;
     struct angles flat;
+#ifdef NONMATCHING
+    NJS_POINT3 at;
+    Float frame;
+#endif
 
     if (placement_try_leave_by(task, RANGE)) {
         return;
@@ -471,6 +496,21 @@ static void pirate_a_draw(struct task *task)
     njPushMatrix(NULL);
     njTranslateV(NULL, &PIRATE_VARS(work)->state->origin);
     TURN_VIA(njRotateY, PIRATE_VARS(work)->state->heading, ang);
+#ifdef NONMATCHING
+    /* the second picture's pass draws a walking pirate halfway between
+     * the first pictures, as pirate_halfway says. its facing draws as the
+     * frame left it */
+    frame = pirate_halfway(task, &at, pirate_a_frames_per_unit);
+    njTranslate(NULL, at.x, at.y + lift, at.z);
+    if (work->mode == PIRATE_WALKING) {
+        TURN_VIA(njRotateY, PIRATE_VARS(work)->facing, ang);
+        if (frame == 0.0F) {
+            draw_tree(object);
+        } else {
+            draw_action(action, frame);
+        }
+    } else {
+#else
     njTranslate(NULL, PIRATE_VARS(work)->state->pos.point.x,
                 PIRATE_VARS(work)->state->pos.point.y + lift,
                 PIRATE_VARS(work)->state->pos.point.z);
@@ -482,6 +522,7 @@ static void pirate_a_draw(struct task *task)
             draw_action(action, PIRATE_VARS(work)->frame);
         }
     } else {
+#endif
         TURN_VIA(njRotateZ, PIRATE_VARS(work)->state->ang.z, ang);
         TURN_VIA(njRotateY, PIRATE_VARS(work)->state->ang.y, ang);
         TURN_VIA(njRotateX, PIRATE_VARS(work)->state->ang.x, ang);

@@ -121,7 +121,15 @@ static void shida_draw(struct task *task)
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         njRotateZXY(NULL, work->ang.x, work->ang.y, work->ang.z);
+#ifdef NONMATCHING
+        /* the step sets PLANT_SWAYING only around its own call of this. the
+         * second picture's pass draws the sway while the mode says the
+         * plant sways */
+        if ((work->flags & PLANT_SWAYING) ||
+            (frame_redrawing && work->mode == PLANT_SWAY)) {
+#else
         if (work->flags & PLANT_SWAYING) {
+#endif
             draw_action(action, VARS(work)->frame);
         } else {
             draw_tree(action->object);
@@ -186,7 +194,15 @@ static void sotetsu_draw(struct task *task)
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         njRotateZXY(NULL, work->ang.x, work->ang.y, work->ang.z);
+#ifdef NONMATCHING
+        /* the step sets PLANT_SWAYING only around its own call of this. the
+         * second picture's pass draws the sway while the mode says the
+         * plant sways */
+        if ((work->flags & PLANT_SWAYING) ||
+            (frame_redrawing && work->mode == PLANT_SWAY)) {
+#else
         if (work->flags & PLANT_SWAYING) {
+#endif
             draw_action(action, VARS(work)->frame);
         } else {
             draw_tree(action->object);

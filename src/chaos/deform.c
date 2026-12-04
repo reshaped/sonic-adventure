@@ -162,6 +162,32 @@ void deform_step(struct deform *deform)
                 njCalcPoint(NULL, from, &pos);
                 limit = deform->scale * (chaos_params->melt_grain + (j & 7)) *
                         share;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* faster: one FSCA gives the sine and the cosine, which njSin
+                 * and njCos take by an FSCA each, the same bits. the offset
+                 * turns by deform_matrix in memory, by SH4ZAM's transform in
+                 * njCalcVector, where the shipped code pushes XMTRX, loads
+                 * deform_matrix, turns by FTRV and loads XMTRX back. the push
+                 * finds room, three deep in a stack of 128, so XMTRX keeps
+                 * the node's matrix either way. the parts lie within 2^-20
+                 * of the sum of their products' sizes, as test_sh4's
+                 * CalcVector holds them, and move the melted points the
+                 * picture draws alone. SH4ZAM's add gives njAddVector's
+                 * sums */
+                {
+                    shz_sincos_t turn = zam_fsca(ang);
+
+                    offset.x = reach * turn.sin;
+                    offset.y = -(pos.y > limit ? limit : pos.y);
+                    offset.z = reach * turn.cos;
+                }
+                njCalcVector(&deform_matrix, &offset, to);
+                zam_store_vec3(
+                    to, shz_vec3_add(zam_load_vec3(to), zam_load_vec3(from)));
+                to++;
+                from++;
+#else
                 offset.x = reach * njSin(ang);
                 offset.y = -(pos.y > limit ? limit : pos.y);
                 offset.z = reach * njCos(ang);
@@ -169,6 +195,16 @@ void deform_step(struct deform *deform)
                 njCalcVector(NULL, &offset, to);
                 njPopMatrix(1);
                 njAddVector(to++, from++);
+#endif
+#else
+                offset.x = reach * njSin(ang);
+                offset.y = -(pos.y > limit ? limit : pos.y);
+                offset.z = reach * njCos(ang);
+                njPushMatrix(&deform_matrix);
+                njCalcVector(NULL, &offset, to);
+                njPopMatrix(1);
+                njAddVector(to++, from++);
+#endif
                 point++;
             }
             njPopMatrix(1);

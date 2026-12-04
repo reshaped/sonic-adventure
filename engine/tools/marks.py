@@ -6,9 +6,11 @@ leaving the tree as it is, with SITES's text replaced and CONSOLE's guards
 taken at their matching side, and lists in DIR's overlaid.txt the structs a
 macro lays over a task's records, and those a data file holds. It removes
 from DIR a copy of a source the tree holds no longer, so no include finds one.
+It ends before it writes where a root of the copy and one of the tree's hold
+one another, either way, as the copy would then write over the sources.
 
-marks.py mark DIR FILE.i marks a source's preprocessed C in place, once make
-dc's float pass has read it, as that pass can't read __ptr32. marks.py ninja
+marks.py mark DIR FILE.i marks a source's preprocessed C in place, once the
+float pass has read it, as that pass can't read __ptr32. marks.py ninja
 FILE.i marks Ninja's models and motions alone, for the adapter's C.
 
 963 macros lay one kind's struct over a task's vars, work, motion, force or
@@ -511,6 +513,15 @@ def nested(names, sources):
 
 
 def tree(dest):
+    # a copy over the sources would rewrite them in place, and one among them would read itself as sources and
+    # remove each source it doesn't stand for. a link that takes a root of the copy to the sources does the same
+    for root in ROOTS:
+        source = Path(root).resolve()
+        for copy in ROOTS:
+            at = (dest / copy).resolve()
+            if at == source or source in at.parents or at in source.parents:
+                sys.exit(f"{dest}: the copy's {copy}/ and the tree's {root}/ hold one another, and the copy would "
+                         "write over the sources: name a directory apart from them")
     files = sorted(p for root in ROOTS for p in Path(root).rglob('*.[ch]'))
     sources = {p: p.read_text(errors='surrogateescape') for p in files}
     # a source that has moved, or a struct that has taken another name, would

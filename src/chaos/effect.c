@@ -149,6 +149,13 @@ static Float chaos_spark_scale;
 static Float chaos_spark_speed;
 
 static void chaos_sparks_add(struct task_work *work);
+#ifdef NONMATCHING
+/* the task that draws the sparks, and the one that draws the trail pieces,
+ * each while it lives */
+static struct task *chaos_spark_drawer;
+static struct task *chaos_trail_drawer;
+static void chaos_drawer_end(struct task *task);
+#endif
 
 /* @hack spelling: njSubVector through an inline function, which copies by
  * to a frame slot of its own in chaos_gather_step (MOV.L R3,@R15 at
@@ -173,6 +180,10 @@ void chaos_effect_init(void)
     sprite_init(&chaos_spot_sprite, &chaos_effect_texlist, chaos_spot_texanim);
     chaos_spark_count = 0;
     chaos_trail_count = 0;
+#ifdef NONMATCHING
+    chaos_spark_drawer = NULL;
+    chaos_trail_drawer = NULL;
+#endif
     chaos_flash_scale = 1.3F;
     chaos_trail_scale = 1.3F;
     chaos_spark_scale = 1.0F;
@@ -196,7 +207,18 @@ static void chaos_flash_step(struct task *task)
         return;
     }
     work->pos = *FLASH(work)->target;
+#ifdef NONMATCHING
+    /* the flash has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprite for the second, at step
+     * 0's frame and place. step 1 draws the flash for that picture where
+     * port.h's FRAME_DRAWS says, at the point it follows. its sprite, drawn
+     * between present_untimed's begin and end, stands there for step 0's.
+     * where FRAME_DRAWS says not, the pass replays step 0's sprite */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         color.a = 0.5F;
         color.r = -0.5F;
         color.g = -0.5F;
@@ -219,6 +241,9 @@ static void chaos_flash_step(struct task *task)
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -339,7 +364,22 @@ static void chaos_sparks_draw(struct task *task)
      * 0x8c0faf08); without it, R11, and 26 of 166 words differ */
     register int i;
 
+#ifdef NONMATCHING
+    /* the drawer has no callback, so the pass of a split frame, a frame of
+     * play shown as two pictures, would replay step 0's sprites for the
+     * second. the drawer lives on from step 0, and on step 1 draws the
+     * sparks that step listed for that picture where port.h's FRAME_DRAWS
+     * says. its sprites, drawn between present_untimed's begin and end, are
+     * that picture's own. chaos_drawer_end then deletes it so that no
+     * picture replays step 0's beside them. where FRAME_DRAWS says not, it
+     * draws nothing there, and the pass replays step 0's sprites. a step
+     * that listed no spark draws nothing: color's r, g and b then hold no
+     * spark's */
+    if (FRAME_DRAWS() && chaos_spark_count != 0) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
         njSetTexture(&chaos_effect_texlist);
@@ -371,9 +411,16 @@ static void chaos_sparks_draw(struct task *task)
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     chaos_spark_count = 0;
+#ifdef NONMATCHING
+    chaos_drawer_end(task);
+#else
     task_destroy(task);
+#endif
 }
 
 /* on a frame's first step, draw the step's trail pieces. then empty the
@@ -394,7 +441,14 @@ static void chaos_trail_draw(struct task *task)
      * without it, R12, and 18 of 125 words differ */
     register int i;
 
+#ifdef NONMATCHING
+    /* the drawer draws the step's pieces for the second picture on step 1,
+     * and lives and ends, as chaos_sparks_draw's does */
+    if (FRAME_DRAWS() && chaos_trail_count != 0) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         color.a = 0.5F;
         color.r = 0.5F;
         color.g = 0.5F;
@@ -421,9 +475,16 @@ static void chaos_trail_draw(struct task *task)
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     chaos_trail_count = 0;
+#ifdef NONMATCHING
+    chaos_drawer_end(task);
+#else
     task_destroy(task);
+#endif
 }
 
 /* a drop starts 4 out across from where it's made, a random way, and is
@@ -470,7 +531,15 @@ static void chaos_drop_step(struct task *task)
         }
         break;
     }
+#ifdef NONMATCHING
+    /* a drop has no callback either. step 1 draws it for a split frame's
+     * second picture as chaos_flash_step draws the flash, where that step
+     * moved and squashed it */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         color.a = 0.75F;
         color.r = 0.5F;
         color.g = 0.5F;
@@ -492,6 +561,9 @@ static void chaos_drop_step(struct task *task)
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -518,9 +590,22 @@ void chaos_spot_step(struct task *task)
         }
         break;
     }
+#ifdef NONMATCHING
+    /* the spot has no callback, so the pass of a split frame, a frame of
+     * play shown as two pictures, replays step 0's sprite for the second.
+     * step 1 draws the spot for that picture where port.h's FRAME_DRAWS
+     * says, as its own fade finds it. its sprite, drawn between
+     * present_untimed's begin and end, stands there for step 0's. where
+     * FRAME_DRAWS says not, the pass replays step 0's sprite */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step) {
         return;
     }
+#endif
     color.a = SPOT(work)->alpha;
     color.r = color.g = color.b = 0.0F;
     njSetConstantMaterial(&color);
@@ -537,6 +622,9 @@ void chaos_spot_step(struct task *task)
     njPopMatrix(1);
     color.a = 1.0F;
     njSetConstantMaterial(&color);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 void chaos_effect_splash(struct task_work *work, int count, Float size,
@@ -635,13 +723,64 @@ void chaos_effect_pulse(NJS_OBJECT *object, struct task *owner)
     }
 }
 
+#ifdef NONMATCHING
+/* a drawer's destructor, which forgets the drawer and releases nothing. no
+ * picture replays the draws of a task deleted with a destructor */
+static void chaos_drawer_destroy(struct task *task)
+{
+    if (chaos_spark_drawer == task) {
+        chaos_spark_drawer = NULL;
+    }
+    if (chaos_trail_drawer == task) {
+        chaos_trail_drawer = NULL;
+    }
+}
+
+/* start a drawer of sparks or trail pieces, with that destructor, unless
+ * live names one already */
+static void chaos_drawer_create(void (*draw)(struct task *task),
+                                struct task **live)
+{
+    if (*live != NULL) {
+        return;
+    }
+    *live = task_create(0, 6, draw);
+    if (*live != NULL) {
+        (*live)->destructor = chaos_drawer_destroy;
+    }
+}
+
+/* the end of a drawer's step. the shipped drawer deletes itself as it draws,
+ * and the step's first spark or piece starts a new one each step. this one
+ * lives on past step 0, and a later step deletes it. where FRAME_DRAWS says
+ * there, the drawer drew that step's for the second picture, and it goes
+ * with its destructor, so that no picture replays step 0's. where it says
+ * not, it goes with none, as a task with no callback whose step 0 draws the
+ * pass replays */
+static void chaos_drawer_end(struct task *task)
+{
+    if (frame_step == 0) {
+        return;
+    }
+    if (!FRAME_DRAWS()) {
+        chaos_drawer_destroy(task);
+        task->destructor = NULL;
+    }
+    task_destroy(task);
+}
+
+#endif
 /* list a spark to draw this step, unless the list holds SPARK_MAX. the
  * step's first spark starts the task that draws them */
 static void chaos_sparks_add(struct task_work *work)
 {
     if (chaos_spark_count < SPARK_MAX) {
         if (chaos_spark_count == 0) {
+#ifdef NONMATCHING
+            chaos_drawer_create(chaos_sparks_draw, &chaos_spark_drawer);
+#else
             task_create(0, 6, chaos_sparks_draw);
+#endif
         }
         chaos_spark_list[chaos_spark_count++] = work;
     }
@@ -663,7 +802,11 @@ static void chaos_trail_step(struct task *task)
     }
     if (chaos_trail_count < TRAIL_MAX) {
         if (chaos_trail_count == 0) {
+#ifdef NONMATCHING
+            chaos_drawer_create(chaos_trail_draw, &chaos_trail_drawer);
+#else
             task_create(0, 6, chaos_trail_draw);
+#endif
         }
         chaos_trail_list[chaos_trail_count++] = work;
     }

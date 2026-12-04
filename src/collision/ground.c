@@ -15,7 +15,20 @@
 
 /* the size of a shadow on a floor height below its caster. it is scale
  * when height is 0, and smaller the farther the floor is */
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+/* faster: SH4ZAM's shz_invf_fsrra, FSRRA of the divisor's square, in place
+ * of FDIV. the divisor lies at 1 or more, so its reciprocal lies within
+ * 2^-20 of 1 / divisor, and an infinite height gives FDIV's 0. the scale
+ * sizes the shadow's draw alone */
+#define SHADOW_SCALE(scale, height)                                            \
+    ((scale) * shz_invf_fsrra((njAbs(height) * 0.03F) + 1.0F))
+#else
 #define SHADOW_SCALE(scale, height) ((scale) / ((njAbs(height) * 0.03F) + 1.0F))
+#endif
+#else
+#define SHADOW_SCALE(scale, height) ((scale) / ((njAbs(height) * 0.03F) + 1.0F))
+#endif
 /* how far a shadow sits above a height shadow_draw_at_height is given */
 #define GIVEN_LIFT 0.2F
 /* a shadow's length along z, as a share of its width */

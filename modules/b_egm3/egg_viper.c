@@ -3534,6 +3534,15 @@ static void impact_draw(struct task *task)
     struct task_work *work = task->work;
     struct egg_viper_record *record = task->extra;
 
+#ifdef NONMATCHING
+    /* the step draws the sprite and then plays it, in its record. a split
+     * frame is a frame of play shown as two pictures. its second follows
+     * the frame's last step and draws the impact by this callback, so it
+     * would show the frame the next first picture shows. present_read names
+     * the sprite's frame, so that the second picture draws it as the last
+     * step's draw would have */
+    present_read(task, &record->frame, sizeof(record->frame));
+#endif
     njSetTexture(record->sprite->sprite->tlist);
     draw_attr_save();
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
@@ -3684,6 +3693,13 @@ static void ball_draw(struct task *task)
     struct egg_viper_sprite *halo;
     NJS_SPRITE *sprite;
 
+#ifdef NONMATCHING
+    /* the step draws the ball and then loops its sprite, in its record, as
+     * the impact's step plays its own. present_read names the sprite's
+     * frame, so that the second picture of a split frame draws it as the
+     * last step's draw would have */
+    present_read(task, &record->frame, sizeof(record->frame));
+#endif
     njSetTexture(record->sprite->sprite->tlist);
     draw_attr_save();
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);

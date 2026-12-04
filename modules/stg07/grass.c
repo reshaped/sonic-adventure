@@ -14,6 +14,9 @@
 #include "object/placement.h"
 #include "player/player.h"
 #include "stg07/grass.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -87,6 +90,14 @@ static void grass_leaf_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* njEasyDrawModel never calls present_record, so nothing marks the leaf
+     * for the pass to skip. where step 1 drew it, the pass draws none: a
+     * second draw would blend the leaf twice */
+    if (frame_redrawing && frame_later_draws) {
+        return;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -148,7 +159,15 @@ static void grass_leaf_step(struct task *task)
         work->ang.y += LEAF(work)->spin / 2;
         work->ang.z += LEAF(work)->spin;
     }
+#ifdef NONMATCHING
+    /* in a split frame, which shows two pictures, a step draws the leaf only
+     * where port.h's FRAME_DRAWS says */
+    if (!frame_split || FRAME_DRAWS()) {
+        grass_leaf_draw(task);
+    }
+#else
     grass_leaf_draw(task);
+#endif
 }
 
 /* the grass's step. a touch sets a tuft's sway by its kind, unless

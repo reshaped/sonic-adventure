@@ -57,5 +57,18 @@ void pirate_a_step(struct task *task);
 void pirate_b_step(struct task *task);
 void pirate_c_step(struct task *task);
 void pirate_s_step(struct task *task);
+#ifdef NONMATCHING
+/* where a pirate's draw places it, in *at, and the walk's frame it draws,
+ * which it returns. a walking pirate draws, then steps once a frame to its
+ * next point round the ellipse, and its speed keeps that step's chord, with
+ * y 0. in the second picture's pass it gives a walking pirate half that
+ * step back, halfway between the first pictures, and the frame half the
+ * step's frames back by HALFWAY_BACK, which gives a frame the step started
+ * over at 0 as it is. it steps the frame back only where present_rewound
+ * says the vars are the frame's last. elsewhere, and for a tumble, it
+ * gives both as the frame left them. frames_per_unit is the kind's walk
+ * frames for each unit it walks. pirate_a.c defines it for the four */
+Float pirate_halfway(struct task *task, NJS_POINT3 *at, Float frames_per_unit);
+#endif
 
 #endif

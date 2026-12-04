@@ -264,25 +264,30 @@ static void sai_setup(struct task *task, struct task_work *work)
     sprite->p.x = 0.0F;
     sprite->p.y = 0.0F;
     sprite->p.z = 0.0F;
+    /* @bug memory: the copies take the uvs the tread models name. after a
+     * step that doesn't draw a sai, as a frame's step 1 never does, the
+     * models name that sai's copies, as sai_roll_treads says. where that sai
+     * has ended since, they name a block sai_end freed, and where its stage
+     * has restarted, one heap_init refilled. the copies read it (MOV.L
+     * @(20,R5),R5 at 0x8c0fe098 and at 0x8c0fe166) */
 #ifdef NONMATCHING
     /* repairs the treads' short copies. the image's hold nbMesh * 3 uvs, 42
      * (SHLL2 R0 at 0x8c0fe07a, SHLL2 R4 at 0x8c0fe14c). that count takes
      * each tread's 14 meshes for triangles. a tread's strips draw 56. so
      * each draw reads 14 uvs past the copy, the next heap block's header
-     * among them. this side's copies hold all 56 */
+     * among them. this side's copies hold all 56. it repairs the reads the
+     * tag names as well: the copies take the treads' own uvs */
     if ((VARS(work)->tread_plus_z_uvs =
              heap_alloc(meshset_count_points(sai_tread_plus_z_model->meshsets) *
                         sizeof(NJS_TEX))) != NULL) {
-        njMemCopy(VARS(work)->tread_plus_z_uvs,
-                  sai_tread_plus_z_model->meshsets->vertuv,
+        njMemCopy(VARS(work)->tread_plus_z_uvs, sai_tread_plus_z_uvs,
                   meshset_count_points(sai_tread_plus_z_model->meshsets) *
                       sizeof(NJS_TEX));
     }
     if ((VARS(work)->tread_minus_z_uvs = heap_alloc(
              meshset_count_points(sai_tread_minus_z_model->meshsets) *
              sizeof(NJS_TEX))) != NULL) {
-        njMemCopy(VARS(work)->tread_minus_z_uvs,
-                  sai_tread_minus_z_model->meshsets->vertuv,
+        njMemCopy(VARS(work)->tread_minus_z_uvs, sai_tread_minus_z_uvs,
                   meshset_count_points(sai_tread_minus_z_model->meshsets) *
                       sizeof(NJS_TEX));
     }
@@ -469,7 +474,19 @@ static void sai_rev_shake(struct task_work *work, struct lockon_target *record)
     NJS_VECTOR direction;
     NJS_VECTOR velocity;
 
+    /* @bug memory: frame indexes the keys unwrapped. sai_animate wraps the
+     * action's frame only once it passes nbFrame, 16, so a frame of 16 reads
+     * the 17th key of each array, past its end (FMOV.S @(R0,R1),FR6 at
+     * 0x8c0fe598, MOV.L @(8,R6),R6 at 0x8c0fe5a4). that frame comes to one
+     * sai in 512, whose random first frame is a whole number of quarters.
+     * the sway then reads 0 for key 0's 1, and the turn 0x3f0aaf57 for
+     * 0x71c, which turns the jet and the dust about 237 degrees too far */
+#ifdef NONMATCHING
+    /* repairs the reads the tag names: a frame of 16 takes key 0 */
+    frame = (Uint32)record->frame % REV_KEYS;
+#else
     frame = (Uint32)record->frame;
+#endif
     /* @hack spelling: next wrapped after the fraction is taken, which keeps
      * frame + 1 in R11 across njFraction's call (ADD #1,R11 at 0x8c0fe56a).
      * wrapped at once, 86 of 184 words differ */
@@ -715,6 +732,23 @@ static void sai_spring_scale(struct task_work *work)
 }
 
 #ifdef NONMATCHING
+/* the action's frame as the second picture draws it. sai_animate steps it
+ * on after its draw, on a frame's first step alone, by 0.75 in SAI_REV and
+ * by 0.5 else. so the second picture draws it half a step back from the
+ * frame's last, across the wrap sai_animate makes. it takes the half step
+ * of the frame's last mode. where the mode changed after step 0's draw,
+ * that picture so draws the action an eighth of a frame off halfway, still
+ * between the two first pictures */
+static Float sai_halfway(struct task_work *work, struct lockon_target *record)
+{
+    Float frame = record->frame - (work->mode == SAI_REV ? 0.375F : 0.25F);
+
+    if (frame < 0.0F) {
+        frame += (Float)sai_drive_action->motion->nbFrame;
+    }
+    return frame;
+}
+
 /* draw the sai as sai_draw does, for step 1. sai_animate holds no task to
  * pass sai_draw */
 static void sai_draw_body(struct task_work *work, struct lockon_target *record)
@@ -726,11 +760,8 @@ static void sai_draw_body(struct task_work *work, struct lockon_target *record)
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, work->ang.y);
     njScale(NULL, work->scl.x, work->scl.y, work->scl.x);
-    if (work->mode == SAI_REV) {
-        draw_action(&sai_rev_action, record->frame);
-    } else {
-        draw_action(sai_drive_action, record->frame);
-    }
+    draw_action(work->mode == SAI_REV ? &sai_rev_action : sai_drive_action,
+                sai_halfway(work, record));
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPopMatrix(1);
 }
@@ -752,8 +783,8 @@ static void sai_animate(struct task_work *work, struct lockon_target *record)
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
 #ifdef NONMATCHING
         /* step 1's draw of the jet keeps the second picture's pass from
-         * calling sai_draw. so step 1 draws the sai too, at the action's
-         * frame step 0 left */
+         * calling sai_draw. so step 1 draws the sai too, half a step back
+         * from the action's frame step 0 left, as sai_halfway says */
         if (frame_step != 0 && FRAME_DRAWS()) {
             present_untimed(TRUE);
             if (draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z,
@@ -794,24 +825,37 @@ static void sai_draw(struct task *task)
     struct lockon_target *record = LOCKON_TARGET(task);
 #ifdef NONMATCHING
     NJS_MATERIAL jet;
+    NJS_COLOR *plus_z = sai_tread_plus_z_model->meshsets->vertuv;
+    NJS_COLOR *minus_z = sai_tread_minus_z_model->meshsets->vertuv;
+    int back;
 #endif
 
 #ifdef NONMATCHING
     /* the second picture's pass calls this where step 1 drew no model, as
      * when frame_later_draws is FALSE. it then draws what sai_animate draws:
      * the jet, and the sai where draw_in_view passes. the jet takes the
-     * material sai_animate_jet gives the tick before. the tick and the
-     * material go back after */
+     * material sai_animate_jet gives the tick the last step found. that is
+     * the tick before the frame's last, or the work's own where port.h's
+     * present_rewound says the pass has given it. the tick and the material
+     * go back after */
     if (frame_redrawing) {
         jet = *sai_jet_materials;
-        work->tick--;
+        back = !present_rewound(task);
+        work->tick -= back;
         sai_animate_jet(work, record);
-        work->tick++;
+        work->tick += back;
         sai_draw_jet(work, record);
         *sai_jet_materials = jet;
         if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
             return;
         }
+        /* the tread models name the copies of the sai whose step rolled its
+         * treads last, as sai_roll_treads says. this sai's draw takes its
+         * own copies, as its draw on step 1 does, and the models name what
+         * they named before once it ends */
+        sai_tread_plus_z_model->meshsets->vertuv = VARS(work)->tread_plus_z_uvs;
+        sai_tread_minus_z_model->meshsets->vertuv =
+            VARS(work)->tread_minus_z_uvs;
     }
 #endif
     njSetTexture(&e_sai_texlist);
@@ -821,13 +865,24 @@ static void sai_draw(struct task *task)
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, work->ang.y);
     njScale(NULL, work->scl.x, work->scl.y, work->scl.x);
+#ifdef NONMATCHING
+    /* the second picture's pass draws the frame halfway, as sai_halfway
+     * says */
+    draw_action(work->mode == SAI_REV ? &sai_rev_action : sai_drive_action,
+                frame_redrawing ? sai_halfway(work, record) : record->frame);
+#else
     if (work->mode == SAI_REV) {
         draw_action(&sai_rev_action, record->frame);
     } else {
         draw_action(sai_drive_action, record->frame);
     }
+#endif
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    sai_tread_plus_z_model->meshsets->vertuv = plus_z;
+    sai_tread_minus_z_model->meshsets->vertuv = minus_z;
+#endif
 }
 
 /* enemy_collide under the sai's name. nothing calls it. it isn't static,
@@ -856,6 +911,22 @@ static void sai_edit_draw(struct task_work *work)
 static void sai_end(struct task *task, struct task_work *work,
                     struct lockon_target *record)
 {
+    /* @bug memory: frees the copies while the tread models may still name
+     * them, as they do after a step that didn't draw the sai. a draw of the
+     * treads then reads the freed blocks, as a broken sai's debris does for
+     * its two treads (JSR at 0x8c0ff15a and at 0x8c0ff166) */
+#ifdef NONMATCHING
+    /* repairs the reads the tag names: a model that names this sai's copy
+     * takes its own uvs back first */
+    if (sai_tread_plus_z_model->meshsets->vertuv ==
+        VARS(work)->tread_plus_z_uvs) {
+        sai_tread_plus_z_model->meshsets->vertuv = sai_tread_plus_z_uvs;
+    }
+    if (sai_tread_minus_z_model->meshsets->vertuv ==
+        VARS(work)->tread_minus_z_uvs) {
+        sai_tread_minus_z_model->meshsets->vertuv = sai_tread_minus_z_uvs;
+    }
+#endif
     if (VARS(work)->tread_plus_z_uvs != NULL) {
         heap_free(VARS(work)->tread_plus_z_uvs);
     }

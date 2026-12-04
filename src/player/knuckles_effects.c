@@ -201,7 +201,18 @@ void knuckles_fist_flash_step(struct task *task)
         }
         break;
     }
+#ifdef NONMATCHING
+    /* the flash has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprite for the second, at step
+     * 0's frame of the flash. step 1 draws the flash for that picture where
+     * port.h's FRAME_DRAWS says. its sprite, drawn between present_untimed's
+     * begin and end, stands there for step 0's. where FRAME_DRAWS says not,
+     * the pass replays step 0's sprite */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         draw_set_material(0.5F, 1.0F, 1.0F, 1.0F);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
@@ -212,6 +223,9 @@ void knuckles_fist_flash_step(struct task *task)
                        NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
         njPopMatrix(1);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     placement_try_leave(task);
 }
@@ -243,7 +257,15 @@ void knuckles_punch_wave_step(struct task *task)
         collision_register((struct task_work *)work);
         break;
     }
+#ifdef NONMATCHING
+    /* the wave has no callback either. step 1 draws it for a split frame's
+     * second picture as knuckles_fist_flash_step draws the flash, where that
+     * step moved and shrank it */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         alpha = work->scale * 0.8F;
         draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
@@ -255,6 +277,9 @@ void knuckles_punch_wave_step(struct task *task)
                        NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
         njPopMatrix(1);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     placement_try_leave(task);
 }
@@ -372,7 +397,15 @@ static void burst_step(struct task *task)
     }
     njAddVector(&work->speed, &drag);
     njAddVector(&work->pos, &work->speed);
+#ifdef NONMATCHING
+    /* a glow has no callback either. step 1 draws it for a split frame's
+     * second picture as knuckles_fist_flash_step draws the flash, where that
+     * step moved it */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         alpha = (BURST_STEPS - work->timer) * (1.0F / BURST_STEPS);
         draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
@@ -384,6 +417,9 @@ static void burst_step(struct task *task)
                        NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
         njPopMatrix(1);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     placement_try_leave(task);
 }
@@ -450,7 +486,15 @@ void knuckles_dirt_step(struct task *task)
         work->pos.y += -0.2F;
         break;
     }
+#ifdef NONMATCHING
+    /* a fleck of dirt has no callback either. step 1 draws it for a split
+     * frame's second picture as knuckles_fist_flash_step draws the flash,
+     * where that step moved it */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_INVSRCALPHA);
@@ -471,6 +515,9 @@ void knuckles_dirt_step(struct task *task)
         njScale(NULL, width, height, width);
         njDrawSprite3D(&dirt_sprite, 0, NJD_SPRITE_ALPHA);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     placement_try_leave(task);
 }
@@ -478,7 +525,19 @@ void knuckles_dirt_step(struct task *task)
 void knuckles_draw_radar_sprite(NJS_POINT3 *pos, int sprite, Float scale,
                                 Float alpha)
 {
+#ifdef NONMATCHING
+    /* the radar, the taken piece's sprite and the icons have no callback, so
+     * the pass of a split frame, a frame of play shown as two pictures,
+     * replays step 0's 2D for the second. step 1 draws each for that picture
+     * where port.h's FRAME_DRAWS says, as that step pulsed, flew or blinked
+     * it. its njDrawSprite2D sprite, drawn between present_untimed's begin
+     * and end, stands there for its task's step 0 2D. where FRAME_DRAWS says
+     * not, the pass replays step 0's 2D */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
         radar_sprite.p.x = pos->x;
@@ -489,6 +548,9 @@ void knuckles_draw_radar_sprite(NJS_POINT3 *pos, int sprite, Float scale,
         njDrawSprite2D(&radar_sprite, sprite, (scale * 0.01F) - 2.0F,
                        NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -514,7 +576,15 @@ static void rock_step(struct task *task)
     work->pos.z += work->speed.z;
     work->ang_x += work->spin;
     work->ang_z += work->spin;
+#ifdef NONMATCHING
+    /* a chip of rock has no callback either. step 1 draws it for a split
+     * frame's second picture as knuckles_fist_flash_step draws the flash,
+     * where that step moved and turned it */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_INVSRCALPHA);
@@ -525,6 +595,9 @@ static void rock_step(struct task *task)
         TURN(njRotateZ, work->ang_z);
         njDrawSprite3D(&rock_sprite, 0, NJD_SPRITE_ALPHA);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -632,7 +705,15 @@ void knuckles_make_fountain(NJS_POINT3 *pos)
 
 static void mote_draw(NJS_POINT3 *pos, Float alpha)
 {
+#ifdef NONMATCHING
+    /* neither a mote nor the copy it leaves has a callback. step 1 draws each
+     * for a split frame's second picture as knuckles_fist_flash_step draws the
+     * flash, a mote where that step moved it round the player */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&knu_eff_texlist);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
@@ -643,6 +724,9 @@ static void mote_draw(NJS_POINT3 *pos, Float alpha)
                        NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
         njPopMatrix(1);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -754,9 +838,21 @@ void knuckles_draw_aura(NJS_POINT3 *pos, Float pulse)
     Float size;
     Float alpha;
 
+#ifdef NONMATCHING
+    /* knuckles_heat_step, whose task draws the aura, has no callback, so a
+     * split frame's pass replays step 0's draw of it for the second picture, a
+     * step behind the player. step 1 draws the aura for that picture where
+     * port.h's FRAME_DRAWS says. where it says not, the pass replays step 0's
+     * draw */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     knuckles_aura_object->model->mats->attr_texId = 1;
     alpha = -(pulse * 0.6F);
     draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
@@ -772,8 +868,36 @@ void knuckles_draw_aura(NJS_POINT3 *pos, Float pulse)
     draw_tree(knuckles_aura_object);
     njPopMatrix(1);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
+#ifdef NONMATCHING
+/* the pulse's aura: the aura's object and model, copied with a material of
+ * their own that names texture 2. the aura's model has the one material. a
+ * split frame's pass replays the aura's and a pulse's step 0 models by
+ * pointer, so with the one material between them, both would draw with the
+ * texture the frame's last draw gave it */
+static NJS_MATERIAL pulse_material;
+static NJS_MODEL pulse_model;
+static NJS_OBJECT pulse_object;
+
+/* the pulse's aura, copied at its first draw */
+static NJS_OBJECT *pulse_aura(void)
+{
+    if (pulse_object.model == NULL) {
+        pulse_material = *knuckles_aura_object->model->mats;
+        pulse_material.attr_texId = 2;
+        pulse_model = *knuckles_aura_object->model;
+        pulse_model.mats = &pulse_material;
+        pulse_object = *knuckles_aura_object;
+        pulse_object.model = &pulse_model;
+    }
+    return &pulse_object;
+}
+
+#endif
 /* a pulse of the aura round player 0. it ends once age reaches 1, or once
  * player 0 is gone */
 static void pulse_step(struct task *task)
@@ -792,8 +916,19 @@ static void pulse_step(struct task *task)
         task_kill(task);
         return;
     }
+#ifdef NONMATCHING
+    /* the pulse has no callback, so a split frame's pass replays step 0's draw
+     * of the pulse's aura for the second picture. step 1 draws the pulse for
+     * that picture where port.h's FRAME_DRAWS says, round the player's shape
+     * as the player's step left it. where it says not, the pass replays step
+     * 0's draw. the pulse draws pulse_aura's model, whose material names
+     * texture 2, and leaves the aura's material at the aura's texture */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
         knuckles_aura_object->model->mats->attr_texId = 2;
+#endif
         scale = work->scale_from +
                 ((work->scale_to - work->scale_from) * work->age);
         alpha = work->alpha_from +
@@ -803,9 +938,16 @@ static void pulse_step(struct task *task)
         njTranslateV(NULL, &player->collision->shapes->center);
         njScale(NULL, scale, scale, scale);
         njSetTexture(&knu_eff_texlist);
+#ifdef NONMATCHING
+        draw_tree(pulse_aura());
+#else
         draw_tree(knuckles_aura_object);
+#endif
         njPopMatrix(1);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

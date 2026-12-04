@@ -453,7 +453,15 @@ static void water_tank_piece_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the piece's step turns it, draws it and then moves it. its parent's
+     * callback keeps the pass from giving it what its last step found, so
+     * step 1 draws it too, where port.h's FRAME_DRAWS says */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         texture_set_stage();
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -463,6 +471,9 @@ static void water_tank_piece_draw(struct task *task)
         draw_model(PIECE(work)->node->model);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

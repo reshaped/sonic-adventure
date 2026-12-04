@@ -3072,6 +3072,105 @@ static void tails_move_shape(struct task_work *work, struct player *record)
     shape->center.z += work->pos.z;
 }
 
+#ifdef NONMATCHING
+/* a word of his tail nodes: a turn, or a stretch */
+union tails_word {
+    Angle ang;
+    Float scl;
+};
+/* the words of his tail nodes that his draw changes on a frame's first
+ * step, after it draws them: the turns of his tails and his flying tails,
+ * then his flying tails' stretches */
+#define TAILS_TURNS 4
+#define TAILS_WORDS 10
+static union tails_word *const tails_words[TAILS_WORDS] = {
+    (union tails_word *)&tails_tail0->ang[0],
+    (union tails_word *)&tails_tail1->ang[0],
+    (union tails_word *)&tails_fly_tail0->ang[0],
+    (union tails_word *)&tails_fly_tail1->ang[0],
+    (union tails_word *)&tails_fly_tail0->scl[0],
+    (union tails_word *)&tails_fly_tail0->scl[1],
+    (union tails_word *)&tails_fly_tail0->scl[2],
+    (union tails_word *)&tails_fly_tail1->scl[0],
+    (union tails_word *)&tails_fly_tail1->scl[1],
+    (union tails_word *)&tails_fly_tail1->scl[2],
+};
+/* the most a node turns forward in a frame and still draws halfway. his
+ * flying tails turn up to 0x1000 a frame, and his waving tails up to that
+ * and a little more as their spin grows. a turn back, or past this, is a
+ * jump. his attack's stop of his flying tails at rest, and the settle's
+ * return of his waving tails to it, are jumps where they turn the tails
+ * back. from within this short of a whole turn, the attack's stop turns
+ * them forward, and they draw halfway on to rest */
+#define TAILS_TURN_MOST 0x2000
+/* what his draw found of the words on a frame's first step, and whose
+ * draw, in which frame. left keeps the frame's last while a split frame's
+ * second picture draws him halfway, and giving says that it does */
+static struct {
+    const struct task *task;
+    int frame;
+    Bool giving;
+    union tails_word found[TAILS_WORDS];
+    union tails_word left[TAILS_WORDS];
+} tails_store;
+
+/* in a split frame's second picture, give the words the turns and
+ * stretches halfway from what task's draw found on this frame's first step
+ * to the frame's last, where the store holds that step's, and keep the
+ * frame's last. the first picture showed what that step found, and the
+ * next first picture shows the frame's last. a turn that jumped keeps the
+ * frame's last. it does nothing outside that picture. it and
+ * tails_words_end stay out of line, so that tails_draw keeps its place in
+ * config/1st_read/order.txt */
+static void tails_words_give(const struct task *task) __attribute__((noinline));
+static void tails_words_give(const struct task *task)
+{
+    union tails_word *found = tails_store.found;
+    union tails_word *left = tails_store.left;
+    union tails_word *word;
+    int i;
+
+    if (!frame_redrawing || tails_store.task != task ||
+        tails_store.frame != play_time) {
+        return;
+    }
+    tails_store.giving = TRUE;
+    for (i = 0; i < TAILS_WORDS; i++) {
+        word = tails_words[i];
+        left[i] = *word;
+        if (i >= TAILS_TURNS) {
+            word->scl = (found[i].scl + left[i].scl) * 0.5F;
+        } else if ((Uint16)(left[i].ang - found[i].ang) < TAILS_TURN_MOST) {
+            word->ang = found[i].ang + (Sint16)(left[i].ang - found[i].ang) / 2;
+        }
+    }
+}
+
+/* in a split frame's second picture, put back the frame's last words that
+ * tails_words_give kept. on a frame's first step, at either rate, keep in
+ * the store the words as task's draw found them, and whose and when */
+static void tails_words_end(const struct task *task) __attribute__((noinline));
+static void tails_words_end(const struct task *task)
+{
+    int i;
+
+    if (frame_redrawing) {
+        if (tails_store.giving) {
+            tails_store.giving = FALSE;
+            for (i = 0; i < TAILS_WORDS; i++) {
+                *tails_words[i] = tails_store.left[i];
+            }
+        }
+        return;
+    }
+    tails_store.task = task;
+    tails_store.frame = play_time;
+    for (i = 0; i < TAILS_WORDS; i++) {
+        tails_store.found[i] = *tails_words[i];
+    }
+}
+
+#endif
 /* draw him about his middle, which his body's shape takes as its center.
  * hurt, he blinks. spinning on the ground, he leaves two afterimages. as
  * player 0, or with TAILS_TAIL_SPIN set, his tails leave two afterimages
@@ -3110,6 +3209,12 @@ static void tails_draw(struct task *task)
         action = record->anim.current;
     }
     if (!(TASK_TIMER(work) & BLINK_HIDDEN)) {
+#ifdef NONMATCHING
+        /* his tails turn once a frame, on step 0, after this draw. a split
+         * frame's second picture draws them halfway, from what step 0's
+         * draw found, and puts the frame's last back as it returns */
+        tails_words_give(task);
+#endif
         njSetTexture(&tails_texlist);
         njPushMatrix(NULL);
         /* @hack spelling: his middle's locals in a scope of their own, whose
@@ -3285,9 +3390,12 @@ static void tails_draw(struct task *task)
             }
         }
 #ifdef NONMATCHING
-        /* the split frame's second picture draws the tails as step 0 left
-         * them. it moves them no further, so that they turn and wave once a
-         * frame, as at 30 fps */
+        /* the split frame's second picture draws the tails halfway, as
+         * tails_words_give says, and tails_words_end puts the frame's last
+         * back. it moves them no further, so that they turn and wave once a
+         * frame, as at 30 fps. the bend of his waving tails shows one state
+         * a frame. a frame's first step keeps the store */
+        tails_words_end(task);
         if (frame_redrawing) {
             njPopMatrix(1);
             draw_set_palette(0);

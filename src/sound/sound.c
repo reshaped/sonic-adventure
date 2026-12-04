@@ -1784,8 +1784,24 @@ void sound_orbit_step(struct task *task)
 
     work = task->work;
     work->ang.z += work->ang.y;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    {
+        /* one FSCA gives the cosine and the sine that njCos and njSin each
+         * run one for, with their bits */
+        shz_sincos_t round = zam_fsca(work->ang.z);
+
+        x = round.cos * work->scl.x;
+        z = round.sin * work->scl.x;
+    }
+#else
     x = njCos(work->ang.z) * work->scl.x;
     z = njSin(work->ang.z) * work->scl.x;
+#endif
+#else
+    x = njCos(work->ang.z) * work->scl.x;
+    z = njSin(work->ang.z) * work->scl.x;
+#endif
     sound_play_around(work->ang.x, (int)task, 1, work->scl.y, x + work->pos.x,
                       work->pos.y, z + work->pos.z, ORBIT_REACH, 2);
     if (placement_editing(task)) {

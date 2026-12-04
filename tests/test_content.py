@@ -264,12 +264,15 @@ class Content(unittest.TestCase):
                 text = write_content(pointing(value))['.c'].decode()
                 self.assertIn(f'    a_table, (void *)dat_0c000210, {row}, dat_0c000190,\n', text)
 
-    def test_a_name_a_source_declares_twice_takes_its_last_declaration(self):
-        # the non-matching side of the guard gives a_table a fifth element, at 0x0c000150. The other side, the last
-        # declaration, gives it four
-        source = '#ifdef NONMATCHING\nUint32 a_table[5];\n#else\nUint32 a_table[4];\n#endif\n'
-        text = write_content({**pointing(BASE + 0x150), 'modules/test/a.c': source})['.c'].decode()
-        self.assertIn('    a_table, (void *)dat_0c000210, unresolved_0c000188, dat_0c000190,\n', text)
+    def test_a_pointer_into_an_array_a_source_declares_twice_names_an_element_each_declaration_holds(self):
+        # one side of the guard gives a_table a fifth element, at 0x0c000150, and the other four. Either way round, the
+        # pointer to the fifth names none, and the pointer to the fourth, at 0x0c00014c, names it
+        for port, shipped in ((5, 4), (4, 5)):
+            source = f'#ifdef NONMATCHING\nUint32 a_table[{port}];\n#else\nUint32 a_table[{shipped}];\n#endif\n'
+            for value, row in ((BASE + 0x150, 'unresolved_0c000188'), (BASE + 0x14C, '&a_table[3]')):
+                with self.subTest(port=port, value=hex(value)):
+                    text = write_content({**pointing(value), 'modules/test/a.c': source})['.c'].decode()
+                    self.assertIn(f'    a_table, (void *)dat_0c000210, {row}, dat_0c000190,\n', text)
 
     def test_a_pointer_into_the_contents_const_data_casts_the_const_away(self):
         # a gen/ range of constants in b.c's place, which the content defines const, holds the string at 0x0c000210
@@ -342,7 +345,18 @@ class Content(unittest.TestCase):
         rows = ROWS.replace('0x0c000190  words[28]\n', '0x0c000190  words[4]\n0x0c0001a0  halves[1]\n'
                                                        '0x0c0001a2  halves[1]\n0x0c0001a4  words[23]\n')
         with self.assertRaisesRegex(EmitError, r'TEST\.BIN: 0x0c0001a0: 0x0c000140 lies in RAM, across dat_0c0001a0 and '
-                                               r'dat_0c0001a2, arrays of no known structure'):
+                                               r'dat_0c0001a2, bytes of no known structure'):
+            write_content({'TEST.BIN': payload, 'config/test/data.txt': rows})
+
+    def test_a_word_in_ram_that_a_row_and_the_fill_aligning_the_next_split_fails(self):
+        # meshset's address, at 0x0c0001a0: a row of bytes holds its low byte, then a byte of fill aligns a row of
+        # halves, which holds its high half
+        payload = CONTENT['TEST.BIN']
+        payload = payload[:0x1A0] + words(BASE + 0x40) + payload[0x1A4:]
+        rows = ROWS.replace('0x0c000190  words[28]\n', '0x0c000190  words[4]\n0x0c0001a0  bytes[1]\n'
+                                                       '0x0c0001a2  halves[1]\n0x0c0001a4  words[23]\n')
+        with self.assertRaisesRegex(EmitError, r'TEST\.BIN: 0x0c0001a0: 0x0c000040 lies in RAM, across dat_0c0001a0, '
+                                               r'dat_0c0001a2 and alignment fill, bytes of no known structure'):
             write_content({'TEST.BIN': payload, 'config/test/data.txt': rows})
 
     def test_a_word_a_row_vouches_for_that_points_into_ram_through_another_view_fails(self):

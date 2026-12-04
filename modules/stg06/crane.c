@@ -16,6 +16,9 @@
 #include "stage/stage.h"
 #include "stg06/crane.h"
 #include "stg06/models.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
@@ -294,6 +297,15 @@ static void handle_shadow(struct task *task)
     struct task_work *work = task->work;
     NJS_POINT3 pos;
 
+#ifdef NONMATCHING
+    /* the handle places its shadow and then moves round with the arm. step
+     * 1 places one too, which present.c keeps, under the handle as that step
+     * began, where the second picture's pass draws the crane. the pass draws
+     * that one where this callback places none, so this places none there */
+    if (present_drawing(task)) {
+        return;
+    }
+#endif
     pos.x = work->pos.x;
     pos.y = FLOOR(work);
     pos.z = work->pos.z;

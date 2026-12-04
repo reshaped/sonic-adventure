@@ -21,8 +21,11 @@ int port_chosen[TOGGLES] = {FALSE, FALSE, FALSE};
 /* whether the curtain falls, and the drawn frames it has faded in */
 static int curtain_on;
 static int curtain_level;
-/* whether a frame has rendered the curtain faded all the way in */
+/* whether a frame has rendered the curtain faded all the way in, and
+ * whether an overlay has drawn it so over a picture since
+ * port_curtain_advance last ran */
 static int curtain_shown;
+static int curtain_drawn;
 /* the chord's latch, and the pad's buttons as port_chord last read them */
 static int chord_latched;
 static Uint32 chord_old;
@@ -53,6 +56,9 @@ int port_curtain_shown(void)
 
 int port_curtain_level(void)
 {
+    if (curtain_level == CURTAIN_FADE) {
+        curtain_drawn = TRUE;
+    }
     return curtain_level;
 }
 
@@ -61,7 +67,12 @@ void port_curtain_advance(void)
     if (draw_off == TRUE) {
         return;
     }
-    curtain_shown = curtain_level == CURTAIN_FADE;
+    /* the Dreamcast's overlay draws over this frame's picture after this,
+     * and the PC's over the next frame's, unless draw_off drops that
+     * picture. so the curtain counts as shown only once a picture has
+     * drawn it whole */
+    curtain_shown = curtain_drawn;
+    curtain_drawn = FALSE;
     if (curtain_on && curtain_level < CURTAIN_FADE) {
         curtain_level++;
     } else if (!curtain_on && curtain_level > 0) {

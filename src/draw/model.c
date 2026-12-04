@@ -5,17 +5,25 @@
  * engine/dc/sa1/live.h gives sa_present_live inline, so each call compiles
  * into the walk's entry for that state. the walk, engine/dc/sa1/model.c,
  * draws the model and sends it before sa_present_live returns. so the state
- * it leaves is in place for the next draw, as model.src leaves it.
+ * it leaves is in place for the next draw, as model.src leaves it, but for
+ * header.h's list words, as live.h says.
  *
  * the layer keeps model.src's arithmetic in draw_in_view's test, which play
- * reads. it departs from model.src in these ways.
+ * reads, but where a departure below says otherwise. it departs from
+ * model.src in these ways.
  * - the draws send nothing while event_skipping is TRUE, when a skip's
  *   curtain covers the screen.
  * - draw_model and draw_model_nested draw on step 1 too where port.h's
- *   FRAME_DRAWS says, for a frame's second picture.
+ *   FRAME_DRAWS says, for a frame's second picture. they hand the model to
+ *   port.h's present_record, so their caller keeps it as that says.
  * - draw_in_view takes the window's aspect, port_view_aspect, where
  *   model.src takes _nj_scr_aspect_x_. the draws take the picture's,
  *   port_draw_aspect.
+ * - make dc's draw_in_view takes the sphere's 1/z by FSRRA, where model.src
+ *   divides by FDIV. FSRRA's reciprocal lies within 2^-21 of the exact one,
+ *   by the SH-4 manual. so a projected edge moves by under 2^-19 of its
+ *   distance from the screen's center, and an edge test gives another
+ *   answer only for an edge that near the clip's.
  * - draw_model_init leaves GBR as it was, since no draw here reads GBR.
  *   beside what model.h says it copies, it takes the screen's width and
  *   height, and where _nj_vertex_buf_ lies. model.src's project_points reads
@@ -215,7 +223,14 @@ static inline Bool sphere_in_window(const NJS_POINT3 *center, Float r,
     if (!(center->z > _nj_near_clip_ - r) || center->z > _nj_far_clip_ + r) {
         return FALSE;
     }
+#ifdef DREAMCAST
+    /* the far z lies past the near clip, which njInitGlobal sets to 1 and
+     * njClipZ to 1 or more, and at most the far clip plus 2r. so SH4ZAM's
+     * shz_invf_fsrra, FSRRA of its square, gives its reciprocal */
+    inv = shz_invf_fsrra(center->z + r);
+#else
     inv = 1.0F / (center->z + r);
+#endif
     side *= inv;
     bottom *= inv;
     top *= inv;

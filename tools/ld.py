@@ -265,9 +265,12 @@ option of ld.py's own.
 
 ld.py links each image twice with ld -q --no-relax, from the same inputs,
 under DIR/IMAGE/. -q keeps the relocations in the ELF, for the pools it
-checks and tools/verify.py's binding check. Every image's layout pass runs,
-then the check of kernels across images and of each image's searched rows,
-then resolve, then every image's final pass.
+checks and tools/verify.py's binding check. Each link takes the options
+gcclink.py's wraps() gives, which bind each call of a division routine of
+libgcc.a to its wrapper, so that a divisor of 0 gives 0, as gcclink.py's
+WRAPPED says. Every image's layout pass runs, then the check of kernels
+across images and of each image's searched rows, then resolve, then every
+image's final pass.
 
 - The layout pass writes each import's provisional value, its provider's
   origin in its view, to provisional.ld. It links by layout.ld, which
@@ -1024,9 +1027,9 @@ def ld_command(image, script, mapped, linked):
     # --no-warn-rwx-segments: the image loads into RAM whole, so a segment
     # both writable and executable is no fault
     return list(map(str, [(gcclink.SH_ELF / 'bin/sh-elf-ld').resolve(), '-EL', '-q', '--no-relax',
-                          '--orphan-handling=error', '--fatal-warnings', '--no-warn-rwx-segments', '-e',
-                          f'_{image.entry}' if image.entry else hexa(image.origin), '-T', script, '-Map', mapped, '-o',
-                          linked, *image.inputs]))
+                          '--orphan-handling=error', '--fatal-warnings', '--no-warn-rwx-segments', *gcclink.wraps(),
+                          '-e', f'_{image.entry}' if image.entry else hexa(image.origin), '-T', script, '-Map', mapped,
+                          '-o', linked, *image.inputs]))
 
 
 def lifted(image):
@@ -1676,11 +1679,11 @@ def whole(images, roots, out, flags):
     record of an earlier one for tools/verify.py to read. Given flags, an
     image's compile takes each of its objects that carries the code, and
     links all of its inputs once, under out/IMAGE/lto/, by the script and
-    the import values of its layout pass, so that each object's code lies
-    as in the pass. The script is the pass's without the image's starts
-    row, which moves no code: an image without room for its starts then
-    fails in its layout pass, which names that room, as room() says, and
-    not here. Its roots, its entry, each anchor's SYMBOL,
+    the import values of its layout pass, and with its wraps, so that each
+    object's code lies as in the pass. The script is the pass's without the
+    image's starts row, which moves no code: an image without room for its
+    starts then fails in its layout pass, which names that room, as room()
+    says, and not here. Its roots, its entry, each anchor's SYMBOL,
     CALLED_BY_GCC and each datum those objects define by a global name, as
     named_data() gives them, root that link: a debugger reads and writes
     the game's data by name, so GCC keeps each such datum and each store to
@@ -1767,6 +1770,7 @@ def whole(images, roots, out, flags):
         entry = f'_{image.entry}' if image.entry else hexa(image.origin)
         command = [gcc, *flags, '-nostdlib', '-Q', '-save-temps', '-o', directory / 'whole.elf',
                    f'-Wl,-T,{directory / "whole.ld"}', f'-Wl,-e,{entry}', '-Wl,--no-warn-rwx-segments',
+                   *(f'-Wl,{option}' for option in gcclink.wraps()),
                    *(f'-Wl,-u,_{symbol}' for symbol in dict.fromkeys(
                        [*CALLED_BY_GCC, *(anchor.symbol for anchor in image.anchors)])), *image.inputs]
         try:

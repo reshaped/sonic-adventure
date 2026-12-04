@@ -234,13 +234,24 @@ static void handle_lift_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    /* the lift draws and then rises or sinks, and carries Amy by hand. she
+     * draws on step 1, so the lift does too, where port.h's FRAME_DRAWS
+     * says, at the height her draw stands on */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         texture_set_stage();
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, work->ang.y);
         draw_tree(&handle_lift_object);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

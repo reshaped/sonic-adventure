@@ -10,6 +10,9 @@
 #include "draw/draw.h"
 #include "draw/model.h"
 #include "draw/tree.h"
+#ifdef NONMATCHING
+#include "hud/hud.h"
+#endif
 #include "object/placement.h"
 #include "player/player.h"
 #include "stg01/school.h"
@@ -55,6 +58,43 @@ struct school_vars {
 };
 
 #define VARS(work) ((struct school_vars *)&(work)->vars)
+#ifdef NONMATCHING
+
+/* the found store, the port's own: each fish's place and angles as a
+ * school's run found them on a frame's first step, ahead of its move. that
+ * frame's first picture drew the fish so, and the second picture's pass
+ * draws each one halfway between them and where the frame left it. the
+ * store lies outside the fish's records, which the heap holds as shipped,
+ * and in the overlay's last data, which its file holds as zeros, so it
+ * moves none of the overlay's other data. FOUND_FISH holds every fish
+ * Big's act places, 450 in 15 schools, and FOUND_SCHOOLS a slot for each
+ * school. a school that finds no room draws as the frame left it */
+#define FOUND_FISH 450
+#define FOUND_SCHOOLS 15
+struct found_fish {
+    NJS_POINT3 pos;
+    Sint16 heading; /* heading's low 16 bits, all the draw reads of it */
+    Sint16 yaw;
+    Sint16 pitch;
+};
+/* a school's slot: its fish, from first, in the order run moves them */
+struct found_school {
+    const struct task *task;
+    Uint16 first;
+    Uint16 count;
+};
+static struct found_fish
+    found_fish[FOUND_FISH] LINKED_LAST_DATA(beach_school_found_fish);
+static struct found_school
+    found_schools[FOUND_SCHOOLS] LINKED_LAST_DATA(beach_school_found_schools);
+/* the frame the store holds, as play_time_get gave it, and the fish and
+ * slots it holds */
+static struct {
+    int frame;
+    Uint16 fish;
+    Uint16 schools;
+} found_held LINKED_LAST_DATA(beach_school_found_held);
+#endif
 
 /* every fish is active while the camera is within extent + ALL_WITHIN of
  * the tank's center. farther off, the share active falls linearly, to none
@@ -99,6 +139,59 @@ struct school_vars {
 static void beach_school_destroy(struct task *task);
 static void beach_school_run(struct task *task);
 static void beach_school_draw(struct task *task);
+#ifdef NONMATCHING
+
+/* room in the found store for count fish of task's, which run calls on a
+ * frame's first step ahead of its move, at either rate. the store starts
+ * over at a frame's first call. where no room is left it returns NULL, and
+ * voids any slot task holds still, so that the pass draws task's fish as
+ * the frame left them */
+static struct found_fish *beach_school_claim(const struct task *task, int count)
+{
+    struct found_school *school;
+    int frame = play_time_get();
+    int i;
+
+    if (found_held.frame != frame) {
+        found_held.frame = frame;
+        found_held.fish = 0;
+        found_held.schools = 0;
+    }
+    if (found_held.schools < FOUND_SCHOOLS &&
+        count <= FOUND_FISH - found_held.fish) {
+        school = &found_schools[found_held.schools++];
+        school->task = task;
+        school->first = found_held.fish;
+        school->count = count;
+        found_held.fish += count;
+        return &found_fish[school->first];
+    }
+    for (i = 0; i < found_held.schools; i++) {
+        if (found_schools[i].task == task) {
+            found_schools[i].task = NULL;
+        }
+    }
+    return NULL;
+}
+
+/* task's slot in the found store this frame, or NULL. the pass calls
+ * task's draw only where its run drew on the frame's first step, and that
+ * run claimed the slot, so a slot found is the frame's own */
+static const struct found_school *beach_school_found(const struct task *task)
+{
+    int i;
+
+    if (found_held.frame != play_time_get()) {
+        return NULL;
+    }
+    for (i = found_held.schools; i-- > 0;) {
+        if (found_schools[i].task == task) {
+            return &found_schools[i];
+        }
+    }
+    return NULL;
+}
+#endif
 
 /* draw the tank for the set editor: the marker cube, tinted green and
  * scaled to the tank. half is the tank's half-size along each axis */
@@ -280,6 +373,9 @@ static void beach_school_run(struct task *task)
     int yaw_step;
     Float origin_x;
     Float origin_y;
+#ifdef NONMATCHING
+    struct found_fish *found;
+#endif
 
     if (placement_try_leave_by(task, LEAVE_RANGE_SQUARED(work))) {
         return;
@@ -351,10 +447,22 @@ static void beach_school_run(struct task *task)
         limit_y = work->scl.y;
         limit_z = work->scl.z;
         fish = VARS(work)->fish;
+#ifdef NONMATCHING
+        found = beach_school_claim(task, count);
+#endif
         while (count--) {
             Float *position;
             Float *velocity;
 
+#ifdef NONMATCHING
+            if (found != NULL) {
+                found->pos = fish->pos;
+                found->heading = fish->heading;
+                found->yaw = fish->yaw;
+                found->pitch = fish->pitch;
+                found++;
+            }
+#endif
             schedule = count + TASK_TIMER(work);
             /* @hack spelling: the timer loaded, then decremented, which keeps
              * pos.x in FR5 and the position cursor in R4 (0x0c907b82,
@@ -581,6 +689,11 @@ static void beach_school_draw(struct task *task)
     Sint16 delta;
     Sint16 *difference;
     Float blend;
+#ifdef NONMATCHING
+    const struct found_school *school;
+    const struct found_fish *found = NULL;
+    int halfway = 0;
+#endif
 
     /* @hack spelling: work set inside the test with a comma, which keeps task
      * at sp+0 for the call (0x0c90803c, 0x0c908058); set before the if, 90
@@ -610,8 +723,43 @@ static void beach_school_draw(struct task *task)
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
     fish = VARS(work)->fish;
+#ifdef NONMATCHING
+    /* run moves and turns the active fish after its call of this, on a
+     * frame's first step alone. so in the second picture's pass the fish
+     * stand as the frame left them, where the next first picture draws them
+     * too. the pass draws each fish the found store holds halfway between
+     * where run found it and where the frame left it, an angle by half its
+     * 16-bit change, and puts the fish back after its draw */
+    if (frame_redrawing && (school = beach_school_found(task)) != NULL) {
+        found = &found_fish[school->first];
+        halfway = school->count;
+    }
+#endif
     njPushMatrix(NULL);
     while (count--) {
+#ifdef NONMATCHING
+        NJS_POINT3 left;
+        Angle left_heading;
+        Sint16 left_yaw;
+        Sint16 left_pitch;
+        int moved = halfway-- > 0;
+
+        if (moved) {
+            left = fish->pos;
+            left_heading = fish->heading;
+            left_yaw = fish->yaw;
+            left_pitch = fish->pitch;
+            fish->pos.x = (found->pos.x + left.x) * 0.5F;
+            fish->pos.y = (found->pos.y + left.y) * 0.5F;
+            fish->pos.z = (found->pos.z + left.z) * 0.5F;
+            fish->heading = found->heading +
+                            (Sint16)((Sint16)left_heading - found->heading) / 2;
+            fish->yaw = found->yaw + (Sint16)(left_yaw - found->yaw) / 2;
+            fish->pitch =
+                found->pitch + (Sint16)(left_pitch - found->pitch) / 2;
+            found++;
+        }
+#endif
         /* @bug uninitialized: a fish's first draw turns it by a heading the
          * heap left (MOV.L @(24,R14),R2 at 0x0c9080d8), and run eases it on
          * from there (0x0c907f9c). the scatter stores every field but heading
@@ -648,6 +796,14 @@ static void beach_school_draw(struct task *task)
             break;
         }
         matrix_load_parent();
+#ifdef NONMATCHING
+        if (moved) {
+            fish->pos = left;
+            fish->heading = left_heading;
+            fish->yaw = left_yaw;
+            fish->pitch = left_pitch;
+        }
+#endif
         fish++;
     }
     /* @hack redundant: never-run prints, which keep the count in R8 and the

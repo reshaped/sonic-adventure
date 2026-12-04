@@ -84,8 +84,9 @@ if '-MD' in args or '-M' in args:
 '''
 # a pass over one file, as tools/floats.py, marks.py's mark and ninja, and refs.py are: it adds a line to the .i or
 # .ll file its arguments name, MARK and its other arguments. marks.py's tree copies src/, modules/ and events/'s C
-# and headers under its directory, each under a line of MARK, writes a file only where its text changes, as the
-# slice's does, and removes none
+# and headers under its directory, each under a line of MARK, and writes a file only where its text changes. It
+# removes each C file or header under those three in its directory whose source is gone, and no other, as the
+# slice's does
 PASS = r'''import os
 import sys
 MARK = 'a pass'
@@ -106,6 +107,11 @@ if args[0] == 'tree':
                 if name.endswith(('.c', '.h')):
                     path = os.path.join(directory, name)
                     put(os.path.join(args[1], path), f'/* {MARK} */\n' + open(path).read())
+        for directory, _, names in os.walk(os.path.join(args[1], root)):
+            for name in names:
+                copy = os.path.join(directory, name)
+                if name.endswith(('.c', '.h')) and not os.path.isfile(os.path.relpath(copy, args[1])):
+                    os.remove(copy)
     put(os.path.join(args[1], 'overlaid.txt'), 'none\n')
 else:
     read = next(arg for arg in args if arg.endswith(('.i', '.ll')))
@@ -535,6 +541,20 @@ class Slice(unittest.TestCase):
                                                         'src/system/loader.h')])
         self.assertEqual(after, self.fresh(files, gone=('src/shared.h', 'src/unread.h', 'src/main.h')))
 
+    def test_leaves_each_file_under_the_copy_outside_the_roots_marks_py_writes(self):
+        # the directory NATIVE names may hold files no build wrote. Of the copy's directory, the build owns only the
+        # roots marks.py writes, src/, modules/ and events/: a file beside them stays, though the checkout holds none
+        # at its path, and a copy in them whose source left the tree still goes
+        kept = ('notes.h', 'notes/a.c')
+        root = self.built()
+        for path in kept:
+            (root / TREE / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / TREE / path).write_text('/* no source */\n')
+        (root / 'src/unread.h').unlink()
+        self.again(root)
+        self.assertEqual([path for path in kept if (root / TREE / path).is_file()], list(kept))
+        self.assertFalse((root / TREE / 'src/unread.h').exists())
+
     def test_links_a_program_again_once_a_source_leaves_it(self):
         # a.c and its header leave the tree and mod's table. What the slice built of a.c stays under its obj/, where
         # no link names it
@@ -792,6 +812,18 @@ class Pins(unittest.TestCase):
         (root / 'tools/vulkan/fetched.txt').unlink()
         self.again(root)
         self.assertEqual(asked(root), [DOWNLOADS[CORE][0]])
+
+    def test_writes_no_receipt_over_a_line_of_tools_sha256sums_out_of_form(self):
+        # tools/SHA256SUMS gives Vulkan's licence a line with a tab where two spaces belong, which the fetch takes
+        # and sha256sum -c passes over unless --strict. make writes no receipt and compiles nothing against
+        # Vulkan's headers
+        listed = pinned()['tools/SHA256SUMS'].replace(f'  {LICENSE}', f'\t{LICENSE}')
+        with sliced({**pinned(), 'tools/SHA256SUMS': listed}) as root:
+            status, output = play(root, goal=RASTER)
+            self.assertNotEqual(status, 0, output)
+            self.assertIn('1 line is improperly formatted', output)
+            self.assertFalse((root / 'tools/vulkan/fetched.txt').exists())
+            self.assertFalse((root / RASTER).exists())
 
     def test_fetches_llvm_mingw_again_once_its_sum_or_its_archive_changes_and_compiles_for_windows_again(self):
         # the front end's object for Windows waits on llvm-mingw's receipt: make fetches the archive, unpacks it and

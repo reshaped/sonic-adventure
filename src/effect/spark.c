@@ -4,6 +4,9 @@
 
 #include "draw/model.h"
 #include "effect/spark.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 /* the last of the sixteen steps a spark lives */
@@ -15,6 +18,9 @@
 #define SPARK_HALF_LENGTH 0.3F
 
 static void spark_step(struct task *task);
+#ifdef NONMATCHING
+static void spark_redraw(struct task *task);
+#endif
 
 /* the line's colors: orange at its head, then magenta at its tail */
 static NJS_COLOR spark_colors[2] = {
@@ -39,6 +45,53 @@ void spark_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float unused)
     }
 }
 
+#ifdef NONMATCHING
+/* draw the spark for the second picture, half its next move on from where
+ * step 0 left it: a spark moves on a frame's first step alone. the next
+ * move is the speed as spark_step slows and drops it. the line lies along
+ * that move, centered half of it past pos. it moves nothing */
+static void spark_draw_still(const struct task_work *work)
+{
+    NJS_VECTOR next;
+    NJS_VECTOR half;
+    Float scale;
+
+    next.x = work->scl.x * 0.975F;
+    next.y = (work->scl.y * 0.975F) + -0.085F;
+    next.z = work->scl.z * 0.975F;
+    scale = _builtin_fsrra(njScalor2(&next)) * SPARK_HALF_LENGTH;
+    half.x = next.x * scale;
+    half.y = next.y * scale;
+    half.z = next.z * scale;
+    next.x = work->pos.x + (next.x * 0.5F);
+    next.y = work->pos.y + (next.y * 0.5F);
+    next.z = work->pos.z + (next.z * 0.5F);
+    spark_ends[0].x = next.x + half.x;
+    spark_ends[0].y = next.y + half.y;
+    spark_ends[0].z = next.z + half.z;
+    spark_ends[1].x = next.x - half.x;
+    spark_ends[1].y = next.y - half.y;
+    spark_ends[1].z = next.z - half.z;
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+    njDrawLine3D(&spark_line, 1, NJD_DRAW_NORMAL);
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
+}
+
+/* the spark's callback, which its step 1 names only in a split frame whose
+ * step 1 draws nothing, as port.h's frame_later_draws says. the second
+ * picture's pass calls it where step 0 drew the spark in view, and its run
+ * of the step draws the spark as step 1 draws it in the other split frames.
+ * SEGA's pause, which may call it too, draws nothing of it, as shipped */
+static void spark_redraw(struct task *task)
+{
+    if (frame_redrawing) {
+        spark_step(task);
+    }
+}
+
+#endif
 /* a spark keeps its speed in work->scl. it moves only on a frame's first
  * step, while a sphere of SPARK_VIEW_RADIUS about it is in view. there it
  * keeps 0.975 of its speed, gains 0.085 downward and moves. it then draws
@@ -60,10 +113,40 @@ static void spark_step(struct task *task)
     Float scale;
 
     work = task->work;
+#ifdef NONMATCHING
+    /* the pass's run, by spark_redraw, neither counts nor ends the spark */
+    if (!frame_redrawing && TASK_TIMER(work)++ > SPARK_LAST) {
+#else
     if (TASK_TIMER(work)++ > SPARK_LAST) {
+#endif
         task_kill(task);
         return;
     }
+#ifdef NONMATCHING
+    /* the spark draws Ninja's line, which no record keeps for a replay. so
+     * the second picture of a split frame, a frame of play shown as two
+     * pictures, shows no spark unless the spark draws one for it. step 1
+     * draws the spark for that picture where port.h's FRAME_DRAWS says, half
+     * its next move on from where step 0 left it: a spark moves on step 0
+     * alone, as shipped. in a split frame where FRAME_DRAWS says not, step 1
+     * names spark_redraw the spark's callback, and the pass's run draws it
+     * so, at frame_step 0, where FRAME_DRAWS holds. step 0 takes the
+     * callback back, so a frame whose step 1 draws has none to call */
+    if (frame_step != 0 || frame_redrawing) {
+        if (FRAME_DRAWS()) {
+            present_untimed(TRUE);
+            if (draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z,
+                                      SPARK_VIEW_RADIUS)) {
+                spark_draw_still(work);
+            }
+            present_untimed(FALSE);
+        } else if (frame_split && !frame_later_draws) {
+            task->draw = spark_redraw;
+        }
+        return;
+    }
+    task->draw = NULL;
+#endif
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z,
                      SPARK_VIEW_RADIUS)) {
         /* @hack spelling: each vector through a pointer, read forward and

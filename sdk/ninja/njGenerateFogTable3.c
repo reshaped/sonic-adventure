@@ -84,8 +84,23 @@ void njGenerateFogTable3(NJS_FOG_TABLE fog, Float n, Float f)
      * is njGenerateFogTable's */
     if (-n <= -f / ENTRY_DIVISOR(FOG_TABLE_ENTRIES)) {
         for (i = 0; i < FOG_TABLE_ENTRIES; i++) {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            /* an entry's divisor, a whole count of sixteenths, lies from 1 to
+             * 248, so SH4ZAM's shz_invf_fsrra, FSRRA of its square, gives
+             * its reciprocal within 2^-20. the table shades the picture
+             * alone: kmSetFogTable truncates an entry times 255 to a byte,
+             * which 2^-20 moves a step at most, where the entry lies on one */
+            fog[i] = shz_invf_fsrra((Float)((1 << (i >> 4)) * ((i & 15) + 16)) /
+                                    16.0F);
+#else
             fog[i] =
                 1.0F / ((Float)((1 << (i >> 4)) * ((i & 15) + 16)) / 16.0F);
+#endif
+#else
+            fog[i] =
+                1.0F / ((Float)((1 << (i >> 4)) * ((i & 15) + 16)) / 16.0F);
+#endif
         }
     } else {
         /* count the entries farther than n, which come first */
@@ -111,10 +126,38 @@ void njGenerateFogTable3(NJS_FOG_TABLE fog, Float n, Float f)
          * trade, and so do 15 and 1, and 33 of 266 words differ */
         i = 0;
         range = n - f;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* the count above keeps FDIV's quotients: each decides whether an
+         * entry lies farther than n, and FSRRA's could cross an n that one
+         * equals, as windy.c's -10 equals -1200 / 120. the quotients here
+         * fill the entries alone. the test of n above leaves an entry
+         * counted only for f below 0. range is then -f less -f over the
+         * count's divisor, 17/16 or more, so above 0 where count is 1 or
+         * more, and each divisor lies from 1 to 248. the callers' f lie from
+         * -9999 to -108. so SH4ZAM's shz_divf_fsrra and shz_invf_fsrra,
+         * FSRRA of a divisor's square, give each quotient within 2^-20 of
+         * it, which moves a byte of kmSetFogTable's a step at most */
+        if (count > 0) {
+            Float inverse_range = shz_invf_fsrra(range);
+
+            for (; i < count; i++) {
+                distance = shz_divf_fsrra(-f, ENTRY_DIVISOR(i));
+                fog[i] = 1.0F - ((-f - distance) * inverse_range);
+            }
+        }
+#else
         for (; i < count; i++) {
             distance = -f / ENTRY_DIVISOR(i);
             fog[i] = 1.0F - ((-f - distance) / range);
         }
+#endif
+#else
+        for (; i < count; i++) {
+            distance = -f / ENTRY_DIVISOR(i);
+            fog[i] = 1.0F - ((-f - distance) / range);
+        }
+#endif
         for (i = count; i < FOG_TABLE_ENTRIES; i++) {
             fog[i] = 0.0F;
         }

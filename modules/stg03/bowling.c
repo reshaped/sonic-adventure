@@ -693,6 +693,12 @@ static void platform_scroll(struct task_work *work, int amount)
         }
     }
 }
+
+/* the platform's materials whose textures platform_set_textures sets: the
+ * six that mark the rounds, and material 3. it sets the child's material 1
+ * too */
+#define TEXTURED 7
+static const Uint8 platform_textured[TEXTURED] = {2, 5, 7, 8, 10, 13, 3};
 #endif
 
 static void platform_draw(struct task *task)
@@ -700,17 +706,31 @@ static void platform_draw(struct task *task)
     struct task_work *work = task->work;
     NJS_OBJECT *object;
     Angle angle;
-
 #ifdef NONMATCHING
-    /* the step sets the rounds' marks, the flash and the scroll only around
-     * its own call of this. the second picture's pass sets them so */
-    if (frame_redrawing && work->mode >= PLATFORM_REWARD) {
+    /* PLATFORM_REWARD and PLATFORM_DONE set the rounds' marks and the flash
+     * ahead of their call of this, and REWARD scrolls the uvs around it. the
+     * second picture's pass sets them so for its draw. every platform draws
+     * the one model, and the steps leave the marks they set, which a
+     * platform in PLATFORM_SPIN draws. so the pass puts back each texture it
+     * set, and the uvs, as it found them */
+    int dressed = frame_redrawing && work->mode >= PLATFORM_REWARD;
+    Uint32 kept[TEXTURED + 1];
+    int i;
+
+    if (dressed) {
+        for (i = 0; i < TEXTURED; i++) {
+            kept[i] = VARS(work)
+                          ->object->model->mats[platform_textured[i]]
+                          .attr_texId;
+        }
+        kept[TEXTURED] = VARS(work)->object->child->model->mats[1].attr_texId;
         if (work->mode == PLATFORM_REWARD) {
             platform_scroll(work, work->timer);
         }
         platform_set_textures(task);
     }
 #endif
+
     if (!frame_step) {
         texture_set_stage();
         njPushMatrix(NULL);
@@ -730,12 +750,15 @@ static void platform_draw(struct task *task)
         njPopMatrix(1);
     }
 #ifdef NONMATCHING
-    if (frame_redrawing && work->mode >= PLATFORM_REWARD) {
+    if (dressed) {
         if (work->mode == PLATFORM_REWARD) {
             platform_scroll(work, -work->timer);
         }
-        VARS(work)->object->model->mats[3].attr_texId = PLAIN_TEXTURE;
-        VARS(work)->object->child->model->mats[1].attr_texId = PLAIN_TEXTURE;
+        for (i = 0; i < TEXTURED; i++) {
+            VARS(work)->object->model->mats[platform_textured[i]].attr_texId =
+                kept[i];
+        }
+        VARS(work)->object->child->model->mats[1].attr_texId = kept[TEXTURED];
     }
 #endif
 }
@@ -976,6 +999,21 @@ static void ball_draw(struct task *task)
 {
     struct task_work *work = task->work;
     Angle angle;
+#ifdef NONMATCHING
+    /* a sinking ball's step fades it only around its own call of this. the
+     * second picture's pass fades it so. the mirrors' reflections of it,
+     * which draw it through this, draw it unfaded there, as the reflections
+     * its step runs ahead of the fade do */
+    int fading = present_drawing(task) && work->mode == BALL_SINKING;
+
+    if (fading) {
+        NJS_ARGB material = ball_material;
+
+        draw_attr_save();
+        draw_attr_set(0, NJD_FLAG_USE_ALPHA);
+        njSetConstantMaterial(&material);
+    }
+#endif
 
     if (!frame_step) {
         texture_set_stage();
@@ -986,6 +1024,11 @@ static void ball_draw(struct task *task)
         draw_tree(VARS(work)->object);
         njPopMatrix(1);
     }
+#ifdef NONMATCHING
+    if (fading) {
+        draw_attr_restore();
+    }
+#endif
 }
 
 /* draw the ball's shadow at scale 2, then let the ball fall. scl.y is its

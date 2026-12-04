@@ -41,13 +41,36 @@ void main(void)
     OVERLAY_LIBRARY = &ovg_libhdl;
     GD_LIBRARY = &gdg_fs_libhdl;
     sbInitSystem(NJD_RESOLUTION_640x480_NTSCI, NJD_FRAMEBUFFER_MODE_RGB565, 1);
-    /* on a disc without sp.bin, this loop never ends */
+    /* @bug logic: the jump waits on no load that worked. on a disc without
+     * sp.bin the open's loop never ends, as each try searches the directory
+     * gdFsInit read (the BT at 0x8ce00358). the size query's and the read's
+     * results go unread (the JSRs at 0x8ce0035e and 0x8ce00370), so a read
+     * that fails jumps into what it left at PASSPORT_AREA, over
+     * 1ST_READ.BIN's code */
+#ifdef NONMATCHING
+    /* repairs the jump the tag names: this side tries the open once, and
+     * jumps only once a read of one sector or more has worked. otherwise
+     * the system ends and the console returns to the boot ROM, as
+     * sbInitSystem leaves where the file system won't start. nothing of the
+     * game's can report it: sp.bin loads over 1ST_READ.BIN */
+    file = gdFsOpen(name, NULL);
+    sectors = 0;
+    if (file != NULL && gdFsGetFileSize(file, &size)) {
+        sectors = (size + GDD_FS_SCTSIZE - 1) >> 11;
+    }
+    if (sectors <= 0 ||
+        gdFsRead(file, sectors, (void *)PASSPORT_AREA) != GDD_ERR_OK) {
+        sbExitSystem();
+        syBtExit();
+    }
+#else
     while (file == NULL) {
         file = gdFsOpen(name, NULL);
     }
     gdFsGetFileSize(file, &size);
     sectors = (size + GDD_FS_SCTSIZE - 1) >> 11;
     gdFsRead(file, sectors, (void *)PASSPORT_AREA);
+#endif
     gdFsClose(file);
     sbExitSystem();
     OVERLAY_LIBRARY = overlay;

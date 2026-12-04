@@ -180,10 +180,30 @@ static void fountain_draw(struct task *task)
     Float width;
     Float height;
     Angle ang;
+#ifdef NONMATCHING
+    NJS_TEXLIST *texlist;
+#endif
 
+#ifdef NONMATCHING
+    /* the fountain has children, so the second picture's pass gives its
+     * callback no earlier work, and the jet drawn there would show the
+     * next first picture's pulse, wobble and water frame. step 1 draws the
+     * jet for that picture where port.h's FRAME_DRAWS says, as that step
+     * found it, and the pass then makes no call. where it says not, the
+     * pass's call draws the jet as the frame left it. step 0 alone keeps
+     * the texlist in the work, as the shipped draw does */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+        texlist = &fountain_texlists[WATER_FRAME(work)];
+        if (frame_step == 0) {
+            MODEL(work)->texlist = texlist;
+        }
+        njSetTexture(texlist);
+#else
     if (!frame_step) {
         MODEL(work)->texlist = &fountain_texlists[WATER_FRAME(work)];
         njSetTexture(MODEL(work)->texlist);
+#endif
         njPushMatrix(NULL);
         height = 1.0F / work->scl.y;
         width = 0.4F + (0.6F * work->scl.y);
@@ -204,6 +224,9 @@ static void fountain_draw(struct task *task)
         draw_model(child->model);
         njPopMatrix(1);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

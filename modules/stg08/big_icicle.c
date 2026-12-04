@@ -73,7 +73,16 @@ extern NJS_OBJECT futa_m2_broken_object;
 #define SE_FUTA_BREAK 224
 
 /* a puff's alpha: more than 0.4 and at most 0.7, nearer 0.7 more often */
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#define PUFF_ALPHA()                                                           \
+    (0.4F + (0.3F * (1.0F - shz_powif(rand() * RAND_SCALE, 2))))
+#else
 #define PUFF_ALPHA() (0.4F + (0.3F * (1.0F - powf(rand() * RAND_SCALE, 2.0F))))
+#endif
+#else
+#define PUFF_ALPHA() (0.4F + (0.3F * (1.0F - powf(rand() * RAND_SCALE, 2.0F))))
+#endif
 
 /* an icicle's phase: it hangs, falls, lands until it settles, then is down.
  * the big icicle's record keeps its own phase in mode */
@@ -510,8 +519,18 @@ static void big_icicle_hang(struct big_icicle *icicle, struct task_work *work)
      * runs 96 bytes short and 104 of 712 words differ */
     for (i = 0; i < 2; ++i) {
         drop = icicle->landing - icicle->height;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        speed = njSqrt(-(drop * (2.0F * ICICLE_GRAVITY))) *
+                (1.0F - shz_powif(0.5F, 500)) * 2.0F;
+#else
         speed = njSqrt(-(drop * (2.0F * ICICLE_GRAVITY))) *
                 (1.0F - powf(0.5F, 500.0F)) * 2.0F;
+#endif
+#else
+        speed = njSqrt(-(drop * (2.0F * ICICLE_GRAVITY))) *
+                (1.0F - powf(0.5F, 500.0F)) * 2.0F;
+#endif
     }
     icicle->landing += speed;
     icicle->shake_speed = 0.0F;
@@ -899,9 +918,20 @@ static void big_icicle_draw(struct task *task)
     if (placement_try_leave_by(task, BIG_ICICLE_RANGE)) {
         return;
     }
+#ifdef NONMATCHING
+    /* the icicles move after the step draws them, from a record the second
+     * picture's pass gives no earlier value of. so step 1 draws them for that
+     * picture too, where port.h's FRAME_DRAWS says, and the pass skips this
+     * callback */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step) {
         return;
     }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateY, work->ang.y, ang);
@@ -957,6 +987,9 @@ static void big_icicle_draw(struct task *task)
         njPopMatrix(1);
     }
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* a puff from snow_pool. it drifts, slows and runs through its frames. it
@@ -1468,10 +1501,23 @@ static void futa_draw(struct task *task)
     if (placement_try_leave_by(task, FUTA_RANGE)) {
         return;
     }
+#ifdef NONMATCHING
+    /* a broken lid's pieces move after the step draws them, from a record
+     * the second picture's pass gives no earlier value of. so step 1 draws
+     * the lid for that picture too, where port.h's FRAME_DRAWS says */
+    if (!FRAME_DRAWS() ||
+        !draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z,
+                               FUTA(work)->futa->whole->model->r +
+                                   VIEW_MARGIN)) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z,
                       FUTA(work)->futa->whole->model->r + VIEW_MARGIN)) {
         return;
     }
+#endif
     texture_set_stage();
     switch (work->mode) {
     case FUTA_WHOLE:
@@ -1516,4 +1562,7 @@ static void futa_draw(struct task *task)
     if (0) {
         njPopMatrix(1);
     }
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }

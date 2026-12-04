@@ -4,8 +4,9 @@
 extern float _in_floors(float x);
 
 #ifdef NONMATCHING
-/* each C call inlines mathf.h's zam_floorf. njRoundOff's assembly calls
- * this definition */
+/* each C call inlines mathf.h's zam_floorf, and njRoundOff rounds by
+ * SH4ZAM's shz_truncf, so no code of make dc's calls this definition. the
+ * shipped njRoundOff's assembly calls it */
 #undef floorf
 #endif
 float floorf(float x)

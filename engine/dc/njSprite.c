@@ -37,7 +37,7 @@ Float port_wide_x(Float x)
      * screen's left edge at WIDE_MIDDLE */
     Float at = port_pillarbox ? 320.0F : 320.0F + port_wide_anchor;
 
-    return at + ((x - at) * port_draw_aspect);
+    return shz_lerpf(at, x, port_draw_aspect);
 }
 
 Int port_wide_squeezes(void)

@@ -380,6 +380,14 @@ static void sky_deck_shell_step(struct task *task)
     Float z;
     Float floor;
 
+#ifdef NONMATCHING
+    /* the shell draws, then moves and adds its place to its trail, which its
+     * record holds. the second picture's pass can give the callback the place
+     * the last step found, but no earlier trail, which would lead the shell
+     * by a step. so the shell asks for the frame's last work, as port.h's
+     * present_plain says */
+    present_plain();
+#endif
     x = *(Float *)speed;
     speed += sizeof(Float);
     y = *(Float *)speed;

@@ -44,9 +44,22 @@ static void e102_getsec_step(struct task *task)
         }
         break;
     }
+#ifdef NONMATCHING
+    /* the count has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprites for the second, where
+     * step 0 raised them. step 1 draws the count for that picture where
+     * port.h's FRAME_DRAWS says, as that step raised it. its sprites, drawn
+     * between present_untimed's begin and end, stand there for step 0's.
+     * where FRAME_DRAWS says not, the pass replays step 0's sprites */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     seconds = VARS(work)->seconds;
     if (seconds > 99) {
         digits = 3;
@@ -74,6 +87,9 @@ static void e102_getsec_step(struct task *task)
         seconds /= 10;
     }
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 void e102_getsec_create(struct task_work *from, int seconds)

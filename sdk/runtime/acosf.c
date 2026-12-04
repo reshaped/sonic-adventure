@@ -1,5 +1,10 @@
 #include <errno.h>
 #include <mathf.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <sh4zam/shz_trig.h>
+#endif
+#endif
 
 extern float _in_acoss(float x);
 
@@ -7,6 +12,19 @@ float acosf(float x)
 {
     float result;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side returns SH4ZAM's arccosine, within 8e-6 radians of acos's.
+     * an x of 1 or more gives 0, and one of -1 or less pi, where the runtime
+     * gives a NaN past 1 in size, and errno stays as it was. a NaN x comes
+     * back, a NaN as the runtime's is: make dc's >= holds for a NaN, as
+     * SHC's does, so shz_acosf would give 0 */
+    if (x != x) {
+        return x;
+    }
+    return shz_acosf(x);
+#endif
+#endif
     result = _in_acoss(x);
     /* a NaN result sets errno to EDOM, and an infinite one ERANGE */
     /* @hack type: result's bits read through its address, which SHC forms from

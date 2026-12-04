@@ -447,13 +447,41 @@ static void shelter_lower_water_4_step(struct task *task)
 static void shelter_lower_water_4_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#ifdef NONMATCHING
+    struct task_work *surface;
+    int texture;
+    Uint32 *id;
+    Uint32 kept;
+#endif
 
     if (frame_step == 0) {
+#ifdef NONMATCHING
+        /* the piece shares its material with the deep water and a sheet,
+         * and its step sets the surface's texture ahead of its draw. the
+         * surface steps the piece before it counts, and its tick is 0 only
+         * after a step that moved it on to its next texture. the second
+         * picture's pass so sets the texture the piece's last step drew.
+         * the draw then puts back the texture it found, so the pass leaves
+         * the material as the frame's last step left it */
+        id = &shelter_lower_water_4_object.model->mats->attr_texId;
+        kept = *id;
+        if (frame_redrawing) {
+            surface = task->parent->work;
+            texture = surface->submode;
+            if (surface->tick == 0) {
+                texture = (texture + TEXTURES - 1) % TEXTURES;
+            }
+            *id = texture;
+        }
+#endif
         njSetTexture(&shelter_suimen_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         draw_tree(&shelter_lower_water_4_object);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        *id = kept;
+#endif
     }
 }
 

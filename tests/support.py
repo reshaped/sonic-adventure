@@ -103,7 +103,9 @@ GAME_TREE = {
                             '    switch (character) {\n    case CHARACTER_SONIC:\n'
                             '        loader_read_prs("s_mot.PRS", MOTION_AREA);\n        break;\n    }\n}\n'),
     'src/event/play.c': ('#define EVENT_MODULE ((struct event_module *)0x0cb80000)\n'
-                         '#define EVENT_MODULE_SIZE 0x48000\n'),
+                         '#define EVENT_MODULE_SIZE 0x48000\n\nvoid event_load(int number)\n{\n'
+                         '    word = (int *)EVENT_MODULE;\n    for (i = EVENT_MODULE_SIZE / 4; i != 0; i--) {\n'
+                         '        *word++ = 0;\n    }\n}\n'),
     'sdk/shinobi/strt2.c': '#define STACK_BOTTOM 0x8c00c000\n#define STACK_TOP 0x8c00f400\n',
     'src/system/sbinit.c': '#define HEAP_SIZE 0x100000\n',
     'loader/sbinit.c': '#define HEAP ((void *)0x8cf00000)\n#define HEAP_SIZE 0x100000\n',
@@ -117,7 +119,15 @@ GAME_TREE = {
                                     ('KNUCKLES.PRS', 'EV_TR2_BIG.PRS', 'AMY.PRS', 'MILES.PRS')),
     'src/progress/recorder.h': '#define DEMO_RECORDING ((struct pad_sample *)0x0cbe0000)\n',
     'src/system/texture.c': ('#ifdef NONMATCHING\n#define FILE_ROOM(size) (SECTORS(size) * SECTOR_SIZE)\n#else\n'
-                             '#define FILE_ROOM(size) (((size) + 255) & ~255)\n#endif\n'),
+                             '#define FILE_ROOM(size) (((size) + 255) & ~255)\n#endif\n\n'
+                             'static Sint32 load_prs(char *name, NJS_TEXLIST *texlist)\n{\n#ifdef NONMATCHING\n'
+                             '    sectors = SECTORS(size);\n    file = WORK_AREA_END - FILE_ROOM(size);\n'
+                             '    loader_must_read_tries(gdfs, path, sectors, file, TRIES);\n#else\n'
+                             '    sectors = SECTORS(size);\n    file = WORK_AREA_END - FILE_ROOM(size);\n#endif\n'
+                             '    return 0;\n}\n\nSint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)\n{\n'
+                             '#ifdef NONMATCHING\n    sectors = SECTORS(size);\n    file = WORK_AREA - FILE_ROOM(size);\n'
+                             '    loader_must_read_tries(gdfs, name, sectors, file, TRIES);\n#endif\n'
+                             '    return 0;\n}\n'),
     'src/progress/demo.c': ('static struct demo demos[DEMO_COUNT] = {\n'
                             '    {STAGE_A, 0, CHARACTER_SONIC, DEMO_NO_EVENT},\n};\n\nvoid demo_advance(void)\n{\n'
                             '    loader_read_file("K_SONIC.bin", DEMO_RECORDING);\n}\n'),

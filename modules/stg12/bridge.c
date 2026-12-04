@@ -300,7 +300,15 @@ static void shelter_bridge_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the bridge draws and then turns and slides. its children keep the
+     * pass from giving it what its last step found, so step 1 draws it
+     * too, where port.h's FRAME_DRAWS says */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         texture_set_stage();
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -308,6 +316,9 @@ static void shelter_bridge_draw(struct task *task)
         njTranslate(NULL, 0.0F, 0.0F, REACH(work));
         draw_model(&shelter_bridge_model);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -477,13 +488,23 @@ static void shelter_bridge_arm_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the arm draws and then follows the bridge, which draws on step 1
+     * too. so the arm does, where port.h's FRAME_DRAWS says */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         texture_set_stage();
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
         draw_model(&shelter_bridge_arm_model);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

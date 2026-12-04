@@ -170,11 +170,18 @@ struct render_target {
 
 /* 4 bytes no code reads; their type is unknown */
 static KMBYTE dat_8c67f388[4] = {0};
+#ifdef NONMATCHING
+/* make dc takes kmRender, which switches the bank, from engine/dc/owner.c, so
+ * kmSetFramebufferTexture reads owner.c's */
+extern KMDWORD owner_vertex_bank;
+#define vertex_bank owner_vertex_bank
+#else
 /* the vertex buffer bank, 0 or 1, that this file's calls give
  * kmiFlipVertexBuffer. kmRender switches it to the other bank before its call,
  * and the other calls keep it. kmSetFramebufferTexture takes it as a frame
  * buffer's index */
 static KMDWORD vertex_bank = 0;
+#endif
 /* 1 from kmRenderDirect until the next kmRender or kmRenderTexture. while it
  * is 1, kmFlipFrameBuffer sends no lists, and gives the tile accelerator the
  * new write slot */

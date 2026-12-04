@@ -21,14 +21,17 @@ Int port_split_wanted;
  * so it splits a replay's frames as it does play's. the toggle asks 60 only
  * where the game's frames may split. the engine may hold 60 at 30, as where
  * 16:9 changes. port_split_wanted is TRUE only where the engine applies 60.
- * an engine that refuses the mode applies none. present_end draws the
- * overlay between wide_end and wide_apply. so the port's timing readout
- * names the 16:9 the frame drew with */
+ * an engine that refuses the mode applies none. the overlay's present_shown
+ * reads port_split_wanted as the frame ending wanted it, so the frames to
+ * come take theirs only after the overlay has measured that frame.
+ * present_end draws the overlay between wide_end and wide_apply. so the
+ * port's timing readout names the 16:9 the frame drew with */
 void frame_end(Uint32 wait, int late)
 {
     sa_mode asked = {SA_ASPECT_4_3, 30, 0, 0};
     sa_mode applied;
     Uint32 window;
+    Int wanted;
 
     if (port_toggles[TOGGLE_WIDE]) {
         asked.aspect = SA_ASPECT_16_9;
@@ -40,14 +43,15 @@ void frame_end(Uint32 wait, int late)
     }
     window = demo_playing || recording_on ? SA_ASPECT_4_3 : asked.aspect;
     sa_present_window(SA_DC_ENGINE, window);
-    port_split_wanted =
-        sa_present_mode(SA_DC_ENGINE, &asked, &applied) == SA_OK &&
-        applied.rate == 60;
+    wanted = sa_present_mode(SA_DC_ENGINE, &asked, &applied) == SA_OK &&
+             applied.rate == 60;
     /* measure the frame before skip_frame can change frame_interval, which
      * overlay_end reads. a skip's interval is 0, and its frames take only
      * the vsyncs they run late. a split frame's busy time leaves out its
-     * wait for the middle vsync */
+     * first picture's flip's wait for the TA and the bank, which
+     * present_idle gives */
     overlay_end(wait, wait - _nj_wait_vsync_out_ - present_idle(), late);
+    port_split_wanted = wanted;
     skip_frame();
     port_curtain_advance();
     wide_end();

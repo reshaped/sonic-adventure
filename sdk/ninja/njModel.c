@@ -29,9 +29,9 @@
 #define STRIP_COUNT 0x7fff
 /* the texture number, in the low 30 bits of a material's attr_texId */
 #define MATERIAL_TEXTURE 0x3fffffff
-/* a key, which names the lighting a work vertex's colors hold, is a material
- * index ored with a light side: 0 for the front face, or BACK_FACE for the
- * back, which njCalculateLightsRGB takes as reverse */
+/* a key, which names the lighting a lit drawer gave a work vertex's colors,
+ * is a material index ored with a light side: 0 for the front face, or
+ * BACK_FACE for the back, which njCalculateLightsRGB takes as reverse */
 #define BACK_FACE 0x8000
 /* the store queue sends 32-byte packets. a byte count shifted right by
  * PACKET_SHIFT counts them */
@@ -53,7 +53,8 @@ union color_word {
  *
  * lit_key holds the key a lit drawer last lit the vertex under. the point loops
  * write it as 0xffffffff, which no key takes. a flat or unlit drawer stores
- * colors in payload and leaves lit_key as it is */
+ * colors in payload and leaves lit_key as it is, so a lit drawer under that
+ * key afterwards sends the colors the flat or unlit drawer left in payload */
 struct model_vertex {
     union {
         Uint32 cmd;
@@ -274,33 +275,17 @@ static void submit_work_vertex(const struct model_vertex *vertex)
  * queue_cursor 32 bytes. FPSCR.SZ must be 0, as for submit_work_vertex */
 #ifdef DREAMCAST
 #ifdef NONMATCHING
-/* the asm is the pinned SH4ZAM's shz_sq_memcpy32_1's, whose two FSCHGs lie
- * inside it. at njModel.o's -Os, GCC leaves that routine's SH-4 body,
- * shz_sq_memcpy32_1_sh4, out of line. through SH4ZAM, each clipper would call
- * it for each packet. the pair moves need block on an 8-byte boundary. each
- * block is an element of vtx2 or vtx4, on a 32-byte one in njModelGlobal.src's
- * BSG32. as in submit_work_vertex, the m input keeps GCC's stores to block
- * ahead of the asm, which declares no memory output */
-ALWAYS_INLINE void submit_packet(void *block)
+/* SH4ZAM's shz_sq_memcpy32_1 moves the packet and sends it, and its two
+ * FSCHGs lie inside its asm. the routine's SH-4 body, shz_sq_memcpy32_1_sh4,
+ * is a plain inline, which GCC leaves out of line at njModel.o's -Os: each
+ * clipper would then call it for each packet. flatten has GCC inline it here,
+ * and so in each clipper. the pair moves need block on an 8-byte boundary.
+ * each block is an element of vtx2 or vtx4, on a 32-byte one in
+ * njModelGlobal.src's BSG32. the routine names block's bytes as its memory
+ * input, which keeps GCC's stores to block ahead of its asm */
+ALWAYS_INLINE __attribute__((flatten)) void submit_packet(void *block)
 {
-    const void *source = block;
-    Uint32 *packet = queue_cursor;
-
-    __asm__ volatile("fschg\n\t"
-                     "fmov @%[source]+,dr0\n\t"
-                     "fmov @%[source]+,dr2\n\t"
-                     "fmov @%[source]+,dr4\n\t"
-                     "fmov @%[source]+,dr6\n\t"
-                     "add #32,%[packet]\n\t"
-                     "fmov dr6,@-%[packet]\n\t"
-                     "fmov dr4,@-%[packet]\n\t"
-                     "fmov dr2,@-%[packet]\n\t"
-                     "fmov dr0,@-%[packet]\n\t"
-                     "pref @%[packet]\n\t"
-                     "fschg"
-                     : [source] "+r"(source), [packet] "+r"(packet)
-                     : "m"(*(const Uint8(*)[PACKET_BYTES])block)
-                     : "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7");
+    shz_sq_memcpy32_1(queue_cursor, block);
     queue_cursor += PACKET_BYTES / sizeof *queue_cursor;
 }
 #else
@@ -1891,7 +1876,19 @@ Sint32 _njCalcModel(NJS_MODEL *model)
         if (view_center.z - radius > _nj_far_clip_) {
             return -1;
         }
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* the sphere's far z lies past the near clip, which njInitGlobal sets
+         * to 1 and njClipZ to 1 or more, and at most the far clip plus 2r.
+         * so SH4ZAM's shz_invf_fsrra, FSRRA of its square, gives its
+         * reciprocal, within 2^-20. the reciprocal culls the model alone */
+        sphere_reciprocal = shz_invf_fsrra(view_center.z + radius);
+#else
         sphere_reciprocal = 1.0F / (view_center.z + radius);
+#endif
+#else
+        sphere_reciprocal = 1.0F / (view_center.z + radius);
+#endif
         left = (projection_x * (view_center.x - radius) * sphere_reciprocal) +
                _nj_screen_.cx;
         top = (projection_y * (view_center.y - radius) * sphere_reciprocal) +
@@ -2724,14 +2721,12 @@ static void prefetch_vertex_tail(void)
 
 #ifdef DREAMCAST
 #ifdef NONMATCHING
-/* the dot product of point and normal. FIPR takes the normal, then point, as
- * the shipped FIPR FV4,FV0 does. this side gives both a fourth lane of 0, so
- * the fourth term is 0. the shipped body's is NaN for an infinity or a NaN in
- * FR7 */
+/* the dot product of point and normal, by SH4ZAM's dot of three floats. the
+ * shipped FIPR's fourth term is 0 times whatever FR7 holds, a NaN for an
+ * infinity or a NaN there */
 ALWAYS_INLINE Float view_point_normal_dot(NJS_POINT3 *point, NJS_VECTOR *normal)
 {
-    return zam_fipr(shz_vec4_init(normal->x, normal->y, normal->z, 0.0F),
-                    shz_vec4_init(point->x, point->y, point->z, 0.0F));
+    return shz_vec3_dot(zam_load_vec3(normal), zam_load_vec3(point));
 }
 #else
 /* clang-format off */
@@ -2828,17 +2823,14 @@ static void store_vertex_color(struct model_vertex *vertex, NJS_ARGB *color)
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 /* the triple product c . (a x b), whose sign gives the winding of triangle
- * a, b, c seen from the eye. FIPR takes c, then a x b, as the shipped FIPR
- * FV4,FV0 does. each holds y, z and x in its first three lanes. the shipped
- * loads and FSUBs leave them there. this side gives both a fourth lane of 0,
- * as in view_point_normal_dot */
+ * a, b, c seen from the eye, by SH4ZAM's dot and cross product. SH4ZAM's
+ * shz_vec3_triple is inline but not always_inline, and at -Os GCC calls one
+ * copy of it from the draws' loops */
 ALWAYS_INLINE Float view_triangle_facing(NJS_POINT3 *b, NJS_POINT3 *a,
                                          NJS_POINT3 *c)
 {
-    shz_vec3_t cross = shz_vec3_cross(shz_vec3_deref(a), shz_vec3_deref(b));
-
-    return zam_fipr(shz_vec4_init(c->y, c->z, c->x, 0.0F),
-                    shz_vec4_init(cross.y, cross.z, cross.x, 0.0F));
+    return shz_vec3_dot(zam_load_vec3(c),
+                        shz_vec3_cross(zam_load_vec3(a), zam_load_vec3(b)));
 }
 #else
 /* clang-format off */

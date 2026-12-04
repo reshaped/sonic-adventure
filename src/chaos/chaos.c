@@ -521,8 +521,24 @@ static void tether_step(struct task *task)
         distance = njSqrt((dx * dx) + (dz * dz));
         if (distance > work->scl.x) {
             ang = (Angle)(atan2f(dz, dx) * ANGLE_PER_RADIAN);
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            {
+                /* one FSCA gives the cosine and the sine that njCos and
+                 * njSin each run one for, with their bits */
+                shz_sincos_t toward = zam_fsca(ang);
+
+                point->x = work->pos.x + (work->scl.x * toward.cos);
+                point->z = work->pos.z + (work->scl.x * toward.sin);
+            }
+#else
             point->x = work->pos.x + (work->scl.x * njCos(ang));
             point->z = work->pos.z + (work->scl.x * njSin(ang));
+#endif
+#else
+            point->x = work->pos.x + (work->scl.x * njCos(ang));
+            point->z = work->pos.z + (work->scl.x * njSin(ang));
+#endif
             ground =
                 ground_below(point->x, work->pos.y + 10.0F, point->z, &slope);
             point->y = point->y > ground ? point->y : ground;

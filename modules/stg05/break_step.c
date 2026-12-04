@@ -11,6 +11,9 @@
 #include "object/placement.h"
 #include "sound/sound.h"
 #include "stg05/break_step.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -590,9 +593,27 @@ static void break_step_block_draw(struct task *task)
     struct break_step_fall *fall = BLOCK(work)->fall;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* a block draws before it moves, and from its fall's record too. the
+     * pass of a split frame, a frame of play shown as two pictures, calls
+     * this for the second, and finds that record as the frame left it, a
+     * step past what the block's last step found. step 1 draws the block
+     * for that picture where port.h's FRAME_DRAWS says, and the pass then
+     * makes no call for it. where FRAME_DRAWS says not, the pass's call
+     * draws it */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+    if (!draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
+        present_untimed(FALSE);
+        return;
+    }
+#else
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
         return;
     }
+#endif
     njPushMatrix(NULL);
     njSetTexture(&obj_mountain_texlist);
     njTranslate(NULL, work->pos.x + (fall->wobble_x * 0.1F), work->pos.y,
@@ -620,6 +641,9 @@ static void break_step_block_draw(struct task *task)
     }
     draw_model(break_step_pieces[BLOCK(work)->setup[PIECE]].model);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 static void break_step_block_destroy(struct task *task)

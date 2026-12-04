@@ -19,6 +19,9 @@
 #include "stg03/mirror.h"
 #include "stg03/sky_textures.h"
 #include "stg03/twinkle.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -375,6 +378,14 @@ static void twinkle_sky_draw(struct task *task)
     if (camera_work == NULL) {
         return;
     }
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * light, which sets the light. the second picture's pass calls this as
+     * the frame left the sky, so it draws only a drawing mode */
+    if (frame_redrawing && work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
     draw_control_save();
     draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);
     switch (work->mode) {

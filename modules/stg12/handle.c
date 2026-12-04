@@ -177,7 +177,15 @@ static void handle_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the handle draws and then follows Amy's stick, and a lift moves the
+     * handle it carries after the handle's step. so step 1 draws it too,
+     * where port.h's FRAME_DRAWS says */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         texture_set_stage();
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -187,6 +195,9 @@ static void handle_draw(struct task *task)
         TURN_VIA(njRotateZ, -QUARTER - VARS(work)->stick_ang, ang);
         draw_model(&handle_wheel_model);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

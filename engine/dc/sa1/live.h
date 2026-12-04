@@ -4,7 +4,8 @@
  * the layer lends the walk, and defines sa_present_live inline. the walk
  * reads Ninja's state through these names alone, during the call alone. it
  * leaves that state for the next draw, as src/draw/model.src, the game's own
- * walk, does.
+ * walk, does, but for header.h's last two words. those name the list a draw
+ * last opened, as header.h says.
  *
  * the layer lends Ninja's words and the two calls that open and close its
  * context by name. it declares sa1_live_material, sa1_live_open,
@@ -49,7 +50,10 @@ enum sa1_live_how {
     /* draw_model's: the view test, then the model between its own opening
      * and closing of Ninja's context */
     SA1_LIVE_MODEL,
-    /* draw_model_unculled's, in a run sa1_live_run started */
+    /* draw_model_unculled's, in a run sa1_live_run started. the walk bakes
+     * the model's palette entries by its address until sa1_live_forget. so
+     * the model keeps its address, its point count and its normals until
+     * then */
     SA1_LIVE_LAND
 };
 

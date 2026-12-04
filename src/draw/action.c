@@ -426,7 +426,7 @@ static Float squared_length(Float x, Float y, Float z, Float fourth);
 #ifdef NONMATCHING
 ALWAYS_INLINE Float squared_length(Float x, Float y, Float z, Float fourth)
 {
-    return zam_fipr_self(x, y, z, fourth);
+    return shz_mag_sqr4f(x, y, z, fourth);
 }
 #else
 /* clang-format off */

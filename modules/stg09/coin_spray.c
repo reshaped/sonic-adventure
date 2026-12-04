@@ -100,9 +100,20 @@ static void coin_spray_draw(struct task *task)
     Float scale;
     Angle angle;
 
+#ifdef NONMATCHING
+    /* the pieces move after the step draws them, from a list the second
+     * picture's pass gives no earlier value of. so step 1 draws them for
+     * that picture too, where port.h's FRAME_DRAWS says, and the pass skips
+     * this callback */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step) {
         return;
     }
+#endif
     draw_control_save();
     draw_attr_save();
     draw_control_set(NJD_CONTROL_3D_CONSTANT_ATTR);
@@ -171,6 +182,9 @@ static void coin_spray_draw(struct task *task)
     }
     draw_attr_restore();
     draw_control_restore();
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* draw the pieces, then move each a step. a piece ends once its life runs

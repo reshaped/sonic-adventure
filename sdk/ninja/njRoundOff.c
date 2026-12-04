@@ -2,6 +2,15 @@
 
 /* clang-format off */
 #ifdef DREAMCAST
+#ifdef NONMATCHING
+/* this side rounds by SH4ZAM's shz_truncf, as ninja_zam.h's helper says,
+ * where the shipped body calls the runtime's floorf */
+#undef njRoundOff
+Float njRoundOff(Float n)
+{
+    return zam_njRoundOff(n);
+}
+#else
 /* @asm open: its dead RTS at 0x8c615158 follows a tail jump at 0x8c615154,
  * which plain C leaves too */
 #pragma inline_asm(njRoundOff)
@@ -23,5 +32,6 @@ Float njRoundOff(Float n)
         JMP         @R0
         NOP
 }
+#endif
 #endif
 /* clang-format on */

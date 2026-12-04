@@ -16,6 +16,9 @@
 #include "stg02/debris.h"
 #include "stg02/tornado.h"
 #include "stg02/windy.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -230,6 +233,15 @@ static void windy_sky_draw(struct task *task)
     Float thrice;
     NJS_POINT3 sun;
 
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * start, which loads its sky's textures and sets the fog that the steps
+     * read. the second picture's pass calls this as the frame left the sky,
+     * so it draws only a drawing mode */
+    if (frame_redrawing && work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
     draw_control_save();
     draw_control_set(NJD_CONTROL_3D_NO_CLIP_CHECK);
     draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);
@@ -335,7 +347,16 @@ static void windy_sky_draw(struct task *task)
     case SKY_MODE(2, SKY_DRAW):
         /* act 2 picks its land blocks, draws the sun's flare and keeps
          * gravity straight down */
+#ifdef NONMATCHING
+        /* the land blocks, the gravity and windy_zone_entered follow player
+         * 0, and the steps read them. the second picture's pass draws the
+         * flare and the sky alone, and leaves them as the steps set them */
+        if (!frame_redrawing) {
+            windy_act2_land_blocks();
+        }
+#else
         windy_act2_land_blocks();
+#endif
         sun.x = 1096.0F;
         sun.y = 2000.0F;
         sun.z = -1251.0F;
@@ -352,7 +373,13 @@ static void windy_sky_draw(struct task *task)
         draw_tree(&windy_back3_object_2);
         draw_tree(&windy_back3_object_3);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        if (!frame_redrawing) {
+            windy_keep_gravity(task);
+        }
+#else
         windy_keep_gravity(task);
+#endif
         break;
     case SKY_MODE(2, SKY_RESET):
         windy_sky_destroy(task);

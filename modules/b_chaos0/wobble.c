@@ -179,12 +179,33 @@ void chaos0_wobble_step(struct task *task)
             source = &chaos0_wobble_rest[*index];
             dest = &object->model->points[*index];
             distance = *radius++;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            /* the shipped code pushes the unit matrix, turns it about z and
+             * reads the point through it. src/main.c gives njInitMatrix a
+             * flag of 0, so njCalcVector scales nothing, and the turn alone
+             * moves the point. so SH4ZAM's turn in registers, zam_turned,
+             * gives it, within 2^-20 of the point's largest part, and copies
+             * it where the turn is 0, as the skipped njRotateZ does. the
+             * points are only drawn */
+            ang = work->ang.z * (distance + SWAY_AT_AXIS) / SWAY_AT_AXIS;
+            zam_store_vec3(dest, zam_turned(ZAM_Z, zam_load_vec3(source), ang));
+#else
             njPushMatrix(&_unit_matrix_);
             TURN_VIA(njRotateZ,
                      work->ang.z * (distance + SWAY_AT_AXIS) / SWAY_AT_AXIS,
                      ang);
             njCalcVector(NULL, source, dest);
             njPopMatrix(1);
+#endif
+#else
+            njPushMatrix(&_unit_matrix_);
+            TURN_VIA(njRotateZ,
+                     work->ang.z * (distance + SWAY_AT_AXIS) / SWAY_AT_AXIS,
+                     ang);
+            njCalcVector(NULL, source, dest);
+            njPopMatrix(1);
+#endif
         }
         break;
     }

@@ -31,6 +31,7 @@ Int port_wide_cover = TRUE;
 
 static Uint32 buffer[16384] __attribute__((aligned(32)));
 static int formats, figures, fps;
+static char counter[32];
 volatile int result;
 #define AREA0 (*(volatile Uint32 *)0xff000038)
 #define AREA1 (*(volatile Uint32 *)0xff00003c)
@@ -83,6 +84,9 @@ int string_format(char *out, const char *format, ...)
     va_end(args);
     if (!strcmp(format, "%2u FPS")) {
         fps = (out[0] == ' ' ? 0 : 10 * (out[0] - '0')) + out[1] - '0';
+    }
+    if (!strcmp(format, "%s %2d.%d GPU %2d.%d")) {
+        strcpy(counter, out);
     }
     return length;
 }
@@ -142,6 +146,7 @@ static int check(void)
         return 4;
     }
     frame_interval = 0;
+    _nj_vsync_count_ += 7;
     overlay_end(now + COUNTS_PER_SECOND, 0, 0);
     frame_interval = 2;
     draw_off = TRUE;
@@ -150,6 +155,15 @@ static int check(void)
     if (formats != 2 ||
         _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON] != list) {
         return 5;
+    }
+    /* the half second after a skip starts from its last frame */
+    now += COUNTS_PER_SECOND;
+    overlay_end(now, 0, 0);
+    _nj_vsync_count_ += 30;
+    now += COUNTS_PER_SECOND / 2;
+    overlay_end(now, 0, 0);
+    if (fps != 60 || formats != 3) {
+        return 12;
     }
     overlay_draw();
     after = _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON];
@@ -170,11 +184,28 @@ static int check(void)
             return 7;
         }
     }
+    /* the FPS draw left the same word where the perf page's first glyph
+     * goes, so the word is cleared first */
     cycle();
     _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON] = list;
+    list[6 * 8 + 6] = 0;
     overlay_draw();
-    if (list[6 * 8 + 6] != 0xffffffff) {
+    if (list[6 * 8 + 6] != 0xffffffff ||
+        _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON] <= list + 9 * 8) {
         return 8;
+    }
+    /* the page's half second after a skip starts from its last frame too,
+     * with no frame from before it */
+    overlay_end(now, COUNTS_PER_SECOND, 0);
+    frame_interval = 0;
+    now += COUNTS_PER_SECOND;
+    overlay_end(now, 0, 0);
+    frame_interval = 2;
+    _nj_vsync_count_ += 30;
+    now += COUNTS_PER_SECOND / 2;
+    overlay_end(now, 100, 0);
+    if (strcmp(counter, "60 FPS  0.1 GPU  0.0")) {
+        return 13;
     }
     if (!cycle() || cycle() || !cycle()) {
         return 9;

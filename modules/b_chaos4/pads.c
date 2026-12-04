@@ -660,6 +660,21 @@ static void stalk_draw(struct task *task)
     Angle ang;
 
     if (frame_step == 0) {
+#ifdef NONMATCHING
+        /* the stalk stands at its point's offset, which swamp_waves_step
+         * moves by the point's speed on a frame's first step alone. a
+         * stalk steps ahead of the swamp, so the first picture shows it at
+         * the offset the frame found, and the next first picture at the
+         * one the frame left. the second picture's pass stands it halfway
+         * between, half the point's move back from the offset the frame
+         * left, however many steps the frame took, and puts the work back
+         * after */
+        if (present_drawing(task) && swamp_current != NULL) {
+            work->pos.y = swamp_current->offsets[STALK_VARS(work)->point] +
+                          SWAMP_Y -
+                          swamp_current->speeds[STALK_VARS(work)->point] * 0.5F;
+        }
+#endif
         chaos4_material_reset();
         njSetTexture(&chaos4_object_texlist);
         njPushMatrix(NULL);

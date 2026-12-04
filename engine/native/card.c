@@ -1,17 +1,17 @@
 /* the memory card: the backup library's calls over a 128 KB image of a VMU. the
  * runner names the image's file, and a missing file becomes a new card. where
- * the runner names none, no card is in any socket. a call ends as it returns,
- * so buStat is never busy. the image is read as the game first starts the
- * library, after play has made its engine. each change writes it back by the
- * engine's storage where linked, else by the C library. either writes a new
- * file under the card's name and .new. that file takes the card's name once it
- * holds the card whole. the storage waits for the disk before the rename. so a
- * failed write or a run cut short leaves the old card whole. filed says where
- * Windows without an engine differs. the file system is the VMU's own: a root
- * block, a FAT and a directory. the FAT chains the directory's blocks as it
- * does a file's. an image mounts only once damage finds it whole. a call
- * changes the card only once its change is stored. so each call reads chains
- * that end where the directory says */
+ * the runner names none, or the new card can't be written, no card is in any
+ * socket. a call ends as it returns, so buStat is never busy. the image is read
+ * as the game first starts the library, after play has made its engine. each
+ * change writes it back by the engine's storage where linked, else by the C
+ * library. either writes a new file under the card's name and .new. that file
+ * takes the card's name once it holds the card whole. the storage waits for the
+ * disk before the rename. so a failed write or a run cut short leaves the old
+ * card whole. filed says where Windows without an engine differs. the file
+ * system is the VMU's own: a root block, a FAT and a directory. the FAT chains
+ * the directory's blocks as it does a file's. an image mounts only once damage
+ * finds it whole. a call changes the card only once its change is stored. so
+ * each call reads chains that end where the directory says */
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -376,9 +376,10 @@ static sa_result fetched(void)
     return stored() ? storage(0, card) : unfiled(card_path, card);
 }
 
-/* the image, or a new card where no file is there. any other file must hold a
- * whole formatted card that damage accepts. else the run ends, and the file
- * stays as it was */
+/* the image, or a new card where no file is there. a new card that can't be
+ * written is no card, so the game takes none, as no save would last. any other
+ * file must hold a whole formatted card that damage accepts. else the run
+ * ends, and the file stays as it was */
 static void load(void)
 {
     const uint8_t *file;
@@ -396,7 +397,9 @@ static void load(void)
     if (result == SA_ERR_MISSING) {
         format(card);
         fprintf(stderr, "sa1: a new card at %s\n", card_path);
-        store(card);
+        if (!store(card)) {
+            card_path = NULL;
+        }
         return;
     }
     if (result == SA_OK && !formatted(card)) {

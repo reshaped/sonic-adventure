@@ -111,7 +111,18 @@ static void jet_smoke_draw(struct task *task)
     Float height;
     Float depth;
 
+#ifdef NONMATCHING
+    /* the cloud has no callback, so the pass of a split frame, a frame of
+     * play shown as two pictures, replays step 0's sprite for the second,
+     * at step 0's frame of the animation. step 1 draws the cloud for that
+     * picture where port.h's FRAME_DRAWS says. its sprite, drawn between
+     * present_untimed's begin and end, stands there for step 0's. where
+     * FRAME_DRAWS says not, the pass replays step 0's sprite */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
         njSetTexture(&jet_smk_texlist);
@@ -131,6 +142,9 @@ static void jet_smoke_draw(struct task *task)
                        NJD_SPRITE_VFLIP | NJD_SPRITE_ALPHA);
         njFogEnable();
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

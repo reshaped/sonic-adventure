@@ -643,6 +643,18 @@ static void cannon_b_draw(struct task *task)
     if (placement_try_leave(task) && frame_step) {
         return;
     }
+#ifdef NONMATCHING
+    /* the draw reads the barrel's yaw and pitch from the launcher's record,
+     * and the run turns the barrel after the draw. a split frame is a frame
+     * of play shown as two pictures. its second follows the frame's last
+     * step and draws the launcher by this callback, so it would show the
+     * aim the next first picture shows. present_read names the two angles,
+     * so that the second picture draws the barrel as the last step's draw
+     * would have. it names no recoil, which no draw reads and each step
+     * changes */
+    present_read(task, work->barrel,
+                 sizeof(work->barrel->yaw) + sizeof(work->barrel->pitch));
+#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, CANNON_B_VIEW)) {
         return;
     }

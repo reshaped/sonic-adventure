@@ -21,6 +21,28 @@ Float njDistanceL2PL(NJS_LINE *l, NJS_PLANE *pl, NJS_POINT3 *cp)
     }
     /* any other line crosses the plane, so the distance is 0. cp, if not null,
      * receives the crossing point */
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side subtracts pl's point from l's before SH4ZAM's dot, which gives
+     * side. slope is what one step of l's vector adds to side. it is summed
+     * as njIsParalellL2PL sums it, which found it not 0, where FIPR's sum
+     * may be 0. a line all but parallel to pl has a slope of any size, below
+     * the 2^-63 that shz_divf needs to take FSRRA of its square, so side
+     * divides by slope by FDIV */
+    if (cp != NULL) {
+        shz_vec3_t origin = shz_vec3_init(l->px, l->py, l->pz);
+        shz_vec3_t vector = shz_vec3_init(l->vx, l->vy, l->vz);
+
+        side = shz_vec3_dot(
+            shz_vec3_init(pl->vx, pl->vy, pl->vz),
+            shz_vec3_sub(origin, shz_vec3_init(pl->px, pl->py, pl->pz)));
+        slope = (l->vx * pl->vx) + (l->vy * pl->vy) + (l->vz * pl->vz);
+        t = -side / slope;
+        zam_store_vec3(cp, shz_vec3_add(origin, shz_vec3_scale(vector, t)));
+    }
+    return 0.0F;
+#endif
+#endif
     if (cp != NULL) {
         d = (-pl->vx * pl->px) - (pl->vy * pl->py) - (pl->vz * pl->pz);
         side = (pl->vx * l->px) + (pl->vy * l->py) + (pl->vz * l->pz) + d;

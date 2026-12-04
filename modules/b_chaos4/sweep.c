@@ -16,6 +16,9 @@
 #include "draw/model.h"
 #include "draw/motion.h"
 #include "sound/sound.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -279,7 +282,15 @@ void chaos4_sweep_draw(struct task_work *work)
      * are declared, the two trade registers and 92 of 737 words differ */
     record = CHAOS4_VARS(work)->record;
     arm = &record->arm;
+#ifdef NONMATCHING
+    /* step 0 alone steps the springs, as shipped: chaos4_sweep_shapes places
+     * his shapes 4 and 5 by them on every step. step 1 of a split frame
+     * draws the arm too, as boss.c's draw says, with the springs as step 0
+     * left them */
+    for (i = 0; frame_step == 0 && i < SWEEP_SPRINGS; i++) {
+#else
     for (i = 0; i < SWEEP_SPRINGS; i++) {
+#endif
         turn = &arm->turn[i];
         spin = &arm->spin[i];
         spin->x = (Angle)(spin->x * SPRING_KEEP);

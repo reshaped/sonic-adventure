@@ -3,6 +3,12 @@
 #include <sg_xpt.h>
 #include <sofdec.h>
 #include <string.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <zam.h>
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 #define ADXB_MAX_OBJ 8
 /* the first halfword of an ADX header, whose fields are big-endian */
@@ -652,6 +658,18 @@ void ADXB_EvokeDecode(ADXB adxb)
 
 void memcpy2(Sint16 *dst, Sint16 *src, Sint32 nword)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side copies by SH4ZAM's copy of halfwords, which reaches memory by
+     * MOV.W alone, as the loop does. the samples a step decoded past the
+     * ring's end are fewer than the ring holds, so the copy lies apart from
+     * its source. a count of 0 or less copies nothing either way */
+    if (nword > 0) {
+        shz_memcpy2(dst, src, (size_t)nword * sizeof(Sint16));
+        return;
+    }
+#endif
+#endif
     for (; nword > 0; nword--) {
         *dst++ = *src++;
     }

@@ -154,6 +154,21 @@ static void shelter_water_surface_draw(struct task *task)
     Angle ang;
 
     if (frame_step == 0) {
+#ifdef NONMATCHING
+        /* sheets of a kind share their material, whose texture each step
+         * sets ahead of its draw. sheet 2 shares it with the deep water and
+         * the lower water's fourth piece too. the second picture's pass
+         * sets it as well, so that each sheet shows its own. the draw then
+         * puts back the texture it found, so the pass leaves the material as
+         * the frame's last step left it */
+        Uint32 *id = &shelter_water_surface_objects[work->submode]
+                          ->model->mats->attr_texId;
+        Uint32 kept = *id;
+
+        if (frame_redrawing) {
+            *id = TASK_TIMER(work);
+        }
+#endif
         njSetTexture(&shelter_suimen_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -162,6 +177,9 @@ static void shelter_water_surface_draw(struct task *task)
         TURN_VIA(njRotateX, work->ang.x, ang);
         draw_tree(shelter_water_surface_objects[work->submode]);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        *id = kept;
+#endif
     }
 }
 

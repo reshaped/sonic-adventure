@@ -15,6 +15,9 @@
 #include "stg07/obj_ruin_textures.h"
 #include "stg07/ruin.h"
 #include "stg07/textures.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -195,6 +198,15 @@ static void ruin_sky_run(struct task *task)
  * either of two places, the back stays black instead */
 static void ruin_sky_draw(struct task *task)
 {
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * light, which sets the light and the fog and starts the act's textures'
+     * task. the second picture's pass calls this as the frame left the sky,
+     * so it draws only a drawing mode */
+    if (frame_redrawing && task->work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
     draw_control_save();
     draw_control_set(NJD_CONTROL_3D_NO_CLIP_CHECK);
     draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);

@@ -347,10 +347,29 @@ static void sickle_place_shapes(struct task_work *work)
     for (i = 0; i < SICKLE_SHAPES; i++) {
         shape = &work->collision->shapes[i];
         center = &shape->center;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* the shipped code pushes the unit matrix, turns it about y by the
+         * heading, as njRotateY takes it, a whole Angle, and reads reach
+         * through it, which moves nothing. so SH4ZAM's turn in registers,
+         * zam_turned, gives the center, within 2^-20 of reach's size, and
+         * reach itself where the whole turn is 0. the shape's center moves
+         * by that share of the reach alone, its signs and axes as before */
+        turn = sickle_headings[i] - work->ang.y;
+        zam_store_vec3(center,
+                       zam_turned(ZAM_Y, zam_load_vec3(&reach), (Angle)turn));
+#else
         njPushMatrix(&_unit_matrix_);
         TURN_VIA(njRotateY, sickle_headings[i] - work->ang.y, turn);
         njCalcPoint(NULL, &reach, center);
         njPopMatrix(1);
+#endif
+#else
+        njPushMatrix(&_unit_matrix_);
+        TURN_VIA(njRotateY, sickle_headings[i] - work->ang.y, turn);
+        njCalcPoint(NULL, &reach, center);
+        njPopMatrix(1);
+#endif
         VECTOR_SUM(center, &work->pos, center);
         /* @hack spelling: the angle stored through work->collision->shapes, not
          * shape, which loads the shape's address again for the store

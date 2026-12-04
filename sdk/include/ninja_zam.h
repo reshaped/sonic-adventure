@@ -1,13 +1,12 @@
 /* the non-matching code's inline helpers for Ninja's matrix stack, transforms,
- * vector math and trig. zam_load_vec3, zam_fipr, zam_fipr_self and
- * zam_squared_length serve the rest of the non-matching code too. this header
- * also defines _builtin_fsrra and _builtin_fsca, SHC's intrinsics for FSRRA and
- * FSCA. ninja.h includes it under NONMATCHING and DREAMCAST, below its
- * prototypes.
+ * vector math and trig. zam_load_vec3, zam_load_vec4 and zam_store_vec3 serve
+ * the rest of the non-matching code too. this header also defines
+ * _builtin_fsrra and _builtin_fsca, SHC's intrinsics for FSRRA and FSCA.
+ * ninja.h includes it under NONMATCHING and DREAMCAST, below its prototypes.
  *
- * zam_fipr's FIPR FV4,FV8 and zam_fipr_self's FIPR FV4,FV4 are the helpers'
- * own asms. each other instruction the helpers run that GCC doesn't compile
- * from C comes from SH4ZAM.
+ * each instruction the helpers run that GCC doesn't compile from C comes from
+ * SH4ZAM. their dots and squared lengths are SH4ZAM's, which run FIPR, as
+ * config/gcc.mk's SHZ_SH4_DOT_FIPR has them do.
  *
  * a function's helper is named zam_ and the function's name. in the
  * non-matching code, the function's own source defines it from the helper.
@@ -34,15 +33,14 @@
  * NULL first. njMultiMatrix's and njSetMatrix's entries test the alignment
  * too.
  *
- * each FIPR takes its operands in the shipped body's order. -ffp-contract=on
- * fuses a product into an FMAC only where one expression sums it. no helper
- * sums a product, so an inlined helper fuses none under on, as under off.
- *
- * SH4ZAM's XMTRX product ends on one FRCHG, which flips FPSCR's FR. so
- * njMultiMatrix returns with FR flipped, whether md is null or not.
- * src/system/present.c's replay flips it once for each product it makes. a
- * function kmiExCallBackFunc calls must return with FR as it got it
- * (kamui.h). so one that runs an odd count of these products must flip FR
+ * SH4ZAM's XMTRX product, and its turns of XMTRX by three angles at once or
+ * about an axis, end on one FRCHG, which flips FPSCR's FR. GCC's code names no
+ * bank (machine.h), so a function may return with FR flipped. njMultiMatrix
+ * does, whether md is null or not, and src/system/present.c's replay flips FR
+ * once for each product it makes. PORTS.md#sh4zam-and-the-runtime lists each
+ * Ninja function that does. a function kmiExCallBackFunc calls must return
+ * with FR as it got it (kamui.h), and longjmp needs the bank setjmp ran
+ * under (setjmp.h). so one that runs an odd count of these must flip FR
  * back */
 #ifndef NINJA_ZAM_H
 #define NINJA_ZAM_H
@@ -50,6 +48,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <sh4zam/shz_matrix.h>
+#include <sh4zam/shz_scalar.h>
 #include <sh4zam/shz_trig.h>
 #include <sh4zam/shz_vector.h>
 #include <sh4zam/shz_xmtrx.h>
@@ -58,15 +57,14 @@
 extern Sint32 _max_stack_size_;
 extern Sint32 _stack_size_;
 
-/* the helpers, and engine/dc/ninja's njCalcVector, cast an NJS_MATRIX
- * pointer to shz_mat4x4_t *. they cast a pointer to an NJS_POINT3, or into a
- * matrix, to shz_vec3_t * or shz_vec4_t *. each SH4ZAM type must have the
- * size of what it stands for, and no greater alignment. njtypes.h says what
- * keeps a caller's matrix 8-byte aligned */
+/* the helpers cast an NJS_MATRIX pointer to shz_mat4x4_t *, and a pointer
+ * into a matrix to shz_vec4_t *. zam_store_vec3 converts an shz_vec3_t to an
+ * NJS_POINT3 by value. each SH4ZAM type must have the size of what it stands
+ * for, and the two the helpers point at no greater alignment. njtypes.h says
+ * what keeps a caller's matrix 8-byte aligned */
 _Static_assert(sizeof(shz_mat4x4_t) == sizeof(NJS_MATRIX));
 _Static_assert(_Alignof(shz_mat4x4_t) <= _Alignof(NJS_MATRIX));
 _Static_assert(sizeof(shz_vec3_t) == sizeof(NJS_POINT3));
-_Static_assert(_Alignof(shz_vec3_t) <= _Alignof(Float));
 _Static_assert(sizeof(shz_vec4_t) == 4 * sizeof(Float));
 _Static_assert(_Alignof(shz_vec4_t) <= _Alignof(Float));
 
@@ -95,58 +93,18 @@ ALWAYS_INLINE void zam_store_vec3(NJS_POINT3 *p, shz_vec3_t v)
     *p = shz_vec3_to(NJS_POINT3, v);
 }
 
-/* FIPR FV4,FV8 of a and b. a is FIPR's first operand, FVm, and b is FVn.
- * each caller passes first the vector its shipped body's FIPR names first.
- * SH4ZAM's single dots, shz_vec4_dot among them, are C multiply-adds, whose
- * bits needn't match FIPR's */
-ALWAYS_INLINE Float zam_fipr(shz_vec4_t a, shz_vec4_t b)
-{
-    register Float fr4 __asm__("fr4") = a.x;
-    register Float fr5 __asm__("fr5") = a.y;
-    register Float fr6 __asm__("fr6") = a.z;
-    register Float fr7 __asm__("fr7") = a.w;
-    register Float fr8 __asm__("fr8") = b.x;
-    register Float fr9 __asm__("fr9") = b.y;
-    register Float fr10 __asm__("fr10") = b.z;
-    register Float dot __asm__("fr11") = b.w;
-
-    __asm__("fipr fv4,fv8"
-            : "+f"(dot)
-            : "f"(fr4), "f"(fr5), "f"(fr6), "f"(fr7), "f"(fr8), "f"(fr9),
-              "f"(fr10));
-    return dot;
-}
-
-/* FIPR FV4,FV4: the sum of the squares of x, y, z and w. the shipped
- * njScalor and the motion sources' shipped squared_length run the same FIPR.
- * it writes FR7 alone, so x, y and z stay in FR4 to FR6 past it. zam_fipr
- * would also copy the vector to FV8 */
-ALWAYS_INLINE Float zam_fipr_self(Float x, Float y, Float z, Float w)
-{
-    register Float fr4 __asm__("fr4") = x;
-    register Float fr5 __asm__("fr5") = y;
-    register Float fr6 __asm__("fr6") = z;
-    register Float square __asm__("fr7") = w;
-
-    __asm__("fipr fv4,fv4" : "+f"(square) : "f"(fr4), "f"(fr5), "f"(fr6));
-    return square;
-}
-
-/* the square of v's length: the FIPR of (v, 0) with itself */
-ALWAYS_INLINE Float zam_squared_length(shz_vec3_t v)
-{
-    return zam_fipr_self(v.x, v.y, v.z, 0.0F);
-}
-
 /* _builtin_fsrra and zam_fsca run FSRRA and FSCA through SH4ZAM's SH-4 back
- * end, whatever the argument. under -frounding-math, SH4ZAM's public entries
- * take another path for a constant. shz_inv_sqrtf_fsrra computes a
- * constant's 1 / sqrt(|n|) by FSQRT and FDIV. shz_sincosu16 converts a
- * constant Angle to radians. GCC folds the sine and cosine of an Angle of 0.
- * for an Angle that is a power of two, GCC calls sinf and cosf, which the
- * tree doesn't define. for any other Angle, shz_sincosu16 converts the radians
- * back by FTRC and runs FSCA. under the game's rounding toward zero, that
- * FTRC can give the Angle less one, a 65536th of a turn short */
+ * end, whatever the argument, as SHC's intrinsics run the instructions.
+ * SH4ZAM's public entries take another path for a constant:
+ * shz_inv_sqrtf_fsrra takes a constant's 1 / sqrt(n), and shz_sincosu16 a
+ * constant Angle's sine and cosine, by GCC's builtins, which make dc folds
+ * as it compiles, rounding to nearest, where the instruction gives its
+ * approximation.
+ *
+ * the helpers' square roots, and those of the port's C that includes this
+ * header, call shz_sqrtf_sh4, the back end's FSQRT. the public shz_sqrtf
+ * tests __builtin_constant_p first. make dc's link weighs that test when it
+ * inlines, and with it seven images' code grows by 692 bytes in all */
 ALWAYS_INLINE Float _builtin_fsrra(Float n)
 {
     return shz_inv_sqrtf_fsrra_sh4(n);
@@ -168,9 +126,15 @@ ALWAYS_INLINE void _builtin_fsca(Angle ang, Float *sin, Float *cos)
     *cos = pair.cos;
 }
 
-/* SH4ZAM's XMTRX entries take a stack slot as an shz_mat4x4_t, so each slot
- * must be 8-byte aligned. every slot is: src/main.c aligns matrix_stack to
- * 32, and _nj_current_matrix_ptr_ moves by whole matrices.
+/* SH4ZAM's XMTRX entries take a stack slot as an shz_mat4x4_t. each slot
+ * lies on 32, two whole lines of the operand cache: src/main.c aligns
+ * matrix_stack to 32, njInitMatrix puts the stack's base there, and
+ * njClearMatrix and njSetCamera put the top back on it. the push and the pop
+ * move the top by whole matrices of 64 bytes, and src/system/present.c puts
+ * back a top it read. so the push stores XMTRX by SH4ZAM's store of a matrix
+ * on 32, whose MOVCA.Ls claim each slot's two lines without reading them from
+ * memory. on a top off 32, a claimed line would hold bytes past the slot,
+ * which the store leaves undefined. a build without NDEBUG traps on one.
  *
  * the push loads m by pairs where m is 8-byte aligned, as the shipped body
  * does. it loads single floats where m isn't */
@@ -181,25 +145,34 @@ ALWAYS_INLINE Bool zam_njPushMatrix(NJS_MATRIX *m)
     if (_stack_size_ >= _max_stack_size_) {
         return FALSE;
     }
+    assert((uintptr_t)top % 32 == 0);
     _stack_size_++;
-    shz_xmtrx_store_4x4((shz_mat4x4_t *)top);
+    shz_xmtrx_store_aligned32_4x4((shz_mat4x4_t *)top);
     _nj_current_matrix_ptr_ = top + 1;
     if (m == NULL) {
-        shz_xmtrx_store_4x4((shz_mat4x4_t *)(top + 1));
+        shz_xmtrx_store_aligned32_4x4((shz_mat4x4_t *)(top + 1));
     } else {
         shz_xmtrx_load_unaligned_4x4(*m);
     }
     return TRUE;
 }
 
+/* the pop refuses an n of the depth or more. the shipped body refuses the
+ * depth alone, and takes the top below the stack's base for a greater n,
+ * where the next push's MOVCA.Ls would claim lines the stack doesn't own.
+ * the depth lies from 0 to the stack's room, below 2^31, so for an n below
+ * 2^31 the depth less n is above 0 exactly where n is below the depth. for a
+ * constant n, GCC drops the test of n's sign, and the test of the difference
+ * takes one instruction more than the shipped body's DT, where a test of n
+ * against the depth takes two */
 ALWAYS_INLINE Bool zam_njPopMatrix(Uint32 n)
 {
-    Uint32 depth = (Uint32)_stack_size_ - n;
+    Sint32 depth = (Sint32)((Uint32)_stack_size_ - n);
 
-    if (depth == 0) {
+    if ((Sint32)n < 0 || depth <= 0) {
         return FALSE;
     }
-    _stack_size_ = (Sint32)depth;
+    _stack_size_ = depth;
     _nj_current_matrix_ptr_ -= n;
     shz_xmtrx_load_4x4((const shz_mat4x4_t *)_nj_current_matrix_ptr_);
     return TRUE;
@@ -294,24 +267,23 @@ ALWAYS_INLINE void zam_njGetTranslation(NJS_MATRIX *m, NJS_POINT3 *p)
 ZAM_ASSERT_COMPATIBLE(njGetTranslation);
 #define njGetTranslation(m, p) zam_njGetTranslation(m, p)
 
-/* v2 first, as the shipped FIPR FV4,FV0 takes them */
 ALWAYS_INLINE Float zam_njInnerProduct(NJS_VECTOR *v1, NJS_VECTOR *v2)
 {
-    return zam_fipr(zam_load_vec4(v2, 0.0F), zam_load_vec4(v1, 0.0F));
+    return shz_vec3_dot(zam_load_vec3(v1), zam_load_vec3(v2));
 }
 ZAM_ASSERT_COMPATIBLE(njInnerProduct);
 #define njInnerProduct(v1, v2) zam_njInnerProduct(v1, v2)
 
 ALWAYS_INLINE Float zam_njScalor(NJS_VECTOR *v)
 {
-    return __builtin_sqrtf(zam_squared_length(zam_load_vec3(v)));
+    return shz_sqrtf_sh4(shz_vec3_magnitude_sqr(zam_load_vec3(v)));
 }
 ZAM_ASSERT_COMPATIBLE(njScalor);
 #define njScalor(v) zam_njScalor(v)
 
 ALWAYS_INLINE Float zam_njScalor2(NJS_VECTOR *v)
 {
-    return zam_squared_length(zam_load_vec3(v));
+    return shz_vec3_magnitude_sqr(zam_load_vec3(v));
 }
 ZAM_ASSERT_COMPATIBLE(njScalor2);
 #define njScalor2(v) zam_njScalor2(v)
@@ -321,7 +293,7 @@ ZAM_ASSERT_COMPATIBLE(njScalor2);
 ALWAYS_INLINE Float zam_njUnitVector(NJS_VECTOR *v)
 {
     shz_vec3_t unscaled = zam_load_vec3(v);
-    Float squared = zam_squared_length(unscaled);
+    Float squared = shz_vec3_magnitude_sqr(unscaled);
     Float scale = _builtin_fsrra(squared);
 
     zam_store_vec3(v, shz_vec3_scale(unscaled, scale));
@@ -332,7 +304,7 @@ ZAM_ASSERT_COMPATIBLE(njUnitVector);
 
 ALWAYS_INLINE Float zam_njSqrt(Float n)
 {
-    return n < 0.0F ? -__builtin_sqrtf(-n) : __builtin_sqrtf(n);
+    return n < 0.0F ? -shz_sqrtf_sh4(-n) : shz_sqrtf_sh4(n);
 }
 ZAM_ASSERT_COMPATIBLE(njSqrt);
 #define njSqrt(n) zam_njSqrt(n)
@@ -359,40 +331,36 @@ ALWAYS_INLINE Float zam_njCos(Angle n)
 ZAM_ASSERT_COMPATIBLE(njCos);
 #define njCos(n) zam_njCos(n)
 
+/* FSCA's sine times SH4ZAM's shz_invf of its cosine: FSRRA of the cosine's
+ * square, with the cosine's sign put back. that lies within 2^-20 of the
+ * shipped body's FDIV, as SH4ZAM's shz_sincos_tanf takes it. FSCA's cosine is
+ * 0 or of magnitude 9.5e-5 or more, which FSRRA's range of 2^-63 to 2^64
+ * holds. at a quarter turn it is +0, so the tangent is an infinity of the
+ * sine's sign, as FDIV gives */
 ALWAYS_INLINE Float zam_njTan(Angle n)
 {
-    shz_sincos_t pair = zam_fsca(n);
-
-    return pair.sin / pair.cos;
+    return shz_sincos_tanf(zam_fsca(n));
 }
 ZAM_ASSERT_COMPATIBLE(njTan);
 #define njTan(n) zam_njTan(n)
 
-/* store at to the four words at from. GCC can't rule out that they overlap,
- * so it loads no later copy's words before it stores these */
-ALWAYS_INLINE void zam_copy_four(Uint32 *to, const Uint32 *from)
+/* n rounded toward zero by SH4ZAM's shz_truncf, FTRC and FLOAT, where the
+ * shipped body takes the runtime's floorf of n's magnitude, negated for n
+ * below 0. shz_truncf returns a float of magnitude 2^23 or more, an
+ * integer, as it is, and an infinity, and a NaN too, since make dc's >=
+ * holds for one under -mno-ieee. the shipped body differs in three ways: it
+ * gives -0 for n between -1 and 0, where FLOAT gives +0; the runtime's
+ * floorf gives 2^31 - 128 for a magnitude from 2^31 to 2^32 (mathf.h); and
+ * it sets errno for a NaN or an infinity. the game's calls convert the
+ * result to an integer, compare it, or multiply or add it, so they read a
+ * zero of either sign alike. they pass a stride, a scale, a count or a
+ * frame, far below 2^31, and none reads errno */
+ALWAYS_INLINE Float zam_njRoundOff(Float n)
 {
-    Uint32 a = from[0];
-    Uint32 b = from[1];
-    Uint32 c = from[2];
-    Uint32 d = from[3];
-
-    to[0] = a;
-    to[1] = b;
-    to[2] = c;
-    to[3] = d;
+    return shz_truncf(n);
 }
-
-/* copy ms's 16 words to md, four at a time, in registers a call needn't
- * keep. shz_memcpy4 copies eight words at a time, which takes registers a
- * call must keep. a copy through it would push and pop them */
-ALWAYS_INLINE void zam_copy_matrix(Float *md, const Float *ms)
-{
-    zam_copy_four((Uint32 *)md, (const Uint32 *)ms);
-    zam_copy_four((Uint32 *)md + 4, (const Uint32 *)ms + 4);
-    zam_copy_four((Uint32 *)md + 8, (const Uint32 *)ms + 8);
-    zam_copy_four((Uint32 *)md + 12, (const Uint32 *)ms + 12);
-}
+ZAM_ASSERT_COMPATIBLE(njRoundOff);
+#define njRoundOff(n) zam_njRoundOff(n)
 
 /* the axes of njRotateX, njRotateY and njRotateZ, which engine/dc/ninja's
  * rotations turn about */
@@ -437,6 +405,46 @@ ALWAYS_INLINE void zam_turn_rows(NJS_MATRIX *m, enum zam_axis axis, Angle ang)
     *row_second = shz_xmtrx_read_col(second);
     shz_xmtrx_write_col(first, keep_first);
     shz_xmtrx_write_col(second, keep_second);
+}
+
+/* v turned by ang about axis: what njCalcVector gives, and njCalcPoint with
+ * no move, on the unit matrix that njRotateX, njRotateY or njRotateZ(NULL,
+ * ang) turns. SH4ZAM runs FSCA for ang's sine and cosine, and turns v by
+ * FMULs and FMACs in registers, where the shipped calls turn XMTRX by FTRVs
+ * and read it by FIPRs, each of which rounds its sum once. so a part lies
+ * within 2^-20 of the largest of the turned vector's, not on its bits. a turn
+ * of 0 gives v, as a window that skips the turn does, but for a zero's sign.
+ * XMTRX and the matrix stack stay as they are */
+ALWAYS_INLINE shz_vec3_t zam_turned(enum zam_axis axis, shz_vec3_t v, Angle ang)
+{
+    shz_sincos_t pair = zam_fsca(ang);
+
+    switch (axis) {
+    case ZAM_X:
+        return shz_vec3_rotate_x_(v, pair);
+    case ZAM_Y:
+        return shz_vec3_rotate_y_(v, pair);
+    default:
+        return shz_vec3_rotate_z_(v, pair);
+    }
+}
+
+/* XMTRX = Ry * Rx * Rz * XMTRX, where Rz turns by angz about z, Rx by angx
+ * about x and Ry by angy about y: njRotateZ, njRotateX and njRotateY of a
+ * null m, in that order. SH4ZAM's fused turn runs three FSCAs, and three
+ * FTRVs of the turns' product, where the three calls run two FTRVs each. a
+ * float lies within 2^-18 of the largest of its row's, not on its bits. its
+ * last FRCHG makes the result XMTRX, so FPSCR.FR comes back flipped, as
+ * njRotateXYZ's and njRotateZXY's does. where all three angles are 0, XMTRX
+ * stays as it is and FR as it was. one 0 among others turns by 0, where the
+ * calls skip a turn of 0, so an infinity in XMTRX can meet the turn's zero
+ * there and give a NaN */
+ALWAYS_INLINE void zam_turn_zxy(Angle angz, Angle angx, Angle angy)
+{
+    if ((angz | angx | angy) != 0) {
+        shz_xmtrx_rotate_zxy_u16((uint16_t)angz, (uint16_t)angx,
+                                 (uint16_t)angy);
+    }
 }
 
 #endif

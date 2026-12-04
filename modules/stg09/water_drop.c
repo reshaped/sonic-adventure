@@ -122,9 +122,21 @@ static void water_drop_draw(struct task *task)
     NJS_SPRITE sprite;
     struct drop *drop = water_drop_newest;
 
+#ifdef NONMATCHING
+    /* the drops move after the step draws them, from a list the second
+     * picture's pass gives no earlier value of. so step 1 draws them for
+     * that picture too, where port.h's FRAME_DRAWS says. between
+     * present_untimed's begin and end, their sprites stand there for step
+     * 0's */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step > 0) {
         return;
     }
+#endif
     sprite.tlist = &obj_casino9_texlist;
     sprite.tanim = &water_drop_texanim;
     /* @hack redundant: the width and height times 1, FLDI1 and FMUL at
@@ -140,6 +152,9 @@ static void water_drop_draw(struct task *task)
         njDrawSprite3D(&sprite, 0,
                        NJD_SPRITE_ANGLE | NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     }
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* where the player's weld points 0 and 1 are in the world */

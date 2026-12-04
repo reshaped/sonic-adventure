@@ -29,7 +29,9 @@ void overlay_note(int toggle);
 #define CURTAIN_FADE 8
 /* the drawn frames the curtain has faded in. it is 0 where the curtain has
  * lifted, and CURTAIN_FADE where it has fallen. a machine draws the curtain
- * with this over CURTAIN_FADE for its opacity */
+ * with this over CURTAIN_FADE for its opacity. its overlay calls it only as
+ * it draws over a picture, so a call at CURTAIN_FADE tells port.c that a
+ * picture showed the curtain whole */
 int port_curtain_level(void);
 
 #endif

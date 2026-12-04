@@ -205,6 +205,11 @@ static void casino_emerald_glow(struct task *task)
     if (frame > GLOW_FRAMES - 1) {
         frame = GLOW_FRAMES - 1;
     }
+    /* @bug uninitialized: the glow turns by its sprite's ang, which nothing
+     * sets: GLOW_SPRITE has NJD_SPRITE_ANGLE (R6 0x33 at the JSR at
+     * 0x0c9250ba). the sprite lies past the end of STG09.PRS's file, in a
+     * bss that nothing zeroes, so ang is the word RAM held at 0x0cb1b23c as
+     * the stage loaded */
     njDrawSprite3D(&casino_emerald_glow_sprite, frame, GLOW_SPRITE);
     njPopMatrix(1);
     njFogEnable();

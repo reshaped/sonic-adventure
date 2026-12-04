@@ -1,5 +1,10 @@
 #include <errno.h>
 #include <mathf.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <sh4zam/shz_trig.h>
+#endif
+#endif
 
 extern float _in_asins(float x);
 
@@ -7,6 +12,19 @@ float asinf(float x)
 {
     float result;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side returns SH4ZAM's arcsine, within 8e-6 radians of asin's.
+     * an x past 1 in size gives pi/2 of x's sign, where the runtime gives a
+     * NaN, and errno stays as it was. a NaN x comes back, a NaN as the
+     * runtime's is: make dc's >= holds for a NaN, as SHC's does, so
+     * shz_asinf would give pi/2 */
+    if (x != x) {
+        return x;
+    }
+    return shz_asinf(x);
+#endif
+#endif
     result = _in_asins(x);
     /* a NaN result sets errno to EDOM, and an infinite one ERANGE */
     /* @hack type: result's bits read through its address, which SHC forms from

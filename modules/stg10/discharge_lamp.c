@@ -542,6 +542,23 @@ static void discharge_lamp_draw(struct task *task)
     Float scale;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the draw reads the lamp's record: the frame of its action, and from
+     * the hit on its tilts and its pieces. the run moves each after the
+     * draw. a split frame is a frame of play shown as two pictures. its
+     * second follows the frame's last step and draws the lamp by this
+     * callback, so it would show the state the next first picture shows.
+     * present_read names what the draw reads, so that the second picture
+     * draws it as the last step's draw would have. a lamp that shakes or
+     * falls names its whole record. any other names its frame alone, since
+     * its tilts are 0 and its pieces lie still: the presenter has 2 KB for
+     * a frame's blocks, and the record takes 224 bytes */
+    if (work->submode == LAMP_SHAKING || work->submode == LAMP_FALLING) {
+        present_read(task, state, sizeof(*state));
+    } else {
+        present_read(task, &state->frame, sizeof(state->frame));
+    }
+#endif
     if (frame_step) {
         return;
     }

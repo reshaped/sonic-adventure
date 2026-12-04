@@ -14,6 +14,8 @@
 #include <machine.h>
 #include <ninja.h>
 #include <sg_xpt.h>
+#include <sh4zam/shz_scalar.h>
+#include <sh4zam/shz_vector.h>
 
 /* NJS_COLOR's tex.u and tex.v count 256 to the texture's side */
 #define SA1_UV_SCALE (1.0F / 256.0F)
@@ -75,21 +77,21 @@ ALWAYS_INLINE Uint32 *sa1_send_edge(Uint32 *sq, const struct sa1_end *a,
                                     const struct sa1_end *b, Float z,
                                     Int textured)
 {
-    Float dx = b->x - a->x;
-    Float dy = b->y - a->y;
-    Float length2 = (dx * dx) + (dy * dy);
-    Float inv_length;
+    shz_vec2_t along = shz_vec2_init(b->x - a->x, b->y - a->y);
+    shz_vec2_t unit;
     Float side_x;
     Float side_y;
 
     /* ends that meet on the screen give no side to widen to: 1/length is
-     * infinite there, and the vertices would take NaNs. send none */
-    if (!(length2 > 0.0F)) {
+     * infinite there, and the vertices would take NaNs. send none. SH4ZAM's
+     * shz_vec2_normalize scales by FSRRA of a length2 above 0, 1/length
+     * within 2^-21 */
+    if (!(shz_vec2_magnitude_sqr(along) > 0.0F)) {
         return sq;
     }
-    inv_length = 1.0F / _builtin_sqrtf(length2);
-    side_x = dy * inv_length * SA1_HALF_WIDTH;
-    side_y = -(dx * inv_length * SA1_HALF_WIDTH);
+    unit = shz_vec2_normalize(along);
+    side_x = unit.y * SA1_HALF_WIDTH;
+    side_y = -(unit.x * SA1_HALF_WIDTH);
     sq = sa1_send_vertex(sq, KM_VERTEXPARAM_NORMAL, a->x + side_x,
                          a->y + side_y, z, textured, a->u, a->v, a->color);
     sq = sa1_send_vertex(sq, KM_VERTEXPARAM_NORMAL, a->x - side_x,

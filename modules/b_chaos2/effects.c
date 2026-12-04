@@ -224,6 +224,15 @@ static void land_fade_draw(struct task *task)
         fade_alphas[i] = CLAMP(fade_alphas[i], FADE_LEAST, 1.0F);
 #endif
         color.a = fade_alphas[i];
+#ifdef NONMATCHING
+        /* the first picture showed the fade as this draw advanced it on
+         * step 0, and the next first picture shows it advanced again. the
+         * second picture's pass draws it half the change it finds on, and
+         * writes nothing */
+        if (frame_redrawing) {
+            color.a = CLAMP(color.a + (change * 0.5F), FADE_LEAST, 1.0F);
+        }
+#endif
         njSetConstantMaterial(&color);
         draw_tree(entry->object);
     }

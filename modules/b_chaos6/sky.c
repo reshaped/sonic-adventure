@@ -249,8 +249,13 @@ void chaos6_sky_step(struct task *task)
 #ifdef NONMATCHING
         /* the second picture's pass draws the sky by chaos6_sky_draw. a split
          * frame's later steps draw none, so that the picture adds the sheet
-         * once */
+         * once. the step draws the sheet and then scrolls it, so the pass
+         * would show the scroll the next first picture shows. present_found
+         * keeps the scroll each later step finds, and the pass draws the
+         * sheet as the last step found it. the scroll is an integer, and
+         * takes no halfway value */
         if (frame_split && frame_step != 0) {
+            present_found(&VARS(work)->scroll, sizeof(VARS(work)->scroll));
             break;
         }
 #endif

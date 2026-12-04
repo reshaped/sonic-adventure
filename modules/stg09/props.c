@@ -693,8 +693,18 @@ static void telepot_draw(struct task *task)
      * (0x0c911cfc). set before the if, 10 of 297 words differ */
     if (start = telepot_fade_steps,
         TASK_TIMER(work) > start + telepot_child_fade_steps) {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        Float shrink = shz_powif(telepot_shrink, TASK_TIMER(work) - start -
+                                                     telepot_child_fade_steps);
+#else
         Float shrink = powf(telepot_shrink, TASK_TIMER(work) - start -
                                                 telepot_child_fade_steps);
+#endif
+#else
+        Float shrink = powf(telepot_shrink, TASK_TIMER(work) - start -
+                                                telepot_child_fade_steps);
+#endif
 
         njPushMatrix(NULL);
         TURN(njRotateY, telepot_turn * TASK_TIMER(work));
@@ -720,9 +730,21 @@ static void telepot_draw(struct task *task)
     start = telepot_fade_steps;
     if (TASK_TIMER(work) > start) {
         if (TASK_TIMER(work) > start + telepot_child_fade_steps) {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            Float shrink =
+                shz_powif(telepot_child_shrink,
+                          TASK_TIMER(work) - start - telepot_child_fade_steps);
+#else
             Float shrink =
                 powf(telepot_child_shrink,
                      TASK_TIMER(work) - start - telepot_child_fade_steps);
+#endif
+#else
+            Float shrink =
+                powf(telepot_child_shrink,
+                     TASK_TIMER(work) - start - telepot_child_fade_steps);
+#endif
 
             njPushMatrix(NULL);
             TURN(njRotateY, telepot_child_turn * TASK_TIMER(work));

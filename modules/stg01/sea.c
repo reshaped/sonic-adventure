@@ -434,6 +434,10 @@ static void beach_sea_raise_box(Float radius, Float width, Float height,
     int first;
     int end;
     int visits;
+#ifdef DREAMCAST
+    Float inner_squared;
+    Float radius_squared;
+#endif
 #endif
 
     if (min_x > GRID_EDGE) {
@@ -477,6 +481,19 @@ static void beach_sea_raise_box(Float radius, Float width, Float height,
         return;
     }
     inner = (radius < width) ? 0.0F : radius - width;
+#ifdef DREAMCAST
+    /* inner is 0 or more. every ripple starts at a radius of 0, as orca.c
+     * and path_orca.c add them, and beach_sea_step_ripple spreads it by
+     * SPREAD before each raise, so radius is SPREAD or more. so a distance
+     * lies past inner and not past radius where its square lies past
+     * inner's and not past radius's, but for a rounding at the ring's
+     * edges, where the wave's phase lies near a whole turn and raises a
+     * point by nearly 0. the loop then takes the root by SH4ZAM's
+     * FSQRT for the points in the ring alone, where the shipped loop takes
+     * one for each point of the box. the grid's points are only drawn */
+    inner_squared = inner * inner;
+    radius_squared = radius * radius;
+#endif
     first = (int)min_z;
     end = (int)max_z;
     visits = beach_sea_visits;
@@ -486,12 +503,20 @@ static void beach_sea_raise_box(Float radius, Float width, Float height,
             dx = point->x - x;
             dz = point->z - z;
             distance = (dx * dx) + (dz * dz);
+#ifdef DREAMCAST
+            if (distance > inner_squared && !(distance > radius_squared)) {
+                distance = shz_sqrtf_sh4(distance) - radius;
+                distance *= PHASE_PER_UNIT;
+                point->y += njSin((Angle)distance) * height * 2.0F;
+            }
+#else
             distance = njSqrt(distance);
             if (distance > inner && !(distance > radius)) {
                 distance -= radius;
                 distance *= PHASE_PER_UNIT;
                 point->y += njSin((Angle)distance) * height * 2.0F;
             }
+#endif
         }
         visits += end - first;
     }

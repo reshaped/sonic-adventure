@@ -8,8 +8,8 @@
  * GCC's code takes FPSCR's PR and SZ clear. this side's set_fpscr and st_ext
  * below rely on both. FR may be set or clear, since SH4ZAM's XMTRX products
  * end on one FRCHG, which swaps the banks. GCC's code names no bank, and
- * set_fpscr keeps FR. st_ext stores XMTRX through XD, which names the back
- * bank either way */
+ * set_fpscr keeps FR. st_ext's store, SH4ZAM's, moves XMTRX through XD, which
+ * names the back bank either way */
 #ifndef __SH4_SINGLE_ONLY__
 #error "the non-matching code takes -m4-single-only"
 #endif
@@ -17,8 +17,9 @@
 #endif
 
 /* set_imask and get_imask write and read SR's interrupt mask. IMASK_ALL masks
- * every interrupt, and 0 masks none. get_vbr returns VBR, the base address of
- * the exception and interrupt handlers */
+ * every interrupt but NMI, which the mask doesn't hold off, and 0 masks none.
+ * get_vbr returns VBR, the base address of the exception and interrupt
+ * handlers */
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 /* SHC writes the three in place, and GCC always does: code that runs
@@ -108,23 +109,11 @@ static inline void _builtin_prefetch(void *p)
  * stores between two FSCHGs */
 #ifdef DREAMCAST
 #ifdef NONMATCHING
-/* the pair stores run from m's end down, XD14 first, as SHC writes them */
-static inline void _builtin_st_ext(float (*m)[4])
-{
-    float *end = (float *)(m + 4);
-
-    __asm__ volatile("fschg\n\t"
-                     "fmov xd14,@-%0\n\t"
-                     "fmov xd12,@-%0\n\t"
-                     "fmov xd10,@-%0\n\t"
-                     "fmov xd8,@-%0\n\t"
-                     "fmov xd6,@-%0\n\t"
-                     "fmov xd4,@-%0\n\t"
-                     "fmov xd2,@-%0\n\t"
-                     "fmov xd0,@-%0\n\t"
-                     "fschg"
-                     : "+r"(end), "=m"(*(float (*)[16])m));
-}
+/* SH4ZAM's store runs SHC's pair stores, from m's end down, XD14 first,
+ * after a PREF of m's first line. a source that calls st_ext includes
+ * sh4zam/shz_xmtrx.h, as njModelS.c does. m must lie on 8 bytes, as a pair
+ * store's address must */
+#define _builtin_st_ext(m) shz_xmtrx_store_4x4((shz_mat4x4_t *)(m))
 #endif
 #endif
 #define st_ext(m) _builtin_st_ext(m)

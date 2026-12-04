@@ -405,9 +405,22 @@ static void knuckles_tutorial_draw(struct task *task)
     NJS_ARGB material;
     Int frame;
 
+#ifdef NONMATCHING
+    /* the tutorial has no callback, so the second picture's pass would
+     * replay the prompts as step 0 drew them, and their slide would show at
+     * 30 Hz. so they draw on step 1 too, where port.h's FRAME_DRAWS says,
+     * between present_untimed's begin and end. the two njDrawSprite2D
+     * sprites are all the 2D the tutorial draws, so they stand for its step
+     * 0 2D in the second picture. step 1 counts no draw off the tick */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step) {
         return;
     }
+#endif
     njSetTexture(&knuckles_tutorial_texlist);
     sprite.tlist = &knuckles_tutorial_texlist;
     sprite.tanim = knuckles_tutorial_frames;
@@ -424,7 +437,13 @@ static void knuckles_tutorial_draw(struct task *task)
     sprite.p.x = work->pos.z + 320.0F;
     sprite.p.y = 384.0F;
     if (work->tick) {
+#ifdef NONMATCHING
+        if (frame_step == 0) {
+            --work->tick;
+        }
+#else
         --work->tick;
+#endif
         frame = 2;
     } else {
         frame = 1;
@@ -435,6 +454,9 @@ static void knuckles_tutorial_draw(struct task *task)
     material.g = 0.0F;
     material.b = 0.0F;
     njSetConstantMaterial(&material);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* point mountain_work at the stage task's work, and start the act. each act

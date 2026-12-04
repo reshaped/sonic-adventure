@@ -65,6 +65,24 @@ static void column_draw(struct task *task)
     if (frame_step != 0) {
         return;
     }
+#ifdef NONMATCHING
+    /* the step moves the lower part ahead of this draw and the upper part
+     * after it, on each step. while the lower part sinks, the second
+     * picture's pass so finds the upper part a step on from what the last
+     * step drew, and steps it back: the upper part rises, turns once above
+     * its full height, and sinks. the pass puts the work back after. once
+     * the lower part has sunk, the draw finds the pose unmoved, and the
+     * pass may give the scale as the last step found it, so the upper part
+     * draws as the work holds it */
+    if (present_drawing(task) && work->mode == COLUMN_SINKING) {
+        if (work->submode == UPPER_RISING ||
+            (work->submode == UPPER_SINKING && COLUMN_UPPER(work) > 1.0F)) {
+            COLUMN_UPPER(work) -= COLUMN_SPEED;
+        } else if (work->submode == UPPER_SINKING) {
+            COLUMN_UPPER(work) += COLUMN_SPEED;
+        }
+    }
+#endif
     MODEL(work)->texlist = &column_texlists[work->tick];
     njSetTexture(MODEL(work)->texlist);
     njSetConstantMaterial(&color);

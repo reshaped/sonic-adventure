@@ -315,10 +315,10 @@ class Content(Writer):
         a char array, a blob as an array of its halves or bytes, and any other
         item as Writer writes it. Raises EmitError for a word in RAM, through
         any view, in a blob, in an array of pointers or mixed words whose row
-        doesn't vouch for it, or across blobs: nothing says whether it is a
-        pointer. In an array whose row vouches for it, it raises EmitError for
-        a word in RAM through a view the content doesn't name, as ref() does
-        for a pointer."""
+        doesn't vouch for it, or across blobs and the fill between them:
+        nothing says whether it is a pointer. In an array whose row vouches
+        for it, it raises EmitError for a word in RAM through a view the
+        content doesn't name, as ref() does for a pointer."""
         self.constant = self.const(item.start)
         name, size = self.name(item.start), item.end - item.start
         if (isinstance(item, Blob) or item.kind in ('pointers', 'mixed')) and not item.vouched:
@@ -330,18 +330,19 @@ class Content(Writer):
                                                          'pointer: a type data.txt gives, or vouched on its row, '
                                                          'says so')
         if isinstance(item, Blob) and item.start % 4:
-            # the word on 4 that the blob starts inside, split across rows of data.txt. The loop above reads
-            # only the words one blob holds whole
+            # the word on 4 that the blob starts inside, split across rows of data.txt, and the fill that aligns
+            # a row, where the content's ranges hold the word. The loop above reads only the words one blob holds
+            # whole. Fill types nothing: Items holds it to the fill byte, which a word's low bytes can be
             low = item.start - item.start % 4
             spanned = [each for each in self.items[max(bisect_right(self.starts, low) - 1, 0):
                                                    bisect_left(self.starts, low + 4)] if each.end > low]
-            word = self.word(low)
-            if (in_ram(word) and all(isinstance(each, Blob) for each in spanned)
-                    and sum(min(each.end, low + 4) - max(each.start, low) for each in spanned) == 4):
-                raise EmitError(self.image, low, f'0x{word:08x} lies in RAM, across '
-                                + ' and '.join(self.name(each.start) for each in spanned)
-                                + ', arrays of no known structure, and nothing says whether it is a pointer: a type '
-                                  'data.txt gives says so')
+            held = all(any(start <= byte < end for start, end, _ in self.ranges) for byte in range(low, low + 4))
+            if held and all(isinstance(each, Blob) for each in spanned) and in_ram(self.word(low)):
+                covered = sum(min(each.end, low + 4) - max(each.start, low) for each in spanned)
+                parts = [self.name(each.start) for each in spanned] + (['alignment fill'] if covered < 4 else [])
+                raise EmitError(self.image, low, f'0x{self.word(low):08x} lies in RAM, across '
+                                f'{", ".join(parts[:-1])} and {parts[-1]}, bytes of no known structure, and nothing '
+                                'says whether it is a pointer: a type data.txt gives says so')
         if item.kind in ('pointers', 'mixed') and item.vouched:
             for address in range(item.start, item.end, 4):
                 word = self.word(address)
@@ -455,6 +456,7 @@ class Providers:
         self.owned = None
         self.rows = {}  # the type each row of a provider's data.txt gives, by the row's address
         self.defined = {}  # each C source's definitions
+        self.declared = {}  # each C source's declarations of each name
         self.texts = {}  # each C source's texts in the image, as {address: (name, length)}
         self.homes = None  # every image's Config, read once a text's source needs its home
         self.source_types = {}  # the Types of each C source element() reads, by its path
@@ -577,44 +579,61 @@ class Providers:
     def definitions(self, source):
         """Each datum a C source declares, a file's or a function's static, by
         name, as DECLARATION reads them: its type, its qualifiers and any
-        pointer's * among it, whether it is an array, and its extents. The
-        source joins read."""
+        pointer's * among it, whether it is an array, and its extents. A
+        name the source declares more than once takes its last declaration,
+        as declarations() gives them. The source joins read."""
         if source not in self.defined:
             self.read.add(Path(source))
             text = uncommented(content(source).decode(errors='replace'))
-            self.defined[source] = {found: (qualify(qualifiers, ctype) + (' *' if pointer else ''), bool(dims), dims)
-                                    for qualifiers, ctype, pointer, found, dims
-                                    in (match.groups() for match in matches(DECLARATION, text))}
+            self.declared[source] = {}
+            for qualifiers, ctype, pointer, found, dims in (match.groups() for match in matches(DECLARATION, text)):
+                self.declared[source].setdefault(found, []).append(
+                    (qualify(qualifiers, ctype) + (' *' if pointer else ''), bool(dims), dims))
+            self.defined[source] = {found: each[-1] for found, each in self.declared[source].items()}
         return self.defined[source]
+
+    def declarations(self, source):
+        """Each declaration of each datum a C source declares, by name, in
+        the source's order, each as definitions() gives it. The two sides of
+        a guard can each declare a name (PORTS.md#switches). The source
+        joins read."""
+        self.definitions(source)
+        return self.declared[source]
 
     def element(self, name, start, value):
         """The index of the element of name's definition that starts at
-        value, where the tables give name at start, or None. The definition
-        must be an array of one extent, in the C source holder() gives. That
-        source's Types lay out the element and evaluate the extent, which
-        must hold the element. The files it reads join read."""
+        value, where the tables give name at start, or None. Each
+        declaration of the name in the C source holder() gives must be an
+        array of one extent that holds the element, at the one index. So
+        where a guard's two sides declare it, the shipped side's array and
+        the port's both hold the element the disc's pointer names. That
+        source's Types lay out each element and evaluate each extent. The
+        files it reads join read."""
         held = self.provider(name, start)
         if held is None:
             return None
         holder = self.holder(*held, start)
         if not holder or not holder.endswith('.c') or holder.startswith('gen/'):
             return None
-        ctype, array, dims = self.definitions(holder).get(held[1], (None, False, ''))
-        extents = EXTENT.findall(dims)
-        if not array or len(extents) != 1:
+        declared = self.declarations(holder).get(held[1], [])
+        if not declared or any(not array or len(EXTENT.findall(dims)) != 1 for _, array, dims in declared):
             return None
         if holder not in self.source_types:
             texts = {}
             included(Path(holder), texts)
             self.read |= set(texts)
             self.source_types[holder] = Types(list(texts.values()))
-        types = self.source_types[holder]
-        try:
-            index, rest = divmod(value - start, element_size(ctype, types))
-            count = types.evaluate(spelled(extents[0]))
-        except LayoutError:
-            return None
-        return index if not rest and index < count else None
+        types, indexes = self.source_types[holder], set()
+        for ctype, _, dims in declared:
+            try:
+                index, rest = divmod(value - start, element_size(ctype, types))
+                count = types.evaluate(spelled(EXTENT.findall(dims)[0]))
+            except LayoutError:
+                return None
+            if rest or index >= count:
+                return None
+            indexes.add(index)
+        return indexes.pop() if len(indexes) == 1 else None
 
     def __call__(self, name, value, pointees):
         """(image, symbol, ctype, whether it is an array) for a name the

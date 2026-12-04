@@ -206,8 +206,9 @@ Float path_axis_position(const Float *stops, Float distance)
 
 #ifdef NONMATCHING
     /* repairs a distance below 0 or NaN, where the image reads stops[-1] and
-     * an unset local */
-    if (!(distance >= 0.0F)) {
+     * an unset local. a NaN equals nothing: make dc's >= holds for one, as
+     * SHC's does */
+    if (distance < 0.0F || distance != distance) {
         return stops[0];
     }
 #endif

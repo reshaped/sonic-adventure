@@ -135,5 +135,11 @@ Bool knuckles_mark_piece(int id, NJS_POINT3 *pos);
 /* until Knuckles' step next ends, a dig turns up nothing. one away from a
  * buried piece plays sound at once, or no sound for any other value */
 void knuckles_force_dig(int sound);
+#ifdef NONMATCHING
+/* zero the chances of a ring, five rings and ten rings for a dig anywhere,
+ * and for a dig near where he last dug out. they stay 0 until the game
+ * boots again */
+void knuckles_dig_lose_rings(void);
+#endif
 
 #endif

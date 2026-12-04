@@ -569,6 +569,20 @@ void mole_step(struct task *task)
         game = EXTRA(task)->game;
         mole_draw_game(task);
     } else {
+#ifdef NONMATCHING
+        /* the machine's step draws its board and its targets ahead of its
+         * moves of them, so the second picture's pass draws them as the
+         * frame's last step found them: the time, the score, the targets,
+         * and the text's wait, the flash, the message and the scroll that
+         * pick and light the board. they lie together in the game, from
+         * time_left to scroll's end. the board's place and angles among
+         * them don't change in play. MOLE_INIT makes the game */
+        if (game != NULL) {
+            present_found(&game->time_left,
+                          __builtin_offsetof(struct mole_game, result) -
+                              __builtin_offsetof(struct mole_game, time_left));
+        }
+#endif
         switch (work->mode) {
         case MOLE_INIT:
             work->mode = MOLE_WAIT;
@@ -1276,7 +1290,22 @@ static void mole_draw_panel(struct mole_panel_look *look)
     }
     mole_panel_colors[1].color = mole_panel_colors[2].color =
         mole_panel_colors[3].color = mole_panel_colors[0].color;
+#ifdef NONMATCHING
+    {
+        /* the board's draw on a frame's first step alone moves the half
+         * width on, and the first picture shows the move. the second
+         * picture's pass draws it half the next move on. mole_draw_game puts
+         * the width back */
+        Float shown = mole_panel_points[0].x;
+
+        approach_float(&mole_panel_points[0].x, look->width);
+        if (frame_redrawing) {
+            mole_panel_points[0].x = (shown + mole_panel_points[0].x) * 0.5F;
+        }
+    }
+#else
     approach_float(&mole_panel_points[0].x, look->width);
+#endif
     mole_panel_points[1].x = mole_panel_points[0].x;
     mole_panel_points[2].x = mole_panel_points[3].x = -mole_panel_points[0].x;
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
@@ -1407,6 +1436,12 @@ static void mole_draw_scroll(char *string, Float progress)
     int length;
     int place;
 
+#ifdef NONMATCHING
+    /* the board's draw moves the scroll on after this draw, once a frame.
+     * the second picture's pass draws it halfway between the two first
+     * pictures */
+    progress = HALFWAY_BACK(progress, SCROLL_STEP);
+#endif
     sprite.tlist = &mole_texlist;
     sprite.tanim = (NJS_TEXANIM *)&mole_scroll_texanim;
     sprite.sy = 2.0F;

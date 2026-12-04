@@ -192,7 +192,8 @@ void polygon_pool_seek_free(void);
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 /* forget the meshes' boxes and give their words back to the heap for the
- * land's file to take */
+ * land's file to take. where the heap lent them, take the boxes' builder off
+ * Kamui's wait callback */
 void collision_index_release(void);
 #endif
 #endif
@@ -206,8 +207,14 @@ void collision_mesh_forget(NJS_OBJECT *object);
  * and near_count they had.
  *
  * only the meshes of objects world_list_near lists within the ball's
- * radius of pos count. of each, only the triangles whose centers lie
- * within its span plus reach of pos along z count. reach is the ball's
+ * radius of pos count. of each, a walk from one end of its triangles tests
+ * them until it meets a center past the window along z: pos's z less or
+ * plus the mesh's span and reach. it walks forward from the first center
+ * over the window's low end, and stops at a center not under its high end.
+ * but where the first center lies at the low end, or under it while the
+ * last isn't over the high end, it walks back from the last, and stops at a
+ * center not over the low end. a walk tests only the end it walks toward,
+ * so a triangle it lists may lie past the other. reach is the ball's
  * radius plus speed's length. a triangle's limit is reach * reach plus its
  * radius, itself a square. it is near when its center's squared distance
  * from pos is at most 1.3 times its limit */
@@ -233,11 +240,11 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags);
  * length and the radius. it is tested only when each of its corners lies
  * within that reach of pos. flags changes nothing.
  *
- * the sweep starts no new strip of triangles once it has 16 touches. a
- * strip it is in goes on, though, and writes any touch past 16 past
- * polygon_contacts' end. the ball's hit is the touch whose height is
- * nearest 0: the first touch's height before the move, and each other's
- * height_after */
+ * the sweep starts no new strip of triangles once it has 16 touches. the
+ * ports stop at the 16th. the original goes on with the strip it is in,
+ * and writes any touch past 16 past polygon_contacts' end. the ball's hit
+ * is the touch whose height is nearest 0: the first touch's height before
+ * the move, and each other's height_after */
 Bool polygon_sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                          Uint32 flags);
 
@@ -269,9 +276,9 @@ Bool polygon_find_sides_indexed(struct sides_query *query, NJS_OBJECT *object,
 #endif
 /* take the surface of object's own model nearest the query's point
  * straight above or below it. the query's radius and speed widen a reach
- * test each triangle must pass. a shipped bug has that test measure to
- * stack words, not to the triangle's corners. with no surface, the query
- * keeps its values. flags goes unread */
+ * test each triangle must pass. the ports measure it to the triangle's
+ * corners, and a shipped bug has the original measure it to stack words.
+ * with no surface, the query keeps its values. flags goes unread */
 Bool polygon_find_nearest_height(struct line_query *query, NJS_OBJECT *object,
                                  Uint32 flags);
 /* take the highest surface of object's own model under the query's point,
@@ -281,18 +288,20 @@ Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object);
 /* take the sides' surfaces as polygon_find_sides does, from object's own
  * model. in place of polygon_find_sides' limit of 220, each triangle must
  * pass a reach test like polygon_find_nearest_height's. its reach comes
- * from the size in flags, read from past the end of its table for any
- * object smaller than WORLD_HUGE. a side with no surface has found FALSE,
+ * from the size in flags. the ports read the size's own entry of its
+ * table, and the original reads past the table's end for any object
+ * smaller than WORLD_HUGE. a side with no surface has found FALSE,
  * and the rest of it keeps its values. no surface's flags change */
 Bool polygon_find_model_sides(struct sides_query *query, NJS_OBJECT *object,
                               Uint32 flags);
 /* take for each of the world's objects within radius of the query's point
  * its surfaces below and above the point, as polygon_find_model_heights
- * does. a triangle must also pass polygon_find_model_sides' reach test. the
- * query's below takes the lowest of those below, and its above the highest
- * of those above. each takes found, and level where found is TRUE. the
- * rest of each, and a level whose found is FALSE, take stack words no code
- * wrote */
+ * does. a triangle must also pass polygon_find_model_sides' reach test, as
+ * the original makes it, to stack words. the query's below takes the
+ * lowest of those below, and its above the highest of those above. each
+ * takes found, and level where found is TRUE. the rest of each, and a level
+ * whose found is FALSE, take stack words no code wrote. the ports find no
+ * surface: both found are FALSE, and it returns FALSE */
 Bool polygon_find_near_heights(struct height_query *query, Float radius);
 /* take for each of the world's objects within radius of pos the one
  * surface polygon_find_nearest_height finds. *above gets the lowest of

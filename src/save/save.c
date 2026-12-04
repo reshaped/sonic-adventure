@@ -177,6 +177,9 @@ void save_reset_all(void)
     save.story_records[CHARACTER_SONIC].stage_act =
         STAGE_ACT(STAGE_STATION_SQUARE, 0);
     save.stage = NO_STAGE;
+#ifdef NONMATCHING
+    store_switches(&save);
+#endif
     /* @hack spelling: the save through block, which keeps its address in R14
      * across save_checksum (MOV R15,R14 at 0x8c08d384, MOV.L R0,@R14 at
      * 0x8c08d3a0); through save, 40 of 154 words differ */

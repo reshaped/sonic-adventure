@@ -3,14 +3,8 @@
 #ifdef NONMATCHING
 #include <zam.h>
 #include <sh4zam/shz_mem.h>
-#include <stdbool.h>
 #include <stdint.h>
 
-/* system RAM is area 3. an address holds 3 in bits 26 to 28 and 0 in bit
- * 30 exactly when it reaches system RAM through P0 below 0x40000000, P1 or
- * P2. the test of bit 30 refuses P4, and with it system RAM through P3 */
-#define SYSTEM_RAM_BITS 0x5c000000U
-#define SYSTEM_RAM 0x0c000000U
 /* the fewest bytes memset sets by set_pairs. from that many on, set_pairs
  * runs fewer instructions than memset's loop, wherever s starts */
 #define SET_PAIRS_FROM 12
@@ -19,11 +13,6 @@
 #define PAIR_BYTES 8
 _Static_assert(SET_PAIRS_FROM >= PAIR_BYTES - 1,
                "set_pairs needs n of PAIR_BYTES - 1 or more");
-
-static inline bool in_system_ram(uintptr_t address)
-{
-    return (address & SYSTEM_RAM_BITS) == SYSTEM_RAM;
-}
 
 /* shz_memset8's 64-bit value as two equal longs. GCC builds this union with
  * one MOV, and (uint64_t)word << 32 | word with a DMULU */
@@ -85,7 +74,7 @@ void *memset(void *s, int c, size_t n)
 #ifdef NONMATCHING
     /* only a block in system RAM is set by pairs. shz_memset8's stores are
      * 64-bit, and a 32-bit register isn't known to take them */
-    if (n >= SET_PAIRS_FROM && in_system_ram((uintptr_t)s)) {
+    if (n >= SET_PAIRS_FROM && zam_in_system_ram((uintptr_t)s)) {
         return set_pairs(s, c, n);
     }
 #endif

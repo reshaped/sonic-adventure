@@ -776,7 +776,15 @@ static void pop_up_target_draw(struct task *task)
     int node;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the box draws ahead of its board's step, which drops the board's
+     * pieces in a record the pass gives no earlier value of. so step 1
+     * draws it too, where port.h's FRAME_DRAWS says */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         texture_set_stage();
         njPushMatrix(NULL);
         node = 0;
@@ -788,6 +796,9 @@ static void pop_up_target_draw(struct task *task)
         if (work->mode == TARGET_UP) {
             target_draw_glare(work, &target_box_glare_from);
         }
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

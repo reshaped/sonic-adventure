@@ -3,6 +3,12 @@
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <vmsfs.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <zam.h>
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 #define BLOCK_SIZE 512
 /* where a response's data starts: past the frame's 8-byte header */
@@ -169,7 +175,18 @@ Sint32 vmsio_block_read(Sint32 drive, Sint32 block, void *buf)
         default:
             return BUD_ERR_NO_DISK;
         }
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* this side copies by SH4ZAM's copy of longs, which reaches memory by
+         * MOV.L alone, as vmsfs_memcpyl does. each copies read_bytes / 4
+         * longs, rounded down */
+        shz_memcpy4(dst, data + READ_DATA, vms_drive->media->read_bytes);
+#else
         vmsfs_memcpyl(dst, data + READ_DATA, vms_drive->media->read_bytes);
+#endif
+#else
+        vmsfs_memcpyl(dst, data + READ_DATA, vms_drive->media->read_bytes);
+#endif
         dst += vms_drive->media->read_bytes;
     }
     return BUD_ERR_OK;

@@ -370,7 +370,20 @@ static void tikal_light_destroy(struct task *task)
 static void tikal_light_draw_sprite(NJS_SPRITE *sprite, NJS_POINT3 *pos,
                                     NJS_ARGB *color, int texanim, Float scale)
 {
+#ifdef NONMATCHING
+    /* the light, a spark and a flash each move and then draw. the light
+     * sheds sparks on each step, and its owner may leave a flash on any, so
+     * a split frame's step 1 makes some that drew nothing on step 0, and the
+     * second picture's pass calls none of their callbacks. so each draws on
+     * step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end. its sprite is the second picture's
+     * own, and stands for the one its task drew on step 0. the sprite's
+     * place and scale are set ahead of each draw, which reads them alone */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         njSetConstantMaterial(color);
         sprite->p = *pos;
         sprite->sx = scale;
@@ -391,6 +404,9 @@ static void tikal_light_draw_sprite(NJS_SPRITE *sprite, NJS_POINT3 *pos,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
 #endif
         njSetConstantMaterial(&tikal_light_no_material);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -414,7 +430,14 @@ static void tikal_flash_init(struct task *task, NJS_POINT3 *pos,
     work->timer = FLASH_STEPS;
     work->scale = FULL_SCALE;
     task->draw = tikal_flash_draw;
+#ifdef NONMATCHING
+    /* a spark's destructor, which releases nothing. no picture replays the
+     * draws of a task deleted with a destructor, so a flash that ends on a
+     * split frame's step 1 is gone from the second picture, as a spark is */
+    task->destructor = tikal_spark_destroy;
+#else
     task->destructor = NULL;
+#endif
 }
 
 /* fade by more each step, and end once alpha passes 0 or the timer runs

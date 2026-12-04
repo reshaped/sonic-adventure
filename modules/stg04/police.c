@@ -1199,7 +1199,27 @@ static void police_draw_car(struct task_work *work,
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 50.0F)) {
         return;
     }
+#ifdef NONMATCHING
+    {
+        /* the spring moves the scale on ahead of the draw, on a frame's
+         * first step alone. the second picture's pass, which draws from a
+         * copy of the record and puts the work back after, draws the scale
+         * half that spring on, halfway between the two first pictures.
+         * only the pass's own call of police_draw reaches this while
+         * frame_redrawing is TRUE, since no step runs in the pass and
+         * nothing else draws a police car, so the test stands for
+         * present_drawing's */
+        Float shown = work->scl.y;
+
+        enemy_spring_scale(work, record);
+        if (frame_redrawing) {
+            work->scl.y = (shown + work->scl.y) * 0.5F;
+            work->scl.x = 2.0F - work->scl.y;
+        }
+    }
+#else
     enemy_spring_scale(work, record);
+#endif
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njSetTexture(&police_texlist);
     njPushMatrix(NULL);
@@ -1236,12 +1256,18 @@ static void police_draw(struct task *task)
 #ifdef NONMATCHING
     /* the second picture's pass draws from a copy of the record.
      * enemy_spring_scale changes its scale_speed, and police_draw_car wraps
-     * its action's frame. the record keeps both as the steps left them */
+     * its action's frame. the record keeps both as the steps left them. the
+     * frame police_step names comes first, so the copy takes it */
     struct lockon_target copy;
 
+    present_read(task, &record->frame, sizeof(record->frame));
     if (frame_redrawing) {
         copy = *record;
         record = &copy;
+        /* police_step turns the siren on by SIREN_SPEED after every mode's
+         * draw, on each step. the copy so takes the turn the last step's
+         * draw read */
+        POLICE_SIREN(record) -= SIREN_SPEED;
     }
 #endif
 
@@ -1566,6 +1592,12 @@ static void police_step(struct task *task)
     if (placement_try_leave_by(task, POLICE_RANGE)) {
         return;
     }
+#ifdef NONMATCHING
+    /* the frame police_draw_car draws, which the modes move on after it on
+     * each step. so the second picture draws the frame as the last step's
+     * draw read it */
+    present_read(task, &record->frame, sizeof(record->frame));
+#endif
     switch (work->mode) {
     case POLICE_WAIT:
         police_wait(work, record);

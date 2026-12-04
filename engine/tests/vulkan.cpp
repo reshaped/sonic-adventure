@@ -93,7 +93,7 @@ struct Object {
     bool running = false;
     Object *until = nullptr;
     /* the stages of shaders that wrote the blend list since a barrier let
-     * what follows them read it */
+     * a copy read it */
     VkPipelineStageFlags wrote = 0;
     /* a fence or a semaphore */
     bool signaled = false;
@@ -935,6 +935,11 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(VkDevice device,
                                              VkImage *image)
 {
     Object *one = nullptr;
+
+    if (info->extent.width == 0 || info->extent.height == 0 ||
+        info->extent.depth == 0) {
+        fault("%s takes an extent of no size", __func__);
+    }
     VkResult result = create(device, __func__, IMAGE, image, &one);
 
     if (result == VK_SUCCESS) {
@@ -1496,20 +1501,30 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetScissor(VkCommandBuffer commands, uint32_t,
     recording(commands, -1, __func__);
 }
 
-/* a barrier over all memory lets what follows read what its stages wrote */
+/* a barrier over all memory lets a copy read what its first stages wrote,
+ * where its later stages take the transfer and its access masks take the
+ * shaders' writes and the transfer's reads. stages alone order the work and
+ * make no write visible */
 VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(
-    VkCommandBuffer commands, VkPipelineStageFlags from, VkPipelineStageFlags,
-    VkDependencyFlags, uint32_t all, const VkMemoryBarrier *, uint32_t,
-    const VkBufferMemoryBarrier *, uint32_t count,
-    const VkImageMemoryBarrier *images)
+    VkCommandBuffer commands, VkPipelineStageFlags from,
+    VkPipelineStageFlags into, VkDependencyFlags, uint32_t all,
+    const VkMemoryBarrier *memory, uint32_t, const VkBufferMemoryBarrier *,
+    uint32_t count, const VkImageMemoryBarrier *images)
 {
     Object *c = recording(commands, 0, __func__);
+    bool copies = (into & (VK_PIPELINE_STAGE_TRANSFER_BIT |
+                           VK_PIPELINE_STAGE_ALL_COMMANDS_BIT)) != 0;
 
     for (uint32_t i = 0; c != nullptr && i < count; i++) {
         backed(c, images[i].image, IMAGE, __func__);
     }
-    if (c != nullptr && all != 0) {
-        c->wrote &= from & VK_PIPELINE_STAGE_ALL_COMMANDS_BIT ? 0 : ~from;
+    for (uint32_t i = 0; c != nullptr && copies && i < all; i++) {
+        if ((memory[i].srcAccessMask &
+             (VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_MEMORY_WRITE_BIT)) != 0 &&
+            (memory[i].dstAccessMask &
+             (VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_MEMORY_READ_BIT)) != 0) {
+            c->wrote &= from & VK_PIPELINE_STAGE_ALL_COMMANDS_BIT ? 0 : ~from;
+        }
     }
 }
 

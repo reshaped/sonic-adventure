@@ -1,5 +1,7 @@
 /* the real Kamui queues and channel-2 code over mapped register pages.
- * complete the first texture transfer when recovery unmasks its interrupt */
+ * complete the first texture transfer when recovery unmasks its interrupt.
+ * a page's word holds the last value written, so the interrupt status shows
+ * the last acknowledgement */
 #include <assert.h>
 #include <stdint.h>
 #include <sys/mman.h>
@@ -22,6 +24,10 @@ int kmiQueryFinishDMA(uint32_t handle);
 void owner_discard_lists(void);
 
 static int mask, recovering, textures_finished;
+/* TRUE where the texture is queued ahead of the first polygons. otherwise
+ * recovery aborts them, and acknowledges their DMA's end, before the texture
+ * runs */
+static int texture_ahead;
 
 int get_imask(void)
 {
@@ -33,6 +39,7 @@ void set_imask(int level)
     mask = level;
     if (recovering && !mask && TARGET == FIRST_TEXTURE) {
         assert(START == 1);
+        assert(INTERRUPTS == (texture_ahead ? 0U : 0x80000U));
         START = 0;
         textures_finished++;
         kmiExecuteDMAChain();
@@ -70,6 +77,8 @@ static void interleaved(int texture_first)
     second = queue(POLYGONS, SECOND_QUEUE);
     last = queue(LAST_TEXTURE, SECOND_QUEUE);
     textures_finished = 0;
+    texture_ahead = texture_first;
+    INTERRUPTS = 0;
     recovering = 1;
     owner_discard_lists();
     recovering = 0;

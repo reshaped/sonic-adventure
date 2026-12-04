@@ -656,7 +656,8 @@ static void state_left_behind(void)
 }
 
 /* a draw the view test drops still has a record, flagged SA_DRAW_OUT. a
- * picture draws nothing for it */
+ * picture draws nothing for it. nor for a model whose every point is nearer
+ * than the near clip, which model.src sends nothing for either */
 static void what_the_call_sent(void)
 {
     int before = 0;
@@ -672,8 +673,16 @@ static void what_the_call_sent(void)
     xmtrx[14] = -100.0F;
     draw_model(&model);
     draw_model_nested(&model);
-    /* an unculled run sends what it's given */
+    /* in view by its sphere, but every point is near */
+    xmtrx[14] = 0.5F;
+    draw_model(&model);
+    draw_model_nested(&model);
+    /* an unculled run takes no view test: it sends a model off the screen,
+     * but nothing for one whose every point is near */
     draw_models_begin();
+    draw_model_unculled(&model);
+    xmtrx[12] = 10000.0F;
+    xmtrx[14] = 10.0F;
     draw_model_unculled(&model);
     draw_models_end();
     __wrap_frame_wait();
@@ -682,7 +691,10 @@ static void what_the_call_sent(void)
     CHECK(!(draw_of(before + 1).flags & SA_DRAW_OUT));
     CHECK(draw_of(before + 2).flags & SA_DRAW_OUT);
     CHECK(draw_of(before + 3).flags & SA_DRAW_OUT);
-    CHECK(!(draw_of(before + 4).flags & SA_DRAW_OUT));
+    CHECK(draw_of(before + 4).flags & SA_DRAW_OUT);
+    CHECK(draw_of(before + 5).flags & SA_DRAW_OUT);
+    CHECK(draw_of(before + 6).flags & SA_DRAW_OUT);
+    CHECK(!(draw_of(before + 7).flags & SA_DRAW_OUT));
 }
 
 /* njDrawPolygon's strip, as the adapter records it. its depth is the one 1/z
@@ -979,11 +991,13 @@ static void ninja_forms(void)
 
 /* a constant material's alpha goes as the Dreamcast sends it. it is the low
  * byte of the alpha times 255, rounded toward zero. so an alpha below 0 or
- * over 1 wraps */
+ * over 1 wraps. the Ninja forms hold it to 0 to 1 first, as njDrawModel
+ * does */
 static void constant_alpha(void)
 {
     static const float alphas[3] = {0.5F, -0.5F, 2.0F};
     static const uint8_t bytes[3] = {0x7f, 0x81, 0xfe};
+    static const uint8_t held[3] = {0x7f, 0x00, 0xff};
     int before = 0;
 
     __wrap_frame_wait();
@@ -997,13 +1011,24 @@ static void constant_alpha(void)
         _nj_constant_material_.a = alphas[i];
         draw_model(&model);
     }
+    _nj_control_3d_flag_ =
+        NJD_CONTROL_3D_CONSTANT_ATTR | NJD_CONTROL_3D_CONSTANT_MATERIAL;
+    _nj_constant_attr_or_ = NJD_FLAG_IGNORE_LIGHT | NJD_FLAG_USE_ALPHA;
+    sa1_live_forms(TRUE);
+    for (int i = 0; i < 3; i++) {
+        _nj_constant_material_.a = alphas[i];
+        draw_model_nested(&model);
+    }
+    sa1_live_forms(FALSE);
     _nj_constant_material_.a = 0.0F;
     __wrap_frame_wait();
     read_file();
     for (int i = 0; i < 3; i++) {
         sa_draw draw = draw_of(before + i);
+        sa_draw forms = draw_of(before + 3 + i);
 
         CHECK(material_of(&draw, 1).alpha == bytes[i]);
+        CHECK(material_of(&forms, 1).alpha == held[i]);
     }
 }
 

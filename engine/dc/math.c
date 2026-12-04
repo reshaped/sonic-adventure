@@ -1,14 +1,14 @@
 /* math.src's vector and point math, angle lookups, color conversion and
  * memory fills, on SH4ZAM. make dc compiles this in place of
- * src/system/math.src. each FSCA and FSRRA comes from SH4ZAM, and each FIPR
- * from ninja_zam.h with its operands in math.src's order. where math.src's
- * FIPR multiplies a register its caller left by a zero, this one multiplies
- * 0 by 0. an infinity or a NaN left in that register makes math.src's result
- * a NaN, but not this one's. the product and sum of each other step are
- * math.src's, in its order */
+ * src/system/math.src. the dots, crosses, squared lengths, FSCAs, FSRRAs
+ * and remainder are SH4ZAM's. angle_arc_tan2 rounds atan2f's angle, where
+ * math.src interpolates a table */
+#include <mathf.h>
 #include <ninja.h>
+#include <string.h>
 
 #include "system/math.h"
+#include "system/util.h"
 
 /* math.h's macros that run these functions' helpers inline. this file
  * defines the functions from the helpers */
@@ -17,61 +17,10 @@
 #undef vector_unit_across
 #undef point_calc_xy
 
-#define QUARTER 0x4000
-#define HALF 0x8000
-
 /* each table ends with 9, the NOP past its last entry that aligns the
  * image's code after it. a lookup of the last entry reads the NOP too, and
  * scales it by a fraction of 0. math.src keeps the tables in its code. here
  * each links after the image's other data */
-/* the angle whose tangent is n/512, for n from 0 to 512 */
-LINKED_LAST_DATA(atan_table)
-static const Sint16 atan_table[514] = {
-    0,    20,   40,   61,   81,   101,  122,  142,  162,  183,  203,  224,
-    244,  264,  285,  305,  325,  346,  366,  386,  407,  427,  447,  468,
-    488,  508,  529,  549,  569,  590,  610,  630,  651,  671,  691,  711,
-    732,  752,  772,  792,  813,  833,  853,  873,  894,  914,  934,  954,
-    974,  995,  1015, 1035, 1055, 1075, 1096, 1116, 1136, 1156, 1176, 1196,
-    1216, 1236, 1256, 1277, 1297, 1317, 1337, 1357, 1377, 1397, 1417, 1437,
-    1457, 1477, 1497, 1517, 1537, 1556, 1576, 1596, 1616, 1636, 1656, 1676,
-    1696, 1715, 1735, 1755, 1775, 1795, 1814, 1834, 1854, 1874, 1893, 1913,
-    1933, 1952, 1972, 1992, 2011, 2031, 2051, 2070, 2090, 2109, 2129, 2148,
-    2168, 2187, 2207, 2226, 2246, 2265, 2285, 2304, 2323, 2343, 2362, 2381,
-    2401, 2420, 2439, 2459, 2478, 2497, 2516, 2536, 2555, 2574, 2593, 2612,
-    2631, 2650, 2669, 2688, 2708, 2727, 2746, 2765, 2784, 2802, 2821, 2840,
-    2859, 2878, 2897, 2916, 2935, 2953, 2972, 2991, 3010, 3028, 3047, 3066,
-    3084, 3103, 3122, 3140, 3159, 3177, 3196, 3214, 3233, 3251, 3270, 3288,
-    3307, 3325, 3343, 3362, 3380, 3398, 3416, 3435, 3453, 3471, 3489, 3508,
-    3526, 3544, 3562, 3580, 3598, 3616, 3634, 3652, 3670, 3688, 3706, 3724,
-    3742, 3759, 3777, 3795, 3813, 3831, 3848, 3866, 3884, 3901, 3919, 3937,
-    3954, 3972, 3989, 4007, 4024, 4042, 4059, 4077, 4094, 4112, 4129, 4146,
-    4164, 4181, 4198, 4215, 4233, 4250, 4267, 4284, 4301, 4318, 4335, 4352,
-    4369, 4386, 4403, 4420, 4437, 4454, 4471, 4488, 4505, 4521, 4538, 4555,
-    4572, 4588, 4605, 4622, 4638, 4655, 4671, 4688, 4704, 4721, 4737, 4754,
-    4770, 4787, 4803, 4819, 4836, 4852, 4868, 4884, 4901, 4917, 4933, 4949,
-    4965, 4981, 4997, 5013, 5029, 5045, 5061, 5077, 5093, 5109, 5125, 5141,
-    5156, 5172, 5188, 5204, 5219, 5235, 5251, 5266, 5282, 5297, 5313, 5328,
-    5344, 5359, 5375, 5390, 5406, 5421, 5436, 5452, 5467, 5482, 5497, 5513,
-    5528, 5543, 5558, 5573, 5588, 5603, 5618, 5633, 5648, 5663, 5678, 5693,
-    5708, 5723, 5738, 5752, 5767, 5782, 5797, 5811, 5826, 5841, 5855, 5870,
-    5884, 5899, 5913, 5928, 5942, 5957, 5971, 5985, 6000, 6014, 6028, 6043,
-    6057, 6071, 6085, 6100, 6114, 6128, 6142, 6156, 6170, 6184, 6198, 6212,
-    6226, 6240, 6254, 6268, 6282, 6295, 6309, 6323, 6337, 6350, 6364, 6378,
-    6391, 6405, 6419, 6432, 6446, 6459, 6473, 6486, 6500, 6513, 6527, 6540,
-    6553, 6567, 6580, 6593, 6606, 6620, 6633, 6646, 6659, 6672, 6685, 6698,
-    6711, 6724, 6737, 6750, 6763, 6776, 6789, 6802, 6815, 6828, 6841, 6853,
-    6866, 6879, 6892, 6904, 6917, 6930, 6942, 6955, 6967, 6980, 6992, 7005,
-    7017, 7030, 7042, 7055, 7067, 7079, 7092, 7104, 7116, 7129, 7141, 7153,
-    7165, 7177, 7190, 7202, 7214, 7226, 7238, 7250, 7262, 7274, 7286, 7298,
-    7310, 7322, 7333, 7345, 7357, 7369, 7381, 7392, 7404, 7416, 7428, 7439,
-    7451, 7462, 7474, 7486, 7497, 7509, 7520, 7532, 7543, 7555, 7566, 7577,
-    7589, 7600, 7611, 7623, 7634, 7645, 7657, 7668, 7679, 7690, 7701, 7712,
-    7724, 7735, 7746, 7757, 7768, 7779, 7790, 7801, 7812, 7823, 7833, 7844,
-    7855, 7866, 7877, 7888, 7898, 7909, 7920, 7931, 7941, 7952, 7963, 7973,
-    7984, 7994, 8005, 8015, 8026, 8036, 8047, 8057, 8068, 8078, 8089, 8099,
-    8109, 8120, 8130, 8140, 8151, 8161, 8171, 8181, 8192, 9,
-};
-
 /* the angle whose sine is n/256, for n from -256 to 256 */
 LINKED_LAST_DATA(asin_table)
 static const Sint16 asin_table[514] = {
@@ -136,7 +85,7 @@ static const Sint16 asin_table[514] = {
 };
 
 /* the angle whose cosine is n/256, for n from -256 to 256. the first entry,
- * a half turn, is H'8000, which a Sint16 reads as -HALF */
+ * a half turn, is H'8000, which a Sint16 reads as -0x8000 */
 LINKED_LAST_DATA(acos_table)
 static const Sint16 acos_table[514] = {
     -32768, 31846, 31463, 31170, 30922, 30703, 30505, 30323, 30154, 29994,
@@ -193,19 +142,18 @@ static const Sint16 acos_table[514] = {
     1305,   922,   0,     9,
 };
 
-/* sin(ang) / |cos(ang)|: FSCA's sine times FSRRA's 1 / sqrt of the cosine
- * squared */
+/* sin(ang) / |cos(ang)|: FSCA's sine times SH4ZAM's reciprocal of the
+ * cosine's size, FSRRA of its square */
 Float angle_sin_over_abs_cos(Angle ang)
 {
     shz_sincos_t pair = zam_fsca(ang);
 
-    return _builtin_fsrra(pair.cos * pair.cos) * pair.sin;
+    return shz_invf_fsrra(pair.cos) * pair.sin;
 }
 
-/* FIPR FV4,FV0 of (b, 0) and (a, 0) */
 Float vector_inner_product(NJS_VECTOR *a, NJS_VECTOR *b)
 {
-    return zam_fipr(zam_load_vec4(b, 0.0F), zam_load_vec4(a, 0.0F));
+    return shz_vec3_dot(zam_load_vec3(a), zam_load_vec3(b));
 }
 
 Float vector_inner_product_across(NJS_VECTOR *a, NJS_VECTOR *b)
@@ -213,27 +161,15 @@ Float vector_inner_product_across(NJS_VECTOR *a, NJS_VECTOR *b)
     return zam_vector_inner_product_across(a, b);
 }
 
-/* each part is a FIPR of two of a's parts, the second negated, with two of
- * b's. the parts go z first. a later FIPR's fourth lanes are 0 and the part
- * before it, which math.src leaves in FR7. each part goes to out before the
- * next part's reads, as in math.src */
+/* a and b are read whole before out is written */
 void vector_outer_product(NJS_VECTOR *a, NJS_VECTOR *b, NJS_VECTOR *out)
 {
-    Float z = zam_fipr(shz_vec4_init(a->x, -a->y, 0.0F, 0.0F),
-                       shz_vec4_init(b->y, b->x, 0.0F, 0.0F));
-    Float y;
-
-    out->z = z;
-    y = zam_fipr(shz_vec4_init(a->z, -a->x, 0.0F, 0.0F),
-                 shz_vec4_init(b->x, b->z, 0.0F, z));
-    out->y = y;
-    out->x = zam_fipr(shz_vec4_init(a->y, -a->z, 0.0F, 0.0F),
-                      shz_vec4_init(b->z, b->y, 0.0F, y));
+    zam_store_vec3(out, shz_vec3_cross(zam_load_vec3(a), zam_load_vec3(b)));
 }
 
 Float vector_magnitude(NJS_VECTOR *vector)
 {
-    return __builtin_sqrtf(zam_squared_length(zam_load_vec3(vector)));
+    return shz_sqrtf_sh4(shz_vec3_magnitude_sqr(zam_load_vec3(vector)));
 }
 
 Float vector_magnitude_across(NJS_VECTOR *vector)
@@ -243,18 +179,18 @@ Float vector_magnitude_across(NJS_VECTOR *vector)
 
 Float vector_magnitude_squared(NJS_VECTOR *vector)
 {
-    return zam_squared_length(zam_load_vec3(vector));
+    return shz_vec3_magnitude_sqr(zam_load_vec3(vector));
 }
 
 Float vector_magnitude_squared_across(NJS_VECTOR *vector)
 {
-    return zam_squared_length(zam_load_across(vector));
+    return shz_vec3_magnitude_sqr(zam_load_across(vector));
 }
 
 Float vector_unit(NJS_VECTOR *vector, NJS_VECTOR *out)
 {
     shz_vec3_t unscaled = zam_load_vec3(vector);
-    Float scale = _builtin_fsrra(zam_squared_length(unscaled));
+    Float scale = shz_vec3_magnitude_inv_fsrra(unscaled);
 
     zam_store_vec3(out, shz_vec3_scale(unscaled, scale));
     return scale;
@@ -265,105 +201,54 @@ Float vector_unit_across(NJS_VECTOR *vector, NJS_VECTOR *out)
     return zam_vector_unit_across(vector, out);
 }
 
-/* a . b times FSRRA's reciprocals of the two lengths. the dot's FIPR takes
- * (a, 0) first. b follows, with b's reciprocal in its fourth lane, as
- * math.src leaves FR11. a's 0 multiplies that reciprocal, so a zero b, whose
- * reciprocal is infinite, gives a NaN */
+/* a . b times FSRRA's reciprocals of the two lengths. a zero a or b, whose
+ * reciprocal is infinite, gives 0 times infinity, a NaN */
 Float vector_cosine(NJS_VECTOR *a, NJS_VECTOR *b)
 {
     shz_vec3_t va = zam_load_vec3(a);
     shz_vec3_t vb = zam_load_vec3(b);
-    Float reciprocal_a = _builtin_fsrra(zam_squared_length(va));
-    Float reciprocal_b = _builtin_fsrra(zam_squared_length(vb));
 
-    return reciprocal_a * reciprocal_b *
-           zam_fipr(shz_vec3_vec4(va, 0.0F), shz_vec3_vec4(vb, reciprocal_b));
-}
-
-/* the difference math.src squares: from - to in x and y, and to - from in z */
-ALWAYS_INLINE shz_vec3_t apart(const NJS_POINT3 *from, const NJS_POINT3 *to)
-{
-    return shz_vec3_init(from->x - to->x, from->y - to->y, to->z - from->z);
-}
-
-ALWAYS_INLINE shz_vec3_t apart_across(const NJS_POINT3 *from,
-                                      const NJS_POINT3 *to)
-{
-    return shz_vec3_init(from->x - to->x, 0.0F, to->z - from->z);
+    return shz_vec3_magnitude_inv_fsrra(va) * shz_vec3_magnitude_inv_fsrra(vb) *
+           shz_vec3_dot(va, vb);
 }
 
 Float point_distance(NJS_POINT3 *from, NJS_POINT3 *to)
 {
-    return __builtin_sqrtf(zam_squared_length(apart(from, to)));
+    return shz_sqrtf_sh4(
+        shz_vec3_distance_sqr(zam_load_vec3(from), zam_load_vec3(to)));
 }
 
 Float point_distance_across(NJS_POINT3 *from, NJS_POINT3 *to)
 {
-    return __builtin_sqrtf(zam_squared_length(apart_across(from, to)));
+    return shz_sqrtf_sh4(
+        shz_vec3_distance_sqr(zam_load_across(from), zam_load_across(to)));
 }
 
 Float point_distance_squared(NJS_POINT3 *from, NJS_POINT3 *to)
 {
-    return zam_squared_length(apart(from, to));
+    return shz_vec3_distance_sqr(zam_load_vec3(from), zam_load_vec3(to));
 }
 
 Float point_distance_squared_across(NJS_POINT3 *from, NJS_POINT3 *to)
 {
-    return zam_squared_length(apart_across(from, to));
+    return shz_vec3_distance_sqr(zam_load_across(from), zam_load_across(to));
 }
 
-/* atan_table gives the angle whose tangent is the smaller of |x| and |y|
- * over the larger. it is interpolated between two entries and rounded. the
- * octant turns that angle into the result */
+/* atan2f's angle times Ninja's units per radian, rounded to the nearest
+ * unit. it is worked from |y| and takes y's sign, as math.src's table and
+ * octants give it: from -0x8000 to 0x8000, and -0x8000 for a y of 0 and an
+ * x below 0 */
 Angle angle_arc_tan2(Float y, Float x)
 {
-    Float ratio;
-    Float at;
-    Sint32 entry;
-    Sint32 angle;
-    int octant = 0;
+    Float angle;
+    Sint32 units;
 
     if (y == 0.0F && x == 0.0F) {
         return (Angle)0x80000000;
     }
-    if (!(x > 0.0F)) {
-        x = __builtin_fabsf(x);
-        octant += 4;
-    }
-    if (!(y > 0.0F)) {
-        y = __builtin_fabsf(y);
-        octant += 2;
-    }
-    if (x > y) {
-        ratio = y / x;
-    } else {
-        ratio = x / y;
-        octant += 1;
-    }
-    at = 512.0F * ratio;
-    entry = (Sint32)at;
-    at = at - (Float)entry;
-    angle = atan_table[entry] +
-            (Sint32)((Float)(atan_table[entry + 1] - atan_table[entry]) * at +
-                     0.5F);
-    switch (octant) {
-    case 0:
-        return angle;
-    case 1:
-        return QUARTER - angle;
-    case 2:
-        return -angle;
-    case 3:
-        return angle - QUARTER;
-    case 4:
-        return HALF - angle;
-    case 5:
-        return QUARTER + angle;
-    case 6:
-        return angle - HALF;
-    default:
-        return -QUARTER - angle;
-    }
+    angle = atan2f(shz_fabsf(y), x) * ANGLE_PER_RADIAN;
+    units = (Sint32)(angle + 0.5F);
+    return y > 0.0F ? units : -units;
 }
 
 void point_project_centered(NJS_POINT3 *pos, NJS_POINT3 *out)
@@ -377,12 +262,16 @@ void point_project_centered(NJS_POINT3 *pos, NJS_POINT3 *out)
     out->x = _nj_scr_aspect_x_ * scale * pos->x;
 }
 
+/* SH4ZAM's remainder, truncated toward 0, as math.src's is. it guards no
+ * divisor of 0, which gives 0 here as in math.src. where |x| is under
+ * 4096|y|, shz_fmodf takes the quotient by FSRRA of y's square, so a y below
+ * 2^-63 in size gives a wrong remainder, and one past 2^64 can */
 Float float_mod(Float x, Float y)
 {
     if (y == 0.0F) {
         return 0.0F;
     }
-    return x - (Float)(Sint32)(x / y) * y;
+    return shz_fmodf(x, y);
 }
 
 /* the angle for value, from -1 to 1, in a 513-entry table whose middle is
@@ -435,15 +324,14 @@ Uint32 color_from_argb(NJS_ARGB *argb)
 }
 
 /* one channel of color_multiply: the two as fractions of 1, multiplied,
- * held to 1, times 255 and rounded */
+ * held to 1 by SH4ZAM's shz_fminf, times 255 and rounded. its
+ * product < 1 ? product : 1 gives 1 where math.src's !(1 > product) does */
 ALWAYS_INLINE Uint32 channel_multiply(Uint32 color, Uint32 by, int shift)
 {
-    Float product = (Float)(Sint32)BYTE(color, shift) * PER_255 *
-                    ((Float)(Sint32)BYTE(by, shift) * PER_255);
+    Float product = shz_fminf((Float)(Sint32)BYTE(color, shift) * PER_255 *
+                                  ((Float)(Sint32)BYTE(by, shift) * PER_255),
+                              1.0F);
 
-    if (!(1.0F > product)) {
-        product = 1.0F;
-    }
     return (Uint32)(Sint32)(product * 255.0F + 0.5F) << shift;
 }
 
@@ -461,25 +349,24 @@ void color_to_argb_unit(Uint32 color, NJS_ARGB *argb)
     argb->a = (Float)(Sint32)(color >> 24) * PER_255;
 }
 
-/* each channel times 255 plus 0.5, one FMAC, truncated */
+/* each channel times 255 plus 0.5, one FMAC, truncated. SH4ZAM's shz_fmaf
+ * is a * b + c, which make dc fuses */
 Uint32 color_from_argb_unit(NJS_ARGB *argb)
 {
-    return (Uint32)(Sint32)__builtin_fmaf(argb->a, 255.0F, 0.5F) << 24 |
-           (Uint32)(Sint32)__builtin_fmaf(argb->r, 255.0F, 0.5F) << 16 |
-           (Uint32)(Sint32)__builtin_fmaf(argb->g, 255.0F, 0.5F) << 8 |
-           (Uint32)(Sint32)__builtin_fmaf(argb->b, 255.0F, 0.5F);
+    return (Uint32)(Sint32)shz_fmaf(argb->a, 255.0F, 0.5F) << 24 |
+           (Uint32)(Sint32)shz_fmaf(argb->r, 255.0F, 0.5F) << 16 |
+           (Uint32)(Sint32)shz_fmaf(argb->g, 255.0F, 0.5F) << 8 |
+           (Uint32)(Sint32)shz_fmaf(argb->b, 255.0F, 0.5F);
 }
 
-/* from the last byte down. a count of 0 writes 2^32 bytes below mem, as in
- * math.src */
+/* count bytes from mem, by memset. a count of 0 or less writes nothing,
+ * where math.src's loop, from the last byte down, writes 2^32 bytes below
+ * mem for a count of 0. the callers pass the size of a record */
 void fill_bytes(void *mem, int value, int count)
 {
-    Uint8 *at = (Uint8 *)mem + count;
-    Uint32 left = (Uint32)count;
-
-    do {
-        *--at = (Uint8)value;
-    } while (--left != 0);
+    if (count > 0) {
+        memset(mem, value, (size_t)count);
+    }
 }
 
 /* eight longs a pass, from the last down. it runs size / 32 passes, or 2^32

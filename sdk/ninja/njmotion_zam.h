@@ -10,121 +10,59 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
-/* the asm runs the shipped body's loads, FIPRs and stores in its order, and
- * each FIPR is the shipped FIPR FV4,FV0. SH4ZAM's shz_vec4_dot3 would compute
- * the same three dot products from vectors loaded in C. FMOV.S has no
- * displacement form, so GCC would then compute the addresses of the second
- * and third Float of each of a, b, c and d, where the asm's loads
- * post-increment each pointer */
+/* out = wa * a + wb * b + wc * c + wd * d, where a to d are three Floats
+ * each. each component is a dot of the weights with that component of a to
+ * d, and SH4ZAM's shz_vec4_dot3 takes the three by FIPR */
+ALWAYS_INLINE shz_vec3_t weighted_dots(const Float *a, const Float *b,
+                                       const Float *c, const Float *d, Float wa,
+                                       Float wb, Float wc, Float wd)
+{
+    return shz_vec4_dot3(shz_vec4_init(wa, wb, wc, wd),
+                         shz_vec4_init(a[0], b[0], c[0], d[0]),
+                         shz_vec4_init(a[1], b[1], c[1], d[1]),
+                         shz_vec4_init(a[2], b[2], c[2], d[2]));
+}
+
 ALWAYS_INLINE void weighted_sum(Float *a, Float *b, Float *c, Float *d,
                                 Float wa, Float wb, Float wc, Float wd,
                                 Float *out)
 {
-    register Float weight_a __asm__("fr4") = wa;
-    register Float weight_b __asm__("fr5") = wb;
-    register Float weight_c __asm__("fr6") = wc;
-    register Float weight_d __asm__("fr7") = wd;
-    Float x;
-    Float y;
+    shz_vec3_t sum = weighted_dots(a, b, c, d, wa, wb, wc, wd);
 
-    __asm__("fmov.s @%[a]+,fr0\n\t"
-            "fmov.s @%[b]+,fr1\n\t"
-            "fmov.s @%[c]+,fr2\n\t"
-            "fmov.s @%[d]+,fr3\n\t"
-            "fipr fv4,fv0\n\t"
-            "fmov fr3,%[x]\n\t"
-            "fmov.s @%[a]+,fr0\n\t"
-            "fmov.s @%[b]+,fr1\n\t"
-            "fmov.s @%[c]+,fr2\n\t"
-            "fmov.s @%[d]+,fr3\n\t"
-            "fipr fv4,fv0\n\t"
-            "fmov fr3,%[y]\n\t"
-            "fmov.s @%[a]+,fr0\n\t"
-            "fmov.s @%[b]+,fr1\n\t"
-            "fmov.s @%[c]+,fr2\n\t"
-            "fmov.s @%[d]+,fr3\n\t"
-            "fipr fv4,fv0\n\t"
-            "add #12,%[out]\n\t"
-            "fmov.s fr3,@-%[out]\n\t"
-            "fmov.s %[y],@-%[out]\n\t"
-            "fmov.s %[x],@-%[out]"
-            : [a] "+r"(a), [b] "+r"(b), [c] "+r"(c), [d] "+r"(d),
-              [out] "+r"(out), [x] "=&f"(x), [y] "=&f"(y),
-              "=m"(*(Float(*)[3])out)
-            : "f"(weight_a), "f"(weight_b), "f"(weight_c), "f"(weight_d),
-              "m"(*(const Float(*)[3])a), "m"(*(const Float(*)[3])b),
-              "m"(*(const Float(*)[3])c), "m"(*(const Float(*)[3])d)
-            : "fr0", "fr1", "fr2", "fr3");
+    out[0] = sum.x;
+    out[1] = sum.y;
+    out[2] = sum.z;
 }
 
-/* weighted_sum's three dot products returned, not stored: the asm runs the
- * same loads and FIPRs, and leaves the sum in registers for a caller that
- * reads it before its own store */
+/* weighted_sum's three dots returned, not stored, for a caller that reads the
+ * sum before its own store */
 ALWAYS_INLINE NJS_POINT3 weighted_sum_point(Float *a, Float *b, Float *c,
                                             Float *d, Float wa, Float wb,
                                             Float wc, Float wd)
 {
-    register Float weight_a __asm__("fr4") = wa;
-    register Float weight_b __asm__("fr5") = wb;
-    register Float weight_c __asm__("fr6") = wc;
-    register Float weight_d __asm__("fr7") = wd;
-    register Float z __asm__("fr3");
-    Float x;
-    Float y;
-    NJS_POINT3 sum;
-
-    __asm__("fmov.s @%[a]+,fr0\n\t"
-            "fmov.s @%[b]+,fr1\n\t"
-            "fmov.s @%[c]+,fr2\n\t"
-            "fmov.s @%[d]+,fr3\n\t"
-            "fipr fv4,fv0\n\t"
-            "fmov fr3,%[x]\n\t"
-            "fmov.s @%[a]+,fr0\n\t"
-            "fmov.s @%[b]+,fr1\n\t"
-            "fmov.s @%[c]+,fr2\n\t"
-            "fmov.s @%[d]+,fr3\n\t"
-            "fipr fv4,fv0\n\t"
-            "fmov fr3,%[y]\n\t"
-            "fmov.s @%[a]+,fr0\n\t"
-            "fmov.s @%[b]+,fr1\n\t"
-            "fmov.s @%[c]+,fr2\n\t"
-            "fmov.s @%[d]+,fr3\n\t"
-            "fipr fv4,fv0"
-            : [a] "+r"(a), [b] "+r"(b), [c] "+r"(c), [d] "+r"(d), [x] "=&f"(x),
-              [y] "=&f"(y), "=f"(z)
-            : "f"(weight_a), "f"(weight_b), "f"(weight_c), "f"(weight_d),
-              "m"(*(const Float(*)[3])a), "m"(*(const Float(*)[3])b),
-              "m"(*(const Float(*)[3])c), "m"(*(const Float(*)[3])d)
-            : "fr0", "fr1", "fr2");
-    sum.x = x;
-    sum.y = y;
-    sum.z = z;
-    return sum;
+    return shz_vec3_to(NJS_POINT3, weighted_dots(a, b, c, d, wa, wb, wc, wd));
 }
 
-/* weighted_sum for Angles, in C: MOV.L has the displacement form FMOV.S
- * lacks, so GCC loads the second and third Angle of each of a, b, c and d
- * without an add */
+/* weighted_sum for Angles. each Angle is converted to a Float for its dot,
+ * and each sum is truncated back */
 ALWAYS_INLINE void weighted_sum_angles(Angle *a, Angle *b, Angle *c, Angle *d,
                                        Float wa, Float wb, Float wc, Float wd,
                                        Angle *out)
 {
-    shz_vec4_t weights = shz_vec4_init(wa, wb, wc, wd);
-    Angle x = (Angle)zam_fipr(weights, shz_vec4_init((Float)a[0], (Float)b[0],
-                                                     (Float)c[0], (Float)d[0]));
-    Angle y = (Angle)zam_fipr(weights, shz_vec4_init((Float)a[1], (Float)b[1],
-                                                     (Float)c[1], (Float)d[1]));
-    Angle z = (Angle)zam_fipr(weights, shz_vec4_init((Float)a[2], (Float)b[2],
-                                                     (Float)c[2], (Float)d[2]));
+    shz_vec3_t sum = shz_vec4_dot3(
+        shz_vec4_init(wa, wb, wc, wd),
+        shz_vec4_init((Float)a[0], (Float)b[0], (Float)c[0], (Float)d[0]),
+        shz_vec4_init((Float)a[1], (Float)b[1], (Float)c[1], (Float)d[1]),
+        shz_vec4_init((Float)a[2], (Float)b[2], (Float)c[2], (Float)d[2]));
 
-    out[0] = x;
-    out[1] = y;
-    out[2] = z;
+    out[0] = (Angle)sum.x;
+    out[1] = (Angle)sum.y;
+    out[2] = (Angle)sum.z;
 }
 
 ALWAYS_INLINE Float squared_length(Float x, Float y, Float z, Float w)
 {
-    return zam_fipr_self(x, y, z, w);
+    return shz_mag_sqr4f(x, y, z, w);
 }
 
 #endif

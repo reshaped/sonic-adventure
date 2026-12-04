@@ -71,7 +71,11 @@ SYE_G2_ERR syG2Write(void *buf_ptr, void *g2_adr, SYE_G2_DATA_WIDTH data_width,
      * shorter and 95 of 187 words differ */
     switch (data_width) {
     case SYE_G2_DATA_WIDTH_8BIT: {
+#ifdef NONMATCHING
+        volatile Uint8 *dst = g2_adr;
+#else
         Uint8 *dst = g2_adr;
+#endif
         Uint8 *src = buf_ptr;
 
         for (i = 0; i < data_num; i++) {
@@ -86,7 +90,11 @@ SYE_G2_ERR syG2Write(void *buf_ptr, void *g2_adr, SYE_G2_DATA_WIDTH data_width,
         break;
     }
     case SYE_G2_DATA_WIDTH_16BIT: {
+#ifdef NONMATCHING
+        volatile Uint16 *dst = g2_adr;
+#else
         Uint16 *dst = g2_adr;
+#endif
         Uint16 *src = buf_ptr;
 
         for (i = 0; i < data_num; i++) {
@@ -101,7 +109,11 @@ SYE_G2_ERR syG2Write(void *buf_ptr, void *g2_adr, SYE_G2_DATA_WIDTH data_width,
         break;
     }
     case SYE_G2_DATA_WIDTH_32BIT: {
+#ifdef NONMATCHING
+        volatile Uint32 *dst = g2_adr;
+#else
         Uint32 *dst = g2_adr;
+#endif
         Uint32 *src = buf_ptr;
 
         for (i = 0; i < data_num; i++) {

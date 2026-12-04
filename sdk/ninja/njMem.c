@@ -1,8 +1,27 @@
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <string.h>
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 void njMemCopy4(void *dst, const void *src, Sint32 num)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side copies by SH4ZAM's copy of longs, which reaches memory by
+     * MOV.L alone, as the shipped loop does. njSetPaletteData copies to the
+     * palette's registers through P2 so. the blocks must not overlap, and no
+     * caller's do. a num of 0 or less takes the shipped loop, which runs on
+     * until the count wraps */
+    if (num > 0) {
+        shz_memcpy4(dst, src, (size_t)num * sizeof(Uint32));
+        return;
+    }
+#endif
+#endif
     do {
         /* @hack redundant: the empty switch on the copied long steers it into
          * R0 rather than R3; without it, 2 of 7 words differ */
@@ -27,6 +46,19 @@ void njMemCopy2(void *dst, const void *src, Sint32 num)
 
 void njMemCopy(void *dst, const void *src, Sint32 num)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side copies by memcpy, which runs SH4ZAM's copies. memcpy copies
+     * blocks that overlap as memmove does, where the shipped loop copies
+     * forward, and so repeats src's first bytes through a dst above src. no
+     * caller passes such blocks. a num of 0 or less takes the shipped loop,
+     * which runs on until the count wraps */
+    if (num > 0) {
+        memcpy(dst, src, (size_t)num);
+        return;
+    }
+#endif
+#endif
     do {
         /* @hack redundant: the empty switch on the copied byte steers it into
          * R0 rather than R3; without it, 2 of 7 words differ */

@@ -1,0 +1,29 @@
+# The asm statements the port wrote for GCC that stand against a rule of
+# tools/asms.py, and why each stands. The tool's docstring gives the rules.
+# make lint fails on a statement that the macro, volatile, operands or memory
+# rule names and no row answers, and prints a note for a clobber list or a
+# shuffle that none answers. It fails too on a row that answers nothing, on a
+# row that repeats another, on a row that names no rule, and on a line of
+# fewer than five fields.
+#
+# A row is PATH FUNCTION RULE FACT REASON. PATH is the statement's file,
+# FUNCTION the function or macro it belongs to, and RULE one of macro,
+# volatile, operands, memory, registers and shuffle. FACT is what the rule
+# finds there, as a run that names the statement spells it, and the row
+# answers that alone: a surplus "memory" clobber and a missing one are two
+# facts. REASON is the rest of the line.
+#
+# path                    function                      rule       fact               reason
+sdk/include/machine.h     _builtin_set_imask            memory     surplus            the LDC opens or closes the interrupt mask, and a handler reads and writes what the code on either side does, so none of GCC's loads or stores may cross it
+sdk/shinobi/syCache.c     settle_pipeline               memory     surplus            its eight NOPs are the instructions the SH7750 manual asks for after a P2 function's last read or write of the cache's address array, so each of GCC's loads and stores of the array is done ahead of them
+sdk/ninja/njModelS.c      send_color                    memory     missing            it stores to the store queue area alone, which no C reads, and sq_cursor steps on from the pointer its PREF takes, so no store of GCC's runs ahead of the send. named as memory outputs in both sends, the packets give the draws that send them other registers: 15 of the file's draws change, and 14 of those grow, 192 bytes in all
+sdk/ninja/njModelS.c      send_textured                 memory     missing            it stores to the store queue area alone, which no C reads, and sq_cursor steps on from the pointer its PREF takes, so no store of GCC's runs ahead of the send. named as memory outputs in both sends, the packets give the draws that send them other registers: 15 of the file's draws change, and 14 of those grow, 192 bytes in all
+engine/dc/crash.c         unblock                       memory     surplus            the LDC clears SR.BL, after which an exception enters the crash entry again, which reads taken, and report_again shows stopped, so each of GCC's stores to them is done ahead of it
+engine/dc/sa1/sprite.h    sprite_send_corner            memory     missing            it stores to the store queue area alone, which no C reads. as a memory output, the vertex takes a register for its start, 28 bytes below the pointer the asm steps, and each send's caller is longer for it
+engine/dc/sa1/model.c     next_index                    memory     surplus            with **mesh as a memory input, GCC copies *mesh into another register around each load, and strips_untextured and strips_culled are longer for it
+engine/dc/batch.h         zam_palette_pairs             memory     surplus            as a memory operand, the palette takes a register for its address, 1024 bytes below middle, and shade_from_bake pushes R9 to hold it. the asm ends that function, so the clobber holds back none of its loads or stores
+engine/dc/batch.h         zam_vec4_dot_palette_pairs    macro      template           ZAM_HOLD_PAIR gives the template three copies of the instructions that hold a pair's entries to the palette. they name the operands a, b and last and the label they branch back to, and no register or memory
+engine/dc/batch.h         zam_xmtrx_project_points      operands   clobbered:FR7,FR3  its first FRCHG trades the FR bank for XMTRX, so the FR3 and FR7 that its FMOVs store and its FTRVs turn before it writes them are M's, which XMTRX held and no operand can name. P's own FR3 and FR7 go to XMTRX unset: they reach only P * M's w row, which the asm then sets
+engine/dc/batch.h         zam_xmtrx_project_points      registers  16                 its FRCHGs trade the FR bank for XMTRX, and its FTRVs fold the screen's scales into the matrix's four columns, in FV0, FV4, FV8 and FV12, so it takes every float register
+engine/dc/batch.h         zam_xmtrx_project_lit_points  registers  12                 its FIPRs and FTRVs take a pair of points in FV0 and FV4 and the light in FV12, which leaves FR8 to FR11, and the loop holds the screen's scales and center in those four
+engine/dc/sa1/model.c     send_env_uv_strip             registers  12                 under FPSCR.SZ its FMOVs move pairs of words, in DR0 to DR6, which no operand can ask GCC for, and its FTRV turns each normal in FV8

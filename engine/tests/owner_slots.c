@@ -4,7 +4,8 @@
  * picture's ISP parameters, with its tag and depth. each scenario queues
  * pictures, each with a plane of its own. at each render's start, the
  * renderer's registers and the packet they find must be its picture's. no
- * bank may open until the picture it held is past its render.
+ * bank may open until the picture it held is past its render, nor while the
+ * renderer reads it.
  *
  * engine/mk/owner.mk compiles owner.c as it stands, with a 32-bit KMDWORD
  * under -Dlong=int. owner.c's WORD takes the machine's words from this file,
@@ -46,9 +47,13 @@
 #define INT_STATUS 0xa05f6900U
 #define INT_STATUS_ERROR 0xa05f6908U
 #define PVR_REGISTERS 0xa05f8000U
+#define SOFT_RESET 0xa05f8008U
+#define RESET_TA 1U
 #define START_RENDER 0xa05f8014U
 #define PARAM_BASE 0xa05f8020U
 #define REGION_BASE 0xa05f802cU
+#define FB_READ_START1 0xa05f8050U
+#define FB_READ_START2 0xa05f8054U
 #define FB_WRITE_START 0xa05f8060U
 #define BACKGROUND_DEPTH 0xa05f8088U
 #define BACKGROUND_TAG 0xa05f808cU
@@ -103,11 +108,16 @@ static uint32_t first;
 static uint32_t rendered[8];
 static uint32_t renders;
 /* TRUE from a render's start to its end, and from a flip to its lists' end.
- * each age counts the vblanks so far */
+ * each age counts the vblanks so far. the renderer reads render_bank's lists
+ * from its render's start to its end, whatever the slots' states say */
 static int rendering;
+static int render_bank;
 static int taking;
 static int hazard_resets;
 static int buffered_dma, pending_list_end, discarded, reject_request;
+/* TRUE where the next reset of the tile accelerator comes just after an ISP
+ * overflow of the input it ends */
+static int overflow_at_reset;
 static uint32_t render_age;
 static uint32_t taking_age;
 
@@ -202,7 +212,10 @@ volatile KMDWORD *owner_slots_word(KMDWORD address)
 
 /* the owner's calls out. a write of TA_ISP_BASE opens a bank, and the tile
  * accelerator writes its lists over from there. so no slot but the write slot
- * may hold a picture in that bank not past its render */
+ * may hold a picture in that bank not past its render, and the renderer may
+ * not read it */
+
+static void interrupt(const char *events);
 
 void kmiRegisterPhIntHandler(KMINT32 (*function)(void))
 {
@@ -213,9 +226,17 @@ KMINT32 kmiWriteRegister(KMDWORD reg, KMDWORD value)
 {
     int slot;
 
+    if (PVR_REGISTERS + reg == SOFT_RESET && value == RESET_TA &&
+        overflow_at_reset) {
+        overflow_at_reset = 0;
+        interrupt("o");
+    }
     if (PVR_REGISTERS + reg == TA_ISP_BASE) {
         if (taking || buffered_dma || pending_list_end) {
             fail("bank opens with an old transfer or list end pending");
+        }
+        if (rendering && DEVICE.ta_bank[render_bank].isp_base == value) {
+            fail("bank %d opens while the renderer reads it", render_bank);
         }
         for (slot = 0; slot < SLOTS; slot++) {
             KMINT32 state = DEVICE.slot_state[slot];
@@ -343,6 +364,7 @@ static void render_started(int slot)
              slot, rendered[(renders - 1) % 8]);
     }
     rendering = 1;
+    render_bank = slot & 1;
     render_age = 0;
     rendered[renders++ % 8] = picture->number;
     if (base != bank->isp_base || *word(REGION_BASE) != bank->region_base ||
@@ -377,12 +399,15 @@ static void render_started(int slot)
 
 /* raise one interrupt of these events and run the handler. l ends the lists
  * of the tile accelerator's slot. v is a vblank, r a render's end, o an ISP
- * overflow and O an object list overflow */
+ * overflow and O an object list overflow. a slot the handler shows must be
+ * the one both fields read */
 static void interrupt(const char *events)
 {
     uint32_t status = 0;
     uint32_t error = 0;
+    KMINT32 states[SLOTS];
     int list;
+    int slot;
 
     for (; *events != '\0'; events++) {
         switch (*events) {
@@ -419,7 +444,23 @@ static void interrupt(const char *events)
     *word(INT_STATUS) = status;
     *word(INT_STATUS_ERROR) = error;
     *word(START_RENDER) = 0;
+    for (slot = 0; slot < SLOTS; slot++) {
+        states[slot] = DEVICE.slot_state[slot];
+    }
     handler();
+    for (slot = 0; slot < SLOTS; slot++) {
+        if (DEVICE.slot_state[slot] == SLOT_SHOWN &&
+            states[slot] != SLOT_SHOWN &&
+            (*word(FB_READ_START1) !=
+                 DEVICE.fb_start[slot & 1] + DEVICE.field_offset[0] ||
+             *word(FB_READ_START2) !=
+                 DEVICE.fb_start[slot & 1] + DEVICE.field_offset[1])) {
+            fail("slot %d is shown, and the fields read frame buffers at %#x "
+                 "and %#x, not its bank's at %#x",
+                 slot, *word(FB_READ_START1), *word(FB_READ_START2),
+                 DEVICE.fb_start[slot & 1]);
+        }
+    }
     if (*word(START_RENDER) != 0) {
         render_started(DEVICE.render_slot);
     }
@@ -523,6 +564,7 @@ static void set_up(const char *name, int sixty)
     rendering = 0;
     hazard_resets = 0;
     taking = buffered_dma = pending_list_end = discarded = reject_request = 0;
+    overflow_at_reset = 0;
     script = "";
     d->latency_model = KM_LATENCYMODEL_2V;
     d->vertex_buffer_model = NOBUF;
@@ -829,6 +871,39 @@ static void entering(void)
     expect("0 1");
 }
 
+/* at 30 fps the next picture's direct list overflows while the one before it
+ * renders, and 60 fps starts ahead of that render's end. the overflow is the
+ * next picture's, and the renderer keeps its bank to the end */
+static void overflow_as_sixty_starts(void)
+{
+    set_up("a direct list overflows as a render runs and 60 fps starts", 0);
+    flip(0, "lv");
+    event('o');
+    owner_sixty(1);
+    flip(1, "vr");
+    event('v');
+    expect("0");
+}
+
+/* an ISP overflow of the old input comes as kmResetPointer resets the tile
+ * accelerator. the picture drawn in the reset's place doesn't take it */
+static void overflow_at_a_reset(void)
+{
+    set_up("an overflow as a reset ends the old input", 1);
+    flip(1, "l");
+    draw();
+    overflow_at_reset = 1;
+    kmResetPointer();
+    flip(1, "vrl");
+    event('v');
+    event('r');
+    expect("0 2");
+    if (discarded != 0 || kmiIntStatisticData.isp_overflows != 1) {
+        fail("%d discards of 0, and %u ISP overflows counted of 1", discarded,
+             kmiIntStatisticData.isp_overflows);
+    }
+}
+
 /* the rate a seeded run asks from here: the other, one time in sixteen */
 static int rate_seeded(int sixty)
 {
@@ -909,6 +984,8 @@ int main(int argc, char **argv)
     leaving_idle();
     leaving_split();
     entering();
+    overflow_as_sixty_starts();
+    overflow_at_a_reset();
     for (seed = 1; seed <= seeds; seed++) {
         seeded(seed, frames);
     }

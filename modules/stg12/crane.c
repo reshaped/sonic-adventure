@@ -458,9 +458,30 @@ static void shelter_crane_draw(struct task *task)
     Float ground;
     Float scale;
 
+#ifdef NONMATCHING
+    /* the draw reads the claw's angle from the crane's record, and the run
+     * turns the claw after the draw. a split frame is a frame of play shown
+     * as two pictures. where step 1 draws nothing, as FRAME_DRAWS says
+     * below, the second follows the frame's last step and draws the crane
+     * by this callback, so it would show the angle the next first picture
+     * shows. present_read names the angle, so that the second picture draws
+     * the claw as the last step's draw would have. step 0 can't tell
+     * whether step 1 will draw, so each step names it */
+    present_read(task, &motion->claw, sizeof(motion->claw));
+#endif
+#ifdef NONMATCHING
+    /* the crane carries a player by hand, and Amy and E-102 draw on step 1.
+     * so the crane does too, where port.h's FRAME_DRAWS says, at the place
+     * their draws hang from */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     body = shelter_crane_object.child;
@@ -492,6 +513,9 @@ static void shelter_crane_draw(struct task *task)
     njScale(NULL, scale, 1.0F, scale);
     draw_tree(shadow_object);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 static void shelter_crane_destroy(struct task *task)

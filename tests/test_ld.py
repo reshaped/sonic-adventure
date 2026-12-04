@@ -654,6 +654,35 @@ class Link(Fixture):
                                                 "doesn't define$"):
             ld.resolve(self.images, layouts)
 
+    def test_binds_each_division_of_gcc_s_code_to_its_wrapper(self):
+        # each pass wraps libgcc.a's divisions: a division of main's reaches engine/dc/divide.s's wrapper, whose own
+        # call reaches libgcc.a's routine, and the pass takes the wrapper's member and the routine's, as selected()
+        # takes them
+        Path('divides.c').write_text('int divides(int a, int b)\n{\n    return a / b;\n}\n')
+        run('bin/sh-elf-gcc', *flags(), '-c', '-o', 'divides.o', 'divides.c', root=self.root)
+        run('bin/sh-elf-as', *flags('GAS_CHECKS'), '--little', '-o', 'divide.o', str(ROOT / 'engine/dc/divide.s'),
+            root=self.root)
+        run('bin/sh-elf-ar', 'rc', 'libdivide.a', 'divide.o', root=self.root)
+        libgcc = str(gcclink.libgcc())
+        images = linking(self.images, 'main', 'main.o', 'divides.o', 'libdivide.a', libgcc)
+        _, _, finals = ld.coordinate(images, self.out)
+        main = finals['main']
+        placed = {each.file for each in main.placements}
+        self.assertLessEqual({'libdivide.a(divide.o)', f'{libgcc}(_div_table.o)'}, placed)
+        taken = {gcclink.map_name(*each) for each in gcclink.selected(images['main'].inputs,
+                                                                      gcclink.rooted(images)['main'])[0]}
+        self.assertEqual(taken, placed)
+        # each relocation against a division's name, by the name, and the function it lies in
+        named = sorted((symbol.value, symbol.name) for symbol in main.elf.symbols
+                       if symbol.kind == gcclink.FUNCTION or symbol.name.startswith('___wrap_'))
+        against = sorted((main.elf.symbols[relocation.symbol].name,
+                          next(name for value, name in reversed(named) if value <= relocation.offset))
+                         for relocations in main.elf.relocations.values() for relocation in relocations
+                         if 'divsi3' in main.elf.symbols[relocation.symbol].name)
+        self.assertEqual(against, [('___sdivsi3_i4i', '___wrap___sdivsi3_i4i'),
+                                   ('___udivsi3_i4i', '___wrap___udivsi3_i4i'),
+                                   ('___wrap___sdivsi3_i4i', '_divides')])
+
     def test_a_name_its_provider_only_imports_fails_resolve(self):
         # ova takes main_counter from main, so ova's value for it is no export of ova's that ovb can take
         images = importing(self.images, 'ovb', main_counter=gcclink.Import('ova', 'main_counter', '0x8c'))
@@ -1690,12 +1719,13 @@ class LinkTime(Fixture):
     def test_compiles_an_image_s_intermediate_code_whole_and_links_each_link_time_object_in_its_object_s_place(self):
         _, _, finals = ld.coordinate(self.fat, self.out, self.FLAGS)
         # the compile takes the flags, links nothing of a C library, has GCC name its partitions and keep them, and
-        # links by a script of its own with the image's entry, then roots what GCC's code may call. The inputs come
-        # last, in link order, each by its own path
+        # links by a script of its own with the image's entry and the passes' wraps, then roots what GCC's code may
+        # call. The inputs come last, in link order, each by its own path
         argv = (self.lto / 'argv.txt').read_text().splitlines()
         script = str(self.lto / 'whole.ld')
         self.assertEqual(argv, [*self.FLAGS, '-nostdlib', '-Q', '-save-temps', '-o', str(self.lto / 'whole.elf'),
                                 f'-Wl,-T,{script}', '-Wl,-e,_start', '-Wl,--no-warn-rwx-segments',
+                                '-Wl,--wrap=__sdivsi3_i4i', '-Wl,--wrap=__udivsi3_i4i',
                                 *(f'-Wl,-u,_{name}' for name in ld.CALLED_BY_GCC), 'head.o', 'main.o', 'fat.o', 'gone.o'])
         # the script roots what the overlays import from main, and each datum the compiled objects define by a global
         # name, and no static one

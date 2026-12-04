@@ -319,6 +319,19 @@ static void shelter_waterfall_ripple_draw(struct task *task)
     struct task_work *work = task->work;
 
     if (frame_step == 0) {
+#ifdef NONMATCHING
+        /* a waterfall's two ripples share their material, whose texture
+         * each step sets ahead of its draw. the second picture's pass sets
+         * it too, so that each ripple shows its own. the draw then puts
+         * back the texture it found, so the pass leaves the material as the
+         * frame's last step left it */
+        Uint32 *id = &shelter_waterfall_ripple_object.model->mats->attr_texId;
+        Uint32 kept = *id;
+
+        if (frame_redrawing) {
+            *id = TASK_TIMER(work);
+        }
+#endif
         njSetTexture(&shelter_column_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -327,6 +340,9 @@ static void shelter_waterfall_ripple_draw(struct task *task)
         draw_tree(&shelter_waterfall_ripple_object);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        *id = kept;
+#endif
     }
 }
 

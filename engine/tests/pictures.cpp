@@ -60,6 +60,10 @@ struct Fake {
     uint32_t refuses = 0;
     const char *broken = nullptr;
     bool window = false; /* whether an engine that asks a window opens one */
+    /* each frame's last picture taken, as its count among frames. where
+     * reads is set, a frame reads back as that count in its first word */
+    uint32_t held[9] = {};
+    bool reads = false;
 } fake;
 
 } // namespace
@@ -109,6 +113,7 @@ bool Raster::submit(uint32_t frame, const PictureUniform &picture, uint32_t,
     fake.busy[frame] = true;
     fake.vertices = static_cast<uint32_t>(vertices.size());
     fake.frames.push_back(frame);
+    fake.held[frame] = static_cast<uint32_t>(fake.frames.size());
     fake.first_x.push_back(vertices.empty() ? NAN : vertices[0].at[0]);
     fake.first_texture.push_back(batches.empty() ? 0
                                                  : batches[0].state.texture);
@@ -171,9 +176,13 @@ uint64_t Raster::gpu_ns(uint32_t)
     return 0;
 }
 
-bool Raster::read(uint32_t, void *)
+bool Raster::read(uint32_t frame, void *rgba)
 {
-    return false;
+    if (!fake.reads) {
+        return false;
+    }
+    memcpy(rgba, &fake.held[frame], sizeof fake.held[frame]);
+    return true;
 }
 
 /* the window the backend asks for, in place of its own, so the test needs
@@ -2987,9 +2996,10 @@ int rooms()
     /* a picture between two kept whole, with no room for a draw. a picture
      * counts a mesh's triangles as it takes them, and a line's as it places
      * them. a line behind the near plane places none. so a picture of such
-     * lines, then meshes, has room for all. the picture between it and one of
-     * the meshes alone takes the meshes first. it then has no room for the
-     * lines only the older picture drew */
+     * lines, then six meshes, has room for all. the next draws the lines
+     * ahead of the plane, and five of the meshes. the picture between them
+     * draws in the older's order to the half. it places the lines on their
+     * way, and then has no room for the mesh only the older drew */
     constexpr uint32_t BIG = 65537; /* triangles */
     Triangle head;
     const size_t corners_at = sizeof head - sizeof head.corners;
@@ -2997,6 +3007,7 @@ int rooms()
     sa_handle large = SA_NULL;
     sa_triangles lines = strip;
     std::vector<sa_point> ends(2 * 65535);
+    std::vector<sa_point> ahead(2 * 65535);
 
     head.set.corners = BIG * 3;
     memcpy(big.data(), &head, corners_at);
@@ -3016,38 +3027,44 @@ int rooms()
     for (sa_point &p : ends) {
         p.at[2] = 0.5F;
     }
-    auto heavy = [&](bool lined, float x, uint16_t flags = 0,
-                     uint32_t shown = 2) {
+    /* a line of no length places none either */
+    for (size_t i = 0; i < ahead.size(); i++) {
+        ahead[i].at[0] = static_cast<float>(i & 1);
+        ahead[i].at[2] = 4.5F;
+    }
+    /* a picture of the lines at points, and then of count meshes at x */
+    auto heavy = [&](const std::vector<sa_point> &points, uint32_t count,
+                     float x, uint16_t flags = 0, uint32_t shown = 2) {
         sa_draw draws[6];
 
-        for (uint32_t i = 0; i < 6; i++) {
+        for (uint32_t i = 0; i < count; i++) {
             draws[i] = draw;
             draws[i].mesh = large;
             draws[i].instance = 50 + i;
             draws[i].object_to_world[3] = x;
         }
         return begin(flags) &&
-               (!lined ||
-                sa_present_triangles(engine, &lines, ends.data()) == SA_OK) &&
-               sa_present_draw(engine, draws, 6) == SA_OK && end(shown);
+               sa_present_triangles(engine, &lines, points.data()) == SA_OK &&
+               sa_present_draw(engine, draws, count) == SA_OK && end(shown);
     };
     /* the tasks whose instances the scene kept from above end first */
     for (uint32_t instance = 0; instance < 512; instance++) {
         CHECK(sa_present_ended(engine, instance) == SA_OK);
     }
-    CHECK(heavy(true, 40, SA_PICTURE_CUT) && alone() &&
+    CHECK(heavy(ends, 6, 40, SA_PICTURE_CUT) && alone() &&
           stats.triangles == 6 * BIG);
-    CHECK(heavy(false, 42) && own(SA_PC_FULL_BETWEEN) &&
-          stats.triangles == 6 * BIG);
+    CHECK(heavy(ahead, 5, 42) && own(SA_PC_FULL_BETWEEN) &&
+          stats.triangles == (2 * 65535) + (5 * BIG));
     /* the scene kept that picture: its instances stand where it drew them */
     CHECK(overview() && drawn == 6 && fake.first_x[0] == 42);
     /* four steps on, the display shows four pictures for one. the lines
-     * stay to the half, so the first between has no room. each from it on
-     * is the game's own picture, though the third lies past the half. so
-     * none steps back */
-    CHECK(heavy(true, 44, SA_PICTURE_CUT) && alone());
+     * pass the plane by a quarter of the way, and the sixth mesh stays to
+     * the half, so the first between has no room. each from it on is the
+     * game's own picture, though the third lies past the half and would
+     * fit. so none steps back */
+    CHECK(heavy(ends, 6, 44, SA_PICTURE_CUT) && alone());
     tick += 2;
-    CHECK(heavy(false, 48, 0, 4) && stats.shown == 4 &&
+    CHECK(heavy(ahead, 5, 48, 0, 4) && stats.shown == 4 &&
           stats.full == SA_PC_FULL_BETWEEN && stats.repeated == 3 &&
           stats.moved == 0);
     for (uint32_t i = 0; i < 3; i++) {
@@ -3888,15 +3905,16 @@ int written()
                sa_pc_stats_read(engine, &stats) == SA_OK;
     };
     CHECK(things(18, {{1, 0}, {2, 10}}));
-    /* drawn the other way round, each moves from its own place. the first
-     * drawn is thing 2, halfway from 10 to 12 */
+    /* drawn the other way round, each moves from its own place. to the
+     * half the between keeps the older picture's order, so the first drawn
+     * is thing 1, halfway from 0 to 2 */
     CHECK(things(20, {{2, 12}, {1, 2}}) && stats.moved == 2 &&
-          fake.first_x.size() == 2 && fake.first_x[0] == 11);
+          fake.first_x.size() == 2 && fake.first_x[0] == 1);
     /* a third thing drawn ahead of them changes neither's name. the between
-     * leaves it out to the half. so it shows thing 1 first, halfway from 2
-     * to 4 */
+     * leaves it out to the half. so it shows thing 2 first, halfway from 12
+     * to 14 */
     CHECK(things(22, {{3, 50}, {1, 4}, {2, 14}}) && stats.moved == 2 &&
-          stats.snapped == 0 && fake.first_x[0] == 3);
+          stats.snapped == 0 && fake.first_x[0] == 13);
     /* three draws of one mesh that name no thing are three instances. the
      * between shows each halfway from its own earlier place */
     CHECK(things(24, {{0, 0}, {0, 10}, {0, 20}}));
@@ -4577,6 +4595,80 @@ int shown_bound()
     return 0;
 }
 
+/* a picture between draws in the nearer picture's order: the older's up to
+ * half the way, and the newer's past it. two tasks' screen sprites share a
+ * place on the screen's depth, so the order says which shows on top. the
+ * newer picture draws them the other way round, then the older's order
+ * again, and then draws one no more while its task lives */
+int between_order()
+{
+    sa_pc_options options{};
+    sa_handle texture = SA_NULL;
+    Pixel pixel;
+    sa_sprite sprite{};
+
+    /* two of the display's pictures a step: three between for two steps,
+     * at a quarter, a half and three quarters of the way */
+    options.rate = STEP_RATE * 2;
+    sa_engine *engine = engine_under(options);
+
+    CHECK(engine != nullptr);
+    CHECK(make(engine, SA_KIND_TEXTURE, SA_FORMAT_PIXELS, &pixel, sizeof pixel,
+               &texture) == SA_OK);
+    sprite.head = {SA_REC_SPRITE, sizeof sprite};
+    sprite.texture = texture;
+    sprite.flags = SA_SPRITE_SCREEN;
+    sprite.object_to_world[0] = sprite.object_to_world[5] = 1.0F;
+    sprite.corner[1][0] = sprite.corner[1][1] = 8.0F;
+    sprite.scale[0] = sprite.scale[1] = 1.0F;
+    /* a picture at tick of task 7's sprite at x7 and task 8's at x8, 8's
+     * first where eight_first says. a place of 0 draws none */
+    auto show = [&](uint32_t tick, float x7, float x8, bool eight_first) {
+        sa_picture picture = picture_at(tick);
+        sa_sprite seven = sprite;
+        sa_sprite eight = sprite;
+
+        seven.instance = 7;
+        seven.at[0] = x7;
+        eight.instance = 8;
+        eight.at[0] = x8;
+        fake.frames.clear();
+        fake.xs.clear();
+        for (bool &b : fake.busy) {
+            b = false;
+        }
+        if (sa_present_begin(engine, &picture) != SA_OK) {
+            return false;
+        }
+        for (const sa_sprite *s : eight_first ? std::array{&eight, &seven}
+                                              : std::array{&seven, &eight}) {
+            if (s->at[0] != 0 && sa_present_sprite(engine, s, 1) != SA_OK) {
+                return false;
+            }
+        }
+        return sa_present_end(engine) == SA_OK && fake.xs.size() == 4;
+    };
+    /* where picture between index drew its first sprite, and its last */
+    auto first = [](uint32_t index) { return fake.xs[index].front(); };
+    auto last = [](uint32_t index) { return fake.xs[index].back(); };
+
+    CHECK(show(10, 100, 200, false));
+    CHECK(show(12, 120, 220, true));
+    CHECK(first(0) == 105 && first(1) == 110 && first(2) == 215);
+    CHECK(show(14, 140, 240, false));
+    CHECK(first(0) == 225 && first(1) == 230 && first(2) == 135);
+    /* task 7 stays where it was up to half the way, and then goes */
+    CHECK(show(16, 0, 260, false));
+    CHECK(first(0) == 140 && last(0) >= 245 && first(1) == 140 &&
+          last(1) >= 250 && first(2) == 255 && last(2) < 265);
+    for (bool &b : fake.busy) {
+        b = false;
+    }
+    sa_engine_destroy(engine);
+    fake = Fake{};
+    return 0;
+}
+
 /* in a window, a picture's end shows the first of its pictures. it leaves
  * the rest to their times. a read of its figures shows them first. where
  * the device draws no more by then, the read says so. so does a read of the
@@ -4612,6 +4704,63 @@ int window_broken()
     CHECK(sa_pc_read(engine, rgba.data(), rgba_bytes) == SA_ERR_UNSUPPORTED);
     CHECK(sa_pc_broken(engine, why, sizeof why) == SA_OK &&
           strcmp(why, fake.broken) == 0 && fake.frames.size() == 5);
+    for (bool &b : fake.busy) {
+        b = false;
+    }
+    sa_engine_destroy(engine);
+    fake = Fake{};
+    return 0;
+}
+
+/* in a window, a picture between that the device refuses is passed over,
+ * and the rest show at their times. a read of it is refused, though its
+ * room holds a later picture. each picture the device took reads as its
+ * own */
+int window_refused()
+{
+    sa_pc_options options{};
+    sa_picture picture = picture_at(10);
+    std::vector<uint8_t> rgba(SA_PC_WIDTH * SA_PC_HEIGHT * 4);
+    auto rgba_bytes = static_cast<uint32_t>(rgba.size());
+    sa_pc_stats stats{};
+
+    /* two of the display's pictures a step: four for a picture's two */
+    fake.window = true;
+    fake.reads = true;
+    options.flags = SA_PC_WINDOW;
+    options.rate = STEP_RATE * 2;
+    sa_engine *engine = engine_under(options);
+    /* the count among fake.frames of the picture index reads as, or 0
+     * where the read is refused */
+    auto shown = [&](uint32_t index) -> uint32_t {
+        uint32_t count = 0;
+
+        if (sa_pc_read_shown(engine, index, rgba.data(), rgba_bytes) != SA_OK) {
+            return 0;
+        }
+        memcpy(&count, rgba.data(), sizeof count);
+        return count;
+    };
+
+    CHECK(engine != nullptr);
+    /* the first picture's four each show, so each room holds one */
+    CHECK(sa_present_begin(engine, &picture) == SA_OK &&
+          sa_present_end(engine) == SA_OK &&
+          sa_pc_stats_read(engine, &stats) == SA_OK && stats.shown == 4 &&
+          fake.frames.size() == 4);
+    for (bool &b : fake.busy) {
+        b = false;
+    }
+    /* the next shows its first at its end. the device refuses its second */
+    picture = picture_at(12);
+    CHECK(sa_present_begin(engine, &picture) == SA_OK &&
+          sa_present_end(engine) == SA_OK && fake.frames.size() == 5);
+    fake.refuses = 1;
+    CHECK(shown(1) == 0 && fake.refuses == 0 && fake.frames.size() == 5);
+    /* the third and the picture itself show. the third takes the room the
+     * first picture's second left */
+    CHECK(shown(1) == 0 && fake.frames.size() == 7);
+    CHECK(shown(0) == 5 && shown(2) == 6 && shown(3) == 7);
     for (bool &b : fake.busy) {
         b = false;
     }
@@ -4750,6 +4899,9 @@ int main(int argc, char **argv)
         line = between();
     }
     if (line == 0) {
+        line = between_order();
+    }
+    if (line == 0) {
         line = palette_order();
     }
     if (line == 0) {
@@ -4814,6 +4966,9 @@ int main(int argc, char **argv)
     }
     if (line == 0) {
         line = unheard(window_broken);
+    }
+    if (line == 0) {
+        line = unheard(window_refused);
     }
     if (line == 0) {
         line = unheard(client_refused);

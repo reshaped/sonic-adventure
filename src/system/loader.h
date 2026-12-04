@@ -74,12 +74,17 @@ void loader_note_error(void *obj, Sint32 err);
  * failure it stops, by port_stop. it doesn't return */
 void loader_failed(const char *what, const char *name, Sint32 error)
     __attribute__((noreturn));
-/* gdFsRead of file, whose name is name: sectors sectors into dest. it
- * returns once they are read. a read that fails is made again, up to tries
- * in all, each only once the request before it has ended: a failed read can
- * leave its request running, with dest still the drive's to write. where
- * gdFsStopRd can't end the request, the game stops, with dest and file
- * still taken. once every try has failed, loader_failed */
+/* gdFsRead of file, whose name is name: sectors sectors, from the file's
+ * next one, into dest. it returns once they are read. sectors must not run
+ * past the file's end: gdFsRead reads up to it and returns GDD_ERR_OK.
+ * tries must be 1 or more. a read that fails is made again, from the same
+ * sector, since a request that fails or is stopped leaves the file where it
+ * was, up to tries in all, each only once the request before it has ended:
+ * a failed read can leave its request running, with dest still the drive's
+ * to write. where gdFsStopRd can't end the request, the game stops by
+ * port_stop, with dest and file still taken, whether or not the tray is
+ * open. once every try has failed, or one has at an opened tray or a
+ * changed disc, loader_failed */
 void loader_must_read_tries(GDFS file, const char *name, Sint32 sectors,
                             void *dest, int tries);
 /* loader_must_read_tries with one try */

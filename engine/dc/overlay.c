@@ -61,8 +61,9 @@ static struct {
 /* the counter, the readout's top line, sums the frames of a half second.
  * counter_peak is their busy peak. counter_flips is _nj_vsync_count_ at the
  * half second's start. frame_wait, njWaitVSync and present.c's show_first add
- * 1 to it as each flips to a picture. a split frame is a frame of play that
- * shows two pictures. counter_split counts the frames that showed both */
+ * 1 to it as each sends a picture to be shown, ahead of its flip. a split
+ * frame is a frame of play that shows two pictures. counter_split counts the
+ * frames that showed both */
 static int sampling_fps;
 static Uint32 counter_start;
 static int counter_frames;
@@ -153,8 +154,9 @@ static char cache_lines[CACHE_LINES][LINE_CHARS + 1];
 /* the hitch counts since the stage or act last changed, of the frames that
  * wanted the split. switches counts the changes between both pictures and
  * one. lone counts the frames that showed one between two that showed both.
- * both holds whether each of the last two showed both, newest first.
- * fullest and full record peak store occupancy while PERF or CACHE is open */
+ * both holds whether each of the last two showed both, newest first. counted
+ * is TRUE after the first of those frames, which counts no switch. fullest
+ * and full record peak store occupancy while PERF or CACHE is open */
 static struct {
     int switches;
     int lone;
@@ -162,6 +164,7 @@ static struct {
     int stopped;
     int late;
     int both[2];
+    int counted;
     int fullest;
     Uint32 full;
 } hitch;
@@ -350,13 +353,14 @@ static void hitch_measure(enum present_shown shown, int late,
     if (shown == SHOWN_UNWANTED) {
         return;
     }
-    hitch.switches += both != hitch.both[0];
+    hitch.switches += hitch.counted && both != hitch.both[0];
     hitch.lone += both && !hitch.both[0] && hitch.both[1];
     hitch.dropped += shown == HELD_DROPPED;
     hitch.stopped += shown == HELD_STOPPED;
     hitch.late += late != 0;
     hitch.both[1] = hitch.both[0];
     hitch.both[0] = both;
+    hitch.counted = TRUE;
 }
 
 /* write time i's line on the perf page: its mean and peak over the half
@@ -478,28 +482,27 @@ static void freeze_line(char *line, const char *label, int zone)
 
 /* write the cache page's line for a cache's misses over step 0. it shows
  * the mean misses and fill cycles a frame, then a miss's fill cycles to a
- * tenth */
+ * tenth, from their sums over the frames */
 static void miss_line(char *line, const char *label)
 {
     int frames = counts.frames[ZONE_STEP0];
-    Uint32 misses;
-    Uint32 fills;
+    Uint32 misses = counts.sum[ZONE_STEP0][0];
+    Uint32 fills = counts.sum[ZONE_STEP0][1];
     Uint32 tenths;
 
     if (frames == 0) {
         string_format(line, "%s -", label);
         return;
     }
-    misses = counts.sum[ZONE_STEP0][0] / frames;
-    fills = counts.sum[ZONE_STEP0][1] / frames;
     if (misses == 0) {
-        string_format(line, "%s %u %u -", label, misses,
-                      at_most(fills, 9999999));
+        string_format(line, "%s 0 %u -", label,
+                      at_most(fills / frames, 9999999));
         return;
     }
     tenths = at_most(fills / misses * 10 + fills % misses * 10 / misses, 9999);
-    string_format(line, "%s %u %u %u.%u", label, at_most(misses, 999999),
-                  at_most(fills, 9999999), tenths / 10, tenths % 10);
+    string_format(line, "%s %u %u %u.%u", label,
+                  at_most(misses / frames, 999999),
+                  at_most(fills / frames, 9999999), tenths / 10, tenths % 10);
 }
 
 /* write the cache page's line of step 0's instructions: the mean issued a
@@ -545,13 +548,15 @@ static void cache_write(int pair)
  * counts the HELD_DROPPED, HELD_STOPPED and HELD_LATE frames, then the act's
  * object list overflows. the third shows the hitch counts and the counter's
  * render peak. the last names the store that holds the split off, and the
- * act's fullest */
+ * act's fullest. REWINDS, port.h's STORE_REWINDS, holds no split off: at
+ * 100 a task found no slot for the work its last step found, or no room
+ * for the block it names by present_read */
 static void perf_write(void)
 {
     static const char *const labels[PAGE_TIMES] = {"STEP 0", "STEP 1", "PASS",
                                                    "TA"};
-    static const char *const stores[STORES] = {"DRAWS", "SPRITES", "2D",
-                                               "MARKS", "SHAPES",  "SHADOWS"};
+    static const char *const stores[STORES] = {
+        "DRAWS", "SPRITES", "2D", "MARKS", "SHAPES", "SHADOWS", "REWINDS"};
     char fullest[16] = "-";
     Uint32 gpu = at_most(syTmrCountToMicro(counter_gpu_peak) / 100, 999);
     Uint32 overflows = kmiIntStatisticData.ol_overflows - act_start_overflows;
@@ -577,7 +582,8 @@ static void perf_write(void)
                   page_out < STORES ? stores[page_out] : "-", fullest);
 }
 
-/* write the page's lines for the half second ending, and start the next */
+/* write the page's lines for the half second ending. the cache page's next
+ * pair starts counting */
 static void readout_write(void)
 {
     if (readout == READOUT_PERF) {
@@ -587,8 +593,15 @@ static void readout_write(void)
         cache_pair = (cache_pair + 1) % PAIRS;
         pair_start();
     }
+}
+
+/* clear the sums of the counter's half second and of the page's */
+static void counter_clear(void)
+{
     memset(&page, 0, sizeof(page));
     memset(&counts, 0, sizeof(counts));
+    counter_frames = counter_split = counter_reason = 0;
+    counter_sum.busy = counter_sum.gpu = counter_peak = counter_gpu_peak = 0;
 }
 
 /* clear the page the readout stepped to, and write its lines from no
@@ -597,12 +610,9 @@ static void readout_start(void)
 {
     int i;
 
-    memset(&page, 0, sizeof(page));
-    memset(&counts, 0, sizeof(counts));
+    counter_clear();
     page_timed = FALSE;
     sampling_fps = FALSE;
-    counter_frames = counter_split = counter_reason = 0;
-    counter_sum.busy = counter_sum.gpu = counter_peak = counter_gpu_peak = 0;
     if (readout == READOUT_FPS) {
         strcpy(fps_line, "-- FPS");
     } else if (readout >= READOUT_PERF) {
@@ -663,7 +673,8 @@ static void page_measure(enum present_shown shown,
     }
 }
 
-/* refresh the displayed rate from completed flips once per half second */
+/* refresh the displayed rate once per half second, from the pictures sent
+ * to be shown in it */
 static int fps_sample(Uint32 now)
 {
     Uint32 span = now - counter_start;
@@ -691,10 +702,10 @@ static int fps_sample(Uint32 now)
 
 /* fold the frame into the counter's half second. shown is present_shown's.
  * once the half second has passed at now, write the counter's line. it shows
- * the pictures presented a second, then the mean busy and render times in
- * milliseconds. dividing the span by the flips can't overflow, however long
- * a movie draws the half second out. the busy peak sets its color: green,
- * amber past 90 percent of the frame's budget, red past it */
+ * the pictures sent to be shown a second, then the mean busy and render
+ * times in milliseconds. dividing the span by the flips can't overflow,
+ * however long a movie draws the half second out. the busy peak sets its
+ * color: green, amber past 90 percent of the frame's budget, red past it */
 static void counter_measure(Uint32 now, enum present_shown shown)
 {
     static const Uint32 colors[3] = {0x60e080, 0xffc040, 0xff5050};
@@ -731,10 +742,7 @@ static void counter_measure(Uint32 now, enum present_shown shown)
         colors[(counter_peak * 10 > budget * 9) + (counter_peak > budget)];
     modes_write();
     readout_write();
-    counter_frames = 0;
-    counter_split = counter_reason = 0;
-    counter_sum.busy = counter_sum.gpu = 0;
-    counter_peak = counter_gpu_peak = 0;
+    counter_clear();
 }
 
 /* how many lines the readout's page shows under the modes' line */
@@ -815,6 +823,12 @@ void overlay_end(Uint32 wait, Uint32 busy, int late)
                 fps_sample(wait);
             }
         }
+    } else {
+        /* the counter's half second and the page's start again, empty,
+         * from a skip's last frame, so that no sample spans the skip */
+        counter_clear();
+        counter_start = wait;
+        counter_flips = _nj_vsync_count_;
     }
     page_timed = FALSE;
     if (counting) {

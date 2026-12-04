@@ -251,12 +251,12 @@ class Reads(unittest.TestCase):
     def test_writes_a_source_s_reads_again_once_a_file_they_name_or_what_gives_their_command_changes(self):
         # a.c's reads name a.c, its header and its three stub includes, and main.c's name main.c alone. Each is
         # written again once a file it names changes, its texts and values among a.c's, which tools/data.py writes
-        # from a.c, or once the Makefile or config/compilers.mk does, which give the command. The other stays
+        # from a.c. The other stays. The Makefile and config/compilers.mk give the command, which each one's record
+        # holds, so a new date for either writes none again
         changed = [('modules/mod/a.h', [WRITE_A_READS]), ('build/stub/modules/mod/a/a.inc', [WRITE_A_READS]),
                    ('modules/mod/a.c', [TEXTS, VALUES, WRITE_A_READS]),
                    ('tools/data.py', [TEXTS, VALUES, WRITE_A_READS]), ('src/main.c', [WRITE_MAIN_READS]),
-                   ('Makefile', [WRITE_A_READS, WRITE_MAIN_READS]),
-                   ('config/compilers.mk', [WRITE_A_READS, WRITE_MAIN_READS])]
+                   ('Makefile', []), ('config/compilers.mk', [])]
         with self.listed() as root:
             for path, steps in changed:
                 with self.subTest(path):
@@ -265,6 +265,30 @@ class Reads(unittest.TestCase):
                         self.assertEqual(self.written_again(root), steps)
                     finally:
                         settle(root)
+
+    def test_writes_reads_again_where_their_command_changes_and_on_no_other_edit_to_what_gives_it(self):
+        # each one's record holds its command: a comment changes neither, a macro SHCFLAGS defines changes both, and
+        # the game's include directories change main.c's alone, as a.c's reads search its stub's. A tree whose reads
+        # are in place without their records takes them for written by the command, and writes neither again
+        edits = [('a comment in the Makefile', 'Makefile', lambda text: f'{text}\n# another\n', []),
+                 ('a comment in config/compilers.mk', 'config/compilers.mk', lambda text: f'{text}# another\n', []),
+                 ('a macro', 'config/compilers.mk', lambda text: f'{text}SHCFLAGS := -define=ANOTHER\n',
+                  [WRITE_A_READS, WRITE_MAIN_READS]),
+                 ("the game's include directories", 'Makefile',
+                  lambda text: text.replace('\nGAME_INC    := sdk/include,', '\nGAME_INC    := sdk/include,events,'),
+                  [WRITE_MAIN_READS])]
+        for name, path, edit, steps in edits:
+            with self.subTest(name), self.listed() as root:
+                text = (root / path).read_text()
+                self.assertNotEqual(edit(text), text)
+                (root / path).write_text(edit(text))
+                self.assertEqual(self.written_again(root), steps)
+        with self.listed() as root:
+            for record in (f'{A_READS}.cmd', f'{MAIN_READS}.cmd'):
+                (root / record).unlink()
+            self.assertEqual(self.written_again(root), [])
+            self.assertEqual([(root / record).stat().st_mtime for record in (f'{A_READS}.cmd', f'{MAIN_READS}.cmd')],
+                             [0, 0])
 
     def test_writes_reads_again_with_another_compiler_or_once_a_header_joins_or_leaves_roots_or_they_go(self):
         # CC's stamp holds its command, and build/headers.txt the headers under ROOTS, any of which a search could
@@ -281,6 +305,18 @@ class Reads(unittest.TestCase):
             settle(root)
             (root / 'modules/mod/a.h').unlink()
             self.assertEqual(self.written_again(root), [WRITE_A_READS, WRITE_MAIN_READS])
+
+    def test_keeps_a_record_that_reads_back_with_its_line_break_as_make_4_3_can_read_it(self):
+        # $(file >) ends build/headers.txt, the headers' inventory, with a line break, which make 4.4 drops as it
+        # reads the file and make 4.3 can keep. A second break here has make 4.4 read the file as make 4.3 can: the
+        # record holds the inventory all the same, so make leaves it and its date alone and writes no reads again
+        with self.listed() as root:
+            inventory = root / 'build/headers.txt'
+            text, dated = inventory.read_text(), inventory.stat().st_mtime_ns
+            inventory.write_text(f'{text}\n')
+            os.utime(inventory, ns=(dated, dated))
+            self.assertEqual(self.written_again(root), [])
+            self.assertEqual((inventory.read_text(), inventory.stat().st_mtime_ns), (f'{text}\n', dated))
 
     def test_writes_no_reads_for_a_goal_that_compiles_nothing_or_under_make_n(self):
         # make reads each of the reads as rules, and includes none as a makefile: a makefile that a rule writes is
@@ -774,6 +810,62 @@ class Freshness(unittest.TestCase):
             os.utime(root / 'modules/mod/a.h')
             self.assertReruns(root, GEN, [GENERATE, GEN_SHC])
 
+    # each step that writes build/gen/ from the disc, with the record of its command beside what it writes: the
+    # record, a goal that needs the step, an edit to the Makefile that changes the command, and the steps the edit
+    # reruns, the step's own among them
+    RECORDED = [
+        ('build/gen/modules/mod/a/bodies.txt.cmd', FULL,
+         ('write_bodies = python3 tools/data.py', 'write_bodies = python3 -B tools/data.py'),
+         [BODIES, SHC, 'tools/link.py']),
+        ('build/gen/img/MOD.BIN.cmd', FULL,
+         ('$(Q)build/prskit decompress $< $@\n', '$(Q)build/prskit decompress $< $@ && true\n'),
+         [DECODE, BODIES, SHC, 'tools/link.py']),
+        ('build/gen/mod/d_0c900180.c.cmd', GEN,
+         ('write_range = python3 tools/data.py $< $(@:build/%=%) $@\n',
+          'write_range = python3 tools/data.py $< $(@:build/%=%) $@ --another\n'),
+         [GENERATE, GEN_SHC, 'tools/link.py']),
+        ('build/gen/mod/content.c.cmd', CONTENT,
+         ('write_content = python3 tools/content.py $< $@\n', 'write_content = python3 tools/content.py $< $@ --another\n'),
+         [WRITE_CONTENT]),
+    ]
+
+    def test_reruns_a_step_from_the_disc_once_its_command_changes(self):
+        # an edit to the command of the bodies, the decoding of a .PRS file, a range's C or the content reruns the
+        # step, and those that read what it writes
+        for record, goal, (old, new), steps in self.RECORDED:
+            with self.subTest(record), self.built() as root:
+                text = (root / 'Makefile').read_text()
+                self.assertEqual(text.count(old), 1, old)
+                (root / 'Makefile').write_text(text.replace(old, new))
+                status, output = make(root, '-n', goal)
+                self.assertEqual(status, 0, output)
+                self.assertEqual([step for step in STEPS if step in output], steps, output)
+
+    def test_reruns_no_step_from_the_disc_for_a_comment_or_a_lost_record(self):
+        # a comment changes no command, though the matching build's objects depend on the Makefile by date. A tree
+        # that holds what the steps wrote without their records takes it for written by the commands, and dates each
+        # record make writes the epoch. make check writes nothing from the disc, and keeps no record of a step that does
+        records = [record for record, *_ in self.RECORDED]
+        steps = [steps[0] for *_, steps in self.RECORDED]
+        with checkout({**BUILT, **PINNED}) as root:
+            status, output = make(root, '-n', CHECK)
+            self.assertEqual(status, 0, output)
+            self.assertEqual([record for record in records if (root / record).exists()], [])
+        for name in ('a comment', 'no record'):
+            with self.subTest(name), self.built() as root:
+                if name == 'a comment':
+                    (root / 'Makefile').write_text((root / 'Makefile').read_text() + '# another\n')
+                else:
+                    for record in records:
+                        (root / record).unlink()
+                for goal in (FULL, GEN, CONTENT):
+                    status, output = make(root, '-n', goal)
+                    self.assertEqual(status, 0, output)
+                    self.assertEqual([step for step in steps if step in output], [], output)
+                self.assertEqual([(root / record).exists() for record in records], [True] * len(records))
+                if name == 'no record':
+                    self.assertEqual([(root / record).stat().st_mtime for record in records], [0] * len(records))
+
     def test_a_gen_range_without_data_txt_stops_make(self):
         with self.built() as root:
             (root / 'config/mod/data.txt').unlink()
@@ -922,19 +1014,20 @@ WHEELS = [line.split()[1] for line in WHEEL_SUMS.splitlines()]
 # install writes them to last
 INSTALLED = {**CLANG_TOOLS, 'tools/SHA256SUMS': WHEEL_SUMS, 'tools/llvm/wheels.txt': WHEEL_SUMS}
 # lint's settings, among them modules/.clang-tidy, which clang-tidy reads for a.c and which inherits the root's; its
-# tools, which make takes for installed; a.c's lint target, whose .d file names the header a.c includes; and the tags
-# and guards checks'
+# tools, which make takes for installed; a.c's lint target, whose .d file names the header a.c includes; the tags,
+# guards and asms checks'; and the asms check's table
 LINT = {'.clang-format': '', '.clang-tidy': '', 'modules/.clang-tidy': 'InheritParentConfig: true\n',
         'compile_flags.txt': '-Imodules\n', **INSTALLED,
         'modules/mod/a.c': '#include "mod/a.h"\n', 'modules/mod/a.h': '', 'build/lint/modules/mod/a.c.tidy': '',
         'build/lint/modules/mod/a.c.d': ('build/lint/modules/mod/a.c.tidy: modules/mod/a.c modules/mod/a.h\n'
                                          'modules/mod/a.h:\n'),
-        'build/lint/tags.ok': '', 'build/lint/guards.ok': ''}
+        'build/lint/tags.ok': '', 'build/lint/guards.ok': '', 'build/lint/asms.ok': '', 'config/asms.txt': ''}
 # a.c's check, which writes its .d file as clang-tidy's compiler reads a.c
 TIDY = ('tools/llvm/bin/clang-tidy --quiet --extra-arg=-Xclang=-dependency-file '
         '--extra-arg=-Xclang=build/lint/modules/mod/a.c.d.tmp --extra-arg=-Xclang=-MT '
         '--extra-arg=-Xclang=build/lint/modules/mod/a.c.tidy --extra-arg=-Xclang=-MP modules/mod/a.c')
 TAGS = 'python3 tools/tags.py src/main.c'
+ASMS = 'python3 tools/asms.py src/main.c'
 
 
 class Lint(unittest.TestCase):
@@ -968,12 +1061,15 @@ class Lint(unittest.TestCase):
         ('.clang-tidy', TIDY),
         ('modules/.clang-tidy', TIDY),
         ('config/mod/splits.txt', TAGS),
+        ('config/asms.txt', ASMS),
+        ('tools/asms.py', ASMS),
+        ('tools/csource.py', ASMS),
     ]
 
-    def test_checks_the_format_tags_and_guards_of_the_engine_s_code_and_tidies_none_of_it(self):
+    def test_checks_the_format_tags_guards_and_asms_of_the_engine_s_code_and_tidies_none_of_it(self):
         # clang-tidy reads the matching side of each guard, so it can't compile engine/dc/'s C, and the engine's flags
-        # hold its own. Once b.c changes, format.ok checks b.c alone, and tags.ok and guards.ok check every file. Once
-        # .clang-format changes, format.ok checks every file, the engine's C++ among them
+        # hold its own. Once b.c changes, format.ok checks b.c alone, and tags.ok, guards.ok and asms.ok check every
+        # file. Once .clang-format changes, format.ok checks every file, the engine's C++ among them
         source, header = ('engine/dc/b.c', 'engine/dc/b.h')
         port = (source, header, 'engine/runtime/a.cpp', 'engine/include/a.h')
         with self.linted({**LINT, **SEARCHED, 'build/lint/format.ok': '', **dict.fromkeys(port, '')}) as root:
@@ -981,14 +1077,15 @@ class Lint(unittest.TestCase):
             status, output = make(root, '-n', 'lint')
             self.assertEqual(status, 0, output)
             checks = ('tools/llvm/bin/clang-format --dry-run -Werror ', 'python3 tools/tags.py ',
-                      'python3 tools/guards.py ')
-            formatted, tagged, guarded = (next((line for line in output.splitlines() if line.startswith(check)),
-                                               '').split() for check in checks)
+                      'python3 tools/guards.py ', 'python3 tools/asms.py ')
+            formatted, tagged, guarded, read = (next((line for line in output.splitlines() if line.startswith(check)),
+                                                     '').split() for check in checks)
             self.assertIn(source, formatted)
             self.assertNotIn(header, formatted)
             for path in port:
                 self.assertIn(path, tagged)
                 self.assertIn(path, guarded)
+                self.assertIn(path, read)
             self.assertNotIn('build/lint/engine/', output)
             os.utime(root / '.clang-format')
             status, output = make(root, '-n', 'lint')
@@ -1006,7 +1103,7 @@ class Lint(unittest.TestCase):
         with self.linted() as root:
             status, output = make(root, '-n', 'lint')
             self.assertEqual(status, 0, output)
-            self.assertEqual([check for check in (TIDY, TAGS) if check in output], [], output)
+            self.assertEqual([check for check in (TIDY, TAGS, ASMS) if check in output], [], output)
             for path, check in self.CHANGED:
                 with self.subTest(path):
                     os.utime(root / path)
@@ -1031,6 +1128,31 @@ class Lint(unittest.TestCase):
                 status, output = make(root, '-n', 'lint')
                 self.assertEqual(status, 0, output)
                 self.assertIn(check, output)
+
+    def test_runs_the_checks_of_every_file_again_once_one_joins_or_leaves(self):
+        # a file moved in keeps its date, older than the checks' stamps, so only the inventory of the files lint reads
+        # has each check run again, as it does where a file leaves: asms.py fails a row that answers nothing, and
+        # tags.py reads a source's path. A second lint with nothing changed checks nothing
+        checks = ('tools/llvm/bin/clang-format --dry-run -Werror ', 'python3 tools/tags.py ', 'python3 tools/guards.py ',
+                  'python3 tools/asms.py ')
+
+        def joins(root):
+            (root / 'modules/mod/b.h').write_text('')
+            os.utime(root / 'modules/mod/b.h', ((root / 'modules/mod/a.h').stat().st_mtime,) * 2)
+
+        for name, change, path in (('joins', joins, 'modules/mod/b.h'),
+                                   ('leaves', lambda root: (root / 'modules/mod/a.h').unlink(), 'modules/mod/a.c')):
+            with self.subTest(name), self.linted({**LINT, 'build/lint/format.ok': ''}) as root:
+                change(root)
+                status, output = make(root, '-n', 'lint')
+                self.assertEqual(status, 0, output)
+                for check in checks:
+                    self.assertIn(path, next((line for line in output.splitlines() if line.startswith(check)),
+                                             '').split(), check)
+                settle(root)
+                status, output = make(root, '-n', 'lint')
+                self.assertEqual(status, 0, output)
+                self.assertEqual([line for line in output.splitlines() if line.startswith(checks)], [], output)
 
     def test_tidies_again_once_a_header_joins_roots(self):
         with self.linted() as root:
@@ -1190,15 +1312,19 @@ class Host(unittest.TestCase):
 
     def test_the_engine_s_goals_name_a_python_before_3_9_and_take_3_9(self):
         # the engine's scripts use what 3.9 added, so a goal that reads the engine's rules stops on 3.8, which make
-        # test takes
+        # test takes. build/engine/cc.txt, the record of CC, is such a goal, and one this checkout plans in full,
+        # where engine-test needs the engine's sources
         for version, needed in (((3, 8, 99, 'final', 0), True), ((3, 9, 0, 'final', 0), False)):
             versioned = {**PINNED, **SEARCHED, **SLICE, 'bin/python3': python(f'sys.version_info = {version!r}')}
             with self.subTest(version=version), checkout(versioned) as root:
                 (root / 'bin/python3').chmod(0o755)
                 path = f'{root / "bin"}{os.pathsep}{PATH}'
-                _, output = make(root, '-n', 'engine-test', path=path)
+                status, output = make(root, '-n', 'build/engine/cc.txt', path=path)
+                self.assertEqual(status != 0, needed, output)
                 self.assertEqual("the engine's goals need Python 3.9 or later, as python3" in output, needed, output)
-                self.assertNotIn("the engine's goals need", make(root, '-n', 'test', path=path)[1])
+                status, output = make(root, '-n', 'test', path=path)
+                self.assertEqual(status, 0, output)
+                self.assertNotIn("the engine's goals need", output)
 
 
 # the goals a person types and the variables a person sets
@@ -1758,7 +1884,8 @@ class Engine(unittest.TestCase):
                     for target in made:
                         names, recipe = re.search(rf'(?m)^{re.escape(target)}: (.*)\n(?:#.*\n)*((?:\t.*\n)+)',
                                                   output).groups()
-                        self.assertIn(record, names.split(), target)
+                        # make -p puts an order-only prerequisite after a |, and a change to one runs no recipe again
+                        self.assertIn(record, names.partition('|')[0].split(), target)
                         self.assertIn('$(NATIVE_EXPLORING)', recipe, target)
 
     def test_pc_names_no_shc_and_writes_no_stamp_of_wibo_or_shc_on_any_host(self):
@@ -2585,14 +2712,17 @@ class Sums(unittest.TestCase):
                 self.assertEqual(output, f'  sums   {count} files match SHA256SUMS\n')
 
     def test_names_a_file_that_differs_and_fails(self):
-        for goals in ((), ('check',)):
-            with self.subTest(goals=goals), self.built() as root:
-                (root / 'build/mod/modules/mod/b.bin').write_bytes(b'\x01' + bytes(15))
-                # dated with the rest, so that make doesn't splice MOD.PRS again
+        # b.bin has a line of its own. 1ST_READ.BIN and MOD.PRS have none: make holds each to its original's line,
+        # which reading the original again in its place would pass. make check holds neither
+        for goals, path in (((), 'build/mod/modules/mod/b.bin'), (('check',), 'build/mod/modules/mod/b.bin'),
+                            ((), 'build/1ST_READ.BIN'), ((), 'build/SONICADV/MOD.PRS')):
+            with self.subTest(goals=goals, path=path), self.built() as root:
+                (root / path).write_bytes(b'\x01' + (root / path).read_bytes()[1:])
+                # dated with the rest, so that make builds none of them again
                 settle(root)
                 status, output = make(root, *goals, 'CC=true')
                 self.assertNotEqual(status, 0, output)
-                self.assertRegex(output, '(?m)^' + mismatch('build/mod/modules/mod/b.bin'))
+                self.assertRegex(output, '(?m)^' + mismatch(path))
                 self.assertNotIn('files match', output)
 
     def test_leaves_the_census_and_each_import_s_uses_to_make_dc(self):
@@ -2708,6 +2838,33 @@ class Stamps(unittest.TestCase):
                 self.assertEqual(f'{cc} -std=c99' in output, builds, (cc, output))
                 settle(root)
 
+    def test_builds_a_vendored_tool_again_once_its_command_changes_and_on_no_other_edit_to_the_makefile(self):
+        # build/tools/host.cmd holds HOSTFLAGS and the text of host_cc, which builds build/prskit. A tree without the
+        # record takes one dated the epoch, as it takes CC's stamp, and builds nothing again
+        prskit = '-o build/prskit tools/prskit/prskit.c tools/prskit/main.c'
+        swapped = '-o build/prskit tools/prskit/main.c tools/prskit/prskit.c'
+
+        def edited(old, new):
+            def edit(root):
+                text = (root / 'Makefile').read_text()
+                self.assertIn(old, text)
+                (root / 'Makefile').write_text(text.replace(old, new))
+            return edit
+        edits = [('no record', lambda root: (root / 'build/tools/host.cmd').unlink(), []),
+                 ('a comment', edited('\nHOSTFLAGS := ', '\n# a comment\nHOSTFLAGS := '), []),
+                 ('the flags', edited('HOSTFLAGS := -std=c99', 'HOSTFLAGS := -std=c11'), [prskit]),
+                 ("host_cc's text", edited('-o $@ tools/$*/$*.c $<', '-o $@ $< tools/$*/$*.c'), [swapped])]
+        for name, edit, runs in edits:
+            with self.subTest(name), self.built() as root:
+                edit(root)
+                status, output = make(root, '-n', 'build/prskit', 'CC=true')
+                self.assertEqual(status, 0, output)
+                self.assertEqual([step for step in (prskit, swapped) if step in output], runs, output)
+        with self.built() as root:
+            (root / 'build/tools/host.cmd').unlink()
+            self.assertEqual(make(root, '-n', 'build/prskit', 'CC=true')[0], 0)
+            self.assertEqual((root / 'build/tools/host.cmd').stat().st_mtime, 0)
+
     built = Sums.built
 
 
@@ -2760,10 +2917,17 @@ class Bytecode(unittest.TestCase):
 class Quiet(unittest.TestCase):
     def test_hides_each_command_unless_v_is_set(self):
         # Q is @ unless V is set, so each command a recipe runs opens with it; a status line prints under either, and
-        # a make function that runs no command needs neither
+        # a make function that runs no command needs neither. A recipe's line that runs a canned recipe, a variable
+        # that define gives, runs each of its lines as a command, so each of those opens with Q
         text = ''.join((ROOT / path).read_text() for path in ('Makefile', 'dc.mk')).replace('\\\n', ' ')
+        canned = dict(re.findall(r'(?ms)^define (\S+)\n(.*?)^endef$', text))
         for line in re.findall(r'^\t.*', text, re.M):
-            self.assertRegex(line, r'^\t\+?\$\$?\(Q\)|^\t@\$\$?\(call status,|^\t\$\((file|if|info|error) ')
+            called = re.fullmatch(r'\t\$\((\w+)\)', line)
+            if called and called[1] in canned:
+                for each in canned[called[1]].splitlines():
+                    self.assertRegex(each, r'^\+?\$\(Q\)', called[1])
+            else:
+                self.assertRegex(line, r'^\t\+?\$\$?\(Q\)|^\t@\$\$?\(call status,|^\t\$\((file|if|info|error) ')
 
     def test_a_make_the_tests_run_takes_no_setting_from_their_environment(self):
         # make test V=1 puts V=1 in the tests' environment, and a make that took it would print the commands whose

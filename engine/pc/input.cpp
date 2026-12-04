@@ -108,6 +108,7 @@ struct Input {
     uint64_t end_ns;
     uint32_t fade_ms;
     uint16_t sent_low, sent_high;
+    bool added; /* a pad came since the pads were last sent the shaking */
 };
 
 namespace {
@@ -283,7 +284,8 @@ int32_t reading(SDL_Gamepad *gamepad, const Binding &b)
                : 0;
 }
 
-/* send the pads what the shaking is at now_ns, where it changed or begins */
+/* send the pads what the shaking is at now_ns, where it changed or begins,
+ * or a pad came since the last send */
 void shake(Input &input, uint64_t now_ns, bool begins)
 {
     uint16_t low = 0;
@@ -301,7 +303,8 @@ void shake(Input &input, uint64_t now_ns, bool begins)
         high = static_cast<uint16_t>(input.high * part);
         left_ms = static_cast<uint32_t>((left_ns + 999999U) / 1000000U);
     }
-    if (!begins && low == input.sent_low && high == input.sent_high) {
+    if (!begins && !input.added && low == input.sent_low &&
+        high == input.sent_high) {
         return;
     }
     for (SDL_Gamepad *pad : input.pads) {
@@ -311,6 +314,7 @@ void shake(Input &input, uint64_t now_ns, bool begins)
     }
     input.sent_low = low;
     input.sent_high = high;
+    input.added = false;
     if (low == 0 && high == 0) {
         input.end_ns = 0;
     }
@@ -350,6 +354,7 @@ void input_event(Input *input, const SDL_Event &event)
 
         if (pad != nullptr) {
             input->pads.push_back(pad);
+            input->added = true;
         }
     } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
         for (size_t i = 0; i < input->pads.size(); i++) {

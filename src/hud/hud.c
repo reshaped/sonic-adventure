@@ -940,6 +940,31 @@ void hud_draw_timer(void)
 #endif
 }
 
+#ifdef NONMATCHING
+void hud_draw_both(void)
+{
+    hud_draw();
+    hud_draw_timer();
+}
+
+/* a field's draw sets the shown rings and lives back to -1, and an action
+ * stage's sets them to hud_hidden, so they go back after it. the blink
+ * steps on 0x400 at each draw that shows the ring count at 0, so half that
+ * back shows it halfway between the frames' last pictures */
+void hud_redraw(void (*draw)(void))
+{
+    Sint8 rings_was = rings_shown;
+    Sint8 lives_was = lives_shown;
+    Angle blink = ring_blink;
+
+    ring_blink -= 0x200;
+    draw();
+    rings_shown = rings_was;
+    lives_shown = lives_was;
+    ring_blink = blink;
+}
+
+#endif
 /* draw the time as minutes, seconds and hundredths, from x, y. in E-102's
  * last 30 seconds his time pulses from white to yellow, and in his last
  * 15, from yellow to red */
@@ -3014,6 +3039,12 @@ static void score_board_step(struct task *task)
         if (work->wait-- <= 0) {
             work->mode = BOARD_COUNT;
             work->wait = 180;
+            /* @bug logic: the bottom row shows 0 after a skip ahead of the
+             * count. the skip adds what is left to the score and leaves the
+             * mode as it is, and this zeroes the score as the count starts,
+             * with nothing left to count (FMOV.S FR15,@(R0,R14) at
+             * 0x8c093142, after the skip's store of the sum at 0x8c092ee2).
+             * the records take BOARD_INIT's score, which holds the sum */
             work->score = 0.0F;
         }
         board_draw_bonus3(task);
@@ -3619,9 +3650,18 @@ void hud_draw_number(struct hud_number *number)
     flags = number->flags;
     place = number->place;
     sprite = &hud_sprite;
+#ifdef NONMATCHING
+    /* a number its caller marks NUMBER_LATER draws on step 1 too. the draw
+     * sets hud_sprite's scale and place ahead of the digits, which alone
+     * read them */
+    if (frame_step && !(flags & NUMBER_LATER)) {
+        return;
+    }
+#else
     if (frame_step) {
         return;
     }
+#endif
     value = number->value;
     if (flags & NUMBER_CLAMPED) {
         max = number->max;

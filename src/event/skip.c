@@ -81,8 +81,8 @@ void skip_frame(void)
         sound_unmute();
     } else if (skip_pressed || (pressed && !demo_playing)) {
         /* the curtain falls only on drawn frames. under draw_off, at the
-         * press or from PLAY's end, it closes at once, and this frame
-         * renders it whole */
+         * press or from PLAY's end, it closes at once, and the draw comes
+         * back so that a picture shows it whole */
         skip_pressed = TRUE;
         port_curtain(TRUE);
         draw_off = FALSE;

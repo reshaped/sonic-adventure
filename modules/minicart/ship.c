@@ -108,6 +108,28 @@ static void ship_draw(struct task *task)
     NJS_OBJECT *object = VARS(work)->object;
     NJS_OBJECT *child;
     Angle ang;
+#ifdef NONMATCHING
+    /* ship_move sets the lamps' texture and scrolls these uvs only around
+     * its own call of this. the second picture's pass calls this alone, so
+     * it sets and scrolls them as the frame's last step did, from the timer
+     * and the tick that step left, and puts both back after. a timer of 0
+     * is one that step started over, after it took M32_TP1_004. the
+     * editor's draw takes neither, as the step's call there doesn't */
+    NJS_COLOR *uv = object->model->meshsets[SCROLL_MESHSET].vertuv;
+    Uint16 blink = (Uint16)work->timer;
+    int moved = present_drawing(task) && !edit_mode;
+    Uint16 i;
+
+    if (moved) {
+        BLINK(work) = blink != 0 && blink < BLINK_STEPS ? M32_TP1_003
+                      : blink >= 2 * BLINK_STEPS && blink < 3 * BLINK_STEPS
+                          ? M32_TP1_005
+                          : M32_TP1_004;
+        for (i = 0; i < SCROLL_UVS; ++i) {
+            uv[i].tex.u += work->tick;
+        }
+    }
+#endif
 
     if (frame_step == 0) {
         njSetTexture(&obj_shareobj_texlist);
@@ -135,6 +157,14 @@ static void ship_draw(struct task *task)
         njPopMatrix(1);
         njPopMatrix(1);
     }
+#ifdef NONMATCHING
+    if (moved) {
+        for (i = 0; i < SCROLL_UVS; ++i) {
+            uv[i].tex.u -= work->tick;
+        }
+        BLINK(work) = M32_TP1_003;
+    }
+#endif
 }
 
 static void ship_destroy(struct task *task)

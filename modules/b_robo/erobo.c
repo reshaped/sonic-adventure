@@ -1759,8 +1759,9 @@ static void erobo_defeat(struct task *task)
          * answers timer % 0 with 0 (JSR at 0x0c902a2c), so a beam comes every
          * step to the end */
 #ifdef NONMATCHING
-        /* keeps the value the tag names, 0: below 20 the test holds. this
-         * side's own timer % 0 gives timer, which fails it */
+        /* keeps the value the tag names, 0: below 20 the test holds. the
+         * remainder by 0 doesn't run: C leaves it undefined, and make dc's
+         * gives timer, which fails the test */
         if (boss->timer / 20 == 0 || boss->timer % (boss->timer / 20) == 0) {
 #else
         if (boss->timer % (boss->timer / 20) == 0) {
@@ -1845,6 +1846,9 @@ static void erobo_draw(struct task *task)
     struct erobo *boss = task->extra;
     NJS_ACTION *action;
     Float floor;
+#ifdef NONMATCHING
+    Float frame;
+#endif
 
     if (boss->motion.state != MOTION_BLENDING) {
         action = boss->motion.actions[boss->motion.current].action;
@@ -1866,6 +1870,20 @@ static void erobo_draw(struct task *task)
         }
     }
     floor += FLOOR_OFFSET;
+#ifdef NONMATCHING
+    /* the floor is a step's. the second picture's pass draws the shadow,
+     * and leaves floor, last_floor and height as the frame's last step
+     * left them */
+    if (!frame_redrawing) {
+        if (boss->last_floor == FLOOR_START) {
+            boss->last_floor = floor;
+        } else {
+            boss->last_floor = boss->floor;
+        }
+        boss->floor = floor;
+        boss->height = work->pos.y - floor;
+    }
+#else
     if (boss->last_floor == FLOOR_START) {
         boss->last_floor = floor;
     } else {
@@ -1873,6 +1891,7 @@ static void erobo_draw(struct task *task)
     }
     boss->floor = floor;
     boss->height = work->pos.y - floor;
+#endif
     if (!frame_step) {
         if (!(boss->flags & EROBO_HIDDEN)) {
             njPushMatrix(NULL);
@@ -1881,7 +1900,24 @@ static void erobo_draw(struct task *task)
             TURN(njRotateY, -work->ang.y);
             TURN(njRotateX, work->ang.x);
             njSetTexture(erobo_textures);
+#ifdef NONMATCHING
+            /* while Zero shakes, its step moves the shake's frame on by 1
+             * ahead of this draw, on a frame's first step alone. the
+             * second picture's pass so finds the frame the first picture
+             * showed, and draws it half the next move on. it draws the
+             * frame as the frame left it where the next move starts the
+             * shake over or ends it */
+            frame = boss->motion.frame;
+            if (frame_redrawing && work->mode == EROBO_SHOCKED &&
+                work->submode == 1 && action == &erobo_shocked_action &&
+                boss->timer > 1 &&
+                frame + 1.0F < (Float)action->motion->nbFrame - 1.0F) {
+                frame += 0.5F;
+            }
+            draw_action(action, frame);
+#else
             draw_action(action, boss->motion.frame);
+#endif
             njPopMatrix(1);
         }
     }

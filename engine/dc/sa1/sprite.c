@@ -7,6 +7,7 @@
 #include <kamui.h>
 #include <ninja.h>
 #include <sg_xpt.h>
+#include <sh4zam/shz_scalar.h>
 #include <sh4zam/shz_xmtrx.h>
 
 #include "sa1/sprite.h"
@@ -46,7 +47,8 @@ struct sprite_clip {
 /* send the triangle of corners as the points order names, from sq on, and
  * return the vertex past the last. views holds the corners' places in the
  * view. of four points p1 to p4, p3 waits to end the strip, so the strip goes
- * p1, p2, p4, p3 */
+ * p1, p2, p4, p3. a crossing's numbers move from its side's start toward its
+ * end by SH4ZAM's shz_lerpf, t * (b - a) + a, the shipped product and sum */
 static struct sprite_vertex *
 sprite_clip_triangle(struct sprite_vertex *sq, Uint32 order,
                      const struct sprite_corner corners[3],
@@ -67,14 +69,12 @@ sprite_clip_triangle(struct sprite_vertex *sq, Uint32 order,
             Float t = (clip->near - start->z) / (end->z - start->z);
 
             crossing->x =
-                ((((end->x - start->x) * t) + start->x) * clip->scale_x) +
-                clip->cx;
+                (shz_lerpf(start->x, end->x, t) * clip->scale_x) + clip->cx;
             crossing->y =
-                ((((end->y - start->y) * t) + start->y) * clip->scale_y) +
-                clip->cy;
+                (shz_lerpf(start->y, end->y, t) * clip->scale_y) + clip->cy;
             crossing->rhw = clip->rhw;
-            crossing->u = ((last->u - first->u) * t) + first->u;
-            crossing->v = ((last->v - first->v) * t) + first->v;
+            crossing->u = shz_lerpf(first->u, last->u, t);
+            crossing->v = shz_lerpf(first->v, last->v, t);
         }
         if (order & CLIP_CORNER(side)) {
             points[count++] = *last;

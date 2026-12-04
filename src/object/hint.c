@@ -491,6 +491,25 @@ static void hint_draw(struct task *task)
     Float lift;
     Float scale;
 
+#ifdef NONMATCHING
+    Float shown_lift = extra->lift;
+    Float sine;
+    Float cosine;
+
+    /* hint_step bobs the box, and its modes turn it, on a frame's first
+     * step alone, ahead of this draw. the second picture's pass draws it
+     * half a frame on: the bob's phase half BOB_STEP on, and the heading
+     * half its turn on where a mode turns it. the pass puts the work back
+     * after, and the end of this draw puts back the shadow's lift */
+    if (present_drawing(task)) {
+        _builtin_fsca(extra->bob + BOB_STEP / 2, &sine, &cosine);
+        work->pos.y = extra->base_y + (sine * BOB_HEIGHT);
+        extra->lift = extra->ground_y - work->pos.y + SHADOW_LIFT;
+        if (work->mode != HINT_WAIT) {
+            work->ang.y += extra->turn / 2;
+        }
+    }
+#endif
     if (!frame_step &&
         draw_in_view(work->pos.x + hint_shape->center.x,
                      work->pos.y + hint_shape->center.y,
@@ -512,6 +531,9 @@ static void hint_draw(struct task *task)
         njPopMatrix(1);
         draw_control_restore();
     }
+#ifdef NONMATCHING
+    extra->lift = shown_lift;
+#endif
 }
 
 static void hint_destroy(struct task *task)

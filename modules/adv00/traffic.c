@@ -971,6 +971,17 @@ static void car_draw(struct task *task)
     NJS_ACTION *action;
     NJS_OBJECT *object;
 
+#ifdef NONMATCHING
+    /* the dip and the frame this draws, which car_brake and car_follow_road
+     * move on after car_step's call of this, on each step. unk_28 between
+     * them stays as task_alloc_motion zeroed it. the one call serves the
+     * steps and the callback both, so it comes ahead of the returns below,
+     * which step 1 takes */
+    present_read(task, &motion->dip,
+                 __builtin_offsetof(struct car_motion, frame) +
+                     sizeof(motion->frame) -
+                     __builtin_offsetof(struct car_motion, dip));
+#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
         return;
     }

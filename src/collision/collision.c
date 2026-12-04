@@ -1127,6 +1127,31 @@ static void shape_get_standing_center(struct task_work *work,
     pos->z = work->pos.z;
 }
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+/* push made a unit vector, or 0.1 along z where it has no length, as the
+ * checks' shipped code makes it. faster: one FIPR of SH4ZAM's gives the
+ * squared length the test and the unit both read, where the shipped code
+ * runs njScalor's FIPR and FSQRT for the test, and njUnitVector's FIPR
+ * again. a square root is 0 just where the squared length is, so the test
+ * picks as njScalor's does. the unit takes FSRRA of the same sum, as
+ * njUnitVector does, so it gives njUnitVector's bits. inline, each check
+ * keeps push in registers; called, the checks grow by 96 bytes in all */
+ALWAYS_INLINE void unit_push(NJS_VECTOR *push)
+{
+    shz_vec3_t unscaled = zam_load_vec3(push);
+    Float squared = shz_vec3_magnitude_sqr(unscaled);
+
+    if (squared == 0.0F) {
+        push->x = push->y = 0.0F;
+        push->z = 0.1F;
+    } else {
+        zam_store_vec3(push, shz_vec3_scale(unscaled, _builtin_fsrra(squared)));
+    }
+}
+
+#endif
+#endif
 /* each check tests collision's current shape against other's. on a touch
  * it notes the hit, and may push one or both apart. a check's Float result
  * reaches only the result of collide_pair or
@@ -1171,12 +1196,26 @@ static Float collide_sphere_sphere(struct collision_work *collision,
         }
         push.z = pos.z - other_pos.z;
         overlap = radius + other_radius - njSqrt(distance);
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* faster: one FIPR, as unit_push says */
+        unit_push(&push);
+#else
         if (njScalor(&push) == 0.0F) {
             push.x = push.y = 0.0F;
             push.z = 0.1F;
         } else {
             njUnitVector(&push);
         }
+#endif
+#else
+        if (njScalor(&push) == 0.0F) {
+            push.x = push.y = 0.0F;
+            push.z = 0.1F;
+        } else {
+            njUnitVector(&push);
+        }
+#endif
         push.x *= overlap;
         push.y *= overlap;
         push.z *= overlap;
@@ -1291,12 +1330,26 @@ static Float collide_standing_cylinder(struct collision_work *collision,
                 gap = njScalor(&push) - shape->radius;
                 gap -= other_shape->radius;
                 if (gap < 0.0F) {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                    /* faster: one FIPR, as unit_push says */
+                    unit_push(&push);
+#else
                     if (njScalor(&push) == 0.0F) {
                         push.x = push.y = 0.0F;
                         push.z = 0.1F;
                     } else {
                         njUnitVector(&push);
                     }
+#endif
+#else
+                    if (njScalor(&push) == 0.0F) {
+                        push.x = push.y = 0.0F;
+                        push.z = 0.1F;
+                    } else {
+                        njUnitVector(&push);
+                    }
+#endif
                     gap = -0.1F - gap;
                     push.x = push.x * gap * 0.7F;
                     push.z = push.z * gap * 0.7F;
@@ -1410,12 +1463,26 @@ static Float collide_cylinder_cylinder(struct collision_work *collision,
             push.y = 0.0F;
             push.z = pos.z - other_pos.z;
             overlap = radius + other_radius - njSqrt(distance) - 0.001F;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            /* faster: one FIPR, as unit_push says */
+            unit_push(&push);
+#else
             if (njScalor(&push) == 0.0F) {
                 push.x = push.y = 0.0F;
                 push.z = 0.1F;
             } else {
                 njUnitVector(&push);
             }
+#endif
+#else
+            if (njScalor(&push) == 0.0F) {
+                push.x = push.y = 0.0F;
+                push.z = 0.1F;
+            } else {
+                njUnitVector(&push);
+            }
+#endif
             push.x = push.x * overlap * 0.4F;
             push.y = 0.0F;
             push.z = push.z * overlap * 0.4F;
@@ -1562,12 +1629,26 @@ static Float collide_sphere_cylinder2(struct collision_work *collision,
                 push.y = pos.y - nearest.y;
                 push.z = pos.z - nearest.z;
                 overlap = radius + other_radius - distance - 0.1F;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* faster: one FIPR, as unit_push says */
+                unit_push(&push);
+#else
                 if (njScalor(&push) == 0.0F) {
                     push.x = push.y = 0.0F;
                     push.z = 0.1F;
                 } else {
                     njUnitVector(&push);
                 }
+#endif
+#else
+                if (njScalor(&push) == 0.0F) {
+                    push.x = push.y = 0.0F;
+                    push.z = 0.1F;
+                } else {
+                    njUnitVector(&push);
+                }
+#endif
                 push.x *= overlap;
                 push.y *= overlap;
                 push.z *= overlap;
@@ -1592,12 +1673,26 @@ static Float collide_sphere_cylinder2(struct collision_work *collision,
                 axis = straight_up;
                 push = nearest;
                 njSubVector(&push, &other_pos);
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* faster: one FIPR, as unit_push says */
+                unit_push(&push);
+#else
                 if (njScalor(&push) == 0.0F) {
                     push.x = push.y = 0.0F;
                     push.z = 0.1F;
                 } else {
                     njUnitVector(&push);
                 }
+#endif
+#else
+                if (njScalor(&push) == 0.0F) {
+                    push.x = push.y = 0.0F;
+                    push.z = 0.1F;
+                } else {
+                    njUnitVector(&push);
+                }
+#endif
                 if (njInnerProduct(&axis, &push) > END_UP) {
                     work->flags |= COLLISION_ON_TOP;
                     other_work->flags |= COLLISION_UNDER;
@@ -1708,12 +1803,26 @@ static Float collide_sphere_capsule(struct collision_work *collision,
             push.y = pos.y - nearest.y;
             push.z = pos.z - nearest.z;
             overlap = radius - distance + other_radius - 0.1F;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            /* faster: one FIPR, as unit_push says */
+            unit_push(&push);
+#else
             if (njScalor(&push) == 0.0F) {
                 push.x = push.y = 0.0F;
                 push.z = 0.1F;
             } else {
                 njUnitVector(&push);
             }
+#endif
+#else
+            if (njScalor(&push) == 0.0F) {
+                push.x = push.y = 0.0F;
+                push.z = 0.1F;
+            } else {
+                njUnitVector(&push);
+            }
+#endif
             push.x *= overlap;
             push.y *= overlap;
             push.z *= overlap;
@@ -1740,12 +1849,26 @@ static Float collide_sphere_capsule(struct collision_work *collision,
                 push.y = pos.y - ends[0].y;
                 push.z = pos.z - ends[0].z;
                 overlap = radius + other_radius - njSqrt(top_distance) - 0.1F;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* faster: one FIPR, as unit_push says */
+                unit_push(&push);
+#else
                 if (njScalor(&push) == 0.0F) {
                     push.x = push.y = 0.0F;
                     push.z = 0.1F;
                 } else {
                     njUnitVector(&push);
                 }
+#endif
+#else
+                if (njScalor(&push) == 0.0F) {
+                    push.x = push.y = 0.0F;
+                    push.z = 0.1F;
+                } else {
+                    njUnitVector(&push);
+                }
+#endif
                 if (debug_hidden >= 0) {
                     njPrintC(NJM_LOCATION(10, 17), "HIT_CAPSULE_UPPER");
                 }
@@ -1770,12 +1893,26 @@ static Float collide_sphere_capsule(struct collision_work *collision,
                 push.z = pos.z - ends[1].z;
                 overlap =
                     radius + other_radius - njSqrt(bottom_distance) - 0.1F;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* faster: one FIPR, as unit_push says */
+                unit_push(&push);
+#else
                 if (njScalor(&push) == 0.0F) {
                     push.x = push.y = 0.0F;
                     push.z = 0.1F;
                 } else {
                     njUnitVector(&push);
                 }
+#endif
+#else
+                if (njScalor(&push) == 0.0F) {
+                    push.x = push.y = 0.0F;
+                    push.z = 0.1F;
+                } else {
+                    njUnitVector(&push);
+                }
+#endif
                 if (debug_hidden >= 0) {
                     njPrintC(NJM_LOCATION(10, 17), "HIT_CAPSULE_LOWER");
                 }

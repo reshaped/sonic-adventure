@@ -335,6 +335,31 @@ ALWAYS_INLINE void mesh_store_center(Float *word, Float radius, Float x,
 void collision_mesh_pool_init_indexed(struct collision_mesh *meshes, int count);
 void collision_mesh_take_buckets_indexed(struct collision_mesh *mesh);
 void collision_mesh_free_indexed(struct collision_mesh *mesh);
+/* v made a unit vector, or (0, y, 0) where it has no length: UNIT_NORMAL's
+ * and UNIT_VECTOR's work, with the squared length taken once. the shipped
+ * macros test njScalor, FSQRT of FIPR's sum of squares, against 0, and
+ * njUnitVector then takes that sum again and scales by FSRRA of it. FSQRT
+ * gives 0 only of 0, and FIPR's sum of squares is never a denormal, as the
+ * FPU flushes one to 0, so the square is 0 where the length is, as in
+ * sweep_turn. each vector takes the bits the macros gave it, for one FIPR
+ * and no FSQRT */
+ALWAYS_INLINE void unit_or_y(NJS_VECTOR *v, Float y)
+{
+    Float squared = njScalor2(v);
+
+    if (squared == 0.0F) {
+        v->x = 0.0F;
+        v->y = y;
+        v->z = 0.0F;
+    } else {
+        zam_store_vec3(
+            v, shz_vec3_scale(zam_load_vec3(v), _builtin_fsrra(squared)));
+    }
+}
+#undef UNIT_NORMAL
+#undef UNIT_VECTOR
+#define UNIT_NORMAL(normal) unit_or_y(normal, 1.0F)
+#define UNIT_VECTOR(vector) unit_or_y(vector, 0.0F)
 #endif
 #endif
 /* the triangles polygon_sweep has touched */
@@ -595,8 +620,9 @@ static Bool strip_next_moved(struct strip *strip, NJS_OBJECT *object)
 
 /* sweep the ball over the triangles of object's own model through the
  * current matrix. each triangle it touches joins the sweep's contacts. it
- * starts no meshset or strip once the sweep holds POLYGON_CONTACTS, but
- * goes on to the end of the strip it is in */
+ * starts no meshset or strip once the sweep holds POLYGON_CONTACTS. the
+ * ports stop there, and the original goes on to the end of the strip it is
+ * in */
 static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                         struct sweep *sweep)
 {
@@ -1258,12 +1284,12 @@ static Bool mesh_add_model(NJS_OBJECT *object, Sint32 flags,
             reversed = mesh_strip_next(&strip);
 #ifdef NONMATCHING
             /* this loop makes each value by the shipped loop's operations, on
-             * the same operands in the same order. GCC would spill that
-             * loop's corners to the frame around its four calls. so here
-             * only the center's z is made before polygon_alloc, and the
-             * corners load after it. zam_fipr_self runs
-             * vector_length_squared's FIPR FV4,FV4 inline, on the same
-             * lanes. the corners store to the record before the FIPRs, so
+             * the same operands in the same order, but for the radii, which
+             * SH4ZAM's squared length gives where the shipped loop calls
+             * vector_length_squared. GCC would spill that loop's corners to
+             * the frame around its four calls. so here only the center's z
+             * is made before polygon_alloc, and the corners load after it.
+             * the corners store to the record before the squared lengths, so
              * none stays live past them. attr is read once a strip, as
              * nothing the loop runs writes a material */
             triangles = strip.count - 2;
@@ -1300,12 +1326,12 @@ static Bool mesh_add_model(NJS_OBJECT *object, Sint32 flags,
                 if (span > mesh_span) {
                     mesh_span = span;
                 }
-                radius = zam_fipr_self(a.x - cx, a.y - cy, a.z - cz, 0.0F);
-                radius1 = zam_fipr_self(b.x - cx, b.y - cy, b.z - cz, 0.0F);
+                radius = shz_mag_sqr3f(a.x - cx, a.y - cy, a.z - cz);
+                radius1 = shz_mag_sqr3f(b.x - cx, b.y - cy, b.z - cz);
                 if (radius1 > radius) {
                     radius = radius1;
                 }
-                radius1 = zam_fipr_self(c.x - cx, c.y - cy, c.z - cz, 0.0F);
+                radius1 = shz_mag_sqr3f(c.x - cx, c.y - cy, c.z - cz);
                 if (radius1 > radius) {
                     radius = radius1;
                 }
@@ -1473,10 +1499,10 @@ ALWAYS_INLINE void near_load(const struct polygon *polygon, Float *x, Float *y,
  * point. the walk runs forward from polygon to the first center not under
  * high. with back set, it runs back to the first center not over low. a
  * polygon is near where its center's squared distance isn't over
- * (reach2 + radius) * NEAR_SCALE. the distance takes the shipped FMUL and two
- * FMACs. returns past the last polygon listed, which is NEAR_END where the
- * list fills. a polygon's first cache line holds next, prev, center and
- * radius. so the walk prefetches the next one's as it tests this one */
+ * (reach2 + radius) * NEAR_SCALE. the squared distance is SH4ZAM's. returns
+ * past the last polygon listed, which is NEAR_END where the list fills. a
+ * polygon's first cache line holds next, prev, center and radius. so the
+ * walk prefetches the next one's as it tests this one */
 ALWAYS_INLINE struct polygon **near_walk(struct polygon *polygon, Bool back,
                                          Float low, Float high, Float x,
                                          Float y, Float z, Float reach2,
@@ -1501,8 +1527,7 @@ ALWAYS_INLINE struct polygon **near_walk(struct polygon *polygon, Bool back,
         dx = center_x - x;
         dy = center_y - y;
         dz = center_z - z;
-        if (__builtin_fmaf(dz, dz, __builtin_fmaf(dx, dx, dy * dy)) >
-            (reach2 + radius) * NEAR_SCALE) {
+        if (shz_mag_sqr3f(dx, dy, dz) > (reach2 + radius) * NEAR_SCALE) {
             continue;
         }
         *near++ = polygon;
@@ -2203,7 +2228,10 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
  * chip, as kmFlipFrameBuffer does for the flip's vsync. Kamui runs its wait
  * callback, index_idle, over and over meanwhile. so no step pays for the
  * making, and a frame that leaves its steps no wait makes nothing. a wait ends
- * late by one call: one polygon's work, or a move of the kept boxes.
+ * late by one call: one polygon's work, or a move of the kept boxes. a split
+ * frame's first picture flips between its steps, so its wait may take the
+ * making on where 60 fps off would not. how far the making has come changes
+ * which polygons a search reads, never its answer.
  *
  * a search reads a mesh's groups first, and a group's boxes only where it may
  * give a look. a group is a box over GROUP_BOXES boxes in the mesh's order.
@@ -2699,8 +2727,8 @@ LINKED_LAST(arena_clear) static void arena_clear(struct box_arena *arena)
 /* the arena, or null where the heap has too few words. the first call after
  * a read of land takes the words, and sets index_idle as Kamui's wait
  * callback. the movie player, the only other code that sets that callback,
- * clears it as it finishes. the next read of land gives the arena back, so
- * the next call here sets index_idle again */
+ * clears it as it finishes. the next read of land gives the arena back and
+ * takes index_idle off, so the next call here sets index_idle again */
 LINKED_LAST(arena_take) static struct box_arena *arena_take(void)
 {
     struct box_arena *arena = collision_box_arena;
@@ -2726,9 +2754,12 @@ LINKED_LAST(arena_take) static struct box_arena *arena_take(void)
     return arena;
 }
 
+/* world_load_act alone calls this, and never in a movie. so the callback it
+ * takes off is index_idle, or the null a movie left */
 LINKED_LAST(collision_index_release) void collision_index_release(void)
 {
     if (arena_held() != NULL) {
+        kmSetWaitVsyncCallback(NULL, NULL);
         syFree(collision_box_arena);
     }
     collision_box_arena = NULL;
@@ -3104,8 +3135,12 @@ static __attribute__((noinline)) void heights_visit(struct height_query *query,
 
 /* TRUE where box, or a group, may give polygon_find_heights a surface at the
  * walk's point. that search's test of a polygon works the same edges and
- * normal as the look along y. it wants the edges' products over 0 and the
- * normal's y squared over _mesh_edge_on_y2. both are stricter than the look's
+ * normal as the look along y. engine/dc/mesh.c works the normal's y by
+ * SH4ZAM's cross, from the same differences as box_make's area, and each
+ * rounds its two products before it subtracts. so the two agree to the bit.
+ * the search wants the edges' products over 0 and that y squared over
+ * _mesh_edge_on_y2, H'38D1B717, where the look wants it at least 0.01
+ * squared, H'38D1B716 as the FPU rounds it. both are stricter than the look's
  * tests. so a polygon whose box gives no look along y at the point gives no
  * height. box_make gives that look the reach of the center's tests, past which
  * they give none */
@@ -4652,10 +4687,9 @@ static Bool find_model_heights_near(struct height_query *query,
                                     NJS_OBJECT *object, Uint32 flags)
 {
 #ifdef NONMATCHING
-    /* keeps the image's result, no floor, except where the shipped reach test
-     * passes. that test measures to stack words, and SIZE_REACH2's shift
-     * leaves the sizes smaller than WORLD_HUGE no reach. this side finds no
-     * floor anywhere */
+    /* finds no floor anywhere. the image finds none either, but where the
+     * shipped reach test passes: that test measures to stack words, and
+     * SIZE_REACH2's shift leaves the sizes smaller than WORLD_HUGE no reach */
     query->below.found = FALSE;
     query->above.found = FALSE;
     return FALSE;

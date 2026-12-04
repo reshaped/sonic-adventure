@@ -61,6 +61,9 @@ static void invincibility_draw(struct task *task);
 static void invincibility_step(struct task *task);
 static void invincibility_spark_step(struct task *task);
 static void invincibility_spark_draw(struct task *task);
+#ifdef NONMATCHING
+static void invincibility_redraw(struct task *task);
+#endif
 
 /* the magnetic barrier's lightning, barria_t01 to t08, and its flashes, t09
  * to t11. each list ends in a second copy of its last */
@@ -295,7 +298,26 @@ static void barrier_spark_draw(struct task *task)
         return;
     }
     njPushMatrix(NULL);
+    /* @bug memory: reads barrier_spark_textures[15], past the list's end,
+     * where the pause calls this as the spark's callback after a step that
+     * drew by tick 29 and counted to 30. the step tests the tick
+     * (CMP/GE at 0x8c046e4e) ahead of its draw (BSR at 0x8c046e74) and
+     * counts after it (ADD #1 at 0x8c046e7a), and the draw indexes the list
+     * by the tick's half (SHLR at 0x8c046ea4). the read finds
+     * invincibility_spark_textures' first, at 0x8c1b2010 */
+#ifdef NONMATCHING
+    /* a split frame is a frame of play shown as two pictures. its second
+     * picture's pass calls this as the callback too, after the frame's last
+     * step, whose draw read the tick before the step counted it. this side
+     * draws the pass by that tick: the frame's last less one, or the work's
+     * own where port.h's present_rewound says the pass has given that
+     * step's. so a spark that step counted to 30 draws the list's last
+     * texture there. the pause still draws by the frame's last tick, as the
+     * tag says */
+    frame = (work->tick - (frame_redrawing && !present_rewound(task))) >> 1;
+#else
     frame = work->tick >> 1;
+#endif
     njSetTexture(&barrier_spark_textures[frame]);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
@@ -317,6 +339,9 @@ void invincibility_start(struct task *task)
      * without it, the function runs 2 bytes short and 3 of 6 words differ */
     task->step = invincibility_draw;
     task->step = invincibility_step;
+#ifdef NONMATCHING
+    task->draw = invincibility_redraw;
+#endif
     invincibility_step(task);
 }
 
@@ -325,9 +350,10 @@ static void invincibility_draw(struct task *task)
     struct task_work *work = task->work;
 
 #ifdef NONMATCHING
-    /* the task has no callback for the second picture's pass, so step 1
-     * draws the ball for that picture where port.h's FRAME_DRAWS says.
-     * where it says not, the ball shows in the first picture alone */
+    /* step 1 draws the ball for the second picture of a split frame, a
+     * frame of play shown as two pictures, where port.h's FRAME_DRAWS says.
+     * in a split frame where it says not, the pass draws it by
+     * invincibility_redraw */
     if (!FRAME_DRAWS()) {
         return;
     }
@@ -350,6 +376,19 @@ static void invincibility_draw(struct task *task)
 #endif
 }
 
+#ifdef NONMATCHING
+/* the ball's callback. the second picture's pass calls it where step 0 drew
+ * the ball, and it draws the ball where step 1 drew nothing for that
+ * picture, as port.h's frame_later_draws says. elsewhere it draws nothing:
+ * SEGA's pause draws nothing of the ball, as shipped */
+static void invincibility_redraw(struct task *task)
+{
+    if (frame_redrawing && !frame_later_draws) {
+        invincibility_draw(task);
+    }
+}
+
+#endif
 static void invincibility_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -405,7 +444,16 @@ static void invincibility_spark_draw(struct task *task)
         return;
     }
     njPushMatrix(NULL);
+#ifdef NONMATCHING
+    /* the step draws and then counts, as barrier_spark_step does. the pass
+     * of a split frame draws by the tick the frame's last step's draw read,
+     * as barrier_spark_draw says. so a spark that step counted to 32 draws
+     * frame 7 there, as that draw would have, and not frame 0 */
+    frame =
+        ((work->tick - (frame_redrawing && !present_rewound(task))) >> 1) & 7;
+#else
     frame = (work->tick >> 1) & 7;
+#endif
     njSetTexture(&invincibility_spark_textures[frame]);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);

@@ -834,17 +834,22 @@ static uint8_t filter_of(uint32_t tsp)
 enum alpha_mode { ALPHA_OWN, ALPHA_CONSTANT, ALPHA_OFFSET };
 
 /* a translucent meshset's alpha byte, as the Dreamcast's point_alpha gives it.
- * ALPHA_CONSTANT puts the constant's alpha in the material's place.
- * ALPHA_OFFSET adds the two, held to 0 to 1. the value times 255 rounds toward
- * zero, as FTRC does, and keeps its low byte. a constant alpha of -0.5 goes as
- * 0x81 */
+ * ALPHA_CONSTANT puts the constant's alpha in the material's place. in the
+ * Ninja forms, where ninja is nonzero, it holds it to 0 to 1 first, and a NaN
+ * to 0. ALPHA_OFFSET adds the two, held to 0 to 1. the value times 255 rounds
+ * toward zero, as FTRC does, and keeps its low byte. a constant alpha of -0.5
+ * goes as 0x81, and as 0 in the forms */
 static uint32_t point_alpha(uint32_t alpha, enum alpha_mode mode,
-                            float constant)
+                            float constant, int ninja)
 {
     float value = (float)((double)alpha * (double)INV_255);
 
     if (mode == ALPHA_CONSTANT) {
         value = constant;
+        if (ninja) {
+            value = value > 0.0F ? value : 0.0F;
+            value = value < 1.0F ? value : 1.0F;
+        }
     } else if (mode == ALPHA_OFFSET) {
         value += constant;
         if (value > 1.0F) {
@@ -1470,7 +1475,7 @@ static sa_cap_material material_as_drawn(const NJS_MATERIAL *own_material,
     out.specular = own_material->specular.color;
     out.flags = (uint16_t)bits;
     out.alpha = (uint8_t)point_alpha((diffuse >> 24) & 0xff, alpha_mode,
-                                     state->material.a);
+                                     state->material.a, ninja);
     out.filter = filter_of(drawn);
     out.src = (uint8_t)((drawn & TSP_SRC) >> TSP_SRC_SHIFT);
     out.dst = (uint8_t)((drawn & TSP_DST) >> TSP_DST_SHIFT);

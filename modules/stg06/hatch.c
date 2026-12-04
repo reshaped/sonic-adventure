@@ -409,7 +409,15 @@ static void piece_draw_action(struct task *task)
         TURN(njRotateX, work->ang.x);
         TURN(njRotateY, work->ang.y);
         texture_set_stage();
+#ifdef NONMATCHING
+        /* the frame steps on after the draw, on a frame's first step alone.
+         * the second picture's pass draws it half a step back, as port.h's
+         * HALFWAY_BACK says */
+        draw_action(VARS(work)->model.action,
+                    HALFWAY_BACK(VARS(work)->value.frame, 1.0F));
+#else
         draw_action(VARS(work)->model.action, VARS(work)->value.frame);
+#endif
         njPopMatrix(1);
         if (!placement_editing(task)) {
             /* @hack spelling: the frame stepped in the test; stepped ahead of

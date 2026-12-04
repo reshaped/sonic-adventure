@@ -492,9 +492,22 @@ static void shot_flash_draw(struct task *task)
     struct flash_work *flash = FLASH(task);
     int laser;
 
+#ifdef NONMATCHING
+    /* the flash has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprite for the second, at step
+     * 0's size. step 1 draws the flash for that picture where port.h's
+     * FRAME_DRAWS says, as that step shrank it. its sprite, drawn between
+     * present_untimed's begin and end, stands there for step 0's. where
+     * FRAME_DRAWS says not, the pass replays step 0's sprite */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
     njSetConstantMaterial(&shot_flash_material);
@@ -506,6 +519,9 @@ static void shot_flash_draw(struct task *task)
     njDrawSprite3D(&shot_flash_sprite, laser,
                    NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* a flash shrinks to nothing in four steps */

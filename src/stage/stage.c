@@ -2556,6 +2556,9 @@ static int stage_run_action(void)
     Float limit;
     Uint32 press0;
     Uint32 press1;
+#ifdef NONMATCHING
+    Bool quit;
+#endif
 
     press0 = per_info[0]->press;
     press1 = per_info[1]->press;
@@ -2564,6 +2567,7 @@ static int stage_run_action(void)
     /* each frame starts with its limit uncleared, as the image loads
      * 1900 into FR15 for each frame (0x8c051b1a) */
     stage_limit_cleared = FALSE;
+    quit = FALSE;
 #endif
     /* @hack spelling: 1900 through limit, which SHC keeps in FR15 for the
      * loop (MOVA at 0x8c051b0a); compared as a constant, 80 of 87 words
@@ -2576,6 +2580,7 @@ static int stage_run_action(void)
         stage_run_step();
 #ifdef NONMATCHING
         present_step();
+        quit |= pad_quit_pressed(0);
         /* keeps the shipped extra step a cone moving over a floor gives a
          * frame at 30 fps. in the image, cone_run's slope z lands on the FR15
          * that holds limit. a floor's z is an angle within half a turn. read
@@ -2599,12 +2604,30 @@ static int stage_run_action(void)
     }
     per_info[0]->press = press0;
     per_info[1]->press = press1;
+    /* @bug logic: the frame's presses hold every step's, but its quit only
+     * the last step's. pad_count_quit sets quit_pressed for one scan, and
+     * stage_step_action reads it after the frame's last, so the second
+     * step's scan clears a quit the first step's found (the MOV.B R1,@R5 at
+     * 0x8c053d04). the pads are served at the frame's first vsync for the
+     * first step and at its second for the second, so the chord quits only
+     * where its last button comes in at the second */
 #ifdef NONMATCHING
-    /* a split frame's second picture, which the hud draws over */
-    present_second();
+    /* repairs the quit the tag names: this side's frame gives the quit any
+     * of its steps found. the port's flip waits out the vsync
+     * frame_wait_step waits for, so both of a frame's serves come after it,
+     * the second finds no press, and every press reaches the first step.
+     * without the repair, no quit is seen in play */
+    pad_set_quit_pressed(quit);
 #endif
+#ifdef NONMATCHING
+    /* a split frame's second picture, which the hud draws over. the next
+     * first picture draws the hud again, as present_hud says */
+    present_second();
+    present_hud(hud_draw_both, hud_redraw);
+#else
     hud_draw();
     hud_draw_timer();
+#endif
     return 0;
 }
 
@@ -2616,10 +2639,16 @@ static int stage_run_field(void)
     Float limit;
     Uint32 press0;
     Uint32 press1;
+#ifdef NONMATCHING
+    Bool quit;
+#endif
 
     press0 = per_info[0]->press;
     press1 = per_info[1]->press;
     extra = 0;
+#ifdef NONMATCHING
+    quit = FALSE;
+#endif
     /* @hack spelling: 1850 through limit, which SHC keeps in FR15 for the
      * loop (MOVA at 0x8c051bb8); compared as a constant, 77 of 84 words
      * differ */
@@ -2631,6 +2660,7 @@ static int stage_run_field(void)
         stage_run_step();
 #ifdef NONMATCHING
         present_step();
+        quit |= pad_quit_pressed(0);
 #endif
         if (frame_step == 1 && timer_elapsed() >= limit) {
             extra++;
@@ -2644,11 +2674,21 @@ static int stage_run_field(void)
     }
     per_info[0]->press = press0;
     per_info[1]->press = press1;
+    /* @bug logic: the frame's quit is only the last step's, as in
+     * stage_run_action: the second step's scan clears a quit the first
+     * step's found (the MOV.B R1,@R5 at 0x8c053d04) */
 #ifdef NONMATCHING
-    /* a split frame's second picture, which the hud draws over */
-    present_second();
+    /* repairs the quit the tag names, as stage_run_action's repair does */
+    pad_set_quit_pressed(quit);
 #endif
+#ifdef NONMATCHING
+    /* a split frame's second picture, which the hud draws over. the next
+     * first picture draws the hud again, as present_hud says */
+    present_second();
+    present_hud(hud_draw, hud_redraw);
+#else
     hud_draw();
+#endif
     return 0;
 }
 

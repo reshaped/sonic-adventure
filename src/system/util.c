@@ -92,8 +92,11 @@ Uint16 message_window_memory[MESSAGE_TEXTURE_PIXELS + 16]
 static void bitmap_print_centered(struct bitmap *bitmap, const char *text);
 static void bitmap_print_block(struct bitmap *bitmap, const char *text);
 #ifdef NONMATCHING
-/* GCC otherwise expands the recursive child walk at each call */
-__attribute__((noinline))
+/* the most siblings tree_find_node holds to come back to */
+#define TREE_HELD 16
+/* config/1st_read/kernel.txt places tree_find_node by its name, which GCC
+ * would inline into tree_node_index, or clone */
+__attribute__((noinline, noclone))
 #endif
 static NJS_OBJECT *tree_find_node(NJS_OBJECT *node, NJS_OBJECT *object,
                                   int *count);
@@ -320,6 +323,17 @@ static const Uint8 *font_glyph(int code)
  * space reads before font_widths */
 static int font_width(int code)
 {
+#ifdef NONMATCHING
+    /* the image's read before font_widths meets font_ascii's last 32
+     * bytes, each 0, where make dc's link and the PC's place other data.
+     * this side keeps the image's width, 1, for a byte below a space,
+     * without the read. the measures of a centered text and a block text
+     * take it for the tab or the bell that starts each line after the
+     * first */
+    if (code < ' ') {
+        return 1;
+    }
+#endif
     if (code < 0x100) {
         return font_widths[code - ' '] + 1;
     }
@@ -1341,12 +1355,14 @@ static void point_add_normal(NJS_VECTOR *sums, Float *counts, Uint32 points,
 /* model_calc_point_normals' loop walks the strips once for each point, and
  * this walks them once. each point's sum starts at 0.0F and adds the same
  * face normals in the same order. a triangle adds once to each point it
- * names. so each sum, count and quotient is the same. it zeroes every sum
- * before it reads a strip. so model->normals must overlap no meshset, strip
- * or face normal, as in every model the game passes. it returns TRUE once
- * every point's normal is written. it writes nothing and returns FALSE for
- * a model past ONCE_POINTS points or with polygons other than strips. no
- * model the game passes has either */
+ * names. so each sum and count is the same. the PC divides each sum by its
+ * count, so each quotient is the same there. make dc scales the sums by the
+ * count's reciprocal, by FSRRA. it zeroes every sum before it reads a strip.
+ * so model->normals must overlap no meshset, strip or face normal, as in
+ * every model the game passes. it returns TRUE once every point's normal is
+ * written. it writes nothing and returns FALSE for a model past ONCE_POINTS
+ * points or with polygons other than strips. no model the game passes has
+ * either */
 static Bool model_point_normals_once(NJS_MODEL *model)
 {
     Uint32 points = model->nbPoint;
@@ -1403,9 +1419,23 @@ static Bool model_point_normals_once(NJS_MODEL *model)
         }
     }
     for (point = 0; point < points; ++point) {
+#ifdef DREAMCAST
+        /* a count is a number of faces, a whole number from 0. so SH4ZAM's
+         * shz_invf_fsrra, FSRRA of the count's square, gives its
+         * reciprocal, within 2^-20 of 1 / count. a point no face names
+         * keeps a count of 0, and its sums of 0 times the infinite
+         * reciprocal give NaNs, as 0 / 0 does. the normals light the
+         * model alone */
+        Float inverse = shz_invf_fsrra(counts[point]);
+
+        sums[point].x *= inverse;
+        sums[point].y *= inverse;
+        sums[point].z *= inverse;
+#else
         sums[point].x /= counts[point];
         sums[point].y /= counts[point];
         sums[point].z /= counts[point];
+#endif
     }
     return TRUE;
 }
@@ -1547,6 +1577,27 @@ int tree_node_index(NJS_OBJECT *root, NJS_OBJECT *object)
     }
     return count;
 }
+#ifdef NONMATCHING
+
+/* tree_find_node as a walk that calls itself for each child's tree. GCC
+ * otherwise expands the recursive child walk at each call */
+static __attribute__((noinline)) NJS_OBJECT *
+tree_walk_node(NJS_OBJECT *node, NJS_OBJECT *object, int *count)
+{
+    while (node != object) {
+        (*count)++;
+        if (node->child != NULL &&
+            tree_walk_node(node->child, object, count) == object) {
+            return object;
+        }
+        if (node->sibling == NULL) {
+            return NULL;
+        }
+        node = node->sibling;
+    }
+    return object;
+}
+#endif
 
 /* object when the walk from node reaches it, and null otherwise. the walk
  * takes each node, then its child's tree, then its next sibling's. *count
@@ -1555,17 +1606,39 @@ static NJS_OBJECT *tree_find_node(NJS_OBJECT *node, NJS_OBJECT *object,
                                   int *count)
 {
 #ifdef NONMATCHING
+    /* this side walks in a loop, in the walk's order, and keeps the count
+     * in a local. it holds the sibling of each node whose child it takes,
+     * and comes back to the latest where a node has no sibling. a tree that
+     * would hold more than TREE_HELD at once takes tree_walk_node's walk
+     * from the start */
+    NJS_OBJECT *held[TREE_HELD];
+    NJS_OBJECT **top = held;
+    NJS_OBJECT *root = node;
+    int passed = *count;
+
     while (node != object) {
-        (*count)++;
-        if (node->child != NULL &&
-            tree_find_node(node->child, object, count) == object) {
-            return object;
+        NJS_OBJECT *child = node->child;
+        NJS_OBJECT *next = node->sibling;
+
+        passed++;
+        if (child != NULL) {
+            if (next != NULL) {
+                if (top == &held[TREE_HELD]) {
+                    return tree_walk_node(root, object, count);
+                }
+                *top++ = next;
+            }
+            next = child;
+        } else if (next == NULL) {
+            if (top == held) {
+                object = NULL;
+                break;
+            }
+            next = *--top;
         }
-        if (node->sibling == NULL) {
-            return NULL;
-        }
-        node = node->sibling;
+        node = next;
     }
+    *count = passed;
     return object;
 #else
     NJS_OBJECT *next;

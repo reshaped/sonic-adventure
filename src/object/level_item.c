@@ -494,6 +494,24 @@ static void level_item_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    /* the draw reads the item's turn, its waves, its sparks and whether it
+     * is still on its stand from the stand's record, and the step moves
+     * them after the draw. a split frame is a frame of play shown as two
+     * pictures. its second follows the frame's last step and draws the
+     * stand by this callback, so it would show the turn the next first
+     * picture shows, and lose the item a picture early as it is taken.
+     * present_read names the whole record, so that the second picture draws
+     * them as the last step's draw would have, and each picture shows a new
+     * turn */
+    {
+        struct level_item *item = EXTRA(task)->item;
+
+        if (item != NULL) {
+            present_read(task, item, sizeof(*item));
+        }
+    }
+#endif
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 20.0F)) {
         level_item_current = EXTRA(task)->item;
         switch (work->mode) {

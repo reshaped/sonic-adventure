@@ -37,6 +37,11 @@
 #include "system/frame.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 #define TEXT_1_LENGTH 22
 #include "stg06/sky_deck/text.inc"
@@ -554,8 +559,16 @@ Uint32 sky_deck_fog_color;
 Float sky_deck_shade;
 Float sky_deck_fog_near;
 Float sky_deck_fog_far;
+#ifdef NONMATCHING
+/* on lines of their own, for sky_copy_palettes' pair loads and PREFs */
+Uint32 sky_deck_palettes_above[DRAW_PALETTES][DRAW_PALETTE_ENTRIES * 2]
+    __attribute__((aligned(32)));
+Uint32 sky_deck_palettes_below[DRAW_PALETTES][DRAW_PALETTE_ENTRIES * 2]
+    __attribute__((aligned(32)));
+#else
 Uint32 sky_deck_palettes_above[DRAW_PALETTES][DRAW_PALETTE_ENTRIES * 2];
 Uint32 sky_deck_palettes_below[DRAW_PALETTES][DRAW_PALETTE_ENTRIES * 2];
+#endif
 int sky_deck_sky_mode;
 NJS_POINT3 sky_deck_sky_pos;
 Float sky_deck_sky_lift;
@@ -1203,6 +1216,50 @@ static void sky_deck_land_blocks(void)
 #define LOWER_LAYER 1450.0F
 /* how many draw_palettes the sky sets, from the first */
 #define SKY_PALETTES 4
+#ifdef NONMATCHING
+
+/* set the first DRAW_UNLIT_OFFSETS unlit offsets to word, as the sky's
+ * loops do. on the console SH4ZAM's shz_memset8 stores word in pairs, and
+ * claims each whole line by MOVCA.L. draw_unlit_offsets lies 16 KB into
+ * draw_colors, which lies on 16 KB */
+static void sky_fill_offsets(Uint32 word)
+{
+#ifdef DREAMCAST
+    union {
+        uint64_t value;
+        Uint32 words[2];
+    } pair = {.words = {word, word}};
+
+    shz_memset8(draw_unlit_offsets, pair.value,
+                DRAW_UNLIT_OFFSETS * sizeof(draw_unlit_offsets[0]));
+#else
+    int i;
+
+    for (i = 0; i < DRAW_UNLIT_OFFSETS; ++i) {
+        draw_unlit_offsets[i] = word;
+    }
+#endif
+}
+
+/* copy the first SKY_PALETTES palettes of from into draw_palettes, as the
+ * sky's loops do. on the console SH4ZAM's shz_memcpy8 moves them in pairs,
+ * with a PREF a line ahead of each. both lie on 32 */
+static void sky_copy_palettes(Uint32 (*from)[DRAW_PALETTE_ENTRIES * 2])
+{
+#ifdef DREAMCAST
+    shz_memcpy8(draw_palettes, from, SKY_PALETTES * sizeof(draw_palettes[0]));
+#else
+    int bank;
+    int i;
+
+    for (bank = 0; bank < SKY_PALETTES; ++bank) {
+        for (i = 0; i < DRAW_PALETTE_ENTRIES * 2; ++i) {
+            draw_palettes[bank][i] = from[bank][i];
+        }
+    }
+#endif
+}
+#endif
 
 /* draw the sky about its point, rolled and pitched with the deck, while
  * sky_deck_sky_mode is 0. the sky's model is the one for above the clouds'
@@ -1238,11 +1295,23 @@ static void sky_deck_sky_draw(struct task *task)
     case 0:
         gray = sky_deck_shade * SHADE_GRAY;
         color = (gray << 16) | (gray << 8) | gray;
+#ifdef NONMATCHING
+        sky_fill_offsets(color);
+#else
         for (i = 0; i < DRAW_UNLIT_OFFSETS; ++i) {
             draw_unlit_offsets[i] = color;
         }
+#endif
         njSetBackColor(color, color, color);
         if (!sky_deck_palettes_held) {
+#ifdef NONMATCHING
+            /* this side tests the camera once. no bank's copy changes what
+             * the test reads, so each bank takes the same side */
+            sky_copy_palettes(camera_work->pos.y >
+                                      sky_deck_sky_pos.y - CLOUD_LEVEL
+                                  ? sky_deck_palettes_above
+                                  : sky_deck_palettes_below);
+#else
             for (bank = 0; bank < SKY_PALETTES; ++bank) {
                 if (camera_work->pos.y > sky_deck_sky_pos.y - CLOUD_LEVEL) {
                     for (i = 0; i < DRAW_PALETTE_ENTRIES * 2; ++i) {
@@ -1256,6 +1325,7 @@ static void sky_deck_sky_draw(struct task *task)
                     }
                 }
             }
+#endif
         }
         if (camera_work->pos.y < sky_deck_sky_pos.y - CLOUD_LEVEL) {
             object = &dat_0ca0198c;
@@ -1264,9 +1334,13 @@ static void sky_deck_sky_draw(struct task *task)
         }
         njSetTexture(&obj_skydeck_texlist);
         draw_tree(object);
+#ifdef NONMATCHING
+        sky_fill_offsets(0);
+#else
         for (i = 0; i < DRAW_UNLIT_OFFSETS; ++i) {
             draw_unlit_offsets[i] = 0;
         }
+#endif
         fade = _builtin_fabsf(camera_work->pos.y - sky_deck_sky_pos.y +
                               UPPER_LAYER);
         fade *= 0.025F;
@@ -1415,7 +1489,17 @@ static void cloud_draw(struct task *task)
     dx = camera_work->pos.x - work->pos.x;
     dz = camera_work->pos.z - work->pos.z;
     length = njSqrt((dx * dx) + (dz * dz));
+#ifdef NONMATCHING
+    /* the pulse turns on ahead of its read, on a frame's first step alone.
+     * the second picture's pass turns it half that on from the frame's
+     * last, and puts the work back after. only the pass's own call of the
+     * callback reaches this draw while frame_redrawing is TRUE, since no
+     * step runs in the pass and nothing else draws a cloud, so the test
+     * stands for present_drawing's */
+    work->ang.x += frame_redrawing ? 0x200 / 2 : 0x200;
+#else
     work->ang.x += 0x200;
+#endif
     distance = length - 2000.0F;
     if (distance < 0.0F) {
         distance = 0.0F;
@@ -3399,6 +3483,11 @@ void trails_move(void)
     Float dz;
     Float across;
     Float in;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    Float inverse;
+#endif
+#endif
 
     for (trail = 0; trail < TRAILS; trail++) {
         if (trail_life[trail] >= 0) {
@@ -3438,11 +3527,34 @@ void trails_move(void)
                                         if (dz < 0.0F) {
                                             dy = -TURN_MOST;
                                         }
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                                        /* volume->radius is a set radius plus
+                                         * VOLUME_MARGIN, of either sign. so
+                                         * SH4ZAM's shz_invf, FSRRA of its
+                                         * square with its sign, gives its
+                                         * reciprocal within 2^-20, and the
+                                         * infinity of a radius of 0. the
+                                         * points are only drawn */
+                                        inverse = shz_invf(volume->radius);
+                                        dy = (dy - (dz * inverse)) *
+                                             volume->radius * TURN_SCALE;
+                                        point->speed.z += dy;
+                                        dy = in * inverse * point->speed.x;
+#else
                                         dy = (dy - (dz / volume->radius)) *
                                              volume->radius * TURN_SCALE;
                                         point->speed.z += dy;
                                         dy = in / volume->radius *
                                              point->speed.x;
+#endif
+#else
+                                        dy = (dy - (dz / volume->radius)) *
+                                             volume->radius * TURN_SCALE;
+                                        point->speed.z += dy;
+                                        dy = in / volume->radius *
+                                             point->speed.x;
+#endif
                                         point->speed.x -= dy;
                                     }
                                     break;
@@ -3456,11 +3568,28 @@ void trails_move(void)
                                         if (dy < 0.0F) {
                                             dz = -TURN_MOST;
                                         }
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                                        /* as for an upright volume */
+                                        inverse = shz_invf(volume->radius);
+                                        dy = (dz - (dy * inverse)) *
+                                             volume->radius * TURN_SCALE;
+                                        point->speed.y += dy;
+                                        dy = in * inverse * point->speed.x;
+#else
                                         dy = (dz - (dy / volume->radius)) *
                                              volume->radius * TURN_SCALE;
                                         point->speed.y += dy;
                                         dy = in / volume->radius *
                                              point->speed.x;
+#endif
+#else
+                                        dy = (dz - (dy / volume->radius)) *
+                                             volume->radius * TURN_SCALE;
+                                        point->speed.y += dy;
+                                        dy = in / volume->radius *
+                                             point->speed.x;
+#endif
                                         point->speed.x -= dy;
                                     }
                                     break;
@@ -3469,6 +3598,23 @@ void trails_move(void)
                                     if (dz < 0.0F) {
                                         dx = -TURN_MOST;
                                     }
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                                    /* as for an upright volume, for the three
+                                     * quotients */
+                                    inverse = shz_invf(volume->radius);
+                                    dz = (dx - (dz * inverse)) *
+                                         volume->radius * TURN_SCALE;
+                                    point->speed.z += dz;
+                                    dz = TURN_MOST;
+                                    if (dy < 0.0F) {
+                                        dz = -TURN_MOST;
+                                    }
+                                    dy = (dz - (dy * inverse)) *
+                                         volume->radius * TURN_SCALE;
+                                    point->speed.y += dy;
+                                    dy = in * inverse * point->speed.x;
+#else
                                     dz = (dx - (dz / volume->radius)) *
                                          volume->radius * TURN_SCALE;
                                     point->speed.z += dz;
@@ -3480,6 +3626,20 @@ void trails_move(void)
                                          volume->radius * TURN_SCALE;
                                     point->speed.y += dy;
                                     dy = in / volume->radius * point->speed.x;
+#endif
+#else
+                                    dz = (dx - (dz / volume->radius)) *
+                                         volume->radius * TURN_SCALE;
+                                    point->speed.z += dz;
+                                    dz = TURN_MOST;
+                                    if (dy < 0.0F) {
+                                        dz = -TURN_MOST;
+                                    }
+                                    dy = (dz - (dy / volume->radius)) *
+                                         volume->radius * TURN_SCALE;
+                                    point->speed.y += dy;
+                                    dy = in / volume->radius * point->speed.x;
+#endif
                                     point->speed.x -= dy;
                                     break;
                                 }

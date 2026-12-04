@@ -87,7 +87,8 @@ typedef struct zam_screen {
  * which the even count's correction reads for a. SUBC of -1 adds b's to the
  * count with no register between. a pass PREFs ZAM_PREFETCH_AHEAD bytes past
  * its pair's start and reads 24 bytes of points, under a line. so its PREFs
- * skip no line */
+ * skip no line. the last pass reads its pair from M's lines, so for an even
+ * count its PREF reaches the line past them */
 ALWAYS_INLINE int zam_xmtrx_project_points(const float *points, uint32_t count,
                                            const zam_screen_t *screen,
                                            void *heads, uint32_t control)
@@ -511,7 +512,9 @@ ALWAYS_INLINE bool zam_vec4_dot_any_above(shz_vec4_t v, const float *points,
  * the palette. a dot of -1 picks entry 0, and 1 the last. an entry's base
  * color is base[2 * entry], and its offset color is offsets[2 * entry].
  * each point's two go to *colors, base then offset. the call steps *normals
- * and *colors past the points.
+ * and *colors past the points. the normals, the colors and the palette lie
+ * apart, so that neither stepped pointer starts where base or offsets does,
+ * as the header's rule for a plain stepped pointer asks.
  *
  * a pass of the loop works on three pairs. it scales, converts and tests the
  * pair whose FIPRs the last pass issued. it looks up and stores the colors
@@ -519,6 +522,7 @@ ALWAYS_INLINE bool zam_vec4_dot_any_above(shz_vec4_t v, const float *points,
  * with light, which FV4 holds throughout. the code before the loop begins
  * the first two pairs. the code after it ends the last two. a single pair is
  * begun twice, so that no normal past the points' is read, and ended once.
+ * its second PREF steps back with it.
  * (int)(dot * half + half) is FMUL and FADD by half, then FTRC.
  * (uint32_t)(a | b) > entries - 1 holds for any pair with an entry outside
  * the palette. the test reads the entries before they scale by 8 into byte
@@ -559,6 +563,7 @@ zam_vec4_dot_palette_pairs(shz_vec4_t light, const float **normals,
         "cmp/pz %[passes]\n\t"
         "bt .Lsecond%=\n\t"
         "add #-24,%[normal]\n\t"
+        "add #-24,%[ahead]\n\t"
         ".Lsecond%=:\n\t"
         "fmul %[half],fr11\n\t"
         "fmov.s @%[normal]+,fr8\n\t"

@@ -13,15 +13,14 @@
 # drawers of sprite_draw_3d's sprites and njSprite's
 DC_REPLACED := src/draw/model.src:src/draw/model.c src/draw/sprite.src:engine/dc/sprite.c \
     sdk/ninja/njSprite.src:engine/dc/njSprite.c
-# Ninja's matrix copies, products and turns, njCalcVector, and its vector
-# sums and cross product, on SH4ZAM in the shipped bodies' operand roles
-# but for njMultiMatrix's product in memory (njMultiMatrix.c), each in
-# place of a C source whose functions are inline assembly
-NINJA_ZAM := njAddVector njCalcVector njGetMatrix njMultiMatrix njOuterProduct njRotate njRotateX njRotateXYZ \
-    njRotateY njRotateZ njRotateZXY njSetMatrix njSubVector njUnitMatrix
+# Ninja's matrix copies, products, turns and inverse, njCalcVector, and its
+# vector sums and cross product, on SH4ZAM, each in place of a C source
+# whose functions are inline assembly
+NINJA_ZAM := njAddVector njCalcVector njGetMatrix njInvertMatrix njMultiMatrix njOuterProduct njRotate njRotateX \
+    njRotateXYZ njRotateY njRotateZ njRotateZXY njSetMatrix njSubVector njUnitMatrix
 DC_REPLACED += $(foreach f,$(NINJA_ZAM),sdk/ninja/$f.c:engine/dc/ninja/$f.c)
 # The game's vector, angle and color math, and its collision meshes' pools
-# and searches, on SH4ZAM in the shipped operand roles
+# and searches, on SH4ZAM
 DC_REPLACED += src/system/math.src:engine/dc/math.c src/collision/mesh.src:engine/dc/mesh.c
 
 # DC_ADDED, the C an image adds, each as IMAGE:C. C compiles to

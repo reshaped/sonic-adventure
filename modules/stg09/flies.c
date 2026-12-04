@@ -10,6 +10,9 @@
 #include "draw/draw.h"
 #include "draw/model.h"
 #include "draw/tree.h"
+#ifdef NONMATCHING
+#include "hud/hud.h"
+#endif
 #include "object/placement.h"
 #include "player/player.h"
 #include "stg09/casino.h"
@@ -77,6 +80,40 @@ struct flies_vars {
 };
 
 #define VARS(work) ((struct flies_vars *)&(work)->vars)
+#ifdef NONMATCHING
+
+/* the found store, the port's own: each fly's place and heading as a box's
+ * run found them on a frame's first step, ahead of its move. that frame's
+ * first picture drew the fly so, and the second picture's pass draws each
+ * one halfway between them and where the frame left it. the store lies
+ * outside the flies' records, which the heap holds as shipped.
+ * FOUND_FLIES holds every fly act 1 places, 1,420 in 12 boxes, and
+ * FOUND_BOXES a slot for each box. a box that finds no room draws as the
+ * frame left it */
+#define FOUND_FLIES 1420
+#define FOUND_BOXES 12
+struct found_fly {
+    NJS_POINT3 pos;
+    Sint16 heading;
+};
+/* a box's slot: its flies, from first, in the order run moves them */
+struct found_box {
+    const struct task *task;
+    Uint16 first;
+    Uint16 count;
+};
+static struct found_fly found_flies[FOUND_FLIES];
+static struct found_box found_boxes[FOUND_BOXES];
+/* the frame the store holds, as play_time_get gave it, and the flies and
+ * slots it holds. they lie in data, which the overlay's file holds. the
+ * arrays lie in bss, which nothing zeroes in this overlay, and the store
+ * reads only where it wrote them */
+static struct {
+    int frame;
+    Uint16 flies;
+    Uint16 boxes;
+} found_held LINKED_LAST_DATA(flies_found_held);
+#endif
 
 /* the scale of a fly's sprite across and up */
 static Float flies_width = 0.2F;
@@ -88,6 +125,59 @@ static NJS_TEXANIM flies_frames[FLY_FRAMES] = {
 static void flies_destroy(struct task *task);
 static void flies_run(struct task *task);
 static void flies_draw(struct task *task);
+#ifdef NONMATCHING
+
+/* room in the found store for count flies of task's, which run calls on a
+ * frame's first step ahead of its move, at either rate. the store starts
+ * over at a frame's first call. where no room is left it returns NULL, and
+ * voids any slot task holds still, so that the pass draws task's flies as
+ * the frame left them */
+static struct found_fly *flies_claim(const struct task *task, int count)
+{
+    struct found_box *box;
+    int frame = play_time_get();
+    int i;
+
+    if (found_held.frame != frame) {
+        found_held.frame = frame;
+        found_held.flies = 0;
+        found_held.boxes = 0;
+    }
+    if (found_held.boxes < FOUND_BOXES &&
+        count <= FOUND_FLIES - found_held.flies) {
+        box = &found_boxes[found_held.boxes++];
+        box->task = task;
+        box->first = found_held.flies;
+        box->count = count;
+        found_held.flies += count;
+        return &found_flies[box->first];
+    }
+    for (i = 0; i < found_held.boxes; i++) {
+        if (found_boxes[i].task == task) {
+            found_boxes[i].task = NULL;
+        }
+    }
+    return NULL;
+}
+
+/* task's slot in the found store this frame, or NULL. the pass calls
+ * task's draw only where its run drew on the frame's first step, and that
+ * run claimed the slot, so a slot found is the frame's own */
+static const struct found_box *flies_found(const struct task *task)
+{
+    int i;
+
+    if (found_held.frame != play_time_get()) {
+        return NULL;
+    }
+    for (i = found_held.boxes; i-- > 0;) {
+        if (found_boxes[i].task == task) {
+            return &found_boxes[i];
+        }
+    }
+    return NULL;
+}
+#endif
 
 /* draw the box for the set editor, in faint green. half is half its size on
  * each axis */
@@ -235,6 +325,12 @@ static void flies_run(struct task *task)
     Float wall_x;
     Float wall_y;
     Float wall_z;
+#ifdef NONMATCHING
+    struct found_fly *found;
+#ifdef DREAMCAST
+    shz_sincos_t camera_turn;
+#endif
+#endif
 
     if (placement_try_leave_by(task, RANGE)) {
         return;
@@ -333,10 +429,26 @@ static void flies_run(struct task *task)
             }
         }
         fly = VARS(work)->flies;
+#ifdef NONMATCHING
+        found = flies_claim(task, count);
+#ifdef DREAMCAST
+        /* the camera's sine and cosine, for each fly's heading. nothing the
+         * loop calls moves the camera, so one FSCA here gives the bits the
+         * shipped njCos and njSin give in the loop, two FSCAs a fly */
+        camera_turn = zam_fsca(camera_work->ang.y);
+#endif
+#endif
         for (; count--; ++fly) {
             int schedule = TASK_TIMER(work) + count;
             Sint16 timer = fly->timer - 1;
 
+#ifdef NONMATCHING
+            if (found != NULL) {
+                found->pos = fly->pos;
+                found->heading = fly->heading;
+                found++;
+            }
+#endif
             if (timer <= 0) {
                 timer = 0;
             }
@@ -533,11 +645,27 @@ static void flies_run(struct task *task)
                 }
             }
             if (heading_squared > 0.0F && !(schedule & 3)) {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                fly->target_heading =
+                    (Angle)(atan2f(vy, (vx * camera_turn.cos) +
+                                           (vz * camera_turn.sin)) *
+                            ANGLE_PER_RADIAN) +
+                    0x4000;
+#else
                 fly->target_heading =
                     (Angle)(atan2f(vy, (vx * njCos(camera_work->ang.y)) +
                                            (vz * njSin(camera_work->ang.y))) *
                             ANGLE_PER_RADIAN) +
                     0x4000;
+#endif
+#else
+                fly->target_heading =
+                    (Angle)(atan2f(vy, (vx * njCos(camera_work->ang.y)) +
+                                           (vz * njSin(camera_work->ang.y))) *
+                            ANGLE_PER_RADIAN) +
+                    0x4000;
+#endif
             }
             /* turn the heading half of the way to its target, the short way
              * round */
@@ -584,6 +712,11 @@ static void flies_draw(struct task *task)
     struct fly *fly;
     int count;
     int frame;
+#ifdef NONMATCHING
+    const struct found_box *box;
+    const struct found_fly *found = NULL;
+    int halfway = 0;
+#endif
 
     /* @hack spelling: work set inside the test with a comma, which keeps task's
      * store at sp+0 (0x0c91f2d0), though nothing reads it. set before the if,
@@ -623,9 +756,31 @@ static void flies_draw(struct task *task)
     TURN(njRotateY, work->ang.y);
     fly = VARS(work)->flies;
     frame = TASK_TIMER(work) & 1;
+#ifdef NONMATCHING
+    /* run moves the active flies after its call of this, on a frame's first
+     * step alone. so in the second picture's pass they stand as the frame
+     * left them, where the next first picture draws them too. the pass
+     * draws each fly the found store holds halfway between where run found
+     * it and where the frame left it, its heading by half its 16-bit
+     * change */
+    if (frame_redrawing && (box = flies_found(task)) != NULL) {
+        found = &found_flies[box->first];
+        halfway = box->count;
+    }
+#endif
     while (count--) {
         sprite.ang = fly->heading;
         sprite.p = fly->pos;
+#ifdef NONMATCHING
+        if (halfway-- > 0) {
+            sprite.ang =
+                found->heading + (Sint16)(fly->heading - found->heading) / 2;
+            sprite.p.x = (found->pos.x + fly->pos.x) * 0.5F;
+            sprite.p.y = (found->pos.y + fly->pos.y) * 0.5F;
+            sprite.p.z = (found->pos.z + fly->pos.z) * 0.5F;
+            found++;
+        }
+#endif
         njDrawSprite3D(&sprite, frame,
                        NJD_SPRITE_ANGLE | NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
         ++fly;

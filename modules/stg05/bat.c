@@ -13,6 +13,9 @@
 #include "object/placement.h"
 #include "player/player.h"
 #include "stg05/bat.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -193,6 +196,18 @@ static void bat_draw(struct task *task)
 {
     struct task_work *work = task->work;
     Angle ang;
+#ifdef NONMATCHING
+    /* the record whose frame this draws. a step draws from bat, which
+     * bat_step points at its own bat's record. the second picture's pass
+     * draws each bat from its own record, where SEGA's pause draws each from
+     * bat, the bat stepped last. the call names the frame, which bat_flap
+     * moves on after bat_step's call of this. it comes ahead of
+     * draw_in_view's test, which step 1 fails, so the pass draws the frame
+     * as the last step's draw read it */
+    struct bat *record = present_drawing(task) ? BAT(task) : bat;
+
+    present_read(task, &record->frame, sizeof(record->frame));
+#endif
 
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 5.0F)) {
         njSetTexture(&obj_mountain_texlist);
@@ -211,8 +226,10 @@ static void bat_draw(struct task *task)
         bat_action.object->child->child->model->meshsets->vertuv = bat_wing_uvs;
         bat_action.object->child->sibling->child->model->meshsets->vertuv =
             bat_wing_uvs;
-#endif
+        draw_action(VARS(work)->action, record->frame);
+#else
         draw_action(VARS(work)->action, bat->frame);
+#endif
         njPopMatrix(1);
     }
 }

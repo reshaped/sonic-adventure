@@ -20,6 +20,9 @@
 #include "player/knuckles.h"
 #include "player/lockon.h"
 #include "player/player.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -1722,6 +1725,71 @@ static void leon_aim_head(struct task_work *work, struct lockon_target *record)
     }
 }
 
+#ifdef NONMATCHING
+/* what step 1's draw of the leon works on, and what it puts back. collision
+ * is null on step 0, whose draw is the shipped one */
+struct leon_again {
+    struct task_work work;
+    struct lockon_target record;
+    struct collision_shape shapes[2];
+    struct collision_work *collision;
+};
+
+/* leon_draw_body's and leon_draw_blend's test of whether the step draws. it
+ * returns FALSE where it draws nothing. the leon has no callback, so the
+ * pass of a split frame, a frame of play shown as two pictures, replays
+ * step 0's draws of it for the second. step 1 draws it for that picture
+ * where port.h's FRAME_DRAWS says. where it says not, the pass replays step
+ * 0's draws.
+ *
+ * both draws write as they go: the scale's spring, the tail's curl and
+ * lift, and the blend, which ends by changing the action and the submode,
+ * all in the work and the record. leon_draw_body places shape 2 and
+ * switches shapes 1 and 2 as well. the shipped game makes those writes on
+ * step 0 alone. so step 1's draw works on copies of the work and the
+ * record, which it leaves on the stack, and leon_draw_end puts shapes 1 and
+ * 2 back as it found them. the place, the angles, the action's frame and
+ * the tongue are the step's own, and show as the step left them. the
+ * spring, the tail and the blend show one advance past step 0's, which the
+ * next step 0 makes again from what step 0 left */
+static Bool leon_draw_begin(struct leon_again *again, struct task_work **work,
+                            struct lockon_target **record)
+{
+    again->collision = NULL;
+    if (frame_step == 0) {
+        return draw_in_view_any_step((*work)->pos.x, (*work)->pos.y,
+                                     (*work)->pos.z, 10.0F);
+    }
+    if (!FRAME_DRAWS()) {
+        return FALSE;
+    }
+    present_untimed(TRUE);
+    if (!draw_in_view_any_step((*work)->pos.x, (*work)->pos.y, (*work)->pos.z,
+                               10.0F)) {
+        present_untimed(FALSE);
+        return FALSE;
+    }
+    again->work = **work;
+    again->record = **record;
+    again->collision = (*work)->collision;
+    again->shapes[0] = again->collision->shapes[1];
+    again->shapes[1] = again->collision->shapes[2];
+    *work = &again->work;
+    *record = &again->record;
+    return TRUE;
+}
+
+/* the end of a draw leon_draw_begin let through */
+static void leon_draw_end(const struct leon_again *again)
+{
+    if (again->collision != NULL) {
+        again->collision->shapes[1] = again->shapes[0];
+        again->collision->shapes[2] = again->shapes[1];
+        present_untimed(FALSE);
+    }
+}
+
+#endif
 /* draw the leon on a step draw_in_view accepts. the head follows the
  * waist's place in the action, and shape 2 lies along the tongue. the
  * scale's spring, the tail and shapes 1 and 2 change only on a step that
@@ -1741,10 +1809,19 @@ static void leon_draw_body(struct task_work *work, struct lockon_target *record)
     Angle *head;
     Float size;
     int i;
+#ifdef NONMATCHING
+    struct leon_again again;
+#endif
 
+#ifdef NONMATCHING
+    if (!leon_draw_begin(&again, &work, &record)) {
+        return;
+    }
+#else
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
         return;
     }
+#endif
     leon_spring_scale(work);
     njSetTexture(&e_leon_texlist);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
@@ -1890,6 +1967,9 @@ static void leon_draw_body(struct task_work *work, struct lockon_target *record)
     njPopMatrix(1);
     njPopMatrix(1);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+    leon_draw_end(&again);
+#endif
 }
 
 /* draw the leon while action blends into next_action. the blend advances
@@ -1909,10 +1989,19 @@ static void leon_draw_blend(struct task_work *work,
     Angle yaw;
     Float size;
     int i;
+#ifdef NONMATCHING
+    struct leon_again again;
+#endif
 
+#ifdef NONMATCHING
+    if (!leon_draw_begin(&again, &work, &record)) {
+        return;
+    }
+#else
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
         return;
     }
+#endif
     leon_spring_scale(work);
     njSetTexture(&e_leon_texlist);
     draw_set_material(FADE(record), 0.0F, 0.0F, 0.0F);
@@ -2041,6 +2130,9 @@ static void leon_draw_blend(struct task_work *work,
     njPopMatrix(1);
     njPopMatrix(1);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+    leon_draw_end(&again);
+#endif
 }
 
 /* every call in leon.c expands leon_collide. SHC still keeps its body, at

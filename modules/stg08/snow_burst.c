@@ -51,7 +51,18 @@ static void snow_burst_step(struct task *task)
         VARS(work)->image = BURST_LAST;
         task_kill(task);
     }
+#ifdef NONMATCHING
+    /* the burst has no callback, so the pass of a split frame, a frame of
+     * play shown as two pictures, replays step 0's sprite for the second,
+     * at step 0's image. step 1 draws the burst for that picture where
+     * port.h's FRAME_DRAWS says. its sprite, drawn between present_untimed's
+     * begin and end, stands there for step 0's. where FRAME_DRAWS says not,
+     * the pass replays step 0's sprite */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_INVSRCALPHA);
@@ -73,6 +84,9 @@ static void snow_burst_step(struct task *task)
                        NJD_SPRITE_VFLIP | NJD_SPRITE_ALPHA);
         njPopMatrix(1);
         njFogEnable();
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

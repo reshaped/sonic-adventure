@@ -182,7 +182,13 @@ void egg_walker_glows_step(struct task *task)
      * 0.125 to 0.375. SHC loads one 0.5 into FR2 for both uses. its FMAC at
      * 0x0c9038b4 writes the sum over it. the FMUL at 0x0c9038be then
      * multiplies the sum by FR2 */
+#ifdef NONMATCHING
+    /* keeps the value the tag names: the sum squared */
+    pulse_alpha = 0.5F + (0.25F * njSin(pulse_frames * PULSE_TURN));
+    pulse_alpha *= pulse_alpha;
+#else
     pulse_alpha = (0.5F + (0.25F * njSin(pulse_frames * PULSE_TURN))) * 0.5F;
+#endif
     /* @hack redundant: an empty never-run test of work, which keeps the image's
      * R10 and R11, and FR12 and FR13 (0x0c9039d8, 0x0c903a76); without it, each
      * pair trades and 12 of 259 words differ */
@@ -246,6 +252,37 @@ void egg_walker_glows_step(struct task *task)
     }
 }
 
+#ifdef NONMATCHING
+void egg_walker_glows_redraw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct egg_walker *boss = task->extra;
+    NJS_POINT3 pos;
+    NJS_ARGB color;
+    int i;
+
+    color.a = pulse_alpha;
+    color.r = 1.0F;
+    color.g = 1.0F;
+    color.b = 1.0F;
+    for (i = 0; i < LEGS; i++) {
+        if (boss->legs[i] != LEG_GLOW && boss->legs[i] != LEG_FADE) {
+            continue;
+        }
+        pos = *egg_walker_part_pos(i + PART_LEGS);
+        if (i == 0 || i == 2) {
+            pos.x += GLOW_SIDE * njSin(-work->ang.y + 0x4000);
+            pos.z += GLOW_SIDE * njCos(-work->ang.y + 0x4000);
+        } else {
+            pos.x -= GLOW_SIDE * njSin(-work->ang.y + 0x4000);
+            pos.z -= GLOW_SIDE * njCos(-work->ang.y + 0x4000);
+        }
+        leg_glow_draw(&pos, &color, leg_glow_sizes[i] * GLOW_SIZE,
+                      ((int)glow_frames >> 2) % GLOW_TEXTURES);
+    }
+}
+
+#endif
 /* draw texture frame as a square facing the screen, size units across at
  * pos in the current matrix. the square blends additively, by color's
  * alpha. nothing draws while pos is less than GLOW_NEARER beyond the near
@@ -385,7 +422,18 @@ static void stomp_wall_step(struct task *task)
                                     WALL_BRIGHTNESS;
         }
     } while (0);
+#ifdef NONMATCHING
+    /* the wall has no callback, and Ninja's draws of it are kept for no
+     * replay. so the second picture of a split frame, a frame of play shown
+     * as two pictures, shows no wall unless a step draws one for it. step 1
+     * draws the wall for that picture where port.h's FRAME_DRAWS says. where
+     * it says not, the wall shows in the first picture alone. step 0 alone
+     * tries to leave, as shipped */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
         njPushMatrix(NULL);
@@ -400,7 +448,14 @@ static void stomp_wall_step(struct task *task)
             njPopMatrix(1);
         }
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+        if (frame_step == 0) {
+            placement_try_leave(task);
+        }
+#else
         placement_try_leave(task);
+#endif
     }
 }
 
@@ -424,7 +479,17 @@ static void stomp_ripple_step(struct task *task)
     work->scl.y =
         njSin((Angle)(WAVE_VARS(work)->fade * WAVE_ARC)) * WAVE_HEIGHT;
     work->scl.z = work->scl.x;
+#ifdef NONMATCHING
+    /* the ripple has no callback, and Ninja's draw of it is kept for no
+     * replay. so the second picture of a split frame shows no ripple unless
+     * a step draws one for it. step 1 draws the ripple for that picture
+     * where port.h's FRAME_DRAWS says. where it says not, the ripple shows
+     * in the first picture alone */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&egm2_hamon_texlist);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njPushMatrix(NULL);
@@ -434,5 +499,8 @@ static void stomp_ripple_step(struct task *task)
         njScaleV(NULL, &work->scl);
         njDrawObject(&amy_shock_object);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }

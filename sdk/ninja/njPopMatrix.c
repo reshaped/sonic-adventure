@@ -2,9 +2,10 @@
 
 /* pop n matrices: move the current matrix pointer down n slots, and load the
  * matrix there into XMTRX as the current matrix. returns TRUE, or FALSE,
- * popping nothing, when n equals the stack depth. it pops wherever the depth
- * less n, taken unsigned, is at least 1, so an n above the depth pops too:
- * the depth goes negative, and the pointer moves below the stack's base */
+ * popping nothing, when n equals the stack depth. the shipped body pops
+ * wherever the depth less n, taken unsigned, is at least 1, so an n above the
+ * depth pops too: the depth goes negative, and the pointer moves below the
+ * stack's base. the non-matching body pops nothing there, and returns FALSE */
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 #undef njPopMatrix

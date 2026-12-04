@@ -33,11 +33,16 @@ owner_renames = $(foreach n,$1,-D$n=kamui_$n)
 
 # engine-test runs engine/tests/owner_diff.c on x86-64 Linux: Kamui's frame and
 # the owner's, each built for the host from its sources as they stand, through
-# the same events and timeouts, with their traces equal. The owner's ISP
-# overflow recovery runs separately at both frame rates.
-# Kamui's C is old, and the file's -Dlong=int gives it a 32-bit KMDWORD
+# the same events and timeouts, with their traces equal. The owner's frame
+# also runs alone with ISP overflows at both frame rates: at 60 fps no flip
+# may time out, and at 30, where the stuck seeds' flips time out as Kamui's
+# do, the run must reach its end. owner_slots.c's overflow scenarios, which
+# fail on a fatal error or a flip that waits past its events, hold the
+# recovery. Kamui's C is old, and the file's -Dlong=int gives it a 32-bit
+# KMDWORD
 ifeq ($(HOST),Linux x86_64)
-build/engine/tests/owner-dma: engine/tests/owner_dma.c sdk/ninja/dma_kamui_lib.c engine/tests/host/machine.h sdk/include/kamui.h $(ENGINE_CC)
+build/engine/tests/owner-dma: engine/tests/owner_dma.c sdk/ninja/dma_kamui_lib.c engine/tests/host/machine.h sdk/include/kamui.h \
+		sdk/include/sg_xpt.h engine/mk/owner.mk $(ENGINE_CC)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(CC) -O1 -w -std=gnu17 -Dlong=int -DNONMATCHING -Iengine/tests/host -Isdk/include -c -o $@.o sdk/ninja/dma_kamui_lib.c
 	$(Q)$(CC) -O1 -Wall -Wextra -Werror -std=gnu17 -o $@ $< $@.o
@@ -51,7 +56,7 @@ OWNER_DIFF_CFLAGS := -O1 -w -Wno-return-mismatch -Wno-int-conversion -Wno-incomp
 	-fno-strict-aliasing -std=gnu17 -Dlong=int -Iengine/tests/host -Isdk/include
 OWNER_DIFF_FRAME := sdk/ninja/kmsurfac_kamui_lib.c sdk/ninja/interupt_kamui_lib.c
 OWNER_DIFF_DEPS := engine/tests/owner_diff.c engine/tests/host/machine.h $(OWNER_DIFF_FRAME) sdk/include/kamui.h \
-	sdk/include/kmistat.h engine/dc/owner.h engine/mk/owner.mk $(ENGINE_CC)
+	sdk/include/kmistat.h sdk/include/sg_xpt.h engine/dc/owner.h engine/mk/owner.mk $(ENGINE_CC)
 # the harness itself reads the host's headers ahead of the tree's
 build/engine/tests/owner-diff/harness.o: $(OWNER_DIFF_DEPS)
 	$(Q)mkdir -p $(@D)
@@ -71,7 +76,8 @@ build/engine/tests/owner-diff/equal: build/engine/tests/owner-diff/kamui build/e
 	$(Q)cmp $@.kamui $@.owner
 	@$(call status,owner,Kamui's frame and the owner's on the chip's model)
 	$(Q)touch $@
-# the owner's frame at 60 fps, through the same events, with no flip timed out
+# the owner's frame with ISP overflows, run to its end at 30 fps and with no
+# flip timed out at 60
 build/engine/tests/owner-diff/sixty: build/engine/tests/owner-diff/owner
 	$(Q)build/engine/tests/owner-diff/owner -i $(OWNER_DIFF_RUN) > $@.overflow
 	$(Q)build/engine/tests/owner-diff/owner -6 $(OWNER_DIFF_RUN) > $@.owner

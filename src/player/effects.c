@@ -791,7 +791,8 @@ static void bubbles_step(struct task *task)
             speed_axis = &bubble->speed.x;
 #ifdef NONMATCHING
             /* the step follows the +=, which tools/floats.py then writes as
-             * an addition, so that GCC fuses the product as SHC does */
+             * an addition, so that the native slice fuses the product as SHC
+             * does */
             *speed_axis += ((rand() * RAND_SCALE) - 0.5F) * wobble;
             speed_axis++;
 #else
@@ -809,6 +810,9 @@ static void bubbles_draw(struct task *task)
     struct task_work *work = task->work;
     struct bubble *bubble;
     NJS_SPRITE sprite;
+#ifdef NONMATCHING
+    Float size;
+#endif
 
     if (frame_step > 0) {
         return;
@@ -820,13 +824,125 @@ static void bubbles_draw(struct task *task)
     for (bubble = BUBBLES(work)->list; bubble != NULL; bubble = bubble->next) {
         sprite.ang = bubble->ang;
         sprite.p = bubble->pos;
+#ifdef NONMATCHING
+        /* the bubbles move once a frame, on step 0, after this draw. a
+         * split frame's second picture draws each that moved half its
+         * speed, its spin and its growth back, about halfway between the
+         * frame's first picture and the next one. the speed it keeps is
+         * the next move's, after the lift, the drag and the wobble, and
+         * holds no push out of the ball bubbles_step keeps them out of, so
+         * the place is off the midpoint by half that change and half any
+         * push. the surface cuts short the growth of a bubble near it, so
+         * its size is off the midpoint too, and a size under half the
+         * growth draws as it is, as HALFWAY_BACK gives it. a bubble step 1
+         * made is still at a tenth of its largest size, has yet to move,
+         * and draws as it is. only the sprite, a local, takes the values */
+        size = bubble->size;
+        if (frame_redrawing && size > bubble->max_size * 0.1F) {
+            sprite.ang -= bubble->spin / 2;
+            sprite.p.x -= bubble->speed.x * 0.5F;
+            sprite.p.y -= bubble->speed.y * 0.5F;
+            sprite.p.z -= bubble->speed.z * 0.5F;
+            if (size < bubble->max_size) {
+                size = HALFWAY_BACK(size, SOURCE(work)->motion.growth);
+            }
+        }
+        sprite.sx = size;
+        sprite.sy = size * bubble->aspect;
+#else
         sprite.sx = bubble->size;
         sprite.sy = bubble->size * bubble->aspect;
+#endif
         sprite_draw_3d(&sprite, 0,
                        NJD_SPRITE_ANGLE | NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     }
 }
 
+#ifdef NONMATCHING
+/* the store of the follow and shrink balls, the port's own. each such ball's
+ * step draws the ball from its scl and ang, and then moves them on. in a
+ * split frame whose later steps draw nothing, as port.h's frame_later_draws
+ * says, the second picture's pass draws the ball by its callback, from the
+ * work as the frame's last step left it: where the next first picture draws
+ * it. so each later step of such a frame keeps the ball's scl and ang here
+ * as its draw found them, ahead of its move, and the pass's call draws the
+ * ball from them. the store lies outside the balls' records, which the heap
+ * holds as shipped. BALLS_KEPT holds the six follow balls a spin keeps,
+ * with room for shrink balls beside them. a ball that finds no room draws
+ * as the frame left it */
+#define BALLS_KEPT 8
+struct ball_kept {
+    const struct task *task;
+    struct angles ang;
+    NJS_POINT3 scl;
+};
+static struct ball_kept balls_kept[BALLS_KEPT];
+/* play_time_get() as the store's balls were kept, and how many it holds */
+static int balls_frame;
+static int balls_count;
+
+/* task's ball in the store, or NULL */
+static struct ball_kept *ball_kept_find(const struct task *task)
+{
+    int i;
+
+    for (i = balls_count; i-- > 0;) {
+        if (balls_kept[i].task == task) {
+            return &balls_kept[i];
+        }
+    }
+    return NULL;
+}
+
+/* keep work's scl and ang for task's callback in the pass, where the step
+ * is a later step of a split frame whose later steps draw nothing. a later
+ * step keeps them over an earlier one's, so the pass draws the ball as the
+ * frame's last step found it, as it draws the other tasks. the store starts
+ * over at a frame's first keep. elsewhere it returns after its tests */
+static void ball_keep(const struct task *task, const struct task_work *work)
+{
+    struct ball_kept *kept;
+
+    if (frame_step == 0 || !frame_split || frame_later_draws) {
+        return;
+    }
+    present_untimed(TRUE);
+    if (balls_frame != play_time_get()) {
+        balls_frame = play_time_get();
+        balls_count = 0;
+    }
+    kept = ball_kept_find(task);
+    if (kept == NULL && balls_count < BALLS_KEPT) {
+        kept = &balls_kept[balls_count++];
+        kept->task = task;
+    }
+    if (kept != NULL) {
+        kept->ang = work->ang;
+        kept->scl = work->scl;
+    }
+    present_untimed(FALSE);
+}
+
+/* in the pass's call of task's own callback, put in task's work the scl and
+ * ang its step kept this frame, where it kept them. the pass puts the work
+ * back after the call, so no step reads them. the pass calls a ball's
+ * callback only where its step drew on the frame's first step and drew no
+ * model after it: in a frame whose later steps draw nothing, where the
+ * ball's later step kept it. the store's frame tells an older frame's
+ * balls from this one's */
+static void ball_give(const struct task *task, struct task_work *work)
+{
+    const struct ball_kept *kept;
+
+    if (!present_drawing(task) || balls_frame != play_time_get() ||
+        (kept = ball_kept_find(task)) == NULL) {
+        return;
+    }
+    work->ang = kept->ang;
+    work->scl = kept->scl;
+}
+
+#endif
 void ball_jitter_start(struct task *task)
 {
     ball_jitter_place(task->work);
@@ -1002,6 +1118,12 @@ static void ball_follow_draw(struct task *task)
     struct task_work *work = task->work;
     NJS_ARGB color;
 
+#ifdef NONMATCHING
+    /* the pass draws the ball from the store, where the step kept it */
+    if (frame_redrawing) {
+        ball_give(task, work);
+    }
+#endif
     draw_attr_save();
     draw_attr_set(0, NJD_FLAG_IGNORE_LIGHT | NJD_FLAG_USE_ALPHA);
     color.r = color.g = color.b = 0.0F;
@@ -1033,6 +1155,9 @@ static void ball_follow_step(struct task *task)
         return;
     }
     ball_follow_draw(task);
+#ifdef NONMATCHING
+    ball_keep(task, work);
+#endif
     work->scl = player->pos;
     work->ang = player->ang;
 }
@@ -1043,6 +1168,12 @@ static void ball_shrink_draw(struct task *task)
     struct task_work *work = task->work;
     NJS_ARGB color;
 
+#ifdef NONMATCHING
+    /* the pass draws the ball from the store, where the step kept it */
+    if (frame_redrawing) {
+        ball_give(task, work);
+    }
+#endif
     draw_attr_save();
     draw_attr_set(0, NJD_FLAG_IGNORE_LIGHT | NJD_FLAG_USE_ALPHA);
     color.r = color.g = color.b = 0.0F;
@@ -1069,6 +1200,9 @@ static void ball_shrink_step(struct task *task)
         return;
     }
     ball_shrink_draw(task);
+#ifdef NONMATCHING
+    ball_keep(task, work);
+#endif
     work->scl.x -= 0.4F;
 }
 
@@ -1160,6 +1294,20 @@ static void dash_draw(struct task *task)
     struct task_work *work = task->work;
     NJS_OBJECT *object = DASH(work)->object;
 
+    /* @bug memory: dash_start sets this draw (MOV.L R2,@(20,R14) at
+     * 0x8c0bb8e0) before dash_step first counts the timer. where the pause
+     * menu begins on the frame after the step that started the dash, its
+     * draw of every task draws the dash at timer 0, which reads
+     * dash_textures[-1] (ADD #-1,R4 at 0x8c0bba8a), the image's last entry
+     * of ball_textures */
+#ifdef NONMATCHING
+    /* repairs the read the tag names: this side draws nothing at timer 0.
+     * the dash's scl is still 0 there, so the shipped draw shows nothing
+     * either, but this side's dash_textures need not follow ball_textures */
+    if (TASK_TIMER(work) == 0) {
+        return;
+    }
+#endif
     if (work->flags & DASH_SECOND_SET) {
         njSetTexture(&dash_textures_b[TASK_TIMER(work) - 1]);
     } else {
@@ -1256,7 +1404,14 @@ static void dash_step(struct task *task)
             njAddVector(&offset, &player->pos);
             vec = work->pos;
             njSubVector(&vec, &offset);
+#ifdef NONMATCHING
+            /* repairs the inverse the tag below names: this side turns no
+             * points where the first step left scl.x at 0. the streak then
+             * draws with no length, as it drew on that step */
+            if (njScalor(&vec) != 0.0F && work->scl.x != 0.0F) {
+#else
             if (njScalor(&vec) != 0.0F) {
+#endif
                 dash_angles(&vec, &aim.x);
                 njUnitMatrix(&dash_matrix);
                 TURN_MATRIX(njRotateY, &dash_matrix, aim.y);
@@ -1432,7 +1587,18 @@ static void trail_extend(struct task_work *work, NJS_POINT3COL *strip,
         if (step <= TRAIL_STOP) {
             return;
         }
+        /* @bug arithmetic: the pitch's sine divides vec.y by step, a share of
+         * vec's length (FDIV FR14,FR4 at 0x8c0bc282). so the first of
+         * trail_start's two points takes twice the sine of vec's slope, and
+         * where vec slopes more than 30 degrees that passes 1, which asinf
+         * takes to a NaN */
+#ifdef NONMATCHING
+        /* repairs the sine the tag names: this side divides vec.y by vec's
+         * own length, so that each point heads along vec */
+        pitch = -(Angle)(asinf(vec.y / njScalor(&vec)) * ANGLE_PER_RADIAN);
+#else
         pitch = -(Angle)(asinf(vec.y / step) * ANGLE_PER_RADIAN);
+#endif
         yaw = (Angle)(atan2f(vec.x, vec.z) * ANGLE_PER_RADIAN);
         work->ang.x = pitch;
         work->ang.y = yaw;

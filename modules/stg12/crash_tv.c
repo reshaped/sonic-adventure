@@ -252,13 +252,27 @@ static void crash_tv_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* outside the set editor, the TV draws whole on the step it breaks
+     * alone, and draws nothing ahead of it. so where a split frame's step 1
+     * breaks it, the second picture's pass calls no callback of it. so it
+     * draws on step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end, beside the pieces and chips that
+     * step makes. a model drawn there keeps the pass off the TV */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&hotshelter2_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
         draw_tree(&crash_tv_object);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -317,7 +331,18 @@ static void crash_tv_piece_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the piece moves and then draws. the TV's break makes the pieces and
+     * steps them at once, so those a split frame's step 1 makes drew
+     * nothing on step 0, and the second picture's pass calls no callback
+     * of theirs. so a piece draws on step 1 too, where port.h's FRAME_DRAWS
+     * says, between present_untimed's begin and end. a model drawn there
+     * keeps the pass off the piece */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&hotshelter2_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -325,6 +350,9 @@ static void crash_tv_piece_draw(struct task *task)
         TURN_VIA(njRotateZ, work->ang.z, ang);
         draw_model(PIECE(work)->model);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -552,7 +580,14 @@ static void crash_tv_chip_draw(struct task *task)
     Angle ang;
     Float scale;
 
+#ifdef NONMATCHING
+    /* the chip draws on step 1 too, as a piece does. debris_draw_chip sets
+     * the chip model's material ahead of each draw, which alone reads it */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&hotshelter2_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -563,6 +598,9 @@ static void crash_tv_chip_draw(struct task *task)
         njScale(NULL, scale, scale, scale);
         debris_draw_chip(work);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

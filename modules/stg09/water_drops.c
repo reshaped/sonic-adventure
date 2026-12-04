@@ -244,6 +244,17 @@ static void water_drops_draw(struct task *task)
         frame = drop->frame;
         sprite.ang = 0;
         sprite.p = drop->pos;
+#ifdef NONMATCHING
+        /* a drop moves on a frame's first step alone, after this draw, by
+         * the speed it keeps. so the second picture's pass draws a falling
+         * drop half that move back, halfway between the first pictures. a
+         * hanging drop and one hung again at the top keep a speed of 0, and
+         * a splash draws as the frame left it. only the local sprite takes
+         * the step back */
+        if (frame_redrawing && frame == 0) {
+            sprite.p.y -= drop->speed * 0.5F;
+        }
+#endif
         if (frame == 0) {
             njDrawSprite3D(&sprite, 0, NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
         } else {

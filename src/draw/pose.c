@@ -140,8 +140,23 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
                 next = mdata->p[i];
                 rate = walk->frame - key->keyframe;
             } else {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* a key's frame is a Uint32, so the span between two keys
+                 * is a whole number from 0 to 2^32. SH4ZAM's shz_divf_fsrra
+                 * divides by FSRRA of the span's square, within 2^-20 of the
+                 * quotient. a span of 0 gives the infinity or the NaN the
+                 * FDIV does */
+                rate = shz_divf_fsrra(walk->frame - key->keyframe,
+                                      (Float)(next->keyframe - key->keyframe));
+#else
                 rate = (walk->frame - key->keyframe) /
                        (Float)(next->keyframe - key->keyframe);
+#endif
+#else
+                rate = (walk->frame - key->keyframe) /
+                       (Float)(next->keyframe - key->keyframe);
+#endif
             }
             switch (i) {
             case FACTOR_POS:
@@ -221,8 +236,19 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
                 next = mdata->p[i];
                 rate = walk->frame - key->keyframe;
             } else {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* as in the case of two factors */
+                rate = shz_divf_fsrra(walk->frame - key->keyframe,
+                                      (Float)(next->keyframe - key->keyframe));
+#else
                 rate = (walk->frame - key->keyframe) /
                        (Float)(next->keyframe - key->keyframe);
+#endif
+#else
+                rate = (walk->frame - key->keyframe) /
+                       (Float)(next->keyframe - key->keyframe);
+#endif
             }
             switch (i) {
             case FACTOR_POS:

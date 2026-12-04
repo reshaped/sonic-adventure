@@ -115,7 +115,18 @@ static void heart_fall_step(struct task *task)
         work->ang.x += 0x200;
     }
     work->ang.z += work->ang.x;
+#ifdef NONMATCHING
+    /* the heart has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprite for the second. step 1
+     * draws the heart for that picture where port.h's FRAME_DRAWS says, where
+     * that step moved and turned it. its sprite, drawn between
+     * present_untimed's begin and end, stands there for step 0's. where
+     * FRAME_DRAWS says not, the pass replays step 0's sprite */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&amy_eff_texlist);
         draw_set_material(1.0F - VARS(work)->life, 1.0F, 1.0F, 1.0F);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
@@ -127,6 +138,9 @@ static void heart_fall_step(struct task *task)
         njDrawSprite3D(&heart_sprite, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
         njPopMatrix(1);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -177,7 +191,14 @@ static void heart_drift_step(struct task *task)
     work->scl.y *= 0.9F;
     work->scl.z *= 0.9F;
     VECTOR_ADD(&work->pos, &work->scl);
+#ifdef NONMATCHING
+    /* this heart has no callback either. step 1 draws it for a split frame's
+     * second picture as heart_fall_step draws its heart */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&amy_eff_texlist);
         alpha = VARS(work)->life - 0.5F;
         alpha = (0.25F - (alpha * alpha)) * 2.0F;
@@ -190,6 +211,9 @@ static void heart_drift_step(struct task *task)
                        NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
         njPopMatrix(1);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -230,7 +254,16 @@ static void chicks_draw(struct task_work *work)
     Angle ang;
     Float alpha;
 
+#ifdef NONMATCHING
+    /* the chicks' task has no callback. step 1 draws them for a split frame's
+     * second picture as heart_fall_step draws its heart, round where the
+     * player's step left her and as far round as that step turned them. each
+     * of their sprites is drawn between that begin and end */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_INVSRCALPHA);
@@ -270,6 +303,9 @@ static void chicks_draw(struct task_work *work)
             draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
             njPopMatrix(1);
         }
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -398,7 +434,16 @@ void amy_shock_wave_step(struct task *task)
     work->scl.x += SHOCK_GROWTH;
     work->scl.y = njSin((Angle)(VARS(work)->life * 32768.0F)) * SHOCK_SWELL;
     work->scl.z = work->scl.x;
+#ifdef NONMATCHING
+    /* the wave has no callback, so a split frame's pass replays step 0's draw
+     * of it for the second picture. step 1 draws the wave for that picture
+     * where port.h's FRAME_DRAWS says, as that step spread it. where it says
+     * not, the pass replays step 0's draw */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetTexture(&amy_eff_texlist);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njPushMatrix(NULL);
@@ -408,6 +453,9 @@ void amy_shock_wave_step(struct task *task)
         njScaleV(NULL, &work->scl);
         draw_tree(&amy_shock_object);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     placement_try_leave(task);
 }

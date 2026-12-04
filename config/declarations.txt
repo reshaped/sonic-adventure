@@ -2,7 +2,8 @@
 # name's definition or another declaration of it, where GCC's code still
 # gives the image's value or the game never runs the code. A row gives the
 # name, the file that declares it, and why. It admits that file's
-# declaration in every image that links it.
+# declaration in every image that links it, but not where the link places
+# the name off the declaration's alignment.
 #
 # name                         file                           reason
 __0ShinobiVersion              sdk/shinobi/strt2.c            GCC aligns the array on 4 (.align 2), as SHC does, so _INIT's load of its first word (MOV.L @R1,R1) can't fault. Nothing writes the string, so the const of its bytes, which the declared pointer lacks, changes no value. _INIT then loads the byte at the word's address (MOV.B @R1,R1), the read _INIT's @bug tag describes

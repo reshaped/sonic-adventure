@@ -119,8 +119,28 @@ static void water_column_step(struct task *task)
 static void water_column_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#ifdef NONMATCHING
+    NJS_OBJECT *sheet;
+    Uint32 kept[SHEETS];
+    int i;
+#endif
 
     if (frame_step == 0) {
+#ifdef NONMATCHING
+        /* columns share the action's sheets, whose texture each step sets
+         * ahead of its draw. the second picture's pass sets it too, so that
+         * each column shows its own. the draw then puts back the textures
+         * it found, so the pass leaves the sheets as the frame's last step
+         * left them. each sheet has a material of its own */
+        sheet = water_column_action->object->child;
+        for (i = 0; i < SHEETS; i++) {
+            kept[i] = sheet->model->mats[0].attr_texId;
+            if (frame_redrawing) {
+                sheet->model->mats[0].attr_texId = TASK_TIMER(work);
+            }
+            sheet = sheet->sibling;
+        }
+#endif
         njSetTexture(&shelter_column_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -130,5 +150,12 @@ static void water_column_draw(struct task *task)
         draw_action(water_column_action, VARS(work)->frame);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        sheet = water_column_action->object->child;
+        for (i = 0; i < SHEETS; i++) {
+            sheet->model->mats[0].attr_texId = kept[i];
+            sheet = sheet->sibling;
+        }
+#endif
     }
 }

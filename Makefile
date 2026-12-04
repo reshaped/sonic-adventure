@@ -166,6 +166,10 @@ ENGINE_GOALS := $(filter native play engine-% build/engine/%,$(MAKECMDGOALS))
 # so they skip tools/deps.py and the objects' .d files, and refresh no tool's
 # stamp
 COMPILING  := $(filter-out accept clean format help lint review test $(ENGINE_GOALS),$(or $(MAKECMDGOALS),all))
+# The goals of COMPILING that may write build/gen/ from the disc: those that
+# build the images, the matching build's or GCC's, and a file under build/.
+# For these alone make keeps the records of the commands that write it
+FROM_DISC  := $(filter all relink shift dc dc-disc dc-order pc build/%,$(COMPILING))
 # Where the host runs SHC, SHC_GOALS is those of COMPILING that may run it,
 # each but dc, dc-disc, dc-check, dc-order, pc and a file under build/dc/. For these
 # alone make refreshes the stamps of wibo and SHC's releases. For those of
@@ -404,6 +408,22 @@ $(call refuse_matching,$(MATCHING_FILES))
 # locale, so a change of locale leaves a stamp alone
 refresh = LC_ALL=C; export LC_ALL; mkdir -p build/tools && id="$$(sha256sum $2)" && \
 	{ [ "$$(cat build/tools/$1.id 2>/dev/null)" = "$$id" ] || echo "$$id" > build/tools/$1.id; }
+# A line break, as text
+define newline
+
+
+endef
+# $(call differs,A,B) is nonempty where the texts A and B differ
+differs = $(subst x$1,,x$2)$(subst x$2,,x$1)
+# $(call unheld,FILE,TEXT) is nonempty unless FILE holds TEXT as $(file >)
+# writes it, TEXT and a line break. make 4.4 reads the file back without the
+# break. make 4.3 finds the break by a pointer into its buffer from before
+# the read grew the buffer, and keeps it where the grown buffer lies lower
+# in memory, as for some long files (Savannah #58497). So FILE holds TEXT
+# where it reads as TEXT with the break or without it. A missing FILE holds
+# no text
+unheld = $(call unheld_text,$(file <$1),$2)
+unheld_text = $(and $(call differs,$1,$2),$(call differs,$1,$2$(newline)))
 # $(call record,FILE,TEXT) writes TEXT to FILE as make reads the makefiles,
 # unless FILE holds it already, so FILE is as new as TEXT's last change. A
 # new FILE is dated the epoch, 1970's first minute in UTC: it records TEXT
@@ -412,8 +432,36 @@ refresh = LC_ALL=C; export LC_ALL; mkdir -p build/tools && id="$$(sha256sum $2)"
 # for one far in the future. An inventory is a record of paths, sorted,
 # which a rule that lists the paths lists too: the paths track their edits,
 # and the inventory their membership, a deletion among them
-record = $(if $(wildcard $1),$(if $(subst $(file <$1),,$2)$(subst $2,,$(file <$1)),$(file >$1,$2)), \
+record = $(if $(wildcard $1),$(if $(call unheld,$1,$2),$(file >$1,$2)), \
 	$(shell mkdir -p $(dir $1))$(file >$1,$2)$(shell TZ=UTC0 touch -t 197001010000 $1))
+# $(call keep,FILE,TEXT) writes TEXT to FILE unless FILE holds it already. A
+# FILE it writes for the first time is dated as written
+keep = $(if $(call unheld,$1,$2),$(file >$1,$2))
+# $(call recorded,SOURCE,RECIPE) is $@.cmd, the record of $@'s command, for a
+# rule to name among $@'s prerequisites under .SECONDEXPANSION. RECIPE names
+# the variable that $@'s recipe runs, and the record holds its text as make
+# expands it for $@: with $@'s own variables, as config/gcc.mk gives an
+# object its flags, with SOURCE as $<, which names no prerequisite while make
+# works out the prerequisites, and with Q as @, whatever V makes it. make
+# keeps the text in the record as it works out $@'s prerequisites, under
+# make -n too, so $@ builds again where its command changes, and on no edit
+# to a makefile that leaves the command as it was, as a comment does. A
+# target with no record builds again: nothing says what command built it.
+# $@'s directory must be in place
+recorded = $(foreach <,$(firstword $1 $@),$(foreach Q,@,$(call keep,$@.cmd,$($2))))$@.cmd
+# $(call adopted,SOURCE,RECIPE) is recorded's record of $@'s command, for a
+# target that a tree may hold from before its record. A record it writes
+# beside a $@ in place is dated the epoch, as record dates a new file: $@ is
+# taken for built by the command, and the record's first write builds
+# nothing again. Where the record is missing, it makes $@'s directory first
+adopted = $(if $(wildcard $@.cmd),$(call recorded,$1,$2),$(if $(wildcard $(@D)),,$(shell mkdir -p $(@D)))$(call \
+	recorded,$1,$2)$(if $(wildcard $@),$(shell TZ=UTC0 touch -t 197001010000 $@.cmd)))
+# $(call disc_recorded,SOURCE,RECIPE) is adopted's record for a step that
+# writes build/gen/ from the disc, and names none for a goal outside
+# FROM_DISC, which runs no such step. make 4.3 works out every target's
+# prerequisites as it starts, whatever the goal, so without FROM_DISC make
+# check and make dc-check would keep the bodies' and the contents' records
+disc_recorded = $(if $(FROM_DISC),$(call adopted,$1,$2))
 # $(call stamp,NAME,TOOL,FILES,GOALS) makes NAME's stamp of TOOL from its
 # FILES. GOALS are this run's goals that may use TOOL, and for none make leaves
 # the stamp alone. For any, make refreshes it as it reads the makefiles,
@@ -617,7 +665,7 @@ test:
 # clang-tidy each C source whose text, headers or settings changed, against
 # the stub bodies. make -k lint goes on past the first failure
 ## check C formatting, diagnostics, guards, assembly and tags
-lint: build/lint/format.ok $(TIDIED) build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok
+lint: build/lint/format.ok $(TIDIED) build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok
 
 ## list each open @asm tag, and count the @asm tags by kind
 review:
@@ -647,6 +695,11 @@ endif
 ifneq ($(and $(filter accept,$(MAKECMDGOALS)),$(filter-out accept,$(MAKECMDGOALS))),)
 $(error make accept takes no other goal)
 endif
+# make -j runs the goals at once, and dc-order writes the kernel table and
+# order.txt that the link of make dc and dc-disc reads
+ifneq ($(and $(filter dc-order,$(MAKECMDGOALS)),$(filter dc dc-disc build/dc/manifest.txt,$(MAKECMDGOALS))),)
+$(error make dc-order takes no goal that links: make dc-order, then make dc)
+endif
 
 # The ## line directly above a goal says what it does. A variable's opens
 # with the form a person gives it. HELP_HOST's row, where the host has one,
@@ -662,10 +715,10 @@ help:
 # build/shckit, so it reads the tables and records CC's stamp, as a goal of
 # COMPILING does
 LINTING := $(filter lint build/lint/%,$(MAKECMDGOALS))
-# engine/'s C and C++, which lint checks with clang-format, tools/tags.py and
-# tools/guards.py alone, as clang-tidy reads the game's matching side, and
-# make lists for those goals alone. engine/.clang-format-ignore names what no
-# one writes by hand
+# engine/'s C and C++, which lint checks with clang-format, tools/tags.py,
+# tools/guards.py and tools/asms.py alone, as clang-tidy reads the game's
+# matching side, and make lists for those goals alone.
+# engine/.clang-format-ignore names what no one writes by hand
 ENGINE_FILES := $(if $(and $(filter lint format build/lint/%,$(MAKECMDGOALS)),$(wildcard engine)),\
 	$(shell find engine -name '*.[ch]' -o -name '*.cpp'))
 ifneq ($(COMPILING)$(LINTING),)
@@ -928,13 +981,26 @@ $(call reads_of,$(filter-out $(R10_SDK_STUB_OBJ) $(PATCHED_STUB_OBJ),$(STUB_OBJ)
 $(call reads_of,$(R10_SDK_STUB_OBJ) $(PATCHED_STUB_OBJ)): READS_INC = $(SDK_STUB_INC)
 # The host's C compiler writes a source's reads by depend, the command that
 # writes an object's .d file. The reads are their own rule's target, so
-# they depend on each file they name. They depend too on what gives the
-# command, on CC's stamp and on the headers' inventory. A body source's
-# wait for the zero bodies and depend on its texts and values, as its stub
-# does
-$(READS): build/reads/%.d: %.c build/headers.txt Makefile config/compilers.mk build/tools/cc.id
-	$(Q)mkdir -p $(@D)
-	$(Q)$(call depend,$(READS_INC))
+# they depend on each file they name. They depend too on CC's stamp, on the
+# headers' inventory and on the record of their command, which recorded
+# keeps with the reads' own include directories, so they are written again
+# where the command changes, and on no other edit to the Makefile or
+# config/compilers.mk. A body source's wait for the zero bodies and depend
+# on its texts and values, as its stub does. The record of reads already in
+# place is adopted's, dated the epoch, so its first write writes none of
+# them again. Only a goal that compiles reads the reads, so only it keeps
+# their records, and make makes the records' directories for it
+define write_reads
+$(Q)mkdir -p $(@D)
+$(Q)$(call depend,$(READS_INC))
+endef
+reads_recorded = $(if $(COMPILING),$(call adopted,$1,$2))
+ifneq ($(COMPILING),)
+$(shell mkdir -p $(sort $(dir $(READS))))
+endif
+.SECONDEXPANSION:
+$(READS): build/reads/%.d: %.c build/headers.txt build/tools/cc.id $$(call reads_recorded,$$*.c,write_reads)
+	$(write_reads)
 $(call reads_of,$(STUB_OBJ)): | stub-bodies
 $(TEXTS:build/stub/%/text.inc=build/reads/%.d): build/reads/%.d: build/stub/%/text.inc
 $(VALUES:build/stub/%/values.inc=build/reads/%.d): build/reads/%.d: build/stub/%/values.inc
@@ -975,27 +1041,42 @@ orphaned = $(sort $(filter-out $(OFFSETS),$(shell [ ! -d offsets ] || find offse
 # a goal of the matching build, the bodies wait for the check of the
 # source's table of offsets too, so that a table that differs from the stub
 # build's stops make before a step reads the bodies. The check is the
-# matching build's: make dc, and a file named alone, wait for none
+# matching build's: make dc, and a file named alone, wait for none. The
+# bodies depend on the record of their command too, bodies.txt.cmd beside
+# them, which disc_recorded keeps with BODIES_IMAGE, the image the source's
+# link names: an edit to the command writes them again, and no other edit
+# to the Makefile writes any. A rule of its own names the record: make 4.4
+# works out the prerequisites of a rule that names one through
+# .SECONDEXPANSION only once it comes to the rule's target, and until then a
+# pattern rule, as generate's, takes none of them for a file that ought to
+# exist
 $(BODY_C:%.c=build/%.obj): build/%.obj: build/gen/%/bodies.txt
 ifneq ($(filter $(MATCHING_GOALS),$(or $(MAKECMDGOALS),all)),)
 $(BODY_C:%.c=build/gen/%/bodies.txt): build/gen/%/bodies.txt: | build/offsets/%.ok
 endif
 $(foreach i,$(GEN_INC_FILES),$(eval $(dir $i)bodies.txt: $i))
 $(GEN_INC_FILES): ;
+write_bodies = python3 tools/data.py --bodies $(call disc_image,$(BODIES_IMAGE)) $< offsets/$(<:.c=.txt) \
+	build/reads/$(<:.c=.d) $(@D) $(BODIES_IMAGE)
 define bodies
+build/gen/$(1:.c=)/bodies.txt: private BODIES_IMAGE := $2
 build/gen/$(1:.c=)/bodies.txt: $1 offsets/$(1:.c=.txt) build/reads/$(1:.c=.d) $(call disc_image,$2) $(call verified,$(call disc_image,$2)) $(call tables,$2) $(DATA_TOOLS)
 	@$$(call status,body,$$<)
-	$$(Q)python3 tools/data.py --bodies $(call disc_image,$2) $$< offsets/$(1:.c=.txt) build/reads/$(1:.c=.d) $$(@D) $2
+	$$(Q)$$(write_bodies)
 endef
 $(foreach f,$(BODY_C),$(eval $(call bodies,$f,$(call home,$f))))
+$(BODY_C:%.c=build/gen/%/bodies.txt): build/gen/%/bodies.txt: $$(call disc_recorded,$$*.c,write_bodies)
 
 # A gen/ range's C: the definitions config/IMAGE/data.txt gives it, read
 # from the disc. Its .c.d file names the sources and headers whose types lay
-# out its rows of C types
+# out its rows of C types. It depends on the record of its command, as the
+# bodies do
+write_range = python3 tools/data.py $< $(@:build/%=%) $@
 define generate
-build/gen/$1/%.c: $(call disc_image,$1) $(call verified,$(call disc_image,$1)) $(call tables,$1) config/$1/data.txt $(DATA_TOOLS)
+build/gen/$1/%.c: $(call disc_image,$1) $(call verified,$(call disc_image,$1)) $(call tables,$1) config/$1/data.txt $(DATA_TOOLS) \
+		$$$$(call disc_recorded,$(call disc_image,$1),write_range)
 	@$$(call status,data,$$@)
-	$$(Q)python3 tools/data.py $$< gen/$1/$$*.c $$@
+	$$(Q)$$(write_range)
 endef
 $(foreach conf,$(GEN_CONF),$(eval $(call generate,$(conf))))
 
@@ -1016,13 +1097,18 @@ endif
 # bodies.txt it read. make reads these rules for every goal: without them,
 # generate's pattern would make content.c as a range's C. It reads the .d
 # files for any goal that compiles, content.c itself among them, not only
-# for make dc's
+# for make dc's. The content depends on the record of its command, which a
+# rule of its own names, as the bodies' does: the content's rule names
+# config/IMAGE/data.txt, so that generate's pattern takes a missing one for
+# a file that ought to exist, and stops make
+write_content = python3 tools/content.py $< $@
 define content
 build/gen/$1/content.c: $(call disc_image,$1) $(call verified,$(call disc_image,$1)) $(call tables,$1) config/$1/data.txt tools/content.py tools/stages.py tools/memory.py tools/bodies.py $(DATA_TOOLS) | $(patsubst build/$1/%.bin,build/gen/%/bodies.txt,$(filter build/$1/%,$(BODY_LINKS)))
 	@$$(call status,data,$$@)
-	$$(Q)python3 tools/content.py $$< $$@
+	$$(Q)$$(write_content)
 endef
 $(foreach conf,$(GEN_CONF),$(eval $(call content,$(conf))))
+$(GEN_CONF:%=build/gen/%/content.c): build/gen/%/content.c: $$(call disc_recorded,$$(call disc_image,$$*),write_content)
 $(GEN_CONF:%=build/gen/%/content.c): build/%.c: build/%.txt build/%.ld build/%.bin
 $(foreach suffix,txt ld bin,$(GEN_CONF:%=build/gen/%/content.$(suffix))): ;
 ifneq ($(COMPILING),)
@@ -1035,11 +1121,19 @@ endif
 # depends on build/headers.txt too
 $(GEN:%.c=build/%.c) $(GEN_CONF:%=build/gen/%/content.c): build/headers.txt
 
-build/gen/img/%.BIN: orig/SONICADV/%.PRS build/verified/SONICADV/%.PRS.ok build/prskit
-	$(Q)mkdir -p $(@D)
-	$(Q)build/prskit decompress $< $@
+# build/prskit decodes each .PRS file the build reads to build/gen/img/. The
+# .BIN depends on the record of its command, as the bodies do. DECODES names
+# each .BIN, so a static pattern rule builds it: make 4.3 finds no rule for a
+# .BIN another rule needs where the pattern rule alone names the record
+define decompress
+$(Q)mkdir -p $(@D)
+$(Q)build/prskit decompress $< $@
+endef
+DECODES := $(sort $(patsubst SONICADV/%.PRS,build/gen/img/%.BIN,$(filter SONICADV/%.PRS,$(DISC) $(ALIASES) $(MOTIONS))))
+$(DECODES): build/gen/img/%.BIN: orig/SONICADV/%.PRS build/verified/SONICADV/%.PRS.ok build/prskit \
+		$$(call disc_recorded,orig/SONICADV/$$*.PRS,decompress)
+	$(decompress)
 
-.SECONDEXPANSION:
 $(filter-out $(PATCHED_OBJ),$(C_OBJ) $(ASM_OBJ)): $$(unaligned)
 $(LINKS): build/%.bin: $$(call object,$$*) $$(call tables,$$(call image,$$*)) tools/link.py tools/shc_object.py \
 		$(CONFIG_TOOLS) $(R32_ID)
@@ -1176,15 +1270,24 @@ build/tools/vendored.ok: tools/SHA256SUMS $(VENDORED:%=tools/%) $(wildcard $(VEN
 # passes; a rerun of the check rebuilds none of them. CC's stamp, a record,
 # holds its command, not hashes, so another compiler or another flag in CC
 # rebuilds them, and a new release of the host's compiler doesn't. make
-# lint, which builds build/shckit, writes it too
+# lint, which builds build/shckit, writes it too. build/tools/host.cmd, a
+# record beside it, holds HOSTFLAGS and the text of host_cc, which builds
+# each tool, so the tools build again where their command changes, and on
+# no other edit to the Makefile. Its first write, as CC's stamp's, builds
+# none of them again
 HOSTFLAGS := -std=c99 -Wall -Wextra -Wpedantic -O2
+define host_cc
+$(Q)mkdir -p $(@D)
+$(Q)$(CC) $(HOSTFLAGS) -o $@ tools/$*/$*.c $<
+endef
 ifneq ($(COMPILING)$(LINTING),)
 $(call record,build/tools/cc.id,$(CC))
+$(call record,build/tools/host.cmd,$(HOSTFLAGS) $(value host_cc))
 endif
-$(VENDORED:%=build/%): build/%: tools/%/main.c $$(wildcard tools/$$*/*) Makefile build/tools/cc.id | build/tools/vendored.ok
+$(VENDORED:%=build/%): build/%: tools/%/main.c $$(wildcard tools/$$*/*) build/tools/host.cmd build/tools/cc.id | \
+		build/tools/vendored.ok
 	@$(call status,cc,$@)
-	$(Q)mkdir -p $(@D)
-	$(Q)$(CC) $(HOSTFLAGS) -o $@ tools/$*/$*.c $<
+	$(host_cc)
 
 ifneq ($(RUNS_SHC),)
 # make dc, make dc-disc, make dc-check, make dc-order, make pc and a make of
@@ -1255,12 +1358,19 @@ TIDY_CONFIGS := .clang-tidy $(shell find $(ROOTS) -name .clang-tidy) build/lint/
 ifneq ($(LINTING),)
 $(call record,build/lint/configs.txt,$(sort $(filter-out build/%,$(TIDY_CONFIGS))))
 endif
+# build/lint/files.txt is the inventory of the files the checks below read.
+# Each check depends on it, so a file that joins or leaves, as one renamed
+# keeps its date, has each check run again: asms.py fails a row of
+# config/asms.txt that answers nothing, and tags.py reads a source's path
+ifneq ($(LINTING),)
+$(call record,build/lint/files.txt,$(sort $(C_FILES) $(ENGINE_FILES) $(ASM_SRC)))
+endif
 
-# The files format.ok checks: every C file when .clang-format or clang-format
-# changed, else the C files edited since its last pass
+# The files format.ok checks: every C file when .clang-format, clang-format
+# or the inventory changed, else the C files edited since its last pass
 formatted = $(if $(filter-out %.c %.h %.cpp,$?),$(C_FILES) $(ENGINE_FILES),$(filter %.c %.h %.cpp,$?))
 build/lint/format.ok: $(C_FILES) $(ENGINE_FILES) .clang-format $(wildcard engine/.clang-format*) \
-		$(LLVM)/clang-format
+		$(LLVM)/clang-format build/lint/files.txt
 	@$(call status,format,$(words $(formatted)) of $(words $(C_FILES) $(ENGINE_FILES)) files)
 	$(Q)$(LLVM)/clang-format --dry-run -Werror $(formatted)
 	$(Q)mkdir -p $(@D) && touch $@
@@ -1283,26 +1393,34 @@ $(TIDIED:.tidy=.d): ;
 -include $(TIDIED:.tidy=.d)
 endif
 
-build/lint/asm.ok: $(ASM_SRC) build/shckit
+build/lint/asm.ok: $(ASM_SRC) build/shckit build/lint/files.txt
 	@$(call status,shckit,$(words $(ASM_SRC)) files)
 	$(Q)build/shckit check $(ASM_SRC)
 	$(Q)build/shckit lint $(ASM_SRC)
 	$(Q)mkdir -p $(@D) && touch $@
 
 build/lint/tags.ok: $(C_FILES) $(ENGINE_FILES) $(ASM_SRC) $(TABLES) tools/tags.py tools/csource.py \
-		tools/layout.py $(CONFIG_TOOLS)
+		tools/layout.py $(CONFIG_TOOLS) build/lint/files.txt
 	@$(call status,tags,$(words $(C_FILES) $(ENGINE_FILES) $(ASM_SRC)) files)
 	$(Q)python3 tools/tags.py $(C_FILES) $(ENGINE_FILES) $(ASM_SRC)
 	$(Q)mkdir -p $(@D) && touch $@
 
 build/lint/guards.ok: $(C_FILES) $(ENGINE_FILES) tools/guards.py tools/csource.py tools/layout.py \
-		tools/tool.py
+		tools/tool.py build/lint/files.txt
 	@$(call status,guards,$(words $(C_FILES) $(ENGINE_FILES)) files)
 	$(Q)python3 tools/guards.py $(C_FILES) $(ENGINE_FILES)
 	$(Q)mkdir -p $(@D) && touch $@
 
+# tools/asms.py reads config/asms.txt for the reason each asm statement that
+# stands against one of its rules gives
+build/lint/asms.ok: $(C_FILES) $(ENGINE_FILES) config/asms.txt tools/asms.py tools/csource.py tools/layout.py \
+		tools/tool.py build/lint/files.txt
+	@$(call status,asms,$(words $(C_FILES) $(ENGINE_FILES)) files)
+	$(Q)python3 tools/asms.py $(C_FILES) $(ENGINE_FILES)
+	$(Q)mkdir -p $(@D) && touch $@
+
 # A cached check depends too on the recipe and options this file gives it
-build/lint/format.ok build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok $(TIDIED): Makefile
+build/lint/format.ok build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok $(TIDIED): Makefile
 
 .PHONY: all relink shift check offsets dc dc-disc dc-check dc-order native pc play engine-test accept test \
 	 progress lint review format clean help unpack stub-bodies stub-includes \

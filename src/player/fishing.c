@@ -795,9 +795,22 @@ static void fishing_hud_show(struct task *task)
     if (cart_active()) {
         return;
     }
+#ifdef NONMATCHING
+    /* the hud task's callback draws nothing in the second picture's pass, so
+     * the pass would replay the hud as step 0 drew it. so the step draws on
+     * step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end. its njDrawSprite2D sprites are all
+     * the 2D the step draws, so they stand for its step 0 2D in the second
+     * picture. only step 0 sets the shown rings and lives, and steps the
+     * blink, as the shipped step does */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     if (stage_group() == STAGE_GROUP_FIELD) {
         return;
     }
@@ -805,6 +818,7 @@ static void fishing_hud_show(struct task *task)
         return;
     }
 #ifdef NONMATCHING
+    present_untimed(TRUE);
     /* 16:9 squeezes the score, the lives and the rings about the screen's
      * left edge */
     port_wide_anchor = WIDE_LEFT;
@@ -834,6 +848,10 @@ static void fishing_hud_show(struct task *task)
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
 #ifdef NONMATCHING
     port_wide_anchor = WIDE_MIDDLE;
+    present_untimed(FALSE);
+    if (frame_step != 0) {
+        return;
+    }
 #endif
     if (stage_group() == STAGE_GROUP_FIELD) {
         rings_shown = -1;
@@ -1025,8 +1043,16 @@ static void fishing_draw_score(int score)
     Float wave;
     Float glow;
     int green;
+#ifdef NONMATCHING
+    /* fishing_hud_show's draw on step 1, for the second picture */
+    int later = frame_step != 0 ? NUMBER_LATER : 0;
+#endif
 
+#ifdef NONMATCHING
+    number.flags = NUMBER_CLAMPED | later;
+#else
     number.flags = NUMBER_CLAMPED;
+#endif
     number.place = NUMBER_LEFT | NUMBER_TOP | NUMBER_DEPTH;
     number.unk_02 = 0;
     number.max = 99999;
@@ -1041,7 +1067,11 @@ static void fishing_draw_score(int score)
         draw(&number);
     }
     lives = lives_count();
+#ifdef NONMATCHING
+    number.flags = NUMBER_CLAMPED | NUMBER_ZEROS | later;
+#else
     number.flags = NUMBER_CLAMPED | NUMBER_ZEROS;
+#endif
     number.max = 99;
     number.value = lives;
     number.pos.x = 49.0F;
@@ -1050,14 +1080,30 @@ static void fishing_draw_score(int score)
         draw(&number);
     }
     rings = (Sint16)ring_count();
+#ifdef NONMATCHING
+    number.flags = NUMBER_CLAMPED | NUMBER_ZEROS | later;
+#else
     number.flags = NUMBER_CLAMPED | NUMBER_ZEROS;
+#endif
     number.max = 999;
     number.value = rings;
     number.pos.x = 46.0F;
     number.pos.y = (stage_group() == STAGE_GROUP_FIELD) ? 32.0F : 57.0F;
     if (rings == 0) {
+#ifdef NONMATCHING
+        /* step 0's draw steps the blink on 0x400 and shows it. step 1's
+         * shows it half a step on, between this frame's first picture and
+         * the next */
+        if (later) {
+            wave = njSin(fishing_ring_blink + 0x200);
+        } else {
+            fishing_ring_blink += 0x400;
+            wave = njSin(fishing_ring_blink);
+        }
+#else
         fishing_ring_blink += 0x400;
         wave = njSin(fishing_ring_blink);
+#endif
         glow = 1.0F - (wave * wave);
     } else {
         glow = 1.0F;

@@ -295,6 +295,24 @@ static void item_box_air_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    /* the draw reads the panel's turn and the box's two scales from the
+     * box's record, and the step moves them after the draw. a split frame
+     * is a frame of play shown as two pictures. its second follows the
+     * frame's last step and draws the box by this callback, so it would
+     * show the turn the next first picture shows. present_read names the
+     * three, so that the second picture draws them as the last step's draw
+     * would have, and each picture shows a new turn */
+    {
+        struct item_box_air *box = EXTRA(task)->box;
+
+        if (box != NULL) {
+            present_read(task, &box->panel_ang,
+                         sizeof(box->panel_ang) + sizeof(box->burst) +
+                             sizeof(box->grow));
+        }
+    }
+#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 20.0F)) {
         return;
     }
@@ -326,7 +344,8 @@ static void item_box_air_draw(struct task *task)
     njPopMatrix(1);
 }
 
-/* a record from the heap, zeroed, or NULL when the heap has no room */
+/* a record from the heap, zeroed. it clears the record unchecked, so with no
+ * room on the heap it writes through null, and then returns null */
 static struct item_box_air *item_box_air_alloc(void)
 {
     struct item_box_air *box;
@@ -352,6 +371,16 @@ static void item_box_air_lower_draw(NJS_OBJECT *object)
     draw_control_save();
     njControl3D(NJD_CONTROL_3D_OFFSET_MATERIAL);
     color.r = color.g = color.b = (1.0F - item_box_air_current->burst) * 0.25F;
+    /* @bug uninitialized: color's alpha goes unset. the draw stores blue,
+     * green and red (FMOV.S FR3,@(R0,R15) at 0x8c0610a2 to 0x8c0610aa) and
+     * passes the color at R15 plus 4 (ADD #4,R4 at 0x8c0610ae), whose
+     * alpha slot no store reaches. the offset material adds that alpha to
+     * the lower part's */
+#ifdef NONMATCHING
+    /* repairs the unset alpha the tag names: this side adds 0, so the lower
+     * part keeps its own alpha */
+    color.a = 0.0F;
+#endif
     njSetConstantMaterial(&color);
     njSimpleDrawObject(object);
     draw_control_restore();

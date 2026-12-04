@@ -268,7 +268,17 @@ static void glass_shard_wait(struct task *task)
         work->pos.x += object->pos[0];
         work->pos.y += object->pos[1];
         work->pos.z += object->pos[2];
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* this side takes the power by SH4ZAM's multiplications, which
+         * give 1 or -1 exactly */
+        SHARD_SPIN(work) = shz_powif(-1.0F, (int)SHARD(work)->index);
+#else
         SHARD_SPIN(work) = powf(-1.0F, (int)SHARD(work)->index);
+#endif
+#else
+        SHARD_SPIN(work) = powf(-1.0F, (int)SHARD(work)->index);
+#endif
         task->destructor = glass_shard_destroy;
         task->draw = glass_shard_draw;
     }

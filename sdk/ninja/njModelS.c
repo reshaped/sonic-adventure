@@ -782,7 +782,19 @@ Sint32 _njSimpleCalcModel(NJS_MODEL *model)
         if (view_center.z - radius > _nj_far_clip_) {
             return -1;
         }
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* the sphere's far z lies past the near clip, which njInitGlobal sets
+         * to 1 and njClipZ to 1 or more, and at most the far clip plus 2r.
+         * so SH4ZAM's shz_invf_fsrra, FSRRA of its square, gives its
+         * reciprocal, within 2^-20. the reciprocal culls the model alone */
+        sphere_reciprocal = shz_invf_fsrra(view_center.z + radius);
+#else
         sphere_reciprocal = 1.0F / (view_center.z + radius);
+#endif
+#else
+        sphere_reciprocal = 1.0F / (view_center.z + radius);
+#endif
 
         /* @hack spelling: screen_center_x set inside the first sum with a
          * comma, which loads projection_x into FR9 and the view center's x into
@@ -946,18 +958,15 @@ ALWAYS_INLINE void send_textured(const struct calc_vertex *vertex, Uint32 pcw,
 #ifdef NONMATCHING
 /* this side's helper neither stores the intensity nor writes back the
  * vertex's cache line. each reader of vertex->intensity, a smooth clipper or
- * EMIT_SMOOTH_POLYGON, stores it first. FIPR takes the normal, then light2,
- * as the shipped FIPR FV4,FV0 does. this side gives both a fourth lane of 0.
+ * EMIT_SMOOTH_POLYGON, stores it first. the dot is SH4ZAM's, of three floats.
  * the shipped fourth term is 0 times FR7, which the pair load into DR6 fills
  * with vertex->clip. clip's bits read as 0 or a denormal, so that term is 0
  * too */
 ALWAYS_INLINE void NJM_SET_POLY_STRIP(struct calc_vertex *vertex, Uint32 pcw)
 {
     const NJS_ARGB *diffuse = &_nj_light_material_.diffuse;
-    Float intensity =
-        iamb - zam_fipr(shz_vec4_init(vertex->normal.x, vertex->normal.y,
-                                      vertex->normal.z, 0.0F),
-                        shz_vec4_init(light2.x, light2.y, light2.z, 0.0F));
+    Float intensity = iamb - shz_vec3_dot(zam_load_vec3(&vertex->normal),
+                                          zam_load_vec3(&light2));
 
     send_color(vertex, pcw, diffuse->a, diffuse->r * intensity,
                diffuse->g * intensity, diffuse->b * intensity);
@@ -1047,18 +1056,16 @@ void NJM_SET_POLY_X_STRIP(struct calc_vertex *vertex, Uint32 pcw)
  * is SIMPLE_INTENSITY(vertex->normal) */
 #ifdef DREAMCAST
 #ifdef NONMATCHING
-/* FIPR takes light2, then the normal, as the shipped FIPR FV8,FV0 does. this
- * side gives both a fourth lane of 0. the shipped fourth term is 0 times FR11,
- * which the pair move into DR10 fills with iamb. for a finite iamb, that term
- * is 0 too */
+/* the dot is SH4ZAM's, of three floats. the shipped fourth term is 0 times
+ * FR11, which the pair move into DR10 fills with iamb. for a finite iamb,
+ * that term is 0 too */
 ALWAYS_INLINE void _NJM_SET_TEX_STRIP(struct calc_vertex *vertex, Uint32 pcw,
                                       NJS_TEX *uv)
 {
-    send_textured(
-        vertex, pcw, (Float)uv->u * TEX_SCALE, (Float)uv->v * TEX_SCALE,
-        iamb - zam_fipr(shz_vec4_init(light2.x, light2.y, light2.z, 0.0F),
-                        shz_vec4_init(vertex->normal.x, vertex->normal.y,
-                                      vertex->normal.z, 0.0F)));
+    send_textured(vertex, pcw, (Float)uv->u * TEX_SCALE,
+                  (Float)uv->v * TEX_SCALE,
+                  iamb - shz_vec3_dot(zam_load_vec3(&light2),
+                                      zam_load_vec3(&vertex->normal)));
 }
 #else
 /* clang-format off */

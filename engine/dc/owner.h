@@ -18,7 +18,10 @@
  * sa_present_mode calls owner_sixty once a frame */
 void owner_sixty(int on);
 /* discard the overflowed bank's polygon DMA and pending list-end events.
- * the Kamui request queues implement this alongside their interrupt handler */
+ * the Kamui request queues implement this alongside their interrupt handler.
+ * a texture transfer ahead of the polygons ends only in that handler, so the
+ * caller runs in the foreground with the level 6 interrupt enabled, as
+ * owner.c's flips and kmResetPointer do */
 void owner_discard_lists(void);
 /* kmFlipFrameBuffer for a split frame's first picture. at 60 fps its flip
  * waits for no vblank. it goes on once the tile accelerator has the lists

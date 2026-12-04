@@ -474,26 +474,67 @@ int check(pc::Sound &sound)
     if (clamped == 0 || out[2 * 32 * PAIRS] != 0) {
         return 3;
     }
-    /* a stream of 17 MB plays from its start as a short one does */
+    /* an end mark ends the stream, though the header counts samples past it
+     * and playable blocks follow */
+    std::vector<uint8_t> marked = adx();
+
+    big(marked, 0x34 + 36 * (PAIRS / 2), 0x8001, 2);
+    if (sound.stream(0, marked.data(), static_cast<uint32_t>(marked.size())) !=
+        SA_OK) {
+        return 29;
+    }
+    sound.render(out.data(), 32 * PAIRS + 8);
+    for (uint32_t i = 0; i < 32 * PAIRS + 8; i++) {
+        int16_t l = i < 32 * (PAIRS / 2) ? left[i] : 0;
+        int16_t r = i < 32 * (PAIRS / 2) ? right[i] : 0;
+
+        if (out[2 * i] != l || out[2 * i + 1] != r) {
+            return 29;
+        }
+    }
+    /* a stream of 17 MB plays from its start to its end as a short one
+     * does. past adx()'s blocks, with its end mark cleared, its blocks are
+     * silent, until its last PAIRS pairs repeat its first. so a stream cut
+     * short anywhere misses them. each piece of PAIRS pairs is checked
+     * against the game's decoder, which carries its delays from piece to
+     * piece as the stream does */
     std::vector<uint8_t> song = adx();
     uint32_t blocks = (17U << 20) / 36;
+    std::vector<int16_t> song_left(32 * PAIRS), song_right(32 * PAIRS);
+    int16_t song_delay_l[2] = {0, 0}, song_delay_r[2] = {0, 0};
     sa_audio_command stop{};
 
     song.resize(0x34 + 36 * blocks + 18, 0);
     big(song, 12, 32 * blocks, 4);
+    big(song, 0x34 + 36 * PAIRS, 0, 2);
+    memcpy(song.data() + 0x34 + 36 * (blocks - PAIRS), song.data() + 0x34,
+           36 * PAIRS);
     big(song, 0x34 + 36 * blocks, 0x8001, 2);
     stop.kind = SA_AUDIO_STREAM_STOP;
     if (sound.stream(0, song.data(), static_cast<uint32_t>(song.size())) !=
         SA_OK) {
         return 24;
     }
-    sound.render(out.data(), 32 * PAIRS);
-    sound.submit(&stop, 1);
-    for (uint32_t i = 0; i < 32 * PAIRS; i++) {
-        if (out[2 * i] != left[i] || out[2 * i + 1] != right[i]) {
-            return 25;
+    for (uint32_t at = 0; at < blocks; at += PAIRS) {
+        uint32_t pairs = blocks - at < PAIRS ? blocks - at : PAIRS;
+
+        ADX_DecodeSte2(reinterpret_cast<int8_t *>(song.data() + 0x34 + 36 * at),
+                       static_cast<int32_t>(2 * pairs), song_left.data(),
+                       song_delay_l, song_right.data(), song_delay_r, 7334,
+                       -3283);
+        sound.render(out.data(), 32 * pairs);
+        for (uint32_t i = 0; i < 32 * pairs; i++) {
+            if (out[2 * i] != song_left[i] || out[2 * i + 1] != song_right[i]) {
+                fprintf(stderr,
+                        "sound: the long stream's frame %u is %d %d, "
+                        "the game's %d %d\n",
+                        32 * at + i, out[2 * i], out[2 * i + 1], song_left[i],
+                        song_right[i]);
+                return 25;
+            }
         }
     }
+    sound.submit(&stop, 1);
     /* told to wait 10 ms, a stream is silent for 441 frames, then plays
      * from its start */
     sa_audio_command wait{};

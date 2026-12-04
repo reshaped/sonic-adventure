@@ -313,8 +313,21 @@ static void event_orbs_step(struct task *task)
          * share, 37 of event_orbs_draw's 512 */
         if (remaining) {
             do {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+                /* one FSCA gives the sine and the cosine, the bits the
+                 * shipped njSin and njCos give by one each */
+                shz_sincos_t turn = zam_fsca(orb->ang);
+                Float x = turn.sin * orb->radius;
+                Float z = turn.cos * orb->radius;
+#else
                 Float x = njSin(orb->ang) * orb->radius;
                 Float z = njCos(orb->ang) * orb->radius;
+#endif
+#else
+                Float x = njSin(orb->ang) * orb->radius;
+                Float z = njCos(orb->ang) * orb->radius;
+#endif
 
                 orb->pos.x = player->pos.x + (x * RING_SCALE) + OFFSET_X;
                 orb->pos.y =
@@ -342,8 +355,20 @@ static void event_orbs_step(struct task *task)
         int remaining;
 
         for (remaining = work->tick; remaining != 0; remaining--) {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            /* as in ORBS_RING */
+            shz_sincos_t turn = zam_fsca(orb->ang);
+            Float x = turn.sin * orb->radius;
+            Float z = turn.cos * orb->radius;
+#else
             Float x = njSin(orb->ang) * orb->radius;
             Float z = njCos(orb->ang) * orb->radius;
+#endif
+#else
+            Float x = njSin(orb->ang) * orb->radius;
+            Float z = njCos(orb->ang) * orb->radius;
+#endif
             Float px = player->pos.x + (x * RING_SCALE) + OFFSET_X;
             Float y = orb->height;
             Float py = player->pos.y + (y * RING_SCALE) + OFFSET_Y;

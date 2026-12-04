@@ -147,7 +147,14 @@ static void mountain_lamp_draw(struct task *task)
     color.r = work->scl.x;
     color.g = work->scl.y;
     color.b = work->scl.z;
+#ifdef NONMATCHING
+    /* the dim steps on after this read, on a frame's first step alone, and
+     * starts over at 0. the second picture's pass reads it half a step back,
+     * as port.h's HALFWAY_BACK says */
+    color.a -= HALFWAY_BACK(VARS(work)->dim, FLICKER_STEP);
+#else
     color.a -= VARS(work)->dim;
+#endif
     if (TASK_TIMER(work) >= FLICKER_DRAWS - 1) {
         TASK_TIMER(work) = 0;
         VARS(work)->dim = 0.0F;

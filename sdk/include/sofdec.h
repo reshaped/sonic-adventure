@@ -541,7 +541,8 @@ void ADXRNA_SetTotalNumSmpl(ADXRNA rna, Sint32 nsmpl);
  * is passed */
 Sint32 ADXRNA_SetStmHdInfo(ADXRNA rna, char *hdinfo);
 
-/* Sofdec's own fill and copy of nword 4-byte words */
+/* Sofdec's own fill and copy of nword 4-byte words, at addresses on 4. make
+ * dc's copy is SH4ZAM's shz_memcpy4, so its blocks must not overlap */
 void UTY_MemsetDword(void *dst, Uint32 value, Uint32 nword);
 void UTY_MemcpyDword(void *dst, const void *src, Uint32 nword);
 /* UTY_PushFr stores FR12 to FR15 and the second bank within the 84 bytes at a

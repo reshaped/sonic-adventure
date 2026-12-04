@@ -414,6 +414,14 @@ static void egm2_trail_create(NJS_POINT3 *pos)
         work->pos.z = pos->z;
         task->step = egm2_trail_step;
         task->draw = egm2_trail_draw;
+#ifdef NONMATCHING
+        /* the missile's destructor, which releases nothing. no picture
+         * replays the draws of a task deleted with a destructor. so a puff
+         * that draws its last frame on a split frame's step 0, and whose
+         * task is deleted on step 1, is gone from the second picture, as
+         * its step 1 left it */
+        task->destructor = egm2_missile_destroy;
+#endif
     }
 }
 
@@ -446,9 +454,22 @@ static void egm2_trail_draw(struct task *task)
     NJS_ARGB color;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the puff steps its frame and then draws. a missile leaves one on a
+     * random step, so one that a split frame's step 1 makes drew nothing on
+     * step 0, and the second picture's pass calls no callback of it. so the
+     * puff draws on step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end. its sprite is the second picture's
+     * own, and stands for the one its task drew on step 0 */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     njPushMatrix(NULL);
     color.a = 0.75F;
     color.r = color.g = color.b = 1.0F;
@@ -469,6 +490,9 @@ static void egm2_trail_draw(struct task *task)
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* set *pos to the muzzle's place in the world. body is the boss's heading,

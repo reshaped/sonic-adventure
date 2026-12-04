@@ -438,9 +438,25 @@ static void scorch_draw(struct task *task)
     struct task_work *work = task->work;
     Float fade;
 
+#ifdef NONMATCHING
+    /* the scorch counts and then draws. the laser makes one on any step, so
+     * one that a split frame's step 1 makes drew nothing on step 0, and the
+     * second picture's pass calls no callback of it. so the scorch draws on
+     * step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end. njDrawLine3D never calls
+     * present_record, so nothing marks the scorch for the pass to skip.
+     * where step 1 drew, as frame_later_draws says, its callback in the pass
+     * draws none: a second line would show the scorch twice. its colors and
+     * points are set ahead of each draw, which reads them alone */
+    if (!FRAME_DRAWS() || (frame_redrawing && frame_later_draws)) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step) {
         return;
     }
+#endif
     fade = (SCORCH_STEPS - TASK_TIMER(work)) * (1.0F / SCORCH_STEPS);
     scorch_colors[0].argb.a = fade * 255.0F;
     fade -= 1.0F / SCORCH_STEPS;
@@ -448,7 +464,15 @@ static void scorch_draw(struct task *task)
     VECTOR_COPY(&scorch_points[0], &work->pos);
     VECTOR_COPY(&scorch_points[1], &work->scl);
     njDrawLine3D(&scorch_line, 1, NJD_TRANSPARENT);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+    /* the draw tries to leave on step 0 alone, as the shipped one does */
+    if (frame_step == 0) {
+        placement_try_leave(task);
+    }
+#else
     placement_try_leave(task);
+#endif
 }
 
 static void scorch_step(struct task *task)

@@ -390,7 +390,16 @@ static void twinkle_candle_flames_draw(struct task *task, NJS_POINT3 *first,
     int second_frame = CANDLE(work)->flame[0];
     int third_frame = CANDLE(work)->flame[1];
 
+#ifdef NONMATCHING
+    /* the flames step on before they draw, on every step. step 1 of a split
+     * frame draws them too, for the second picture, between
+     * present_untimed's begin and end. those sprites stand for the ones step
+     * 0 drew, so that picture shows the frames its own step reached */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njSetConstantMaterial(&material);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
@@ -424,6 +433,9 @@ static void twinkle_candle_flames_draw(struct task *task, NJS_POINT3 *first,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
         material.a = 1.0F;
         njSetConstantMaterial(&material);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -580,9 +592,19 @@ static void twinkle_flag_draw(struct task *task)
         TURN_VIA(njRotateY, work->ang.y, ang);
         texture_set_stage();
         if (njDistanceP2P(&work->pos, &player_work[0]->pos) < FLAG_NEAR(work)) {
+#ifdef NONMATCHING
+            /* the frame steps on after the draw, on a frame's first step
+             * alone. the second picture's pass draws it half a step back,
+             * as port.h's HALFWAY_BACK says */
+            draw_shape_motion(
+                FLAG(work)->action->object, FLAG(work)->action->motion,
+                FLAG(work)->shape,
+                HALFWAY_BACK(FLAG(work)->frame, FLAG_SPEED(work)));
+#else
             draw_shape_motion(FLAG(work)->action->object,
                               FLAG(work)->action->motion, FLAG(work)->shape,
                               FLAG(work)->frame);
+#endif
         } else {
             draw_tree(FLAG(work)->action->object);
         }
@@ -676,9 +698,19 @@ static void twinkle_flag_lamp_draw(struct task *task)
         TURN_VIA(njRotateY, work->ang.y, ang);
         texture_set_stage();
         if (njDistanceP2P(&work->pos, &player_work[0]->pos) < FLAG_NEAR(work)) {
+#ifdef NONMATCHING
+            /* the frame steps on after the draw, on a frame's first step
+             * alone. the second picture's pass draws it half a step back,
+             * as port.h's HALFWAY_BACK says */
+            draw_shape_motion(
+                FLAG(work)->action->object, FLAG(work)->action->motion,
+                FLAG(work)->shape,
+                HALFWAY_BACK(FLAG(work)->frame, FLAG_SPEED(work)));
+#else
             draw_shape_motion(FLAG(work)->action->object,
                               FLAG(work)->action->motion, FLAG(work)->shape,
                               FLAG(work)->frame);
+#endif
         } else {
             draw_tree(FLAG(work)->action->object);
         }

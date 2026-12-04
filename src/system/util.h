@@ -22,8 +22,8 @@ struct task_work;
 #ifdef NONMATCHING
 /* the two quotients as SHC folds them, which the image's pool words hold:
  * 0x4622F986 at 0x8c058db0, in vector_angle, and 0x43360B60 at 0x8c08cb50,
- * in ring_scatter. under -frounding-math GCC folds neither, so each use
- * would run an FDIV */
+ * in ring_scatter. make dc's GCC folds each to nearest as it compiles,
+ * which gives 0x43360B61 for the second */
 #define ANGLE_PER_RADIAN 0x1.45f30cp+13
 #define ANGLE_PER_DEGREE 0x1.6c16cp+7F
 #else
@@ -144,7 +144,7 @@ Float float_approach(Float from, Float to, Float step);
 
 /* TRUE when work->pos projects inside the screen, widened on every side by
  * a margin. the margin is 3000 over pos's distance from camera_work, which
- * must exist, and is unset at distance 0 */
+ * must exist, and 0 at distance 0 */
 Bool draw_on_screen(struct task_work *work);
 /* draw_attr_save keeps _nj_constant_attr_and_ and _nj_constant_attr_or_ in
  * one slot, which draw_attr_restore puts back. saves don't nest, and
@@ -185,7 +185,10 @@ void model_calc_face_normals(NJS_MODEL *model);
  * use it. a strip's normals are read from its meshset's first, as
  * model_calc_face_normals stores them. a point in no polygon divides 0 by 0.
  * a meshset of any other type stops the walk, and leaves that point's sum
- * undivided */
+ * undivided. a port's walk of up to 32 points in strips alone zeroes every
+ * point's normal before it reads a strip, so model->normals must overlap no
+ * meshset's strips or normals. any other model takes the shipped walk, which
+ * zeroes one point's normal at a time */
 void model_calc_point_normals(NJS_MODEL *model);
 /* pose object at frame of motion. each welded point of node_b's model, and
  * its normal, then becomes its partner's in node_a's model, carried into
@@ -227,8 +230,8 @@ void sprite_init(NJS_SPRITE *sprite, NJS_TEXLIST *texlist,
  * surface's slope angles, and ang->y keeps its own. each then adds the turn
  * of the object's force. on a surface facing down, ang->x or ang->z is a
  * half turn less its slope: whichever of the two that puts nearer ang's
- * own. when the nearest contact's object has an owner but no force, ang
- * adds an unset turn */
+ * own. when the nearest contact's object has an owner but no force, the
+ * image's ang adds an unset turn, and a port's adds none */
 int world_sweep_ball(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
                      int skip, Float radius);
 /* world_sweep_all is world_sweep_ball skipping nothing. world_sweep_all_hit

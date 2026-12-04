@@ -13,6 +13,12 @@ struct task;
 #define NUMBER_CLAMPED 0x08
 #define NUMBER_COLON 0x20 /* a colon in each digit's place */
 #define NUMBER_ZEROS 0x40 /* the leading zeros drawn, not left out */
+#ifdef NONMATCHING
+/* drawn on a split frame's step 1 too, where its caller draws there for the
+ * second picture between present_untimed's begin and end. no shipped caller
+ * sets the bit */
+#define NUMBER_LATER 0x80
+#endif
 
 /* hud_number.place's bits. NUMBER_DEPTH holds a depth from 0 to 7, which
  * draws the number that many tenths of priority further back */
@@ -105,6 +111,16 @@ int play_time_get(void);
  * Chase and the cart draw no time, and a board played as a minigame draws
  * its score in the time's place */
 void hud_draw_timer(void);
+#ifdef NONMATCHING
+/* hud_draw, then hud_draw_timer: an action stage's hud, as its loop draws
+ * it */
+void hud_draw_both(void);
+/* draw the hud by draw, hud_draw or hud_draw_both, again in a split frame's
+ * first picture from what the frame's step 0 left, as port.h's present_hud
+ * asks. the ring count's blink shows half a frame on. it puts back what
+ * draw changes of the shown rings, the shown lives and the blink */
+void hud_redraw(void (*draw)(void));
+#endif
 /* time_get_whole gets the time's minutes and seconds, and time_set_whole
  * sets them at the start of the second */
 void time_get_whole(Uint8 *minutes, Uint8 *seconds);

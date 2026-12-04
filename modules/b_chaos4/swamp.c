@@ -112,6 +112,9 @@ static void swamp_waves_step(struct swamp *swamp);
 static void swamp_ripples_step(struct swamp *swamp);
 static void swamp_splash(void);
 static void swamp_draw(struct task *task);
+#ifdef NONMATCHING
+static void swamp_points_halfway(struct swamp *swamp, int ahead);
+#endif
 static void swamp_destroy(struct task *task);
 static void calm_create(void);
 static void calm_step(struct task *task);
@@ -334,6 +337,9 @@ static void swamp_draw(struct task *task)
     if (frame_step == 0) {
         chaos4_dome_draw();
         if (waves_alpha > -1.0F) {
+#ifdef NONMATCHING
+            swamp_points_halfway(swamp, TRUE);
+#endif
             swamp->material.a = waves_alpha;
             swamp->material.r = 0.0F;
             swamp->material.g = 0.0F;
@@ -346,10 +352,39 @@ static void swamp_draw(struct task *task)
             njTranslateV(NULL, &work->pos);
             draw_tree(swamp->water);
             njPopMatrix(1);
+#ifdef NONMATCHING
+            swamp_points_halfway(swamp, FALSE);
+#endif
         }
     }
 }
 
+#ifdef NONMATCHING
+/* in the second picture's pass, move each point of the waves that moves
+ * half its speed on where ahead is TRUE, and put it back where ahead is
+ * FALSE. swamp_waves_step moves each point by its speed on a frame's first
+ * step alone, ahead of the step's draw: the first picture showed that
+ * move, and the next first picture shows the next. a point goes back to
+ * its rest and offset, as swamp_waves_step sets it. a point whose speed is
+ * 0, as each is for Knuckles, stays as it is */
+static void swamp_points_halfway(struct swamp *swamp, int ahead)
+{
+    NJS_POINT3 *points = swamp->waves->model->points;
+    int i;
+
+    if (!frame_redrawing) {
+        return;
+    }
+    for (i = 0; i < swamp->waves->model->nbPoint; i++) {
+        if (swamp->speeds[i] != 0.0F) {
+            points[i].y = ahead ? swamp->rests[i] + swamp->offsets[i] +
+                                      (swamp->speeds[i] * 0.5F)
+                                : swamp->rests[i] + swamp->offsets[i];
+        }
+    }
+}
+
+#endif
 /* the waves' object goes back to the pool before the destructor reads its
  * model. world_object_free only marks the object free, and leaves its
  * model in place */

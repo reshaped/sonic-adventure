@@ -1,9 +1,10 @@
 /* the easy walk's sends, engine/dc/sa1/easy.h's, on a host. a case holds
- * the vertices a meshset leaves in the test's store queue to those it
- * expects. the cases send strips, triangles and quads, whole and cut at
- * z = 1. an untextured meshset's vertuv is null, as a model's may be. the
- * build's sanitizer traps where a send takes an offset from it. the test
- * needs no disc */
+ * the vertices a meshset sends to those it expects, each as the test's store
+ * queue held it at the vertex's PREF, which sends a queue on the SH-4. so a
+ * store after that PREF fails. the cases send strips, triangles and quads,
+ * whole and cut at z = 1. an untextured meshset's vertuv is null, as a
+ * model's may be. the build's sanitizer traps where a send takes an offset
+ * from it. the test needs no disc */
 #include <kamui.h>
 #include <ninja.h>
 #include <signal.h>
@@ -49,15 +50,19 @@ static const struct sa1_live_easy state = {
 };
 
 static struct sa1_easy_vertex queue[QUEUE];
+/* each vertex as the queue held it at its PREF */
+static struct sa1_easy_vertex packets[QUEUE];
 /* the vertices sent so far, each the queue's next */
 static int sends;
 /* the case under test, for a failure's line */
 static const char *running;
 
-/* machine.h's prefetch, a PREF that sends a store queue on the SH-4 */
+/* machine.h's prefetch, a PREF that sends a store queue on the SH-4. it
+ * keeps the vertex as the queue holds it now */
 void _builtin_prefetch(void *p)
 {
-    CHECK(p == &queue[sends]);
+    CHECK(sends < QUEUE && p == &queue[sends]);
+    memcpy(&packets[sends], p, sizeof packets[0]);
     sends++;
 }
 
@@ -140,7 +145,7 @@ static void sends_of(const char *name, Uint16 type, const Sint16 *meshes,
     CHECK(end == &queue[count]);
     CHECK(sends == count);
     for (i = 0; i < count; i++) {
-        const struct sa1_easy_vertex *got = &queue[i];
+        const struct sa1_easy_vertex *got = &packets[i];
         const struct sa1_easy_point *a = &points[want[i].point];
         const struct sa1_easy_point *b =
             &points[want[i].to_point < 0 ? want[i].point : want[i].to_point];
@@ -148,6 +153,7 @@ static void sends_of(const char *name, Uint16 type, const Sint16 *meshes,
         const NJS_TEX *pair_b =
             &pairs[want[i].to_pair < 0 ? want[i].pair : want[i].to_pair].tex;
 
+        CHECK(memcmp(&queue[i], got, sizeof *got) == 0);
         CHECK(got->control == want[i].control);
         if (want[i].to_point < 0) {
             CHECK(got->x == a->x && got->y == a->y);
@@ -162,11 +168,11 @@ static void sends_of(const char *name, Uint16 type, const Sint16 *meshes,
             CHECK(got->reciprocal_z == 1.0F);
         }
         CHECK(got->intensity == crossed(&want[i], a->intensity, b->intensity));
+        /* a pair's coordinates count 256 to one, by a scale of the test's
+         * own and not the walk's EASY_SCALE */
         if (textured) {
-            CHECK(got->u ==
-                  crossed(&want[i], pair_a->u, pair_b->u) * EASY_SCALE);
-            CHECK(got->v ==
-                  crossed(&want[i], pair_a->v, pair_b->v) * EASY_SCALE);
+            CHECK(got->u == crossed(&want[i], pair_a->u, pair_b->u) / 256.0F);
+            CHECK(got->v == crossed(&want[i], pair_a->v, pair_b->v) / 256.0F);
         } else {
             CHECK(word(got->u) == UNWRITTEN && word(got->v) == UNWRITTEN);
         }

@@ -1309,7 +1309,8 @@ bool Raster::Impl::make_scaled(Scaled &s, VkExtent2D size, std::string &why)
 }
 
 /* where the picture shows in the window's image. it is the largest
- * rectangle of the picture's aspect, in the middle */
+ * rectangle of the picture's aspect, in the middle. a window too narrow or
+ * too low for a pixel of it shows none, as one of no size */
 VkRect2D Raster::Impl::region() const
 {
     uint32_t w = swap_extent.width;
@@ -1319,6 +1320,9 @@ VkRect2D Raster::Impl::region() const
     uint32_t fit_w = w * down <= h * across ? w : h * across / down;
     uint32_t fit_h = w * down <= h * across ? w * down / across : h;
 
+    if (fit_w == 0 || fit_h == 0) {
+        return {{0, 0}, {0, 0}};
+    }
     return {{static_cast<int32_t>((w - fit_w) / 2),
              static_cast<int32_t>((h - fit_h) / 2)},
             {fit_w, fit_h}};

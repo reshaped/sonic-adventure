@@ -1,5 +1,10 @@
 #include <errno.h>
 #include <math.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <mathf.h>
+#endif
+#endif
 
 extern float _in_atan2s(float y, float x);
 
@@ -7,6 +12,13 @@ double atan2(double y, double x)
 {
     double result;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* a double is a float here, so this side returns atan2f's result,
+     * SH4ZAM's */
+    return atan2f(y, x);
+#endif
+#endif
     result = _in_atan2s(y, x);
     /* under -fpu=single a double is a float, one unsigned long wide. a NaN
      * result sets errno to EDOM, and an infinite one ERANGE */

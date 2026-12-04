@@ -209,6 +209,20 @@ static void buyon_part_draw(struct task *task)
 {
     struct task_work *work = task->work;
     Angle angle;
+#ifdef NONMATCHING
+    /* a part draws its frame, then adds its parent's rate to it, on each
+     * step. the second picture's pass finds the frame a step on from what
+     * the last step drew, unless present_rewound says it gave the frame
+     * that step found, so it takes the rate off, where the frame didn't
+     * start over at 0. buyon_deformed_draw takes it off for part 1 before
+     * it calls this, so only the task's own callback does here. the pass
+     * puts the work back after that call */
+    if (present_drawing(task) && task->draw == buyon_part_draw &&
+        !present_rewound(task) &&
+        VARS(work)->frame >= RATE(task->parent->work)) {
+        VARS(work)->frame -= RATE(task->parent->work);
+    }
+#endif
     if (!frame_step) {
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -673,6 +687,15 @@ static void buyon_deformed_draw(struct task *task)
     Float dz;
     int row;
     int column;
+#ifdef NONMATCHING
+    /* part 1 draws its frame, then adds its parent's rate to it, as
+     * buyon_part_draw says. present_drawing holds only while the pass calls
+     * the task's own callback, and part 1's callback is this */
+    if (present_drawing(task) && !present_rewound(task) &&
+        VARS(work)->frame >= RATE(task->parent->work)) {
+        VARS(work)->frame -= RATE(task->parent->work);
+    }
+#endif
     if (frame_step) {
         return;
     }

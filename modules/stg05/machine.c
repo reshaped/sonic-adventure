@@ -137,7 +137,15 @@ static void mountain_machine_draw(struct task *task)
         TURN_VIA(njRotateZ, work->ang.z, ang);
         TURN_VIA(njRotateX, work->ang.x, ang);
         TURN_VIA(njRotateY, work->ang.y, ang);
+#ifdef NONMATCHING
+        /* the frame steps on after the draw, on a frame's first step alone.
+         * the second picture's pass draws it half a step back, as port.h's
+         * HALFWAY_BACK says */
+        draw_action(&mountain_machine_action,
+                    HALFWAY_BACK(VARS(work)->frame, MACHINE_SPEED));
+#else
         draw_action(&mountain_machine_action, VARS(work)->frame);
+#endif
         njPopMatrix(1);
         /* @hack spelling: the frame tested in the assignment, which compares
          * the sum in FR1 (0x0c906b1c, 0x0c906b1e); as two statements, the

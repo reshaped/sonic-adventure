@@ -183,6 +183,9 @@ static void card_hand_run(struct task *task)
 {
     struct task_work *work = task->work;
     int i;
+#ifdef NONMATCHING
+    Float fade;
+#endif
 
     if (stage_get_stage_act() != STAGE_ACT(STAGE_CASINO, 3)) {
         task_kill(task);
@@ -232,7 +235,20 @@ static void card_hand_run(struct task *task)
         task_kill(task);
         return;
     }
+#ifdef NONMATCHING
+    /* the hand has no callback, so the pass of a split frame, a frame of
+     * play shown as two pictures, would replay step 0's 2D for the second.
+     * step 1 draws the hand for that picture where port.h's FRAME_DRAWS
+     * says, its blink as that step counted it down. every piece of its 2D
+     * is an njDrawSprite2D sprite, drawn between present_untimed's begin
+     * and end, so step 1's stand there for its task's step 0 2D, and each
+     * picture shows the hand once. where FRAME_DRAWS says not, the pass
+     * replays step 0's 2D */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_INVSRCALPHA);
@@ -267,15 +283,33 @@ static void card_hand_run(struct task *task)
         }
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+#ifdef NONMATCHING
+        /* the name fades on a frame's first step alone, ahead of its draw.
+         * step 1 draws it from a local half the next step 0's fade on,
+         * halfway between the first pictures, where that step will fade
+         * it */
+        if (!frame_step && HAND_VARS(work)->countdown < HAND_FADE) {
+            HAND_VARS(work)->fade -= HAND_FADE_RATE;
+        }
+        fade = HAND_VARS(work)->fade;
+        if (frame_step && HAND_VARS(work)->countdown - 1 < HAND_FADE) {
+            fade -= HAND_FADE_RATE * 0.5F;
+        }
+        draw_set_material(fade, 1.0F, 1.0F, 1.0F);
+#else
         if (HAND_VARS(work)->countdown < HAND_FADE) {
             HAND_VARS(work)->fade -= HAND_FADE_RATE;
         }
         draw_set_material(HAND_VARS(work)->fade, 1.0F, 1.0F, 1.0F);
+#endif
         njDrawSprite2D(&card_hand_sprite, HAND_VARS(work)->hand, -2.0F,
                        NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
         njDrawSprite2D(&card_hand_sprite, HAND_VARS(work)->hand, -2.01F,
                        NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
@@ -501,15 +535,48 @@ static void card_sparkle_run(struct task *task)
     Float x;
     Float z;
     Angle ang;
+#ifdef NONMATCHING
+    Float radius;
+    Float y;
+#endif
 
+#ifdef NONMATCHING
+    /* a sparkle has no callback, so the pass of a split frame would replay
+     * step 0's sprite for the second picture. step 1 draws the sprite for
+     * that picture where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end, where it stands for the step 0
+     * sprite. step 0 moves the sparkle out 1 and down 2 after its draw, so
+     * step 1 draws it half that back, halfway between the first pictures,
+     * with its next frame. a sparkle made since step 0, at frame 0, hasn't
+     * moved, and draws first in the next first picture, as it did. step 1
+     * writes nothing a step reads */
+    if (!FRAME_DRAWS() || (frame_step && !SPARKLE_VARS(work)->frame)) {
+        return;
+    }
+#else
     if (frame_step) {
         return;
     }
+#endif
     if (!(task->parent->work->flags & CARD_HELD)) {
+#ifdef NONMATCHING
+        radius = SPARKLE_VARS(work)->radius;
+        y = work->pos.y;
+        if (frame_step) {
+            radius -= 0.5F;
+            y += 1.0F;
+            present_untimed(TRUE);
+        }
+        x = njSin(work->ang.y) * radius;
+        z = njCos(work->ang.y) * radius;
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x + x, y, work->pos.z + z);
+#else
         x = njSin(work->ang.y) * SPARKLE_VARS(work)->radius;
         z = njCos(work->ang.y) * SPARKLE_VARS(work)->radius;
         njPushMatrix(NULL);
         njTranslate(NULL, work->pos.x + x, work->pos.y, work->pos.z + z);
+#endif
         TURN_VIA(njRotateY, camera_work->ang.y, ang);
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
@@ -519,6 +586,12 @@ static void card_sparkle_run(struct task *task)
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_INVSRCALPHA);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        if (frame_step) {
+            present_untimed(FALSE);
+            return;
+        }
+#endif
         SPARKLE_VARS(work)->radius += 1.0F;
         work->pos.y -= 2.0F;
         if (++SPARKLE_VARS(work)->frame == SPARKLE_FRAMES) {

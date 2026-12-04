@@ -23,9 +23,20 @@ LINK = re.compile(r'(?:\]\(\s*|^ {0,3}\[[^\]^][^\]]*\]:\s*)<?([^\s)>]+)')
 URL = re.compile(r'[A-Za-z][\w+.-]*://\S*')
 # a path to a Markdown file, # and an anchor
 NAMED = re.compile(r'([\w./-]+\.md)#([\w-]+)')
-# a link into a GitHub repository at a commit or branch, short of the punctuation that ends a sentence around it
-GITHUB = re.compile(r'(https://github\.com/[\w.-]+/[\w.-]+)/(?:blob|tree)/([\w.-]*\w)'
+# a link into a GitHub repository at a commit or branch, short of the punctuation that ends a sentence around it: a
+# page of the repository's at it, or a file's raw text. it gives the repository's owner and name, less a .git, and the
+# commit or branch
+GITHUB = re.compile(r'https://(?:github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?/(?:blob|tree|commit|raw)'
+                    r'|raw\.githubusercontent\.com/([\w.-]+/[\w.-]+?)(?:\.git)?)/([\w.-]*\w)'
                     r'(?:[/#?][^\s)>"\'`]*[^\s)>"\'`.,;:!?])?')
+# a repository's address on GitHub, around its owner and name
+HOST = re.compile(r'^https://github\.com/|\.git$')
+# dc.mk's pin of SH4ZAM, the address make fetches its files from, indented or not: the repository's owner and name,
+# and the commit's 40 hex digits
+FETCHED = re.compile(r'^[ \t]*SH4ZAM_AT[ \t]*:?=[ \t]*https://raw\.githubusercontent\.com/([\w.-]+/[\w.-]+)/'
+                     r'([0-9a-f]{40})[ \t]*$', re.M)
+# the file that holds that pin
+PORT = 'dc.mk'
 
 
 def read(path):
@@ -60,15 +71,18 @@ def slug(heading):
 
 def anchors(lines):
     """The anchor GitHub gives each # heading in a Markdown file's lines, out
-    of code blocks: its slug, or for the nth repeat of a slug, the slug, a
-    hyphen and n."""
+    of code blocks: its slug, or where an earlier heading took that, the
+    slug, a hyphen and n, the slug's next number, counted on past each
+    anchor an earlier heading took."""
     code, seen, found = fenced(lines), collections.Counter(), set()
     for number, line in enumerate(lines, 1):
         heading = number not in code and HEADING.fullmatch(line)
         if heading:
-            name = slug(heading[1] or '')
-            found.add(f'{name}-{seen[name]}' if seen[name] else name)
-            seen[name] += 1
+            name = anchor = slug(heading[1] or '')
+            while anchor in found:
+                seen[name] += 1
+                anchor = f'{name}-{seen[name]}'
+            found.add(anchor)
     return found
 
 
@@ -93,13 +107,16 @@ def unresolved(paths):
     file's directory, or from the root where it starts with /; or, in any
     file's text but a Markdown link or a URL, a path from the root to a
     Markdown file, then # and an anchor. It names a tracked file or
-    directory, and its anchor a heading of its Markdown file. A link that
-    starts REPOSITORY/blob/COMMIT or REPOSITORY/tree/COMMIT, where
-    REPOSITORY is https://github.com/OWNER/NAME exactly as tools/SHA256SUMS
-    spells a vendored tool's, names the commit tools/SHA256SUMS pins for
-    that tool."""
+    directory, and its anchor a heading of its Markdown file. A link into
+    a repository at a commit, as GITHUB reads one, names the commit
+    tools/SHA256SUMS pins where the repository is a vendored tool's, and
+    the commit dc.mk's SH4ZAM_AT fetches from where it is that one. A link
+    names a repository by its owner and name, whatever their case."""
     _, tools = vendor.read()
-    pins = {repository: (name, commit) for name, (repository, commit, _) in tools.items()}
+    pins = {HOST.sub('', repository).lower(): ('tools/SHA256SUMS', name, commit)
+            for name, (repository, commit, _) in tools.items()}
+    for fetched in FETCHED.finditer(Path(PORT).read_text() if Path(PORT).exists() else ''):
+        pins[fetched[1].lower()] = PORT, posixpath.basename(fetched[1]), fetched[2]
     # a vendored tool's citations name its own repository's files
     vendored = tuple(f'tools/{name}/' for name in tools)
     files = set(paths)
@@ -141,9 +158,9 @@ def unresolved(paths):
                 if problem:
                     found.append(f'{path}:{number}: {citation}: {problem}')
             for link in GITHUB.finditer(line):
-                pin = pins.get(link[1])
-                if pin and link[2] != pin[1]:
-                    found.append(f'{path}:{number}: {link[0]}: tools/SHA256SUMS pins {pin[0]} at {pin[1]}')
+                pin = pins.get((link[1] or link[2]).lower())
+                if pin and link[3] != pin[2]:
+                    found.append(f'{path}:{number}: {link[0]}: {pin[0]} pins {pin[1]} at {pin[2]}')
     return found
 
 
@@ -156,6 +173,9 @@ def tracked():
 # the tree test reads this file too, so the fixtures build each anchored .md path and shckit link from these
 PIN = '1' * 40
 SHCKIT = 'https://github.com/reshaped/shckit'
+# SH4ZAM's repository, and dc.mk's line that pins it at PIN
+SH4ZAM = 'https://github.com/gyrovorbis/sh4zam'
+PINNED = f'SH4ZAM_AT := https://raw.githubusercontent.com/gyrovorbis/sh4zam/{PIN}\n'
 GUIDE = 'GUIDE.md'
 # the guide's anchors are guide, build, tags and tags-1
 FILES = {
@@ -183,6 +203,11 @@ class Anchors(unittest.TestCase):
 
     def test_numbers_each_repeat_of_a_slug_in_document_order(self):
         self.assertEqual(anchors(['# Tags', '## Tags', '### Tags!', '#### Tag']), {'tags', 'tags-1', 'tags-2', 'tag'})
+
+    def test_numbers_a_slug_past_each_anchor_a_heading_before_it_took(self):
+        # the second Tags takes tags-1, so Tags-1's takes tags-1-1. a-1 comes first, so the second a takes a-2
+        self.assertEqual(anchors(['# Tags', '# Tags', '# Tags-1', '# Tags']), {'tags', 'tags-1', 'tags-1-1', 'tags-2'})
+        self.assertEqual(anchors(['# a-1', '# a', '# a', '# a-2']), {'a-1', 'a', 'a-2', 'a-2-1'})
 
     def test_reads_no_heading_in_a_code_block(self):
         lines = ['# Toolchain', '````sh', '```', '# in the block', '````', '~~~', '# in another', '~~~',
@@ -233,8 +258,39 @@ class Citations(unittest.TestCase):
             f'src/a.c:3: {GUIDE}#seams: no heading of {GUIDE} has this anchor',
         ])
 
+    def test_a_link_into_sh4zam_names_the_commit_the_port_fetches(self):
+        # a link to the repository alone names no commit, and dc.mk's own line names the commit it pins
+        files = {'PORTS.md': f'[SH4ZAM]({SH4ZAM}/tree/{PIN}), [its guide]({SH4ZAM}/blob/{PIN}/AGENTS.md) and '
+                             f'[its home]({SH4ZAM})\n',
+                 PORT: f'# SH4ZAM, from {SH4ZAM}\n{PINNED}'}
+        self.assertEqual(check(files), [])
+        other = '2' * 40
+        # make reads the line indented as well
+        for line in (PINNED.replace(PIN, other), '  ' + PINNED.replace(PIN, other)):
+            self.assertEqual(check({**files, PORT: line}), [
+                f'PORTS.md:1: {SH4ZAM}/tree/{PIN}: dc.mk pins sh4zam at {other}',
+                f'PORTS.md:1: {SH4ZAM}/blob/{PIN}/AGENTS.md: dc.mk pins sh4zam at {other}'])
+        # a tree with no such line pins nothing, and a branch or a short hash is no pin
+        self.assertEqual(check({**files, PORT: '# no pin\n'}), [])
+        for ref in ('main', PIN[:7]):
+            self.assertIsNone(FETCHED.search(PINNED.replace(PIN, ref)), ref)
+        # a commit's page, a file's raw text, the owner in another case, and the repository with .git name a commit
+        raw = 'https://raw.githubusercontent.com/gyrovorbis/sh4zam'
+        forms = (f'{SH4ZAM}/commit/{{0}}', f'{raw}/{{0}}/AGENTS.md', f'{SH4ZAM}/raw/{{0}}/LICENSE',
+                 'https://github.com/GyroVorbis/SH4ZAM/tree/{0}', f'{SH4ZAM}.git/blob/{{0}}/README.md')
+        text = ''.join(f'[{number}]({form.format(PIN)})\n' for number, form in enumerate(forms))
+        self.assertEqual(check({'PORTS.md': text, PORT: PINNED}), [])
+        self.assertEqual(check({'PORTS.md': text, PORT: PINNED.replace(PIN, other)}), [
+            f'PORTS.md:{number}: {form.format(PIN)}: dc.mk pins sh4zam at {other}'
+            for number, form in enumerate(forms, 1)])
+
 
 class Tree(unittest.TestCase):
+    def test_dc_mk_pins_sh4zam_at_a_commit(self):
+        # where FETCHED read no line of dc.mk, no link into SH4ZAM's repository would be held to the pin
+        self.assertEqual(len(FETCHED.findall((ROOT / PORT).read_text())), 1,
+                         f'{PORT}: not one line that sets SH4ZAM_AT to its address at a commit')
+
     def test_every_citation_in_the_tree_resolves(self):
         if not (ROOT / '.git').exists():
             self.skipTest('not a git checkout, so no list of the files it tracks')

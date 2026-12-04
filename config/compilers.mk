@@ -96,16 +96,17 @@ ASMFLAGS := -cpu=sh4 -endian=little -sjis -private
 # its .c. A per-source flag names the source's stub object too, where it has
 # one, and is private: the object depends on its stub, which would otherwise
 # inherit the flag from it and take it twice. own names each source's GCC
-# object too, whose compile reads four of SHC's flags and ignores the rest.
-# GCC reads -optimize=0 alone, as -O0. tools/floats.py reads -fpu=single,
-# -double=float and -aggressive=2. It respells the source's floating
-# constants as SHC reads them under the first two. Under -aggressive=2 it
-# fails on a division SHC computes by a reciprocal no normal float holds
-# exactly. So each line below that adds one of the four to a source, or
-# takes -fpu=single from it, names the source's GCC object too. The native
-# slice's object of a source, obj/SOURCE.o under the slice's directory,
-# passes through tools/floats.py as well. own names it by a pattern, since
-# make reads this file before the slice names its directory
+# object too, whose compile reads -optimize=0 alone of SHC's flags, as -O0.
+# The native slice's object of a source, obj/SOURCE.o under the slice's
+# directory, reads three more: it passes through tools/floats.py, which
+# reads -fpu=single, -double=float and -aggressive=2. It respells the
+# source's floating constants as SHC reads them under the first two. Under
+# -aggressive=2 it fails on a division SHC computes by a reciprocal no normal
+# float holds exactly. So each line below that adds one of the four to a
+# source, or takes -fpu=single from it, names the source's GCC object too,
+# by which engine/mk/native.mk finds -double=float's. own names the slice's
+# object by a pattern, since make reads this file before the slice names its
+# directory
 own = $(foreach s,$1,$(eval build/$s.obj build/stub/$s.obj build/dc/$s.o: private GAME += $2)$(eval %/obj/$s.o: private GAME += $2))
 $(call own,modules/advertise/game_bug modules/al_race/menu \
     modules/al_race/racer \

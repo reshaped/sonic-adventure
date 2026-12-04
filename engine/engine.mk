@@ -14,9 +14,9 @@ $(error the engine's goals need Python 3.9 or later, as python3)
 endif
 
 # The engine's host code builds with the host's compilers: CC for C, and
-# CXX, make's g++ unless the environment names another, for C++. The flags
-# hold what a compiler can of ENGINE.md#c-abi and of the C++ the
-# runtime may use
+# CXX, make's g++ unless the environment names another, for C++, but where a
+# rule names one of the native slice's own, as below. The flags hold what a
+# compiler can of ENGINE.md#c-abi and of the C++ the runtime may use
 ENGINE_CFLAGS   := -std=c17 -Wall -Wextra -Werror -pedantic
 ENGINE_CXXFLAGS := -std=c++17 -fno-exceptions -fno-rtti -Wall -Wextra -Werror -pedantic
 ENGINE_INCLUDE  := engine/include
@@ -100,16 +100,17 @@ engine-save: build/engine/tests/save
 	@$(call status,save,a save's load and store of the toggles the player has and hasn't set)
 .PHONY: engine-save
 
-# Ice Cap's release of the texture lists a load writes over. engine-test
-# builds the game's texture lists, src/system/texture.c, for the host as it
-# builds save.c, and links them with engine/tests/texture.c, which gives the
-# stage a table of its own and keeps each release. texture.c too keeps a
-# table nothing reads. Its other tables name the lists, pvms and calls of
-# every stage, act and character, which the test never reaches. The link
-# takes each name it lacks at 0, as owner.mk's link of Kamui's frame does,
-# so the test runs where that one does, on x86-64 Linux. texture.c includes
-# a header for each of those tables, so each object's .d file keeps its
-# headers
+# Ice Cap's release of the texture lists a load writes over, and the act
+# walks' reads of Chaos 7's record. engine-test builds the game's texture
+# lists, src/system/texture.c, for the host as it builds save.c, and links
+# them with engine/tests/texture.c, which gives the stage a table and
+# Chaos 7 a record of its own and keeps each load and release. texture.c
+# too keeps a table nothing reads. Its other tables name the lists, pvms
+# and calls of every stage, act and character, which the test never
+# reaches. The link takes each name it lacks at 0, as owner.mk's link of
+# Kamui's frame does, so the test runs where that one does, on x86-64
+# Linux. texture.c includes a header for each of those tables, so each
+# object's .d file keeps its headers
 ifeq ($(HOST),Linux x86_64)
 TEXTURE_TESTED := engine/tests/texture.c src/system/texture.c
 TEXTURE_OBJ := $(TEXTURE_TESTED:%.c=build/engine/tests/texture-obj/%.o)
@@ -123,7 +124,7 @@ build/engine/tests/texture: $(TEXTURE_OBJ)
 engine-test: engine-texture
 engine-texture: build/engine/tests/texture
 	$(Q)build/engine/tests/texture
-	@$(call status,texture,Ice Cap's release of the lists a load writes over$(comma) and the stage's after it)
+	@$(call status,texture,Ice Cap's release of the lists a load writes over$(comma) and the stage's after it$(comma) and the acts' reads of Chaos 7's record)
 .PHONY: engine-texture
 endif
 
@@ -146,12 +147,74 @@ include engine/mk/play_math.mk
 # The native slice's prelude and the headers it includes, which each host
 # compile of the game's C reads ahead of its source
 NATIVE_PRELUDE := engine/native/prelude.h engine/native/intrinsics.h engine/native/intrinsics_machine.h
-# The slice's compiler, clang, which two of the engine's tests compile with
-# too. A record holds its command and the version it gives, as ENGINE_CC's
-# holds CC's, and each of those tests depends on it
+# The slice's compiler, clang, which compiles the C of the engine's tests
+# that reads the prelude, as it compiles the slice's. A record holds its
+# command and the version it gives, as ENGINE_CC's holds CC's. What a test
+# builds with it depends on that record, or on the slice's request, which
+# holds the version too, where native.mk builds the test as the slice
 NATIVE_CC := clang
 ENGINE_CLANG := build/engine/clang.txt
 $(call record,$(ENGINE_CLANG),$(NATIVE_CC) $(shell $(NATIVE_CC) --version 2> /dev/null))
+
+# The split frame, src/system/present.c, on a host. engine/tests/present.c
+# includes it whole, with a game of the test's own, so the test reads the
+# split's statics. It includes src/draw/fade.c whole too, the fade whose steps
+# draw it as a layer, with the zero bodies make stub-bodies writes for that
+# source's tables from the disc. The slice's prelude gives Uint32 its 32
+# bits, which present.c's word copies and its hash take. The four warnings
+# turned off are present.c's own on a 64-bit host: its casts between a
+# pointer and a word, its positional initializers, and a local only the
+# Dreamcast uses. tests/test_present.py compiles the test by the same flags
+# for make test, with zero bodies of its own
+PRESENT_FADE_STUBS := $(filter build/stub/src/draw/fade/%,$(ZERO_INC_FILES))
+build/engine/tests/present: engine/tests/present.c src/system/present.c src/system/port.h src/draw/fade.c \
+		$(PRESENT_FADE_STUBS) $(NATIVE_PRELUDE) engine/engine.mk $(ENGINE_CLANG)
+	$(Q)mkdir -p $(@D)
+	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+		-Wno-missing-field-initializers -Wno-unused-variable -DNONMATCHING -include engine/native/prelude.h \
+		-I$(ENGINE_INCLUDE) -Isrc -I. -Ibuild/stub/src -idirafter sdk/include -MD -MP -MF $@.d -o $@ $<
+-include build/engine/tests/present.d
+engine-test: engine-present
+engine-present: build/engine/tests/present
+	$(Q)build/engine/tests/present
+	@$(call status,present,the split frame's two pictures of tasks that draw first$(comma) move first or hold)
+.PHONY: engine-present
+
+# The animal's barrier, src/animal/animal.c, on a host. engine/tests/animal.c
+# includes it whole, as engine/tests/present.c includes present.c, so the
+# test reads the animal's record and gives the game animal.c calls. The three
+# warnings turned off are animal.c's own on a 64-bit host: its cast of a
+# pointer to a word, a local no code reads and the parameters none reads.
+# The link takes the host's math library for the sines the test gives.
+# tests/test_animal.py compiles the test by the same flags for make test
+build/engine/tests/animal: engine/tests/animal.c src/animal/animal.c src/system/port.h $(NATIVE_PRELUDE) \
+		engine/engine.mk $(ENGINE_CLANG)
+	$(Q)mkdir -p $(@D)
+	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-unused-variable \
+		-Wno-unused-parameter -DNONMATCHING -include engine/native/prelude.h -I$(ENGINE_INCLUDE) -Isrc -I. \
+		-idirafter sdk/include -MD -MP -MF $@.d -o $@ $< -lm
+-include build/engine/tests/animal.d
+engine-test: engine-animal
+engine-animal: build/engine/tests/animal
+	$(Q)build/engine/tests/animal
+	@$(call status,animal,the barrier's scale and the animal's halfway place in a split frame's two pictures)
+.PHONY: engine-animal
+
+# The chances of a dig a movie list takes away, src/progress/movie.c, on a
+# host. engine/tests/movie_dig.c includes it whole, with a game of the test's
+# own, and plays each list for each character.
+# tests/test_movie_dig.py compiles the test by the same flags for make test
+build/engine/tests/movie_dig: engine/tests/movie_dig.c src/progress/movie.c src/player/knuckles.h \
+		$(NATIVE_PRELUDE) engine/engine.mk $(ENGINE_CLANG)
+	$(Q)mkdir -p $(@D)
+	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -DNONMATCHING -include engine/native/prelude.h \
+		-I$(ENGINE_INCLUDE) -Isrc -Imodules -I. -idirafter sdk/include -MD -MP -MF $@.d -o $@ $<
+-include build/engine/tests/movie_dig.d
+engine-test: engine-movie-dig
+engine-movie-dig: build/engine/tests/movie_dig
+	$(Q)build/engine/tests/movie_dig
+	@$(call status,dig,the chances of a dig anywhere list 7 takes away$(comma) for all but Knuckles and Big)
+.PHONY: engine-movie-dig
 
 # A download of the engine's keeps a receipt beside it, DIR/fetched.txt, as
 # SH4ZAM's files keep dc.mk's: its pin, written once every file of the
@@ -165,14 +228,16 @@ $(call record,$(ENGINE_CLANG),$(NATIVE_CC) $(shell $(NATIVE_CC) --version 2> /de
 # receipt first, so a run of fetches cut short leaves none.
 # $(call receipt,DIR,PIN) is the command that writes it. It removes the
 # receipt, holds each file tools/SHA256SUMS lists under DIR to its line, and
-# writes the receipt where each matches. So a receipt older than a file of
-# its download, as a file changed in place or a cache put back leaves it, is
-# written again only over the pin's own bytes. Over any other there is none,
-# and the next run fetches the download again. What a download builds
-# depends on the receipt
+# writes the receipt where each matches, or where it lists none. Under
+# --strict, sha256sum -c fails a line it can't read, which it would pass over
+# otherwise. So a receipt older than a file of its download, as a file
+# changed in place or a cache put back leaves it, is written again only over
+# the pin's own bytes. Over any other there is none, and the next run fetches
+# the download again. What a download builds depends on the receipt
 pinned    = $(strip $2 $(shell awk '$$2 ~ "^$1/"' tools/SHA256SUMS))
 unfetched = $(if $(subst $(strip $(file <$1/fetched.txt)),,$2)$(subst $2,,$(strip $(file <$1/fetched.txt))),FORCE)
 receipt   = rm -f $1/fetched.txt && sums=$$(awk '$$2 ~ "^$1/"' tools/SHA256SUMS) && \
-	{ [ -z "$$sums" ] || echo "$$sums" | sha256sum -c --quiet -; } && printf '%s\n' $(call quoted,$2) > $1/fetched.txt
+	{ [ -z "$$sums" ] || echo "$$sums" | sha256sum -c --strict --quiet -; } && \
+	printf '%s\n' $(call quoted,$2) > $1/fetched.txt
 
 include engine/mk/owner.mk engine/mk/drawers.mk engine/mk/replay.mk engine/mk/native.mk

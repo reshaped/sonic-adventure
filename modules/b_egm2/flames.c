@@ -129,6 +129,9 @@ static void flames_breathe(struct task *task);
 static void nozzle_pos(NJS_POINT3 *pos, Angle body, Angle turret);
 static void flame_run(struct task *task);
 static void flame_draw(struct task *task);
+#ifdef NONMATCHING
+static void flame_destroy(struct task *task);
+#endif
 
 void egg_walker_flames(struct task *task)
 {
@@ -252,6 +255,9 @@ static void flame_shoot(NJS_POINT3 *pos, Float yaw, Float pitch, Float speed)
     flame->velocity.z = speed * njCos((Angle)pitch) * njCos((Angle)yaw);
     task->step = flame_run;
     task->draw = flame_draw;
+#ifdef NONMATCHING
+    task->destructor = flame_destroy;
+#endif
     if (last_flame_burns == 0) {
         flame->burns = TRUE;
         collision_init(task, flame_shape, COLLISION_ENEMY, 1, 1);
@@ -308,10 +314,26 @@ static void flame_draw(struct task *task)
     NJS_ARGB color;
     Angle ang;
     Float until_grown;
+#ifdef NONMATCHING
+    Float scale;
+#endif
 
+#ifdef NONMATCHING
+    /* the flame moves and then draws. the boss breathes one on every other
+     * step, so one that a split frame's step 1 makes drew nothing on step 0,
+     * and the second picture's pass calls no callback of it. so the flame
+     * draws on step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end. its sprite is the second picture's
+     * own, and stands for the one its task drew on step 0 */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     njPushMatrix(NULL);
     color.a = 1.0F;
     if (VARS(work)->life >= FLAME_FADE) {
@@ -327,6 +349,20 @@ static void flame_draw(struct task *task)
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateY, camera_work->ang.y, ang);
     TURN_VIA(njRotateX, camera_work->ang.x + HALF_TURN, ang);
+#ifdef NONMATCHING
+    /* only a draw on step 0 keeps the scale in the work, as the shipped
+     * draw does, so step 1's draw changes nothing in the work */
+    if ((until_grown = VARS(work)->life - (FLAME_LIFE - GROW_STEPS)) > 0.0F) {
+        scale = ((1.0F - (until_grown * (1.0F / GROW_STEPS))) * FLAME_GROW) +
+                (FLAME_SCALE - FLAME_GROW);
+    } else {
+        scale = FLAME_SCALE;
+    }
+    if (frame_step == 0) {
+        work->scl.x = scale;
+    }
+    njScale(NULL, scale, scale, scale);
+#else
     /* @hack spelling: until_grown stored as it's tested, under which SHC sums
      * the scale in FR3 (FMOV.S @R0,FR3 at 0x0c904a04, FMAC FR0,FR15,FR3 at
      * 0x0c904a10); as two statements, it takes FR2 and 3 of 153 words
@@ -339,6 +375,7 @@ static void flame_draw(struct task *task)
         work->scl.x = FLAME_SCALE;
     }
     njScale(NULL, work->scl.x, work->scl.x, work->scl.x);
+#endif
     njDrawSprite3D(&flame_sprite, (int)VARS(work)->frame,
                    NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
     color.a = 0.0F;
@@ -349,8 +386,21 @@ static void flame_draw(struct task *task)
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
+#ifdef NONMATCHING
+/* a flame's destructor, which releases nothing. no picture replays the
+ * draws of a task deleted with a destructor. so a flame that draws on a
+ * split frame's step 0 as its life runs out, and whose task is deleted on
+ * step 1, is gone from the second picture, as its step 1 left it */
+static void flame_destroy(struct task *task)
+{
+}
+
+#endif
 /* breathe a flame from the nozzle, along the turret's heading and the
  * nozzle's pitch */
 static void flames_breathe(struct task *task)

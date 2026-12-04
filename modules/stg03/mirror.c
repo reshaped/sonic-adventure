@@ -1,7 +1,13 @@
 /* Twinkle Park's act 2 mirrors, and the tasks that draw reflections in them */
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef NONMATCHING
+#include <string.h>
+#endif
 
+#ifdef NONMATCHING
+#include "collision/collision.h"
+#endif
 #include "debug/editor.h"
 #include "player/player.h"
 #include "stage/stage.h"
@@ -171,8 +177,57 @@ static void reflect_parent_draw(struct task *task)
     reflect_draw(task->parent);
 }
 
+#ifdef NONMATCHING
+/* the most collision shapes of a player's that reflect_player_redraw keeps,
+ * as many as the second picture's pass keeps around a player's callback */
+#define REFLECT_SHAPES 8
+
+/* the records of player 0 that reflect_player_redraw puts back */
+static struct {
+    struct task_work work;
+    struct task_motion motion;
+    struct player record;
+    struct collision_shape shapes[REFLECT_SHAPES];
+} reflect_kept;
+
+/* draw player in the mirrors in the second picture's pass, and put its work,
+ * its motion, its record and its collision shapes back after. the pass puts
+ * a player's records back only around its own call of the player's
+ * callback, and a player's draw writes them: Amy's eases her hammer's scale
+ * in her record and sets her body shape's center, and her next step reads
+ * both. a player with more shapes than REFLECT_SHAPES draws in no mirror in
+ * that picture */
+static void reflect_player_redraw(struct task *player)
+{
+    struct task_work *work = player->work;
+    struct task_motion *motion = player->motion;
+    struct player *record = motion->record;
+    struct collision_shape *shapes = work->collision->shapes;
+    Uint32 count = work->collision->count;
+
+    if (count > REFLECT_SHAPES) {
+        return;
+    }
+    reflect_kept.work = *work;
+    reflect_kept.motion = *motion;
+    reflect_kept.record = *record;
+    memcpy(reflect_kept.shapes, shapes, count * sizeof(*shapes));
+    reflect_draw(player);
+    *work = reflect_kept.work;
+    *motion = reflect_kept.motion;
+    *record = reflect_kept.record;
+    memcpy(shapes, reflect_kept.shapes, count * sizeof(*shapes));
+}
+
+#endif
 static void reflect_player_draw(struct task *task)
 {
+#ifdef NONMATCHING
+    if (frame_redrawing) {
+        reflect_player_redraw(player_get_task(0));
+        return;
+    }
+#endif
     reflect_draw(player_get_task(0));
 }
 

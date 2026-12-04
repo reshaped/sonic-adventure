@@ -598,7 +598,19 @@ static void lost_ring_draw(struct task *task, Float ground, Float x, Float z)
     Angle ang;
 
     scale = 1.0F;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* the divisor lies at 1 or more. so SH4ZAM's shz_invf_fsrra, FSRRA of
+     * its square, gives its reciprocal, within 2^-20 of 1 / divisor. the
+     * scale sizes the shadow's draw alone */
+    scale *=
+        shz_invf_fsrra((_builtin_fabsf(work->pos.y - ground) * 0.03F) + 1.0F);
+#else
     scale /= (_builtin_fabsf(work->pos.y - ground) * 0.03F) + 1.0F;
+#endif
+#else
+    scale /= (_builtin_fabsf(work->pos.y - ground) * 0.03F) + 1.0F;
+#endif
     texture_set_regular();
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, ground + 0.4F, work->pos.z);

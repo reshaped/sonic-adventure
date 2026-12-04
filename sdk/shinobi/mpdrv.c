@@ -4,6 +4,11 @@
 #include <machine.h>
 #include <mpdrv.h>
 #include <sg_xpt.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <string.h>
+#endif
+#endif
 
 /* the tags that start the parts of _mp_Context, 'PORT' to 'END ', as
  * little-endian words */
@@ -1171,6 +1176,17 @@ static Sint32 fill_words(void *record, Sint32 value, Sint32 count)
     Sint32 i;
     Sint32 *p;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side clears by memset, which sets a block in system RAM by
+     * SH4ZAM's pair stores. each caller fills a record of _mp_Context's with
+     * 0 */
+    if (value == 0 && count > 0) {
+        memset(record, 0, (size_t)count * 4);
+        return count;
+    }
+#endif
+#endif
     /* @hack spelling: p, a cursor SHC keeps in R0 and steps in the loop's delay
      * slot (ADD #4,R0 at 0x8c125ce6 in 1ST_READ.BIN); as p[i], the function
      * runs 4 bytes longer and 9 of 12 words differ in each image */

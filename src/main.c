@@ -28,12 +28,12 @@
 #include "system/frame.h"
 #include "system/history.h"
 #include "system/loader.h"
-#include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
 #include "system/pad.h"
 #include "system/sbinit.h"
 #include "system/texture.h"
 #include "system/timer.h"
 #include "vmu/screen.h"
+#include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
 
 #define MATRIX_DEPTH 128
 /* system_boot_init gives texture_buffer to Ninja as its texture buffer,

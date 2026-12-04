@@ -784,14 +784,43 @@ static void draw(struct task_work *work, struct chaos *state)
     int animation;
     Angle angle;
     NJS_ACTION *action;
+#ifdef NONMATCHING
+    Sint16 blinked;
+
+    /* he has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's draws of him for the second.
+     * step 1 draws him for that picture where port.h's FRAME_DRAWS says, as
+     * his own step posed and welded him, and the pass then leaves him to
+     * that draw. where it says not, the pass replays step 0's draws. step 0
+     * alone animates his surface, updates his ribbon and steps his arm's
+     * springs, as shipped. his blink reads the parity of his steps, which
+     * his step counts after this draw. step 1's draw takes the count step
+     * 0's found, so each picture blinks as the shipped one does, and it
+     * leaves CHAOS_BLINKED as step 0's draw left it */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+    blinked = extra->flags & CHAOS_BLINKED;
+    if (frame_step != 0) {
+        extra->steps--;
+    }
+#else
     if (frame_step) {
         return;
     }
+#endif
     njSetMotionCallback(set_material);
     chaos_light_follow(work);
     draw_control_save();
     draw_control_set(NJD_CONTROL_3D_OFFSET_MATERIAL);
+#ifdef NONMATCHING
+    if (frame_step == 0) {
+        chaos_animate_surface(state);
+    }
+#else
     chaos_animate_surface(state);
+#endif
     njSetTexture(extra->texlist);
     animation = state->motion.current;
     njPushMatrix(NULL);
@@ -812,7 +841,13 @@ static void draw(struct task_work *work, struct chaos *state)
         njSetConstantMaterial(&extra->colors[0]);
         if (record->draw & DRAW_BODY) {
             draw_action(action, state->motion.frame);
+#ifdef NONMATCHING
+            if (frame_step == 0) {
+                ribbon_update();
+            }
+#else
             ribbon_update();
+#endif
         } else if (record->draw & DRAW_BLOB) {
             njScale(NULL, work->scl.x, work->scl.y, work->scl.z);
             draw_tree(&chaos4_blob_object);
@@ -823,6 +858,13 @@ static void draw(struct task_work *work, struct chaos *state)
     draw_arm(work);
     draw_control_restore();
     njSetMotionCallback(NULL);
+#ifdef NONMATCHING
+    if (frame_step != 0) {
+        extra->steps++;
+        extra->flags = (extra->flags & ~CHAOS_BLINKED) | blinked;
+    }
+    present_untimed(FALSE);
+#endif
 }
 
 static void draw_arm(struct task_work *work)

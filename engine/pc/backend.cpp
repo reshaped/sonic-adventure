@@ -65,6 +65,8 @@ constexpr uint32_t BETWEEN_ROOMS = 4;
 constexpr uint32_t OVERVIEW_ROOM = BETWEEN_ROOMS;
 constexpr uint32_t RATE_ROOMS = OVERVIEW_ROOM + 1;
 constexpr uint32_t MOST_SHOWN = 32;
+/* a picture between's room where the device refused it */
+constexpr uint32_t NO_ROOM = UINT32_MAX;
 
 struct Backend {
     pc::Raster raster;
@@ -79,7 +81,8 @@ struct Backend {
     /* of those, the ones that repeat the picture itself */
     uint32_t repeated = 0;
     uint32_t full = 0; /* SA_PC_FULL_*, or 0 */
-    uint32_t between_room[MOST_SHOWN] = {}; /* each picture between's room */
+    /* each picture between's room, or NO_ROOM */
+    uint32_t between_room[MOST_SHOWN] = {};
     uint64_t between_made = 0;
     uint64_t between_ns = 0;
     /* in a window, show_next is the first index the display has yet to
@@ -468,6 +471,7 @@ bool show(sa_engine &engine, uint32_t index)
     if (!b.raster.submit(room, made, scene->clear_color(), scene->vertices(),
                          scene->batches(), scene->sorted(), why)) {
         fprintf(stderr, "engine: %s\n", why.c_str());
+        b.between_room[index] = NO_ROOM;
         return false;
     }
     b.between_room[index] = room;
@@ -1371,6 +1375,10 @@ sa_result sa_pc_read_shown(sa_engine *engine, uint32_t index, void *rgba,
     }
     uint32_t room = b.between_room[index];
 
+    /* the room of a picture the device refused holds another's */
+    if (room == NO_ROOM) {
+        return SA_ERR_UNSUPPORTED;
+    }
     b.raster.wait(room);
     return b.raster.read(room, rgba) ? SA_OK : SA_ERR_UNSUPPORTED;
 }

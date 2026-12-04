@@ -118,6 +118,23 @@ done: /* NOLINT(clang-diagnostic-unused-label) */
     return 1;
 }
 
+#ifdef NONMATCHING
+/* copy an entry's name to filename up to its terminator, at most
+ * PVM_NAME_SIZE bytes. a name the list already holds takes its own bytes
+ * again, and what follows it in memory stays as it was */
+static void copy_pvm_name(char *filename, const Uint8 *name)
+{
+    Sint32 i;
+
+    for (i = 0; i < PVM_NAME_SIZE; i++) {
+        filename[i] = (char)name[i];
+        if (name[i] == '\0') {
+            break;
+        }
+    }
+}
+#endif
+
 /* the bytes of an entry under status */
 Sint32 njCalcPvmStatusSize(Uint16 status)
 {
@@ -162,7 +179,17 @@ Sint32 njSetTexListToPvm(NJS_TEXLIST *texlist, Sint32 size,
         texname->attr = (texname->attr & 0xffff0000) | number;
         offset = 2;
         if (status & PVMH_PVRNAME) {
+            /* @bug memory: the copy writes all PVM_NAME_SIZE bytes of the
+             * entry's name where filename points, past the name's terminator,
+             * as njSetTexListToPvmM's copy does (the JSR at 0x8c6595ee).
+             * nothing in the game calls njLoadTexturePvmFile */
+#ifdef NONMATCHING
+            /* repairs the copy the tag names, as njSetTexListToPvmM's repair
+             * does: this side copies the name up to its terminator */
+            copy_pvm_name(texname->filename, entry + 2);
+#else
             njMemCopy(texname->filename, entry + 2, PVM_NAME_SIZE);
+#endif
             offset = 2 + PVM_NAME_SIZE;
         }
         if (status & PVMH_CATEGORYCODE) {
@@ -717,7 +744,25 @@ void njSetTexListToPvmM(NJS_TEXLIST *texlist, Sint32 size,
         texname->attr = (texname->attr & 0xffff0000) | number;
         offset = 2;
         if (status & PVMH_PVRNAME) {
+            /* @bug memory: the copy writes all PVM_NAME_SIZE bytes of the
+             * entry's name where filename points, past the name's terminator
+             * (the JSR at 0x8c65a364). cast_load's lists, which
+             * texture_load_prs_file fills from the characters' archives, point
+             * at their names' strings alone, so each name's copy zeroes what
+             * follows the string. the last of tails_texlist's names, at
+             * 0x8c16fc2c, zeroes knuckles_dig_chances_anywhere's chances of
+             * finds 1 to 3, at 0x8c16fc3c to 0x8c16fc47, and they stay 0 */
+#ifdef NONMATCHING
+            /* repairs the copy the tag names: this side copies the name up to
+             * its terminator. each name of cast_load's lists is its archive's
+             * own, so each takes its own bytes again. GCC lays the strings
+             * out in another order, and keeps one copy of a string several
+             * lists hold, so the whole copy zeroed other lists' names, as the
+             * ice's stx_ice0 after mtx_kuchinaka1 */
+            copy_pvm_name(texname->filename, entry + 2);
+#else
             njMemCopy(texname->filename, entry + 2, PVM_NAME_SIZE);
+#endif
             offset = 2 + PVM_NAME_SIZE;
         }
         if (status & PVMH_CATEGORYCODE) {

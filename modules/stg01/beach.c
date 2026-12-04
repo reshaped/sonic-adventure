@@ -18,6 +18,9 @@
 #include "stg01/footprints.h"
 #include "stg01/orca_control.h"
 #include "stg01/sea_surface.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -220,6 +223,15 @@ static void beach_sky_draw(struct task *task)
     NJS_POINT3 point;
 
     sun = sun_point;
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * start, which sets the back color and the fog. the second picture's
+     * pass calls this as the frame left the sky, so it draws only a drawing
+     * mode */
+    if (frame_redrawing && work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
     draw_control_save();
     draw_control_set(NJD_CONTROL_3D_NO_CLIP_CHECK);
     draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);

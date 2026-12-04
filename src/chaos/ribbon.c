@@ -232,8 +232,21 @@ static void ribbon_bead_step(struct task *task)
     }
     {
         Float offset = bead->swell * bead->sway;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* one FSCA gives the sine and the cosine that njSin and njCos each
+         * run one for, with their bits */
+        shz_sincos_t turn = zam_fsca(bead->ang);
+        Float sine = turn.sin;
+        Float cosine = turn.cos;
+#else
         Float sine = njSin(bead->ang);
         Float cosine = njCos(bead->ang);
+#endif
+#else
+        Float sine = njSin(bead->ang);
+        Float cosine = njCos(bead->ang);
+#endif
         Float scale;
 
         pos.x += offset * sine;

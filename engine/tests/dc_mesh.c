@@ -1,4 +1,5 @@
-/* exercise the Dreamcast collector, update and pool together */
+/* exercise the Dreamcast collector, update and pool together, with no block
+ * for the collision index: tests/test_index.py runs the index */
 #include <kamui.h>
 #include <ninja.h>
 #include <shinobi.h>
@@ -12,7 +13,7 @@ Sint16 world_count;
 Sint8 debug_hidden = -1;
 static NJS_OBJECT objects[384];
 static NJS_MODEL model;
-static NJS_MATRIX stack[8] __attribute__((aligned(8)));
+static NJS_MATRIX stack[8] __attribute__((aligned(32)));
 NJS_MATRIX _unit_matrix_ = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 NJS_MATRIX *_nj_current_matrix_ptr_ = stack;
 Sint32 _stack_size_ = 1, _max_stack_size_ = 8;
@@ -49,8 +50,11 @@ void njPrintD(Int at, Int value, Int digits)
 {
 }
 
+/* TRUE where the update leaves a mesh for each of the count objects from
+ * first, and for no other */
 static int update(int count, int first)
 {
+    static Uint8 meshes[384];
     struct collision_mesh *mesh;
     int live = 0;
     world_count = count;
@@ -66,9 +70,13 @@ static int update(int count, int first)
         }
     }
     collision_mesh_update();
+    for (int i = 0; i < (int)sizeof(meshes); i++) {
+        meshes[i] = 0;
+    }
     for (mesh = collision_mesh_list; mesh && live < 193; mesh = mesh->next) {
         if (mesh->object < objects + first ||
-            mesh->object >= objects + first + count) {
+            mesh->object >= objects + first + count ||
+            meshes[mesh->object - objects]++) {
             return 0;
         }
         live++;
@@ -102,16 +110,20 @@ static int check(void)
     }
     collision_mesh_take_buckets(full);
     collision_mesh_clear_buckets();
+    empty->polygons = empty->last = poly;
     collision_mesh_take_buckets(empty);
+    if (empty->polygons || empty->last) {
+        return 4;
+    }
     empty->near = &poly;
     empty->near_count = 7;
     if (polygon_collect_near(&ball) != 1 || empty->near || empty->near_count ||
         full->near_count != 1 || *full->near != poly) {
-        return 4;
+        return 5;
     }
     collision_mesh_free(empty);
     collision_mesh_free(full);
-    return polygon_alloc(0) != poly ? 5 : 0;
+    return polygon_alloc(0) != poly ? 6 : 0;
 }
 
 __attribute__((section(".text.boot"))) void start(void)

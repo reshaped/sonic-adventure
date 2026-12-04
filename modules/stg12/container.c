@@ -213,9 +213,19 @@ static void shelter_container_piece_draw(struct task *task)
     struct task_work *work = task->work;
     NJS_OBJECT *piece;
 
+#ifdef NONMATCHING
+    /* the piece draws and then flies. its parent's callback keeps the
+     * pass from giving it what its last step found, so step 1 draws it
+     * too, where port.h's FRAME_DRAWS says */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     piece = PIECE(work)->piece;
     texture_set_stage();
     njPushMatrix(NULL);
@@ -223,6 +233,9 @@ static void shelter_container_piece_draw(struct task *task)
     njRotateXYZ(NULL, work->ang.x, work->ang.y, work->ang.z);
     draw_model(piece->model);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* start the piece at the crate's pos plus the piece's own offset. launch it

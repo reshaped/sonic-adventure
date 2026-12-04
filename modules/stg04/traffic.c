@@ -1066,6 +1066,13 @@ static void traffic_car_draw_advance(struct task *task)
     struct car_kind *kind;
     Float far_clip;
     Angle angle;
+#ifdef NONMATCHING
+    /* the brake dip this draws, which traffic_car_brake moves on after
+     * traffic_car_run's call of this, on each step. the call comes ahead of
+     * the returns below, which step 1 takes, so the second picture's pass
+     * draws the dip as the last step's draw did */
+    present_read(task, &PITCH(motion), sizeof(PITCH(motion)));
+#endif
 
     index = (Uint16)id;
     /* @hack redundant: updates that cancel, which with the test below keep id
@@ -1134,6 +1141,10 @@ static void traffic_car_draw(struct task *task)
     Sint8 kind;
     Float far_clip;
     Angle angle;
+#ifdef NONMATCHING
+    /* the dip traffic_car_draw_advance names */
+    present_read(task, &PITCH(motion), sizeof(PITCH(motion)));
+#endif
 
     index = (Uint16)id;
     /* @hack redundant: updates that cancel, as in traffic_car_draw_advance,
@@ -1180,7 +1191,23 @@ lookup:
     traffic_car_draw_brake_lights(work, &traffic_car_matrix);
     njSetTexture(traffic_car_kinds[kind].texlist);
     njMultiMatrix(NULL, &traffic_car_matrix);
+#ifdef NONMATCHING
+    {
+        /* traffic_car_draw_advance steps the frame on after its draw, on a
+         * frame's first step alone. the second picture's pass draws it half
+         * a step back, by the frame's last speed, across the wrap the step
+         * makes */
+        Float frame = FRAME(task);
+
+        if (frame_redrawing &&
+            (frame -= work->speed * (ACTION_PACE * 0.5F)) < 0.0F) {
+            frame += traffic_car_kinds[kind].action->motion->nbFrame;
+        }
+        draw_action(traffic_car_kinds[kind].action, frame);
+    }
+#else
     draw_action(traffic_car_kinds[kind].action, FRAME(task));
+#endif
     njPopMatrix(1);
 }
 

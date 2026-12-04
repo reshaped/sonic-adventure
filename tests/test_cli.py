@@ -1,3 +1,4 @@
+import ast
 import os
 import struct
 import subprocess
@@ -15,6 +16,7 @@ OUTSIDE = "config/: not found; run tools from the repository's root"
 # empty for a tool that requires no argument
 TOOLS = {
     'align': (['P', '32', 'in.src', 'out.src'], 'in.src: No such file or directory'),
+    'asms': (['a.c'], 'a.c: No such file or directory'),
     'census': ([], OUTSIDE),
     'content': (['build/gen/img/STG01.BIN', 'out.c'], 'config/stg01/splits.txt: No such file or directory'),
     'data': (['build/gen/img/STG01.BIN', 'gen/stg01/d_0c900000.c', 'out.c'],
@@ -117,7 +119,12 @@ def run(tool, *args, files=None, env=None):
 
 class Contract(unittest.TestCase):
     def test_covers_every_tool_with_a_command_line(self):
-        found = {path.stem for path in (ROOT / 'tools').glob('*.py') if "__name__ == '__main__'" in path.read_text()}
+        # a tool with a command line runs it from an if at its top level that tests __name__ == '__main__', in either
+        # quotes
+        guard = ast.dump(ast.parse("__name__ == '__main__'", mode='eval').body)
+        found = {path.stem for path in (ROOT / 'tools').glob('*.py')
+                 if any(isinstance(node, ast.If) and ast.dump(node.test) == guard
+                        for node in ast.parse(path.read_text()).body)}
         self.assertEqual(found, set(TOOLS))
 
     def test_prints_its_help_for_h(self):

@@ -182,7 +182,9 @@ sa_result sa_pc_read(sa_engine *engine, void *rgba, uint32_t bytes);
 /* copy the index'th picture the display showed for the picture last ended,
  * as sa_pc_read does. index 0 is the first, and the last is the picture
  * itself. the last four pictures between are kept. an older one, or an
- * index of sa_pc_stats.shown or more, gives SA_ERR_INVALID */
+ * index of sa_pc_stats.shown or more, gives SA_ERR_INVALID. one between that
+ * the device refused, and the display passed over, gives
+ * SA_ERR_UNSUPPORTED */
 sa_result sa_pc_read_shown(sa_engine *engine, uint32_t index, void *rgba,
                            uint32_t bytes);
 /* under a rate and SA_PC_READBACK, between pictures: draw the render-owned

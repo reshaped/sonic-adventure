@@ -1,6 +1,8 @@
 import contextlib
 import io
 import os
+import re
+import subprocess
 import sys
 import time
 import unittest
@@ -419,6 +421,14 @@ class Uses(unittest.TestCase):
         self.assertEqual(check({**files, 'src/stage/two.inc': '#define TWO_HELP two__a_init\n'})[0],
                          'imports: src/stage/two.inc: TWO_HELP is a macro that names an import, in a file '
                          'src/stage/code.c includes, so no use of it is held to a stage')
+        # a file the source finds in a directory of the engine's that make dc's compiles search, as model.c finds the
+        # engine's model walk
+        walk = 'static void walk(void)\n{\n    two__a_init();\n}\n'
+        self.assertEqual(check({**files, 'src/stage/code.c': code.replace('#include "stage/two.inc"\n',
+                                                                          '#include "sa1/walk.c"\n'),
+                                'engine/dc/sa1/walk.c': walk})[0],
+                         'imports: engine/dc/sa1/walk.c:3: walk names two__a_init, which config/1st_read/imports.txt:2 '
+                         'takes from two, in a file src/stage/code.c includes, so no use of it is held to a stage')
         # the line names the first source that includes the file, as splits.txt orders them
         steps = STEPS.replace('#include "stage/stage.h"\n', '#include "stage/stage.h"\n#include "stage/two.inc"\n')
         self.assertEqual(check({**files, 'src/stage/two.inc': '#define TWO_HELP two__a_init\n',
@@ -594,6 +604,25 @@ class Repository(unittest.TestCase):
 
     def test_holds_each_use_of_an_import_to_its_stages_or_a_row_of_uses_txt(self):
         self.assertEqual(self.use_problems(), [])
+
+    def test_searches_each_directory_of_the_engine_s_that_config_gcc_mk_has_a_compile_search(self):
+        # so the check finds each file of the engine's that make dc's C includes as its compile does
+        searched = re.findall(r'-I(engine/\S+)', (ROOT / 'config/gcc.mk').read_text())
+        self.assertEqual(set(searched), set(imports.ENGINE_ROOTS))
+
+    def test_finds_no_name_an_include_gives_under_both_the_engine_s_directories_and_include_roots(self):
+        # some of make dc's compiles search the engine's directories ahead of their route's, and the check after
+        # INCLUDE_ROOTS, so the two find one file only while no name an #include gives is a path under both. The
+        # C that DC_REPLACED puts in its original's place has its original's path, and no file includes either
+        listed = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, stdout=subprocess.PIPE, check=True).stdout
+        listed = listed.decode().split('\0')[:-1]
+
+        def under(roots):
+            return {os.path.relpath(path, root) for path in listed for root in roots
+                    if root == '.' or path.startswith(f'{root}/')}
+        named = {name for path in listed if path.endswith(('.c', '.h'))
+                 for name in imports.INCLUDE.findall((ROOT / path).read_bytes().decode(errors='replace'))}
+        self.assertEqual(under(imports.ENGINE_ROOTS) & under(csource.INCLUDE_ROOTS) & named, set())
 
     def test_rejects_the_rhythm_brooch_and_the_shovel_claws_swapped(self):
         # ADV03's model of Tails' rhythm brooch and ADV02's of Knuckles' shovel claws swap rows

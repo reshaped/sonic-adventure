@@ -218,6 +218,9 @@ static void transfer_gate_draw(struct task *task)
     NJS_TEX room[LIGHT_UVS];
 #endif
     Angle ang;
+#ifdef NONMATCHING
+    Sint8 phase;
+#endif
 
     if (placement_try_leave_by(task, RANGE)) {
         return;
@@ -229,17 +232,40 @@ static void transfer_gate_draw(struct task *task)
         uv_shift_use(kind->faces + ((FACE(work) - 1) * kind->sign_count),
                      kind->sign_count);
     }
+#ifdef NONMATCHING
+    /* while a teleporter holds, each step moves the lights' phase on after
+     * its draw, and only a frame's first step draws. the second picture's
+     * pass so draws the phase the frame's last step found, one move back
+     * from the frame's last, wrapped as the mode wraps: a new phase in each
+     * picture. a phase that isn't 0 says that step held, since one that
+     * didn't set it 0. a phase of 0, where a hold wrapped it there or
+     * ended, draws as the frame left it. telepot_holding can't say whether
+     * that step held: a teleporter behind the gate may start or end its
+     * hold after the gate's last step. only a local takes the phase */
+    phase = HALF_PHASE(work);
+    if (frame_redrawing && phase) {
+        phase -= LIGHT_SPEED(work);
+    }
+    if (phase) {
+        uv_scroll_move(kind->lights, kind->light_count, room, phase * 2);
+    }
+#else
     if (HALF_PHASE(work)) {
         uv_scroll_move(kind->lights, kind->light_count, room,
                        HALF_PHASE(work) * 2);
     }
+#endif
     casino_set_texture(CASINO_TEXTURES_ACTS_12);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateY, work->ang.y, ang);
     draw_tree(kind->object);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    if (phase) {
+#else
     if (HALF_PHASE(work)) {
+#endif
         uv_scroll_restore(kind->lights, kind->light_count);
     }
     if (FACE(work)) {

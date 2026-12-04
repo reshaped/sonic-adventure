@@ -28,6 +28,9 @@
 #include "effect/brain.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 #include "vmu/vibration.h"
@@ -856,7 +859,15 @@ static void core_draw(struct task *task)
      * address into R1 for the call (MOV.L at 0x0c905298); with &&, 12 of 76
      * words differ */
     if (drops_recalled) {
+#ifdef NONMATCHING
+        /* step 1 draws the core for a split frame's second picture where
+         * port.h's FRAME_DRAWS says, and finds the count a step on from
+         * step 0's. it reads the count step 0 found, so each picture shows
+         * white as the shipped one does */
+        if ((chaos_record->steps - (frame_step != 0 && FRAME_DRAWS())) & 1) {
+#else
         if (chaos_record->steps & 1) {
+#endif
             draw_set_material(0.0F, 1.0F, 1.0F, 1.0F);
         }
     }

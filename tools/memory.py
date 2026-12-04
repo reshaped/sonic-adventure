@@ -174,7 +174,9 @@ its area in whole sectors, so a file of more than 16 KB would write over the
 next area: a read to area 0, 1 or 2 runs into area 3, 4 or 5. The contract
 holds no size of a texture texture_load_pvm reads either. On texture.c's
 non-matching side, texture_load_pvm reads each file into its whole sectors
-just below WORK_AREA_END, so the read ends where the heap starts.
+just below WORK_AREA_END, so the read ends where the heap starts. The
+contract reads those statements, and texture_load_prs_file's, as
+TEXTURE_READS gives them, and event_load's zeroing, as EVENT_ZEROING does.
 
 contract() gives the contract, from config/'s tables and the sources
 SOURCES names, and its docstring lists how it fails. check() holds a link's
@@ -293,6 +295,29 @@ BANKS = {'EROBO': (('EROBO.PB', 301560), ('EROBO.NB', 295156)), 'E101R': (('E101
 # so the largest cast texture's room is the cast's. texture_load_pvm reads
 # a file into its room just below WORK_AREA_END, where the heap starts.
 ROOM_DEFINITION = '#define FILE_ROOM(size) (SECTORS(size) * SECTOR_SIZE)'
+# the statements of texture.c's two readers that read a texture's file, by
+# each one's definition. Each must run on the non-matching side of an #ifdef
+# NONMATCHING, in this order: a count of the file's sectors, a room of
+# FILE_ROOM bytes just below the area's end, and a read of the sectors
+# there. Neither reader may write file or sectors elsewhere but on the
+# matching side. load_prs, which texture_load_pvm calls, reads below
+# WORK_AREA_END, and texture_load_prs_file below WORK_AREA
+TEXTURE_READS = {
+    'static Sint32 load_prs(char *name, NJS_TEXLIST *texlist)': (
+        'sectors = SECTORS(size);', 'file = WORK_AREA_END - FILE_ROOM(size);',
+        'loader_must_read_tries(gdfs, path, sectors, file, TRIES);'),
+    'Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)': (
+        'sectors = SECTORS(size);', 'file = WORK_AREA - FILE_ROOM(size);',
+        'loader_must_read_tries(gdfs, name, sectors, file, TRIES);')}
+# a write to a texture reader's file or sectors
+ROOM_WRITE = re.compile(r'(?<![\w.>])(?:file|sectors)\s*(?:[-+*/%&|^]|<<|>>)?=(?!=)|(?:\+\+|--)\s*(?:file|sectors)\b'
+                        r'|(?<![\w.>])(?:file|sectors)\s*(?:\+\+|--)')
+# play.c's event_load, and the statements of its zeroing of the
+# EVENT_MODULE_SIZE bytes from EVENT_MODULE, which must run in this order
+# outside any conditional
+EVENT_LOAD = 'void event_load(int number)'
+EVENT_ZEROING = ('word = (int *)EVENT_MODULE;', 'for (i = EVENT_MODULE_SIZE / 4; i != 0; i--) {', '*word++ = 0;',
+                 '}')
 # the work past an image's end, by image. Each gives the word the image's
 # bounds hold, whose value rounded up to WORK_ALIGNMENT is the work's
 # start. Each gives the work's kind too: 'backup' for the backup library's,
@@ -432,6 +457,32 @@ def conditions(text, path):
     if held:
         fail(f'{path}: leaves {held[-1][0]} open')
     return found
+
+
+def body(path, definition):
+    """The statements of the function in the C at path whose definition's
+    line is definition, as csource.code() gives them, each with the
+    conditionals it lies in, as conditions() gives them. A statement is a
+    line of the body less its indent: from the line past the one that opens
+    the body, {, to the first that closes it, } at the line's start. A
+    function the file doesn't define so once fails, naming path."""
+    text = csource.code(path)
+    held, lines = conditions(text, path), text.split('\n')
+    opened = [number + 2 for number in range(len(lines) - 1) if (lines[number], lines[number + 1]) == (definition, '{')]
+    end = next((number for number in range(opened[0], len(lines)) if lines[number] == '}'), None) if opened else None
+    if len(opened) != 1 or end is None:
+        fail(f"{path}: defines {definition} other than once, with its body's braces at the line's start, which the "
+             'memory contract reads')
+    return [(lines[number].strip(), held[number]) for number in range(opened[0], end)]
+
+
+def runs(statements, run, held):
+    """Whether statements, as body() gives them, hold run, statements in
+    order, once each, one after another and each in the conditionals
+    held."""
+    found = [at for at in range(len(statements) - len(run) + 1)
+             if [text for text, _ in statements[at:at + len(run)]] == list(run)]
+    return len(found) == 1 and all(each == held for _, each in statements[found[0]:found[0] + len(run)])
 
 
 def calls(path, function, pattern):
@@ -819,6 +870,11 @@ def contract(images):
     - a cast_load whose textures aren't those CAST gives sizes for;
     - a texture.c that defines or undefines FILE_ROOM other than once, as
       ROOM_DEFINITION, on the non-matching side of an #ifdef NONMATCHING;
+    - a texture reader of TEXTURE_READS that reads its file other than as
+      its statements there, as body() and runs() find them, or that
+      writes file or sectors elsewhere but on the matching side;
+    - an event_load that zeroes EVENT_MODULE other than as EVENT_ZEROING,
+      outside any conditional;
     - a field of MESSAGES whose symbols.txt gives no field_messages;
     - a PRS file loader.c or ICECAP_C reads to an area no source the
       contract reads gives;
@@ -873,6 +929,19 @@ def contract(images):
             held not in (('#ifdef NONMATCHING',), ('#ifdef NONMATCHING #else',)) for _, held in room_lines):
         fail(f'{TEXTURE_C}: defines FILE_ROOM other than once, as {ROOM_DEFINITION}, on the non-matching side of an '
              "#ifdef NONMATCHING: the room the memory contract gives a texture's read")
+    # the reads whose rooms FILE_ROOM gives, and the zeroing the event's
+    # owner below takes from EVENT_MODULE_SIZE
+    for definition, run in TEXTURE_READS.items():
+        statements = body(TEXTURE_C, definition)
+        written = [text for text, held in statements if ROOM_WRITE.search(text)
+                   and held != ('#ifdef NONMATCHING #else',)]
+        if not runs(statements, run, ('#ifdef NONMATCHING',)) or sorted(written) != sorted(run[:2]):
+            fail(f"{TEXTURE_C}: {definition} reads a texture other than as {' '.join(run)} on the non-matching side "
+                 'of an #ifdef NONMATCHING, with no other write to file or sectors but on the matching side: the read '
+                 "of a file's whole sectors to the room the memory contract gives it")
+    if not runs(body(PLAY_C, EVENT_LOAD), EVENT_ZEROING, ()):
+        fail(f"{PLAY_C}: {EVENT_LOAD} zeroes EVENT_MODULE other than as {' '.join(EVENT_ZEROING)} outside any "
+             "conditional: the bytes the memory contract gives the event's zeroing")
     # the cast's room: the largest texture's whole sectors, just below
     # WORK_AREA
     work_area = areas['work'].start

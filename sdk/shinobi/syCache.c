@@ -26,7 +26,13 @@
 #define CCR_ORA_BIT 5
 #define CCR_OIX_BIT 7
 /* an operand cache entry's tag, in the cache's address array */
+#ifdef NONMATCHING
+/* as for CCR, GCC makes each read and store of a tag that the C writes, in
+ * the C's order, only through a volatile lvalue */
+#define OPERAND_TAG(entry) (*(volatile Uint32 *)(0xf4000000UL | ((entry) << 5)))
+#else
 #define OPERAND_TAG(entry) (*(Uint32 *)(0xf4000000UL | ((entry) << 5)))
+#endif
 /* the operand cache's entries. with CCR_ORA_BIT set, the first
  * CACHED_ENTRIES of each half stay cache, and the rest are RAM */
 #define OPERAND_ENTRIES 512

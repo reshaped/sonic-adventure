@@ -579,7 +579,15 @@ static void side_arm_draw(struct task *task)
     Float scale;
     int i;
 
+#ifdef NONMATCHING
+    /* the arm draws and then turns and moves, and its turn and its pieces
+     * lie in a record the pass gives no earlier value of. so step 1 draws
+     * it too, where port.h's FRAME_DRAWS says */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         texture_set_stage();
         if (work->tick & ARM_BURST) {
             side_arm_hand_object->evalflags |= NJD_EVAL_HIDE;
@@ -615,6 +623,9 @@ static void side_arm_draw(struct task *task)
                 piece++;
             }
         }
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

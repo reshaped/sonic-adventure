@@ -106,10 +106,12 @@ under DIR/IMAGE/. Each pass writes its script, its map and its ELF there,
 as pass_file() names them, and linked() reads its ELF and map back.
 tools/verify.py and tools/publish.py read the final pass, whose ELF
 final() names. selected() gives the inputs GNU ld takes, archive members
-among them, for the roots rooted() gives each image. SH_ELF in the
-environment names the toolchain's directory, tools/sh-elf by default.
-installed() finds a file the toolchain installs once, as libgcc() finds
-its libgcc.a.
+among them, for the roots rooted() gives each image. Each link wraps the
+routines of libgcc.a that WRAPPED names, by ld's options that wraps()
+gives, and selected() binds each reference as bound() says ld does then.
+SH_ELF in the environment names the toolchain's directory, tools/sh-elf
+by default. installed() finds a file the toolchain installs once, as
+libgcc() finds its libgcc.a.
 
 Where make dc's objects carry GCC's intermediate code, tools/ld.py first
 compiles each image's whole, and writes, under DIR/IMAGE/lto/, the code
@@ -174,6 +176,14 @@ SPELLINGS = {'IMAGE': IMAGE, 'KERNEL': IMAGE, 'OTHER': IMAGE, 'ALIAS': C_NAME, '
 # which placements() joins to the next
 PLACED = re.compile(r' ([^\s*]\S*) +0x([0-9a-f]+) +0x([0-9a-f]+) (.+)')
 
+# the routines of libgcc.a that each image's link wraps, by their C names:
+# GCC's code divides a 32-bit integer by a call of one. ld binds a
+# reference to one to __wrap_ and its name, a wrapper engine/dc/divide.s
+# defines, which gives 0 for a divisor of 0, as SHC's runtime does, and a
+# reference to __real_ and its name to libgcc.a's routine. WRAP and REAL
+# are those two prefixes
+WRAPPED = ('__sdivsi3_i4i', '__udivsi3_i4i')
+WRAP, REAL = '__wrap_', '__real_'
 # the section index of a common symbol, SHN_COMMON, and the type of a
 # function's symbol, STT_FUNC
 COMMON, FUNCTION = 0xFFF2, 2
@@ -412,21 +422,44 @@ def linkable(found):
                     {symbol.name for symbol in strong if symbol.kind != FUNCTION})
 
 
+def wraps():
+    """ld's options that wrap each routine WRAPPED names, --wrap=NAME
+    each."""
+    return [f'--wrap={name}' for name in WRAPPED]
+
+
+def bound(symbol):
+    """The symbol that a reference to symbol, as the object format spells
+    it, binds to under wraps(). ld reads a name past the object format's
+    leading underscore, where it has one, and gives what it binds the
+    underscore back. A reference to a name WRAPPED gives binds to WRAP and
+    the name, one to REAL and such a name binds to the name, and any other
+    binds to symbol."""
+    lead = '_' if symbol.startswith('_') else ''
+    name = symbol[len(lead):]
+    if name in WRAPPED:
+        return f'{lead}{WRAP}{name}'
+    if name.startswith(REAL) and name[len(REAL):] in WRAPPED:
+        return lead + name[len(REAL):]
+    return symbol
+
+
 def selected(paths, roots=()):
     """What GNU ld takes from the inputs at paths, as a pair. paths are
     objects and archives, in link order. The link gives ld EXTERN for each
-    of roots.
+    of roots, and the options wraps() gives.
 
     The first is each input the link takes, as (path, member), in the order
     it takes them. The second maps each symbol no taken input defines to the
     inputs that refer to it, each by its map_name().
 
-    The link takes each object. Of an archive, it takes each member that
-    defines a symbol a root or a strong reference wants and nothing defines
-    yet. It takes each member, too, whose strong data define a symbol that
-    an input taken so far holds as a common symbol, and that none defines
-    by a strong definition, as linkable() gives them: the member's
-    definition then replaces the common symbol. It reads the members in
+    A reference wants the symbol bound() gives, and a root its own symbol,
+    as ld wraps no root. The link takes each object. Of an archive, it
+    takes each member that defines a symbol a root or a strong reference
+    wants and nothing defines yet. It takes each member, too, whose strong
+    data define a symbol that an input taken so far holds as a common
+    symbol, and that none defines by a strong definition, as linkable()
+    gives them: the member's definition then replaces the common symbol. It reads the members in
     file order, and again until it takes no more. A weak reference takes
     no member.
 
@@ -442,9 +475,10 @@ def selected(paths, roots=()):
         defined.update(facts.defined)
         common.update(facts.common)
         replaced.update(facts.strong_definitions)
-        for symbol in [*facts.strong_references, *facts.weak_references]:
+        for reference in [*facts.strong_references, *facts.weak_references]:
+            symbol = bound(reference)
             wanted.setdefault(symbol, []).append(map_name(path, member))
-            if symbol in facts.strong_references:
+            if reference in facts.strong_references:
                 strong.add(symbol)
 
     for path in paths:

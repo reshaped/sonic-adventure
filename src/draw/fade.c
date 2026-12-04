@@ -119,7 +119,13 @@ void fade_stop(void)
     fading = 0;
 }
 
+#ifdef NONMATCHING
+/* the fade's quad at level, black past 255. fade_draw below draws it at
+ * fade_level, and fade_layer at a level of its own */
+static void fade_quad(int level)
+#else
 static void fade_draw(void)
+#endif
 {
     NJS_POINT2COL quad;
     NJS_POINT2 points[4];
@@ -129,11 +135,19 @@ static void fade_draw(void)
 
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
+#ifdef NONMATCHING
+    if (level > 255) {
+        alpha = 255;
+    } else {
+        alpha = level;
+    }
+#else
     if (fade_level > 255) {
         alpha = 255;
     } else {
         alpha = fade_level;
     }
+#endif
     quad.p = points;
     quad.col = colors;
     quad.tex = NULL;
@@ -155,6 +169,55 @@ static void fade_draw(void)
     njDrawPolygon2D(&quad, 4, -0.1F, SEE_THROUGH);
 }
 
+#ifdef NONMATCHING
+static void fade_draw(void)
+{
+    fade_quad(fade_level);
+}
+
+/* the bit of fade_layer's value, beside the level, set where fade_in_step
+ * drew the fade, which lifts it, and clear where fade_out_step did */
+#define FADE_LIFTS 0x10000
+/* the most 2D draws fade_layer makes, the layer's most: one quad */
+#define FADE_MOST 1
+
+/* the fade as a layer, which present_layer draws where the fade's steps draw
+ * it. value is the level the draw read, and FADE_LIFTS. the stage loops step
+ * the fade ahead of step 0, and each step moves fade_level after its draw. so
+ * the first picture shows the level the draw read, and the next first picture
+ * the level the next step's draw reads, fade_level as the frame leaves it.
+ * the second picture shows the quad halfway between the two. the next
+ * fade_in_step draws nothing at FADE_RATE or less, so a fade that lifts that
+ * far shows halfway to nothing. where the step held the fade, fade_level is
+ * the level its draw read, and the quad stands. the next first picture draws
+ * a fade drawn past step 0 at the level that draw read, as its replay would.
+ * it reads fade_level, and writes nothing a step reads */
+LINKED_LAST(fade_layer)
+static void fade_layer(enum present_picture picture, Uint32 value)
+{
+    int was = (Uint16)value;
+    int now = fade_level;
+
+    if (picture == PICTURE_SHIPPED) {
+        fade_draw();
+        return;
+    }
+    if (picture == PICTURE_FIRST) {
+        fade_quad(was);
+        return;
+    }
+    if (was > 255) {
+        was = 255;
+    }
+    if (now > 255) {
+        now = 255;
+    } else if ((value & FADE_LIFTS) && now <= FADE_RATE) {
+        now = 0;
+    }
+    fade_quad((was + now) / 2);
+}
+
+#endif
 void fade_in_start(void)
 {
     fade_start();
@@ -167,14 +230,22 @@ void fade_in_start(void)
 Sint16 fade_in_step(void)
 {
     if (fade_hold != 0) {
+#ifdef NONMATCHING
+        present_layer(fade_layer, fade_level | FADE_LIFTS, FADE_MOST);
+#else
         fade_draw();
+#endif
         fade_hold--;
         return -1;
     } else if (fading == 0) {
         return -1;
     } else if (fade_level > FADE_RATE) {
         fade_set_cover_black(0);
+#ifdef NONMATCHING
+        present_layer(fade_layer, fade_level | FADE_LIFTS, FADE_MOST);
+#else
         fade_draw();
+#endif
         fade_level -= FADE_RATE;
     } else {
         fade_set_cover_black(0);
@@ -200,7 +271,11 @@ Sint16 fade_out_step(void)
     if (fade_hold != 0) {
         fade_hold--;
     } else {
+#ifdef NONMATCHING
+        present_layer(fade_layer, fade_level, FADE_MOST);
+#else
         fade_draw();
+#endif
         if (fading == 0) {
             fade_set_cover_black(255);
             njSetBackColor(0xff000000, 0xff000000, 0xff000000);

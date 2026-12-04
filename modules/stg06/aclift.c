@@ -24,6 +24,9 @@
 #include "player/player.h"
 #include "stg06/aclift.h"
 #include "stg06/missile_spot.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texlists.h" /* NOLINT(misc-include-cleaner) */
 #include "system/util.h"
@@ -1780,7 +1783,19 @@ static void missile_draw(struct task_work *work, struct lockon_target *record)
 
     at = missile_exhaust_at;
     dir = missile_exhaust_dir;
+#ifdef NONMATCHING
+    /* the missile has no callback, so the pass of a split frame, a frame of
+     * play shown as two pictures, replays step 0's draw of it for the
+     * second. step 1 draws it for that picture where port.h's FRAME_DRAWS
+     * says. where it says not, the pass replays step 0's draw */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+    if (draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z, 15.0F)) {
+#else
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 15.0F)) {
+#endif
         njSetTexture(&aclift_texlist);
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njPushMatrix(NULL);
@@ -1798,7 +1813,12 @@ static void missile_draw(struct task_work *work, struct lockon_target *record)
         njCalcPoint(NULL, &at, &pos);
         njCalcVector(NULL, &dir, &speed);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        /* step 0 alone adds the exhaust's smoke and flame, as shipped */
+        if (frame_step == 0 && TASK_TIMER(work) > 1) {
+#else
         if (TASK_TIMER(work) > 1) {
+#endif
             njAddVector(&pos, &work->pos);
             njAddVector(&speed, &record->motion.speed);
             missile_smoke.speed = speed;
@@ -1812,6 +1832,9 @@ static void missile_draw(struct task_work *work, struct lockon_target *record)
             panlight_create(&missile_flame);
         }
     }
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* grow the blast's shape, then hold it until the missile is gone, 20 steps
@@ -2163,7 +2186,20 @@ static void aircraft_draw(struct task_work *work, struct lockon_target *record)
     NJS_VECTOR dir;
 
     enemy_spring_scale(work, record);
+#ifdef NONMATCHING
+    /* the aircraft has no callback, so a split frame's pass replays step
+     * 0's draws of it for the second picture. step 1 draws it for that
+     * picture where port.h's FRAME_DRAWS says. its lamps' sprites, drawn
+     * between present_untimed's begin and end, stand there for step 0's.
+     * where FRAME_DRAWS says not, the pass replays step 0's draws */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+    if (draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
+#else
     if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 30.0F)) {
+#endif
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njSetTexture(&aclift_texlist);
         njPushMatrix(NULL);
@@ -2198,7 +2234,12 @@ static void aircraft_draw(struct task_work *work, struct lockon_target *record)
         draw_tree(&aircraft_object);
         aircraft_draw_lamps(work);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        /* step 0 alone adds the jets' flames, as shipped */
+        if (frame_step == 0 && FLAME(record) > 0.0F) {
+#else
         if (FLAME(record) > 0.0F) {
+#endif
             dir.x = -1.0F;
             dir.y = 0.0F;
             dir.z = 0.0F;
@@ -2236,6 +2277,9 @@ static void aircraft_draw(struct task_work *work, struct lockon_target *record)
             panlight_create(&aircraft_flame);
         }
     }
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* draw the aircraft as aircraft_parts_object, for the set editor */

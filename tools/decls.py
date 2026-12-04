@@ -110,9 +110,16 @@ size and one kind: float, signed, unsigned or boolean. An enumeration's kind
 is its integer's. So an int and a float aren't the same part. Two pointers
 to data are the same part where they point to the same type, which int **
 and volatile int ** don't. Two structures or unions are the same type where
-they share a tag, or have none and the same size and members. Two pointers
-to code are the same part where calls through them pass and return each
-value alike, and both or neither give a prototype.
+they share a tag and, where both are complete, the same size and members.
+So a pointer to a structure declared alone, as a handle's is, points to the
+same type as one to the structure complete. Two without a tag are the same
+type where they have the same size and members. A member's pointer to a
+structure or a union with a tag needs only the tag, so a list's node doesn't
+lead back to itself. Two pointers to code are the same part where calls
+through them pass and return each value alike, and both or neither give a
+prototype. So are two functions, as a call through a declaration without a
+prototype passes each argument as the call's own types give it, which the
+declaration doesn't show.
 
 An object's type is its alignment and the parts its layout covers. A part is
 a scalar or a pointer, with its qualifiers, and a qualifier on a structure
@@ -153,15 +160,20 @@ size alone: an integer of 32 bits or more, whatever its signedness; an
 every union. It returns a value the same way, but it returns a structure or
 a union through memory where GCC gives it no integer mode. That is where its
 size isn't 1, 2, 4 or 8 bytes, or it aligns to less than both its size and a
-word.
+word. A pointer to code passes as any pointer does, but a call through it
+passes values as its function does. So two pass alike where their functions
+agree. Under the matched rule, one also passes alike with a pointer to data
+or an integer of its size, through which no call goes.
 
-A K&R definition takes its parameters as C promotes them. A declaration
-without a prototype agrees with a type by its value. It agrees with the
-type's parameters where the type takes no more, and none of them is an
-integer narrower than an int. A call through such a declaration passes each
-argument as C promotes it. That is C17 6.7.6.3p15's rule, but for a float,
-which promotes to a double that -m4-single-only passes alike. A function and
-an object disagree, since the object reads the function's code as data.
+A K&R definition takes its parameters as C promotes them. Under the matched
+rule, a declaration without a prototype agrees with a type by its value. It
+agrees with the type's parameters where the type takes no more, and none of
+them is an integer narrower than an int. A call through such a declaration
+passes each argument as C promotes it. That is C17 6.7.6.3p15's rule, but
+for a float, which promotes to a double that -m4-single-only passes alike.
+The matching build shows that the shipped code's calls pass what the
+function takes, which the declaration alone doesn't. A function and an
+object disagree, since the object reads the function's code as data.
 
 A typedef names a type and makes none. restrict, which SH4ZAM's parameters
 take, doesn't change how a call passes a value, so the check reads past it
@@ -199,15 +211,16 @@ negative extent, or a member packed below its alignment.
 config/declarations.txt admits the problems where GCC's code still gives the
 image's value, or where the game never runs the code. A row gives a name, a
 file that declares it, and why. It admits each problem of that file's
-declaration of the name, in every image that links the file. For a header,
-it admits the declaration in each object that includes the header. Where two
-declarations disagree with each other rather than with the name's
-definition, a row for either admits their problem. A row that admits nothing
-fails where the link holds its declaration, or where the check reads an
-input compiled from its file. So a row fails where that input doesn't
-declare its name, and passes where a partial link leaves the input out. A
-row also fails where its file doesn't exist, and where another row gives its
-name and file.
+declaration of the name, in every image that links the file, but one: a
+declaration the link places off its alignment, whose load can fault
+whatever the row's reason says of its type. For a header, it admits the
+declaration in each object that includes the header. Where two declarations
+disagree with each other rather than with the name's definition, a row for
+either admits their problem. A row that admits nothing fails where the link
+holds its declaration, or where the check reads an input compiled from its
+file. So a row fails where that input doesn't declare its name, and passes
+where a partial link leaves the input out. A row also fails where its file
+doesn't exist, and where another row gives its name and file.
 
 A failure names an image, and how many more give the same text. Then it
 names the name, its two declarations and the types they give it. It names a
@@ -256,6 +269,10 @@ MODE_SIZES = (1, 2, 4, 8)
 # options outside GCC_ABI that change how a call passes a value or how a
 # type lays out. The check's model of GCC's SH ABI assumes none of them
 FOREIGN = frozenset(('-fno-pack-struct', '-fpcc-struct-return', '-fshort-enums', '-fshort-wchar'))
+# -m options outside GCC_ABI that change neither a call nor a layout, but
+# whether a float's <= or >= holds for a NaN: config/gcc.mk's GCC_AS_SHC
+# gives the tree's C -mno-ieee, which SH4ZAM's library doesn't take
+NEUTRAL = frozenset(('-mieee', '-mno-ieee'))
 # the tags of the types an object's storage holds, which type_entry() takes.
 # A caller that reads restrict or a function's type gives type_entry() those
 # tags too
@@ -319,7 +336,7 @@ class DataPointer:
     """A pointer to data in an object's storage. volatile says the data is
     volatile, which GCC's code reads and writes each time the source does.
     target is the data's type, as Unit.key() gives it, which only the
-    strict rule reads."""
+    strict rule reads, as same() compares it."""
     size: int
     qualifiers: frozenset
     volatile: bool
@@ -397,12 +414,23 @@ class Memory:
 
 
 @dataclass(frozen=True)
+class Code:
+    """A pointer to code, which a call passes as an Int of its size, with
+    the Function it points to."""
+    size: int
+    function: 'Function'
+
+    def __str__(self):
+        return f'a pointer to code {self.function}'
+
+
+@dataclass(frozen=True)
 class Function:
     """How a call passes and returns a function's values. value is the
     value it returns. parameters holds each parameter's value in order, or
     is None for a declaration or a function type without a prototype. more
     says the function takes more, as a ... does. Each value is a Void, an
-    Int, a Narrow, a Float or a Memory."""
+    Int, a Narrow, a Float, a Memory or a Code."""
     value: object
     parameters: 'tuple | None'
     more: bool
@@ -419,16 +447,21 @@ class Function:
         takes no more and no parameter is a Narrow, or gives no parameters."""
         return self.parameters is None or not (self.more or any(isinstance(each, Narrow) for each in self.parameters))
 
-    def agrees(self, other):
+    def agrees(self, other, matched):
         """Whether calls through self and through other pass and return
-        values alike: the same value, the same parameters in order, and more
-        in both or neither. Where either has no prototype, their parameters
-        agree where both promote alike."""
-        if self.value != other.value:
+        values alike, as passes_alike() has it under the matched rule where
+        matched is true, and else the strict rule: the value, each parameter
+        in order, and more in both or neither. Where either has no
+        prototype, the strict rule needs neither to have one. The matched
+        rule needs both to promote alike."""
+        if not passes_alike(self.value, other.value, matched):
             return False
         if self.parameters is None or other.parameters is None:
+            if not matched:
+                return self.parameters is None and other.parameters is None
             return self.promotes_alike() and other.promotes_alike()
-        return (self.parameters, self.more) == (other.parameters, other.more)
+        return (self.more == other.more and len(self.parameters) == len(other.parameters)
+                and all(passes_alike(mine, theirs, matched) for mine, theirs in zip(self.parameters, other.parameters)))
 
     def difference(self, other):
         """A phrase that names where self and other, two functions that
@@ -463,16 +496,16 @@ class Object:
         definition, self differs by its size where it reaches past the
         definition's bytes, and by its alignment where it aligns to more.
         The strict rule then fails two whose elements past each outer extent
-        differ, as element() gives them. The matched rule fails a byte where
-        a part of one agrees with no part of the other, as clash() finds
-        it."""
+        differ, as element() gives them and same() compares them. The
+        matched rule fails a byte where a part of one agrees with no part of
+        the other, as clash() finds it."""
         least, extent = reach(self.storage), size(other.storage)
         if defined and None not in (least, extent) and least > extent:
             reached = f'{least} bytes' if size(self.storage) is not None else f'an element of {least} bytes'
             return f'{reached} against {extent}'
         if defined and self.alignment > other.alignment:
             return f'aligned to {self.alignment} bytes against {other.alignment}'
-        if not matched and element(self.storage) != element(other.storage):
+        if not matched and not same(element(self.storage), element(other.storage)):
             return 'elements of other types'
         (first, _), (second, _) = flat(self.storage), flat(other.storage)
         # two runs of one element from offset 0 put each part over its twin,
@@ -493,6 +526,50 @@ class Object:
         if offsets[0] == offsets[1]:
             return f'at offset {offsets[0]}, {words[0]} against {words[1]}'
         return f'{words[0]} at offset {offsets[0]} against {words[1]} at offset {offsets[1]}'
+
+
+def passes_alike(one, other, matched):
+    """Whether a call passes or returns one and other, two values as
+    Function gives them, alike, under the matched rule where matched is
+    true, and else the strict rule. Two Codes pass alike where their
+    functions agree under the rule. Under the matched rule, a Code passes
+    alike with an Int of its size, through which no call goes. Any other two
+    values pass alike where they are equal."""
+    if isinstance(one, Code) and isinstance(other, Code):
+        return one.size == other.size and one.function.agrees(other.function, matched)
+    if matched and {type(one), type(other)} == {Code, Int}:
+        return one.size == other.size
+    return one == other
+
+
+def same(one, other):
+    """Whether one and other, two storages as Unit.storage() gives them or
+    two types as Unit.key() gives them, are the same under the strict rule.
+    They are where they are equal, but that a structure or a union whose
+    key is its tag alone is the same as any of that tag. So a pointer to a
+    structure declared alone, as a handle's is, points to the same type as
+    one to the structure complete. Two complete ones must lay out alike."""
+    if one == other:
+        return True
+    if isinstance(one, DataPointer) and isinstance(other, DataPointer):
+        return ((one.size, one.qualifiers, one.volatile) == (other.size, other.qualifiers, other.volatile)
+                and same(one.target, other.target))
+    if isinstance(one, Array) and isinstance(other, Array):
+        return one.extents == other.extents and same(one.element, other.element)
+    if isinstance(one, Record) and isinstance(other, Record):
+        return one.size == other.size and len(one.members) == len(other.members) and all(
+            mine[0] == theirs[0] and same(mine[1], theirs[1]) for mine, theirs in zip(one.members, other.members))
+    if isinstance(one, tuple) and isinstance(other, tuple):
+        if tag_alone(one) or tag_alone(other):
+            return one[:2] == other[:2]
+        return len(one) == len(other) and all(same(mine, theirs) for mine, theirs in zip(one, other))
+    return False
+
+
+def tag_alone(key):
+    """Whether key, a type as Unit.key() gives it, is a structure's or a
+    union's tag alone."""
+    return len(key) == 2 and key[0] in (int(Tag.STRUCTURE_TYPE), int(Tag.UNION_TYPE)) and isinstance(key[1], str)
 
 
 def qualified(qualifiers):
@@ -657,40 +734,46 @@ class Unit:
                          "decls.py doesn't read")
         return KINDS[encoding]
 
-    def key(self, ref):
+    def key(self, ref, mode='whole'):
         """The type ref names, as the strict rule tells types apart. It
         looks past typedefs and restrict, and keeps each const and volatile.
         A base type or an enumeration is its kind and size. A pointer is
         what it points to, an array its element and extents, and a function
-        what function() gives. A structure or a union is its tag, so a
-        complete one is the same type as one declared alone, and as one
-        another unit defines otherwise. One without a tag is its size and
-        each member's offset and type. Its members never lead back to it,
-        since C can name it only after its body."""
-        if ref not in self.keys:
+        what function() gives. A structure or a union is its tag, its size
+        and each member's offset and type, and one without a tag the same
+        but for the tag. One DWARF declares without its members is its tag
+        alone, which same() takes as the same type as any of that tag.
+
+        mode is 'whole' for ref itself, 'member' within a structure's or a
+        union's members, and 'tag' past a pointer there. There a structure
+        or a union with a tag is its tag alone, so a list's node, whose
+        member points to the node, doesn't lead back to itself."""
+        if (ref, mode) not in self.keys:
             die = self.type_entry(ref, (Tag.RESTRICT_TYPE, Tag.SUBROUTINE_TYPE))
             if die is None:
                 found = ('void',)
             elif die.tag in (Tag.TYPEDEF, Tag.RESTRICT_TYPE):
-                found = self.key(die.attrs.get(At.TYPE))
+                found = self.key(die.attrs.get(At.TYPE), mode)
             elif die.tag in (Tag.CONST_TYPE, Tag.VOLATILE_TYPE):
-                found = ('const' if die.tag == Tag.CONST_TYPE else 'volatile', self.key(die.attrs.get(At.TYPE)))
-            elif die.tag in RECORDS and At.NAME in die.attrs:
+                found = ('const' if die.tag == Tag.CONST_TYPE else 'volatile', self.key(die.attrs.get(At.TYPE), mode))
+            elif die.tag in RECORDS and At.NAME in die.attrs and (mode == 'tag' or At.DECLARATION in die.attrs):
                 found = (int(die.tag), die.attrs[At.NAME])
             elif die.tag in RECORDS:
-                members = tuple((member.attrs.get(At.DATA_MEMBER_LOCATION, 0), self.key(member.attrs.get(At.TYPE)))
+                within = 'tag' if mode == 'tag' else 'member'
+                members = tuple((member.attrs.get(At.DATA_MEMBER_LOCATION, 0),
+                                 self.key(member.attrs.get(At.TYPE), within))
                                 for member in self.children(die, Tag.MEMBER))
-                found = (int(die.tag), None, die.attrs.get(At.BYTE_SIZE), members)
+                found = (int(die.tag), die.attrs.get(At.NAME), die.attrs.get(At.BYTE_SIZE), members)
             elif die.tag == Tag.POINTER_TYPE:
-                found = ('pointer', self.key(die.attrs.get(At.TYPE)))
+                found = ('pointer', self.key(die.attrs.get(At.TYPE), 'whole' if mode == 'whole' else 'tag'))
             elif die.tag == Tag.ARRAY_TYPE:
-                found = ('array', self.key(die.attrs.get(At.TYPE)), tuple(self.extents(die)))
+                found = ('array', self.key(die.attrs.get(At.TYPE), mode), tuple(self.extents(die)))
             elif die.tag == Tag.SUBROUTINE_TYPE:
                 found = ('function', self.function(die))
             else:
                 found = ('scalar', self.kind(die), self.sized(die))
-            self.keys[ref] = found
-        return self.keys[ref]
+            self.keys[ref, mode] = found
+        return self.keys[ref, mode]
 
     def members(self, die, qualifiers):
         """Each member of the structure or union die, as its offset and its
@@ -747,15 +830,19 @@ class Unit:
         or, where returned, returns it. A 4-byte float, and a structure that
         floating() takes, pass as a Float. An integer narrower than 32 bits
         passes as a Narrow, or where promoted, as the int C promotes it to.
-        void is a Void. Any other value passes as an Int of its size. A
-        returned structure or union is a Memory instead where GCC gives it
-        no integer mode: where its size isn't one of MODE_SIZES, or it
-        aligns to less than both its size and a word. A structure or a union
-        is Unread where storage() or alignment() can't lay it out."""
+        void is a Void. A pointer to code passes as a Code. Any other value
+        passes as an Int of its size. A returned structure or union is a
+        Memory instead where GCC gives it no integer mode: where its size
+        isn't one of MODE_SIZES, or it aligns to less than both its size and
+        a word. A structure or a union is Unread where storage() or
+        alignment() can't lay it out."""
         die = self.unqualified(ref)
         if die is None:
             return Void()
         if die.tag == Tag.POINTER_TYPE:
+            target, _ = self.pointee(die.attrs.get(At.TYPE))
+            if target is not None and target.tag == Tag.SUBROUTINE_TYPE:
+                return Code(self.sized(die), self.function(target))
             return Int(self.sized(die))
         if die.tag in RECORDS:
             self.storage(ref)
@@ -963,12 +1050,12 @@ Declared = namedtuple('Declared', 'name symbol defines shape spelled file line s
 def check_abi(unit, abi):
     """Raise Unread where the DW_AT_producer of unit, a C unit, gives a
     compile outside abi, GCC_ABI's options. A compile lies outside them
-    without one of them, with another -m or -fpack-struct option, or with
-    one of FOREIGN."""
+    without one of them, with another -m or -fpack-struct option but one of
+    NEUTRAL, or with one of FOREIGN."""
     options = [each for each in unit.producer.split() if each.startswith('-')]
     missing = [each for each in abi if each not in options]
     other = [each for each in options if each in FOREIGN
-             or each.startswith(('-m', '-fpack-struct')) and each not in abi]
+             or each.startswith(('-m', '-fpack-struct')) and each not in abi and each not in NEUTRAL]
     if missing or other:
         given = ', '.join([*(f'without {each}' for each in missing), *(f'with {each}' for each in other)])
         raise Unread(f"holds {unit.source} compiled {given}, outside the ABI decls.py reads, {' '.join(abi)}")
@@ -1058,7 +1145,7 @@ def agree(one, other, defined, matched):
     finds none. A Function and an Object disagree."""
     if isinstance(one, Object) and isinstance(other, Object):
         return one.difference(other, defined, matched) is None
-    return isinstance(one, Function) and isinstance(other, Function) and one.agrees(other)
+    return isinstance(one, Function) and isinstance(other, Function) and one.agrees(other, matched)
 
 
 def reach(storage):
@@ -1157,14 +1244,15 @@ def unpaired(one, other, end):
 def alike(one, other):
     """Whether two parts that cover a byte in common agree. They must be
     const and volatile alike. Two DataPointers must both or neither point
-    to volatile data, and two CodePointers' functions must agree. A
-    CodePointer agrees with a DataPointer, through which no call goes."""
+    to volatile data, and two CodePointers' functions must agree under the
+    matched rule. A CodePointer agrees with a DataPointer, through which no
+    call goes."""
     if one.qualifiers != other.qualifiers:
         return False
     if isinstance(one, DataPointer) and isinstance(other, DataPointer):
         return one.volatile == other.volatile
     if isinstance(one, CodePointer) and isinstance(other, CodePointer):
-        return one.function.agrees(other.function)
+        return one.function.agrees(other.function, True)
     return True
 
 
@@ -1233,10 +1321,10 @@ def unread(one, definer):
 
 def misaligned(one, value):
     """The Problem of one, a declaration of an object as Held, whose name
-    the link places at value, off its alignment. A row for one's
-    declaration admits it."""
+    the link places at value, off its alignment. No row admits it: a row's
+    reason can rest on the alignment, as __0ShinobiVersion's does."""
     mine = one.declared
-    return Problem(one.image, [(mine.name, mine.file)], (
+    return Problem(one.image, [], (
         f'{mine.name}: {location(mine)} {verb(mine)} it {mine.spelled}, which aligns to {mine.shape.alignment}, and '
         f'the link places it at {value:#010x}'))
 

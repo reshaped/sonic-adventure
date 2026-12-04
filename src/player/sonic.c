@@ -4270,6 +4270,48 @@ static void sonic_move_shape(struct task_work *work, struct task_motion *motion,
     shape->center.z += work->pos.z;
 }
 
+#ifdef NONMATCHING
+/* what each player's draw last found on a frame's first step as it picked
+ * the ball: whose draw, in which frame, his action and curled_steps. a
+ * player's slot indexes it */
+static struct sonic_ball {
+    const struct task *task;
+    int frame;
+    Sint16 steps;
+    Uint16 action;
+} sonic_balls[PLAYER_COUNT];
+
+/* the count sonic_draw picks the ball by, for task curled up in action.
+ * the count moves on each step, and the shipped game draws on a frame's
+ * first step alone, so a frame shows the ball or his spin as that step's
+ * count picks. a split frame's second picture so takes the count task's
+ * draw found on the frame's first step, where he's in the same action and
+ * the count went on from it by no more than the frame's later steps. it
+ * takes curled_steps elsewhere, and keeps what it finds on a frame's first
+ * step, at either rate */
+static int sonic_ball_steps(const struct task *task, Uint32 action)
+{
+    struct task_work *work = task->work;
+    struct player *record = task->motion->record;
+    struct sonic_ball *ball = &sonic_balls[PLAYER_VARS(work)->player];
+    int steps = record->own.sonic.curled_steps;
+
+    if (frame_redrawing) {
+        if (ball->task == task && ball->frame == play_time &&
+            ball->action == action &&
+            (Uint16)(steps - ball->steps) <= frame_step_count) {
+            return ball->steps;
+        }
+    } else if (frame_step == 0) {
+        ball->task = task;
+        ball->frame = play_time;
+        ball->steps = steps;
+        ball->action = action;
+    }
+    return steps;
+}
+
+#endif
 /* draw him while he's in view, but not while his timer has BLINK_HIDDEN
  * set. his super actions take super Sonic's textures. a spin on the ground
  * squashes him. curled up, he shows ACTION_BALL in place of his spin on the
@@ -4334,11 +4376,21 @@ static void sonic_draw(struct task *task)
             event_motions_draw(work);
         } else {
             if (record->anim.state != PLAYER_ANIM_BLENDING) {
+#ifdef NONMATCHING
+                /* a split frame's second picture picks the ball by the count
+                 * the frame's first picture picked it by */
+                if ((work->flags & PLAYER_BALL) &&
+                    action != ACTION_SUPER_BALL &&
+                    (sonic_ball_steps(task, action) & BALL_STEP_MASK)) {
+                    action = ACTION_BALL;
+                }
+#else
                 if ((work->flags & PLAYER_BALL) &&
                     action != ACTION_SUPER_BALL &&
                     (record->own.sonic.curled_steps & BALL_STEP_MASK)) {
                     action = ACTION_BALL;
                 }
+#endif
                 draw_action(record->anim.actions[action].action,
                             record->anim.frame);
                 if (action == ACTION_FULL_SPEED ||

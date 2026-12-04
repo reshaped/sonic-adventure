@@ -3,6 +3,11 @@
 #include <shinobi.h>
 
 #include "shinobi/gdfs.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <string.h>
+#endif
+#endif
 
 /* byte offsets in an ISO 9660 directory record. the record holds its
  * extent and size in both byte orders. DR_EXTENT and DR_SIZE are the
@@ -47,6 +52,18 @@ void gdFsMemcpy(const void *src, void *dst, Sint32 size)
     const char *from = src;
     char *to = dst;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side copies by memcpy, which runs SH4ZAM's copies. the callers
+     * copy a directory record's fields, a record, or the path table's last
+     * bytes to below the buffer, each to a block apart from its source, or
+     * to the source itself. a size of 0 or less copies nothing either way */
+    if (size > 0) {
+        memcpy(dst, src, (size_t)size);
+        return;
+    }
+#endif
+#endif
     while (size > 0) {
         *to++ = *from++;
         size--;

@@ -202,15 +202,18 @@ class Rule(unittest.TestCase):
                         found.update((path, name, line) for line in unbalanced(tokens))
         self.assertEqual(found, set())
 
-    def test_only_njinitglobal_assigns_ninjas_aspect_on_the_non_matching_side(self):
+    def test_only_njinitglobal_assigns_ninjas_aspect_on_the_non_matching_side_and_it_gives_1(self):
+        # each assignment with what it assigns, up to the statement's end
         name = '_nj_scr_aspect_x_'
         found = set()
         with cwd(ROOT):
             for path in sources([name]):
+                text = csource.code(path, csource.GCC)
                 for token, after, holder in places(path, csource.GCC, {name}):
                     if after is not None and after.text in ASSIGNMENTS:
-                        found.add((path, holder))
-        self.assertEqual(found, {('sdk/ninja/njSystem.c', 'njInitGlobal')})
+                        value = text[after.end:text.index(';', after.end)].strip()
+                        found.add((path, holder, f'{after.text} {value}'))
+        self.assertEqual(found, {('sdk/ninja/njSystem.c', 'njInitGlobal', '= 1.0F')})
 
 
 if __name__ == '__main__':

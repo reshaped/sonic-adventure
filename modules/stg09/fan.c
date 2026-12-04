@@ -401,6 +401,20 @@ static void fan_bits_free(struct task_work *work)
         VARS(work)->bits = NULL;
     }
 }
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+
+/* whether (x, z) lies more than reach from the y axis, as the shipped
+ * njSqrt((x * x) + (z * z)) > reach finds it, with no root. a root is 0 or
+ * more, so it lies past a reach below 0. past 0, the squares keep the order,
+ * but for a rounding where the distance meets the reach. a NaN reach fails
+ * both tests */
+static inline Bool fan_bit_beyond(Float x, Float z, Float reach)
+{
+    return reach < 0.0F || (x * x) + (z * z) > reach * reach;
+}
+#endif
+#endif
 
 /* move each bit a step, lifted by lift, and swirl the bits on. returns the
  * bits at least 1 up, which no caller reads */
@@ -421,8 +435,21 @@ static int fan_bits_move(Float lift, struct task_work *work)
         bit = &VARS(work)->bits[i];
         x = bit->pos.x;
         z = bit->pos.z;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* the column's reach, scl.x + BIT_REACH, may lie below 0, which
+         * fan_bit_beyond takes as the shipped test does. it takes no root,
+         * where the shipped test takes one for each bit each step */
+        if (bit->pos.y > work->scl.y + BIT_TOP ||
+            fan_bit_beyond(x, z, work->scl.x + BIT_REACH)) {
+#else
         if (bit->pos.y > work->scl.y + BIT_TOP ||
             njSqrt((x * x) + (z * z)) > work->scl.x + BIT_REACH) {
+#endif
+#else
+        if (bit->pos.y > work->scl.y + BIT_TOP ||
+            njSqrt((x * x) + (z * z)) > work->scl.x + BIT_REACH) {
+#endif
             fan_bit_place(bit, work);
         } else {
             {
@@ -506,10 +533,29 @@ static void fan_bits_draw(struct task_work *work)
     while (count--) {
         scale = bit->scale;
         njTranslateV(NULL, &bit->pos);
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        /* SH4ZAM's fused turn, zam_turn_zxy, turns XMTRX by the three
+         * angles in the shipped order at once, and skips the turn where all
+         * three are 0. one 0 among others turns by 0, which XMTRX, the
+         * view's finite matrix moved to the bit, takes as no turn. it flips
+         * FPSCR.FR, as njRotateXYZ does, in a task's draw, which no Kamui
+         * callback runs, and matrix_load_parent loads the next bit's XMTRX
+         * afresh. the scale runs inline. the bits are only drawn */
+        zam_turn_zxy(bit->ang.z, bit->ang.x, bit->ang.y);
+        zam_njScale(NULL, scale, scale, scale);
+#else
         TURN(njRotateZ, bit->ang.z);
         TURN(njRotateX, bit->ang.x);
         TURN(njRotateY, bit->ang.y);
         njScale(NULL, scale, scale, scale);
+#endif
+#else
+        TURN(njRotateZ, bit->ang.z);
+        TURN(njRotateX, bit->ang.x);
+        TURN(njRotateY, bit->ang.y);
+        njScale(NULL, scale, scale, scale);
+#endif
         draw_model(model);
         matrix_load_parent();
         bit++;

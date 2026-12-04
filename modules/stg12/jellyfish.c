@@ -10,6 +10,9 @@
 #include "draw/draw.h"
 #include "draw/model.h"
 #include "draw/tree.h"
+#ifdef NONMATCHING
+#include "hud/hud.h"
+#endif
 #include "object/placement.h"
 #include "player/player.h"
 #include "stg12/jellyfish.h"
@@ -53,6 +56,42 @@ struct jellyfish_vars {
 };
 
 #define VARS(work) ((struct jellyfish_vars *)&(work)->vars)
+#ifdef NONMATCHING
+
+/* the found store, the port's own: each jellyfish's place and pitch as a
+ * tank's run found them on a frame's first step, ahead of its move. that
+ * frame's first picture drew the jellyfish so, and the second picture's
+ * pass draws each one halfway between them and where the frame left it.
+ * the store lies outside the jellyfish's records, which the heap holds as
+ * shipped, and in the overlay's last data, which its file holds as zeros,
+ * so it moves none of the overlay's other data. FOUND_JELLYFISH holds
+ * every jellyfish Big's act places, 36 in two tanks, and FOUND_TANKS a
+ * slot for each tank. a tank that finds no room draws as the frame left
+ * it */
+#define FOUND_JELLYFISH 36
+#define FOUND_TANKS 2
+struct found_jellyfish {
+    NJS_POINT3 pos;
+    Sint16 pitch;
+};
+/* a tank's slot: its jellyfish, from first, in the order run moves them */
+struct found_tank {
+    const struct task *task;
+    Uint16 first;
+    Uint16 count;
+};
+static struct found_jellyfish found_jellyfish[FOUND_JELLYFISH] LINKED_LAST_DATA(
+    shelter_jellyfish_found_jellyfish);
+static struct found_tank
+    found_tanks[FOUND_TANKS] LINKED_LAST_DATA(shelter_jellyfish_found_tanks);
+/* the frame the store holds, as play_time_get gave it, and the jellyfish
+ * and slots it holds */
+static struct {
+    int frame;
+    Uint16 jellyfish;
+    Uint16 tanks;
+} found_held LINKED_LAST_DATA(shelter_jellyfish_found_held);
+#endif
 
 /* every jellyfish is active while the camera is within extent + ALL_WITHIN
  * of the tank's center. farther off, the share active falls linearly, to
@@ -88,6 +127,60 @@ static NJS_TEXANIM shelter_jellyfish_frames[JELLYFISH_FRAMES] = {
 static void shelter_jellyfish_destroy(struct task *task);
 static void shelter_jellyfish_run(struct task *task);
 static void shelter_jellyfish_draw(struct task *task);
+#ifdef NONMATCHING
+
+/* room in the found store for count jellyfish of task's, which run calls on
+ * a frame's first step ahead of its move, at either rate. the store starts
+ * over at a frame's first call. where no room is left it returns NULL, and
+ * voids any slot task holds still, so that the pass draws task's jellyfish
+ * as the frame left them */
+static struct found_jellyfish *shelter_jellyfish_claim(const struct task *task,
+                                                       int count)
+{
+    struct found_tank *tank;
+    int frame = play_time_get();
+    int i;
+
+    if (found_held.frame != frame) {
+        found_held.frame = frame;
+        found_held.jellyfish = 0;
+        found_held.tanks = 0;
+    }
+    if (found_held.tanks < FOUND_TANKS &&
+        count <= FOUND_JELLYFISH - found_held.jellyfish) {
+        tank = &found_tanks[found_held.tanks++];
+        tank->task = task;
+        tank->first = found_held.jellyfish;
+        tank->count = count;
+        found_held.jellyfish += count;
+        return &found_jellyfish[tank->first];
+    }
+    for (i = 0; i < found_held.tanks; i++) {
+        if (found_tanks[i].task == task) {
+            found_tanks[i].task = NULL;
+        }
+    }
+    return NULL;
+}
+
+/* task's slot in the found store this frame, or NULL. the pass calls
+ * task's draw only where its run drew on the frame's first step, and that
+ * run claimed the slot, so a slot found is the frame's own */
+static const struct found_tank *shelter_jellyfish_found(const struct task *task)
+{
+    int i;
+
+    if (found_held.frame != play_time_get()) {
+        return NULL;
+    }
+    for (i = found_held.tanks; i-- > 0;) {
+        if (found_tanks[i].task == task) {
+            return &found_tanks[i];
+        }
+    }
+    return NULL;
+}
+#endif
 
 /* draw the tank for the set editor: the marker cube, tinted green and
  * scaled to the tank. half is the tank's half-size along each axis */
@@ -239,6 +332,9 @@ static void shelter_jellyfish_run(struct task *task)
     int pitch_step;
     int yaw_step;
     struct jellyfish_vars *vars;
+#ifdef NONMATCHING
+    struct found_jellyfish *found;
+#endif
 
     if (placement_try_leave_by(task, LEAVE_RANGE(work))) {
         return;
@@ -334,10 +430,20 @@ static void shelter_jellyfish_run(struct task *task)
             player_z = 1.0F;
         }
         jellyfish = VARS(work)->jellyfish;
+#ifdef NONMATCHING
+        found = shelter_jellyfish_claim(task, count);
+#endif
         for (; count--; jellyfish++) {
             Float *position;
             Float *velocity;
 
+#ifdef NONMATCHING
+            if (found != NULL) {
+                found->pos = jellyfish->pos;
+                found->pitch = jellyfish->pitch;
+                found++;
+            }
+#endif
             schedule = TASK_TIMER(work) + count;
             /* @hack spelling: the timer loaded, then decremented, which keeps
              * extent at sp+56 and player_z at sp+52 (0x0c909c5a, 0x0c909cce)
@@ -588,6 +694,11 @@ static void shelter_jellyfish_draw(struct task *task)
     NJS_SPRITE sprite;
     int count;
     struct jellyfish *jellyfish;
+#ifdef NONMATCHING
+    const struct found_tank *tank;
+    const struct found_jellyfish *found = NULL;
+    int halfway = 0;
+#endif
 
     /* @hack spelling: work set inside the test with a comma, which keeps task
      * at sp+0 for the call (0x0c90a138, 0x0c90a154); set before the if, 114
@@ -614,9 +725,31 @@ static void shelter_jellyfish_draw(struct task *task)
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
     jellyfish = VARS(work)->jellyfish;
+#ifdef NONMATCHING
+    /* run moves the active jellyfish after its call of this, on a frame's
+     * first step alone. so in the second picture's pass they stand as the
+     * frame left them, where the next first picture draws them too. the
+     * pass draws each jellyfish the found store holds halfway between where
+     * run found it and where the frame left it, its pitch by half its
+     * 16-bit change */
+    if (frame_redrawing && (tank = shelter_jellyfish_found(task)) != NULL) {
+        found = &found_jellyfish[tank->first];
+        halfway = tank->count;
+    }
+#endif
     while (count--) {
         sprite.ang = jellyfish->pitch;
         sprite.p = jellyfish->pos;
+#ifdef NONMATCHING
+        if (halfway-- > 0) {
+            sprite.ang =
+                found->pitch + (Sint16)(jellyfish->pitch - found->pitch) / 2;
+            sprite.p.x = (found->pos.x + jellyfish->pos.x) * 0.5F;
+            sprite.p.y = (found->pos.y + jellyfish->pos.y) * 0.5F;
+            sprite.p.z = (found->pos.z + jellyfish->pos.z) * 0.5F;
+            found++;
+        }
+#endif
         njDrawSprite3D(&sprite, jellyfish->flags & JELLYFISH_FRAME,
                        NJD_SPRITE_ANGLE | NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
         jellyfish++;

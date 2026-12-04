@@ -80,6 +80,9 @@ static void effect_sprite_create(NJS_SPRITE *sprite, Sint8 frames,
                                  Float jitter);
 static void effect_sprite_step(struct task *task);
 static void effect_sprite_draw(struct task *task);
+#ifdef NONMATCHING
+static void effect_sprite_destroy(struct task *task);
+#endif
 
 /* each emerald's slot, and the boss point it grows at */
 static const int emerald_slots[EMERALDS] = {0, 1, 2, 3};
@@ -197,6 +200,9 @@ static void effect_sprite_create(NJS_SPRITE *sprite, Sint8 frames,
         VECTOR_COPY(&work->pos, pos);
         task->step = effect_sprite_step;
         task->draw = effect_sprite_draw;
+#ifdef NONMATCHING
+        task->destructor = effect_sprite_destroy;
+#endif
     }
 }
 
@@ -232,7 +238,18 @@ static void effect_sprite_draw(struct task *task)
     Angle ang;
     NJS_ARGB color;
 
+#ifdef NONMATCHING
+    /* the sprite moves and then draws. splashes start on any step, so one
+     * that a split frame's step 1 starts drew nothing on step 0, and the
+     * second picture's pass calls no callback of it. so the sprite draws on
+     * step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end. it is the second picture's own, and
+     * stands for the one its task drew on step 0 */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         njPushMatrix(NULL);
         color.a = SPRITE_ALPHA;
         color.r = SPRITE_GRAY;
@@ -256,9 +273,22 @@ static void effect_sprite_draw(struct task *task)
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 
+#ifdef NONMATCHING
+/* an effect sprite's destructor, which releases nothing. no picture replays
+ * the draws of a task deleted with a destructor. so a sprite that draws its
+ * last frame on a split frame's step 0, and whose task is deleted on step 1,
+ * is gone from the second picture, as its step 1 left it */
+static void effect_sprite_destroy(struct task *task)
+{
+}
+
+#endif
 void chaos4_hint(void)
 {
     Bool show = FALSE;

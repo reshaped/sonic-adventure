@@ -690,6 +690,15 @@ static void lion_draw(struct task *task)
     struct task_work *work = task->work;
     int phase;
 
+#ifdef NONMATCHING
+    /* the parts this draws, which lion_run moves after its call of this,
+     * on each step. lion_run calls this first, so the one call serves the
+     * step and the callback both. it comes ahead of the returns below, so
+     * that each step makes it */
+    present_read(task, &PARTS(work)->left,
+                 (Uint8 *)(&PARTS(work)->middle + 1) -
+                     (Uint8 *)&PARTS(work)->left);
+#endif
     if (placement_try_leave_by(task, RANGE)) {
         return;
     }

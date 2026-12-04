@@ -1993,8 +1993,11 @@ static int path_nearest_index(NJS_POINT3 *point, struct camera_path *stretch)
 
 #ifdef NONMATCHING
     /* repairs a path with no points, where the image returns nearest
-     * unset. this side returns 0 */
+     * unset. this side returns 0. it sets best too: no float compare traps
+     * under make dc's -fno-trapping-math, so GCC may read best at the first
+     * point, before the || has seen i == 0 */
     nearest = 0;
+    best = 0.0F;
 #endif
     for (i = 0; i < count; i++) {
         /* @hack spelling: byte cursors over the point and the shift, for the

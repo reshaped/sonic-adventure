@@ -571,6 +571,35 @@ class Tree(unittest.TestCase):
                             r"the room the memory contract gives a texture's read$"):
             memory.contract(images())
 
+    def test_fails_on_a_texture_read_or_an_event_zeroing_other_than_the_contract_takes(self):
+        # the rooms and the event's zeroing hold only where the reads and the zeroing use them. Each of these fails:
+        # - a read to the end of its area less the file's size, not its whole sectors, on the non-matching side;
+        # - a read of one more sector than the room holds;
+        # - a write to file past the read, or to file and sectors outside the guard;
+        # - a zeroing of half the bytes, or one the non-matching side replaces.
+        texture, play = GAME_TREE['src/system/texture.c'], GAME_TREE['src/event/play.c']
+        load_prs = 'static Sint32 load_prs(char *name, NJS_TEXLIST *texlist)'
+        prs_file = 'Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)'
+        read = 'loader_must_read_tries(gdfs, name, sectors, file, TRIES);\n'
+        clear = ('    for (i = EVENT_MODULE_SIZE / 4; i != 0; i--) {\n        *word++ = 0;\n    }\n')
+        for text, reader in ((texture.replace('WORK_AREA_END - FILE_ROOM(size)', 'WORK_AREA_END - size', 1), load_prs),
+                             (texture.replace('WORK_AREA - FILE_ROOM(size)', 'WORK_AREA - size'), prs_file),
+                             (texture.replace(read, read.replace('sectors,', 'sectors + 1,')), prs_file),
+                             (texture.replace(read, f'{read}    file -= 2048;\n'), prs_file),
+                             (texture.replace('#else\n    sectors', '#endif\n    sectors').replace(
+                                 '#endif\n    return 0;\n}\n\nSint32', '    return 0;\n}\n\nSint32'), load_prs)):
+            with self.subTest(text=text), tree({**GAME_TREE, 'src/system/texture.c': text}), self.assertRaisesRegex(
+                    SystemExit, rf': src/system/texture\.c: {re.escape(reader)} reads a texture other than as '
+                                r'sectors = SECTORS\(size\);'):
+                memory.contract(images())
+        for text in (play.replace('EVENT_MODULE_SIZE / 4', 'EVENT_MODULE_SIZE / 8'),
+                     play.replace(clear, '#ifdef NONMATCHING\n    memset(word, 0, EVENT_MODULE_SIZE / 2);\n#else\n'
+                                         f'{clear}#endif\n')):
+            with self.subTest(text=text), tree({**GAME_TREE, 'src/event/play.c': text}), self.assertRaisesRegex(
+                    SystemExit, r': src/event/play\.c: void event_load\(int number\) zeroes EVENT_MODULE other than as '
+                                r'word = \(int \*\)EVENT_MODULE; for \(i = EVENT_MODULE_SIZE / 4;'):
+                memory.contract(images())
+
     def test_takes_no_definition_or_read_from_a_comment_a_conditional_or_a_redefinition(self):
         # each of these fails:
         # - ROOM_DEFINITION in a comment on the non-matching side, a FILE_ROOM redefined past the guard, or

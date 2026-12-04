@@ -762,6 +762,16 @@ static void rocket_vanish_h_step(struct task *task)
 {
     struct rocket_work *work = (struct rocket_work *)task->work;
 
+#ifdef NONMATCHING
+    /* the rocket draws and then moves. a split frame is a frame of play
+     * shown as two pictures, and its second follows the frame's last step.
+     * the launcher's callback keeps the pass from giving the rocket's
+     * callback its earlier place, so it would draw the place the next first
+     * picture shows. present_found keeps the place each later step finds,
+     * so that the second picture draws the rocket where the last step found
+     * it */
+    present_found(&work->pos, sizeof(work->pos));
+#endif
     work->timer++;
     if (work->timer == ALONG_VANISH) {
         task->step = rocket_end_step;
@@ -784,6 +794,16 @@ static void rocket_vanish_v_step(struct task *task)
 {
     struct rocket_work *work = (struct rocket_work *)task->work;
 
+#ifdef NONMATCHING
+    /* the rocket draws and then moves. a split frame is a frame of play
+     * shown as two pictures, and its second follows the frame's last step.
+     * the launcher's callback keeps the pass from giving the rocket's
+     * callback its earlier place, so it would draw the place the next first
+     * picture shows. present_found keeps the place each later step finds,
+     * so that the second picture draws the rocket where the last step found
+     * it */
+    present_found(&work->pos, sizeof(work->pos));
+#endif
     work->timer++;
     if (work->timer == UP_VANISH) {
         task->step = rocket_land_step;

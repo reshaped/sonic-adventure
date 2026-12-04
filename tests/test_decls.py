@@ -228,6 +228,17 @@ float plain[16];
 int counter;
 int **deep;
 void *callback;
+
+int apply(int (*cb)(int))
+{
+    return cb(1);
+}
+
+struct node {
+    struct node *next;
+    int value;
+};
+struct node *head;
 ''',
     # declarations of def.c's names that agree with their definitions. Where one's type isn't def.c's, the comment
     # beside it names the two
@@ -399,6 +410,26 @@ float use_by_value(struct twin t, struct word w)
     'engine/pointee.c': 'extern volatile int **deep;\n\nint use_gcc_pointee(void)\n{\n    return **deep;\n}\n',
     'guarded.c': ('struct pieces {\n    short low;\n    short high;\n};\n\n#ifdef NONMATCHING\nextern struct pieces word;\n'
                   '#endif\n\nint use_guarded(void)\n{\n    return word.high;\n}\n'),
+    # calls the matching build shows nothing of. engine/kr.c's call through a declaration without a prototype passes an
+    # int in R4, where def.c's weight takes its structure of a float in FR4, and kr.c is its matched twin.
+    # engine/apply.c passes apply a function that takes a float in FR4, which apply calls with an int in R4.
+    # engine/prototyped.c and engine/applied.c call the two as their definitions take them
+    'engine/kr.c': 'extern float weight();\n\nfloat use_gcc_kr(void)\n{\n    return weight(1);\n}\n',
+    'kr.c': 'extern float weight();\n\nfloat use_kr(void)\n{\n    return weight(1);\n}\n',
+    'engine/apply.c': ('extern int apply(int (*cb)(float));\n\nstatic int half(float x)\n{\n    return (int)(x / 2.0F);\n}\n\n'
+                       'int use_gcc_apply(void)\n{\n    return apply(half);\n}\n'),
+    'engine/prototyped.c': ('struct cell {\n    float f;\n};\n\nextern float weight(struct cell c);\n\n'
+                            'float use_gcc_prototyped(struct cell c)\n{\n    return weight(c);\n}\n'),
+    # pointers to structures of def.c's tags. engine/state.c's struct hidden lays out otherwise than def.c's, where
+    # engine/handle.c declares it alone, and engine/node.c gives def.c's list node, which points to itself
+    'engine/state.c': ('struct hidden {\n    int other;\n    int x;\n};\n\nextern struct hidden *chain;\n\n'
+                       'int use_gcc_state(void)\n{\n    return chain->x;\n}\n'),
+    'engine/handle.c': ('struct hidden;\n\nextern struct hidden *chain;\n\n'
+                        'const void *use_gcc_handle(void)\n{\n    return chain;\n}\n'),
+    'engine/node.c': ('struct node {\n    struct node *next;\n    int value;\n};\n\nextern struct node *head;\n\n'
+                      'int use_gcc_node(void)\n{\n    return head->next->value;\n}\n'),
+    'engine/applied.c': ('extern int apply(int (*cb)(int));\n\nstatic int twice(int x)\n{\n    return x * 2;\n}\n\n'
+                         'int use_gcc_applied(void)\n{\n    return apply(twice);\n}\n'),
     'gone.c': 'extern int rows[8];\n\nint use_gone(void)\n{\n    return rows[4];\n}\n',
     # types the check doesn't read
     'bits.c': ('struct flags {\n    int x : 3;\n};\n\nextern struct flags field;\n\n'
@@ -423,6 +454,7 @@ float use_by_value(struct twin t, struct word w)
                '        .global _spot\n_spot:  .space 8\n        .global _tight\n_tight: .space 8\n'),
     'skew.c': ('typedef float matrix[16] __attribute__((aligned(8)));\nextern matrix skew;\n\n'
                'float use_skew(void)\n{\n    return skew[0];\n}\n'),
+    'skewed.c': 'extern const float skew[16];\n\nfloat use_skewed(void)\n{\n    return skew[1];\n}\n',
     'unprototyped.c': 'extern void shared();\n\nvoid use_unprototyped(void)\n{\n    shared();\n}\n',
     'integer.c': 'extern void shared(int x);\n\nvoid use_integer(void)\n{\n    shared(1);\n}\n',
     'real.c': 'extern void shared(float x);\n\nvoid use_real(void)\n{\n    shared(1.0F);\n}\n',
@@ -576,6 +608,16 @@ class Types(unittest.TestCase):
         for option in ('-fpack-struct', '-fno-pack-struct'):
             with self.subTest(option), self.assertRaisesRegex(dwarf.Unread, f'compiled with {option},'):
                 decls.check_abi(decls.Unit({}, 'unit.c', [], f'GNU C17 16.2.0 {" ".join(abi)} {option}'), abi)
+
+    def test_takes_a_unit_with_either_compare_option_outside_the_abi(self):
+        # -mno-ieee, which the tree's C takes, and -mieee change how a float compare takes a NaN, neither a call nor
+        # a layout. Another -m option beside them still fails
+        abi = ('-ml', '-m4-single-only', '-fpack-struct=4')
+        for option in ('-mno-ieee', '-mieee'):
+            with self.subTest(option):
+                decls.check_abi(decls.Unit({}, 'unit.c', [], f'GNU C17 16.2.0 {" ".join(abi)} {option}'), abi)
+        with self.assertRaisesRegex(dwarf.Unread, 'compiled with -mrenesas,'):
+            decls.check_abi(decls.Unit({}, 'unit.c', [], f'GNU C17 16.2.0 {" ".join(abi)} -mno-ieee -mrenesas'), abi)
 
 
 class Inheriting(unittest.TestCase):
@@ -882,6 +924,16 @@ class Check(unittest.TestCase):
             with self.subTest(source):
                 self.assertEqual(self.problems(SPEC.format(source)), [])
 
+    def test_holds_code_the_matching_build_doesnt_prove_to_its_pointers_targets_layouts(self):
+        # engine/state.c reads chain->x at offset 4 of the 4 bytes def.c's struct hidden holds. A structure declared
+        # alone, or laid out alike and pointing to itself, is the same type
+        for source in ('engine/handle.c', 'engine/node.c'):
+            with self.subTest(source):
+                self.assertEqual(self.problems(SPEC.format(Path(source).with_suffix('.o'))), [])
+        self.assertEqual(self.problems(SPEC.format('engine/state.o')), [
+            f'chain: {at("engine/state.c", "extern")} declares it struct hidden *, and '
+            f'{at("def.c", "struct hidden *chain")} defines it struct hidden *: elements of other types'])
+
     def test_holds_a_declaration_whose_type_the_non_matching_side_defines_to_its_elements(self):
         # typeguard.c declares word unguarded, of a structure that the non-matching side of a guard defines, and
         # memberguard.c of one whose members that side declares
@@ -905,6 +957,16 @@ class Check(unittest.TestCase):
         value = gcclink.exports(elf.read((self.root / 'link/main/final.elf').read_bytes(), 'final.elf'))['skew'].value
         self.assertEqual((value % 8, problems), (4, [
             f'skew: skew.c:2 declares it matrix, which aligns to 8, and the link places it at {value:#010x}']))
+
+    def test_no_row_admits_a_declaration_the_link_places_off_its_alignment(self):
+        # skewed.c's const disagrees with skew.c's matrix, and a row for skew.c admits that. held.s places skew off the
+        # 8 skew.c's type aligns to, which the row's reason can't make safe
+        spec = SPEC.format('skew.o') + 'input  main  skewed.o\n'
+        self.assertEqual(len(self.problems(spec)), 2)
+        value = gcclink.exports(elf.read((self.root / 'link/main/final.elf').read_bytes(), 'final.elf'))['skew'].value
+        self.assertRegex(self.admitted(spec, 'skew  skew.c  the reason\n'),
+                         rf'\A[^\n]*: main: skew: skew\.c:2 declares it matrix, which aligns to 8, and the link places '
+                         rf'it at {value:#010x}\Z')
 
     def test_fails_on_a_member_packed_below_its_alignment(self):
         with self.assertRaisesRegex(SystemExit, r"packed\.o: packed\.c:3 declares a member packed below its "
@@ -1000,6 +1062,20 @@ class Check(unittest.TestCase):
             '(int, ...)',
             f'narrow: {at("promote.c", "narrow")} declares it int (), and {at("def.c", "int narrow(")} defines it '
             'int (short int)'])
+
+    def test_holds_a_call_the_matching_build_doesnt_prove_to_a_prototype_and_its_callbacks_calls(self):
+        # the matched rule takes kr.c's declaration without a prototype by how its call promotes, and the strict rule
+        # needs a prototype where the definition gives one. Both rules hold a callback to the calls through it
+        for source in ('kr.c', 'engine/prototyped.c', 'engine/applied.c'):
+            with self.subTest(source):
+                self.assertEqual(self.problems(SPEC.format(Path(source).with_suffix('.o'))), [])
+        for source, problem in (
+                ('engine/kr.c', f'weight: engine/kr.c:1 declares it float (), and {WEIGHT} defines it float '
+                                '(struct cell)'),
+                ('engine/apply.c', f'apply: engine/apply.c:1 declares it int (int (*)(float)), and '
+                                   f'{at("def.c", "int apply(")} defines it int (int (*)(int))')):
+            with self.subTest(source):
+                self.assertEqual(self.problems(SPEC.format(Path(source).with_suffix('.o'))), [problem])
 
     def test_fails_on_dwarf_it_doesnt_read(self):
         for source, failure in (('bits.c', rf"bits\.o: {re.escape(at('bits.c', ': 3'))} declares a bit-field, which "

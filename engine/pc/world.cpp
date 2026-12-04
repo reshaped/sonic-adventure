@@ -1446,7 +1446,10 @@ bool World::between(float alpha, Scene &out)
     }
     /* what has no way from one picture to the other shows as the nearer
      * picture has it. a draw on its way shows where the nearer's draw of it
-     * passed the game's view test */
+     * passed the game's view test. the draws go in the nearer picture's
+     * order, the older's up to half the way, so of two that tie on the
+     * screen's depth the one on top stays there. the walk of the farther
+     * picture only counts */
     bool newer = alpha > 0.5F;
 
     for (uint32_t i = 0; i < now_.kept.size(); i++) {
@@ -1454,7 +1457,7 @@ bool World::between(float alpha, Scene &out)
         uint32_t instance = now_.keys[i].instance;
 
         if (joins(from, i)) {
-            if (newer ? shows(now_, i) : shows(before_, from)) {
+            if (newer && shows(now_, i)) {
                 put(now_, i, from, alpha,
                     lens(now_, i, from, alpha, picture.view, out), out);
                 counts_.moved++;
@@ -1479,7 +1482,15 @@ bool World::between(float alpha, Scene &out)
         uint32_t to = find(now_, before_.keys[i]);
         uint32_t instance = before_.keys[i].instance;
 
-        if ((to != NONE && joins(i, to)) || !shows(before_, i)) {
+        if (to != NONE && joins(i, to)) {
+            if (!newer && shows(before_, i)) {
+                put(now_, to, i, alpha,
+                    lens(now_, to, i, alpha, picture.view, out), out);
+                counts_.moved++;
+            }
+            continue;
+        }
+        if (!shows(before_, i)) {
             continue;
         }
         bool owned = instance != SA_INSTANCE_UNOWNED;

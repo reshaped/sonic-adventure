@@ -873,6 +873,31 @@ class Marks(unittest.TestCase):
             self.assertEqual(sorted(path.relative_to('out').as_posix() for path in Path('out').rglob('*')
                                     if path.is_file()), ['other.h', 'overlaid.txt', 'src/a.c', 'src/old/a.o'])
 
+    def test_the_tree_ends_where_its_copy_and_its_sources_hold_one_another(self):
+        # a copy written over the sources, or among them, would rewrite them in place or take a source for a stale
+        # copy, so the pass refuses it before it writes or removes a file: the checkout itself, a directory under
+        # one of the roots, a root of the copy that links to the sources', and a directory above the checkout whose
+        # roots hold it
+        for checkout, dest in (('.', '.'), ('.', 'src'), ('.', 'modules/m/out'), ('.', 'linked'), ('src', '..')):
+            with self.subTest(dest=dest), tempfile.TemporaryDirectory() as d, tables():
+                Path(d, checkout, 'src').mkdir(parents=True)
+                Path(d, checkout, 'modules/m/out').mkdir(parents=True)
+                Path(d, checkout, 'src/a.c').write_text('int a;\n')
+                Path(d, checkout, 'modules/m/b.h').write_text('int b;\n')
+                Path(d, checkout, 'linked').mkdir()
+                Path(d, checkout, 'linked/src').symlink_to('../src')
+                before = {path: path.read_bytes() for path in Path(d).rglob('*') if path.is_file()}
+                with inside(Path(d, checkout)), self.assertRaises(SystemExit) as failed:
+                    tree(dest)
+                self.assertIn(f'{dest}: ', str(failed.exception))
+                self.assertEqual({path: path.read_bytes() for path in Path(d).rglob('*') if path.is_file()}, before)
+        # a copy beside the sources is the pass's own
+        with tempfile.TemporaryDirectory() as d, inside(d), tables():
+            Path('src').mkdir()
+            Path('src/a.c').write_text('int a;\n')
+            tree('out')
+            self.assertEqual(Path('out/src/a.c').read_text(), 'int a;\n')
+
     def test_the_tree_ends_where_a_source_names_the_dreamcasts_backend_another_way(self):
         for text, passes in (('#include "sa_dc.h"\nf(SA_DC_ENGINE);\n', True), ('/* sa_dc.h gives it */\n', True),
                              ('#include <sa_dc.h>\n', False), ('#include "../include/sa_dc.h"\n', False)):
@@ -2608,7 +2633,9 @@ sa_result sa_storage_write(sa_engine *of, const char *name, const void *data, ui
         failing--;
         return SA_ERR_IO;
     }
-    out = fopen(name, "wb");
+    if (!(out = fopen(name, "wb"))) {
+        return SA_ERR_IO;
+    }
     fwrite(data, 1, bytes, out);
     fclose(out);
     return SA_OK;
@@ -2941,6 +2968,18 @@ class Card(unittest.TestCase):
         root = (b'\x55' * 16).ljust(0x40, b'\0') + layout
         self.assertEqual(made[ROOT_BLOCK * BLOCK:], root.ljust(BLOCK, b'\0'))
         self.assertIn('file NEW_FILE 2', self.run_card())
+
+    def test_a_card_not_there_that_cant_be_written_is_no_card(self):
+        # its directory is missing, so neither storage nor the C library can write it. no card mounts, and a save
+        # finds the drive empty, where a mount would have taken saves that no file kept
+        path = Path(self.built.name, 'missing', 'card.bin')
+        for tool in (self.tool, self.stored, self.windows, self.windows_stored):
+            with self.subTest(tool=tool.name):
+                ran = subprocess.run([tool, path, 'save', 'NEW_FILE', '2', '7'], capture_output=True, text=True)
+                said = ran.stdout.splitlines()
+                self.assertEqual((ran.returncode, said[:2], said[-1]), (0, ['before 0', 'after 0'], 'saved -255'))
+                self.assertEqual(ran.stderr, f"sa1: a new card at {path}\nsa1: can't write the card at {path}\n")
+                self.assertFalse(path.parent.exists())
 
     def test_a_file_without_a_formatted_card_is_refused(self):
         for image in (bytes(256 * BLOCK), b'', card_image()[:-1], card_image() + b'\0'):

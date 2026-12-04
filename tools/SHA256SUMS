@@ -12,13 +12,14 @@ e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e  tools/sh-elf.s
 a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898  tools/sh-elf.src/gmp-6.3.0.tar.xz
 ab642492f5cf882b74aa0cb730cd410a81edcdbec895183ce930e706c1c759b8  tools/sh-elf.src/mpc-1.3.1.tar.gz
 277807353a6726978996945af13e52829e3abd7a9a5b7fb2793894e18f1fcbb2  tools/sh-elf.src/mpfr-4.2.1.tar.xz
+da932d5054063a2a899f7fd555fa0f0b1f980e75e61c30bb050eeaf859394f06  tools/sh4zam/AGENTS.md
 1a4848616ddb76da5ba8816daf21fedba78670ba35a1be12390d76d1c11ba95a  tools/sh4zam/LICENSE
 14d75661a41b32052add7d5acf8d502c0fc10360be46cc554125a6862725dc93  tools/sh4zam/include/sh4zam/inline/sh4/shz_matrix_sh4.inl.h
 9a33f417ec4b441f235dad1a3d56db58b085fcd8c4353847daeee3c236c6a0bf  tools/sh4zam/include/sh4zam/inline/sh4/shz_mem_sh4.inl.h
 24df2b9349638987cc8a73fce33235f4d8569b8d128d5fccd6d39318eac80d00  tools/sh4zam/include/sh4zam/inline/sh4/shz_quat_sh4.inl.h
 97b4c2d4f0dabc25fec84f05cb8bffc279104baf192b70a0b6f84754c443fc9f  tools/sh4zam/include/sh4zam/inline/sh4/shz_scalar_sh4.inl.h
 88202bf43b34cbd691a40e71ee07fe588171583672ce64289187e5e502de2f49  tools/sh4zam/include/sh4zam/inline/sh4/shz_trig_sh4.inl.h
-141826a1e2aac635a391266e0375a29b93093da028946fe7e8b1c2b16c0ef8e5  tools/sh4zam/include/sh4zam/inline/sh4/shz_vector_sh4.inl.h
+67cd3a8bcefad00a1e090c302fd825ca0462dd609d95580b81824ff7046aa9c9  tools/sh4zam/include/sh4zam/inline/sh4/shz_vector_sh4.inl.h
 563d6fef85f2bb8d33e950473cedb1f03b4a355ee15977411930103f80581c8c  tools/sh4zam/include/sh4zam/inline/sh4/shz_xmtrx_sh4.inl.h
 b82f24dd1db9057f82c68ebbe5393f95ee53e85cbbb92d4ce7cb3e859160ba07  tools/sh4zam/include/sh4zam/inline/shz_complex.inl.h
 5a1615f6c2a6eb87fceeaf87e242d666a63751b24d7635199ab8bf49855111b5  tools/sh4zam/include/sh4zam/inline/shz_matrix.inl.h

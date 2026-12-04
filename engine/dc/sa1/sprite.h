@@ -10,17 +10,22 @@
  * 16:9's picture and squeeze are the Dreamcast engine's own, as dreamcast.h
  * gives them.
  *
- * the C does the .src files' float arithmetic in their order. make dc's
- * flags fuse no product and sum into an FMAC, and GCC takes each 1/z by
- * FDIV, so each result rounds as theirs does. the only arithmetic the C adds
- * scales x by the picture's aspect for 16:9, and changes nothing at 4:3,
- * where that aspect is 1 */
+ * the C does the .src files' float arithmetic in their order, and make dc's
+ * flags fuse products and sums into FMACs. GCC takes each 1/z a vertex
+ * sends by FDIV, as batch.h's kernels take theirs, so a sprite and a model in
+ * one plane keep one depth. a facing frame's scale, the screen's distance
+ * over its view z, takes that z's reciprocal by FSRRA, within 2^-21 of the
+ * .src files' FDIV by the SH-4 manual. so its corners may lie that fraction
+ * of their distance from the screen's center off theirs. the arithmetic the
+ * C adds scales x by the picture's aspect for 16:9, and changes nothing at
+ * 4:3, where that aspect is 1 */
 #ifndef SA1_SPRITE_H
 #define SA1_SPRITE_H
 
 #include <kamui.h>
 #include <ninja.h>
 #include <sg_xpt.h>
+#include <sh4zam/shz_scalar.h>
 #include <sh4zam/shz_xmtrx.h>
 
 #include "engine/dc/dreamcast.h"
@@ -212,7 +217,12 @@ sprite_send_quad(struct sprite_vertex *sq,
  *
  * the frame isn't sent when z lies past the far clip or nearer than the
  * near clip. it isn't sent either when all four corners lie past one edge
- * of the 2D clip */
+ * of the 2D clip.
+ *
+ * z is view.z, or view.z plus sprite_set_depth's depth, which the game sets
+ * to 0 or below. so view.z lies at or past z, past the near clip, which
+ * njInitGlobal sets to 1 and njClipZ to 1 or more. SH4ZAM's shz_invf_fsrra,
+ * FSRRA of view.z's square, then gives its reciprocal */
 static inline struct sprite_vertex *
 sprite_send_facing_at(const NJS_SPRITE *sp, Int n, Uint32 attr, Float y_scale,
                       shz_vec3_t view, Float z, struct sprite_vertex *sq)
@@ -223,7 +233,7 @@ sprite_send_facing_at(const NJS_SPRITE *sp, Int n, Uint32 attr, Float y_scale,
     if (z > sa1_live_far_clip || sa1_live_near_clip > z) {
         return NULL;
     }
-    scale = sa1_live_ninja_screen.dist * (1.0F / view.z);
+    scale = sa1_live_ninja_screen.dist * shz_invf_fsrra(view.z);
     sprite_corners(sp, n, attr, y_scale, scale, corners);
     sprite_scale_x(corners, port_draw_aspect);
     sprite_place(

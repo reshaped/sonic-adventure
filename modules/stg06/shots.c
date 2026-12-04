@@ -141,7 +141,18 @@ void shots_draw(struct task *task)
 {
     struct shot *shot = shots;
     NJS_SPRITE sprite;
+#ifdef NONMATCHING
+    /* shots_step draws, then moves the shots, on each step. step 1 draws
+     * them too where port.h's FRAME_DRAWS says, as that step found them, for
+     * the second picture. where it says not, the second picture's pass draws
+     * them by this, as the frame left them */
+    if (FRAME_DRAWS()) {
+        if (frame_step != 0) {
+            present_untimed(TRUE);
+        }
+#else
     if (!frame_step) {
+#endif
         sprite.tlist = &shots_texlist;
         sprite.tanim = shots_texanim;
         sprite.sx = 5.0F * 0.3F;
@@ -156,6 +167,11 @@ void shots_draw(struct task *task)
             }
             shot = shot->next;
         }
+#ifdef NONMATCHING
+        if (frame_step != 0) {
+            present_untimed(FALSE);
+        }
+#endif
     }
 }
 

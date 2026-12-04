@@ -1,0 +1,303 @@
+"""The collision index, src/collision/polygon.c's port code, as make dc links it, run in tests/sh4.py's reading of the
+SH-4. A run skips where make dc's link is missing.
+
+polygon.h and mesh.h send the game's calls of polygon_find_sides and polygon_find_heights to the indexed searches,
+which must give the shipped searches' answers however far the index has come. A run makes a mesh in polygon.c's pools
+as collision_mesh_update makes one, with doubles of the heap's and Kamui's calls, which lend the index a block and keep
+the wait callback it sets. It runs that callback, as Kamui's waits would, until the mesh's boxes are whole. Each search
+then runs twice from the same query: with the index, and with the index refused, which hands the query to the shipped
+search. The two must leave the same query and return the same result."""
+
+import itertools
+import math
+import struct
+import unittest
+
+import sh4
+from test_walk import STACK, bits, linked
+
+# where the runs put a query, and the block syMalloc's double lends, on 32
+QUERY, BLOCK = 0x8CE00000, 0x8CE80000
+# the largest free block syMallocStat's double gives: more than the 32 KB the index takes, or too few for it
+LARGEST, FEW = 0x10000, 0x800
+# collision_box_arena where the heap had too few words, polygon.c's ARENA_REFUSED
+REFUSED = 1
+# the object the meshes are made for, which the searches compare and never read
+OBJECT = 0x8CE70000
+# polygon.c's MESHES, and the polygons a run's pool holds past its meshes', with the one it reserves
+MESHES, SPARE = 192, 2
+# a mesh's words, and a height query's and a sides query's
+MESH_WORDS, HEIGHT_WORDS, SIDES_WORDS = 16, 19, 51
+# a collision_mesh's object and span, and a polygon's center, by word
+OBJECT_WORD, SPAN_WORD, CENTER_WORD = 2, 10, 2
+# a box_arena's states, past its boxes' pointers, and its making's boxes, past its table of 64 meshes found, and a
+# mesh_boxes' count, by byte. a polygon_box's unbounded, by byte, which its looks follow, and its size
+STATES, MAKING_BOXES, COUNT = 4 * MESHES, 4 * MESHES + MESHES + 8 * 64 + 4, 4
+UNBOUNDED, BOX = 14, 16
+# enum boxes_state's BOXES_MAKING and BOXES_MADE, and GROUP_BOXES
+MAKING, MADE, GROUP = 3, 4, 8
+# a query's words that no search writes before the run
+STALE = 0xA5A5A5A5
+# a surface's found by word in a height query: below's and above's
+BELOW_FOUND, ABOVE_FOUND = 3, 11
+
+
+class Returned(Exception):
+    """A jump to a double from the function a run called, which returns from that function."""
+
+
+class Lending(sh4.Machine):
+    """A Machine whose calls of syMallocStat, syMalloc, syFree and kmSetWaitVsyncCallback run doubles. syMallocStat
+    gives largest as the largest free block, and syMalloc lends BLOCK. lent keeps the bytes each syMalloc asks, freed
+    each block syFree gives back, and callbacks the callback and argument each kmSetWaitVsyncCallback sets."""
+
+    def __init__(self, image, largest):
+        super().__init__(image)
+        symbols = image.symbols
+        self.largest = largest
+        self.lent, self.freed, self.callbacks = [], [], []
+        self.doubles = {symbols['syMallocStat']: self.malloc_stat, symbols['syMalloc']: self.malloc,
+                        symbols['syFree']: self.free, symbols['kmSetWaitVsyncCallback']: self.set_callback}
+        self.r[15] = STACK
+
+    def malloc_stat(self):
+        self.put(self.r[4], [self.largest])
+        self.put(self.r[5], [self.largest])
+
+    def malloc(self):
+        self.lent.append(self.r[4])
+        self.r[0] = BLOCK
+
+    def free(self):
+        self.freed.append(self.r[4])
+
+    def set_callback(self):
+        self.callbacks.append((self.r[4], self.r[5]))
+        self.r[0] = 0
+
+    def step(self, pc):
+        double = self.doubles.get(pc)
+        if double is None:
+            return super().step(pc)
+        double()
+        if self.pr == sh4.RETURNED:
+            raise Returned
+        return 'now', self.pr
+
+    def call(self, address, *arguments):
+        try:
+            return super().call(address, *arguments)
+        except Returned:
+            return self.r[0]
+
+
+def single(value):
+    """value rounded to a single float, as Python's float."""
+    return struct.unpack('<f', struct.pack('<f', value))[0]
+
+
+def word_float(word):
+    """The single float whose bits are word."""
+    return struct.unpack('<f', struct.pack('<I', word))[0]
+
+
+def slope(x0, z0, rise):
+    """The two triangles of a square of the slope from (x0, z0), 8 a side, a quarter off whole units."""
+    a = (x0 - 0.25, 0.25 * x0 - 0.125 * z0 + rise, z0 - 0.25)
+    b = (x0 + 7.75, 0.25 * x0 + 2 - 0.125 * z0 + rise, z0 - 0.25)
+    c = (x0 - 0.25, 0.25 * x0 - 0.125 * z0 - 1 + rise, z0 + 7.75)
+    d = (x0 + 7.75, 0.25 * x0 + 1 - 0.125 * z0 + rise, z0 + 7.75)
+    return [(a, b, c), (b, d, c)]
+
+
+# the mesh's triangles, each three corners (x, y, z). a slope over x and z from -24.25 to 23.75 under a roof
+SLOPE = [triangle for x0, z0 in itertools.product(range(-24, 24, 8), repeat=2) for triangle in slope(x0, z0, 0)]
+ROOF = [((-24, 40, -24), (-24, 40, 24), (24, 44, -24)), ((24, 44, -24), (-24, 40, 24), (24, 44, 24))]
+# two planes that cross at x = 0, at y = 10, over z from 30 to 34. a point at x = 0 finds both at one level, with
+# their own normals, so the search's order picks the one it keeps
+CROSSING = [((-4, 8, 30), (4, 12, 30), (-4, 8, 34)), ((-4, 12, 30), (4, 8, 30), (-4, 12, 34))]
+# walls across x and across z, for the looks along x and along z
+WALLS = [((12.5, -5, -8), (12.5, 15, -8), (12.5, -5, 8)), ((-8, -5, -12.5), (8, -5, -12.5), (-8, 15, -12.5))]
+# slivers whose normal's y is -h for each h here, h * h either side of the cutoffs: mesh.c's _mesh_edge_on_y2,
+# H'38D1B717, which the first two don't pass and the last two do, and box_make's 0.01 squared
+EDGE_ON = [word_float(word) for word in (0x3C23D709, 0x3C23D70A, 0x3C23D70B, 0x3C23D70C)]
+SLIVERS = [((30 + 2 * i, 0, 0), (31 + 2 * i, 10, 0), (30 + 2 * i, 10, h)) for i, h in enumerate(EDGE_ON)]
+TRIANGLES = SLOPE + ROOF + CROSSING + WALLS + SLIVERS
+# another mesh of fewer triangles, for the same object: the slope 3 higher, less a row
+RAISED = [triangle for x0, z0 in itertools.product(range(-24, 24, 8), range(-24, 16, 8))
+          for triangle in slope(x0, z0, 3)]
+
+# the points the searches run at: a grid over the slope, with points a hair either side of whole units, under,
+# within and over its window of heights. then points at the crossing's tie, inside each sliver, past either end of
+# the mesh's window along z, and three the boxes take no search at: a NaN, and points past BOX_FAR
+GRID = [(x, y, z) for x, z in itertools.product((-25.5, -16.0, -15.999, -3.0001, -3.0, 0.5, 7.75, 12.5, 23.9),
+                                                (-24.25, -12.5, -8.0001, -0.25, 4.0, 15.999, 23.75))
+        for y in (-30.0, 5.0, 42.0)]
+TIES = [(0.0, y, z) for y in (9.0, 11.0) for z in (30.5, 31.0, 33.0)]
+INSIDE = [(30.25 + 2 * i, y, h * 0.25) for i, h in enumerate(EDGE_ON) for y in (-1.0, 12.0)]
+ENDS = [(0.5, 5.0, z) for z in (-60.0, -36.0, -33.5, 40.0, 41.5, 60.0)]
+ASIDE = [(math.nan, 5.0, 0.0), (0.0, 5.0, 32001.0), (40000.0, 5.0, 0.0)]
+POINTS = GRID + TIES + INSIDE + ENDS + ASIDE
+SEARCHES = (('polygon_find_heights_indexed', HEIGHT_WORDS), ('polygon_find_sides_indexed', SIDES_WORDS))
+
+
+def made(corners):
+    """The center and radius collision_mesh_update gives a triangle: its corners' sum times 0.3333, and the greatest
+    squared distance of a corner from it, rounded up to a single float."""
+    third = single(0.3333)
+    center = [single(single(sum(single(corner[k]) for corner in corners)) * third) for k in range(3)]
+    radius = max(sum((single(corner[k]) - center[k]) ** 2 for k in range(3)) for corner in corners)
+    return center, math.nextafter(single(radius), math.inf)
+
+
+class Index(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.image = linked()
+
+    def start(self, largest=LARGEST, polygons=len(TRIANGLES) + SPARE):
+        """A run with polygon.c's pools and list as collision_mesh_init leaves them, and no block lent."""
+        self.symbols = self.image.symbols
+        self.run = Lending(self.image, largest)
+        self.run.put(self.symbols['collision_box_arena'], [0])
+        self.call('polygon_pool_init', self.symbols['polygon_pool'], polygons)
+        self.call('collision_mesh_pool_init_indexed', self.symbols['mesh_pool'], MESHES)
+
+    def call(self, name, *arguments):
+        return self.run.call(self.symbols[name], *arguments)
+
+    def make(self, triangles):
+        """Make the mesh of triangles for OBJECT, as collision_mesh_update makes one. Returns its address."""
+        run = self.run
+        mesh = self.call('collision_mesh_alloc')
+        run.put(mesh + 4 * OBJECT_WORD, [OBJECT] + [0] * 6)
+        self.call('collision_mesh_clear_buckets')
+        span = 0.0
+        for corners in triangles:
+            center, radius = made(corners)
+            # the center's z less the root model's, which is 0 here
+            run.front[4] = bits(center[2])
+            polygon = self.call('polygon_alloc')
+            self.assertNotEqual(polygon, 0)
+            run.put(polygon + 4 * CENTER_WORD,
+                    [bits(value) for value in (*center, radius, *itertools.chain(*corners))] + [0])
+            span = max(span, *(abs(single(a[2]) - single(b[2])) for a, b in itertools.combinations(corners, 2)))
+        self.call('collision_mesh_take_buckets_indexed', mesh)
+        run.put(mesh + 4 * SPAN_WORD, [bits(span)])
+        return mesh
+
+    def place(self, mesh):
+        return (mesh - self.symbols['mesh_pool']) // (4 * MESH_WORDS)
+
+    def state(self, mesh):
+        return self.run.load(BLOCK + STATES + self.place(mesh), 1)
+
+    def wait(self, mesh, until=MADE):
+        """Run the callback Kamui holds, as its waits do, until the mesh's boxes reach until: MADE, or MAKING with
+        their words taken."""
+        callback, argument = self.run.callbacks[-1]
+        for _ in range(2 * len(TRIANGLES) + 8):
+            if self.state(mesh) == until and (until == MADE or self.run.load(BLOCK + MAKING_BOXES, 4)):
+                return
+            self.run.call(callback, argument)
+        self.fail(f'the boxes are {self.state(mesh)}, not {until}')
+
+    def search(self, name, words, point, refused=False):
+        """What the search name returns for OBJECT at point, and the words of its query, words long, with the index
+        held, or refused."""
+        run = self.run
+        arena = self.symbols['collision_box_arena']
+        held = run.load(arena, 4)
+        if refused:
+            run.put(arena, [REFUSED])
+        run.put(QUERY, [bits(value) for value in point] + [STALE] * (words - 3))
+        found = self.call(name, QUERY, OBJECT, 0)
+        run.put(arena, [held])
+        return found, run.words(QUERY, words)
+
+    def same(self, points):
+        """Assert that each search gives the shipped search's answer at each point."""
+        for point, (name, words) in itertools.product(points, SEARCHES):
+            with self.subTest(point=point, search=name):
+                self.assertEqual(self.search(name, words, point), self.search(name, words, point, refused=True))
+
+    def test_the_searches_give_the_shipped_answers_with_the_boxes_whole(self):
+        self.start()
+        mesh = self.make(TRIANGLES)
+        self.search(*SEARCHES[0], GRID[0])
+        self.wait(mesh)
+        self.same(POINTS)
+
+    def test_the_searches_read_the_whole_boxes(self):
+        # with every box's looks taken away, the indexed search finds no floor where the shipped one finds one: the
+        # whole boxes decide what it reads
+        self.start()
+        mesh = self.make(TRIANGLES)
+        self.search(*SEARCHES[0], GRID[0])
+        self.wait(mesh)
+        head = self.run.load(BLOCK + 4 * self.place(mesh), 4)
+        count = self.run.load(head + COUNT, 2)
+        for box in range(count + (count + GROUP - 1) // GROUP):
+            # unbounded and looks
+            self.run.store(head + BOX * (box + 1) + UNBOUNDED, 0, 2)
+        point = (0.5, 5.0, 4.0)
+        found, words = self.search(*SEARCHES[0], point, refused=True)
+        self.assertTrue(found and words[BELOW_FOUND])
+        found, words = self.search(*SEARCHES[0], point)
+        self.assertFalse(found or words[BELOW_FOUND] or words[ABOVE_FOUND])
+
+    def test_the_searches_give_the_shipped_answers_as_the_boxes_are_made(self):
+        self.start()
+        mesh = self.make(TRIANGLES)
+        self.same(POINTS[::7])
+        self.wait(mesh, MAKING)
+        self.same(POINTS[::11])
+
+    def test_a_mesh_made_again_while_its_boxes_are_made_takes_none_of_them(self):
+        # the update frees a mesh and makes another in its place while the callback makes the first's boxes
+        self.start()
+        mesh = self.make(TRIANGLES)
+        self.search(*SEARCHES[0], GRID[0])
+        self.wait(mesh, MAKING)
+        self.call('collision_mesh_free_indexed', mesh)
+        self.assertEqual(self.make(RAISED), mesh)
+        self.search(*SEARCHES[0], GRID[0])
+        self.wait(mesh)
+        self.same(GRID + ENDS)
+
+    def test_after_the_pools_are_linked_again_neither_search_finds_the_mesh(self):
+        # collision_mesh_link_pools frees every mesh, though each keeps its object
+        self.start()
+        mesh = self.make(TRIANGLES)
+        self.search(*SEARCHES[0], GRID[0])
+        self.wait(mesh)
+        self.call('collision_mesh_link_pools')
+        for point, (name, words) in itertools.product(GRID[::5], SEARCHES):
+            with self.subTest(point=point, search=name):
+                found, query = self.search(name, words, point)
+                self.assertEqual((found, query), self.search(name, words, point, refused=True))
+                self.assertFalse(found)
+
+    def test_a_lent_block_sets_the_callback_and_its_release_frees_it_and_takes_the_callback_off(self):
+        self.start()
+        self.make(TRIANGLES)
+        self.assertEqual(self.run.lent, [32768])
+        self.assertEqual(self.run.callbacks, [(self.symbols['index_idle'], 0)])
+        self.call('collision_index_release')
+        self.call('collision_index_release')
+        self.assertEqual(self.run.freed, [BLOCK])
+        self.assertEqual(self.run.callbacks[1:], [(0, 0)])
+        self.assertEqual(self.run.load(self.symbols['collision_box_arena'], 4), 0)
+
+    def test_a_heap_too_small_lends_nothing_and_its_release_frees_nothing(self):
+        self.start(FEW)
+        self.make(TRIANGLES)
+        self.assertEqual((self.run.lent, self.run.callbacks), ([], []))
+        self.assertEqual(self.run.load(self.symbols['collision_box_arena'], 4), REFUSED)
+        self.call('collision_index_release')
+        self.assertEqual((self.run.freed, self.run.callbacks), ([], []))
+        self.assertEqual(self.run.load(self.symbols['collision_box_arena'], 4), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

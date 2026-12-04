@@ -374,13 +374,36 @@ class Wibo(unittest.TestCase):
         self.assertEqual(named, f'{WIBO}\n')
 
 
-# stand-ins for wibo: each starts a writer, which ignores TERM and makes the file "written" a second on, then makes
-# "started" and hangs. One makes "termed" on TERM and ends; the other ignores TERM
+# stand-ins for wibo: each starts a writer, which ignores TERM from its start and makes the file "written" a second
+# on, then makes "started" and hangs. One makes "termed" on TERM and ends; the other ignores TERM. The shell makes
+# "started" and "termed" itself, by a redirection, and starts no process a loaded host can be slow to run for either
 HANGS = {
-    'ends on TERM': ('#!/bin/sh\ntrap "touch termed; exit" TERM\n(trap "" TERM; sleep 1; touch written) &\n'
-                     'touch started\nsleep 3 &\nwait $!\n'),
-    'ignores TERM': '#!/bin/sh\ntrap "" TERM\n(sleep 1; touch written) &\ntouch started\nexec sleep 3\n',
+    'ends on TERM': ('#!/bin/sh\ntrap "" TERM\n(sleep 1; touch written) &\ntrap ": > termed; exit" TERM\n'
+                     ': > started\nsleep 3 &\nwait $!\n'),
+    'ignores TERM': '#!/bin/sh\ntrap "" TERM\n(sleep 1; touch written) &\n: > started\nexec sleep 3\n',
 }
+
+
+def until(holds, ceiling=60):
+    """Whether holds() returns true within ceiling seconds, asked every hundredth of one."""
+    deadline = time.monotonic() + ceiling
+    while not holds():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def ended(group):
+    """Whether no process is left in the process group. A zombie not yet reaped is still one, and macOS refuses to
+    signal a group that holds one."""
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return True
+    except PermissionError:
+        pass
+    return False
 
 
 class Run(unittest.TestCase):
@@ -407,14 +430,26 @@ class Run(unittest.TestCase):
 
     def test_stops_what_a_hung_tool_started(self):
         # stop() sends the tool's process group TERM, then KILL once the tool ends or its grace is up, short of the
-        # writer's second: the tool that ends on TERM makes "termed" first, and neither writer makes "written"
+        # writer's second: the tool that ends on TERM makes "termed" first, and neither writer makes "written". A
+        # loaded host can start the stand-in later than HUNG, so the stop waits for "started", which the stand-in
+        # makes once its traps are set and its writer runs. The checks wait for the tool's group to end, as no
+        # process is then left to make either file
+        stop, tools = link.stop, []
+
+        def started(tool):
+            tools.append(tool.pid)
+            try:
+                self.assertTrue(until((root / 'started').exists), 'the stand-in made no "started"')
+            finally:
+                stop(tool)
+
         for kind, wibo in HANGS.items():
             with self.subTest(kind), tree({'wibo': wibo}) as root:
                 (root / 'wibo').chmod(0o755)
-                with mock.patch.multiple(link, WIBO=str(root / 'wibo'), HUNG=0.2, GRACE=0.4), \
+                with mock.patch.multiple(link, WIBO=str(root / 'wibo'), HUNG=0.2, GRACE=0.4, stop=started), \
                         self.assertRaisesRegex(SystemExit, r'asmsh\.exe ran 0\.2 seconds and was stopped'):
                     link.run('asmsh.exe')
-                time.sleep(1.5)
+                self.assertTrue(until(lambda: ended(tools[-1])), "the tool's process group outlived its stop")
                 self.assertEqual((root / 'termed').exists(), kind == 'ends on TERM')
                 self.assertFalse((root / 'written').exists())
 

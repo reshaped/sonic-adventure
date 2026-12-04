@@ -241,8 +241,11 @@ static Bool mwlSndDmaWait(SDMEMBLK mblk)
 
     /* a block in progress with the ring empty is in Shinobi's own DMA. SEGA's
      * code waits for that DMA's end as shipped. this test keeps short each
-     * pass of mwRnaSetTransSw's masked wait for it */
-    if (mwg_snd_dma_num == 0) {
+     * pass of mwRnaSetTransSw's masked wait for it. the ring holds no null
+     * block, as of a channel the port didn't open: mwSndTrns passes a block
+     * to mwlSndDmaTake only once sdMemBlkSetPrm takes it. sdMemBlkGetStat
+     * below fails for a null block alone, and leaves stat unwritten */
+    if (mwg_snd_dma_num == 0 || mblk == NULL) {
         return true;
     }
     mask = get_imask();

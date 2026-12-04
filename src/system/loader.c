@@ -96,6 +96,11 @@ void loader_must_read_tries(GDFS file, const char *name, Sint32 sectors,
             return;
         }
         settle(file, name, error);
+        /* an opened tray or a changed disc, which loader_note_error notes,
+         * is loader_failed's to leave by: no other try reads the disc */
+        if (loader_error_flag) {
+            break;
+        }
     }
     loader_failed("READ", name, error);
 }
@@ -248,10 +253,13 @@ void loader_note_error(void *obj, Sint32 err)
 
 #ifdef NONMATCHING
 /* a stage's programs and a character's motions are what the game can't go
- * on without, as must_load.h says of a source's loads. here it is these two
- * functions' alone: a set or a camera file may be missing, as the disc holds
- * none of Sonic's for some acts */
+ * on without, as must_load.h says of a source's loads. so is Mystic Ruins'
+ * fog file, the one file loader_read_stage_files reads by loader_read:
+ * adv02/fog.c reads its tables from CAMERA_AREA_5 whatever the read left
+ * there. here it is these two functions' alone: a set or a camera file may
+ * be missing, as the disc holds none of Sonic's for some acts */
 #define loader_read_prs loader_must_read_prs
+#define loader_read loader_must_read_file
 #endif
 
 void loader_read_stage_files(void)
@@ -670,6 +678,7 @@ void loader_read_character_motions(int character)
 
 #ifdef NONMATCHING
 #undef loader_read_prs
+#undef loader_read
 #endif
 
 void *loader_read_alloc(char *name, int result)

@@ -94,6 +94,10 @@ Bool pad_player_is_enabled(Uint8 player);
 /* TRUE after the pad_scan in which a pad comes to hold A, B, X, Y and Start
  * together. unused is ignored */
 Bool pad_quit_pressed(int unused);
+#ifdef NONMATCHING
+/* make pad_quit_pressed give pressed until the next pad_scan */
+void pad_set_quit_pressed(Bool pressed);
+#endif
 /* read the pads into per_info, in port order, then into pad_records, the
  * sticks and the button masks. in between, while recording_on,
  * recording_update records pad 0 or plays a recording back over it */

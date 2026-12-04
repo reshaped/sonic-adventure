@@ -4,7 +4,8 @@
  * exponent and an odd one. seeded operands follow, of each kind in
  * operand's table, in each of the FPU's four rounding modes. on x86 each
  * mode runs again with results flushed to zero, as engine/native/runner.c
- * sets MXCSR. each runs a third time with operands flushed too. FSQRT and
+ * sets MXCSR. each runs a third time with operands flushed too. each pass
+ * ends with FIPR and FTRV given an infinity or a NaN against a zero. FSQRT and
  * the default build's FSRRA take a first guess from the FPU. no mode may
  * move their bits. given a count, the twelve seeded passes share that many
  * cases, and FTRV takes half as many. given "every", the test runs all 2^32
@@ -191,6 +192,48 @@ static void compare_ftrv(const float *m, const float *v, const float *in)
     }
 }
 
+/* an infinity or a NaN that meets a zero: the fast dots skip a zero lane's
+ * product, and the reference's answer is then its NaN. FIPR's zero is in b
+ * and FTRV's in v, so each special stands in the other operand, in each
+ * lane, and for FTRV in each row. the seeded kinds hold no such pair */
+static void specials_under_zeros(void)
+{
+    static const uint32_t specials[] = {0x7f800000U, 0xff800000U, 0x7fc00000U,
+                                        0x7f800001U};
+    float in[8 + 16];
+    float *a = in;
+    float *b = in + 4;
+    float *m = in + 8;
+    float fast;
+    float reference;
+    unsigned int s;
+    int lane;
+    int row;
+    int k;
+
+    for (s = 0; s < sizeof specials / sizeof specials[0]; s++) {
+        for (lane = 0; lane < 4; lane++) {
+            for (k = 0; k < 4; k++) {
+                a[k] = b[k] = 1.0F;
+            }
+            a[lane] = float_of(specials[s]);
+            b[lane] = 0.0F;
+            fast = sa_fipr(a, b);
+            reference = ref_fipr(a, b);
+            if (bits_of(fast) != bits_of(reference)) {
+                differ("FIPR", in, 8, bits_of(fast), bits_of(reference));
+            }
+            for (row = 0; row < 4; row++) {
+                for (k = 0; k < 16; k++) {
+                    m[k] = 1.0F;
+                }
+                m[row + 4 * lane] = float_of(specials[s]);
+                compare_ftrv(m, b, in);
+            }
+        }
+    }
+}
+
 static void products(unsigned long count)
 {
     unsigned long i;
@@ -272,6 +315,7 @@ int main(int argc, char **argv)
         _mm_setcsr((_mm_getcsr() & ~0x8040U) | flushes[i / 4]);
 #endif
         products(count / PASSES);
+        specials_under_zeros();
     }
     if (failed != 0) {
         printf("%lu differ\n", failed);

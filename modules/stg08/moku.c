@@ -4,6 +4,9 @@
 
 #include "object/placement.h"
 #include "stg08/moku.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -30,6 +33,14 @@ static void moku_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* njEasyDrawObject never calls present_record, so nothing marks the
+     * tree for the pass to skip. where step 1 drew it, the pass draws none:
+     * a second draw would blend its leaves twice */
+    if (frame_redrawing && frame_later_draws) {
+        return;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -42,7 +53,15 @@ static void moku_draw(struct task *task)
 static void moku_run(struct task *task)
 {
     if (!placement_try_leave(task)) {
+#ifdef NONMATCHING
+        /* in a split frame, which shows two pictures, a step draws the
+         * tree only where port.h's FRAME_DRAWS says */
+        if (!frame_split || FRAME_DRAWS()) {
+            moku_draw(task);
+        }
+#else
         moku_draw(task);
+#endif
     }
 }
 

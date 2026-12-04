@@ -168,6 +168,11 @@ static void event_orbit_step(struct task *task)
     struct task_work *work = task->work;
     struct orbit *orbit = ORBIT(work)->orbit;
     int i;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    shz_sincos_t turn;
+#endif
+#endif
 
     switch (work->mode) {
     case ORBIT_START:
@@ -177,11 +182,28 @@ static void event_orbit_step(struct task *task)
         orbit->turned += event_orbit_speed;
         for (i = 0; i < EVENT_ORBIT_TASKS; ++i) {
             orbit->ang[i] = event_orbit_angles[i] + orbit->turned;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            /* one FSCA gives the cosine and the sine, the bits the
+             * shipped njCos and njSin give by one each */
+            turn = zam_fsca(orbit->ang[i]);
+            orbit->pos[i].x = work->pos.x + (event_orbit_radius * turn.cos);
+            orbit->pos[i].y = work->pos.y;
+            orbit->pos[i].z = work->pos.z + (event_orbit_radius * turn.sin);
+#else
             orbit->pos[i].x =
                 work->pos.x + (event_orbit_radius * njCos(orbit->ang[i]));
             orbit->pos[i].y = work->pos.y;
             orbit->pos[i].z =
                 work->pos.z + (event_orbit_radius * njSin(orbit->ang[i]));
+#endif
+#else
+            orbit->pos[i].x =
+                work->pos.x + (event_orbit_radius * njCos(orbit->ang[i]));
+            orbit->pos[i].y = work->pos.y;
+            orbit->pos[i].z =
+                work->pos.z + (event_orbit_radius * njSin(orbit->ang[i]));
+#endif
             if (orbit->tasks[i] != NULL) {
                 orbit->tasks[i]->work->pos = orbit->pos[i];
             }

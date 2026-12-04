@@ -16,7 +16,13 @@ extern struct collision_mesh *collision_mesh_list;
 
 /* a pool's free records lie in a list linked through next. an allocation
  * returns null when the pool is exhausted. the original reserves the last
- * record in both pools. the ports reserve it only in the polygon pool */
+ * record in both pools. the ports reserve it only in the polygon pool.
+ *
+ * on the DC port, polygon.c's collision index keeps boxes of the meshes in
+ * collision_mesh_list, by their places in polygon.c's pools. it forgets them
+ * only where polygon.c's own calls of these, and of the buckets' calls
+ * below, change the list or a mesh's polygons. so no other code calls them
+ * while that list holds the world's meshes */
 
 /* make polygons[0..count) the free polygons, writing only their next.
  * count must be at least 2 */

@@ -155,13 +155,25 @@ static void snowfall_flake_step(struct task *task)
         FLAKE_SWAY_ANG(work) = sway;
         pos->y -= FLAKE_FALL;
     }
+#ifdef NONMATCHING
+    /* a flake has no callback, so the second picture's pass would replay
+     * its step 0 sprite. step 1 draws it for that picture where port.h's
+     * FRAME_DRAWS says. between present_untimed's begin and end, its sprite
+     * stands there for step 0's */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (!frame_step) {
+#endif
         njPushMatrix(NULL);
         njTranslateV(NULL, pos);
         TURN_VIA(njRotateY, view->y + FLAKE_SWAY_ANG(work), ang);
         TURN_VIA(njRotateX, view->x, ang);
         njDrawSprite3D(&snowfall_sprite, 0, NJD_SPRITE_ALPHA);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

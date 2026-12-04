@@ -113,6 +113,31 @@ void animal_sparks_create(NJS_POINT3 *pos, int color, int grounded)
                 VECTOR_COPY(&work->pos, pos);
             } while (0);
             work->mode = color;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            {
+                /* one FSCA for each angle's sine and cosine, where njSin and
+                 * njCos run one each, with their bits */
+                shz_sincos_t up;
+                shz_sincos_t round = zam_fsca(yaw);
+
+                if (i < SPARK_SLOW_COUNT) {
+                    SPARK(work)->delay = RANDOM(0.0F, 5.0F);
+                    SPARK(work)->sprite = SPARK_SLOW;
+                    up = zam_fsca(pitch);
+                    work->scl.y = up.sin * SLOW_SPEED;
+                    across = up.cos * SLOW_SPEED;
+                } else {
+                    SPARK(work)->delay = FAST_DELAY;
+                    SPARK(work)->sprite = SPARK_FAST;
+                    up = zam_fsca(fast_pitch);
+                    work->scl.y = up.sin * FAST_SPEED;
+                    across = up.cos * FAST_SPEED;
+                }
+                work->scl.x = across * round.cos;
+                work->scl.z = -(across * round.sin);
+            }
+#else
             if (i < SPARK_SLOW_COUNT) {
                 SPARK(work)->delay = RANDOM(0.0F, 5.0F);
                 SPARK(work)->sprite = SPARK_SLOW;
@@ -128,6 +153,24 @@ void animal_sparks_create(NJS_POINT3 *pos, int color, int grounded)
                 work->scl.x = across * njCos(yaw);
                 work->scl.z = -(across * njSin(yaw));
             }
+#endif
+#else
+            if (i < SPARK_SLOW_COUNT) {
+                SPARK(work)->delay = RANDOM(0.0F, 5.0F);
+                SPARK(work)->sprite = SPARK_SLOW;
+                work->scl.y = njSin(pitch) * SLOW_SPEED;
+                across = njCos(pitch) * SLOW_SPEED;
+                work->scl.x = across * njCos(yaw);
+                work->scl.z = -(across * njSin(yaw));
+            } else {
+                SPARK(work)->delay = FAST_DELAY;
+                SPARK(work)->sprite = SPARK_FAST;
+                work->scl.y = njSin(fast_pitch) * FAST_SPEED;
+                across = njCos(fast_pitch) * FAST_SPEED;
+                work->scl.x = across * njCos(yaw);
+                work->scl.z = -(across * njSin(yaw));
+            }
+#endif
             if (grounded) {
                 if (work->scl.y < 0.0F) {
                     work->scl.y = -work->scl.y;

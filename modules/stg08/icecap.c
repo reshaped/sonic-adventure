@@ -26,13 +26,16 @@
 #include "stg08/sky_object_2.h"
 #include "stg08/sky_textures.h"
 #include "stg08/snow_slide.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/loader.h"
-#include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
 #include "vmu/vibration.h"
+#include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
 
 extern NJS_OBJECT icecap_sky_object_0;
 extern NJS_OBJECT icecap_sky_object_1;
@@ -733,6 +736,16 @@ static void icecap_sky_draw(struct task *task)
      * of 427 words differ */
     void (*set_fog_table)(NJS_FOG_TABLE fog);
 
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * start, which loads its sky's textures, sets the fog, the clip and the
+     * light and makes the light, the task's child. the second picture's pass
+     * calls this as the frame left the sky, so it draws only a drawing
+     * mode */
+    if (frame_redrawing && work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
     draw_control_save();
     draw_control_set(NJD_CONTROL_3D_NO_CLIP_CHECK);
     draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);

@@ -278,6 +278,67 @@ class Selected(unittest.TestCase):
                     self.assertEqual(f'lib{member}.a({member}.o)' in placed, takes)
 
 
+class Wraps(unittest.TestCase):
+    """Each link wraps libgcc.a's divisions, as WRAPPED names them: ld binds a reference to one to its wrapper, and the
+    wrapper's reference to __real_ and the name to the routine itself, and selected() takes what ld takes so."""
+
+    # a call of each division, engine/dc/divide.s's wrappers, a library of the routines and one of another name
+    CALLER = '        .text\n        .long ___sdivsi3_i4i\n        .long ___udivsi3_i4i\n'
+    ROUTINES = ('        .text\n        .global ___sdivsi3_i4i\n        .global ___udivsi3_i4i\n'
+                '___udivsi3_i4i: rts\n        nop\n___sdivsi3_i4i: rts\n        nop\n')
+    OTHER = '        .text\n        .global ___other\n___other: rts\n        nop\n'
+
+    def test_binds_a_wrapped_name_to_its_wrapper_and_a_real_one_to_the_routine(self):
+        # past the object format's leading underscore, as ld reads a name. A name with another count of underscores,
+        # a wrapper's own and __real_ of a name WRAPPED doesn't give bind as they are
+        self.assertEqual(gcclink.wraps(), ['--wrap=__sdivsi3_i4i', '--wrap=__udivsi3_i4i'])
+        cases = {'___sdivsi3_i4i': '___wrap___sdivsi3_i4i', '___udivsi3_i4i': '___wrap___udivsi3_i4i',
+                 '___real___sdivsi3_i4i': '___sdivsi3_i4i', '___real___udivsi3_i4i': '___udivsi3_i4i',
+                 '__sdivsi3_i4i': '__sdivsi3_i4i', '____sdivsi3_i4i': '____sdivsi3_i4i',
+                 '___wrap___sdivsi3_i4i': '___wrap___sdivsi3_i4i', '___real___memcpy': '___real___memcpy',
+                 '___sdivsi3': '___sdivsi3', '_memcpy': '_memcpy'}
+        self.assertEqual({symbol: gcclink.bound(symbol) for symbol in cases}, cases)
+
+    def test_takes_the_wrappers_and_the_routines_they_call_as_gnu_ld_does(self):
+        # GNU as assembles the caller, the wrappers and the libraries, and GNU ld links them with the wraps: its map
+        # places what selected() takes, the caller's words hold the wrappers' addresses, and each wrapper's pool the
+        # routine's. Without the wrappers' archive, the link leaves both wrapped names undefined
+        test_ld.toolchain(('bin/sh-elf-as', 'bin/sh-elf-ar', 'bin/sh-elf-ld'))
+        assembling = test_ld.flags('GASFLAGS')
+        with tempfile.TemporaryDirectory() as root, cwd(root):
+            Path('caller.s').write_text(self.CALLER)
+            Path('routines.s').write_text(self.ROUTINES)
+            Path('other.s').write_text(self.OTHER)
+            for name, source in (('caller', 'caller.s'), ('divide', str(test_ld.ROOT / 'engine/dc/divide.s')),
+                                 ('routines', 'routines.s'), ('other', 'other.s')):
+                test_ld.run('bin/sh-elf-as', *assembling, '-o', f'{name}.o', source, root=root)
+            test_ld.run('bin/sh-elf-ar', 'rc', 'libdivide.a', 'divide.o', root=root)
+            test_ld.run('bin/sh-elf-ar', 'rc', 'libgcc.a', 'other.o', 'routines.o', root=root)
+            paths = ['caller.o', 'libdivide.a', 'libgcc.a']
+            test_ld.run('bin/sh-elf-ld', '-EL', '-q', '-e', '0', *gcclink.wraps(), '-Map', 'linked.map', '-o',
+                        'linked.elf', *paths, root=root)
+            placed = {each.file for each in gcclink.placements(Path('linked.map').read_text(), 'linked.map')}
+            taken, undefined = gcclink.selected(paths)
+            self.assertEqual(taken, [('caller.o', None), ('libdivide.a', 'divide.o'), ('libgcc.a', 'routines.o')])
+            self.assertEqual({gcclink.map_name(*each) for each in taken}, placed)
+            self.assertEqual(undefined, {})
+            found = elf.read(Path('linked.elf').read_bytes(), 'linked.elf')
+            named = {symbol.name: symbol.value for symbol in found.symbols if elf.names_definition(symbol)}
+            text = next(section for section in found.sections if section.name == '.text')
+
+            def word(address):
+                return int.from_bytes(text.data[address - text.address:address - text.address + 4], 'little')
+
+            self.assertEqual([word(text.address), word(text.address + 4)],
+                             [named['___wrap___sdivsi3_i4i'], named['___wrap___udivsi3_i4i']])
+            for kind in ('s', 'u'):
+                wrapper = named[f'___wrap___{kind}divsi3_i4i']
+                self.assertEqual(word(wrapper + 16), named[f'___{kind}divsi3_i4i'])
+            taken, undefined = gcclink.selected(['caller.o', 'libgcc.a'])
+            self.assertEqual((taken, sorted(undefined)),
+                             ([('caller.o', None)], ['___wrap___sdivsi3_i4i', '___wrap___udivsi3_i4i']))
+
+
 class Libgcc(unittest.TestCase):
     def test_takes_the_one_libgcc_a_the_toolchain_installs(self):
         with tempfile.TemporaryDirectory() as root:

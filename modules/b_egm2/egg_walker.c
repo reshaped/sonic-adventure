@@ -672,6 +672,17 @@ static void egg_walker_draw(struct task *task)
     njPopMatrix(1);
     njPopMatrix(1);
     draw_foot_shadows(task);
+#ifdef NONMATCHING
+    /* the glows are 2D that the boss's step draws after this draw on a
+     * frame's first step alone, at each leg's place on the screen. the
+     * second picture of a split frame would replay them there, off the
+     * legs this pass draws. the pass draws them again from the legs as the
+     * frame left them. its 2D keeps step 0's 2D of the boss, which is the
+     * glows alone, out of that picture */
+    if (present_drawing(task)) {
+        egg_walker_glows_redraw(task);
+    }
+#endif
 }
 
 /* free the motion's blend before task_destroy frees the record, and end

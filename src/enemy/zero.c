@@ -2555,16 +2555,48 @@ static void zero_hirame_step(struct task *task)
         task_kill(task);
         return;
     }
+    /* @bug memory: follow is Zero's work, which the mark can outlive.
+     * zero_kill can end Zero within the mark's 60 steps, as it does where Amy
+     * meets a trigger that ends Zero, and Zero's task frees the work on its
+     * next step. the mark then reads its place from the freed block (MOV.L
+     * @(32,R3),R2 at 0x8c1156b6) */
+#ifdef NONMATCHING
+    /* repairs the read the tag names. a mark that follows Zero finds it
+     * through zero_handle.c's handle, which holds each Zero zero_step runs,
+     * and which zero_kill empties before the work goes. a mark whose Zero
+     * has gone stays where it was */
+    if (MARK_VARS(work)->follow != NULL && zero_get_pos(&work->pos)) {
+        work->pos.y += MARK_HEIGHT;
+    }
+#else
     if (MARK_VARS(work)->follow != NULL) {
         work->pos = MARK_VARS(work)->follow->pos;
         work->pos.y += MARK_HEIGHT;
     }
+#endif
+#ifdef NONMATCHING
+    /* the mark has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprite for the second, where
+     * step 0 found what the mark follows. step 1 draws the mark for that
+     * picture where port.h's FRAME_DRAWS says. its sprite, drawn between
+     * present_untimed's begin and end, stands there for step 0's. step 0 alone
+     * moves the mark's frame on, as shipped. where FRAME_DRAWS says not, the
+     * pass replays step 0's sprite */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+    if (frame_step == 0 && ++MARK_VARS(work)->frame >= 3) {
+        MARK_VARS(work)->frame = 0;
+    }
+#else
     if (frame_step != 0) {
         return;
     }
     if (++MARK_VARS(work)->frame >= 3) {
         MARK_VARS(work)->frame = 0;
     }
+#endif
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
     njPushMatrix(NULL);
@@ -2573,6 +2605,9 @@ static void zero_hirame_step(struct task *task)
     njDrawSprite3D(&zero_hirame_sprite, MARK_VARS(work)->frame,
                    NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 static void zero_hatena_step(struct task *task)
@@ -2621,6 +2656,24 @@ static void zero_shock_step(struct task *task)
     }
     work->scl.x += 99.0F / 35.0F;
     work->scl.z = work->scl.x;
+#ifdef NONMATCHING
+    /* the wave has no callback, so a split frame's pass replays step 0's draw
+     * of it for the second picture, at step 0's radius. step 1 draws the wave
+     * for that picture where port.h's FRAME_DRAWS says, as that step widened
+     * it. step 0 alone turns the wave and changes its texture, as shipped.
+     * where FRAME_DRAWS says not, the pass replays step 0's draw */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+        object = &zero_shock_object;
+        if (frame_step == 0) {
+            work->ang.y += NJM_DEG_ANG(22.5);
+            if (++work->tick & 1) {
+                object->model->mats->attr_texId = 21;
+            } else {
+                object->model->mats->attr_texId = 22;
+            }
+        }
+#else
     if (frame_step == 0) {
         work->ang.y += NJM_DEG_ANG(22.5);
         /* @hack spelling: the model through a local pointer, which keeps its
@@ -2632,11 +2685,19 @@ static void zero_shock_step(struct task *task)
         } else {
             object->model->mats->attr_texId = 22;
         }
+#endif
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateZ, work->ang.z);
         TURN(njRotateX, work->ang.x);
+#ifdef NONMATCHING
+        /* step 0 alone turns the wave, ahead of its draw. step 1's draw
+         * turns it half that on */
+        TURN(njRotateY, frame_step != 0 ? work->ang.y + NJM_DEG_ANG(22.5) / 2
+                                        : work->ang.y);
+#else
         TURN(njRotateY, work->ang.y);
+#endif
         edge.x = work->scl.x * 0.2F;
         edge.y = 1.0F;
         edge.z = edge.x;
@@ -2644,6 +2705,9 @@ static void zero_shock_step(struct task *task)
         njSetTexture(&zero_texlist);
         draw_tree(object);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
     edge.x = player_work[0]->pos.x - work->pos.x;
     edge.y = 0.0F;

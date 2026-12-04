@@ -259,6 +259,15 @@ static void sprite_task_draw(struct task *task)
     struct sprite *sprite;
 
     sprite = task->extra;
+#ifdef NONMATCHING
+    /* the step draws the sprite and then moves and plays it, all in its
+     * record. a split frame is a frame of play shown as two pictures. its
+     * second follows the frame's last step and draws the sprite by this
+     * callback, so it would show the place and frame the next first
+     * picture shows. present_read names the record, so that the second
+     * picture draws it as the last step's draw would have */
+    present_read(task, sprite, sizeof(*sprite));
+#endif
     sprite_draw(sprite);
 }
 

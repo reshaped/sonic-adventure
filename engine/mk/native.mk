@@ -79,13 +79,13 @@ endif
 # rule below sees it. The copy holds a file for each of NATIVE_SOURCES, the
 # C and headers under marks.py's roots, and $(NATIVE)/sources.txt is their
 # inventory, so make writes the copy again once a source joins or leaves.
-# marks.py removes no file, so the recipe removes each copy whose source is
-# gone: a header that left the tree would still be the first one a compile
-# finds. The copy waits on the request and on no toolchain: make brings
-# marked.mk up to date as it starts, under make -n too, and would fetch
-# llvm-mingw to do it. The record is read by include, which stops
-# make where the copy can't be made again: -include would go on and build an
-# older copy
+# marks.py removes each copy under its roots whose source is gone, as a
+# header that left the tree would still be the first one a compile finds,
+# and no other file of $(NATIVE)/src. The copy waits on the request and on
+# no toolchain: make brings marked.mk up to date as it starts, under make -n
+# too, and would fetch llvm-mingw to do it. The record is read by include,
+# which stops make where the copy can't be made again: -include would go on
+# and build an older copy
 NATIVE_TREE := $(NATIVE)/src
 NATIVE_SOURCES := $(filter src/% modules/% events/%,$(C_FILES))
 ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
@@ -94,8 +94,6 @@ $(NATIVE)/marked.mk: engine/tools/marks.py engine/dc/dreamcast.h $(NATIVE_SOURCE
 		$(NATIVE_MK) $(NATIVE)/request.txt
 	@$(call status,marks,$(NATIVE_TREE))
 	$(Q)python3 engine/tools/marks.py tree $(NATIVE_TREE)
-	$(Q)find $(NATIVE_TREE) -name '*.[ch]' | while read -r copy; do \
-		[ -e "$${copy#$(NATIVE_TREE)/}" ] || rm "$$copy" || exit 1; done
 	$(Q)echo '# $(NATIVE_TREE) is current' > $@
 include $(NATIVE)/marked.mk
 endif
@@ -138,7 +136,7 @@ NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(N
 	-include engine/native/prelude.h $(NATIVE_OPT) -g -fcommon \
 	-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv -ffp-contract=off -fno-builtin -fms-extensions \
 	-Wno-error=return-mismatch -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
-# The game's C, its data and the SDK's pass through make dc's float pass,
+# The game's C, its data and the SDK's pass through the float pass,
 # which gives each constant and static initializer SHC's value and wraps each
 # product SHC wouldn't fuse, so -ffp-contract=on fuses as R26 and R32 do and FMA
 # gives FMAC's single rounding, while R10 fuses nothing. -fpu=single makes double
@@ -154,7 +152,7 @@ NATIVE_PASS_CFLAGS := $(filter-out -ffp-contract=off,$(NATIVE_CFLAGS)) -mfma -fr
 native_pass_flags = $(NATIVE_PASS_CFLAGS) -ffp-contract=$(if $(filter r26 r32,$1),on,off) \
 	$(if $(filter -fpu=single -double=float,$2),-Ddouble=float -Dfrexp=native_frexp)
 # The pass reads each source under the release and the flags SHC builds it
-# with, as make dc's float pass reads it. The Makefile's routes give them:
+# with. The Makefile's routes give them:
 # R32 and GAME for the game's C and R10 and SDK for the SDK's, but R10 and
 # SDK for a patched source and one with inline assembly, wherever it lies,
 # and R32 and GAME for Kamui's members. $(call native_r10,SOURCE) is SOURCE
@@ -166,7 +164,7 @@ native_r32 = $(filter $(KAMUI_C),$1)
 # and Dreamcast objects, which the slice's object is not. Its own() names
 # the slice's object too. A line of its that adds -double=float to SDK for
 # a Dreamcast object adds it here for the slice's object of that source, so
-# the two float passes read the source alike
+# the pass reads the source as SHC builds it
 NATIVE_DOUBLE_FLOAT := $(shell awk '/SDK \+= .*-double=float/ { for (i = 1; i <= NF; i++) \
 	if (sub(/^build\/dc\//, "", $$i) && sub(/\.o:?$$/, "", $$i)) print $$i }' config/compilers.mk)
 $(foreach s,$(NATIVE_DOUBLE_FLOAT),$(eval $(NATIVE)/obj/$s.o: private SDK += -double=float))

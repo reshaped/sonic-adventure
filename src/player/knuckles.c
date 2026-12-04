@@ -901,8 +901,15 @@ static struct hud_layout knuckles_time_layout = {
 
 /* the chance of each find for a dig anywhere, near a point of the grid,
  * and on one */
+#ifdef NONMATCHING
+/* not const on this side: knuckles_dig_lose_rings writes the chances
+ * anywhere, as the console's load of MILES does */
+static Float knuckles_dig_chances_anywhere[DIG_FINDS] = {
+    0.0F, 0.2F, 0.12F, 0.08F, 0.03F, 0.05F, 0.02F};
+#else
 static const Float knuckles_dig_chances_anywhere[DIG_FINDS] = {
     0.0F, 0.2F, 0.12F, 0.08F, 0.03F, 0.05F, 0.02F};
+#endif
 static const Float knuckles_dig_chances_near[DIG_FINDS] = {
     0.0F, 0.7F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F};
 static const Float knuckles_dig_chances_on[DIG_FINDS] = {
@@ -6650,3 +6657,12 @@ void knuckles_force_dig(int sound)
     knuckles_dig_forced = TRUE;
     knuckles_dig_forced_sound = sound;
 }
+
+#ifdef NONMATCHING
+void knuckles_dig_lose_rings(void)
+{
+    knuckles_dig_chances_anywhere[DIG_RING] = 0.0F;
+    knuckles_dig_chances_anywhere[DIG_FIVE_RINGS] = 0.0F;
+    knuckles_dig_chances_anywhere[DIG_TEN_RINGS] = 0.0F;
+}
+#endif

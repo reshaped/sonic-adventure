@@ -21,8 +21,8 @@
 
 /* work->scl.x is the speed the panel sends a player off at, and scl.y the
  * steps that player's stick is then ignored for. for as many steps, the
- * panel won't send the same player again. at 0 or below, each takes its
- * default */
+ * panel won't send the player it last sent again. at 0 or below, each takes
+ * its default */
 #define DASH_SPEED 14.0F
 #define DASH_STEPS 60.0F
 
@@ -60,7 +60,14 @@ static void dash_panel_draw(struct task *task)
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, work->ang.y + NJM_DEG_ANG(180));
+#ifdef NONMATCHING
+    /* the frame steps on after this draw, on a frame's first step alone.
+     * the second picture's pass draws it half a step back, as port.h's
+     * HALFWAY_BACK says */
+    draw_action(VARS(work)->action, HALFWAY_BACK(VARS(work)->frame, 1.0F));
+#else
     draw_action(VARS(work)->action, VARS(work)->frame);
+#endif
     njPopMatrix(1);
     if (!placement_editing(task)) {
         /* @hack spelling: the frame advanced inside the test, which compares

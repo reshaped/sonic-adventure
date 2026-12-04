@@ -597,9 +597,19 @@ static void ice_bar_block_draw(struct task *task)
     NJS_POINT3 pos;
     NJS_ARGB color;
 
+#ifdef NONMATCHING
+    /* the bar's callback draws, so the second picture's pass gives a block's
+     * callback no earlier work. a block draws before it moves, so step 1
+     * draws it for that picture too, where port.h's FRAME_DRAWS says */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step > 0) {
         return;
     }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateY, work->ang.y, ang);
@@ -648,6 +658,9 @@ static void ice_bar_block_draw(struct task *task)
         njSetConstantMaterial(&color);
     }
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 static void ice_bar_block_destroy(struct task *task)
@@ -704,9 +717,18 @@ static void ice_bar_chips_draw(struct task *task)
     Float size;
     Angle ang;
 
+#ifdef NONMATCHING
+    /* the chips move after the bar's step draws them, so step 1 draws them
+     * for the second picture too, where port.h's FRAME_DRAWS says */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step > 0) {
         return;
     }
+#endif
     for (chip = chips->flying; chip != NULL; chip = chip->next) {
         size = chip->scale * (1.0F - (chip->life * (1.0F / CHIP_LIFE)));
         njPushMatrix(NULL);
@@ -718,6 +740,9 @@ static void ice_bar_chips_draw(struct task *task)
         draw_model(&ice_bar_chip_model);
         njPopMatrix(1);
     }
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }
 
 /* throw a chip from pos at speed, of size scale, at a random angle and turn.

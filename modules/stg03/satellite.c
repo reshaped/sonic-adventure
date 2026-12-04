@@ -86,7 +86,14 @@ static void satellite_draw(struct task *task)
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
         njRotateZ(NULL, QUARTER_TURN);
+#ifdef NONMATCHING
+        /* the frame steps on after the draw, on a frame's first step alone.
+         * the second picture's pass draws it half a step back, as port.h's
+         * HALFWAY_BACK says */
+        draw_action(VARS(work)->action, HALFWAY_BACK(VARS(work)->frame, 1.0F));
+#else
         draw_action(VARS(work)->action, VARS(work)->frame);
+#endif
         njPopMatrix(1);
         VARS(work)->frame += 1.0F;
         if (VARS(work)->frame >= SATELLITE_FRAMES) {

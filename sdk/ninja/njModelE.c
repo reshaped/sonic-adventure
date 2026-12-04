@@ -92,7 +92,12 @@ void _njEasyDrawModel(NJS_MODEL *model)
         }
         projection_x = _nj_screen_.dist * port_draw_aspect;
         projection_y = _nj_screen_.dist * _nj_scr_aspect_y_;
-        inverse_z = 1.0F / (center.z + r);
+        /* center.z + r, the sphere's far z, lies past the near clip, which
+         * njInitGlobal sets to 1 and njClipZ to 1 or more, and at most the
+         * far clip plus 2r. so SH4ZAM's shz_invf_fsrra, FSRRA of its square,
+         * gives its reciprocal, within 2^-20. the reciprocal culls the model
+         * alone */
+        inverse_z = shz_invf_fsrra(center.z + r);
         if ((projection_x * (center.x - r) * inverse_z) + _nj_screen_.cx >
                 _nj_2d_clip_[1].x ||
             (projection_x * (center.x + r) * inverse_z) + _nj_screen_.cx <

@@ -23,7 +23,7 @@ Most of the assembly was handwritten in the original, not compiled from C. Compi
 
 ## Build
 
-Tested on x86-64 Linux with GNU make 4.3 and Python 3.8. The matching build and PC game run on x86-64 Linux. macOS supports `make dc`, `make dc-disc`, `make dc-check`, `make test`, `make lint` and `make format`, tested on Apple silicon with macOS 26.6, GNU make 4.4.1 and Xcode's Python 3.9.6. The Dreamcast port reads disc data at offsets that the matching build records and checks on Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
+The matching build and PC game run on x86-64 Linux. The matching build is tested there with GNU make 4.3 and Python 3.8. macOS supports `make dc`, `make dc-disc`, `make dc-check`, `make test`, `make lint` and `make format`, tested on Apple silicon with macOS 26.6, GNU make 4.4.1 and Xcode's Python 3.9.6. The Dreamcast port reads disc data at offsets that the matching build records and checks on Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
 
 On macOS, install Xcode's command-line tools and GNU make. Apple's `make` is 3.81; Homebrew installs GNU make as `gmake`. Use `gmake` wherever the commands below say `make`, from a terminal running natively rather than under Rosetta 2:
 
@@ -49,9 +49,9 @@ make play      # play the PC game in a window, from Emerald Coast's start
 
 `make check` doesn't need the disc. It compiles the sources it can check without the disc, using placeholders for imported data where needed, and checks each linked source against its recorded hash. It doesn't build a complete binary. [Checks](CONTRIBUTING.md#checks) says what each goal shows, and `make help` lists them all.
 
-`make dc` builds the sources with GCC 16.2 and links every image anew, under `build/dc/` at the disc's paths. It needs the disc but doesn't need SHC or wibo. Its first run builds binutils and GCC from source ([Toolchain](PORTS.md#toolchain)); their logs are in `build/toolchain/`. `make dc-disc` needs the disc's `.gdi` and its tracks in `orig/`, not its files alone. [The port's features](#the-ports-features) describes what it adds.
+`make dc` builds the sources with GCC 16.2 and links every image anew, under `build/dc/` at the disc's paths. It needs the disc but doesn't need SHC or wibo. Its first run builds binutils and GCC from source ([Toolchain](PORTS.md#toolchain)). The build writes its logs to `build/toolchain/` and removes them on success. `make dc-disc` needs the disc's `.gdi` and its tracks in `orig/`, not its files alone. [The port's features](#the-ports-features) describes what it adds.
 
-`make dc-check` doesn't need the disc or SHC. It builds the port's disc-independent objects and writes `build/dc/check.txt`: hashes of those objects, SH4ZAM's archive, the toolchain's `libgcc.a` and two compression results. Use the same commit, checkout path and `SH_ELF` setting when comparing the file across hosts ([Checks](CONTRIBUTING.md#checks)). Its first run builds the toolchain and fetches SH4ZAM, as `make dc` does.
+`make dc-check` doesn't need the disc or SHC. It builds the port's disc-independent objects and writes `build/dc/check.txt`: hashes of those objects, `libsh4zam.a`, `libdivide.a`, the toolchain's `libgcc.a` and two compression results. Use the same commit, checkout path and `SH_ELF` setting when comparing the file across hosts ([Checks](CONTRIBUTING.md#checks)). Its first run builds the toolchain and fetches SH4ZAM, as `make dc` does.
 
 `make pc` builds the game from your disc, and `make play` runs it in a window. The engine's build goals need Python 3.9 or later; a window needs SDL3 and Vulkan. [Checks](CONTRIBUTING.md#checks) lists the other host requirements, and [Build goals](ENGINE.md#build-goals) lists the engine's commands.
 
@@ -68,11 +68,11 @@ Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is
 | Hold L and R, then down | Turns 60 fps on or off |
 | Start during a movie, or while an event holds control outside a demo | Skips it |
 
-The readout, 16:9 and 60 fps start off. The game saves the 16:9 and 60 fps settings, but not the readout. A chord's effect appears on screen for two seconds.
+The readout, 16:9 and 60 fps start off. The game saves the 16:9 and 60 fps settings, but not the readout. A note shows the new setting for two seconds.
 
 ### The readout
 
-From off, the first press shows just FPS in the top-right corner. It counts game pictures over the last half second. On PC, it doesn't count extra pictures that the backend interpolates or repeats. Press again for frame times, then cache counters on Dreamcast, then off ([The readout](ENGINE.md#the-readout)).
+From off, the first press shows just FPS in the top-right corner. It counts game pictures over at least half a second. On PC, it doesn't count extra pictures that the backend interpolates or repeats. Press again for frame times, then cache counters on Dreamcast, then off ([The readout](ENGINE.md#the-readout)).
 
 ### Skips
 
@@ -90,15 +90,15 @@ Start skips any movie; the shipped game skips only the opening. During an event,
 
 The Dreamcast port draws a report of where the game stopped, and why, straight into the visible frame buffer.
 
-On an address error or an illegal instruction, the port draws the report and stops the game. The shipped game leaves both to the handler that Shinobi assigns to every exception. What a retail console does from there isn't established, so the port may stop where a retail console wouldn't.
+On an exception or an interrupt that the shipped game leaves to Shinobi's default handler, the port draws the report, names the cause and stops the game. What a retail console does from Shinobi's handler isn't established, so the port may stop where a retail console wouldn't.
 
-If the port can't open or read a required file, it draws the report with the file's name and stops. If the tray opens or the disc changes, the game still returns to the boot ROM. The PC game prints the failure and ends its run.
+If the tray opens or the disc changes, the game still returns to the boot ROM. For other failures to open or read a required file, the port draws the report with the file's name and stops. The PC game prints the failure and ends its run.
 
-A watchdog flags a hang if the game goes 1,800 vblanks (30 seconds at 60 Hz) without ending a frame or sending a picture. It draws the report then and keeps redrawing it until the game's next frame or picture. It doesn't stop the game, so the report can show over a load that recovers ([Crash screen](ENGINE.md#crash-screen)).
+A watchdog flags a hang if the game goes 1,800 vblanks (30 seconds at 60 Hz) without ending a frame or sending a picture. It draws the report then and keeps redrawing it until the game's next frame or picture. It doesn't stop the game, so the report can show over a load that recovers. If the picture freezes, the sound repeats and no report appears after 30 seconds, the game likely stopped where the watchdog can't run ([Crash screen](ENGINE.md#crash-screen)).
 
 ## How the matching build works
 
-- Each binary has two tables in `config/`: `splits.txt` places each source's sections at their original addresses, and `symbols.txt` names the addresses that the code refers to. A binary with data that no source holds has a third, `data.txt`, which types that data ([Generated ranges](TOOLCHAIN.md#generated-ranges)).
+- Each binary has two main tables in `config/`: `splits.txt` places each source's sections at their original addresses, and `symbols.txt` names addresses that the code refers to. A binary with data that no source holds has a third, `data.txt`, which types that data ([Generated ranges](TOOLCHAIN.md#generated-ranges)).
 - Each source compiles with a release of Hitachi's SHC 5.0 and flags chosen to reproduce its bytes. Some sources require documented assembly patches or grafts to achieve a match ([Releases](TOOLCHAIN.md#releases)). Shared sources compile once and link at each binary's original addresses.
 - Each binary is rebuilt from compiled source, explicitly declared disc data and linker fill. Any unaccounted-for byte fails the build.
 - For PRS files, the original is decompressed before the byte check and the rebuilt image is compressed afterward. Every binary that `make` rebuilds is checked against the original.
@@ -119,9 +119,9 @@ events/    the story's scenes, and the code they share
 loader/    the hand-off to Dream Passport
 engine/    the portable engine, Dreamcast and PC backends, game adapter and native runner
 config/    image and motion tables, compiler and port settings, source boundaries and fixed-address exceptions
-offsets/   disc data offsets for the GCC Dreamcast port
+offsets/   disc data offsets for the GCC Dreamcast port and the PC game
 tools/     the build's tools: its own, vendored and downloaded
-tests/     the tools' tests
+tests/     tests for the tools, builds and ports
 ```
 
 ## Contributing
@@ -145,7 +145,7 @@ Special thanks to some amazing engineers:
 - [SH4ZAM](https://github.com/gyrovorbis/sh4zam) by Falco Girgis for hand-tuned SH-4 math functions used in the GCC Dreamcast port.
 - [sh4_fpu_approx.h](https://gist.github.com/skmp/4bd7b38149fc455978b5104201573236) by Stefanos Kornilios Mitsis Poiitidis for bit exact SH-4 FPU math.
 - [MAME](https://github.com/mamedev/mame)'s AICA emulation by ElSemi, Deunan Knute and R. Belmont for the PC port's sound tables.
-- [pl_mpeg](https://github.com/phoboslab/pl_mpeg) by Dominic Szablewski for the MPEG-1 decoder that plays the PC port's movies.
+- [pl_mpeg](https://github.com/phoboslab/pl_mpeg) by Dominic Szablewski for the MPEG-1 decoder in the PC port's movie player.
 
 ## License
 

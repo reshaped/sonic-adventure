@@ -385,6 +385,26 @@ static void leaf_swarm_step(struct task *task)
 #define DRAW_RANGE (700.0F * 700.0F)
 #define EXPIRE_RANGE (1400.0F * 1400.0F)
 
+#ifdef NONMATCHING
+/* place and turn a path leaf that flew as step 1 began for that step's
+ * draw, which the second picture shows. LEAF_FLY moves and turns the leaf
+ * on a frame's first step alone, by LEAF_SPEED and its turns, ahead of that
+ * step's draw. so step 1's draw shows it half a move and half a turn on, at
+ * the speed step 0 left: the next first step changes that speed by
+ * CLOSE_ACCEL on each axis before it moves the leaf. timer 1 stops across
+ * it, as port.h's present_untimed says */
+static void windy_path_leaf_halfway(struct task_work *work)
+{
+    NJS_VECTOR *speed = &LEAF_SPEED(work);
+
+    njTranslate(NULL, work->pos.x + speed->x * 0.5F,
+                work->pos.y + speed->y * 0.5F, work->pos.z + speed->z * 0.5F);
+    TURN(njRotateX,
+         work->ang.x + (Angle)((speed->x + speed->y + speed->z) * 1024.0F) / 2);
+    TURN(njRotateY, work->ang.y + (Angle)((speed->x + speed->z) * 1024.0F) / 2);
+}
+
+#endif
 /* a path leaf first gathers on its point, then flies along the path. it
  * starts behind the point, set back along the unit vector to the next point.
  * each axis takes GATHER_SETBACK times its own roll from 0.1 to 1.1. for
@@ -415,6 +435,12 @@ void windy_path_leaf_step(struct task *task)
     Float dz;
     int index;
     void (*expire)(struct task *task);
+#ifdef NONMATCHING
+    /* TRUE where the leaf flew as the step began. one that step 1 sends
+     * flying from its gather stands where that step placed it, and its draw
+     * there takes no half move */
+    int flying = work->mode == LEAF_FLY;
+#endif
 
     /* @bug memory: the start reads points[index] and points[index + 1]
      * (0x0c9078b0, 0x0c9078b6), and index reaches the path's count at phase 20.
@@ -600,9 +626,21 @@ void windy_path_leaf_step(struct task *task)
     } else {
         texture_set_stage();
         njPushMatrix(NULL);
+#ifdef NONMATCHING
+        if (frame_step != 0 && FRAME_DRAWS() && flying) {
+            present_untimed(TRUE);
+            windy_path_leaf_halfway(work);
+            present_untimed(FALSE);
+        } else {
+            njTranslateV(NULL, &work->pos);
+            TURN(njRotateX, work->ang.x);
+            TURN(njRotateY, work->ang.y);
+        }
+#else
         njTranslateV(NULL, &work->pos);
         TURN(njRotateX, work->ang.x);
         TURN(njRotateY, work->ang.y);
+#endif
         scale = LEAF_SIZE(work) * 0.0625F;
         njScale(NULL, scale, scale, scale);
         switch (PATH_LEAF(work)->model) {
@@ -633,11 +671,22 @@ void windy_path_leaf_step(struct task *task)
 #define PUSH_SCALE 0.02F
 #define PUSH_LIFT 0.2F
 
+/* the passes leaf_push's loop makes */
+#ifdef NONMATCHING
+/* repairs the read the tag in leaf_push names: the loop takes player 0
+ * alone. the image's loop matches it where the bytes past player 0's work
+ * hold no position within PUSH_REACH of the leaf */
+#define PUSH_PASSES 1
+#else
+#define PUSH_PASSES 2
+#endif
+
 /* return the scale of the push on a leaf from the nearest work within
  * PUSH_REACH of it. the scale is PUSH_REACH less the distance, times
  * PUSH_SCALE. *push gets the unit vector from that work to the leaf. its x
  * and z are scaled, and its y is PUSH_LIFT. with no work that near, the scale
- * and *push are 0. the works are player 0's and the 64 bytes after it */
+ * and *push are 0. the works are player 0's and, in the image, the 64 bytes
+ * after it, as PUSH_PASSES says */
 static Float leaf_push(struct task_work *work, NJS_VECTOR *push)
 {
     Float nearest = SQUARE(PUSH_REACH);
@@ -655,7 +704,7 @@ static Float leaf_push(struct task_work *work, NJS_VECTOR *push)
      * size, so the second pass reads the 64 bytes after that work, not player
      * 1's: MOV.L @R6,R6 at 0x0c907e40 loads player_work[0], and ADD #64,R6 at
      * 0x0c907f0a steps it */
-    for (i = 0, player = player_work[0]; i < 2; i++, player++) {
+    for (i = 0, player = player_work[0]; i < PUSH_PASSES; i++, player++) {
         if (!player) {
             continue;
         }

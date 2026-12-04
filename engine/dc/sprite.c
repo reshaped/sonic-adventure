@@ -16,6 +16,7 @@
  * vertices would arrive ahead of their header. so attr must hold
  * NJD_SPRITE_ALPHA, as each of the game's calls does. sprite.src's
  * sprite_draw_3d sends the vertices ahead of the header too */
+#include <assert.h>
 #include <kamui.h>
 #include <ninja.h>
 #include <sg_xpt.h>
@@ -39,6 +40,9 @@ static Float sprite_depth;
 
 void sprite_set_depth(Float depth)
 {
+    /* sa1/sprite.h's sprite_send_facing_at takes a facing sprite's own z to
+     * lie past the near clip where the sum does */
+    assert(!(depth > 0.0F));
     sprite_depth = depth;
 }
 
@@ -74,6 +78,8 @@ void sprite_draw_3d(NJS_SPRITE *sprite, Int entry, Uint32 attr)
     if (!FRAME_DRAWS()) {
         return;
     }
+    /* the opaque list would take the vertices ahead of the header */
+    assert(attr & NJD_SPRITE_ALPHA);
     present_untimed(TRUE);
     present_record(PRESENT_SPRITE, sprite, 0, entry, 0.0F, attr);
     njGetkmPointer();

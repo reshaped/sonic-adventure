@@ -44,7 +44,15 @@ static void machine_draw(struct task *task)
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
         texture_set_stage();
+#ifdef NONMATCHING
+        /* the frame steps on after the draw, on a frame's first step alone.
+         * the second picture's pass draws it half a step back, as port.h's
+         * HALFWAY_BACK says */
+        draw_action(ACTION(work)->action,
+                    HALFWAY_BACK(ACTION(work)->frame, 1.0F));
+#else
         draw_action(ACTION(work)->action, ACTION(work)->frame);
+#endif
         njPopMatrix(1);
         if (!placement_editing(task)) {
             /* @hack spelling: the frame stepped in the test; stepped ahead of

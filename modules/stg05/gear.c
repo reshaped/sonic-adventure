@@ -103,6 +103,20 @@ static void gear_puff(struct task *task)
     njPopMatrix(1);
 }
 
+#ifdef NONMATCHING
+/* frame as the second picture's pass draws it: half GEAR_SPEED back, plus
+ * GEAR_FRAMES where that falls below 0. the pass calls gear_draw only for a
+ * gear whose step drew on step 0, and so stepped its frame on, so a frame
+ * below half a step there has wrapped. frame itself outside the pass */
+static Float gear_halfway(Float frame)
+{
+    if (frame_redrawing && (frame -= GEAR_SPEED * 0.5F) < 0.0F) {
+        frame += GEAR_FRAMES;
+    }
+    return frame;
+}
+
+#endif
 /* draw the gear while it is in view, and only then advance its action */
 static void gear_draw(struct task *task)
 {
@@ -114,7 +128,14 @@ static void gear_draw(struct task *task)
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
+#ifdef NONMATCHING
+        /* the frame steps on after the draw, on a frame's first step alone.
+         * the second picture's pass draws it half a step back, across the
+         * wrap the step makes */
+        draw_action(&gear_action, gear_halfway(VARS(work)->frame));
+#else
         draw_action(&gear_action, VARS(work)->frame);
+#endif
         njPopMatrix(1);
         VARS(work)->frame += GEAR_SPEED;
         if (VARS(work)->frame >= GEAR_FRAMES) {

@@ -156,16 +156,19 @@ static inline void reset_shading(void)
     _nj_parameterkm_.TSPPARAMBUFFER |= MODULATE_ALPHA;
 }
 
+/* a model model.src sends nothing for, out of view or with every point
+ * near, is recorded SA_DRAW_OUT */
 static void live_model(const NJS_MODEL *model)
 {
     struct sa1_attrs now = sa1_attrs_now();
     Bool in = model_in_view(model);
+    Bool sent = in && any_past_near(model);
 
     sa1_record_model(model, SA_SHADE_PALETTE, SA1_CONTEXT, &now,
-                     in ? 0 : SA_DRAW_OUT);
+                     sent ? 0 : SA_DRAW_OUT);
     if (in) {
         taken = now;
-        if (any_past_near(model)) {
+        if (sent) {
             njGetkmPointer();
             meshes_state(model);
             reset_shading();
@@ -184,13 +187,14 @@ static void live_nested(const NJS_MODEL *model)
     struct sa1_attrs now = sa1_attrs_now();
     struct sa1_attrs recorded = now;
     Bool in = forms || model_in_view(model);
+    Bool sent = in && any_past_near(model);
 
     recorded.forms = forms;
     sa1_record_model(model, SA_SHADE_PALETTE, SA1_RUN, &recorded,
-                     in ? 0 : SA_DRAW_OUT);
+                     sent ? 0 : SA_DRAW_OUT);
     if (in) {
         taken = now;
-        if (any_past_near(model)) {
+        if (sent) {
             meshes_state(model);
         }
         reset_shading();
@@ -201,8 +205,11 @@ static void live_nested(const NJS_MODEL *model)
  * in taken */
 static void live_land(const NJS_MODEL *model)
 {
-    sa1_record_model(model, SA_SHADE_PALETTE, SA1_RUN, &taken, 0);
-    if (any_past_near(model)) {
+    Bool sent = any_past_near(model);
+
+    sa1_record_model(model, SA_SHADE_PALETTE, SA1_RUN, &taken,
+                     sent ? 0 : SA_DRAW_OUT);
+    if (sent) {
         meshes_state(model);
     }
 }

@@ -330,9 +330,19 @@ static void small_cactus_piece_draw(struct task *task)
     struct task_work *work;
     struct small_cactus_piece *piece;
 
+#ifdef NONMATCHING
+    /* the piece draws and then flies. its parent's callback keeps the pass
+     * from giving it what its last step found, so step 1 draws it too,
+     * where port.h's FRAME_DRAWS says */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step != 0) {
         return;
     }
+#endif
     work = task->work;
     piece = (struct small_cactus_piece *)task->motion;
     draw_state_save();
@@ -341,4 +351,7 @@ static void small_cactus_piece_draw(struct task *task)
     object_draw_tree(&small_cactus_piece_object, work, NULL);
     njFogEnable();
     draw_state_restore();
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }

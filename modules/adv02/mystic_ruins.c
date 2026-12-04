@@ -30,6 +30,9 @@
 #include "progress/progress.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -608,6 +611,23 @@ static void scroll_step(struct task *task)
         work->mode = SCROLL_RUN;
         task->destructor = scroll_destroy;
     }
+#ifdef NONMATCHING
+    /* the land draws these models on a frame's first step, ahead of this
+     * task's step, so it shows the UVs as the step ahead of that one left
+     * them. a split frame is a frame of play shown as two pictures. its
+     * second follows the frame's last step, and would show the scroll the
+     * next first picture shows. present_found has it draw the UVs as this
+     * step finds them, so each picture shows the UVs a step on: a unit on,
+     * or a whole texture back on the step the offset starts over */
+    if (frame_split && frame_step != 0) {
+        present_untimed(TRUE);
+        for (i = 0, scroll = uv_scrolls; i < SCROLLS; i++, scroll++) {
+            present_found(scroll->model->meshsets->vertuv,
+                          scroll->count * sizeof(NJS_COLOR));
+        }
+        present_untimed(FALSE);
+    }
+#endif
     SCROLL(work)++;
     if (SCROLL(work) == 256) {
         SCROLL(work) = 0;
@@ -667,6 +687,23 @@ static void cycle_step(struct task *task)
     NJS_OBJECT **objects;
     NJS_OBJECT *object;
 
+#ifdef NONMATCHING
+    /* the land draws these materials ahead of this task's step, as it draws
+     * scroll_step's UVs, and the station's sky draws station_sea_object's.
+     * a split frame's second picture draws each texture as this step finds
+     * it, by present_found. so a texture the station's cycles hold for five
+     * steps shows in five pictures, where it would show in four and in six
+     * by turns. the island's cycle holds each for two steps, and shows it
+     * in two pictures either way */
+    if (frame_split && frame_step != 0) {
+        present_untimed(TRUE);
+        for (objects = CYCLE(work)->objects; (object = *objects) != NULL;
+             objects++) {
+            present_found(&object->model->mats[0].attr_texId, sizeof(Uint32));
+        }
+        present_untimed(FALSE);
+    }
+#endif
     CYCLE(work)->counts[SHOWN]++;
     if (CYCLE(work)->counts[SHOWN] == CYCLE(work)->delay) {
         CYCLE(work)->counts[SHOWN] = 0;

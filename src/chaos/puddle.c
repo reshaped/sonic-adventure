@@ -45,8 +45,24 @@ void blob_place(struct task_work *work, int unused, int count)
     for (i = 0; i < blob_count; i++) {
         radius = RANDOM(10.0F, 15.0F);
         ang = (Angle)(360.0F / blob_count * i * ANGLE_PER_DEGREE);
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+        {
+            /* one FSCA gives the cosine and the sine that njCos and njSin
+             * each run one for, with their bits */
+            shz_sincos_t round = zam_fsca(ang);
+
+            x = radius * round.cos;
+            z = radius * round.sin;
+        }
+#else
         x = radius * njCos(ang);
         z = radius * njSin(ang);
+#endif
+#else
+        x = radius * njCos(ang);
+        z = radius * njSin(ang);
+#endif
         blob_pos[i].x = x;
         blob_pos[i].z = z;
         y = ground_below(work->pos.x + x, work->pos.y + 3.0F, work->pos.z + z,

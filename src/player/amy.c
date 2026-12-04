@@ -2600,7 +2600,17 @@ static void amy_draw(struct task *task)
         HAMMER_AIM(record) = 0.0F;
     }
     /* the scale moves toward HAMMER_AIM by 0.1 each draw */
+#ifdef NONMATCHING
+    /* her step calls this on each step, and each call moves the scale. the
+     * second picture's pass draws her as the call of the frame's last step
+     * drew her, a step on from the first picture and a step short of the
+     * next. so its own call moves the scale no further, and sets her
+     * hammer's nodes as that step's did */
+    if (present_drawing(task)) {
+    } else if (HAMMER_AIM(record) > HAMMER_SCALE(record) + 0.1F) {
+#else
     if (HAMMER_AIM(record) > HAMMER_SCALE(record) + 0.1F) {
+#endif
         HAMMER_SCALE(record) += 0.1F;
     } else if (HAMMER_AIM(record) < HAMMER_SCALE(record) - 0.1F) {
         HAMMER_SCALE(record) -= 0.1F;
@@ -5350,6 +5360,11 @@ static void amy_afterimage_step(struct task *task)
     Float alpha;
     NJS_VECTOR offset;
     NJS_VECTOR middle;
+#ifdef NONMATCHING
+    /* her hammer's nodes, as a later step finds them */
+    NJS_OBJECT hammer_was;
+    NJS_OBJECT head_was;
+#endif
 
     if (++work->tick >= 4) {
         task_kill(task);
@@ -5358,15 +5373,38 @@ static void amy_afterimage_step(struct task *task)
     if (work->tick < 2) {
         return;
     }
+#ifdef NONMATCHING
+    /* the afterimage has no callback, so the pass of a split frame, a frame
+     * of play shown as two pictures, replays step 0's draws for the second.
+     * step 1 draws it for that picture where port.h's FRAME_DRAWS says, as
+     * that step aged it, with the afterimages that step made. its models,
+     * drawn between present_untimed's begin and end, keep the pass off the
+     * task. where FRAME_DRAWS says not, the pass replays step 0's draws */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step) {
         return;
     }
+#endif
     hammer = amy_thumb_minus_z->sibling;
     /* @hack spelling: head, the hammer's head, read through her thumb again,
      * not as hammer->child, which keeps hammer in R1 (MOV.L @(48,R1),R1 at
      * 0x8c0e8404); as hammer->child, hammer takes R4 and 35 of 260 words
      * differ */
     head = amy_thumb_minus_z->sibling->child;
+#ifdef NONMATCHING
+    /* the draw sets the scales and flags of her hammer's nodes, which her
+     * own model shares. her step reads them in its welds ahead of her draw,
+     * which sets them again. a step keeps them here, and a later one puts
+     * them back after its draw, so her next step finds them as her own draw
+     * set them, as shipped. step 0 keeps them at either rate, so timer 1
+     * times the same work at 30 and 60 fps */
+    hammer_was = *hammer;
+    head_was = *head;
+#endif
     hammer->scl[0] = AFTERIMAGE_VARS(work)->hammer_scale;
     hammer->scl[1] = AFTERIMAGE_VARS(work)->hammer_scale;
     hammer->scl[2] = AFTERIMAGE_VARS(work)->hammer_scale;
@@ -5416,6 +5454,13 @@ static void amy_afterimage_step(struct task *task)
     draw_attr_restore();
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     draw_set_palette(0);
+#ifdef NONMATCHING
+    if (frame_step != 0) {
+        *hammer = hammer_was;
+        *head = head_was;
+    }
+    present_untimed(FALSE);
+#endif
 }
 
 static void amy_afterimage_create(struct task_work *work, struct player *record)

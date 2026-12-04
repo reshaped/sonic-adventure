@@ -8,7 +8,9 @@
 /* set the depth sprite_draw_3d adds to the z of each sprite it draws with
  * NJD_SPRITE_SCALE. the near and far clip tests take the sum, and so does
  * the 1/z of the sprite's vertices. where the sprite lands on the screen,
- * and its size, still take its own z. the depth is 0 before any call */
+ * and its size, still take its own z. the depth is 0 before any call. each
+ * of the game's depths is 0 or below. one above 0 could pass the near clip
+ * test of a sprite at or behind the eye, which the draw would then show */
 void sprite_set_depth(Float depth);
 /* the depth sprite_set_depth last set */
 Float sprite_get_depth(void);

@@ -86,7 +86,7 @@ void detach(Pad &pad)
 }
 
 pc::Input *input;
-SDL_JoystickID mine[3];
+SDL_JoystickID mine[4];
 bool keys[SDL_SCANCODE_COUNT];
 uint64_t now_ns;
 
@@ -96,11 +96,15 @@ void pump()
     SDL_Event event;
 
     while (SDL_PollEvent(&event)) {
-        if ((event.type == SDL_EVENT_GAMEPAD_ADDED ||
-             event.type == SDL_EVENT_GAMEPAD_REMOVED) &&
-            (event.gdevice.which == mine[0] || event.gdevice.which == mine[1] ||
-             event.gdevice.which == mine[2])) {
-            pc::input_event(input, event);
+        if (event.type != SDL_EVENT_GAMEPAD_ADDED &&
+            event.type != SDL_EVENT_GAMEPAD_REMOVED) {
+            continue;
+        }
+        for (SDL_JoystickID id : mine) {
+            if (id != 0 && event.gdevice.which == id) {
+                pc::input_event(input, event);
+                break;
+            }
         }
     }
 }
@@ -224,7 +228,7 @@ int check()
     if (pdVibMxIsReady(PDD_PORT_A1)) {
         return 5;
     }
-    static Shaken shaken[2];
+    static Shaken shaken[3];
     Pad pad = attach(&shaken[0], 1);
 
     mine[0] = pad.id;
@@ -343,6 +347,19 @@ int check()
     if (shaken[1].low != POWER_4) {
         return 17;
     }
+    /* a pad that shakes, plugged in while the pack runs, takes the rest of
+     * the shaking at the next update */
+    Pad late = attach(&shaken[2], 4);
+
+    mine[3] = late.id;
+    sample();
+    pc::input_update(input, now_ns + 1000000000);
+    if (shaken[2].low != POWER_4 || shaken[2].high != POWER_4 ||
+        shaken[2].calls != 1) {
+        return 18;
+    }
+    detach(late);
+    sample();
     pc::input_close(input);
 
     /* settings bind space and the east button to a, and a shoulder to l.
@@ -353,7 +370,7 @@ int check()
                            why);
     if (input == nullptr) {
         fprintf(stderr, "input: %s\n", why.c_str());
-        return 18;
+        return 19;
     }
     SDL_SetJoystickVirtualButton(still.joystick, SDL_GAMEPAD_BUTTON_SOUTH,
                                  false);
@@ -373,7 +390,7 @@ int check()
 
     keys[SDL_SCANCODE_Z] = false;
     if (spaced.on != PAD_A || zed.on != 0) {
-        return 19;
+        return 20;
     }
     SDL_SetJoystickVirtualButton(again.joystick, SDL_GAMEPAD_BUTTON_SOUTH,
                                  true);
@@ -394,7 +411,7 @@ int check()
                                  SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false);
     if (south.on != 0 || south.l != 0 || east.on != (PAD_A | PAD_B | PAD_TL) ||
         east.l != 255) {
-        return 20;
+        return 21;
     }
     const struct {
         Sint16 reach;
@@ -404,22 +421,22 @@ int check()
         SDL_SetJoystickVirtualAxis(again.joystick, SDL_GAMEPAD_AXIS_LEFTX,
                                    d.reach);
         if (sample().x1 != d.x1) {
-            return 21;
+            return 22;
         }
     }
     vibration_start(4, 30, 10);
     if (shaken[1].low != POWER_4 / 2) {
-        return 22;
+        return 23;
     }
     pc::input_close(input);
     input = pc::input_open("rumble 0", why);
     if (input == nullptr) {
         fprintf(stderr, "input: %s\n", why.c_str());
-        return 23;
+        return 24;
     }
     pc::input_event(input, event);
     if (pdVibMxIsReady(PDD_PORT_A1)) {
-        return 24;
+        return 25;
     }
     pc::input_close(input);
     detach(still);

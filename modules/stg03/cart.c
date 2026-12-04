@@ -465,6 +465,11 @@ static Float afterimage_heights[LOOKS] = {0.0F, 8.2F, 13.5F};
 static int cart_autopilot;
 /* the record of the cart this file last stepped, drew, pushed or let go */
 static struct cart *cart_current;
+#ifdef NONMATCHING
+/* the wheels cart_wheel_draw has drawn of the cart draw running, which
+ * cart_draw and afterimage_draw set to 0 ahead of it */
+static int cart_wheels_shown;
+#endif
 /* the task of the cart player 0 rides, or null */
 static struct task *cart_ridden;
 /* the character whose shape and motion the carts take: get_character's
@@ -899,6 +904,9 @@ static void cart_draw(struct task *task)
      * 0x0c90d72a). passed as cart_large_wheels and &cart_large_wheels[2], the
      * table loads once into R12 and E-102's adds 16 to it, and 73 of 342
      * words and 15 pool words differ */
+#ifdef NONMATCHING
+    cart_wheels_shown = 0;
+#endif
     switch (cart_current->look) {
     case LOOK_BIG:
         draw_object(&cart_big_object,
@@ -2317,14 +2325,21 @@ static void cart_wheel_draw(NJS_OBJECT *object)
     Angle ang;
 
 #ifdef NONMATCHING
-    /* only the original draw advances the wheels */
-    if (frame_step == 0 && !frame_redrawing) {
-        cart_current->wheel_phase +=
-            (Angle)((WHEEL_TURN +
-                     (njScalor(&cart_current->speed) * WHEEL_TURN_PER_SPEED)) *
-                    ANGLE_PER_DEGREE) /
-            2;
-    }
+    /* a cart's draw on a frame's first step turns its two wheels a turn
+     * each as they draw: the first draws a turn past the phase the step
+     * found, the second two. step 1's draw of a split frame, or the second
+     * picture's pass, draws the cart halfway between two first pictures, so
+     * it draws the first wheel at the phase the frame left and the second a
+     * turn past it. it turns the phase for its own draw alone, and puts it
+     * back. step 0's draw outside the pass turns it as shipped */
+    Angle turn = (Angle)((WHEEL_TURN + (njScalor(&cart_current->speed) *
+                                        WHEEL_TURN_PER_SPEED)) *
+                         ANGLE_PER_DEGREE) /
+                 2;
+    Angle left = cart_current->wheel_phase;
+    int halfway = frame_step != 0 || frame_redrawing;
+
+    cart_current->wheel_phase += halfway ? turn * cart_wheels_shown++ : turn;
 #else
     cart_current->wheel_phase +=
         (Angle)((WHEEL_TURN +
@@ -2341,6 +2356,11 @@ static void cart_wheel_draw(NJS_OBJECT *object)
     }
     TURN_VIA(njRotateY, object->ang[1], ang);
     draw_model(object->model);
+#ifdef NONMATCHING
+    if (halfway) {
+        cart_current->wheel_phase = left;
+    }
+#endif
 }
 
 /* advance the bob a degree. bob_offset follows a sine about 0.5, from -0.5
@@ -2754,6 +2774,9 @@ static void afterimage_draw(struct task *task)
      * (0x0c912ba2, 0x0c912baa), and leaves R11 unsaved (0x0c912946). passed
      * as cart_large_wheels and &cart_large_wheels[2], the table stays in
      * R11, which is saved, and 117 of 262 words and 13 pool words differ */
+#ifdef NONMATCHING
+    cart_wheels_shown = 0;
+#endif
     switch (cart_current->look) {
     case LOOK_BIG:
         draw_object(&cart_big_object,

@@ -534,7 +534,18 @@ static void return_drop_draw(struct task *task)
     Angle ang;
     NJS_ARGB color;
 
+#ifdef NONMATCHING
+    /* the drop moves and then draws. a piece makes its drops on one step,
+     * so those a split frame's step 1 makes drew nothing on step 0, and the
+     * second picture's pass calls no callback of theirs. so the drop draws
+     * on step 1 too, where port.h's FRAME_DRAWS says, between
+     * present_untimed's begin and end. its sprite is the second picture's
+     * own, and stands for the one its task drew on step 0 */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         chaos4_material_reset();
         njPushMatrix(NULL);
         color.a = 0.75F;
@@ -559,6 +570,9 @@ static void return_drop_draw(struct task *task)
         njColorBlendingMode(NJD_DESTINATION_COLOR,
                             NJD_COLOR_BLENDING_BOTHSRCALPHA);
         njPopMatrix(1);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

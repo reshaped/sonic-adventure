@@ -221,6 +221,16 @@ void seq_editor_init(void)
     seq_mode = SEQ_OPEN;
 }
 
+#ifdef NONMATCHING
+/* this side leaves the editor out of the ports, for 1ST_READ.BIN's room:
+ * its step ends the program at once, and GCC emits none of its menu and
+ * pages. only program_select_step runs the step, and nothing calls that, in
+ * the shipped game or the ports */
+int seq_editor_exec(void)
+{
+    return -1;
+}
+#else
 int seq_editor_exec(void)
 {
     switch (seq_mode) {
@@ -242,6 +252,7 @@ int seq_editor_exec(void)
                                PDD_DGT_ST | PDD_DGT_TA | PDD_DGT_TB);
     return 0;
 }
+#endif
 
 /* up and down move the menu's cursor, which stops at the ends. a choice
  * runs the page at the cursor, beside the dimmed menu, until the page

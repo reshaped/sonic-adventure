@@ -1,4 +1,6 @@
-/* run the PC readout against a controlled clock and its drawing recorders */
+/* run the PC readout against a controlled clock and its drawing recorders.
+ * its checks are asserts, which hold whatever the compiler's flags say */
+#undef NDEBUG
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -114,10 +116,15 @@ int main(void)
     advance(500000000, 0, 0);
     draw(1, " 0 FPS");
     assert(formats == 4 && detailed == 0);
+    /* a skip's frames add to no count, and the half second after starts
+     * from its last */
     frame_interval = 0;
-    advance(500000000, 0, 0);
+    advance(500000000, 7, 0);
     assert(formats == 4);
     frame_interval = 2;
+    advance(500000000, 30, 0);
+    draw(1, "60 FPS");
+    assert(formats == 5);
     draw_off = TRUE;
     draw(0, "");
     draw_off = FALSE;
@@ -125,13 +132,40 @@ int main(void)
     draw(0, "");
     sa1_frame_shown = 0;
     cycle();
-    draw(3, " 0 FPS");
+    draw(3, "60 FPS");
+    /* the page's half second after a skip starts from its last frame too,
+     * with no frame from before it. the frame after waits out all but 1 ms
+     * of its own */
+    advance(250000000, 0, 0);
+    frame_interval = 0;
+    advance(500000000, 0, 0);
+    frame_interval = 2;
+    sa1_figures.waited_ns += 499000000;
     advance(500000000, 15, 1);
     draw(3, "30 FPS");
-    assert(detailed == 1 && strstr(first_line, "GPU"));
+    assert(detailed == 2 && strstr(first_line, " 1.0 GPU") &&
+           (first_color & 0xffffff) == 0x60e080);
     cycle();
     draw(0, "");
     cycle();
     draw(1, "-- FPS");
+    /* the curtain falls at once under draw_off, but counts as shown only
+     * once an overlay has drawn it whole over a picture. a picture the PC
+     * drops under draw_off draws none */
+    draw_off = TRUE;
+    port_curtain(TRUE);
+    draw_off = FALSE;
+    port_curtain_advance();
+    assert(!port_curtain_shown());
+    draw_off = TRUE;
+    draw(0, "");
+    draw_off = FALSE;
+    port_curtain_advance();
+    assert(!port_curtain_shown());
+    bands = 0;
+    overlay_draw();
+    assert(bands == 2);
+    port_curtain_advance();
+    assert(port_curtain_shown());
     return 0;
 }

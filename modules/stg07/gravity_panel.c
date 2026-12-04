@@ -22,6 +22,9 @@
 #include "stg07/gravity_panel.h"
 #include "stg07/light.h"
 #include "stg07/obj_ruin_textures.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -311,10 +314,38 @@ static void gravity_panel_destroy(struct task *task)
     }
 }
 
+#ifdef NONMATCHING
+/* where a sliding panel stands half a frame on from its place on the slide.
+ * the slide moves on once a frame, ahead of the frame's first draw, so the
+ * second picture's pass draws the panel there, halfway between the first
+ * picture's place and the next first picture's. the half frame stops at the
+ * slide's end. it changes nothing the steps read */
+static void gravity_panel_halfway(struct task_work *work, NJS_POINT3 *at)
+{
+    Sint8 row = ROUTE_ROW(work);
+    const Sint8 *from = route_places[row][(route + 3) & (ROUTE_COUNT - 1)];
+    const Sint8 *to = route_places[row][route];
+    Float done = (route_frames + 0.5F) * (1.0F / (SLIDE_FRAMES - 1));
+    Float across;
+
+    if (done > 1.0F) {
+        done = 1.0F;
+    }
+    across = (((1.0F - done) * from[0]) + (done * to[0])) * 2 * PANEL_HALF;
+    at->x = work->pos.x + (njCos(work->ang.y) * across);
+    at->y = work->pos.y +
+            ((((1.0F - done) * from[1]) + (done * to[1])) * 2 * PANEL_HALF);
+    at->z = work->pos.z - (across * njSin(work->ang.y));
+}
+
+#endif
 static void gravity_panel_draw(struct task *task)
 {
     struct task_work *work = task->work;
     Angle ang;
+#ifdef NONMATCHING
+    NJS_POINT3 at;
+#endif
 
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, VIEW_RADIUS)) {
         return;
@@ -325,7 +356,16 @@ static void gravity_panel_draw(struct task *task)
         gravity_panel_materials[1].attr_texId = 0;
     }
     njPushMatrix(NULL);
+#ifdef NONMATCHING
+    if (frame_redrawing && route_sliding) {
+        gravity_panel_halfway(work, &at);
+        njTranslateV(NULL, &at);
+    } else {
+        njTranslateV(NULL, &PANEL_AT(work));
+    }
+#else
     njTranslateV(NULL, &PANEL_AT(work));
+#endif
     TURN_VIA(njRotateY, work->ang.y, ang);
     njTranslateV(NULL, (NJS_VECTOR *)gravity_panel_object.pos);
     njSetTexture(&gravity_panel_texlist);

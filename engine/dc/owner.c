@@ -22,8 +22,9 @@
  * texture_render and slots_held only to 0, so its handler doesn't read them.
  *
  * at 60 fps the owner runs the frame owner.h describes, and at 30 Kamui's,
- * except that both rates discard outstanding polygon DMA after ISP overflow.
- * ENGINE.md#dreamcast gives the seam it replaces */
+ * except that both rates discard outstanding polygon DMA after ISP overflow,
+ * and that an overflow leaves a slot that renders as it is. ENGINE.md#dreamcast
+ * gives the seam it replaces */
 #include <kamui.h>
 #include <kmistat.h>
 #include <machine.h>
@@ -166,8 +167,10 @@ static const struct list_header empty_header = {
     0x00000000,
     {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}};
 
-/* the bank kmRender gives kmiFlipVertexBuffer, switched by each render */
-static KMDWORD vertex_bank;
+/* the bank kmRender gives kmiFlipVertexBuffer, switched by each render.
+ * make dc's kmsurfac reads it for kmSetFramebufferTexture in place of its
+ * own */
+KMDWORD owner_vertex_bank;
 /* the field the last vblank began */
 static KMDWORD field;
 static KMDWORD field_toggle = 1;
@@ -207,16 +210,17 @@ static int owned(void)
 }
 
 /* reset the tile accelerator and open bank's lists, whose ends the handler
- * counts from here */
+ * counts from here. an overflow up to the reset is the old input's, which
+ * the reset ends, so the bank opens without one */
 static void open_bank(KMDWORD bank)
 {
     if (bank_overflow) {
         owner_discard_lists();
         DEVICE.ta_busy = 0;
-        bank_overflow = 0;
     }
     kmiWriteRegister(SOFT_RESET_REG, RESET_TA);
     kmiWriteRegister(SOFT_RESET_REG, 0);
+    bank_overflow = 0;
     kmiWriteRegister(TA_OL_BASE_REG, DEVICE.ta_bank[bank].ol_base);
     kmiWriteRegister(TA_OL_LIMIT_REG, DEVICE.ta_bank[bank].ol_limit);
     kmiWriteRegister(TA_ISP_BASE_REG, DEVICE.ta_bank[bank].isp_base);
@@ -249,8 +253,11 @@ static void cut_back(KMDWORD slot, KMDWORD direct)
     }
 }
 
-/* end the write slot's buffered lists and size them. an empty direct list is
- * sent a header, so that the tile accelerator has a list to end */
+/* end the write slot's buffered lists and size them. kmiCopyDummyGlobalData
+ * opened each buffered list in use with a header, which kmiFlipVertexBuffer
+ * starts each list past. so none has a size of 0, which send_buffered would
+ * skip, end and all, while lists_sent waits for its end. an empty direct list
+ * is sent a header, so that the tile accelerator has a list to end */
 KMSTATUS kmRender(void)
 {
     KMDWORD slot = DEVICE.write_slot;
@@ -304,8 +311,8 @@ KMSTATUS kmRender(void)
         kmiMemCopy4(queue, &header, sizeof(header));
         prefetch(queue);
     }
-    vertex_bank = (vertex_bank + 1) & 1;
-    kmiFlipVertexBuffer(vertex_bank);
+    owner_vertex_bank = (owner_vertex_bank + 1) & 1;
+    kmiFlipVertexBuffer(owner_vertex_bank);
     return KMSTATUS_SUCCESS;
 }
 
@@ -327,7 +334,10 @@ static int send_list(KMDWORD slot, const KMDWORD *data, KMDWORD bytes)
 }
 
 /* send slot's buffered lists, each with its end, by DMA. while
- * common_modifier is set, its words go ahead of each modifier list */
+ * common_modifier is set, its words go ahead of each modifier list. both
+ * lists' requests then name the one common buffer, whose type word the second
+ * sets, maybe before the first's transfer reads it, as in Kamui's. only
+ * kmfSetCommonModifier sets common_modifier, and the game never calls it */
 static void send_buffered(KMDWORD slot, KMDWORD direct)
 {
     KMDWORD list;
@@ -445,7 +455,7 @@ void kmResetPointer(void)
     if (owned()) {
         open_bank(DEVICE.write_slot & 1);
     }
-    kmiFlipVertexBuffer(vertex_bank);
+    kmiFlipVertexBuffer(owner_vertex_bank);
 }
 
 KMSTATUS kmRenderDirect(void)
@@ -863,9 +873,13 @@ static KMINT32 handle_interrupt(void)
         bank_overflow = 1;
         INT_STATUS_ERROR = INT_ISP_OVERFLOW;
         STATS.isp_overflows++;
-        /* at 60 fps the next picture's direct list can overflow after
-         * ta_slot is past the tile accelerator */
-        if (!sixty || DEVICE.slot_state[DEVICE.ta_slot] == SLOT_IN_TA) {
+        /* the next picture's direct list can overflow after ta_slot is past
+         * the tile accelerator, and that picture's flip marks its own slot.
+         * at 60 fps ta_slot is marked only in the tile accelerator. at 30 it
+         * is marked as Kamui's handler marks it, unless it renders, so that
+         * it holds its bank to its render's end where 60 fps starts first */
+        if (DEVICE.slot_state[DEVICE.ta_slot] == SLOT_IN_TA ||
+            (!sixty && DEVICE.slot_state[DEVICE.ta_slot] != SLOT_RENDERING)) {
             DEVICE.slot_state[DEVICE.ta_slot] = SLOT_OVERFLOW;
         }
         if (DEVICE.opb_downward == 1) {

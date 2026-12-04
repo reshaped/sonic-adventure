@@ -1190,6 +1190,13 @@ static void multi_line_up(struct task_work *work)
     }
 }
 
+#ifdef NONMATCHING
+/* this side leaves the set editor out of the ports, for 1ST_READ.BIN's
+ * room. nothing calls editor_create or editor_request_open, in the shipped
+ * game or the ports, and without them GCC emits no editor_step, nor what it
+ * alone reaches. edit_mode stays 0 and editor_work null, as they do in the
+ * shipped game */
+#else
 void editor_create(void)
 {
     task_create(TASK_WORK, 1, editor_step);
@@ -1209,3 +1216,4 @@ int editor_request_open(void)
     }
     return 0;
 }
+#endif

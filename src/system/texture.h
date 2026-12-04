@@ -43,13 +43,16 @@ void texture_release_characters(void);
  * first list takes the regular slot. its other lists load too, but
  * texture_load_regular leaves none of them recorded. texture_release_regular
  * then releases only the slot's list. under NONMATCHING it records each,
- * and texture_release_regular releases them all */
+ * and texture_release_regular releases them all. the load records the set
+ * over the last one's, so release that first */
 void texture_load_regular(int set);
 void texture_release_regular(void);
 /* load the current stage's texture lists: its first four into the stage's
- * slots, and the rest after them. a null list leaves its slot empty. most
- * stages' lists lie in their module, so release them before another module
- * replaces it */
+ * slots, and the rest after them. a null list leaves its slot empty. the
+ * stage's table takes four entries for the slots, null ones among them,
+ * then at most 64 lists up to a null, unchecked. the load records them over
+ * the last stage's, so release those first. most stages' lists lie in their
+ * module, so release them before another module replaces it */
 void texture_load_stage(void);
 /* make the regular slot's list Ninja's current texture list, and return
  * TRUE. FALSE, with the current list left as it was, when the slot is
@@ -70,6 +73,13 @@ void texture_release_stage(void);
  * stage ends, from whatever the load left there */
 void texture_release_stage_within(const Uint8 *start, const Uint8 *end);
 #endif
+/* the acts' records include Chaos 7's, which lies in B_CHAOS7: while another
+ * module holds MODULE_AREA, its address holds that module's bytes. as
+ * shipped, the four functions below read it as a record wherever they reach
+ * it. under NONMATCHING they read it only where stage_act, or in
+ * texture_release_acts the current stage's act, is Chaos 7's. B_CHAOS7 must
+ * then be loaded, as it is from that stage's load to its unload */
+
 /* load the act's texture lists for its first user, and count the user.
  * FALSE for an act without lists here, highway's among them, and TRUE
  * otherwise */
@@ -85,8 +95,15 @@ void texture_release_acts(void);
 /* the two loaders below are described as shipped. under NONMATCHING
  * neither goes on from a file that won't open, give its size or read: each
  * is loader.h's loader_failed's, and a read is made as
- * loader_must_read_tries makes it. so no failed load is decoded, and none
- * leaves texture_load_pvm an earlier load's textures to copy */
+ * loader_must_read_tries makes it. so no failed read is decoded, and no
+ * file that fails leaves texture_load_pvm an earlier load's textures to
+ * copy. a PVM that njLoadTexturePvmMemory refuses at its header still
+ * does, for every entry, and so does a PVM of fewer textures than texlist,
+ * for the entries past its last. one it refuses at a texture it can't load
+ * leaves that texture's entry and the ones after it no loaded texture. the
+ * failed texture's entry can hold its record, unloaded. otherwise each
+ * holds its global index where the PVM gives it one, unbanked, and an
+ * earlier load's texaddr where it doesn't */
 
 /* load name.PRS, a PVM, and copy its first texlist->nbTexture textures
  * into texlist, by position. the PVM loads into a scratch list of 512

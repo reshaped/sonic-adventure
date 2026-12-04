@@ -2,6 +2,12 @@
 #include <sg_xpt.h>
 
 #include "movie/sdk/sfd.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <zam.h>
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 /* copy n halfwords from src to dst. the n % 16 past a multiple of 16 go one at
  * a time, and the rest 16 a pass */
@@ -17,6 +23,14 @@ void UTY_MemcpyWord(Uint16 *dst, const Uint16 *src, Uint32 n)
     register Uint16 h2;
     register Uint16 h3;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side copies by SH4ZAM's copy of halfwords, which reaches memory by
+     * MOV.W alone, as the loops do. no caller's blocks overlap */
+    shz_memcpy2(dst, src, (size_t)n * sizeof(Uint16));
+    return;
+#endif
+#endif
     /* @hack spelling: rest counted from one more, and decremented before its
      * test, which SHC writes as DT R7 (0x8ced9890); as a for loop that counts
      * down to 0, 6 of 64 words differ */

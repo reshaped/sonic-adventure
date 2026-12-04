@@ -1,6 +1,12 @@
 /* Sofdec word copy, nword % 16 words first, then 16 words a pass */
 #include <machine.h>
 #include <sg_xpt.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <zam.h>
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 /* @hack type: dst and src typed Uint32 *, where sofdec.h declares void *,
  * which keeps them in R4 and R5 (MOV.L @R5+,R3 and MOV.L R3,@R4 at 0x8ced51bc,
@@ -17,6 +23,14 @@ void UTY_MemcpyDword(Uint32 *dst, const Uint32 *src, Uint32 nword)
     register Uint32 w2;
     register Uint32 w3;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side copies by SH4ZAM's copy of longs, which reaches memory by
+     * MOV.L alone, as the loops do. no caller's blocks overlap */
+    shz_memcpy4(dst, src, (size_t)nword * sizeof(Uint32));
+    return;
+#endif
+#endif
     /* @hack spelling: rest counted from one more, and decremented before its
      * test, which SHC writes as DT R7 (0x8ced51c2); as a for loop that counts
      * down to 0, 5 of 54 words differ */

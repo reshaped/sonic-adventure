@@ -999,7 +999,11 @@ void njPolygonCullingSize(Float size);
 /* njMemCopy copies num bytes, njMemCopy2 num halves and njMemCopy4 num longs
  * from src to dst, one at a time, first to last. num must be at least 1: each
  * copies before it counts, so 0 or less runs on until the count wraps.
- * njMemCopy2's and njMemCopy4's dst and src must be aligned to the element */
+ * njMemCopy2's and njMemCopy4's dst and src must be aligned to the element.
+ * make dc's njMemCopy copies a num above 0 by memcpy, and its njMemCopy4 by
+ * SH4ZAM's shz_memcpy4, so for those two the blocks must not overlap.
+ * memcpy copies a block in system RAM by SH4ZAM's copies, and any other a
+ * byte at a time, last to first where dst lies above src */
 void njMemCopy(void *dst, const void *src, Sint32 num);
 void njMemCopy2(void *dst, const void *src, Sint32 num);
 void njMemCopy4(void *dst, const void *src, Sint32 num);

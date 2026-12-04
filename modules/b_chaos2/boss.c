@@ -37,6 +37,9 @@
 #include "sound/sound.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
@@ -1984,6 +1987,24 @@ static void chaos2_draw(struct task *task)
     int current;
     Angle ang;
     NJS_ACTION *action;
+#ifdef NONMATCHING
+    /* a split frame is a frame of play shown as two pictures, and step 1
+     * draws his models for the second where port.h's FRAME_DRAWS says. his
+     * blink reads the parity of his steps, which his step counts after
+     * this draw, so step 1 would find the other parity and each picture
+     * would blink by turns. step 1's draw takes the count step 0's found,
+     * and puts it back after, so each picture blinks as the shipped one
+     * does. CHAOS_BLINKED stays as the draw leaves it: 30 fps runs the
+     * motion callback on step 1 too, and the count changes no flag it
+     * leaves. chaos_set_material sets the flag at each node that blinks,
+     * and clears it at the next that doesn't, whatever the parity. the
+     * parity picks only the color a blinking node draws in */
+    int back = frame_step != 0 && FRAME_DRAWS();
+
+    if (back) {
+        chaos->steps--;
+    }
+#endif
 
     draw_set_palette(4);
     njSetMotionCallback(chaos2_set_material);
@@ -2078,6 +2099,11 @@ static void chaos2_draw(struct task *task)
     draw_control_restore();
     njSetMotionCallback(NULL);
     draw_set_palette(0);
+#ifdef NONMATCHING
+    if (back) {
+        chaos->steps++;
+    }
+#endif
 }
 
 /* the motion callback chaos2_draw sets: chaos_set_material */

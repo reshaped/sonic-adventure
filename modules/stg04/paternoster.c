@@ -352,7 +352,15 @@ static void paternoster_car_step(struct task *task)
             work->pos.z += force[0].speed.z;
             to[0] = work->pos.x - frame->pos.x;
             to[2] = work->pos.z - frame->pos.z;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            to[0] = njSqrt(shz_powif(to[0], 2) + shz_powif(to[2], 2));
+#else
             to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
+#else
+            to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
             if (to[0] >= LOOP_HALF_WIDTH) {
                 work->submode = SIDE_LEFT;
             }
@@ -375,7 +383,15 @@ static void paternoster_car_step(struct task *task)
             work->pos.z += force[0].speed.z;
             to[0] = work->pos.x - frame->pos.x;
             to[2] = work->pos.z - frame->pos.z;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            to[0] = njSqrt(shz_powif(to[0], 2) + shz_powif(to[2], 2));
+#else
             to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
+#else
+            to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
             if (to[0] >= LOOP_HALF_WIDTH) {
                 work->submode = SIDE_RIGHT;
             }
@@ -409,7 +425,15 @@ static void paternoster_car_step(struct task *task)
             work->pos.z += force[0].speed.z;
             to[0] = work->pos.x - frame->pos.x;
             to[2] = work->pos.z - frame->pos.z;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            to[0] = njSqrt(shz_powif(to[0], 2) + shz_powif(to[2], 2));
+#else
             to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
+#else
+            to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
             if (to[0] >= LOOP_HALF_WIDTH) {
                 work->submode = SIDE_LEFT;
             }
@@ -432,7 +456,15 @@ static void paternoster_car_step(struct task *task)
             work->pos.z += force[0].speed.z;
             to[0] = work->pos.x - frame->pos.x;
             to[2] = work->pos.z - frame->pos.z;
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+            to[0] = njSqrt(shz_powif(to[0], 2) + shz_powif(to[2], 2));
+#else
             to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
+#else
+            to[0] = njSqrt(powf(to[0], 2.0F) + powf(to[2], 2.0F));
+#endif
             if (to[0] >= LOOP_HALF_WIDTH) {
                 work->submode = SIDE_RIGHT;
             }

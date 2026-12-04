@@ -1,16 +1,16 @@
 """Respell the decimal floating constants of a source's preprocessed C as
 SHC reads them, fold its static initializers as SHC does, and rewrite the
 products and += that GCC would fuse otherwise than SHC, by
-tools/float_fuse.py's rule, for make dc. Or check an assembly text's
-floating constants.
+tools/float_fuse.py's rule, for make dc's content and the native slice. Or
+check an assembly text's floating constants.
 
     python3 tools/floats.py --shc RELEASE [FLAG]... [--system DIR]... C
     python3 tools/floats.py --assembly TEXT
 
 C is a source's C as GCC's preprocessor writes it, such as
-build/dc/src/main.i, which the tool rewrites in place. RELEASE, r10, r26
-or r32, is the SHC that builds the source, and each FLAG one of its
--fpu=single, -double=float and -aggressive=2 that its build takes, the
+build/dc/gen/stg01/content.i, which the tool rewrites in place. RELEASE,
+r10, r26 or r32, is the SHC that builds the source, and each FLAG one of
+its -fpu=single, -double=float and -aggressive=2 that its build takes, the
 tool reading no other of its flags. Each DIR holds system headers,
 as SH4ZAM's include directory does for make dc. The tool fails on each
 problem below and in its modules' docstrings, naming its file and line, and
@@ -27,13 +27,9 @@ The tool reads C through tools/csource.py, and each float_*.py module it
 imports gives its own rules.
 
 Code and an automatic object's initializer keep their arithmetic as C
-groups it. Under -frounding-math, which GCC calls experimental, GCC 16.2
-leaves to run time each operation of constants whose value rounds, of the
-kinds the tree's code holds. tests/test_floats.py's Gcc tests hold it to
-that at each level and contraction make dc gives, for an inexact sum,
-difference, product, quotient and square root, a product inside a product,
-and a product an integer conversion takes. The console's FPU rounds such an
-operation toward zero in binary32, as each SHC release's folder rounds a
+groups it, which the compiler that reads the .i folds or leaves to run
+time as its own flags say. The console's FPU rounds an operation of
+constants toward zero in binary32, as each SHC release's folder rounds a
 float. But SHC can read a run of floating * operations, or of + and -
 operations, as one, through parentheses and a unary -, where a unary + ends
 a run of *, as src/system/util.h's RADIANS_TO_ANGLE shows: it folds the
@@ -56,10 +52,7 @@ initializer it folds is constant, and a ?:, && or || stays whole. Each
 orders what C leaves unsequenced only as C allows, but the addition: the +=
 reads L after each call R makes, where the addition leaves that read
 unsequenced with R, so a call in R that writes the object L names can write
-it after the addition reads it. Where it fuses R into the addition,
-GCC 16.2 reads L after R, as the addend of the multiply-add it builds, as
-tests/test_floats.py's Gcc tests hold it to at -Os and -O2 for a call in R,
-where L is a name and where it is *p.
+it after the addition reads it.
 
 PORTS.md#floats gives what make dc does with C and TEXT.
 """

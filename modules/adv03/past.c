@@ -15,6 +15,9 @@
 #include "sound/sound.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -848,6 +851,19 @@ static void scroll_uvs(NJS_OBJECT *object)
     NJS_COLOR *uv = object->model->meshsets->vertuv;
     int i;
 
+#ifdef NONMATCHING
+    /* the land draws object on a frame's first step, ahead of the task that
+     * scrolls it, so it shows the UVs as the step ahead of that one left
+     * them. a split frame is a frame of play shown as two pictures. its
+     * second follows the frame's last step, and would show the scroll the
+     * next first picture shows. present_found has it draw the UVs as this
+     * step finds them, so each picture shows the scroll a step on.
+     * cycles_step's textures hold for two steps or four, and show in as
+     * many pictures either way */
+    if (frame_split && frame_step != 0) {
+        present_found(uv, SCROLLED_UVS * sizeof(NJS_COLOR));
+    }
+#endif
     for (i = 0; i < SCROLLED_UVS; i++, uv++) {
         uv->tex.v -= UV_SCROLL;
     }

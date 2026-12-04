@@ -429,6 +429,12 @@ static struct task *crowd_route_create(int act)
                         return task;
                     } else {
                         task_destroy(task);
+#ifdef NONMATCHING
+                        /* repairs the second frees the tag below
+                         * names: task_destroy has freed route and paths,
+                         * so this side returns here */
+                        return NULL;
+#endif
                     }
                 }
             }
@@ -1274,6 +1280,52 @@ static void walker_wait(struct task *task)
     }
 }
 
+#ifdef NONMATCHING
+/* a walking walker's place, heading and frame as the second picture's pass
+ * draws them. walker_walk turns the walker toward its target, moves it and
+ * steps its motion on a frame's first step alone, ahead of the draw: the
+ * first picture showed that step, and the next first picture shows the
+ * next. so the pass draws the walker half the next step on, as walker_walk
+ * would take it: half its turn, and half its move and frame along the
+ * heading it turns to, on its height as the frame left it. a frame the
+ * next step would start over stays as it is. the pass puts the work back
+ * after its draw, and changes no place */
+static void walker_halfway(struct walker_work *work, struct walker *walker)
+{
+    struct walker_place *place = walker->place;
+    struct walker_move *move = &walker->kind->moves[MOVE_WALK];
+    NJS_POINT3 *target = &place->target;
+    int point = place->point;
+    int next;
+    Float step = walker->kind->speed * WALK_STRIDE * place->pace * 0.5F;
+    Float frame = work->frame + (place->pace * move->speed * MOVE_TIME * 0.5F);
+    Angle turn;
+    Float sine;
+    Float cosine;
+
+    /* walker_walk's own test. where the walker has passed its point and
+     * walk_next_point finds none past it, the next step turns it back at the
+     * path's end with no move and no frame, so the pass draws it as the
+     * frame left it. where it finds one, the step aims the walker at that
+     * point ahead of the turn, so the pass turns toward it */
+    if ((place->way == 1 && place->along >= point) ||
+        (place->way != 1 && point >= place->along)) {
+        if ((next = walk_next_point(point, place->way, work->count)) < 0) {
+            return;
+        }
+        target = &work->points[next];
+    }
+    turn = walker_turn(&work->pos, target, work->ang_y);
+    _builtin_fsca(work->ang_y + turn, &sine, &cosine);
+    work->pos.x -= step * cosine;
+    work->pos.z += step * sine;
+    work->ang_y += turn / 2;
+    if (frame <= (Float)move->motion->nbFrame - 1.0F) {
+        work->frame = frame;
+    }
+}
+
+#endif
 /* draw the walker and its shadow, blending between moves, on a frame's first
  * step only. it draws nothing out of view, beyond the walker's reach, or while
  * an event has control and FLAG_CROWD_IN_EVENT is clear */
@@ -1307,6 +1359,12 @@ static void walker_draw(struct task *task)
      * (MOV.L @(32,R12),R12 at 0x0c91389a); through work, 132 of 139 words
      * differ */
     drawn = WALKER(task);
+#ifdef NONMATCHING
+    if (present_drawing(task) && walker->move == MOVE_WALK &&
+        walker->next_move == MOVE_WALK) {
+        walker_halfway(drawn, walker);
+    }
+#endif
     njTranslateV(NULL, &drawn->pos);
     mystic_ruins_shadow_draw_person(kind->shape.radius);
     njTranslate(NULL, 0.0F, kind->lift, 0.0F);

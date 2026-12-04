@@ -219,6 +219,15 @@ static void windy_rotor_draw(struct task *task)
     struct task_work *work = task->work;
     NJS_OBJECT *object = VARS(work)->object;
     NJS_OBJECT *child = object->child;
+#ifdef NONMATCHING
+    /* windy_rotor_step turns the child ahead of its draw, on a frame's
+     * first step alone. the second picture's pass draws it half that turn
+     * on */
+    Angle turn =
+        (Angle)((frame_redrawing ? VARS(work)->angle + work->scl.x * 0.5F
+                                 : VARS(work)->angle) *
+                ANGLE_PER_DEGREE);
+#endif
 
     texture_set_stage();
     njPushMatrix(NULL);
@@ -235,6 +244,19 @@ static void windy_rotor_draw(struct task *task)
     TURN(njRotateZ, child->pos[2]);
     TURN(njRotateX, child->pos[0]);
     TURN(njRotateZ, child->pos[1]);
+#ifdef NONMATCHING
+    switch (VARS(work)->axis) {
+    case ROTOR_X:
+        TURN(njRotateX, turn);
+        break;
+    case ROTOR_Y:
+        TURN(njRotateY, turn);
+        break;
+    case ROTOR_Z:
+        TURN(njRotateZ, turn);
+        break;
+    }
+#else
     switch (VARS(work)->axis) {
     case ROTOR_X:
         TURN(njRotateX, (Angle)(VARS(work)->angle * ANGLE_PER_DEGREE));
@@ -246,6 +268,7 @@ static void windy_rotor_draw(struct task *task)
         TURN(njRotateZ, (Angle)(VARS(work)->angle * ANGLE_PER_DEGREE));
         break;
     }
+#endif
     draw_model(child->model);
     njPopMatrix(1);
     njPopMatrix(1);

@@ -5,6 +5,9 @@
 
 #include "stage/stage.h"
 #include "stg01/cycle.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 extern NJS_OBJECT beach_act0_sand_object_0;
@@ -235,6 +238,34 @@ void beach_act0_wave_step(struct task *task)
         work->scl.z = 1.0F;
         break;
     case CYCLE_RUN:
+#ifdef NONMATCHING
+        /* act 0's cycles step behind the land, which draws their materials
+         * on a frame's first step: it shows each texture as the step ahead
+         * of that one left it. a split frame is a frame of play shown as
+         * two pictures. its second follows the frame's last step, so a wave
+         * texture, held for five steps, would show in four pictures and in
+         * six by turns. present_found has that picture draw each material
+         * as this step finds it, and the texture shows in five. the sand's
+         * holds two steps and shows in two pictures either way. the cycles
+         * of acts 1 and 2 step ahead of the land, which so draws what their
+         * last step left */
+        if (frame_split && frame_step != 0) {
+            struct cycle_entry *entry = VARS(work)->entries;
+            int i;
+            int j;
+
+            present_untimed(TRUE);
+            for (i = 0; i < VARS(work)->count; i++, entry++) {
+                for (j = 0; j < entry->count; j++) {
+                    NJS_MATERIAL *material =
+                        &entry->object->model->mats[entry->materials[j]];
+
+                    present_found(&material->attr_texId, sizeof(Uint32));
+                }
+            }
+            present_untimed(FALSE);
+        }
+#endif
         beach_cycle_advance(task);
         return;
     case CYCLE_STILL:

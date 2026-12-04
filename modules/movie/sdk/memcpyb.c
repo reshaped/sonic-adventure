@@ -2,6 +2,12 @@
 #include <sg_xpt.h>
 
 #include "movie/sdk/sfd.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <zam.h>
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 /* copy n bytes from src to dst. the n % 32 past a multiple of 32 go one at a
  * time, and the rest 32 a pass */
@@ -17,6 +23,14 @@ void UTY_MemcpyByte(Uint8 *dst, const Uint8 *src, Uint32 n)
     register Uint8 b2;
     register Uint8 b3;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* this side copies by SH4ZAM's copy of bytes, forward, as the loops do.
+     * no caller's blocks overlap */
+    shz_memcpy1(dst, src, n);
+    return;
+#endif
+#endif
     /* @hack spelling: rest counted from one more, and decremented before its
      * test, which SHC writes as DT R7 (0x8ced97b4); as a for loop that counts
      * down to 0, 6 of 109 words differ */

@@ -39,6 +39,11 @@
 *          port_wide_cover                    1st_read    port_wide_cover                0x8c  only njGlobal.c's non-matching side defines it, and the tables give it no address
 *          port_wide_squeezes                 1st_read    port_wide_squeezes             0x8c  only engine/dc/njSprite.c defines it, and the tables give it no address
 *          port_wide_x                        1st_read    port_wide_x                    0x8c  only engine/dc/njSprite.c defines it, and the tables give it no address
+*          present_drawing                    1st_read    present_drawing                0x8c  only src/system/present.c defines it, and the tables give it no address
+*          present_found                      1st_read    present_found                  0x8c  only src/system/present.c defines it, and the tables give it no address
+*          present_plain                      1st_read    present_plain                  0x8c  only src/system/present.c defines it, and the tables give it no address
+*          present_read                       1st_read    present_read                   0x8c  only src/system/present.c defines it, and the tables give it no address
+*          present_rewound                    1st_read    present_rewound                0x8c  only src/system/present.c defines it, and the tables give it no address
 *          present_run                        1st_read    present_run                    0x8c  only src/system/present.c defines it, and the tables give it no address
 *          present_untimed                    1st_read    present_untimed                0x8c  only src/system/present.c defines it, and the tables give it no address
 *          present_welded                     1st_read    present_welded                 0x8c  only src/system/present.c defines it, and the tables give it no address

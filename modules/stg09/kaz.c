@@ -466,6 +466,9 @@ static Bool kaz_a_pose(Float frame, NJS_POINT3 *first, NJS_POINT3 *second)
 static void kaz_a_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#ifdef NONMATCHING
+    Float frame;
+#endif
 
     if (placement_try_leave_by(task, RANGE)) {
         return;
@@ -478,7 +481,24 @@ static void kaz_a_draw(struct task *task)
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
+#ifdef NONMATCHING
+    /* the action's frame moves on at each step but a frame's first, after
+     * step 0 drew it. in a split frame of two steps the second picture's
+     * pass so draws it halfway between the first pictures, half that move
+     * back from the frame's last, started over past the action's end as
+     * the next step starts it. it draws from a local, and only where
+     * present_rewound says the vars are the frame's last */
+    frame = VARS(work)->frame;
+    if (frame_redrawing && !present_rewound(task)) {
+        frame -= kaz_a_frame_rate;
+        if (frame >= kaz_a_action.motion->nbFrame) {
+            frame -= kaz_a_action.motion->nbFrame;
+        }
+    }
+    draw_action(&kaz_a_action, frame);
+#else
     draw_action(&kaz_a_action, VARS(work)->frame);
+#endif
     njPopMatrix(1);
 }
 

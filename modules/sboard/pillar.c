@@ -294,11 +294,22 @@ static void pillar_draw(struct task *task)
     struct pillar_record *record;
     Float size;
 
+#ifdef NONMATCHING
+    /* the pillar draws and then slides. while its smoke is its child, the
+     * pass gives its callback none of what its last step found, so step 1
+     * draws it too, where port.h's FRAME_DRAWS says */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+#else
     if (frame_step == 0) {
+#endif
         work = task->work;
         record = (struct pillar_record *)task->motion;
         size = pillar_size(SIZE(&work->scl), -0.1F);
         object_draw_tree_zyx(record->object, work, size, NULL);
+#ifdef NONMATCHING
+        present_untimed(FALSE);
+#endif
     }
 }
 

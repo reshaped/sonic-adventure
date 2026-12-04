@@ -267,9 +267,20 @@ static void hydrant_body_slide(struct task_work *work)
  * included */
 static void hydrant_body_draw(struct task_work *work)
 {
+#ifdef NONMATCHING
+    /* the knocked hydrant has no callback, so the pass of a split frame, a
+     * frame of play shown as two pictures, replays step 0's draw of it for
+     * the second. step 1 draws it for that picture where port.h's
+     * FRAME_DRAWS says. where it says not, the pass replays step 0's draw */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
     if (frame_step) {
         return;
     }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y + BODY_LIFT, work->pos.z);
@@ -278,4 +289,7 @@ static void hydrant_body_draw(struct task_work *work)
     TURN(njRotateX, work->ang.x);
     draw_tree(&hydrant_object);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
 }

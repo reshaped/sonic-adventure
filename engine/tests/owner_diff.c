@@ -19,10 +19,11 @@
  *
  * owner_diff SEEDS FRAMES prints the digests and what the seeds reached.
  * owner_diff -t SEED FRAMES prints one seed's trace, to compare by hand.
- * owner_diff -i SEEDS FRAMES exercises the owner's ISP overflow recovery at 30
- * fps. owner_diff -6 SEEDS FRAMES runs the owner's frame alone at 60 fps. each
- * odd frame flips by owner_flip_on. owner_diff returns 1 where a flip times
- * out */
+ * owner_diff -i SEEDS FRAMES runs the owner's frame alone at 30 fps with ISP
+ * overflows. owner_diff -6 SEEDS FRAMES runs it at 60 fps with them, and each
+ * odd frame flips by owner_flip_on. -6 returns 1 where a flip times out. -i
+ * returns 0 where it runs to its end: the stuck seeds' flips time out at 30
+ * fps, as Kamui's do. owner_slots.c's overflow scenarios hold the recovery */
 #define _GNU_SOURCE
 #include <signal.h>
 #include <stddef.h>

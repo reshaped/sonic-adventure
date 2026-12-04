@@ -203,6 +203,14 @@ static void conveyor_belt_draw(struct task *task)
     Sint16 *to;
     Angle ang;
     int i;
+#ifdef NONMATCHING
+    /* conveyor_belt_run scrolls the timer after this draw, on each step. the
+     * belt has a child, so the second picture's pass finds the frame's last
+     * timer, as port.h's present_draw says. the pass draws the scroll a step
+     * back, as the frame's last step found it */
+    Sint16 scroll =
+        frame_redrawing ? (work->timer + work->ang.x) & 0xff : work->timer;
+#endif
 
     if (frame_step == 0) {
         conveyor_belt_meshsets[SURFACE].vertuv = conveyor_belt_scrolled;
@@ -220,12 +228,15 @@ static void conveyor_belt_draw(struct task *task)
         /* repairs the read the tag names: this side copies the UVs
          * conveyor_belt_uv holds */
         for (i = 0; i < SURFACE_UVS; i++) {
+            *to++ = *from++;
+            *to++ = *from++ + scroll;
+        }
 #else
         for (i = 0; i < SCROLLED_UVS; i++) {
-#endif
             *to++ = *from++;
             *to++ = *from++ + work->timer;
         }
+#endif
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
