@@ -20,12 +20,22 @@ SDE_ERR sdMemBlkCreate(SDMEMBLK *handle)
     /* @bug memory: block's initializer reads sdgWrkPtr->memblk before the test
      * of sdgWrkPtr, so with no work it reads through NULL: MOV.L @(R0,R4),R14
      * at 0x8c6183a2, in the slot of the test's BF/S */
+#ifdef NONMATCHING
+    struct sd_memblk *block;
+    Sint32 i;
+
+    if (sdgWrkPtr == NULL) {
+        err = SDE_ERR_NO_INIT;
+    } else {
+        block = sdgWrkPtr->memblk;
+#else
     struct sd_memblk *block = sdgWrkPtr->memblk;
     Sint32 i;
 
     if (sdgWrkPtr == NULL) {
         err = SDE_ERR_NO_INIT;
     } else {
+#endif
         sdDebugPrintf("  Create:");
         /* @hack spelling: the found case below the error case, which a goto out
          * of the loop reaches (BF/S at 0x8c6183c4). with a break and a test of

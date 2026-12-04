@@ -388,7 +388,11 @@ MwSnd *mwSndOpenPort(int nch)
              * with one channel it frees buf[1], which this open never set, and
              * with two, mblk[0], past buf's end. the port's own sound buffers
              * stay taken */
+#ifdef NONMATCHING
+            mwSndBufDestroy(snd->buf[j]);
+#else
             mwSndBufDestroy(snd->buf[i]);
+#endif
         }
         return 0;
     }

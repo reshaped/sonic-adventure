@@ -32,6 +32,33 @@ Float njDistancePL2PL(NJS_PLANE *pl1, NJS_PLANE *pl2, NJS_LINE *l)
         d2 = (-pl2->vx * pl2->px) - (pl2->vy * pl2->py) - (pl2->vz * pl2->pz);
         /* the line's point is where it crosses z = 0 for a line along the z
          * axis, y = 0 for one along the y axis, and x = 0 for any other */
+#ifdef NONMATCHING
+        /* repairs the zero divide the tag below names by pivoting on the
+         * direction component with the largest magnitude */
+        Float ax = njAbs(l->vx);
+        Float ay = njAbs(l->vy);
+        Float az = njAbs(l->vz);
+
+        if (az >= ax && az >= ay) {
+            Float det = (pl1->vx * pl2->vy) - (pl2->vx * pl1->vy);
+
+            l->px = ((pl1->vy * d2) - (pl2->vy * d1)) / det;
+            l->py = ((pl2->vx * d1) - (pl1->vx * d2)) / det;
+            l->pz = 0.0F;
+        } else if (ay >= ax) {
+            Float det = (pl1->vx * pl2->vz) - (pl2->vx * pl1->vz);
+
+            l->px = ((pl1->vz * d2) - (pl2->vz * d1)) / det;
+            l->py = 0.0F;
+            l->pz = ((pl2->vx * d1) - (pl1->vx * d2)) / det;
+        } else {
+            Float det = (pl1->vy * pl2->vz) - (pl2->vy * pl1->vz);
+
+            l->px = 0.0F;
+            l->py = ((pl1->vz * d2) - (pl2->vz * d1)) / det;
+            l->pz = ((pl2->vy * d1) - (pl1->vy * d2)) / det;
+        }
+#else
         if (l->vx == 0.0F && l->vy == 0.0F) {
             l->px = ((pl1->vy * d2) - (pl2->vy * d1)) /
                     ((pl1->vx * pl2->vy) - (pl2->vx * pl1->vy));
@@ -55,6 +82,7 @@ Float njDistancePL2PL(NJS_PLANE *pl1, NJS_PLANE *pl2, NJS_LINE *l)
             l->pz = ((pl2->vy * d1) - (pl1->vy * d2)) /
                     ((pl1->vy * pl2->vz) - (pl2->vy * pl1->vz));
         }
+#endif
     }
     return 0.0F;
 }

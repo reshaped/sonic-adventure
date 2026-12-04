@@ -4160,6 +4160,11 @@ static Uint32 player_collide_world(struct task_work *work,
          * 0x8c078766 then jumps to that entry's flags. the sorts below write
          * past sorted the same way, into candidates (MOV.L R1,@R3 at
          * 0x8c077a10 and 0x8c077ab0) */
+#ifdef NONMATCHING
+        if (count >= NEAR_OBJECTS) {
+            break;
+        }
+#endif
         candidates[count] = *world;
         count++;
         if (world->flags & WORLD_NO_SLOPE) {
@@ -6215,6 +6220,11 @@ static Uint32 player_collide_pinball(struct task_work *work,
          * 0x8c07cc06 then jumps to that entry's flags. the sorts below write
          * past sorted the same way, into candidates (MOV.L R1,@R3 at
          * 0x8c07c410 and 0x8c07c4b0) */
+#ifdef NONMATCHING
+        if (count >= NEAR_OBJECTS) {
+            break;
+        }
+#endif
         candidates[count] = *world;
         count++;
     }

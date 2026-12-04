@@ -236,6 +236,20 @@ void *realloc(void *ptr, size_t size)
              * 101 of 163 words differ */
             if (from == block + 1) {
             } else if (from < block + 1) {
+#ifdef NONMATCHING
+                /* repairs the copy the tag below names: kept includes the
+                 * header unit, so data_units = kept - 1 units of payload are
+                 * moved backward from the end of from to the end of block+1 */
+                Uint32 data_units = kept > 0 ? kept - 1 : 0;
+
+                if (data_units > 0) {
+                    union heap_unit *src = from + data_units;
+                    to = block + 1 + data_units;
+                    while (to > block + 1) {
+                        *--to = *--src;
+                    }
+                }
+#else
                 /* @bug memory: the copy writes down from block + 1 +
                  * kept to block + 2 (its start at 0x8c61c58e to 0x8c61c592),
                  * while it reads down from the old data's first unit (the loop
@@ -247,7 +261,17 @@ void *realloc(void *ptr, size_t size)
                 for (to = block + 1 + kept; to > block + 1;) {
                     *to-- = *from--;
                 }
+#endif
             } else if (from > block + 1) {
+#ifdef NONMATCHING
+                /* repairs the overrun the tag below names: kept counts the
+                 * header unit, so copy only kept - 1 data units */
+                Uint32 data_units = kept > 0 ? kept - 1 : 0;
+
+                for (to = block + 1; to < block + 1 + data_units;) {
+                    *to++ = *from++;
+                }
+#else
                 /* @bug memory: kept counts the header unit, so the copy
                  * up to block + 1 + kept (0x8c61c5ca to 0x8c61c5ce) moves one
                  * unit more than the smaller block's data (0x8c61c5d4 to
@@ -258,6 +282,7 @@ void *realloc(void *ptr, size_t size)
                 for (to = block + 1; to < block + 1 + kept;) {
                     *to++ = *from++;
                 }
+#endif
             }
             block->header.units = units;
             free_last = before;

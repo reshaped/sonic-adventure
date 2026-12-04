@@ -920,6 +920,12 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                  * 0x8c028b06 and 0x8c028b24. the triangles' loop, CMP/GE
                  * R3,R2 at 0x8c028af2, doesn't. the store indexes the
                  * contacts by the count (MUL.L R3,R2 at 0x8c0288b0) */
+#ifdef NONMATCHING
+                if (sweep->count >= POLYGON_CONTACTS) {
+                    njPopMatrix(1);
+                    break;
+                }
+#endif
                 contact = &sweep->contacts[sweep->count];
                 contact->height = pos.y;
                 contact->height_after = pos.y + speed.y;

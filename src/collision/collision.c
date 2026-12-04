@@ -705,7 +705,13 @@ void collision_init(struct task *task, const struct collision_shape *shapes,
         } else {
             collision_set_radius(collision);
         }
+#ifdef NONMATCHING
+    } else {
+        heap_free(collision);
     }
+#else
+    }
+#endif
 }
 
 /* clear what the last step's checks set: the record's hits and flags, its
