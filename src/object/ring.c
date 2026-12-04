@@ -443,8 +443,22 @@ static void lost_ring_step(struct task *task)
                          : (void)0)
             : (void)0;
         work->timer++;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        {
+            shz_sincos_t turn = zam_fsca(work->ang.y);
+
+            work->scl.x = turn.sin * 0.3F;
+            work->scl.z = turn.cos * 0.3F;
+        }
+#else
         work->scl.x = njSin(work->ang.y) * 0.3F;
         work->scl.z = njCos(work->ang.y) * 0.3F;
+#endif
+#else
+        work->scl.x = njSin(work->ang.y) * 0.3F;
+        work->scl.z = njCos(work->ang.y) * 0.3F;
+#endif
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, work->ang.z);
         TURN(njRotateX, work->ang.x);

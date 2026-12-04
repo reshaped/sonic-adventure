@@ -1624,7 +1624,14 @@ void sky_deck_model_draw(struct task *task)
         }
         if (work->tick) {
             motion = sky_deck_motions[work->tick - 1];
+#ifdef NONMATCHING
+            /* sky_deck_model_draw advances the motion on step 0 alone; on the
+             * second picture's pass, step half a frame on (present restores
+             * work afterward) instead of jumping a full frame ahead */
+            work->scl.z += frame_redrawing ? 0.5F : 1.0F;
+#else
             work->scl.z += 1.0F;
+#endif
             if (work->scl.z >= sky_deck_motion_frames[work->tick - 1] * 2.0F) {
                 work->scl.z = 0.0F;
             }
@@ -2550,10 +2557,21 @@ static void tank_h_draw(struct task *task)
     njSetTexture(&obj_skydeck_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
+#ifdef NONMATCHING
+    /* tank_h_step already advances scl.z on both step 0 and step 1; do not
+     * advance again during the second picture's redraw pass */
+    if (!frame_redrawing) {
+        work->scl.z += 1.0F;
+        if (work->scl.z >= sky_deck_motion_frames[6]) {
+            work->scl.z = 0.0F;
+        }
+    }
+#else
     work->scl.z += 1.0F;
     if (work->scl.z >= sky_deck_motion_frames[6]) {
         work->scl.z = 0.0F;
     }
+#endif
     draw_motion(object, motion, work->scl.z);
     njPopMatrix(1);
 }

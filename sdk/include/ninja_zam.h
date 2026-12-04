@@ -447,4 +447,21 @@ ALWAYS_INLINE void zam_turn_zxy(Angle angz, Angle angx, Angle angy)
     }
 }
 
+/* Out-of-line SH4ZAM vector turn/place and paired-FTRV point batch kernels
+ * implemented in engine/dc/turn.c and engine/dc/xmtrx.c */
+void zam_vec3_turn_x(Angle angx, const Float *in, Float *out);
+void zam_vec3_turn_y(Angle angy, const Float *in, Float *out);
+void zam_vec3_turn_z(Angle angz, const Float *in, Float *out);
+void zam_vec3_turn_yxz(Angle angx, Angle angy, Angle angz, const Float *in,
+                       Float *out);
+void zam_vec3_turn_zxy(Angle angx, Angle angy, Angle angz, const Float *in,
+                       Float *out);
+void zam_vec3_place_y(const Float *at, Angle angy, const Float *in, Float *out);
+void zam_vec3_place_xyz(const Float *at, Angle angx, Angle angy, Angle angz,
+                        const Float *in, Float *out);
+void zam_vec3_place_yxz(const Float *at, Angle angx, Angle angy, Angle angz,
+                        const Float *in, Float *out);
+void zam_xmtrx_transform_points(const void *in, void *out, Uint32 count,
+                                Uint32 in_stride, Uint32 out_stride);
+
 #endif

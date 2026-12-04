@@ -226,11 +226,15 @@ static void lion_dust_ring(NJS_POINT3 *point, struct task_work *work,
     /* the step between puffs, in whole degrees */
     /* NOLINTNEXTLINE(bugprone-integer-division) */
     step = (360 / count) * ANGLE_PER_DEGREE;
+#ifdef NONMATCHING
+    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+#else
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
     njCalcPoint(NULL, point, &center);
     njPopMatrix(1);
+#endif
     ang = work->ang.y;
     for (; count--; ang += step) {
         Float cosine;
@@ -345,11 +349,15 @@ static void lion_slam(int right, struct task_work *work)
     *at++ = *y;
     *at = *z;
     sound_play(SE_SLAM, 0, 0, 0);
+#ifdef NONMATCHING
+    zam_vec3_place_y(&work->pos.x, work->ang.y, &point.point.x, &point.point.x);
+#else
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
     njCalcPoint(NULL, &point.point, &point.point);
     njPopMatrix(1);
+#endif
     quake_start(&point.point, lion_slam_reach, lion_quake_speed);
     distance = njDistanceP2P(&player_work[0]->pos, &point.point);
     if (distance <= lion_slam_reach && player_work[0]->pos.y < point.point.y &&

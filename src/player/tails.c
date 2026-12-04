@@ -3228,12 +3228,17 @@ static void tails_draw(struct task *task)
 
             middle.x = middle.z = 0.0F;
             middle.y = record->consts.height * 0.5F;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &middle.x,
+                              &position.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, work->ang.z);
             TURN(njRotateX, work->ang.x);
             TURN(njRotateY, -work->ang.y);
             njCalcVector(NULL, &middle, &position);
             njPopMatrix(1);
+#endif
             position.x += work->pos.x;
             position.y += work->pos.y;
             position.z += work->pos.z;
@@ -5043,12 +5048,17 @@ static void tails_carry(struct task_work *work, struct player *record)
     hands.x -= held->collision->shapes->center.x;
     hands.y -= held->collision->shapes->center.y;
     hands.z -= held->collision->shapes->center.z;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
+                      &offset.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, 0x8000 - work->ang.y);
     njCalcVector(NULL, &hands, &offset);
     njPopMatrix(1);
+#endif
     njAddVector(&held->pos, &offset);
 }
 

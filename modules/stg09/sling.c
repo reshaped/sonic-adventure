@@ -96,14 +96,26 @@ static void sling_draw(struct task *task)
     if (!(work->flags & SLING_RIGHT)) {
         if (work->submode) {
             draw_model(&sling_left_lit_model);
+#ifdef NONMATCHING
+            if (!frame_redrawing) {
+                work->submode--;
+            }
+#else
             work->submode--;
+#endif
         } else {
             draw_model(&sling_left_model);
         }
     } else {
         if (work->submode) {
             draw_model(&sling_right_lit_model);
+#ifdef NONMATCHING
+            if (!frame_redrawing) {
+                work->submode--;
+            }
+#else
             work->submode--;
+#endif
         } else {
             draw_model(&sling_right_model);
         }

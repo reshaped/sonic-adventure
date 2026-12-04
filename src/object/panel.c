@@ -252,12 +252,16 @@ int panel_fly(struct task_work *work, struct task_motion *motion,
     }
     up.x = up.z = 0.0F;
     up.y = player->consts.center_y + AIM_ABOVE;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(next->ang.x, next->ang.y, next->ang.z, &up.x, &way.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, next->ang.z);
     TURN(njRotateX, next->ang.x);
     TURN(njRotateY, next->ang.y);
     njCalcVector(NULL, &up, &way);
     njPopMatrix(1);
+#endif
     /* @hack spelling: the offset added last, which sums into FR2 (FADD FR3,FR2
      * at 0x8c061b96, 0x8c061bae and 0x8c061bca); with +=, SHC sums into FR3
      * and 6 of 383 words differ */

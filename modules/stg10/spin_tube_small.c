@@ -155,10 +155,14 @@ static void spin_tube_small_turn(struct task *task)
     njInvertMatrix(NULL);
     njCalcPoint(NULL, &pos, &local);
     njPopMatrix(1);
+#ifdef NONMATCHING
+    zam_vec3_turn_z(TURN_STEP, &local.x, &turned.x);
+#else
     njPushMatrix(&_unit_matrix_);
     njRotateZ(NULL, TURN_STEP);
     njCalcVector(NULL, &local, &turned);
     njPopMatrix(1);
+#endif
     njSubVector(&turned, &local);
     njCalcVector(NULL, &turned, &force->speed);
     njPopMatrix(1);

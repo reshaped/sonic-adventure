@@ -240,10 +240,14 @@ static Bool crane_platform_holds(struct task *task)
     to.x = player_work[0]->pos.x - work->pos.x;
     to.y = player_work[0]->pos.y - work->pos.y - PLATFORM_MIDDLE;
     to.z = player_work[0]->pos.z - work->pos.z;
+#ifdef NONMATCHING
+    zam_vec3_turn_y(WHOLE_TURN - work->ang.y, &to.x, &local.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, WHOLE_TURN - work->ang.y);
     njCalcVector(NULL, &to, &local);
     njPopMatrix(1);
+#endif
     if ((player_work[0]->flags & PLAYER_ON_LAND) &&
         njAbs(local.x) < PLATFORM_HALF_X && njAbs(local.y) < PLATFORM_HALF_Y &&
         njAbs(local.z) < PLATFORM_HALF_Z) {

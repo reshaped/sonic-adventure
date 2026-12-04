@@ -1289,9 +1289,28 @@ static void e104_draw(struct task *task)
         draw_tree(&e104_jet_object);
         if (e104->flags & E104_FLYING) {
             njSetTexture(&e102effect_texlist);
+#ifdef NONMATCHING
+            {
+                static NJS_MATERIAL flame_mats[4];
+                static NJS_MODEL flame_models[4];
+                static NJS_OBJECT flame_objects[4];
+                int fi = (e104->ticks >> 1) & 3;
+
+                if (flame_objects[fi].model == NULL) {
+                    flame_mats[fi] = e102_flame->model->mats[0];
+                    flame_mats[fi].attr_texId = fi + 8;
+                    flame_models[fi] = *e102_flame->model;
+                    flame_models[fi].mats = &flame_mats[fi];
+                    flame_objects[fi] = *e102_flame;
+                    flame_objects[fi].model = &flame_models[fi];
+                }
+                njSimpleDrawObject(&flame_objects[fi]);
+            }
+#else
             e102_flame->model->mats[0].attr_texId =
                 ((e104->ticks >> 1) & 3) + 8;
             njSimpleDrawObject(e102_flame);
+#endif
         }
         njPopMatrix(1);
     }

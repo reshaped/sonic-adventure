@@ -215,11 +215,15 @@ static int beach_school_heading(NJS_POINT3 *point, struct task_work *work)
 {
     NJS_POINT3 world;
 
+#ifdef NONMATCHING
+    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &world.x);
+#else
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
     njCalcPoint(NULL, point, &world);
     njPopMatrix(1);
+#endif
     return (int)(atan2f(camera_work->pos.x - world.x,
                         camera_work->pos.z - world.z) *
                  ANGLE_PER_RADIAN) -

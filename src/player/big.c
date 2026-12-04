@@ -3219,12 +3219,17 @@ static Bool big_try_release(struct task_work *work, struct task_motion *motion,
             njUnitVector(&toss);
             toss.x *= 4.0F;
             toss.y *= 4.0F;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &toss.x,
+                              &record->held->motion->speed.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, work->ang.z);
             TURN(njRotateX, work->ang.x);
             TURN(njRotateY, -work->ang.y);
             njCalcVector(NULL, &toss, &record->held->motion->speed);
             njPopMatrix(1);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;
@@ -3240,12 +3245,17 @@ static Bool big_try_release(struct task_work *work, struct task_motion *motion,
             toss.x = 3.0F;
             toss.y = 3.0F;
             toss.z = 0.0F;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &toss.x,
+                              &record->held->motion->speed.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, work->ang.z);
             TURN(njRotateX, work->ang.x);
             TURN(njRotateY, -work->ang.y);
             njCalcVector(NULL, &toss, &record->held->motion->speed);
             njPopMatrix(1);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;
@@ -3341,12 +3351,17 @@ static void big_let_go(struct task_work *work, struct task_motion *motion,
             toss.x = 1.0F;
             toss.y = 1.0F;
             toss.z = 0.0F;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &toss.x,
+                              &record->held->motion->speed.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, work->ang.z);
             TURN(njRotateX, work->ang.x);
             TURN(njRotateY, -work->ang.y);
             njCalcVector(NULL, &toss, &record->held->motion->speed);
             njPopMatrix(1);
+#endif
         }
         record->held = NULL;
     }
@@ -3419,12 +3434,17 @@ static void big_carry(struct task_work *work, struct task_motion *motion,
             }
         }
     }
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
+                      &offset.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, 0x8000 - work->ang.y);
     njCalcVector(NULL, &hands, &offset);
     njPopMatrix(1);
+#endif
     njAddVector(&held->pos, &offset);
 }
 

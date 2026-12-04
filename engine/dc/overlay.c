@@ -36,6 +36,11 @@
 #define UNDER_ROW (TOP_ROW + 2)
 #define PAGE_TIMES 4
 #define PERF_LINES (PAGE_TIMES + 4)
+#define TASK_ROWS 64
+#define TASK_PROBES 8
+#define TASK_DRAWS 4
+#define TASK_STEPS 4
+#define TASKS_LINES (TASK_DRAWS + TASK_STEPS)
 /* the vsyncs the note fades in and out over, and shows for in all */
 #define NOTE_FADE 15
 #define NOTE_VSYNCS 120
@@ -93,6 +98,21 @@ static struct {
 static char perf_lines[PERF_LINES][LINE_CHARS + 1];
 static Uint32 page_step1;
 static int page_timed;
+/* per-task profiler tables for READOUT_TASKS: open-addressed by callback
+ * address, zero overhead when overlay_timing is FALSE */
+struct task_row {
+    Uint32 key;
+    Uint32 counts;
+};
+struct task_table {
+    struct task_row rows[TASK_ROWS];
+    Uint32 other;
+};
+int overlay_timing;
+static struct task_table task_draws;
+static struct task_table task_steps;
+static char tasks_lines[TASKS_LINES][LINE_CHARS + 1];
+static int tasks_count;
 /* the store that holds the split off at the frame's end, or STORES where
  * none does */
 static int page_out = STORES;
@@ -582,16 +602,93 @@ static void perf_write(void)
                   page_out < STORES ? stores[page_out] : "-", fullest);
 }
 
+void overlay_task_time(void (*call)(struct task *task), Uint32 began, int draw)
+{
+    Uint32 counts = syTmrGetCount() - began;
+    struct task_table *table = draw ? &task_draws : &task_steps;
+    Uint32 key = (Uint32)call;
+    struct task_row *row;
+    int i;
+
+    for (i = 0; i < TASK_PROBES; i++) {
+        row = &table->rows[((key >> 2) + (Uint32)i) % TASK_ROWS];
+        if (row->key == key) {
+            row->counts += counts;
+            return;
+        }
+        if (row->key == 0) {
+            row->key = key;
+            row->counts = counts;
+            return;
+        }
+    }
+    table->other += counts;
+}
+
+static int task_line_write(char *line, struct task_table *table,
+                           const char *kind)
+{
+    struct task_row *most = NULL;
+    Uint32 counts = table->other;
+    Uint32 key = 0;
+    Uint32 mean;
+    int i;
+
+    for (i = 0; i < TASK_ROWS; i++) {
+        if (table->rows[i].counts > counts) {
+            most = &table->rows[i];
+            counts = most->counts;
+        }
+    }
+    if (counts == 0 || counter_frames == 0) {
+        return FALSE;
+    }
+    if (most == NULL) {
+        table->other = 0;
+    } else {
+        key = most->key;
+        most->counts = 0;
+    }
+    mean = time_hundredths(counts / counter_frames);
+    if (most == NULL) {
+        string_format(line, "%s OTHER     %2u.%02u", kind, mean / 100,
+                      mean % 100);
+    } else {
+        string_format(line, "%s %08x  %2u.%02u", kind, key, mean / 100,
+                      mean % 100);
+    }
+    return TRUE;
+}
+
+static void tasks_write(void)
+{
+    int i;
+
+    tasks_count = 0;
+    for (i = 0; i < TASK_DRAWS &&
+                task_line_write(tasks_lines[tasks_count], &task_draws, "DRAW");
+         i++) {
+        tasks_count++;
+    }
+    for (i = 0; i < TASK_STEPS &&
+                task_line_write(tasks_lines[tasks_count], &task_steps, "STEP");
+         i++) {
+        tasks_count++;
+    }
+}
+
 /* write the page's lines for the half second ending. the cache page's next
  * pair starts counting */
 static void readout_write(void)
 {
     if (readout == READOUT_PERF) {
         perf_write();
-    } else {
+    } else if (readout == READOUT_CACHE) {
         cache_write(cache_pair);
         cache_pair = (cache_pair + 1) % PAIRS;
         pair_start();
+    } else if (readout == READOUT_TASKS) {
+        tasks_write();
     }
 }
 
@@ -600,6 +697,8 @@ static void counter_clear(void)
 {
     memset(&page, 0, sizeof(page));
     memset(&counts, 0, sizeof(counts));
+    memset(&task_draws, 0, sizeof(task_draws));
+    memset(&task_steps, 0, sizeof(task_steps));
     counter_frames = counter_split = counter_reason = 0;
     counter_sum.busy = counter_sum.gpu = counter_peak = counter_gpu_peak = 0;
 }
@@ -613,6 +712,8 @@ static void readout_start(void)
     counter_clear();
     page_timed = FALSE;
     sampling_fps = FALSE;
+    overlay_timing = readout == READOUT_TASKS;
+    tasks_count = 0;
     if (readout == READOUT_FPS) {
         strcpy(fps_line, "-- FPS");
     } else if (readout >= READOUT_PERF) {
@@ -750,6 +851,7 @@ static int readout_lines(void)
 {
     return readout == READOUT_PERF    ? PERF_LINES
            : readout == READOUT_CACHE ? CACHE_LINES
+           : readout == READOUT_TASKS ? tasks_count
                                       : 0;
 }
 
@@ -760,7 +862,9 @@ static int readout_under(const char **under)
     int i;
 
     for (i = 0; i < lines; i++) {
-        under[i] = readout == READOUT_PERF ? perf_lines[i] : cache_lines[i];
+        under[i] = readout == READOUT_PERF    ? perf_lines[i]
+                   : readout == READOUT_CACHE ? cache_lines[i]
+                                              : tasks_lines[i];
     }
     return lines;
 }
@@ -870,7 +974,7 @@ void overlay_draw(void)
 
 int overlay_page(void)
 {
-    readout = readout == READOUT_CACHE ? READOUT_OFF : readout + 1;
+    readout = readout == READOUT_TASKS ? READOUT_OFF : readout + 1;
     readout_start();
     return readout != READOUT_OFF;
 }
@@ -878,7 +982,8 @@ int overlay_page(void)
 void overlay_note(int toggle)
 {
     static const char *const names[TOGGLES] = {"READOUT", "16:9", "60 FPS"};
-    static const char *const readouts[] = {"OFF", "FPS", "PERF", "CACHE"};
+    static const char *const readouts[] = {"OFF", "FPS", "PERF", "CACHE",
+                                           "TASKS"};
 
     string_format(note.text, "%s %s", names[toggle],
                   toggle == TOGGLE_READOUT ? readouts[readout]

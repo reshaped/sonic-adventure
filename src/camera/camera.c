@@ -243,12 +243,17 @@ static void camera_start_at_player(void)
     camera_state->ang_z = 0;
     camera_state->distance = 50.0F;
     up = start_above;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(player_work[0]->ang.x, 0x4000 - player_work[0]->ang.y,
+                      player_work[0]->ang.z, &up.x, &up.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, player_work[0]->ang.z);
     TURN(njRotateX, player_work[0]->ang.x);
     TURN(njRotateY, 0x4000 - player_work[0]->ang.y);
     njCalcVector(NULL, &up, &up);
     njPopMatrix(1);
+#endif
     camera_state->pos.x = camera_state->target.x + up.x + 3.0F;
     camera_state->pos.y = camera_state->target.y + up.y;
     camera_state->pos.z = camera_state->target.z + up.z + 3.0F;
@@ -950,6 +955,16 @@ void camera_place_look_at(struct task_work *work)
 
 void camera_place_from_target(struct task_work *work)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    shz_sincos_t px = zam_fsca(camera_state->ang_x);
+    shz_sincos_t py = zam_fsca(camera_state->ang_y);
+    Float across = camera_state->distance * px.cos;
+
+    work->pos.y = camera_state->target.y - (camera_state->distance * px.sin);
+    work->pos.x = camera_state->target.x + (across * py.sin);
+    work->pos.z = camera_state->target.z + (across * py.cos);
+#else
     Float across = camera_state->distance * njCos(camera_state->ang_x);
 
     work->pos.y = camera_state->target.y -
@@ -958,6 +973,17 @@ void camera_place_from_target(struct task_work *work)
         camera_state->target.x + (across * njSin(camera_state->ang_y));
     work->pos.z =
         camera_state->target.z + (across * njCos(camera_state->ang_y));
+#endif
+#else
+    Float across = camera_state->distance * njCos(camera_state->ang_x);
+
+    work->pos.y = camera_state->target.y -
+                  (camera_state->distance * njSin(camera_state->ang_x));
+    work->pos.x =
+        camera_state->target.x + (across * njSin(camera_state->ang_y));
+    work->pos.z =
+        camera_state->target.z + (across * njCos(camera_state->ang_y));
+#endif
     work->ang.x = camera_state->ang_x;
     work->ang.y = camera_state->ang_y;
     work->ang.z = camera_state->ang_z;

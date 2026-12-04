@@ -181,6 +181,31 @@ static NJS_SPRITE breath_light_sprite = {
 
 /* on a frame's first step, draw the beam and its flare. the flare is at the
  * tip, mirrored along the beam's x */
+#ifdef NONMATCHING
+/* per-frame copies of breath_flare_object so simultaneous beams replay their
+ * own flare animation texture */
+static NJS_MATERIAL breath_flare_frame_mats[FLARE_LAST + 1];
+static NJS_MODEL breath_flare_frame_models[FLARE_LAST + 1];
+static NJS_OBJECT breath_flare_frame_objects[FLARE_LAST + 1];
+
+static NJS_OBJECT *breath_flare_frame(int frame)
+{
+    if (frame < 0 || frame > FLARE_LAST) {
+        return &breath_flare_object;
+    }
+    if (breath_flare_frame_objects[frame].model == NULL) {
+        breath_flare_frame_mats[frame] = breath_flare_object.model->mats[0];
+        breath_flare_frame_mats[frame].attr_texId = frame + FLARE_TEXTURE;
+        breath_flare_frame_models[frame] = *breath_flare_object.model;
+        breath_flare_frame_models[frame].mats = &breath_flare_frame_mats[frame];
+        breath_flare_frame_objects[frame] = breath_flare_object;
+        breath_flare_frame_objects[frame].model =
+            &breath_flare_frame_models[frame];
+    }
+    return &breath_flare_frame_objects[frame];
+}
+#endif
+
 static void breath_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -196,6 +221,11 @@ static void breath_draw(struct task *task)
         draw_tree(&breath_object);
         if (work->flags & BREATH_FLARE) {
             njSetTexture(&chaos7_breath_texlist);
+#ifdef NONMATCHING
+            njScale(NULL, -1.0F, 1.0F, 1.0F);
+            njTranslate(NULL, -BREATH_TIP, 0.0F, 0.0F);
+            draw_tree(breath_flare_frame(VARS(work)->flare_frame));
+#else
             /* @hack spelling: the flare's model read at 4 past the object's
              * address (MOV.L @(4,R3),R2 at 0x0c918076), whose pool word
              * draw_tree's argument shares; as a plain member access, SHC pools
@@ -206,6 +236,7 @@ static void breath_draw(struct task *task)
             njScale(NULL, -1.0F, 1.0F, 1.0F);
             njTranslate(NULL, -BREATH_TIP, 0.0F, 0.0F);
             draw_tree(&breath_flare_object);
+#endif
         }
         njPopMatrix(1);
     }

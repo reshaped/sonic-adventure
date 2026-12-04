@@ -286,6 +286,9 @@ static void small_icicle_ring(NJS_POINT3 *point, struct task_work *work,
     Float ground;
     Angle angle;
 
+#ifdef NONMATCHING
+    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+#else
     njPushMatrix(&_unit_matrix_);
     /* @hack type: plain 0s for the matrices: with NULL in both calls, index
      * takes R5 for R11 (0x0c909808) and 148 of 205 words differ */
@@ -293,6 +296,7 @@ static void small_icicle_ring(NJS_POINT3 *point, struct task_work *work,
     TURN(njRotateY, work->ang.y);
     njCalcPoint(0, point, &center);
     njPopMatrix(1);
+#endif
     /* @hack spelling: index started from origin, a 0 in a scope of its own,
      * which starts degrees and index from R4 (0x0c909802 to 0x0c909808) and
      * leaves step and landing at sp+8 and sp+12 (0x0c9097b0, 0x0c9097c8);
@@ -356,6 +360,9 @@ void big_icicle_ring(NJS_POINT3 *point, struct task_work *work, Float radius,
     Float ground;
     Angle angle;
 
+#ifdef NONMATCHING
+    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+#else
     njPushMatrix(&_unit_matrix_);
     /* @hack type: plain 0s for the matrices: with NULL in both calls, index
      * takes R5 for R11 (0x0c909a4a) and 86 of 211 words differ */
@@ -363,6 +370,7 @@ void big_icicle_ring(NJS_POINT3 *point, struct task_work *work, Float radius,
     TURN(njRotateY, work->ang.y);
     njCalcPoint(0, point, &center);
     njPopMatrix(1);
+#endif
     /* @hack spelling: index started from origin, a 0 in a scope of its own,
      * which starts degrees and index from R4 (0x0c909a44 to 0x0c909a4a) and
      * leaves step and landing at sp+12 and sp+16 (0x0c9099f2, 0x0c909a0a);
@@ -424,6 +432,9 @@ static void landing_ring(NJS_POINT3 *point, struct task_work *work,
     Float ground;
     Angle angle;
 
+#ifdef NONMATCHING
+    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+#else
     njPushMatrix(&_unit_matrix_);
     /* @hack type: plain 0s for the matrices: with NULL in both calls, index
      * takes R5 for R11 (0x0c909c88) and 148 of 205 words differ */
@@ -431,6 +442,7 @@ static void landing_ring(NJS_POINT3 *point, struct task_work *work,
     TURN(njRotateY, work->ang.y);
     njCalcPoint(0, point, &center);
     njPopMatrix(1);
+#endif
     /* @hack spelling: index started from origin, a 0 in a scope of its own,
      * which starts degrees and index from R4 (0x0c909c82 to 0x0c909c88) and
      * leaves step and landing at sp+8 and sp+12 (0x0c909c30, 0x0c909c48);
@@ -1127,11 +1139,15 @@ static void futa_world_move(struct task *task, NJS_MODEL *model)
         object->model = model;
         center = object->model->center;
         ang = work->ang.y;
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, ang);
         njCalcPoint(NULL, &center, &center);
         njPopMatrix(1);
+#endif
         /* @hack type: object->pos, a Float[3], stored in place as an
          * NJS_POINT3; without it, as three element stores, 22 of 83 words
          * differ */

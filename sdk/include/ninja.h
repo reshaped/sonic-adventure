@@ -1287,6 +1287,196 @@ void njInitSprite(void);
 
 #ifdef DREAMCAST
 #include <ninja_zam.h>
+#else
+static inline void zam_vec3_turn_x(Angle angx, const Float *in, Float *out)
+{
+    NJS_VECTOR v;
+
+    v.x = in[0];
+    v.y = in[1];
+    v.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    if (angx) {
+        njRotateX(NULL, angx);
+    }
+    njCalcVector(NULL, &v, &v);
+    njPopMatrix(1);
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
+}
+
+static inline void zam_vec3_turn_y(Angle angy, const Float *in, Float *out)
+{
+    NJS_VECTOR v;
+
+    v.x = in[0];
+    v.y = in[1];
+    v.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    if (angy) {
+        njRotateY(NULL, angy);
+    }
+    njCalcVector(NULL, &v, &v);
+    njPopMatrix(1);
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
+}
+
+static inline void zam_vec3_turn_z(Angle angz, const Float *in, Float *out)
+{
+    NJS_VECTOR v;
+
+    v.x = in[0];
+    v.y = in[1];
+    v.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    if (angz) {
+        njRotateZ(NULL, angz);
+    }
+    njCalcVector(NULL, &v, &v);
+    njPopMatrix(1);
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
+}
+
+static inline void zam_vec3_turn_yxz(Angle angx, Angle angy, Angle angz,
+                                     const Float *in, Float *out)
+{
+    NJS_VECTOR v;
+
+    v.x = in[0];
+    v.y = in[1];
+    v.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    if (angz) {
+        njRotateZ(NULL, angz);
+    }
+    if (angx) {
+        njRotateX(NULL, angx);
+    }
+    if (angy) {
+        njRotateY(NULL, angy);
+    }
+    njCalcVector(NULL, &v, &v);
+    njPopMatrix(1);
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
+}
+
+static inline void zam_vec3_turn_zxy(Angle angx, Angle angy, Angle angz,
+                                     const Float *in, Float *out)
+{
+    NJS_VECTOR v;
+
+    v.x = in[0];
+    v.y = in[1];
+    v.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    if (angy) {
+        njRotateY(NULL, angy);
+    }
+    if (angx) {
+        njRotateX(NULL, angx);
+    }
+    if (angz) {
+        njRotateZ(NULL, angz);
+    }
+    njCalcVector(NULL, &v, &v);
+    njPopMatrix(1);
+    out[0] = v.x;
+    out[1] = v.y;
+    out[2] = v.z;
+}
+
+static inline void zam_vec3_place_y(const Float *at, Angle angy,
+                                    const Float *in, Float *out)
+{
+    NJS_POINT3 p;
+
+    p.x = in[0];
+    p.y = in[1];
+    p.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    njTranslate(NULL, at[0], at[1], at[2]);
+    if (angy) {
+        njRotateY(NULL, angy);
+    }
+    njCalcPoint(NULL, &p, &p);
+    njPopMatrix(1);
+    out[0] = p.x;
+    out[1] = p.y;
+    out[2] = p.z;
+}
+
+static inline void zam_vec3_place_xyz(const Float *at, Angle angx, Angle angy,
+                                      Angle angz, const Float *in, Float *out)
+{
+    NJS_POINT3 p;
+
+    p.x = in[0];
+    p.y = in[1];
+    p.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    njTranslate(NULL, at[0], at[1], at[2]);
+    if (angz) {
+        njRotateZ(NULL, angz);
+    }
+    if (angy) {
+        njRotateY(NULL, angy);
+    }
+    if (angx) {
+        njRotateX(NULL, angx);
+    }
+    njCalcPoint(NULL, &p, &p);
+    njPopMatrix(1);
+    out[0] = p.x;
+    out[1] = p.y;
+    out[2] = p.z;
+}
+
+static inline void zam_vec3_place_yxz(const Float *at, Angle angx, Angle angy,
+                                      Angle angz, const Float *in, Float *out)
+{
+    NJS_POINT3 p;
+
+    p.x = in[0];
+    p.y = in[1];
+    p.z = in[2];
+    njPushMatrix(&_nj_unit_matrix_);
+    njTranslate(NULL, at[0], at[1], at[2]);
+    if (angz) {
+        njRotateZ(NULL, angz);
+    }
+    if (angx) {
+        njRotateX(NULL, angx);
+    }
+    if (angy) {
+        njRotateY(NULL, angy);
+    }
+    njCalcPoint(NULL, &p, &p);
+    njPopMatrix(1);
+    out[0] = p.x;
+    out[1] = p.y;
+    out[2] = p.z;
+}
+
+static inline void zam_xmtrx_transform_points(const void *in, void *out,
+                                              Uint32 count, Uint32 in_stride,
+                                              Uint32 out_stride)
+{
+    const Uint8 *src = (const Uint8 *)in;
+    Uint8 *dst = (Uint8 *)out;
+    Uint32 i;
+
+    for (i = 0; i < count; i++) {
+        njCalcPoint(NULL, (NJS_POINT3 *)(src + i * in_stride),
+                    (NJS_POINT3 *)(dst + i * out_stride));
+    }
+}
 #endif
 #endif
 

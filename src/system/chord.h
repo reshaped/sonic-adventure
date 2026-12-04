@@ -14,8 +14,14 @@
  * all up, the game sees none of them */
 void port_chord(PDS_PERIPHERAL *pad);
 
-/* the cache counters belong to the Dreamcast */
-enum readout_page { READOUT_OFF, READOUT_FPS, READOUT_PERF, READOUT_CACHE };
+/* the cache counters and per-task profiler belong to the Dreamcast */
+enum readout_page {
+    READOUT_OFF,
+    READOUT_FPS,
+    READOUT_PERF,
+    READOUT_CACHE,
+    READOUT_TASKS
+};
 
 /* each machine's overlay.c defines overlay_page and overlay_note for
  * port_chord. overlay_page steps the readout to its next page as up steps

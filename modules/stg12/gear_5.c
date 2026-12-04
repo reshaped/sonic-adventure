@@ -156,10 +156,14 @@ static void gear_5_turn(struct task *task)
     offset.x = player_work[0]->pos.x - work->pos.x;
     offset.y = player_work[0]->pos.y - work->pos.y;
     offset.z = 0.0F;
+#ifdef NONMATCHING
+    zam_vec3_turn_z(turn, &offset.x, &moved.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, turn);
     njCalcVector(NULL, &offset, &moved);
     njPopMatrix(1);
+#endif
     njSubVector(&moved, &offset);
     FORCE(task)->speed = moved;
 }

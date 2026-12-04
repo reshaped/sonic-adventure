@@ -9,11 +9,12 @@
  * writes it from the vblank interrupt, and goes on.
  *
  * the vblank's count finds a game that has stopped sending pictures while
- * the interrupt still runs. it finds no stop in which no vblank runs its
- * chain: a loop with SR.BL set or interrupts masked at level 6 or above, as
- * each handler runs until it lowers its mask, one in a handler the vblank's
- * chain runs ahead of its own, and an exception under SR.BL, which resets
- * the CPU. the sound CPU plays on through each */
+ * the interrupt still runs. a priority-15 timer 1 watchdog (TUNI1, once a
+ * second) watches the vblank counter itself and writes a STALL report after
+ * STALL_TICKS seconds without a vblank, catching hangs with interrupts
+ * masked at level 6 to 14 or stuck inside a vblank/bus handler. only a hang
+ * with SR.BL set or an exception under SR.BL (which resets the CPU) remains
+ * outside it. the sound CPU plays on through each */
 #ifndef ENGINE_DC_CRASH_H
 #define ENGINE_DC_CRASH_H
 

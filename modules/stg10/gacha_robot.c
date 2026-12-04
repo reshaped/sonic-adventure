@@ -1781,12 +1781,16 @@ static int gacha_wall_stop(struct task *robot, struct task *wall_task)
         return FALSE;
     }
     pos.z = 1.25F;
+#ifdef NONMATCHING
+    zam_vec3_place_y(&wall->pos.x, wall->ang, &pos.x, &work->pos.x);
+#else
     njPushMatrix(NULL);
     njUnitMatrix(NULL);
     njTranslateV(NULL, &wall->pos);
     TURN(njRotateY, wall->ang);
     njCalcPoint(NULL, &pos, &work->pos);
     njPopMatrix(1);
+#endif
     /* @hack spelling: a zero of its own, which puts the cursor's ADD #12,R4
      * ahead of the FLDI0 (0x0c90ea04); with 0.0F in each store, the two swap
      * and 4 of 167 words differ */

@@ -121,14 +121,14 @@ SITES = {
          '    native_hook_task_destroy(task);\n    native_task_destroy(task);\n'),
         # the adapter keys a draw to the task whose step runs, a child's as a
         # root's
-        ('                present_run(task, step);\n#else', '                native_task_step(task, step);\n#else'),
+        ('                present_run(task, step);\n#endif\n#else', '                native_task_step(task, step);\n#endif\n#else'),
         ('        present_run(child, child->step);\n#else', '        native_task_step(child, child->step);\n#else'),
         ('void task_draw_level(int level)\n{\n    struct task *task;\n    struct task *next;\n'
          '    void (*draw)(struct task *task);\n\n',
          'void task_draw_level(int level)\n{\n    struct task *task;\n    struct task *next;\n'
          '    void (*draw)(struct task *task);\n\n    native_draw_level(level);\n'),
-        ('        present_draw(task, draw);\n#else', '        native_task_draw(task, draw);\n#else'),
-        ('        present_draw(child, draw);\n#else', '        native_task_draw(child, draw);\n#else'),
+        ('        present_draw(task, draw);\n#endif\n#else', '        native_task_draw(task, draw);\n#endif\n#else'),
+        ('        present_draw(child, draw);\n#endif\n#else', '        native_task_draw(child, draw);\n#endif\n#else'),
         ('    task = task_alloc(level, step);\n',
          '    native_hook_task_flags(flags);\n    task = task_alloc(level, step);\n'),
         ('    task = task_free_list;\n    if (task == NULL) {\n        return NULL;\n    }\n    none = NULL;\n',

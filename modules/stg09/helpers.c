@@ -270,11 +270,15 @@ void casino_world_set_model(struct task *task, NJS_MODEL *model, Float radius)
              * model, the two trade, and 64 of its 86 words differ */
             center = copy->model->center;
             ang = work->ang.y;
+#ifdef NONMATCHING
+            zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+#else
             njPushMatrix(&_unit_matrix_);
             njTranslateV(NULL, &work->pos);
             TURN(njRotateY, ang);
             njCalcPoint(NULL, &center, &center);
             njPopMatrix(1);
+#endif
             /* @hack type: copy->pos, a Float[3], stored in place as an
              * NJS_POINT3, which SHC moves as words (MOV.L at 0x0c90c080
              * to 0x0c90c090). without it, as three element stores, the function
@@ -308,11 +312,15 @@ void casino_world_test_near(struct task *task, Float radius)
     if (copy) {
         center = copy->model->center;
         ang = work->ang.y;
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, ang);
         njCalcPoint(NULL, &center, &center);
         njPopMatrix(1);
+#endif
         /* @hack type: copy->pos, a Float[3], stored in place as an NJS_POINT3,
          * which SHC moves as words (MOV.L at 0x0c90c17c to 0x0c90c18c). without
          * it, as three element stores, 20 of 79 words differ */
@@ -375,10 +383,14 @@ void casino_turn_to(struct task *task, NJS_VECTOR *move, Angle ang)
         vector_difference(COORDS(&work->pos), COORDS(&player->pos),
                           COORDS(&offset));
         before = offset;
+#ifdef NONMATCHING
+        zam_vec3_turn_y(turn, &offset.x, &offset.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, turn);
         njCalcVector(NULL, &offset, &offset);
         njPopMatrix(1);
+#endif
         vector_subtract(COORDS(&before), COORDS(&offset));
     } else {
         vector_clear(COORDS(&offset));
@@ -429,10 +441,14 @@ void casino_carry_turn(struct task *task, NJS_VECTOR *move, Angle turn,
         if (record && record->ground_object == WORLD(work)->copy) {
             vector_difference(COORDS(&work->pos), COORDS(&player->pos),
                               offset.coords);
+#ifdef NONMATCHING
+            zam_vec3_turn_y(turn, &offset.vector.x, &offset.vector.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateY, turn);
             njCalcVector(NULL, &offset.vector, &offset.vector);
             njPopMatrix(1);
+#endif
             distance = njSqrt((offset.vector.x * offset.vector.x) +
                               (offset.vector.z * offset.vector.z));
             if (distance > CLIMB_AXIS &&
@@ -455,10 +471,14 @@ void casino_carry_turn(struct task *task, NJS_VECTOR *move, Angle turn,
         vector_difference(COORDS(&work->pos), COORDS(&player->pos),
                           offset.coords);
         before = offset;
+#ifdef NONMATCHING
+        zam_vec3_turn_y(turn, &offset.vector.x, &offset.vector.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, turn);
         njCalcVector(NULL, &offset.vector, &offset.vector);
         njPopMatrix(1);
+#endif
         /* @hack type: before as an array through a cast of its address. force
          * then takes R10 and move R11 (0x0c90c4a2, 0x0c90c5b0). as
          * before.coords, the two trade, and 12 of its 286 words differ */

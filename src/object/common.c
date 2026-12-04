@@ -471,12 +471,17 @@ void object_turn_back(struct task_work *work, NJS_VECTOR *vector)
     from.x = vector->x;
     from.y = vector->y;
     from.z = vector->z;
+#ifdef NONMATCHING
+    zam_vec3_turn_zxy(-work->ang.x, -work->ang.y, -work->ang.z, &from.x,
+                      &vector->x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, -work->ang.y);
     TURN(njRotateX, -work->ang.x);
     TURN(njRotateZ, -work->ang.z);
     njCalcVector(NULL, &from, vector);
     njPopMatrix(1);
+#endif
 }
 
 void object_turn(struct task_work *work, NJS_VECTOR *vector)
@@ -486,12 +491,17 @@ void object_turn(struct task_work *work, NJS_VECTOR *vector)
     from.x = vector->x;
     from.y = vector->y;
     from.z = vector->z;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, work->ang.y, work->ang.z, &from.x,
+                      &vector->x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, work->ang.y);
     njCalcVector(NULL, &from, vector);
     njPopMatrix(1);
+#endif
 }
 
 void object_init(void)

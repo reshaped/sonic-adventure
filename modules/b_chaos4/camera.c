@@ -249,12 +249,34 @@ static void place_camera(void)
         searching = FALSE;
     }
     pos = follow;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    {
+        shz_sincos_t sc = zam_fsca(camera_ang);
+
+        pos.x += camera_distance * sc.sin;
+        pos.z += camera_distance * sc.cos;
+        pos.y += CAMERA_HEIGHT;
+        target = follow;
+        target.x -= LOOK_BEYOND * sc.sin;
+        target.z -= LOOK_BEYOND * sc.cos;
+    }
+#else
     pos.x += camera_distance * njSin(camera_ang);
     pos.z += camera_distance * njCos(camera_ang);
     pos.y += CAMERA_HEIGHT;
     target = follow;
     target.x -= LOOK_BEYOND * njSin(camera_ang);
     target.z -= LOOK_BEYOND * njCos(camera_ang);
+#endif
+#else
+    pos.x += camera_distance * njSin(camera_ang);
+    pos.z += camera_distance * njCos(camera_ang);
+    pos.y += CAMERA_HEIGHT;
+    target = follow;
+    target.x -= LOOK_BEYOND * njSin(camera_ang);
+    target.z -= LOOK_BEYOND * njCos(camera_ang);
+#endif
     if (camera_snap) {
         camera_state->pos.x = pos.x;
         camera_state->pos.y = pos.y;
@@ -315,8 +337,22 @@ static void search_for_room(void)
             if ((side > 0 && !up_walled) || (side < 0 && !down_walled)) {
                 turn = step * side;
                 pos = player_work[0]->pos;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+                {
+                    shz_sincos_t sc = zam_fsca((turn * SEARCH_TURN) + outward);
+
+                    pos.x += SEARCH_REACH * sc.sin;
+                    pos.z += SEARCH_REACH * sc.cos;
+                }
+#else
                 pos.x += SEARCH_REACH * njSin((turn * SEARCH_TURN) + outward);
                 pos.z += SEARCH_REACH * njCos((turn * SEARCH_TURN) + outward);
+#endif
+#else
+                pos.x += SEARCH_REACH * njSin((turn * SEARCH_TURN) + outward);
+                pos.z += SEARCH_REACH * njCos((turn * SEARCH_TURN) + outward);
+#endif
                 pos.y += CAMERA_HEIGHT;
                 if (wall_near(&pos, SEARCH_ROOM)) {
                     if (side > 0) {
@@ -509,9 +545,25 @@ void chaos4_camera_orbit_start(void)
 static void orbit_step(struct camera_view *view)
 {
     orbit_ang += ORBIT_TURN;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    {
+        shz_sincos_t sc = zam_fsca(orbit_ang);
+
+        camera_state->pos.x = chaos4_pos->x + (ORBIT_DISTANCE * sc.sin);
+        camera_state->pos.y = chaos4_pos->y;
+        camera_state->pos.z = chaos4_pos->z + (ORBIT_DISTANCE * sc.cos);
+    }
+#else
     camera_state->pos.x = chaos4_pos->x + (ORBIT_DISTANCE * njSin(orbit_ang));
     camera_state->pos.y = chaos4_pos->y;
     camera_state->pos.z = chaos4_pos->z + (ORBIT_DISTANCE * njCos(orbit_ang));
+#endif
+#else
+    camera_state->pos.x = chaos4_pos->x + (ORBIT_DISTANCE * njSin(orbit_ang));
+    camera_state->pos.y = chaos4_pos->y;
+    camera_state->pos.z = chaos4_pos->z + (ORBIT_DISTANCE * njCos(orbit_ang));
+#endif
     camera_state->target.x = chaos4_pos->x;
     camera_state->target.y = chaos4_pos->y;
     camera_state->target.z = chaos4_pos->z;

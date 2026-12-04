@@ -105,11 +105,15 @@ static void hook_run(struct task *task)
             *out++ = SPOT_X;
             *out++ = SPOT_Y;
             *out = SPOT_Z;
+#ifdef NONMATCHING
+            zam_vec3_place_y(&work->pos.x, work->ang.y, &spot.x, &spot.x);
+#else
             njPushMatrix(&_unit_matrix_);
             njTranslateV(NULL, &work->pos);
             TURN(njRotateY, work->ang.y);
             njCalcPoint(NULL, &spot, &spot);
             njPopMatrix(1);
+#endif
             out = &pull.x;
             spot_at = &spot.x;
             player_at = &player_work[player]->pos.x;

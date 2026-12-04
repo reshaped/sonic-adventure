@@ -503,12 +503,17 @@ static void bird_step(struct task *task)
          * bytes to 76, and 178 of 340 words differ */
         up.x = up.z = 0.0F;
         up.y = PERCH_HEIGHT;
+#ifdef NONMATCHING
+        zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z, &up.x,
+                          &to.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, player->ang.z);
         TURN(njRotateX, player->ang.x);
         TURN(njRotateY, -player->ang.y);
         njCalcVector(NULL, &up, &to);
         njPopMatrix(1);
+#endif
         to.x += player->pos.x;
         to.y += player->pos.y;
         to.z += player->pos.z;

@@ -245,10 +245,14 @@ static void camera_swing(void)
         from.x = garden_camera_pos.x - garden_camera_aim.x;
         from.y = 0.0F;
         from.z = garden_camera_pos.z - garden_camera_aim.z;
+#ifdef NONMATCHING
+        zam_vec3_turn_y(step, &from.x, &to.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, step);
         njCalcVector(NULL, &from, &to);
         njPopMatrix(1);
+#endif
         garden_camera_pos.x = garden_camera_aim.x + to.x;
         garden_camera_pos.z = garden_camera_aim.z + to.z;
     }

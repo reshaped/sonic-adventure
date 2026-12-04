@@ -70,9 +70,15 @@ engine/dc/owner.c              backend    picture
 engine/dc/owner.h              backend    picture
 engine/dc/sa1/                 drawer     picture
 engine/dc/sa_dc.h              backend    picture
+engine/dc/sh4zam_splash.c      game       picture
+engine/dc/sh4zam_splash.h      game       picture
 engine/dc/sprite.c             game       both    # sprite_draw_3d keeps which step draws, the frame's timer and the split frame's record, and includes the sprite sends, sa1/sprite.h
+engine/dc/turn.c               sdk        play
+engine/dc/turn.h               sdk        play
 engine/dc/unfused.c            game       play
 engine/dc/wide.c               game       picture
+engine/dc/xmtrx.c              sdk        play
+engine/dc/xmtrx.h              sdk        play
 engine/include/                contract   picture
 engine/include/sa_pc.h         backend    picture
 engine/native/                 backend    play

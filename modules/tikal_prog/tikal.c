@@ -1031,12 +1031,17 @@ static void tikal_look_step(struct task *task)
             facing.y = facing.z = 0.0F;
             facing.x = 1.0F;
             player_turn_to_world(owner, &facing);
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(target->ang.x, target->ang.y, target->ang.z,
+                              &event->look_pos.x, &direction.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, target->ang.z);
             TURN(njRotateX, target->ang.x);
             TURN(njRotateY, target->ang.y);
             njCalcVector(NULL, &event->look_pos, &direction);
             njPopMatrix(1);
+#endif
             njAddVector(&direction, &target->pos);
             njSubVector(&direction, &shape->center);
             vector_get_angles(&direction, &facing, angles);

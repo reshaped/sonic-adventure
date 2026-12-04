@@ -753,12 +753,16 @@ Bool fish_sweep(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
         up.x = 0.0F;
         up.y = 1.0F;
         up.z = 0.0F;
+#ifdef NONMATCHING
+        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, &up.x, &normal.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, ang->z);
         TURN(njRotateX, ang->x);
         TURN(njRotateY, ang->y);
         njCalcVector(NULL, &up, &normal);
         njPopMatrix(1);
+#endif
         ball->normal = normal;
     }
     ball->pos = *pos;

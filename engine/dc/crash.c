@@ -62,6 +62,20 @@
 #define BUS_NORMAL REG(0xa05f6900)
 #define BUS_EXTERNAL REG(0xa05f6904)
 #define BUS_ERROR REG(0xa05f6908)
+/* timer 1's registers and IPRA for the priority-15 stall watchdog, which
+ * ticks once a second (50 MHz / 1024 = 48828 counts) and catches hangs even
+ * when interrupts are masked at level 6..14 or stuck in a vblank handler */
+#define TSTR (*(volatile Uint8 *)0xffd80004)
+#define TCOR1 (*(volatile Uint32 *)0xffd80014)
+#define TCNT1 (*(volatile Uint32 *)0xffd80018)
+#define TCR1 (*(volatile Uint16 *)0xffd8001c)
+#define IPRA (*(volatile Uint16 *)0xffd00004)
+#define STR1 0x02
+#define UNF 0x0100
+#define UNIE 0x0020
+#define TICK_PRIORITY 0x0f00
+#define TICK_COUNTS 48828
+#define STALL_TICKS 10
 
 /* SR's bits that block exceptions and interrupts, select the second
  * register bank and disable the FPU, and its interrupt mask */
@@ -322,6 +336,11 @@ static Uint32 ended;
 static Uint32 sent;
 static Uint32 idle;
 static Uint32 again;
+/* vblanks counted by hang_vblank and watched once a second by timer 1's
+ * priority-15 stall_tick handler */
+static volatile Uint32 vblanks;
+static Uint32 ticked;
+static Uint32 stalled;
 /* the PC the latest vblank found, or 0 before the first. seen holds the
  * latest seen_count of the PCs that differ, which the vblanks found since
  * the game last ran, the latest first */
@@ -1115,6 +1134,7 @@ static void hang_vblank(void *arg)
     int line;
 
     (void)arg;
+    vblanks++;
     vblank_last = vblank_pc(outer_frame());
     /* a frame's end is the game running, and so is a picture sent to be
      * shown. the count moves as the game asks a flip, ahead of the flip
@@ -1152,12 +1172,75 @@ static void hang_vblank(void *arg)
     set_imask(imask);
 }
 
+/* priority-15 timer 1 interrupt: clears UNF after reading TCR1 per the SH-4
+ * TMU specification, and reports STALL if hang_vblank has not run for
+ * STALL_TICKS consecutive seconds */
+static void stall_tick(void)
+{
+    char text[COLUMNS + 1];
+    char *to;
+    Uint32 under;
+    int imask;
+    int line;
+
+    (void)TCR1;
+    TCR1 &= ~UNF;
+    if (vblanks != ticked) {
+        ticked = vblanks;
+        stalled = 0;
+        return;
+    }
+    if (++stalled < STALL_TICKS) {
+        return;
+    }
+    imask = get_imask();
+    set_imask(IMASK_ALL);
+    under = read_vblank();
+    line = show_what("STALL", stalled, NULL);
+    if (under != 0) {
+        to = field(text, text, "IN A HANDLER OVER", under, text + COLUMNS);
+        *to = 0;
+        draw(line++, text);
+    }
+    line = show_where(line);
+    line = show_game(line);
+    line = show_registers(line);
+    line = show_vblank(line);
+    show_callers(line, stopped.sp);
+    set_imask(imask);
+}
+
+/* arm timer 1 at priority 15 if it is stopped and its USER_VECT slot still
+ * holds syIntBrkRteRte, so nothing else owns it */
+static void start_ticks(void)
+{
+    int imask;
+
+    imask = get_imask();
+    set_imask(IMASK_ALL);
+    if (!(TSTR & STR1) &&
+        USER_VECT(SYD_INT_EVENT_TUNI1) == (Uint32)syIntBrkRteRte) {
+        ticked = vblanks;
+        stalled = 0;
+        USER_VECT(SYD_INT_EVENT_TUNI1) = (Uint32)stall_tick;
+        /* read TCR1 before clearing UNF per the SH-4 TMU specification */
+        (void)TCR1;
+        TCR1 = SYD_TMR_CLOCK_P1024 | UNIE;
+        TCOR1 = TICK_COUNTS - 1;
+        TCNT1 = TICK_COUNTS - 1;
+        IPRA |= TICK_PRIORITY;
+        TSTR |= STR1;
+    }
+    set_imask(imask);
+}
+
 void crash_frame(void)
 {
     if (!started) {
         started = TRUE;
         syChainAddHandler(SYD_CHAIN_EVENT_IML6_VBLANK, hang_vblank,
                           CHAIN_PRIORITY, NULL);
+        start_ticks();
     }
     frames++;
 }

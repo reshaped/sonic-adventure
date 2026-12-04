@@ -1070,10 +1070,15 @@ static void police_draw_lights(struct task_work *work,
         direction.x = 1.0F;
         direction.y = 0.0F;
         direction.z = 0.0F;
+#ifdef NONMATCHING
+        zam_vec3_turn_y(police_lamp_phases[i] + POLICE_SIREN(record),
+                        &direction.x, &facing.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, police_lamp_phases[i] + POLICE_SIREN(record));
         njCalcVector(NULL, &direction, &facing);
         njPopMatrix(1);
+#endif
         dot = -njInnerProduct(&facing, &view);
         if (dot < 0.0F) {
             dot *= -1.0F;
@@ -1407,16 +1412,25 @@ static void police_edit_draw(struct task *task)
     edge.y = 0.0F;
     edge.z = 0.0F;
     for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x, &from.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, i * ENEMY_RANGE_TURN);
         njCalcPoint(NULL, &edge, &from);
         njPopMatrix(1);
+#endif
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN, &edge.x,
+                         &to.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, (i + 1) * ENEMY_RANGE_TURN);
         njCalcPoint(NULL, &edge, &to);
         njPopMatrix(1);
+#endif
         draw_line_v(&from, &to);
     }
     njSetTexture(&police_texlist);

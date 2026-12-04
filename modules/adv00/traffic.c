@@ -959,6 +959,62 @@ static void car_draw_lights(struct task_work *work, Bool lit)
     }
 }
 
+#ifdef NONMATCHING
+/* per-color copies of CAR_PLAIN's and CAR_LIKE_PARKED's root object, model,
+ * action and 9 materials so simultaneous Station Square cars each replay with
+ * their own paint texture instead of overwriting one shared material */
+#define CAR_COLOR_COUNT 6
+#define CAR_MAT_COUNT 9
+static NJS_MATERIAL plain_car_mats[CAR_COLOR_COUNT][CAR_MAT_COUNT];
+static NJS_MODEL plain_car_models[CAR_COLOR_COUNT];
+static NJS_OBJECT plain_car_objects[CAR_COLOR_COUNT];
+static NJS_ACTION plain_car_actions[CAR_COLOR_COUNT];
+static NJS_MATERIAL parked_car_mats[CAR_COLOR_COUNT][CAR_MAT_COUNT];
+static NJS_MODEL parked_car_models[CAR_COLOR_COUNT];
+static NJS_OBJECT parked_car_objects[CAR_COLOR_COUNT];
+static NJS_ACTION parked_car_actions[CAR_COLOR_COUNT];
+
+static NJS_ACTION *colored_car_action(int kind, int color, NJS_ACTION *base)
+{
+    NJS_ACTION *actions;
+    NJS_OBJECT *objects;
+    NJS_MODEL *models;
+    NJS_MATERIAL *mats;
+    int mat_index;
+    int i;
+
+    if (color < 0 || color >= CAR_COLOR_COUNT) {
+        return base;
+    }
+    if (kind == CAR_PLAIN) {
+        actions = plain_car_actions;
+        objects = plain_car_objects;
+        models = plain_car_models;
+        mats = plain_car_mats[color];
+        mat_index = 0;
+    } else {
+        actions = parked_car_actions;
+        objects = parked_car_objects;
+        models = parked_car_models;
+        mats = parked_car_mats[color];
+        mat_index = 2;
+    }
+    if (actions[color].object == NULL) {
+        for (i = 0; i < CAR_MAT_COUNT; i++) {
+            mats[i] = base->object->model->mats[i];
+        }
+        mats[mat_index].attr_texId = car_colors[color];
+        models[color] = *base->object->model;
+        models[color].mats = mats;
+        objects[color] = *base->object;
+        objects[color].model = &models[color];
+        actions[color] = *base;
+        actions[color].object = &objects[color];
+    }
+    return &actions[color];
+}
+#endif
+
 static void car_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -1007,6 +1063,12 @@ static void car_draw(struct task *task)
     njSetTexture(&sscar_texlist);
     action = car_kinds[kind].action;
     object = action->object;
+#ifdef NONMATCHING
+    (void)object;
+    if (kind == CAR_PLAIN || kind == CAR_LIKE_PARKED) {
+        action = colored_car_action(kind, color, action);
+    }
+#else
     switch (kind) {
     /* @hack redundant: CAR_PLAIN's case in a bare scope, which gives R1 the
      * model and R2 its materials in CAR_LIKE_PARKED's case (MOV.L
@@ -1028,6 +1090,7 @@ static void car_draw(struct task *task)
         object->model->mats[2].attr_texId = car_colors[color];
         break;
     }
+#endif
     draw_action(action, motion->frame);
     njPopMatrix(1);
     switch (story_get_time()) {
@@ -1125,11 +1188,15 @@ static void car_carry_turn(struct task *task, Angle turn, int player)
     offset.x = before.x = rider->pos.x - work->pos.x;
     offset.y = before.y = rider->pos.y - work->pos.y;
     offset.z = before.z = rider->pos.z - work->pos.z;
+#ifdef NONMATCHING
+    zam_vec3_turn_y(turn, &offset.x, &turned.x);
+#else
     njPushMatrix(NULL);
     njUnitMatrix(NULL);
     TURN(njRotateY, turn);
     njCalcVector(NULL, &offset, &turned);
     njPopMatrix(1);
+#endif
     force->speed.x += turned.x - before.x;
     force->speed.y += turned.y - before.y;
     force->speed.z += turned.z - before.z;

@@ -7,6 +7,13 @@
 #include "object/placement.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+#include <shinobi.h>
+
+#include "engine/dc/overlay.h"
+#endif
+#endif
 
 #define TASK_COUNT 4096
 #define HEAP_SIZE 0x90000
@@ -304,7 +311,18 @@ void task_step_level(int level)
             if (step != NULL) {
 #ifdef NONMATCHING
                 /* keys the step's draws to task, for the split frame */
+#ifdef DREAMCAST
+                if (overlay_timing) {
+                    Uint32 began = syTmrGetCount();
+
+                    present_run(task, step);
+                    overlay_task_time(step, began, FALSE);
+                } else {
+                    present_run(task, step);
+                }
+#else
                 present_run(task, step);
+#endif
 #else
                 step(task);
 #endif
@@ -330,7 +348,18 @@ void task_draw_level(int level)
 #ifdef NONMATCHING
         /* present_draw takes a task with no callback too: the second
          * picture may replay the draws its step made */
+#ifdef DREAMCAST
+        if (overlay_timing && draw != NULL) {
+            Uint32 began = syTmrGetCount();
+
+            present_draw(task, draw);
+            overlay_task_time(draw, began, TRUE);
+        } else {
+            present_draw(task, draw);
+        }
+#else
         present_draw(task, draw);
+#endif
 #else
         if (draw != NULL) {
             draw(task);
@@ -354,7 +383,18 @@ void task_draw_children(struct task *task)
 #ifdef NONMATCHING
         /* present_draw takes a task with no callback too: the second
          * picture may replay the draws its step made */
+#ifdef DREAMCAST
+        if (overlay_timing && draw != NULL) {
+            Uint32 began = syTmrGetCount();
+
+            present_draw(child, draw);
+            overlay_task_time(draw, began, TRUE);
+        } else {
+            present_draw(child, draw);
+        }
+#else
         present_draw(child, draw);
+#endif
 #else
         if (draw != NULL) {
             draw(child);

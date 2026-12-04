@@ -425,12 +425,37 @@ Bool path_sample(struct path *path, struct path_sample *sample)
     sample->pos_copy.x = sample->pos.x;
     sample->pos_copy.y = sample->pos.y;
     sample->pos_copy.z = sample->pos.z;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    {
+        shz_sincos_t pz = zam_fsca(sample->ang_z);
+        shz_sincos_t px = zam_fsca(sample->ang_x);
+        shz_sincos_t sz = zam_fsca(sample->smooth_z);
+        shz_sincos_t sx = zam_fsca(sample->smooth_x);
+
+        sample->up.x = -(pz.sin * px.cos);
+        sample->up.y = pz.cos * px.cos;
+        sample->up.z = px.sin;
+        sample->smooth_up.x = -(sz.sin * sx.cos);
+        sample->smooth_up.y = sz.cos * sx.cos;
+        sample->smooth_up.z = sx.sin;
+    }
+#else
     sample->up.x = -(njSin(sample->ang_z) * njCos(sample->ang_x));
     sample->up.y = njCos(sample->ang_z) * njCos(sample->ang_x);
     sample->up.z = njSin(sample->ang_x);
     sample->smooth_up.x = -(njSin(sample->smooth_z) * njCos(sample->smooth_x));
     sample->smooth_up.y = njCos(sample->smooth_z) * njCos(sample->smooth_x);
     sample->smooth_up.z = njSin(sample->smooth_x);
+#endif
+#else
+    sample->up.x = -(njSin(sample->ang_z) * njCos(sample->ang_x));
+    sample->up.y = njCos(sample->ang_z) * njCos(sample->ang_x);
+    sample->up.z = njSin(sample->ang_x);
+    sample->smooth_up.x = -(njSin(sample->smooth_z) * njCos(sample->smooth_x));
+    sample->smooth_up.y = njCos(sample->smooth_z) * njCos(sample->smooth_x);
+    sample->smooth_up.z = njSin(sample->smooth_x);
+#endif
     njUnitVector(&delta);
     sample->ahead = delta;
     return TRUE;

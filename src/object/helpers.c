@@ -460,6 +460,9 @@ Bool player_get_middle(Uint8 player, int steps, NJS_POINT3 *pos,
     up.x = 0.0F;
     up.y = record->consts.height * 0.5F;
     up.z = 0.0F;
+#ifdef NONMATCHING
+    zam_vec3_place_yxz(&pos->x, ang->x, ang->y, ang->z, &up.x, &pos->x);
+#else
     njPushMatrix(NULL);
     njUnitMatrix(NULL);
     njTranslateV(NULL, pos);
@@ -468,6 +471,7 @@ Bool player_get_middle(Uint8 player, int steps, NJS_POINT3 *pos,
     TURN(njRotateY, ang->y);
     njCalcPoint(NULL, &up, pos);
     njPopMatrix(1);
+#endif
     return TRUE;
 }
 

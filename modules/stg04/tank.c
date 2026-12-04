@@ -598,12 +598,17 @@ static void tank_add_side(struct task *task)
             offset.y = 8.0F;
         }
         offset.z = 0.0F;
+#ifdef NONMATCHING
+        zam_vec3_turn_yxz(work->ang.x, work->ang.y, work->ang.z, &offset.x,
+                          &moved.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, work->ang.z);
         TURN(njRotateX, work->ang.x);
         TURN(njRotateY, work->ang.y);
         njCalcVector(NULL, &offset, &moved);
         njPopMatrix(1);
+#endif
         side_work->pos.x = work->pos.x + moved.x;
         side_work->pos.y = work->pos.y + moved.y;
         side_work->pos.z = work->pos.z + moved.z;

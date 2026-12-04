@@ -133,11 +133,15 @@ static void tube_world_test_near(struct task *task, Float radius)
     if (copy) {
         center = copy->model->center;
         ang = work->ang.y;
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, ang);
         njCalcPoint(NULL, &center, &center);
         njPopMatrix(1);
+#endif
         /* @hack type: copy->pos, a Float[3], stored in place as an
          * NJS_POINT3; without it, as three element stores, 33 of 79 words
          * differ */
@@ -243,10 +247,14 @@ static void tube_turn(struct task *task, Angle turn, Float radius,
         *out++ = *player_pos++ - *tube_pos++;
         *out = *player_pos - *tube_pos;
         before = offset;
+#ifdef NONMATCHING
+        zam_vec3_turn_y(turn, &offset.x, &offset.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, turn);
         njCalcVector(NULL, &offset, &offset);
         njPopMatrix(1);
+#endif
         /* @hack spelling: before taken from offset a Float at a time through
          * byte cursors; through the members, 56 of 286 words differ */
         {

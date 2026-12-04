@@ -735,12 +735,16 @@ Bool player_upright(struct task_work *work)
 
     up.x = up.z = 0.0F;
     up.y = 1.0F;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &up.x, &turned.x);
+#else
     matrix_push_unit();
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, -work->ang.y);
     njCalcVector(NULL, &up, &turned);
     njPopMatrix(1);
+#endif
     njCalcVector(NULL, &turned, &up);
     return up.y > 0.0F;
 }
@@ -2753,12 +2757,16 @@ void player_accel_board_brake(struct task_work *work,
         turned.x = speed.x;
         turned.y = speed.y;
         turned.z = speed.z;
+#ifdef NONMATCHING
+        zam_vec3_turn_zxy(-work->ang.x, rot, -work->ang.z, &turned.x, &speed.x);
+#else
         matrix_push_unit();
         TURN(njRotateY, rot);
         TURN(njRotateX, -work->ang.x);
         TURN(njRotateZ, -work->ang.z);
         njCalcVector(NULL, &turned, &speed);
         njPopMatrix(1);
+#endif
         keep = 0.5F;
         rest = 1.0F - keep;
         record->speed.x = (keep * record->speed.x) + (speed.x * rest);
@@ -6768,12 +6776,17 @@ void player_turn_back(struct task_work *work, NJS_VECTOR *vector)
     local.y = *(const Float *)from;
     from += sizeof(Float);
     local.z = *(const Float *)from;
+#ifdef NONMATCHING
+    zam_vec3_turn_zxy(-work->ang.x, work->ang.y, -work->ang.z, &local.x,
+                      &vector->x);
+#else
     matrix_push_unit();
     TURN(njRotateY, work->ang.y);
     TURN(njRotateX, -work->ang.x);
     TURN(njRotateZ, -work->ang.z);
     njCalcVector(NULL, &local, vector);
     njPopMatrix(1);
+#endif
 }
 
 void player_turn_to_world(struct task_work *work, NJS_VECTOR *vector)
@@ -6789,12 +6802,17 @@ void player_turn_to_world(struct task_work *work, NJS_VECTOR *vector)
     local.y = *(const Float *)from;
     from += sizeof(Float);
     local.z = *(const Float *)from;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &local.x,
+                      &vector->x);
+#else
     matrix_push_unit();
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, -work->ang.y);
     njCalcVector(NULL, &local, vector);
     njPopMatrix(1);
+#endif
 }
 
 static void ground_turn_back(NJS_VECTOR *normal, NJS_VECTOR *vector,
@@ -6816,12 +6834,16 @@ static void ground_turn_back(NJS_VECTOR *normal, NJS_VECTOR *vector,
     local.z = *(const Float *)from;
     ang_z = -(Angle)(atan2f(normal->x, normal->y) * ANGLE_PER_RADIAN);
     ang_x = (Angle)(asinf(normal->z) * ANGLE_PER_RADIAN);
+#ifdef NONMATCHING
+    zam_vec3_turn_zxy(-ang_x, ang_y, -ang_z, &local.x, &vector->x);
+#else
     matrix_push_unit();
     TURN(njRotateY, ang_y);
     TURN(njRotateX, -ang_x);
     TURN(njRotateZ, -ang_z);
     njCalcVector(NULL, &local, vector);
     njPopMatrix(1);
+#endif
 }
 
 static void ground_turn_to_world(NJS_VECTOR *normal, NJS_VECTOR *vector,
@@ -6842,12 +6864,16 @@ static void ground_turn_to_world(NJS_VECTOR *normal, NJS_VECTOR *vector,
     local.z = *(const Float *)from;
     ang_z = -(Angle)(atan2f(normal->x, normal->y) * ANGLE_PER_RADIAN);
     ang_x = (Angle)(asinf(normal->z) * ANGLE_PER_RADIAN);
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(ang_x, -ang_y, ang_z, &local.x, &vector->x);
+#else
     matrix_push_unit();
     TURN(njRotateZ, ang_z);
     TURN(njRotateX, ang_x);
     TURN(njRotateY, -ang_y);
     njCalcVector(NULL, &local, vector);
     njPopMatrix(1);
+#endif
 }
 
 /* a speed this slow or slower counts as none */

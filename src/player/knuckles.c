@@ -3136,12 +3136,17 @@ static void knuckles_draw(struct task *task)
         njPushMatrix(NULL);
         offset.x = offset.z = 0.0F;
         offset.y = record->consts.height * 0.5F;
+#ifdef NONMATCHING
+        zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset.x,
+                          &pos.x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, work->ang.z);
         TURN(njRotateX, work->ang.x);
         TURN(njRotateY, -work->ang.y);
         njCalcVector(NULL, &offset, &pos);
         njPopMatrix(1);
+#endif
         pos.x += work->pos.x;
         pos.y += work->pos.y;
         pos.z += work->pos.z;
@@ -4670,12 +4675,17 @@ static void knuckles_carry(struct task_work *work, struct task_motion *motion,
     hands.x -= held->collision->shapes->center.x;
     hands.y -= held->collision->shapes->center.y;
     hands.z -= held->collision->shapes->center.z;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
+                      &offset.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, 0x8000 - work->ang.y);
     njCalcVector(NULL, &hands, &offset);
     njPopMatrix(1);
+#endif
     njAddVector(&held->pos, &offset);
 }
 
@@ -5032,12 +5042,17 @@ static void knuckles_punch(struct task_work *work, struct task_motion *motion,
      * address, across the weld points that follow it in the record. read
      * at a byte offset from the record instead, 176 of 474 words differ */
     vec = (&record->weld_point0)[punch->point];
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &vec.x,
+                      &pos.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, 0x8000 - work->ang.y);
     njCalcVector(NULL, &vec, &pos);
     njPopMatrix(1);
+#endif
     njAddVector(&pos, &work->collision->shapes->center);
     if (record->anim.action == ACTION_PUNCH_5) {
         pos.y += 2.5F;
@@ -5866,12 +5881,17 @@ static void knuckles_look_step(struct task *task)
             facing.y = facing.z = 0.0F;
             facing.x = 1.0F;
             player_turn_to_world(owner, &facing);
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(target->ang.x, target->ang.y, target->ang.z,
+                              &event->look_pos.x, &direction.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, target->ang.z);
             TURN(njRotateX, target->ang.x);
             TURN(njRotateY, target->ang.y);
             njCalcVector(NULL, &event->look_pos, &direction);
             njPopMatrix(1);
+#endif
             njAddVector(&direction, &target->pos);
             njSubVector(&direction, &shape->center);
             vector_get_angles(&direction, &facing, angles);

@@ -174,7 +174,13 @@ static void neon_draw(struct task *task)
             break;
         }
         if (TASK_TIMER(work) > 240) {
+#ifdef NONMATCHING
+            if (!frame_redrawing) {
+                work->timer = 0;
+            }
+#else
             work->timer = 0;
+#endif
         }
     }
     njSetTexture(MODEL(work)->texlist);

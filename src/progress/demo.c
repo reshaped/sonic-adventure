@@ -26,6 +26,11 @@
 #include "system/texture.h"
 #include "system/timer.h"
 #include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+#include "engine/dc/sh4zam_splash.h"
+#endif
+#endif
 
 #define TEXT_1_LENGTH 9
 #define TEXT_2_LENGTH 9
@@ -58,6 +63,12 @@ enum logo_mode {
     LOGO_IDLE = 0,
     LOGO_SHOW = 1,
     LOGO_FADE_OUT = 2,
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    LOGO_SH4ZAM_SHOW = 3,
+    LOGO_SH4ZAM_FADE_OUT = 4,
+#endif
+#endif
     LOGO_END = 15
 };
 
@@ -177,11 +188,44 @@ int logo_step(void)
         break;
     case LOGO_FADE_OUT:
         if (title_fade_step(-LOGO_FADE_SPEED)) {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+            if (sh4zam_splash_load()) {
+                logo_frames = 0;
+                logo_mode = LOGO_SH4ZAM_SHOW;
+            } else {
+                logo_mode = LOGO_END;
+            }
+#else
             logo_mode = LOGO_END;
+#endif
+#else
+            logo_mode = LOGO_END;
+#endif
         }
         title_fade_draw();
         logo_draw();
         break;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    case LOGO_SH4ZAM_SHOW:
+        title_fade_step(LOGO_FADE_SPEED);
+        if (logo_frames++ > LOGO_FRAMES || (pad_press_live[0] & PDD_DGT_ST)) {
+            logo_mode = LOGO_SH4ZAM_FADE_OUT;
+        }
+        title_fade_draw();
+        sh4zam_splash_draw();
+        break;
+    case LOGO_SH4ZAM_FADE_OUT:
+        if (title_fade_step(-LOGO_FADE_SPEED)) {
+            sh4zam_splash_release();
+            logo_mode = LOGO_END;
+        }
+        title_fade_draw();
+        sh4zam_splash_draw();
+        break;
+#endif
+#endif
     case LOGO_END:
         logo_mode = LOGO_IDLE;
         njReleaseTexture(&logo_texlist);

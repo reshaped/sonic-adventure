@@ -157,7 +157,7 @@ GCC_HOT += sdk/ninja/njkm.c
 # And the SH4ZAM bodies make dc compiles in place of Ninja's matrix and
 # vector assembly
 GCC_HOT += sdk/ninja/nj%Matrix.c sdk/ninja/njTranslate% sdk/ninja/njRotate% sdk/ninja/njScale% sdk/ninja/njCalc%
-GCC_HOT += engine/dc/ninja/%
+GCC_HOT += engine/dc/ninja/% engine/dc/turn.c engine/dc/xmtrx.c
 # Ninja's primitive draws and their near clip: 1.6%, Speed Highway
 GCC_HOT += sdk/ninja/njDraw% sdk/ninja/njNearClipping%
 # The game's motion and pose walks, per node: 3.1%, Chaos 0
@@ -179,7 +179,10 @@ GCC_HOT += sdk/runtime/atan2f.c
 GCC_HOT += sdk/runtime/asinf.c sdk/runtime/acosf.c sdk/runtime/memcpy.c
 # The player's step and welds, the camera, the rings' attraction, and
 # util.c's sphere tests: 0.3% added at -Os, Emerald Coast
-GCC_HOT += src/player/player.c src/camera/camera.c src/object/ring.c src/system/util.c
+GCC_HOT += src/player/player.c src/player/sonic.c src/player/tails.c \
+    src/player/knuckles.c src/player/amy.c src/player/e102.c src/player/big.c \
+    src/camera/camera.c src/camera/modes.c src/path/curve.c src/path/steps.c \
+    src/object/ring.c src/system/util.c
 # The sine's series, the VMU screen's pack and unpack, and Emerald Coast's
 # footprints, which -O2 inlines or unrolls: with the runtime's arctangent
 # series, 0.4% added at -Os, Emerald Coast

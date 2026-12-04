@@ -550,16 +550,24 @@ static void shape_draw_bound(struct task_work *work,
     i = 0;
     ang = 0;
     while (i < BOUND_SEGMENTS) {
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, ang, &edge.x, &from.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, ang);
         njCalcPoint(NULL, &edge, &from);
         njPopMatrix(1);
+#endif
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, next, &edge.x, &to.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, next);
         njCalcPoint(NULL, &edge, &to);
         njPopMatrix(1);
+#endif
         draw_line_v(&from, &to);
         i++;
         next += BOUND_TURN;
@@ -2074,12 +2082,22 @@ static Bool rectangle_contains(struct collision_work *collision,
     corners[3].z = radius + depth;
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, rectangle->ang.y + work->ang.y);
+#ifdef NONMATCHING
+    zam_xmtrx_transform_points(corners, turned, 4, sizeof(NJS_POINT3),
+                               sizeof(NJS_POINT3));
+    for (i = 0; i < 4; i++) {
+        corners[i].x = center->x + turned[i].x;
+        corners[i].y = point.y;
+        corners[i].z = center->z + turned[i].z;
+    }
+#else
     for (i = 0; i < 4; i++) {
         njCalcPoint(NULL, &corners[i], &turned[i]);
         corners[i].x = center->x + turned[i].x;
         corners[i].y = point.y;
         corners[i].z = center->z + turned[i].z;
     }
+#endif
     njPopMatrix(1);
     for (i = 0; i < 4; i++) {
         polygon_normal((const char *)&point, (const char *)&corners[i],
@@ -2101,10 +2119,14 @@ static void point_to_local(NJS_POINT3 *pos, NJS_POINT3 *center, Angle ang,
     offset.x = pos->x - center->x;
     offset.y = pos->y - center->y;
     offset.z = pos->z - center->z;
+#ifdef NONMATCHING
+    zam_vec3_turn_y(ang, &offset.x, &turned.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, ang);
     njCalcVector(NULL, &offset, &turned);
     njPopMatrix(1);
+#endif
     local->x = turned.x;
     local->y = turned.y;
     local->z = turned.z;
@@ -2590,10 +2612,14 @@ static void collide_sweep_rectangle2(struct collision_work *collision,
                                    0, &work->pos, NULL);
                 break;
             }
+#ifdef NONMATCHING
+            zam_vec3_turn_z(-ang.z, &local.x, &turned.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, -ang.z);
             njCalcVector(NULL, &local, &turned);
             njPopMatrix(1);
+#endif
             if (turned.x > -radius - width && turned.x < radius + width &&
                 turned.y < radius + other_height - 4.0F &&
                 turned.y > 2.0F - radius - other_height) {
@@ -3814,10 +3840,14 @@ Sint8 collision_get_hit_normal(struct task_work *work, NJS_VECTOR *normal)
         local.x = 0.0F;
         local.y = 0.0F;
         local.z = 1.0F;
+#ifdef NONMATCHING
+        zam_vec3_turn_y(face - ang, &local.x, &normal->x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, face - ang);
         njCalcVector(NULL, &local, normal);
         njPopMatrix(1);
+#endif
         break;
     case SHAPE_RECTANGLE2:
         shape_get_center(other_work, other_shape, &other_pos);

@@ -626,8 +626,22 @@ static void drop_draw(struct task *task)
     njSetConstantMaterial(&drop_color);
     njPushMatrix(NULL);
     size = drop->size * 0.4F;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    {
+        shz_sincos_t sc = zam_fsca(drop->phase);
+
+        scale.x = scale.z = size * (1.0F - (drop->wobble * sc.cos));
+        scale.y = size * (1.0F - (drop->wobble * sc.sin));
+    }
+#else
     scale.x = scale.z = size * (1.0F - (drop->wobble * njCos(drop->phase)));
     scale.y = size * (1.0F - (drop->wobble * njSin(drop->phase)));
+#endif
+#else
+    scale.x = scale.z = size * (1.0F - (drop->wobble * njCos(drop->phase)));
+    scale.y = size * (1.0F - (drop->wobble * njSin(drop->phase)));
+#endif
     if (work->flags & DROP_LANDED) {
         njTranslateV(NULL, &work->pos);
         njScaleV(NULL, &scale);

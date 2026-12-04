@@ -2326,10 +2326,15 @@ static void saru_bomb_start(struct task *task)
     }
     carry_set_kind(work, task->motion, CARRY_KIND_SMALL);
     work->flags &= ~BOMB_WAS_HELD;
+#ifdef NONMATCHING
+    zam_vec3_turn_y(work->ang.x + work->ang.y, &speed.x,
+                    &record->motion.speed.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, work->ang.x + work->ang.y);
     njCalcVector(NULL, &speed, &record->motion.speed);
     njPopMatrix(1);
+#endif
     work->scl.x = 1.0F;
     work->scl.y = 1.0F;
     work->scl.z = 0.0F;
@@ -2713,23 +2718,37 @@ static void saru_edit(struct task *task)
         radius.y = 0.0F;
         radius.z = 0.0F;
         for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
+#ifdef NONMATCHING
+            zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &radius.x,
+                             &from.x);
+#else
             njPushMatrix(&_unit_matrix_);
             njTranslateV(NULL, &work->pos);
             TURN(njRotateY, i * ENEMY_RANGE_TURN);
             njCalcPoint(NULL, &radius, &from);
             njPopMatrix(1);
+#endif
+#ifdef NONMATCHING
+            zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN,
+                             &radius.x, &to.x);
+#else
             njPushMatrix(&_unit_matrix_);
             njTranslateV(NULL, &work->pos);
             TURN(njRotateY, (i + 1) * ENEMY_RANGE_TURN);
             njCalcPoint(NULL, &radius, &to);
             njPopMatrix(1);
+#endif
             draw_line_v(&from, &to);
         }
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, work->ang.x, &radius.x, &pos.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, work->ang.x);
         njCalcPoint(NULL, &radius, &pos);
         njPopMatrix(1);
+#endif
         njSetTexture(&e_saru_texlist);
         njPushMatrix(NULL);
         njTranslateV(NULL, &pos);

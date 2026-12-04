@@ -2542,9 +2542,28 @@ static void e102_draw(struct task *task)
             if (e102_hovering) {
                 njFogDisable();
                 njSetTexture(&e102effect_texlist);
+#ifdef NONMATCHING
+                {
+                    static NJS_MATERIAL flame_mats[4];
+                    static NJS_MODEL flame_models[4];
+                    static NJS_OBJECT flame_objects[4];
+                    int fi = (e102->steps >> 1) & 3;
+
+                    if (flame_objects[fi].model == NULL) {
+                        flame_mats[fi] = *e102_flame->model->mats;
+                        flame_mats[fi].attr_texId = fi + 8;
+                        flame_models[fi] = *e102_flame->model;
+                        flame_models[fi].mats = &flame_mats[fi];
+                        flame_objects[fi] = *e102_flame;
+                        flame_objects[fi].model = &flame_models[fi];
+                    }
+                    draw_tree(&flame_objects[fi]);
+                }
+#else
                 e102_flame->model->mats->attr_texId =
                     ((e102->steps >> 1) & 3) + 8;
                 draw_tree(e102_flame);
+#endif
                 njSetTexture(&e102_texlist);
                 njFogEnable();
                 njColorBlendingMode(NJD_SOURCE_COLOR,
@@ -3402,12 +3421,17 @@ static void e102_let_go(struct task_work *work, struct task_motion *motion,
             toss.x = 1.0F;
             toss.y = 1.0F;
             toss.z = 0.0F;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &toss.x,
+                              &record->held->motion->speed.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, work->ang.z);
             TURN(njRotateX, work->ang.x);
             TURN(njRotateY, -work->ang.y);
             njCalcVector(NULL, &toss, &record->held->motion->speed);
             njPopMatrix(1);
+#endif
         }
         record->held = NULL;
     }
@@ -3465,12 +3489,17 @@ static void e102_carry(struct task_work *work, struct task_motion *motion,
     hands.x -= held->collision->shapes->center.x;
     hands.y -= held->collision->shapes->center.y;
     hands.z -= held->collision->shapes->center.z;
+#ifdef NONMATCHING
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
+                      &offset.x);
+#else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, 0x8000 - work->ang.y);
     njCalcVector(NULL, &hands, &offset);
     njPopMatrix(1);
+#endif
     njAddVector(&held->pos, &offset);
 }
 

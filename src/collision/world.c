@@ -1180,9 +1180,26 @@ void world_tilt_gravity(Angle ang_x, Angle ang_z)
     Float y;
     Float z;
 
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    {
+        shz_sincos_t sx = zam_fsca(-ang_x);
+        shz_sincos_t sz = zam_fsca(-ang_z);
+
+        x = -(sx.cos * sz.sin);
+        y = -(sx.cos * sz.cos);
+        z = sx.sin;
+    }
+#else
     x = -(njCos(-ang_x) * njSin(-ang_z));
     y = -(njCos(-ang_x) * njCos(-ang_z));
     z = njSin(-ang_x);
+#endif
+#else
+    x = -(njCos(-ang_x) * njSin(-ang_z));
+    y = -(njCos(-ang_x) * njCos(-ang_z));
+    z = njSin(-ang_x);
+#endif
     gravity += 3;
     *--gravity = z;
     *--gravity = y;

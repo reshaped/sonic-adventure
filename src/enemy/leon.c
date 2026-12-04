@@ -2202,16 +2202,26 @@ static void leon_edit_draw(struct task *task)
             edge.y = 3.0F;
             edge.z = 0.0F;
             for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
+#ifdef NONMATCHING
+                zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x,
+                                 &from.x);
+#else
                 njPushMatrix(&_unit_matrix_);
                 njTranslateV(NULL, &work->pos);
                 TURN(njRotateY, i * ENEMY_RANGE_TURN);
                 njCalcPoint(NULL, &edge, &from);
                 njPopMatrix(1);
+#endif
+#ifdef NONMATCHING
+                zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN,
+                                 &edge.x, &to.x);
+#else
                 njPushMatrix(&_unit_matrix_);
                 njTranslateV(NULL, &work->pos);
                 TURN(njRotateY, (i + 1) * ENEMY_RANGE_TURN);
                 njCalcPoint(NULL, &edge, &to);
                 njPopMatrix(1);
+#endif
                 draw_line_v(&from, &to);
             }
         } else {
@@ -2231,16 +2241,25 @@ static void leon_edit_draw(struct task *task)
     edge.y = 0.0F;
     edge.z = 0.0F;
     for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x, &from.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, i * ENEMY_RANGE_TURN);
         njCalcPoint(NULL, &edge, &from);
         njPopMatrix(1);
+#endif
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN, &edge.x,
+                         &to.x);
+#else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, (i + 1) * ENEMY_RANGE_TURN);
         njCalcPoint(NULL, &edge, &to);
         njPopMatrix(1);
+#endif
         draw_line_v(&from, &to);
     }
     njSetTexture(&e_leon_texlist);

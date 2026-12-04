@@ -416,3 +416,4 @@ last     src/collision/world.c
 cold     src/system/port.c
 cold     engine/dc/overlay.c
 cold     engine/dc/owner.c
+cold     engine/dc/sh4zam_splash.c

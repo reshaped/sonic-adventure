@@ -1931,12 +1931,17 @@ static void super_dash_step(struct task *task)
         if (player != NULL) {
             vec.x = vec.z = 0.0F;
             vec.y = player_get(DASH(work)->player)->consts.center_y;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z,
+                              &vec.x, &offset.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, player->ang.z);
             TURN(njRotateX, player->ang.x);
             TURN(njRotateY, -player->ang.y);
             njCalcVector(NULL, &vec, &offset);
             njPopMatrix(1);
+#endif
             njAddVector(&offset, &player->pos);
             vec = work->pos;
             work->pos = offset;
@@ -1968,12 +1973,17 @@ static void super_dash_step(struct task *task)
             count = original->model->nbPoint;
             vec.x = vec.z = 0.0F;
             vec.y = player_get(DASH(work)->player)->consts.center_y;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z,
+                              &vec.x, &offset.x);
+#else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, player->ang.z);
             TURN(njRotateX, player->ang.x);
             TURN(njRotateY, -player->ang.y);
             njCalcVector(NULL, &vec, &offset);
             njPopMatrix(1);
+#endif
             njAddVector(&offset, &player->pos);
             vec = work->pos;
             njSubVector(&vec, &offset);

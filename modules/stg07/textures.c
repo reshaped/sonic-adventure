@@ -222,11 +222,24 @@ static void ruin_act2_water_draw(struct task *task)
     NJS_OBJECT *object;
     int i;
 
+#ifdef NONMATCHING
+    /* the step already advanced work->tick for this picture; advancing again
+     * during frame_redrawing would mutate the shared water models' texture
+     * one frame ahead */
+    if (!frame_redrawing) {
+        work->tick++;
+    }
+    njSetTexture(&ruin_water_texlist);
+    if (!frame_redrawing && work->tick >= WATER(work)->frames - 1) {
+        work->tick = 0;
+    }
+#else
     work->tick++;
     njSetTexture(&ruin_water_texlist);
     if (work->tick >= WATER(work)->frames - 1) {
         work->tick = 0;
     }
+#endif
     for (i = 0; i < WATER(work)->count; i++) {
         /* @hack spelling: the list through a local, which SHC reads into R4
          * each pass and indexes by MOV.L @(R0,R4),R13 (0x0c90a930,

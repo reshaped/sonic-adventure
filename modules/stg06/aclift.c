@@ -2653,6 +2653,32 @@ void aclift_step(struct task *task)
 /* draw the doors scl.x open, and the platform scl.y from the top, shaken.
  * each draw sets the lift lamp's texture first. so the reset to
  * LIFT_LAMP_LOADED at the end comes to nothing */
+#ifdef NONMATCHING
+/* copy of aclift_lamp_object with LIFT_LAMP_EMPTY so empty lifts replay with
+ * their own unlit lamp instead of reading aclift_lamp_object after draw
+ * restores LIFT_LAMP_LOADED */
+static NJS_MATERIAL aclift_lamp_empty_mats[9];
+static NJS_MODEL aclift_lamp_empty_model;
+static NJS_OBJECT aclift_lamp_empty_object;
+
+static NJS_OBJECT *aclift_lamp_empty(void)
+{
+    int i;
+
+    if (aclift_lamp_empty_object.model == NULL) {
+        for (i = 0; i < 9; i++) {
+            aclift_lamp_empty_mats[i] = aclift_lamp_object.model->mats[i];
+        }
+        aclift_lamp_empty_mats[LIFT_LAMP_MATERIAL].attr_texId = LIFT_LAMP_EMPTY;
+        aclift_lamp_empty_model = *aclift_lamp_object.model;
+        aclift_lamp_empty_model.mats = aclift_lamp_empty_mats;
+        aclift_lamp_empty_object = aclift_lamp_object;
+        aclift_lamp_empty_object.model = &aclift_lamp_empty_model;
+    }
+    return &aclift_lamp_empty_object;
+}
+#endif
+
 static void aclift_draw(struct task_work *work)
 {
     Angle ang;
@@ -2666,11 +2692,18 @@ static void aclift_draw(struct task_work *work)
     /* NOLINTNEXTLINE(misc-redundant-expression) */
     NJS_OBJECT *lit = 1.0F ? lamp : lamp;
 
+#ifdef NONMATCHING
+    (void)lit;
+    if (!(work->flags & ACLIFT_LOADED)) {
+        lamp = aclift_lamp_empty();
+    }
+#else
     if (work->flags & ACLIFT_LOADED) {
         lit->model->mats[LIFT_LAMP_MATERIAL].attr_texId = LIFT_LAMP_LOADED;
     } else {
         lit->model->mats[LIFT_LAMP_MATERIAL].attr_texId = LIFT_LAMP_EMPTY;
     }
+#endif
     njSetTexture(&aclift_texlist);
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
@@ -2712,7 +2745,10 @@ turn:
     draw_tree(lamp);
     njPopMatrix(1);
     njPopMatrix(1);
+#ifdef NONMATCHING
+#else
     lamp->model->mats[LIFT_LAMP_MATERIAL].attr_texId = LIFT_LAMP_LOADED;
+#endif
 }
 
 static void aclift_destroy(struct task *task)

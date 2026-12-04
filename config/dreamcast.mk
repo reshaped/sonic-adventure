@@ -16,8 +16,9 @@ DC_REPLACED := src/draw/model.src:src/draw/model.c src/draw/sprite.src:engine/dc
 # Ninja's matrix copies, products, turns and inverse, njCalcVector, and its
 # vector sums and cross product, on SH4ZAM, each in place of a C source
 # whose functions are inline assembly
-NINJA_ZAM := njAddVector njCalcVector njGetMatrix njInvertMatrix njMultiMatrix njOuterProduct njRotate njRotateX \
-    njRotateXYZ njRotateY njRotateZ njRotateZXY njSetMatrix njSubVector njUnitMatrix
+NINJA_ZAM := njAddVector njCalcVector njFraction njGetMatrix njInvertMatrix njMultiMatrix njOuterProduct \
+    njPointCamereInterest njRotate njRotateX njRotateXYZ njRotateY njRotateZ njRotateZXY njSetCamera njSetMatrix \
+    njSubVector njUnitMatrix
 DC_REPLACED += $(foreach f,$(NINJA_ZAM),sdk/ninja/$f.c:engine/dc/ninja/$f.c)
 # The game's vector, angle and color math, and its collision meshes' pools
 # and searches, on SH4ZAM
@@ -30,7 +31,8 @@ DC_REPLACED += src/system/math.src:engine/dc/math.c src/collision/mesh.src:engin
 # names: the game's frame end, its toggles and curtain, split frame and
 # skip, which the game reaches through its guards
 DC_ADDED := 1st_read:engine/dc/overlay.c 1st_read:engine/dc/wide.c 1st_read:engine/dc/owner.c \
-    1st_read:engine/dc/crash.c 1st_read:engine/dc/unfused.c \
+    1st_read:engine/dc/crash.c 1st_read:engine/dc/sh4zam_splash.c 1st_read:engine/dc/unfused.c \
+    1st_read:engine/dc/turn.c 1st_read:engine/dc/xmtrx.c \
     $(patsubst %,1st_read:%,$(filter-out $(foreach r,$(DC_REPLACED),$(word 2,$(subst :, ,$r))),$(NONMATCHING_C)))
 
 # DC_STARTS, the output sections of its data, of .rodata, .data and .bss,

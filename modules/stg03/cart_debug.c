@@ -948,12 +948,16 @@ static void camera_demo_edit(void)
 static void camera_demo_turn(struct angles *ang, NJS_VECTOR *vector)
 {
     if (njScalor(vector) != 0.0F) {
+#ifdef NONMATCHING
+        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, &vector->x, &vector->x);
+#else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, ang->z);
         TURN(njRotateX, ang->x);
         TURN(njRotateY, ang->y);
         njCalcVector(NULL, vector, vector);
         njPopMatrix(1);
+#endif
     }
 }
 

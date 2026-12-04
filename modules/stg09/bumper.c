@@ -84,7 +84,13 @@ static void bumper_draw(struct task *task)
     TURN_VIA(njRotateX, work->ang.x, ang);
     if (work->mode != 0) {
         draw_model(&bumper_lit_model);
+#ifdef NONMATCHING
+        if (!frame_redrawing) {
+            work->mode--;
+        }
+#else
         work->mode--;
+#endif
     } else {
         draw_model(&bumper_model);
     }

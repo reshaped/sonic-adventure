@@ -843,6 +843,27 @@ static void burst_statue_run(struct task *task)
     }
 }
 
+#ifdef NONMATCHING
+/* copy of burst_statue_glow_object carrying GLOW_FLAGS permanently so split-
+ * frame replay never sees the restored unlit attrflags */
+static NJS_MATERIAL burst_statue_glow_lit_mat;
+static NJS_MODEL burst_statue_glow_lit_model;
+static NJS_OBJECT burst_statue_glow_lit_object;
+
+static NJS_OBJECT *burst_statue_glow_lit(void)
+{
+    if (burst_statue_glow_lit_object.model == NULL) {
+        burst_statue_glow_lit_mat = burst_statue_glow_object.model->mats[0];
+        burst_statue_glow_lit_mat.attrflags = GLOW_FLAGS;
+        burst_statue_glow_lit_model = *burst_statue_glow_object.model;
+        burst_statue_glow_lit_model.mats = &burst_statue_glow_lit_mat;
+        burst_statue_glow_lit_object = burst_statue_glow_object;
+        burst_statue_glow_lit_object.model = &burst_statue_glow_lit_model;
+    }
+    return &burst_statue_glow_lit_object;
+}
+#endif
+
 static void burst_statue_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -878,10 +899,15 @@ static void burst_statue_draw(struct task *task)
                 njSin(burst_statue_glow_speed * (Float)TASK_TIMER(work) *
                       ANGLE_PER_DEGREE_CUT),
                 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+            (void)attrflags;
+            draw_tree(burst_statue_glow_lit());
+#else
             attrflags = burst_statue_glow_object.model->mats[0].attrflags;
             burst_statue_glow_object.model->mats[0].attrflags = GLOW_FLAGS;
             draw_tree(&burst_statue_glow_object);
             burst_statue_glow_object.model->mats[0].attrflags = attrflags;
+#endif
             draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
             break;
         case STATUE_BURST:
