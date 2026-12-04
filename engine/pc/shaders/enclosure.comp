@@ -1,0 +1,234 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_GOOGLE_include_directive : require
+// the enclosure pass: a world-snapped 3D probe grid (ENCLOSURE_X x Y x Z) plus
+// a global eye fallback measuring how enclosed each region of the world is,
+// from 0 in the open to 1 inside a roofed building or cave.
+//
+// the game lights a stage with one directional light that passes through roofs
+// and walls. outdoors that light is the sun, and shadow rays test it; indoors
+// every sun ray would be blocked though the game lit the room with the same
+// light. measuring enclosure per world cell instead of one camera-wide scalar
+// lets indoor rooms keep their hand-authored lighting while sunlit exteriors
+// visible through doorways, windows and cave mouths still cast crisp shadows
+// and bounce light simultaneously.
+//
+// dispatched as (ENCLOSURE_CELLS + 1, 1, 1) work groups of 64 invocations:
+// work group 0 updates the global eye probe and snapped grid origin; work
+// groups 1..ENCLOSURE_CELLS update the 3D grid cells in parallel, ping-ponged
+// across parity so translating the grid origin has no data race.
+layout(local_size_x = 64) in;
+
+#include "rays.glsl"
+
+const int ENCLOSURE_X = 5;
+const int ENCLOSURE_Y = 3;
+const int ENCLOSURE_Z = 5;
+const int ENCLOSURE_CELLS = 75;
+const float ENCLOSURE_STEP = 120.0;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT world;
+layout(set = 2, binding = 10, std430) buffer Enclosure {
+    // [parity]: xyz = world-snapped grid origin, w = smoothed global eye enclosure
+    vec4 state[2];
+    // ping-ponged [0..ENCLOSURE_CELLS-1] and [ENCLOSURE_CELLS..2*ENCLOSURE_CELLS-1]
+    // negative value marks a buried/invalid probe that trace.comp skips
+    float cells[2 * ENCLOSURE_CELLS];
+} measured;
+
+const int GROUP = 64;
+const int EYE_PROBES = 256;
+const float EYE_AROUND = 800.0;
+const float CELL_AROUND = 500.0;
+// a probe hit closer than this is likely inside solid geometry
+const float BURIED = 4.0;
+const float FEWEST_EYE = 12.0;
+const float FEWEST_CELL = 6.0;
+// the sunlit/open-sky share at or below which a region is fully enclosed, and
+// at or above which it is fully outdoors
+const float NONE = 0.03;
+const float OPEN = 0.30;
+// exponential easing time constants in seconds
+const float EASE_EYE = 0.45;
+const float EASE_CELL = 0.25;
+// the instances a probe hits: all but backdrops and fully translucent meshes
+const uint MASK_SOLID = 8u;
+const float FAR = 1.0e7;
+
+bool met(vec3 o, vec3 d, float far, out float t)
+{
+    rayQueryEXT q;
+
+    rayQueryInitializeEXT(q, world, gl_RayFlagsOpaqueEXT, MASK_SOLID, o, 0.0, d, far);
+    while (rayQueryProceedEXT(q)) {
+    }
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+        return false;
+    }
+    t = rayQueryGetIntersectionTEXT(q, true);
+    return true;
+}
+
+bool met_any(vec3 o, vec3 d, float far)
+{
+    rayQueryEXT q;
+
+    rayQueryInitializeEXT(q, world, gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT,
+                          MASK_SOLID, o, 0.0, d, far);
+    while (rayQueryProceedEXT(q)) {
+    }
+    return rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+shared uint tally[GROUP];
+
+void main()
+{
+    uint now_p = rays.counts.x & 1u;
+    uint prev_p = now_p ^ 1u;
+    vec3 eye = vec3(rays.eye[0].w, rays.eye[1].w, rays.eye[2].w);
+    vec3 snapped = floor(eye / ENCLOSURE_STEP + 0.5) * ENCLOSURE_STEP;
+    uint wg = gl_WorkGroupID.x;
+    uint lid = gl_LocalInvocationIndex;
+
+    if (wg == 0u) {
+        // work group 0: global camera-centered probe (fallback outside the grid)
+        uint met_here = 0u;
+        uint reached_here = 0u;
+
+        for (int i = int(lid); i < EYE_PROBES; i += GROUP) {
+            float y = 1.0 - 2.0 * (float(i) + 0.5) / float(EYE_PROBES);
+            float r = sqrt(max(1.0 - y * y, 0.0));
+            float turn = float(i) * 2.39996323;
+            vec3 way = vec3(r * cos(turn), y, r * sin(turn));
+            float t, beyond;
+
+            if (!met(eye, way, EYE_AROUND, t)) {
+                if (way.y > 0.15) {
+                    met_here += 1u;
+                    reached_here += 1u;
+                }
+                continue;
+            }
+            vec3 at = eye + way * (t - max(0.5, 0.01 * t));
+
+            met_here += 1u;
+            reached_here += met_any(at, rays.to_sun.xyz, FAR) ? 0u : 1u;
+        }
+        tally[lid] = met_here | (reached_here << 16);
+        memoryBarrierShared();
+        barrier();
+        if (lid != 0u) {
+            return;
+        }
+        float surfaces = 0.0;
+        float reached = 0.0;
+
+        for (int i = 0; i < GROUP; i++) {
+            surfaces += float(tally[i] & 0xffffu);
+            reached += float(tally[i] >> 16);
+        }
+        float share = surfaces >= FEWEST_EYE ? reached / surfaces : 1.0;
+        float wanted = 1.0 - smoothstep(NONE, OPEN, share);
+        float eased = 1.0 - exp(-max(rays.clock.y, 0.0) / EASE_EYE);
+        float prev_global = measured.state[prev_p].w;
+        float next_global = rays.counts.w != 0u ? wanted : mix(prev_global, wanted, eased);
+
+        measured.state[now_p] = vec4(snapped, next_global);
+        return;
+    }
+
+    // work groups 1..ENCLOSURE_CELLS: one world-snapped 3D probe per work group
+    int idx = int(wg) - 1;
+
+    if (idx >= ENCLOSURE_CELLS) {
+        return;
+    }
+    int ix = idx % ENCLOSURE_X;
+    int iy = (idx / ENCLOSURE_X) % ENCLOSURE_Y;
+    int iz = idx / (ENCLOSURE_X * ENCLOSURE_Y);
+    vec3 offset = vec3(float(ix) - float(ENCLOSURE_X / 2),
+                       float(iy) - float(ENCLOSURE_Y / 2),
+                       float(iz) - float(ENCLOSURE_Z / 2));
+    vec3 probe = snapped + offset * ENCLOSURE_STEP;
+
+    // 1 Fibonacci probe ray per invocation (64 rays per grid cell)
+    float y = 1.0 - 2.0 * (float(lid) + 0.5) / float(GROUP);
+    float r = sqrt(max(1.0 - y * y, 0.0));
+    float turn = float(lid) * 2.39996323;
+    vec3 way = vec3(r * cos(turn), y, r * sin(turn));
+    uint met_here = 0u;
+    uint reached_here = 0u;
+    uint floor_here = 0u;
+    uint buried_here = 0u;
+    float t;
+
+    if (!met(probe, way, CELL_AROUND, t)) {
+        // upward escape to open sky directly confirms outdoor visibility
+        if (way.y > 0.10) {
+            met_here = 1u;
+            reached_here = 1u;
+        }
+    } else if (t < BURIED) {
+        buried_here = 1u;
+    } else {
+        vec3 at = probe + way * (t - max(0.5, 0.01 * t));
+
+        met_here = 1u;
+        reached_here = met_any(at, rays.to_sun.xyz, FAR) ? 0u : 1u;
+        if (way.y < -0.20) {
+            floor_here = 1u;
+        }
+    }
+    tally[lid] = met_here | (reached_here << 8) | (floor_here << 16) | (buried_here << 24);
+    memoryBarrierShared();
+    barrier();
+    if (lid != 0u) {
+        return;
+    }
+    float surfaces = 0.0;
+    float reached = 0.0;
+    float floors = 0.0;
+    float buried = 0.0;
+
+    for (int i = 0; i < GROUP; i++) {
+        surfaces += float(tally[i] & 0xffu);
+        reached += float((tally[i] >> 8) & 0xffu);
+        floors += float((tally[i] >> 16) & 0xffu);
+        buried += float((tally[i] >> 24) & 0xffu);
+    }
+    // probes buried inside solid walls/floors, or floating in the empty void
+    // beneath outdoor terrain (no floor below them yet blocked above), return
+    // -1.0 so trace.comp ignores them and never leaks indoor lighting onto beaches
+    float share = surfaces >= FEWEST_CELL ? reached / surfaces : 0.0;
+    float raw_enc = 1.0 - smoothstep(NONE, OPEN, share);
+    bool void_under_terrain = raw_enc > 0.25 && floors < 2.0;
+    bool inside_solid = buried >= 8.0;
+    float wanted =
+        (surfaces >= FEWEST_CELL && !void_under_terrain && !inside_solid) ? raw_enc : -1.0;
+
+    // carry forward the same world-space cell from the previous frame if it
+    // stayed within the grid, for smooth shimmer-free transitions
+    float next_val = wanted;
+
+    if (rays.counts.w == 0u && wanted >= 0.0) {
+        vec3 prev_origin = measured.state[prev_p].xyz;
+        ivec3 shift = ivec3(round((snapped - prev_origin) / ENCLOSURE_STEP));
+        int px = ix + shift.x;
+        int py = iy + shift.y;
+        int pz = iz + shift.z;
+
+        if (px >= 0 && px < ENCLOSURE_X && py >= 0 && py < ENCLOSURE_Y &&
+            pz >= 0 && pz < ENCLOSURE_Z) {
+            int p_idx = px + py * ENCLOSURE_X + pz * ENCLOSURE_X * ENCLOSURE_Y;
+            float old_val = measured.cells[int(prev_p) * ENCLOSURE_CELLS + p_idx];
+
+            if (old_val >= 0.0) {
+                float eased = 1.0 - exp(-max(rays.clock.y, 0.0) / EASE_CELL);
+
+                next_val = mix(old_val, wanted, eased);
+            }
+        }
+    }
+    measured.cells[int(now_p) * ENCLOSURE_CELLS + idx] = next_val;
+}

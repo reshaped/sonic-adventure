@@ -1,0 +1,251 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// the denoiser's temporal pass: accumulates both indirect GI/AO and soft
+// sun/overhead shadows over time with firefly suppression, surface-aware
+// bilinear reprojection, and variance-guided history clamping.
+//
+// history clamping uses the true neighborhood standard deviation (with a noise
+// floor) rather than standard error so 1-4 spp scenes accumulate smoothly while
+// still responding rapidly when lights, characters or shadows move.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "rays.glsl"
+
+layout(set = 2, binding = 2, rgba16f) uniform readonly image2D indirect;
+layout(set = 2, binding = 3, rgba16f) uniform readonly image2D motion;
+layout(set = 2, binding = 5, rgba16f) uniform readonly image2D gbuffer[2];
+// temporally accumulated (indirect.rgb, open)
+layout(set = 2, binding = 6, rgba16f) uniform image2D history[2];
+// (mean_luma, mean_luma^2, gi_history_len, ao_blocker_dist)
+layout(set = 2, binding = 7, rgba16f) uniform image2D moments[2];
+// input to the first a-trous iteration for (indirect.rgb, open)
+layout(set = 2, binding = 8, rgba16f) uniform writeonly image2D filtered[2];
+layout(set = 2, binding = 14, rgba16f) uniform readonly image2D ambient;
+// raw shadow guide: (sun_vis, sun_blocker_dist, overhead_vis, overhead_dist)
+layout(set = 2, binding = 18, rgba16f) uniform readonly image2D shadow;
+// temporally accumulated (sun_vis, sun_blocker_dist, overhead_vis, shadow_hist_len)
+layout(set = 2, binding = 19, rgba16f) uniform image2D shadow_history[2];
+// input to the first a-trous iteration: (sun_vis, sun_blocker_dist, overhead_vis, overhead_dist)
+layout(set = 2, binding = 20, rgba16f) uniform writeonly image2D shadow_filtered[2];
+
+const float LONGEST = 32.0;
+const float LONGEST_SHADOW = 16.0;
+// neighborhood radius (5x5) and standard-deviation clamp multipliers
+const int AROUND = 2;
+const float GAMMA_GI = 1.5;
+const float GAMMA_AO = 1.35;
+const float GAMMA_SHADOW = 1.35;
+// minimum clamp slack so sparse 1-spp neighborhoods never collapse to zero
+const float FLOOR_GI = 0.04;
+const float FLOOR_VIS = 0.08;
+// history staleness threshold and shortened window on sudden lighting change
+const float MOVED = 0.30;
+const float FRESH = 4.0;
+// relaxation rate when an occluder moves farther away; closer occluders snap
+// immediately so contact shadows stay sharp
+const float RELEASED = 0.12;
+const float FAR_OFF = 1.0e6;
+
+// whether a G-buffer pixel lies on the same shaded surface as (z, normal)
+bool same_surface(vec4 g, float z, vec3 normal)
+{
+    return !(g.w < 0.5 || abs(g.z - z) > 0.05 * z + 0.05 || dot(unfolded(g.xy), normal) < 0.9);
+}
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(indirect);
+
+    if (pixel.x >= size.x || pixel.y >= size.y) {
+        return;
+    }
+    bool turn = (rays.counts.x & 1u) != 0u;
+    vec4 here = turn ? imageLoad(gbuffer[1], pixel) : imageLoad(gbuffer[0], pixel);
+    vec4 now = imageLoad(indirect, pixel);
+    float near = imageLoad(ambient, pixel).a;
+    vec4 sh_now = imageLoad(shadow, pixel);
+    vec4 back = imageLoad(motion, pixel);
+
+    // 3x3 same-surface firefly clamp on raw indirect GI before temporal blend
+    // prevents single-sample bright outliers from exploding into a-trous blocks
+    if (here.w > 0.5) {
+        vec3 normal = unfolded(here.xy);
+        float max_other = 0.0;
+        float sum_luma = 0.0;
+        float cnt = 0.0;
+
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+                if (x == 0 && y == 0) {
+                    continue;
+                }
+                ivec2 q = pixel + ivec2(x, y);
+
+                if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) {
+                    continue;
+                }
+                vec4 gq = turn ? imageLoad(gbuffer[1], q) : imageLoad(gbuffer[0], q);
+
+                if (!same_surface(gq, here.z, normal)) {
+                    continue;
+                }
+                float l = brightness(imageLoad(indirect, q).rgb);
+
+                max_other = max(max_other, l);
+                sum_luma += l;
+                cnt += 1.0;
+            }
+        }
+        if (cnt >= 3.0) {
+            float l_now = brightness(now.rgb);
+            float cap = max(max_other * 2.5, (sum_luma / cnt) * 4.0) + 0.35;
+
+            if (l_now > cap) {
+                now.rgb *= cap / max(l_now, 1.0e-6);
+            }
+        }
+    }
+
+    // clamp luma before squaring so moments.y stays safely finite in rgba16f
+    float bright = clamp(brightness(now.rgb), 0.0, 250.0);
+    vec4 held = now;
+    vec4 moment = vec4(bright, bright * bright, 1.0, near);
+    // shadow_history: (sun_vis, sun_blocker_dist, overhead_vis, shadow_hist_len)
+    vec4 sh_held = vec4(sh_now.r, sh_now.g, sh_now.b, 1.0);
+    float over_dist = sh_now.a;
+
+    if (here.w > 0.5 && back.w > 0.5 && rays.counts.w == 0u) {
+        vec2 there = vec2(pixel) + back.xy + rays.jitter.xy - rays.jitter.zw;
+        ivec2 corner = ivec2(floor(there));
+        vec2 part = there - vec2(corner);
+        vec3 normal = unfolded(here.xy);
+        vec4 sum = vec4(0.0);
+        vec4 sum_moments = vec4(0.0);
+        vec4 sum_shadow = vec4(0.0);
+        float weight = 0.0;
+
+        for (int i = 0; i < 4; i++) {
+            float across = (i & 1) != 0 ? part.x : 1.0 - part.x;
+            float down = (i >> 1) != 0 ? part.y : 1.0 - part.y;
+            float w = across * down;
+
+            if (w < 1.0e-4) {
+                continue;
+            }
+            ivec2 q = corner + ivec2(i & 1, i >> 1);
+
+            if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) {
+                continue;
+            }
+            vec4 was = turn ? imageLoad(gbuffer[0], q) : imageLoad(gbuffer[1], q);
+
+            if (!same_surface(was, back.z, normal)) {
+                continue;
+            }
+            sum += w * (turn ? imageLoad(history[0], q) : imageLoad(history[1], q));
+            sum_moments += w * (turn ? imageLoad(moments[0], q) : imageLoad(moments[1], q));
+            sum_shadow += w * (turn ? imageLoad(shadow_history[0], q) : imageLoad(shadow_history[1], q));
+            weight += w;
+        }
+        if (weight > 0.1) {
+            // 5x5 same-surface neighborhood statistics for both GI/AO and shadows
+            vec4 mean = vec4(0.0);
+            vec4 square = vec4(0.0);
+            vec2 sh_mean = vec2(0.0);
+            vec2 sh_sq = vec2(0.0);
+            float count = 0.0;
+
+            for (int y = -AROUND; y <= AROUND; y++) {
+                for (int x = -AROUND; x <= AROUND; x++) {
+                    ivec2 q = pixel + ivec2(x, y);
+
+                    if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) {
+                        continue;
+                    }
+                    vec4 there_met = turn ? imageLoad(gbuffer[1], q) : imageLoad(gbuffer[0], q);
+
+                    if (!same_surface(there_met, here.z, normal)) {
+                        continue;
+                    }
+                    vec4 found = (x == 0 && y == 0) ? now : imageLoad(indirect, q);
+                    vec4 sh_q = imageLoad(shadow, q);
+                    vec2 sh_v = vec2(sh_q.r, sh_q.b);
+
+                    mean += found;
+                    square += found * found;
+                    sh_mean += sh_v;
+                    sh_sq += sh_v * sh_v;
+                    count += 1.0;
+                }
+            }
+            if (count < 0.5) {
+                mean = now;
+                square = now * now;
+                sh_mean = vec2(sh_now.r, sh_now.b);
+                sh_sq = sh_mean * sh_mean;
+                count = 1.0;
+            } else {
+                mean /= count;
+                sh_mean /= count;
+            }
+            vec4 sigma = count > 1.5 ? sqrt(max(square / count - mean * mean, vec4(0.0)))
+                                     : vec4(FAR_OFF);
+            vec4 spread = vec4(GAMMA_GI * sigma.rgb + FLOOR_GI, GAMMA_AO * sigma.a + FLOOR_VIS);
+            vec4 was_kept = sum / weight;
+            vec4 was_moments = sum_moments / weight;
+            vec4 now_kept = clamp(was_kept, mean - spread, mean + spread);
+            // discount reprojected history length by surviving bilinear support
+            float seen = was_moments.z * weight;
+            bool gi_changed =
+                brightness(abs(now_kept.rgb - was_kept.rgb)) >
+                    MOVED * (brightness(was_kept.rgb) + 0.05) ||
+                abs(now_kept.a - was_kept.a) > MOVED;
+
+            if (gi_changed) {
+                seen = min(seen, FRESH);
+                float kept_luma = clamp(brightness(now_kept.rgb), 0.0, 250.0);
+
+                was_moments.x = kept_luma;
+                was_moments.y = kept_luma * kept_luma;
+            }
+            seen = min(seen + 1.0, LONGEST);
+            held = mix(now_kept, now, 1.0 / seen);
+            moment = vec4(mix(was_moments.xy, moment.xy, 1.0 / seen), seen,
+                          min(near, mix(was_moments.w, near, RELEASED)));
+
+            // shadow history clamping and accumulation: detect coherent local
+            // visibility shifts (e.g. a moving blocker over a stationary floor)
+            // directly against the 5x5 local mean so shadows never trail
+            vec2 sh_sigma = count > 1.5 ? sqrt(max(sh_sq / count - sh_mean * sh_mean, vec2(0.0)))
+                                        : vec2(FAR_OFF);
+            vec2 sh_spread = GAMMA_SHADOW * sh_sigma + FLOOR_VIS;
+            vec4 was_sh = sum_shadow / weight;
+            vec2 sh_clamped = clamp(vec2(was_sh.r, was_sh.b), sh_mean - sh_spread,
+                                    sh_mean + sh_spread);
+            float sh_seen = was_sh.a * weight;
+
+            if (abs(sh_clamped.x - was_sh.r) > MOVED || abs(sh_clamped.y - was_sh.b) > MOVED ||
+                abs(sh_mean.x - was_sh.r) > 0.25 || abs(sh_mean.y - was_sh.b) > 0.25) {
+                sh_seen = min(sh_seen, FRESH);
+            }
+            sh_seen = min(sh_seen + 1.0, LONGEST_SHADOW);
+            float sun_vis = mix(sh_clamped.x, sh_now.r, 1.0 / sh_seen);
+            float over_vis = mix(sh_clamped.y, sh_now.b, 1.0 / sh_seen);
+            float sun_dist = min(sh_now.g, mix(was_sh.g, sh_now.g, RELEASED));
+
+            sh_held = vec4(sun_vis, sun_dist, over_vis, sh_seen);
+        }
+    }
+    if (turn) {
+        imageStore(history[1], pixel, held);
+        imageStore(moments[1], pixel, moment);
+        imageStore(shadow_history[1], pixel, sh_held);
+    } else {
+        imageStore(history[0], pixel, held);
+        imageStore(moments[0], pixel, moment);
+        imageStore(shadow_history[0], pixel, sh_held);
+    }
+    imageStore(filtered[0], pixel, held);
+    imageStore(shadow_filtered[0], pixel, vec4(sh_held.r, sh_held.g, sh_held.b, over_dist));
+}

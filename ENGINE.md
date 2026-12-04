@@ -219,7 +219,7 @@ A run loads directly from the disc and uses local files for player settings and 
 
 ## PC rendering
 
-[`engine/pc/`](engine/pc) provides a Vulkan raster renderer with SDL3 for windowing, pads and sound (building headless when SDL3 is absent). Headless and windowed modes share the same picture pipeline; the window presents the latest completed picture at the display refresh rate without altering game timing, and pictures may render above 640 by 480 before filtering down.
+[`engine/pc/`](engine/pc) provides a Vulkan raster renderer with SDL3 for windowing, pads and sound (building headless when SDL3 is absent). Headless and windowed modes share the same picture pipeline; the window presents the latest completed picture at the display refresh rate without altering game timing, and pictures may render above 640 by 480 before filtering down. On a device with ray queries it can [ray trace](#ray-tracing) each picture instead.
 
 SA1's adapter translates game geometry into engine resources independent of disc formats and Vulkan. The backend reads PVR textures, meshes, materials, palettes, fog and draw records without reading task records or running stage logic.
 
@@ -234,7 +234,7 @@ SA1's adapter translates game geometry into engine resources independent of disc
 - Screen polygons and lines preserve widths, blending and screen coordinates.
 - Procedural geometry carries the bytes produced at the call.
 
-Models rejected by the game's view test are still recorded with `SA_DRAW_OUT` so the renderer knows their state while faithful rendering omits them. Shared drawing rules and constants live in [`rules.h`](engine/sa1/rules.h) and are verified against copies by [`test_rules.py`](tests/test_rules.py).
+Models rejected by the game's view test are still recorded with `SA_DRAW_OUT` so the renderer knows their state while faithful rendering omits them. A draw may also carry a hint where the game's own data distinguishes it: the stage's backdrop (`SA_DRAW_BACKDROP`), the game's stand-in shadow (`SA_DRAW_SHADOW`) or a liquid's surface (`SA_DRAW_LIQUID`); [`sa_sa1.h`](engine/sa1/sa_sa1.h) gives the rule behind each. Shared drawing rules and constants live in [`rules.h`](engine/sa1/rules.h) and are verified against copies by [`test_rules.py`](tests/test_rules.py).
 
 ### Transparency
 
@@ -251,6 +251,33 @@ Scene parts live until the act ends or a dependent resource is released. Picture
 With a target display rate set, the PC interpolates intermediate pictures between game frames—blending paired instance transforms, procedural geometry and views while taking non-interpolable attributes (texture frames, HUD text, discrete colors and visibility) from the nearer game picture and shading from each game picture's palettes. Without a target rate, game pictures render unchanged.
 
 The scene retains a game picture whole or not at all. If a scene store fills, the full game picture draws in place of interpolated pictures and the next picture restarts cleanly (as after a cut); if an interpolated picture overflows, the upcoming game picture replaces it for the rest of that interval. `sa_pc_stats` reports the filled store and fallback count.
+
+### Ray tracing
+
+With `sa_pc_options.rays` set, the backend ray traces each picture's meshes instead of rasterizing them with the game's vertex lighting. It needs a Vulkan 1.2 device with ray queries and acceleration structures, among other features; without them it rasterizes and says so at startup. `rays` sets the lighting sample budget per traced pixel. `sa_pc_rays` changes it between pictures, and in a window F10 switches ray tracing off and on, which the title shows. `sa_pc_options.render_scale` scales the width and height of the traced picture from 0.5 to 1. At two-thirds scale, the mesh pass traces about four ninths as many pixels as at full scale.
+
+On its first draw, a mesh on the traced path gets a bottom-level acceleration structure. Each traced picture builds a top-level structure over the instances. Those include models the game's view test rejected (`SA_DRAW_OUT`) and scene parts the game left out of its draw list: camera rays ignore them, but shadow, bounce and reflection rays can still hit them. Turning the camera doesn't by itself remove those meshes from the lighting calculation. Single-sided materials (`SA_MAT_CULL`) cull back faces on camera and reflection rays—in hardware when an instance's materials are uniformly single-sided, and per triangle when mixed—while shadow and bounce rays stay double-sided so thin walls can block them from either side. Sprites, effect triangles and screen draws stay rasterized over the traced picture, with depth-tested draws testing against the traced depth. [Pictures between](#pictures-between-game-frames) are traced too, with the nearer game picture's meshes at interpolated transforms.
+
+Lighting is hybrid: the game's shading is the base, and rays decide how much of it a surface receives. The game shades a point from a palette, indexed by the angle between the point's normal and the draw's light, or under Ninja's full drawer (`SA_SHADE_LIGHTS`) from ambient, directional and point lights. For palette shading, the entry for a normal perpendicular to the light supplies the ambient part, and the excess of the light-facing entry over the ambient entry supplies the sun's part. Under `SA_SHADE_LIGHTS`, Ninja's ambient term supplies the ambient part and its primary directional light supplies the sun's part.
+
+- A jittered area-light shadow ray toward the sun's disc scales the sun's part and records the distance to the nearest occluder, so shadows stay crisp near contact and soften smoothly over distance.
+- A bounce ray scales the ambient part by nearby occlusion, gathers sunlit color bleed, secondary ambient bounce, emissive glow and sky-dome fill, and records the nearest occluder distance for contact-hardening ambient occlusion.
+- Where sunlight is missing, a stochastic ray in a cone around straight up against objects casts a soft contact shadow underneath characters and props. A draw counts as an object for this shadow if it isn't part of the act's scene and its farthest corner is less than 50 units from its center. That excludes large draws such as a cave drawn by a task. The game's blob shadows (`SA_DRAW_SHADOW`) are left out.
+- A material flagged `SA_MAT_EMISSIVE` has a texture that shows a light source; SA1's client sets the flag from the texture names in [`engine/sa1/emissive.h`](engine/sa1/emissive.h). Its bright texels are shown unshaded, and its triangles are lamps: they light what is near them from where they are, cast shadows, and add specular glints on glossy and metallic surfaces. Additive sprites in the world and `SA_LIGHT_POINT` lights under `SA_SHADE_LIGHTS` are lamps too, as spheres. A lamp lights up to 50 units from its shape, since the palettes already hold a room's general lighting.
+- A liquid's surface (`SA_DRAW_LIQUID`) reflects with a footprint-filtered multi-octave ripple normal, distance fog, elevation-indexed sky misses and a footprint-adaptive GGX sun path. An environment-mapped material (`SA_MAT_ENV`) reflects cleanly across smooth geometry with metallic Fresnel tinting and sun glints, fading back to its environment map on tightly curved surfaces. A backdrop (`SA_DRAW_BACKDROP`) is shown as the game drew it.
+
+The stage's light is not a sun everywhere: indoors it shines through the roof. A world-snapped `5×3×5` grid of enclosure probes around the camera measures how much nearby geometry the sun reaches. The probes are 120 units apart. Their readings are smoothed across grid shifts; probes buried inside geometry or suspended below terrain are discarded. Each surface point trilinearly samples the grid biased slightly along its face normal, falling back to a camera probe at the edges, so sunlit exteriors seen through doorways or cave mouths keep sun shadows while interiors keep the game's lighting without switching the whole picture between indoor and outdoor lighting.
+
+One camera ray finds the surface at each traced pixel. The lighting rays sample ambient occlusion, indirect bounce, lamp light, soft sun visibility and overhead object shadows. With `rays` below 64, the lighting estimates are denoised: accumulated over time by reprojection with a 3×3 same-surface firefly clamp and variance tracking, then jointly filtered across each surface using full-precision depth, tangent-plane distance and normal weights. Occlusion and shadow filter radii scale with nearest-blocker distance so contact shadows stay sharp while distant penumbras soften cleanly. At 64 rays and above, the lighting denoiser is skipped. Translucent surfaces are blended along the camera ray.
+
+A traced picture is then antialiased over time. Each picture's camera rays cross their pixels at a new point of a Halton sequence; motion vectors are dilated across the 3×3 closest-depth neighborhood so moving silhouettes stay crisp, and temporal history is Catmull-Rom resampled and YCoCg variance-clipped. Under a render scale the same pass reconstructs the display resolution, and textures sample at the display-resolution mip level. A light Contrast-Adaptive Sharpening pass runs on the final display output. Its result never feeds back into temporal history.
+
+The model has limits:
+
+- A sky, a blob shadow or a liquid without its [hint](engine/sa1/sa_sa1.h) is traced as an ordinary surface.
+- A model the game's code writes for a single draw is rasterized with the game's lighting, and casts no shadow.
+- A traced translucent surface writes no depth, so a rasterized sprite behind it draws over it.
+- In a picture between, a model that changes shape steps at the midpoint.
 
 ## Sound and services
 

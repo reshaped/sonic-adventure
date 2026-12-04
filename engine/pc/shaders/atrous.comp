@@ -1,0 +1,213 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// one iteration of the denoiser's a-trous wavelet filter (after Schied et
+// al., "Spatiotemporal Variance-Guided Filtering"), jointly filtering:
+//   1. indirect GI (variance-guided luminance edge-stopping)
+//   2. ambient occlusion (contact-hardening penumbra radius)
+//   3. soft area-light sun visibility (PCSS contact-hardening radius from
+//      sun_blocker_dist * SUN_RADIUS)
+//   4. stochastic overhead object-contact shadow (contact-hardening radius
+//      from overhead_dist * OVERHEAD_SPREAD)
+//
+// all four channels share the same full-precision tangent-plane distance and
+// normal edge-stopping geometry test.
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "rays.glsl"
+
+// each pixel's view-space z at full precision (r32f)
+layout(set = 2, binding = 4, r32f) uniform readonly image2D depth;
+layout(set = 2, binding = 5, rgba16f) uniform readonly image2D gbuffer[2];
+layout(set = 2, binding = 7, rgba16f) uniform readonly image2D moments[2];
+layout(set = 2, binding = 8, rgba16f) uniform image2D filtered[2];
+layout(set = 2, binding = 19, rgba16f) uniform readonly image2D shadow_history[2];
+layout(set = 2, binding = 20, rgba16f) uniform image2D shadow_filtered[2];
+layout(push_constant) uniform Pass {
+    int stride;
+    int turn; // 0 reads [0] and writes [1], and 1 the reverse
+} pass;
+
+// tangent-plane tolerance (in pixel widths per stride) and normal sharpness
+const float PLANE = 1.25;
+const float FACING = 64.0;
+// luminance edge-stopping in standard errors for indirect GI
+const float DEVIATIONS = 4.0;
+const float SETTLED = 4.0;
+// AO penumbra scale relative to nearest occluder distance, and widening for
+// newly disoccluded pixels
+const float PENUMBRA = 0.30;
+const float WIDENS = 2.0;
+
+vec4 taken(ivec2 p)
+{
+    return pass.turn == 0 ? imageLoad(filtered[0], p) : imageLoad(filtered[1], p);
+}
+
+vec4 taken_shadow(ivec2 p)
+{
+    return pass.turn == 0 ? imageLoad(shadow_filtered[0], p) : imageLoad(shadow_filtered[1], p);
+}
+
+vec4 surface(ivec2 p)
+{
+    return (rays.counts.x & 1u) != 0u ? imageLoad(gbuffer[1], p) : imageLoad(gbuffer[0], p);
+}
+
+vec4 kept(ivec2 p)
+{
+    return (rays.counts.x & 1u) != 0u ? imageLoad(moments[1], p) : imageLoad(moments[0], p);
+}
+
+float shadow_seen(ivec2 p)
+{
+    return ((rays.counts.x & 1u) != 0u ? imageLoad(shadow_history[1], p)
+                                      : imageLoad(shadow_history[0], p)).a;
+}
+
+// variance of the temporal mean of indirect GI luminance
+float variance(vec4 k, float bright)
+{
+    float unsure = 0.5 * (bright + 0.1);
+
+    return k.z < SETTLED ? unsure * unsure : max(k.y - k.x * k.x, 0.0) / k.z;
+}
+
+// contact-hardening filter radius for ambient occlusion
+float ao_radius(vec4 k, float width)
+{
+    return max(k.w * PENUMBRA, width) * (1.0 + WIDENS / max(k.z, 1.0));
+}
+
+// PCSS contact-hardening filter radius for soft sun shadow: scales directly
+// with blocker_dist * SUN_RADIUS so foot-to-ground contact stays razor sharp
+// while tall trees and arches cast smooth penumbras
+float sun_radius(float blocker_dist, float seen, float width)
+{
+    float penumbra = blocker_dist * SUN_RADIUS * 1.8;
+
+    return max(penumbra, width * 0.75) * (1.0 + 1.5 / max(seen, 1.0));
+}
+
+// contact-hardening filter radius for stochastic overhead object shadow
+float over_radius(float blocker_dist, float seen, float width)
+{
+    float penumbra = blocker_dist * OVERHEAD_SPREAD * 1.4;
+
+    return max(penumbra, width * 0.75) * (1.0 + 1.5 / max(seen, 1.0));
+}
+
+// view-space point of a pixel at full-precision depth z
+vec3 point(ivec2 p, float z)
+{
+    vec2 screen = (vec2(p) + 0.5 + rays.jitter.xy) * rays.size.zw;
+
+    return vec3((screen - picture.project.zw) / picture.project.xy * z, z);
+}
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(filtered[0]);
+
+    if (pixel.x >= size.x || pixel.y >= size.y) {
+        return;
+    }
+    const float share[3] = float[3](3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0);
+    vec4 center = taken(pixel);
+    vec4 sh_center = taken_shadow(pixel);
+    vec4 here = surface(pixel);
+    vec4 result = center;
+    vec4 sh_result = sh_center;
+
+    if (here.w > 0.5) {
+        vec3 normal = unfolded(here.xy);
+        vec3 facing = rotate(picture.view, normal);
+        float z0 = imageLoad(depth, pixel).r;
+        vec3 at = point(pixel, z0);
+        float bright = brightness(center.rgb);
+        float pixel_width = z0 * rays.size.z / picture.project.x;
+        float reach = pixel_width * float(pass.stride) * PLANE + 1.0e-5;
+        vec4 k0 = kept(pixel);
+        float sh_len0 = shadow_seen(pixel);
+        float r_ao0 = ao_radius(k0, pixel_width);
+        float r_sun0 = sun_radius(sh_center.g, sh_len0, pixel_width);
+        float r_over0 = over_radius(sh_center.a, sh_len0, pixel_width);
+
+        // prefilter luminance variance with a 3x3 Gaussian over shaded pixels
+        float spread = 0.0;
+        float counted = 0.0;
+
+        for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+                ivec2 q = clamp(pixel + ivec2(x, y), ivec2(0), size - 1);
+
+                if (surface(q).w < 0.5) {
+                    continue;
+                }
+                float w = share[abs(x)] * share[abs(y)];
+
+                spread += w * variance(kept(q), brightness(taken(q).rgb));
+                counted += w;
+            }
+        }
+        float allowed = DEVIATIONS * sqrt(max(spread / max(counted, 1.0e-6), 0.0)) + 1.0e-3;
+        float first = share[0] * share[0];
+        vec4 sum = center * first;
+        vec2 weight = vec2(first);
+        float sum_sun = sh_center.r * first;
+        float w_sun = first;
+        float sum_over = sh_center.b * first;
+        float w_over = first;
+
+        for (int y = -2; y <= 2; y++) {
+            for (int x = -2; x <= 2; x++) {
+                ivec2 q = pixel + ivec2(x, y) * pass.stride;
+
+                if ((x == 0 && y == 0) || q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) {
+                    continue;
+                }
+                vec4 there = surface(q);
+
+                if (there.w < 0.5) {
+                    continue;
+                }
+                vec4 terms = taken(q);
+                vec4 sh_q = taken_shadow(q);
+                vec3 to = point(q, imageLoad(depth, q).r) - at;
+                float dist2 = dot(to, to);
+                // tangent-plane distance avoids over-rejecting flat floors and ramps
+                float on = share[abs(x)] * share[abs(y)] * exp(-abs(dot(facing, to)) / reach) *
+                           pow(max(dot(normal, unfolded(there.xy)), 0.0), FACING);
+
+                // GI & AO weights
+                float r_ao = min(r_ao0, ao_radius(kept(q), pixel_width));
+                vec2 w = on * vec2(exp(-abs(brightness(terms.rgb) - bright) / allowed),
+                                   exp(-dist2 / (2.0 * r_ao * r_ao)));
+
+                sum += vec4(terms.rgb * w.x, terms.a * w.y);
+                weight += w;
+
+                // contact-hardening soft sun shadow & overhead shadow weights
+                float sh_len_q = shadow_seen(q);
+                float r_sun = min(r_sun0, sun_radius(sh_q.g, sh_len_q, pixel_width));
+                float ws = on * exp(-dist2 / (2.0 * r_sun * r_sun));
+                float r_over = min(r_over0, over_radius(sh_q.a, sh_len_q, pixel_width));
+                float wo = on * exp(-dist2 / (2.0 * r_over * r_over));
+
+                sum_sun += sh_q.r * ws;
+                w_sun += ws;
+                sum_over += sh_q.b * wo;
+                w_over += wo;
+            }
+        }
+        result = vec4(sum.rgb / weight.x, sum.a / weight.y);
+        sh_result = vec4(sum_sun / w_sun, sh_center.g, sum_over / w_over, sh_center.a);
+    }
+    if (pass.turn == 0) {
+        imageStore(filtered[1], pixel, result);
+        imageStore(shadow_filtered[1], pixel, sh_result);
+    } else {
+        imageStore(filtered[0], pixel, result);
+        imageStore(shadow_filtered[0], pixel, sh_result);
+    }
+}

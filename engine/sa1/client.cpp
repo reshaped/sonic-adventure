@@ -2,11 +2,14 @@
  * holds each resource's bytes until its SA_EVENT_RETIRED */
 #include "client.h"
 
+#include <ctype.h>
 #include <string.h>
 
 #include <algorithm>
+#include <iterator>
 
 #include "basic.h"
+#include "emissive.h"
 #include "png.h"
 
 namespace pc {
@@ -36,6 +39,35 @@ sa_handle Client::make(uint32_t kind, uint32_t format,
         std::max(totals.lent_most, static_cast<uint32_t>(lent.size()));
     return handle;
 }
+
+namespace {
+
+/* whether list, in strcmp's order, holds name */
+template <size_t N>
+bool listed(const char *const (&list)[N], const std::string &name)
+{
+    return std::binary_search(
+        std::begin(list), std::end(list), name.c_str(),
+        [](const char *a, const char *b) { return strcmp(a, b) < 0; });
+}
+
+/* whether a material with flags, whose texture is named name, is
+ * emissive, as emissive.h lists. a name of EMISSIVE_UNLIT counts only under
+ * SA_MAT_UNLIT, which the adapter sets where the model's material ignores
+ * light */
+bool emissive(std::string name, uint32_t flags)
+{
+    for (char &c : name) {
+        c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    }
+    if (name.size() > 4 && name.compare(name.size() - 4, 4, ".pvr") == 0) {
+        name.resize(name.size() - 4);
+    }
+    return listed(EMISSIVE, name) ||
+           ((flags & SA_MAT_UNLIT) && listed(EMISSIVE_UNLIT, name));
+}
+
+} // namespace
 
 void Client::release(sa_handle &handle)
 {
@@ -88,16 +120,24 @@ void Client::evict()
 
 /* a mesh undrawn for over MESH_KEEP pictures is released. a later draw
  * makes it again from its bytes. the meshes lent stay bounded where a
- * capture frees none. end ages them every AGE_EVERY pictures */
+ * capture frees none. end ages them every AGE_EVERY pictures. a mesh a part
+ * of the staying scene reads is kept however long the part goes undrawn: a
+ * backend that keeps the scene loses each part whose mesh goes */
 constexpr uint32_t MESH_KEEP = 30;
 constexpr uint32_t AGE_EVERY = 16;
 
 void Client::age_meshes()
 {
+    std::set<uint32_t> read;
+
+    for (const auto &part : part_meshes) {
+        read.insert(part.second);
+    }
     for (auto &entry : names.meshes) {
         Mesh &m = entry.second;
 
-        if (m.handle != SA_NULL && picture.picture - m.drawn > MESH_KEEP) {
+        if (m.handle != SA_NULL && read.count(entry.first) == 0 &&
+            picture.picture - m.drawn > MESH_KEEP) {
             release(m.handle);
             m.tried = false;
         }
@@ -219,6 +259,14 @@ sa_handle Client::materials(uint32_t id)
         }
         m.specular = c.specular;
         m.flags = c.flags;
+        if (c.flags & SA_MAT_TEXTURE) {
+            auto shown = names.textures.find(c.texture);
+
+            if (shown != names.textures.end() &&
+                emissive(shown->second.name, c.flags)) {
+                m.flags |= SA_MAT_EMISSIVE;
+            }
+        }
         m.alpha = c.alpha;
         m.filter = c.filter;
         m.src = c.src;
@@ -234,7 +282,7 @@ sa_handle Client::materials(uint32_t id)
 
 void Client::shade(uint32_t id)
 {
-    if (shades_given.insert(id).second) {
+    if (shades_given.count(id) == 0) {
         auto found = names.shades.find(id);
 
         if (found == names.shades.end()) {
@@ -253,7 +301,9 @@ void Client::shade(uint32_t id)
                 return;
             }
         }
-        sa_present_shade(engine, &found->second);
+        if (sa_present_shade(engine, &found->second) == SA_OK) {
+            shades_given.insert(id);
+        }
     }
 }
 
@@ -345,11 +395,15 @@ void Client::part(const sa_draw &d)
     out.materials = materials(d.materials);
     auto shade = names.shades.find(d.shade);
 
-    if (shade != names.shades.end() && scene_shades.insert(d.shade).second &&
-        sa_scene_shade(engine, &shade->second) != SA_OK) {
-        scenes.refused++;
+    if (shade != names.shades.end() && scene_shades.count(d.shade) == 0) {
+        if (sa_scene_shade(engine, &shade->second) == SA_OK) {
+            scene_shades.insert(d.shade);
+        } else {
+            scenes.refused++;
+        }
     }
     if (sa_scene_part(engine, &out, 1) == SA_OK) {
+        part_meshes[d.instance] = d.mesh;
         scenes.parts++;
     } else {
         scenes.refused++;
@@ -378,7 +432,14 @@ void Client::draw(const sa_draw &d)
     out.materials = materials(d.materials);
     out.payload = SA_NO_PAYLOAD;
     shade(d.shade);
-    if (sa_present_draw(engine, &out, 1) != SA_OK) {
+    if (sa_present_draw(engine, &out, 1) == SA_OK) {
+        /* a part takes the first accepted draw of it in a picture */
+        auto part = part_meshes.find(d.instance);
+
+        if (part != part_meshes.end() && part_seen.insert(d.instance).second) {
+            part->second = d.mesh;
+        }
+    } else {
         counts.refused++;
     }
 }
@@ -684,8 +745,10 @@ sa_result Client::record(const uint8_t *body, uint32_t size)
         memcpy(fog.table, picture.fog_table, sizeof fog.table);
         counts = Counts{};
         shades_given.clear();
+        part_seen.clear();
         sa_result begun = sa_present_begin(engine, &p);
         if (begun != SA_OK) {
+            in_picture = false;
             /* the engine refuses a picture where its events fill their
              * ring. only a poll empties it, and end polls only once a
              * picture ends */
@@ -705,10 +768,12 @@ sa_result Client::record(const uint8_t *body, uint32_t size)
         sa_scene s;
         memcpy(&s, body, sizeof s);
         s.head = {SA_REC_SCENE, sizeof s};
-        in_scene = true;
         scene_shades.clear();
         scenes.begun++;
-        if (sa_scene_begin(engine, &s) != SA_OK) {
+        if (sa_scene_begin(engine, &s) == SA_OK) {
+            in_scene = true;
+        } else {
+            in_scene = false;
             scenes.refused++;
         }
         break;
@@ -739,7 +804,9 @@ sa_result Client::record(const uint8_t *body, uint32_t size)
         sa_scene s;
         memcpy(&s, body, sizeof s);
         scenes.ended++;
-        if (sa_scene_ended(engine, s.scene) != SA_OK) {
+        if (sa_scene_ended(engine, s.scene) == SA_OK) {
+            part_meshes.clear();
+        } else {
             scenes.refused++;
         }
         break;

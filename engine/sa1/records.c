@@ -97,6 +97,9 @@ enum {
     SIMPLE_SCALE,
     SIMPLE_AMBIENT,
     ACT_LIGHTS,
+    SHADOW,
+    WORLD_ADDED,
+    WORLD_ADDED_COUNT,
     STATICS
 };
 static const char *const static_names[STATICS] = {
@@ -109,6 +112,9 @@ static const char *const static_names[STATICS] = {
     [SIMPLE_SCALE] = "base_light_scale",
     [SIMPLE_AMBIENT] = "iamb",
     [ACT_LIGHTS] = "sources_file",
+    [SHADOW] = "shadow_object",
+    [WORLD_ADDED] = "world_added",
+    [WORLD_ADDED_COUNT] = "world_added_count",
 };
 static char *statics[STATICS];
 
@@ -139,9 +145,20 @@ static void emit(uint16_t kind, void *record, uint32_t bytes, const void *tail,
         records_refused++;
         return;
     }
+    if (need < records_used) {
+        fprintf(stderr, "sa1: record buffer overflow\n");
+        exit(2);
+    }
     if (need > records_room) {
-        records_room = need * 2;
-        records = realloc(records, records_room);
+        size_t next = need > SIZE_MAX / 2 ? need : need * 2;
+        uint8_t *grown = realloc(records, next);
+
+        if (!grown) {
+            fprintf(stderr, "sa1: out of memory growing record buffer\n");
+            exit(2);
+        }
+        records = grown;
+        records_room = next;
     }
     records_most = need > records_most ? need : records_most;
     memcpy(record, &head, sizeof head);
@@ -866,7 +883,10 @@ static uint32_t channel(double value)
 {
     double scaled = floor(value * 255.0);
 
-    return scaled < 0.0 ? 0 : scaled > 255.0 ? 255 : (uint32_t)scaled;
+    if (!(scaled > 0.0)) {
+        return 0;
+    }
+    return scaled > 255.0 ? 255 : (uint32_t)scaled;
 }
 
 static uint32_t argb(double a, double r, double g, double b)
@@ -993,6 +1013,7 @@ static int camera_cut_since(uint32_t steps)
  * and tick_before the one before */
 static int split_shown;
 static uint32_t last_tick, tick_before;
+static int cut_pending, cut_in_open_picture;
 
 /* Ninja's view of the moment, and what live.c's walk projects by, as a
  * record holds a view */
@@ -1095,8 +1116,12 @@ static void begin_picture(void)
         picture.fog_table[i] = (uint16_t)REGISTER(FOG_TABLE + 4 * i);
     }
     picture.palettes = (uint32_t)palettes_id;
-    if (camera_cut_since(tick - last_tick) && picture_number != 0) {
+    cut_in_open_picture = 0;
+    if ((camera_cut_since(tick - last_tick) || cut_pending) &&
+        picture_number != 0) {
         picture.flags = SA_PICTURE_CUT;
+        cut_in_open_picture = 1;
+        cut_pending = 0;
     }
     tick_before = last_tick;
     last_tick = tick;
@@ -1176,10 +1201,21 @@ static void serial_forget(uint32_t slot)
     }
 }
 
+/* the stage's sky task, from native_sky_created to its destroy, or null */
+static const struct task *sky_task;
+
+void native_sky_created(struct task *task)
+{
+    sky_task = task;
+}
+
 void native_task_destroy(struct task *task)
 {
     uint32_t slot = task_slot(task);
 
+    if (task == sky_task) {
+        sky_task = NULL;
+    }
     if (recording && serials[slot].task) {
         sa_task_destroy destroy = {.task = serials[slot].serial,
                                    .destructor =
@@ -1558,6 +1594,9 @@ static int model_draw(const NJS_MODEL *model, uint8_t mode,
         records_refused++;
         return 0;
     }
+    if (!model || !model->meshsets || model->nbMeshset == 0 || !model->mats) {
+        return 0;
+    }
     mesh = mesh_of(model);
     if (mesh == SA_CAP_NONE) {
         return 0;
@@ -1621,6 +1660,7 @@ struct part {
     const NJS_MODEL *model;
     uint32_t instance;
     uint32_t next; /* the next part of the model's chain, from 1, or 0 */
+    uint16_t liquid; /* SA_DRAW_LIQUID where the land holds it as a liquid */
     float world[12];
     struct reads reads; /* held in the tables, each key table_hold's */
     struct reads drawn; /* by the open picture's first draw of it */
@@ -1696,6 +1736,84 @@ static void parts_settle(int kept)
     parts_drawn_count = 0;
 }
 
+/* TRUE from native_liquid_begin to native_liquid_end */
+static int liquid_draws;
+
+void native_liquid_begin(void)
+{
+    liquid_draws = 1;
+}
+
+void native_liquid_end(void)
+{
+    liquid_draws = 0;
+}
+
+/* whether model is object's own or one of the tree's under it. those are the
+ * models the game's collision reads of an object, and the ones a drawer of
+ * trees draws of it */
+static int object_holds(const NJS_OBJECT *object, const NJS_MODEL *model)
+{
+    if (object->model == model) {
+        return 1;
+    }
+    for (const NJS_OBJECT *child = object->child; child;
+         child = child->sibling) {
+        if (object_holds(child, model)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* whether the task that draws is the stage's sky task or a task under it. a
+ * child's step draws under its parent's name, and its draw callback under its
+ * own */
+static int sky_draws(void)
+{
+    for (const struct task *task = sa1_step_task; task && sky_task;
+         task = task->parent) {
+        if (task == sky_task) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* whether the collision world holds model as a liquid a task put in it */
+static int liquid_added(const NJS_MODEL *model)
+{
+    const struct world_object *added =
+        (const struct world_object *)statics[WORLD_ADDED];
+    int count = *(const Sint16 *)statics[WORLD_ADDED_COUNT];
+
+    for (int i = 0; i < count; i++) {
+        if ((added[i].flags & WORLD_LIQUID) &&
+            object_holds(added[i].object, model)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* what a draw of model is of, as sa_sa1.h's hints say: its SA_DRAW_BACKDROP,
+ * _SHADOW and _LIQUID. a liquid's surface is no backdrop, whichever task
+ * draws it. a part's draw takes the part's liquid beside them */
+static uint16_t hints_of(const NJS_MODEL *model)
+{
+    uint16_t hints = 0;
+
+    if (object_holds((const NJS_OBJECT *)statics[SHADOW], model)) {
+        hints |= SA_DRAW_SHADOW;
+    }
+    if (liquid_draws || liquid_added(model)) {
+        hints |= SA_DRAW_LIQUID;
+    } else if (sky_draws()) {
+        hints |= SA_DRAW_BACKDROP;
+    }
+    return hints;
+}
+
 void sa1_record_model(const NJS_MODEL *model, uint8_t mode,
                       enum sa1_header header, const struct sa1_attrs *attrs,
                       uint16_t flags)
@@ -1724,13 +1842,18 @@ void sa1_record_model(const NJS_MODEL *model, uint8_t mode,
         picture_lost++;
         return;
     }
-    draw.flags = flags;
+    draw.flags = (uint16_t)(flags | hints_of(model));
     /* the task is born to a reader by its first draw, a part's too */
     draw.instance = instance();
-    /* a part's draw takes the part's own instance, which names it whole. any
-     * other draw is its drawer's nth of the model's shape */
+    /* a part's draw takes the part's own instance, which names it whole, and
+     * is of a liquid where the part is. any other draw is its drawer's nth of
+     * the model's shape */
     if (part) {
         draw.instance = part->instance;
+        if (part->liquid &&
+            !(draw.flags & (SA_DRAW_BACKDROP | SA_DRAW_SHADOW))) {
+            draw.flags |= part->liquid;
+        }
     } else {
         draw.thing = shape_of(model);
         if (!nth_of(draw.instance, draw.thing, &draw.nth)) {
@@ -1829,8 +1952,10 @@ static void part_give(const NJS_MODEL *model, const struct draw_state *state,
             draw.object_to_world[4 * j + k] = (float)place->m[k][j];
         }
     }
-    *part = (struct part){
-        .model = model, .instance = draw.instance, .next = part_heads[home]};
+    *part = (struct part){.model = model,
+                          .instance = draw.instance,
+                          .next = part_heads[home],
+                          .liquid = (uint16_t)(flags & SA_DRAW_LIQUID)};
     memcpy(part->world, draw.object_to_world, sizeof part->world);
     part->reads.mesh = table_hold(&meshes, reads.mesh);
     part->reads.list = table_hold(&lists, reads.list);
@@ -2058,7 +2183,8 @@ void native_land_loaded(const struct land_table *land, unsigned int name,
         }
         place_translate(&place, object->pos);
         place_rotate(&place, object->ang, 0);
-        part_give(object->model, &state, &place, (uint32_t)i, 0, &end.lost);
+        part_give(object->model, &state, &place, (uint32_t)i,
+                  entry->flags & WORLD_LIQUID ? SA_DRAW_LIQUID : 0, &end.lost);
     }
     for (int i = 0; (land->flags & LAND_MOTIONS) && i < land->motion_count;
          i++) {
@@ -2073,8 +2199,11 @@ void native_land_loaded(const struct land_table *land, unsigned int name,
                             .zxy = (object->evalflags & NJD_EVAL_ZXY_ANG) != 0};
 
         /* at a frame at or past the motion's last, the game's motion draws
-         * nothing. here its part takes no key, and stands as its nodes do */
-        if (motion && moving->frame < (float)(int32_t)motion->nbFrame) {
+         * nothing, so don't publish an inactive bind-pose occluder */
+        if (motion && moving->frame >= (float)(int32_t)motion->nbFrame) {
+            continue;
+        }
+        if (motion) {
             pose.records = motion->mdata;
             pose.count = motion->inp_fn & ~(uint32_t)NJD_MTYPE_MASK;
             pose.type = motion->type;
@@ -2642,6 +2771,10 @@ static void sa1_picture_drop(void)
     }
     records_used = kept;
     picture_open = 0;
+    if (cut_in_open_picture) {
+        cut_pending = 1;
+        cut_in_open_picture = 0;
+    }
     last_tick = tick_before;
     parts_settle(0);
 }

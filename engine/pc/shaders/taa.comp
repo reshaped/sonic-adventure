@@ -1,0 +1,287 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// the antialiasing & temporal upscaling pass (after Karis, "High Quality
+// Temporal Supersampling"):
+//   - 3x3 closest-depth velocity dilation so moving character silhouettes
+//     (Sonic's quills, rings, enemies) stay crisp with zero trailing
+//   - 4x4 Catmull-Rom history reconstruction + YCoCg variance clipping
+//   - Blackman-Harris Gaussian spatial reconstruction for render-scale < 1
+//   - Contrast-Adaptive Sharpening (CAS-inspired) applied ONLY to the final
+//     display output `shown` (never fed back into `past`), recovering crisp
+//     Dreamcast texture detail at both native and upscaled resolutions
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "rays.glsl"
+
+layout(set = 2, binding = 3, rgba16f) uniform readonly image2D motion;
+layout(set = 2, binding = 5, rgba16f) uniform readonly image2D gbuffer[2];
+layout(set = 2, binding = 9, rgba8) uniform writeonly image2D shown;
+layout(set = 2, binding = 15, rgba16f) uniform readonly image2D composed;
+// unsharpened antialiased history, ping-ponged across pictures
+layout(set = 2, binding = 16, rgba16f) uniform image2D past[2];
+
+const float NEWEST = 0.1;
+const float SPREAD = 1.25;
+const float DEPTH_SLACK = 0.05;
+
+vec4 surface(ivec2 p, bool before)
+{
+    return ((rays.counts.x & 1u) != 0u) != before ? imageLoad(gbuffer[1], p)
+                                                  : imageLoad(gbuffer[0], p);
+}
+
+// find the closest-depth pixel in the 3x3 neighborhood around center_px so
+// foreground silhouettes inherit their own motion vector instead of the
+// background's (standard Karis velocity dilation)
+ivec2 closest_pixel(ivec2 center_px, ivec2 size)
+{
+    ivec2 best = center_px;
+    float best_z = surface(center_px, false).z;
+
+    if (best_z <= 0.0) {
+        best_z = 1.0e9;
+    }
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            if (x == 0 && y == 0) {
+                continue;
+            }
+            ivec2 q = clamp(center_px + ivec2(x, y), ivec2(0), size - 1);
+            float z = surface(q, false).z;
+
+            if (z > 0.0 && z < best_z) {
+                best_z = z;
+                best = q;
+            }
+        }
+    }
+    return best;
+}
+
+// validate that the previous jittered G-buffer at the actual reprojected trace
+// coordinate holds the same surface predicted by (reprojected_trace, expected_z),
+// preventing newly exposed background from inheriting a departed foreground
+bool history_shown(vec2 reprojected_trace, float expected_z, bool expect_sky, ivec2 size)
+{
+    ivec2 q = ivec2(floor(reprojected_trace - rays.jitter.zw));
+
+    if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) {
+        return false;
+    }
+    float there = surface(q, true).z;
+
+    if (expect_sky) {
+        return there == 0.0;
+    }
+    return there > 0.0 && abs(there - expected_z) <= expected_z * DEPTH_SLACK + 0.05;
+}
+
+vec3 ycocg(vec3 c)
+{
+    return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b, 0.5 * c.r - 0.5 * c.b,
+                -0.25 * c.r + 0.5 * c.g - 0.25 * c.b);
+}
+
+vec3 rgb(vec3 c)
+{
+    return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+}
+
+vec4 catmull_rom(float part)
+{
+    float p2 = part * part;
+    float p3 = p2 * part;
+
+    return vec4(-0.5 * p3 + p2 - 0.5 * part, 1.5 * p3 - 2.5 * p2 + 1.0,
+                -1.5 * p3 + 2.0 * p2 + 0.5 * part, 0.5 * p3 - 0.5 * p2);
+}
+
+vec3 history_at(vec2 at, ivec2 size)
+{
+    bool turn = (rays.counts.x & 1u) != 0u;
+    vec2 from = at - 0.5;
+    ivec2 corner = ivec2(floor(from)) - 1;
+    vec2 part = from - floor(from);
+    vec4 wx = catmull_rom(part.x);
+    vec4 wy = catmull_rom(part.y);
+    vec3 sum = vec3(0.0);
+
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            ivec2 q = clamp(corner + ivec2(x, y), ivec2(0), size - 1);
+
+            sum += (turn ? imageLoad(past[0], q) : imageLoad(past[1], q)).rgb * (wx[x] * wy[y]);
+        }
+    }
+    return max(sum, vec3(0.0));
+}
+
+struct Centered {
+    vec3 color;
+    float weight;
+};
+
+Centered centered(ivec2 nearest, vec2 center, ivec2 size, vec2 share)
+{
+    Centered c;
+    vec3 sum = vec3(0.0);
+    float weights = 0.0;
+
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            ivec2 q = nearest + ivec2(x, y);
+            vec2 off = (vec2(q) + 0.5 + rays.jitter.xy - center) / share;
+            float w = exp(-2.29 * dot(off, off));
+
+            sum += imageLoad(composed, clamp(q, ivec2(0), size - 1)).rgb * w;
+            weights += w;
+        }
+    }
+    c.color = sum / max(weights, 1.0e-6);
+    c.weight = weights;
+    return c;
+}
+
+// Contrast-Adaptive Sharpening (CAS-inspired) computed against the temporally
+// stable target-resolution history neighborhood, clamped to the current
+// frame's 3x3 neighborhood so sharpening never resurrects departed edges
+vec3 cas_sharpen(vec3 c, ivec2 at_px, ivec2 target, float strength, vec3 cur_min, vec3 cur_max)
+{
+    bool turn = (rays.counts.x & 1u) != 0u;
+    ivec2 pn = clamp(at_px + ivec2(0, -1), ivec2(0), target - 1);
+    ivec2 ps = clamp(at_px + ivec2(0, 1), ivec2(0), target - 1);
+    ivec2 pw = clamp(at_px + ivec2(-1, 0), ivec2(0), target - 1);
+    ivec2 pe = clamp(at_px + ivec2(1, 0), ivec2(0), target - 1);
+    vec3 n = clamp((turn ? imageLoad(past[0], pn) : imageLoad(past[1], pn)).rgb, cur_min, cur_max);
+    vec3 s = clamp((turn ? imageLoad(past[0], ps) : imageLoad(past[1], ps)).rgb, cur_min, cur_max);
+    vec3 w = clamp((turn ? imageLoad(past[0], pw) : imageLoad(past[1], pw)).rgb, cur_min, cur_max);
+    vec3 e = clamp((turn ? imageLoad(past[0], pe) : imageLoad(past[1], pe)).rgb, cur_min, cur_max);
+    vec3 mn = min(c, min(min(n, s), min(w, e)));
+    vec3 mx = max(c, max(max(n, s), max(w, e)));
+    vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(1.0e-4)), 0.0, 1.0);
+    vec3 weight = -sqrt(amp) * mix(0.125, 0.20, strength);
+    vec3 out_c = (c + (n + s + w + e) * weight) / (1.0 + 4.0 * weight);
+
+    return clamp(out_c, mn, mx);
+}
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 target = ivec2(rays.shown.xy);
+    ivec2 size = ivec2(rays.size.xy);
+
+    if (pixel.x >= target.x || pixel.y >= target.y) {
+        return;
+    }
+    vec2 share = rays.size.xy / rays.shown.xy;
+    vec2 center = (vec2(pixel) + 0.5) * share;
+    ivec2 nearest = clamp(ivec2(floor(center - rays.jitter.xy)), ivec2(0), size - 1);
+    bool native = share.x >= 1.0 && share.y >= 1.0;
+    Centered now = centered(nearest, center, size, share);
+    vec4 raw_nearest = imageLoad(composed, nearest);
+    vec3 cur_sample = native ? raw_nearest.rgb : now.color;
+    vec3 color = cur_sample;
+    bool valid_history = false;
+    vec2 history_pos = vec2(pixel);
+    vec3 cur_min = color;
+    vec3 cur_max = color;
+    float vel_len = 0.0;
+    float max_reactive = raw_nearest.a;
+
+    if (rays.counts.w == 0u) {
+        // use closest-depth velocity dilation for crisp moving silhouettes,
+        // but validate history at the actual reprojected output coordinate
+        // against the contributing surface's predicted depth
+        ivec2 vel_px = closest_pixel(nearest, size);
+        vec4 center_surf = surface(nearest, false);
+        vec4 center_moved = imageLoad(motion, nearest);
+        vec4 moved = imageLoad(motion, vel_px);
+        bool met = surface(vel_px, false).z != 0.0;
+        // if the center pixel has valid motion and lies far behind the dilated
+        // foreground donor, keep the center's own motion so newly exposed
+        // background cannot borrow a departing foreground silhouette
+        bool use_center = center_surf.z > 0.0 && center_moved.w > 0.5 &&
+                          surface(vel_px, false).z > 0.0 &&
+                          center_surf.z > surface(vel_px, false).z * (1.0 + DEPTH_SLACK);
+
+        if (use_center) {
+            moved = center_moved;
+            vel_px = nearest;
+        }
+        vec2 reprojected_trace = met ? center + moved.xy : center;
+        bool ok = !met ? history_shown(reprojected_trace, 0.0, true, size)
+                       : moved.w > 0.5 &&
+                             history_shown(reprojected_trace, moved.z, false, size);
+        vec2 at = ok ? reprojected_trace / share : vec2(-1.0);
+
+        if (all(greaterThanEqual(at, vec2(0.0))) && all(lessThan(at, vec2(target)))) {
+            vec3 mean = vec3(0.0);
+            vec3 square = vec3(0.0);
+            cur_min = vec3(1.0e6);
+            cur_max = vec3(-1.0e6);
+
+            for (int y = -1; y <= 1; y++) {
+                for (int x = -1; x <= 1; x++) {
+                    vec4 sample_q =
+                        imageLoad(composed, clamp(nearest + ivec2(x, y), ivec2(0), size - 1));
+                    vec3 raw = sample_q.rgb;
+                    vec3 c = ycocg(raw);
+
+                    max_reactive = max(max_reactive, sample_q.a);
+                    cur_min = min(cur_min, raw);
+                    cur_max = max(cur_max, raw);
+                    mean += c;
+                    square += c * c;
+                }
+            }
+            mean /= 9.0;
+            vec3 deviation = sqrt(max(square / 9.0 - mean * mean, vec3(0.0)));
+            vec3 kept = ycocg(history_at(at, target));
+            vec3 cur_y = ycocg(cur_sample);
+            vec3 box = SPREAD * deviation + 1.0e-4;
+            // expand the clip box to include the current center sample so
+            // stable 1-pixel highlights and lettering aren't crushed toward gray
+            vec3 lo = min(mean - box, cur_y);
+            vec3 hi = max(mean + box, cur_y);
+            vec3 box_center = 0.5 * (lo + hi);
+            vec3 box_half = max(0.5 * (hi - lo), vec3(1.0e-4));
+            vec3 off = kept - box_center;
+            vec3 over = abs(off) / box_half;
+            float most = max(over.x, max(over.y, over.z));
+
+            if (most > 1.0) {
+                kept = box_center + off / most;
+            }
+            float base_alpha = NEWEST * (native ? 1.0 : min(now.weight, 1.0));
+            float alpha = mix(base_alpha, 0.75, max_reactive);
+
+            color = mix(rgb(kept), cur_sample, alpha);
+            valid_history = true;
+            history_pos = at - 0.5;
+            vel_len = met ? length(moved.xy) : 0.0;
+        }
+    }
+    // store unsharpened temporal color into history so sharpening never compounds
+    if ((rays.counts.x & 1u) != 0u) {
+        imageStore(past[1], pixel, vec4(color, 1.0));
+    } else {
+        imageStore(past[0], pixel, vec4(color, 1.0));
+    }
+    // apply contrast-adaptive sharpening to final display output using
+    // temporally stable target-resolution neighbors, clamped to the current
+    // neighborhood and attenuated under motion or translucent reactivity
+    vec3 final_c = color;
+
+    if (valid_history) {
+        float scale = clamp(rays.clock.w, 0.5, 1.0);
+        float still = clamp(1.0 - vel_len * 0.25, 0.0, 1.0) * (1.0 - max_reactive);
+        float sharpness = mix(0.25, 0.75, clamp((1.0 - scale) * 2.0, 0.0, 1.0)) * still;
+
+        if (sharpness > 0.01) {
+            final_c = cas_sharpen(color, ivec2(round(history_pos)), target, sharpness, cur_min,
+                                  cur_max);
+        }
+    }
+    imageStore(shown, pixel, vec4(clamp(final_c, 0.0, 1.0), 1.0));
+}

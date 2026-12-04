@@ -1,0 +1,73 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// the compose pass: combines demodulated direct, soft sun diffuse, ambient,
+// indirect GI/lamps, overhead contact shadow, specular highlight, fog and
+// translucent layers into display space for the antialiasing pass:
+//
+//   lit = direct + (sunlight * sun_vis + ambient * open) * below + albedo * added
+//   c   = fog(displayed(lit) + highlight * mix(1, sun_vis, hi_mod))
+//   out = layer_adds + layer_keeps * c
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "rays.glsl"
+
+layout(set = 2, binding = 0, rgba16f) uniform readonly image2D direct;
+layout(set = 2, binding = 1, rgba16f) uniform readonly image2D albedo;
+layout(set = 2, binding = 2, rgba16f) uniform readonly image2D indirect;
+layout(set = 2, binding = 4, r32f) uniform readonly image2D depth;
+layout(set = 2, binding = 8, rgba16f) uniform readonly image2D filtered[2];
+layout(set = 2, binding = 11, rgba16f) uniform readonly image2D highlight;
+layout(set = 2, binding = 12, rgba16f) uniform readonly image2D layer_adds;
+layout(set = 2, binding = 13, rgba16f) uniform readonly image2D layer_keeps;
+layout(set = 2, binding = 14, rgba16f) uniform readonly image2D ambient;
+layout(set = 2, binding = 15, rgba16f) uniform writeonly image2D composed;
+layout(set = 2, binding = 17, rgba16f) uniform readonly image2D sunlight;
+layout(set = 2, binding = 18, rgba16f) uniform readonly image2D shadow;
+layout(set = 2, binding = 20, rgba16f) uniform readonly image2D shadow_filtered[2];
+
+// from this many rays a pixel nothing is denoised
+const uint UNFILTERED = 64u;
+
+void main()
+{
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(composed);
+
+    if (pixel.x >= size.x || pixel.y >= size.y) {
+        return;
+    }
+    vec4 light = imageLoad(direct, pixel);
+    vec4 sun_in = imageLoad(sunlight, pixel);
+    vec3 reaches = imageLoad(albedo, pixel).rgb;
+    vec3 around = imageLoad(ambient, pixel).rgb;
+    vec4 hi = imageLoad(highlight, pixel);
+    float z = imageLoad(depth, pixel).r;
+    float sun_vis = 1.0;
+    float below = 1.0;
+
+    if (z > 0.0 &&
+        (reaches != vec3(0.0) || around != vec3(0.0) || sun_in.rgb != vec3(0.0) ||
+         hi.rgb != vec3(0.0))) {
+        bool raw = rays.counts.z >= UNFILTERED;
+        vec4 terms = raw ? imageLoad(indirect, pixel) : imageLoad(filtered[0], pixel);
+        vec4 sh = raw ? imageLoad(shadow, pixel) : imageLoad(shadow_filtered[0], pixel);
+
+        sun_vis = clamp(raw ? sun_in.a : sh.r, 0.0, 1.0);
+        below = clamp(sh.b, 0.0, 1.0);
+        light.rgb += (sun_in.rgb * sun_vis + around * terms.a) * below + reaches * terms.rgb;
+    }
+    vec3 c = min(displayed(light.rgb) + hi.rgb * mix(1.0, sun_vis, hi.a), 1.0);
+
+    if (light.a > 0.5 && z > 0.0) {
+        c = mix(c, picture.fog_color.rgb, fog_alpha(1.0 / z));
+    }
+    vec3 l_adds = imageLoad(layer_adds, pixel).rgb;
+    vec3 l_keeps = imageLoad(layer_keeps, pixel).rgb;
+    // reactive mask for TAA: both additive and attenuating traced translucent
+    // layers bypass opaque-receiver history so moving layers never ghost
+    float reactive =
+        clamp(max(brightness(l_adds), 1.0 - min(l_keeps.r, min(l_keeps.g, l_keeps.b))), 0.0, 1.0);
+
+    c = clamp(l_adds + l_keeps * c, 0.0, 1.0);
+    imageStore(composed, pixel, vec4(c, reactive));
+}
