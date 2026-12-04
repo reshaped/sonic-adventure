@@ -3137,8 +3137,8 @@ static void knuckles_draw(struct task *task)
         offset.x = offset.z = 0.0F;
         offset.y = record->consts.height * 0.5F;
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset.x,
-                          &pos.x);
+        zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset,
+                          &pos);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, work->ang.z);
@@ -4676,8 +4676,8 @@ static void knuckles_carry(struct task_work *work, struct task_motion *motion,
     hands.y -= held->collision->shapes->center.y;
     hands.z -= held->collision->shapes->center.z;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
-                      &offset.x);
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands,
+                      &offset);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
@@ -5043,8 +5043,8 @@ static void knuckles_punch(struct task_work *work, struct task_motion *motion,
      * at a byte offset from the record instead, 176 of 474 words differ */
     vec = (&record->weld_point0)[punch->point];
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &vec.x,
-                      &pos.x);
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &vec,
+                      &pos);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
@@ -5883,7 +5883,7 @@ static void knuckles_look_step(struct task *task)
             player_turn_to_world(owner, &facing);
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(target->ang.x, target->ang.y, target->ang.z,
-                              &event->look_pos.x, &direction.x);
+                              &event->look_pos, &direction);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, target->ang.z);

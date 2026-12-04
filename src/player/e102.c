@@ -3422,8 +3422,8 @@ static void e102_let_go(struct task_work *work, struct task_motion *motion,
             toss.y = 1.0F;
             toss.z = 0.0F;
 #ifdef NONMATCHING
-            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &toss.x,
-                              &record->held->motion->speed.x);
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &toss,
+                              &record->held->motion->speed);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, work->ang.z);
@@ -3490,8 +3490,8 @@ static void e102_carry(struct task_work *work, struct task_motion *motion,
     hands.y -= held->collision->shapes->center.y;
     hands.z -= held->collision->shapes->center.z;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
-                      &offset.x);
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands,
+                      &offset);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);

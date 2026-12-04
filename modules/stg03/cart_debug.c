@@ -949,7 +949,7 @@ static void camera_demo_turn(struct angles *ang, NJS_VECTOR *vector)
 {
     if (njScalor(vector) != 0.0F) {
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, &vector->x, &vector->x);
+        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, vector, vector);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, ang->z);

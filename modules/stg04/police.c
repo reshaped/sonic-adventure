@@ -1072,7 +1072,7 @@ static void police_draw_lights(struct task_work *work,
         direction.z = 0.0F;
 #ifdef NONMATCHING
         zam_vec3_turn_y(police_lamp_phases[i] + POLICE_SIREN(record),
-                        &direction.x, &facing.x);
+                        &direction, &facing);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, police_lamp_phases[i] + POLICE_SIREN(record));
@@ -1413,7 +1413,7 @@ static void police_edit_draw(struct task *task)
     edge.z = 0.0F;
     for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x, &from.x);
+        zam_vec3_place_y(&work->pos, i * ENEMY_RANGE_TURN, &edge, &from);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -1422,8 +1422,7 @@ static void police_edit_draw(struct task *task)
         njPopMatrix(1);
 #endif
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN, &edge.x,
-                         &to.x);
+        zam_vec3_place_y(&work->pos, (i + 1) * ENEMY_RANGE_TURN, &edge, &to);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);

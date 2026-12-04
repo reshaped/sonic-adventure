@@ -262,16 +262,15 @@ void point_project_centered(NJS_POINT3 *pos, NJS_POINT3 *out)
     out->x = _nj_scr_aspect_x_ * scale * pos->x;
 }
 
-/* SH4ZAM's remainder, truncated toward 0, as math.src's is. it guards no
- * divisor of 0, which gives 0 here as in math.src. where |x| is under
- * 4096|y|, shz_fmodf takes the quotient by FSRRA of y's square, so a y below
- * 2^-63 in size gives a wrong remainder, and one past 2^64 can */
+/* truncated remainder matching math.src (guards y == 0 and avoids shz_fmodf's
+ * slow loop, which would spin on Inf/NaN under round-toward-zero / -mno-ieee)
+ */
 Float float_mod(Float x, Float y)
 {
     if (y == 0.0F) {
         return 0.0F;
     }
-    return shz_fmodf(x, y);
+    return x - (Float)(Sint32)(x / y) * y;
 }
 
 /* the angle for value, from -1 to 1, in a 513-entry table whose middle is

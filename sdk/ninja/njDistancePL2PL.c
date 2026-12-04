@@ -30,8 +30,6 @@ Float njDistancePL2PL(NJS_PLANE *pl1, NJS_PLANE *pl2, NJS_LINE *l)
         l->vz = (pl1->vx * pl2->vy) - (pl2->vx * pl1->vy);
         d1 = (-pl1->vx * pl1->px) - (pl1->vy * pl1->py) - (pl1->vz * pl1->pz);
         d2 = (-pl2->vx * pl2->px) - (pl2->vy * pl2->py) - (pl2->vz * pl2->pz);
-        /* the line's point is where it crosses z = 0 for a line along the z
-         * axis, y = 0 for one along the y axis, and x = 0 for any other */
 #ifdef NONMATCHING
         /* repairs the zero divide the tag below names by pivoting on the
          * direction component with the largest magnitude */
@@ -59,6 +57,8 @@ Float njDistancePL2PL(NJS_PLANE *pl1, NJS_PLANE *pl2, NJS_LINE *l)
             l->pz = ((pl2->vy * d1) - (pl1->vy * d2)) / det;
         }
 #else
+        /* the line's point is where it crosses z = 0 for a line along the z
+         * axis, y = 0 for one along the y axis, and x = 0 for any other */
         if (l->vx == 0.0F && l->vy == 0.0F) {
             l->px = ((pl1->vy * d2) - (pl2->vy * d1)) /
                     ((pl1->vx * pl2->vy) - (pl2->vx * pl1->vy));

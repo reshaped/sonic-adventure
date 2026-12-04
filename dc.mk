@@ -392,11 +392,7 @@ $(DC_CONTENT_OBJ): $(FLOATS)
 # GCC compiles each C source with its route's include directories, flags and
 # release. Each waits for SH4ZAM's files, whose headers the non-matching code
 # includes
-# The root, searched last, lets game sources under Dreamcast GCC name engine
-# headers by their path from the root, as engine/dc/turn.h and
-# engine/dc/sh4zam_splash.h
-DC_GAME_INC := $(GAME_INC),.
-dc_game    = $(call gcc,$(DC_GAME_INC),$(GAME))
+dc_game    = $(call gcc,$(GAME_INC),$(GAME))
 dc_sdk     = $(call gcc,$(SDK_INC),$(SDK))
 dc_runtime = $(call gcc,$(R32_SDK_INC),$(RUNTIME))
 dc_patched = $(call gcc,$(PATCHED_INC),$(SDK))

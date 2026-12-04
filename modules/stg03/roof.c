@@ -153,7 +153,7 @@ void roof_step(struct task *task)
                     from.y = 0.0F;
                     from.z = work->pos.z - player_work[player]->pos.z;
 #ifdef NONMATCHING
-                    zam_vec3_turn_y(turn, &from.x, &to.x);
+                    zam_vec3_turn_y(turn, &from, &to);
 #else
                     njPushMatrix(&_unit_matrix_);
                     TURN(njRotateY, turn);

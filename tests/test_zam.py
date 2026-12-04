@@ -1,17 +1,17 @@
 """SH4ZAM as the tree takes it, as PORTS.md#sh4zam-and-the-runtime says. The Dreamcast port's floats may differ from the
-console's (ENGINE.md#numbers), so no check holds an entry to the console's bits. A source names an entry that one of
-three lists names only where a row of ALLOWED names the source with the entry and says why the call stands, one call a
-row: DEFECTS, entries whose SH-4 code at the pin has a defect upstream hasn't fixed; COARSE, approximations whose error
-a player could see or feel at the game's calls; and each entry whose page in SH4ZAM's headers says it clobbers XMTRX,
-Ninja's current matrix, which a row allows only where the source keeps the caller's XMTRX around the call. A checkout
-without make dc's fetch of SH4ZAM skips the check of that list. A row that allows no call fails, and so does one whose
-entry no list names. A function takes SHZ_FAST_MATH only in a file whose bin config/parts.txt gives as picture, since
-fast-math's finite math lets GCC delete a test for a NaN or an infinity, and sdk/include/zam.h refuses a compile under
-fast-math or its finite math alone. A body that hands SH4ZAM a caller's matrix as its own type, which aligns to 8, traps
-in a build without NDEBUG on one that lies off 8, the push traps on a top of the matrix stack off 32, whose lines
-SH4ZAM's store claims, and each runs on where its matrix or top lies on its boundary, as tests/sh4.py's runs of their
-link show. GCC refuses a structure that would hold a matrix off 8. The lists hold entries, and not how a body puts
-entries together, which review and tests/test_sh4.py's runs hold."""
+retail game's (ENGINE.md#numbers), so no check holds an entry to the console's bits. A source names an entry that one
+of three lists names only where a row of ALLOWED names the source with the entry and says why the call stands, one call
+a row: DEFECTS, entries whose SH-4 code at the pin has a defect upstream hasn't fixed; COARSE, approximations whose
+error a player could see or feel at the game's calls; and each entry whose page in SH4ZAM's headers says it clobbers
+XMTRX, Ninja's current matrix, which a row allows only where the source keeps the caller's XMTRX around the call. A
+checkout without make dc's fetch of SH4ZAM skips the check of that list. A row that allows no call fails, and so does
+one whose entry no list names. Because make dc compiles game C and SH4ZAM with -ffast-math -ffp-contract=fast
+-mno-ieee, FastMath checks that GCC-built sources inspect NaN, infinity and -0.0F through sdk/include/float_bits.h
+rather than IEEE builtins, infinity compares or x != x. A body that hands SH4ZAM a caller's matrix as its own type,
+which aligns to 8, traps in a build without NDEBUG on one that lies off 8, the push traps on a top of the matrix stack
+off 32, whose lines SH4ZAM's store claims, and each runs on where its matrix or top lies on its boundary, as
+tests/sh4.py's runs of their link show. GCC refuses a structure that would hold a matrix off 8. The lists hold entries,
+and not how a body puts entries together, which review and tests/test_sh4.py's runs hold."""
 
 import itertools
 import math
@@ -24,9 +24,9 @@ from pathlib import Path
 from unittest import mock
 
 import csource
-import parts
 import sh4
 import test_ld
+import windows
 from support import cwd, tree
 from test_sh4 import STACK, machine
 
@@ -102,10 +102,13 @@ CLOBBERS = re.compile(r'\b(?i:clobber)\w*\s+`?XMTRX\b|\bdespite it getting clobb
 # any doc block of SH4ZAM's, and the mark of one that heads a group of entries
 BLOCK = re.compile(r'/\*!((?:(?!\*/).)*)\*/', re.S)
 GROUP = re.compile(r'\\(?:defgroup|name)\b')
-# SH4ZAM's mark that gives a function fast-math, which only a file whose bin is picture takes. fast-math's
-# -ffinite-math-only lets GCC take a float for never a NaN or an infinity and delete each test for one, and a game
-# step reads nothing such a file computes but what it brings from outside the game (ENGINE.md#numbers)
-FAST_MATH = re.compile(r'\bSHZ_FAST_MATH\b')
+# IEEE-754 classification builtins, compares against infinity, and self-inequality (x != x) that GCC's -ffast-math
+# / -ffinite-math-only folds away or deletes; Dreamcast C must inspect bit patterns via sdk/include/float_bits.h
+IEEE_BUILTIN = re.compile(r'\b__builtin_(?:isnan|isinf|isfinite|signbit)\b')
+INF_TOKEN = r'(?:__builtin_inff\s*\(\s*\)|__builtin_inf\s*\(\s*\)|__builtin_huge_valf\s*\(\s*\)|\bINFINITY\b|\bHUGE_VALF\b)'
+INF_COMPARE = re.compile(rf'(?:==|!=|<=|>=|<|>)\s*[+-]?\s*{INF_TOKEN}|{INF_TOKEN}\s*(?:==|!=|<=|>=|<|>)')
+SELF_NE = re.compile(r'(?<![.\w>])\b([A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*)*)\s*!=\s*\1\b(?![.\w([]|->)')
+DC_SOURCE_ROOTS = ('src/', 'sdk/', 'modules/', 'events/', 'engine/dc/', 'loader/')
 # the bodies that cast a matrix a caller passes to SH4ZAM's shz_mat4x4_t, which aligns to 8: ninja_zam.h's helpers of
 # njCalcPoint and njTranslate, which BOUNDARIES compiles into a function each. Each asserts that the matrix lies on 8.
 # BOUNDARIES compiles ninja_zam.h's push too, which asserts that the matrix stack's top lies on 32, and defines the
@@ -224,22 +227,20 @@ def idle(found, clobbers=None):
     return found_idle
 
 
-def marked(text):
-    """Whether text, a source's, marks a function SHZ_FAST_MATH, outside comments and literals."""
-    return bool(FAST_MATH.search(csource.blanked(text)))
-
-
-def off_picture(paths, rows):
-    """Each of paths, sources that mark a function SHZ_FAST_MATH, whose bin rows, parts.rows()'s, don't give as
-    picture, as path: what to do."""
-    found = []
-    for path in paths:
-        row = parts.part(rows, path)
-        if row is None or row.bin != parts.PICTURE:
-            found.append(f'{path}: marks a function SHZ_FAST_MATH, and {parts.PARTS} gives it '
-                         f'{"no row" if row is None else row.bin}: take the mark off, as only a file whose bin is '
-                         'picture takes one')
-    return found
+def fast_math_hazards(path, text):
+    """Lines in path's NONMATCHING side (outside comments/literals) that use IEEE builtins, infinity compares or
+    x != x."""
+    ported, _ = windows.matching_side(text, port=True)
+    stripped = csource.blanked(ported)
+    hits = []
+    for lineno, line in enumerate(stripped.splitlines(), 1):
+        for kind, pattern in (('IEEE builtin', IEEE_BUILTIN), ('infinity compare', INF_COMPARE),
+                              ('self-inequality (x != x)', SELF_NE)):
+            match = pattern.search(line)
+            if match:
+                hits.append(f'{path}:{lineno}: {kind} ({match.group(0).strip()}) under -ffast-math; '
+                            'use sdk/include/float_bits.h')
+    return hits
 
 
 def misjudged(image, runs):
@@ -391,6 +392,28 @@ class Calls(unittest.TestCase):
 class FastMath(unittest.TestCase):
     maxDiff = None
 
+    def test_no_ieee_classification_or_infinity_compares_in_gcc_sources(self):
+        with cwd(ROOT):
+            hits = []
+            for path in tracked('*.c', '*.h'):
+                if path.startswith(DC_SOURCE_ROOTS) and Path(path).is_file():
+                    hits.extend(fast_math_hazards(path, Path(path).read_text(errors='replace')))
+        self.assertEqual(hits, [])
+
+    def test_fast_math_hazard_scanner_flags_deleted_tests_and_ignores_comments(self):
+        bad = (
+            'int f(float x) {\n'
+            '    if (x != x) return 1;\n'
+            '    if (x == __builtin_inff()) return 2;\n'
+            '    if (__builtin_fabsf(x) < INFINITY) return 3;\n'
+            '    return __builtin_isnan(x) + __builtin_signbit(x);\n'
+            '}\n'
+        )
+        hits = fast_math_hazards('src/example.c', bad)
+        self.assertEqual(len(hits), 4)
+        clean = '/* x != x; x == __builtin_inff(); __builtin_isnan(x) */\nfloat y = INFINITY;\n'
+        self.assertEqual(fast_math_hazards('src/example.c', clean), [])
+
     def test_zam_h_compiles_under_make_dc_fast_math_flags(self):
         test_ld.toolchain(('bin/sh-elf-gcc',))
         fetched(self)
@@ -407,6 +430,51 @@ class FastMath(unittest.TestCase):
             self.assertIn('-ffast-math', flags)
             self.assertIn('-ffp-contract=fast', flags)
             self.assertIn('-mno-ieee', flags)
+
+
+# Uninitialized NONMATCHING-only statics in modules/ whose safety in unzeroed overlay .bss has been audited:
+# each is written whole before any read (never tested against 0 or NULL before its first write).
+ALLOWED_OVERLAY_BSS = {
+    ('modules/adv00/traffic.c', 'car_mark'),
+    ('modules/b_chaos2/ball.c', 'last'),
+    ('modules/stg03/cart.c', 'cart_wheels_shown'),
+    ('modules/stg09/flies.c', 'found_flies'),
+    ('modules/stg09/flies.c', 'found_boxes'),
+    ('modules/stg09/pirate_a.c', 'pirate_a_shadow'),
+    ('modules/stg09/pirate_b.c', 'pirate_b_shadow'),
+    ('modules/stg09/pirate_c.c', 'pirate_c_shadow'),
+    ('modules/stg09/pirate_s.c', 'pirate_s_shadow'),
+}
+STATIC_BSS_DECL = re.compile(r'^\s*static\b[^=()]*?\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\])*\s*;')
+
+
+class OverlayBss(unittest.TestCase):
+    """Overlay .bss is not zeroed on load (tools/memory.py, config/gcc.mk); port-only statics in modules/ must carry
+    an explicit initializer (e.g. = {0}, which -fno-zero-initialized-in-bss places in .data) unless audited here."""
+
+    def test_no_uninitialized_nonmatching_statics_in_modules(self):
+        unexpected = []
+        seen = set()
+        for path in sorted((ROOT / 'modules').rglob('*.c')):
+            rel = path.relative_to(ROOT).as_posix()
+            text = path.read_text(errors='replace')
+            port_lines = windows.matching_side(text, port=True)[0].splitlines()
+            match_lines = windows.matching_side(text, port=False)[0].splitlines()
+            for lineno, (pl, ml) in enumerate(zip(port_lines, match_lines), 1):
+                if pl == ml:
+                    continue
+                m = STATIC_BSS_DECL.match(pl)
+                if not m:
+                    continue
+                key = (rel, m.group(1))
+                seen.add(key)
+                if key not in ALLOWED_OVERLAY_BSS:
+                    unexpected.append(
+                        f'{rel}:{lineno}: uninitialized NONMATCHING static {m.group(1)!r} sits in unzeroed '
+                        'overlay .bss; add = {0} (so -fno-zero-initialized-in-bss places it in .data)'
+                    )
+        self.assertEqual(unexpected, [])
+        self.assertEqual(ALLOWED_OVERLAY_BSS - seen, set())
 
 
 class Alignment(unittest.TestCase):
@@ -519,6 +587,7 @@ class Compare(unittest.TestCase):
                 image = sh4.Image.linked(test_ld.TOOLCHAIN / 'bin/sh-elf-objdump', root / 'compared.elf')
                 starts = sorted(set(image.symbols.values()))
                 called = {}
+                cmps = {}
                 for name in ('c_value', 'c_branch', 'le_value', 'le_branch'):
                     start = image.symbols[name]
                     image.instruction(start)
@@ -527,8 +596,13 @@ class Compare(unittest.TestCase):
                     called[name] = [address for address in image.read
                                     if start <= address < end
                                     and image.instruction(address)[0] in ('jsr', 'bsr', 'bsrf')] != []
+                    cmps[name] = [image.instruction(address)[0] for address in image.read
+                                  if start <= address < end
+                                  and image.instruction(address)[0].startswith('fcmp/')]
                 self.assertEqual(called, {'c_value': False, 'c_branch': False, 'le_value': False,
                                           'le_branch': False}, level)
+                self.assertEqual(cmps, {'c_value': ['fcmp/gt'], 'c_branch': ['fcmp/gt'],
+                                        'le_value': ['fcmp/gt'], 'le_branch': ['fcmp/gt']}, level)
                 self.assertNotIn('__unordsf2', image.symbols)
                 for (a, b), shape in itertools.product(itertools.product(COMPARED_WORDS, repeat=2),
                                                        ('value', 'branch')):
@@ -595,13 +669,27 @@ class FloatBitsAndUnfused(unittest.TestCase):
                 self.assertEqual(call1('is_inf_of', word)[0], 1, hex(word))
             self.assertEqual(call1('sign_of', 0)[0], 0)
             self.assertEqual(call1('sign_of', sh4.SIGN)[0], 1)
-            # atan2f(-0.0F, 1.0F) must preserve -0.0F sign bit; atan2f(-0.0F, -1.0F) must be -pi
+            # atan2f(-0.0F, 1.0F) preserves -0.0F; atan2f(-0.0F, -1.0F) == -pi;
+            # origin (±0.0F, ±0.0F) follows the SHC-compatible ±0.0F exception
             self.assertEqual(call2('atan2_of', sh4.SIGN, 0x3F800000), sh4.SIGN)
             self.assertEqual(call2('atan2_of', 0, 0x3F800000), 0)
-            self.assertEqual(call2('atan2_of', sh4.SIGN, 0xBF800000) & sh4.SIGN, sh4.SIGN)
+            self.assertEqual(call2('atan2_of', 0, 0), 0)
+            self.assertEqual(call2('atan2_of', sh4.SIGN, 0), sh4.SIGN)
+            self.assertEqual(call2('atan2_of', 0, sh4.SIGN), 0)
+            self.assertEqual(call2('atan2_of', sh4.SIGN, sh4.SIGN), sh4.SIGN)
+            neg_pi_word = call2('atan2_of', sh4.SIGN, 0xBF800000)
+            self.assertEqual(neg_pi_word & sh4.SIGN, sh4.SIGN)
+            self.assertAlmostEqual(struct.unpack('<f', struct.pack('<I', neg_pi_word))[0], -math.pi, delta=2e-6)
 
     def test_unfused_polygon_normal_emits_zero_fmacs_and_exact_zero_on_flat_z_face(self):
         test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-objdump'))
+        # verify the target-specific make rule itself applies GCC_UNFUSED without -flto
+        make = 'gmake' if subprocess.run(['which', 'gmake'], capture_output=True).returncode == 0 else 'make'
+        recipe = subprocess.run([make, '-B', '-n', 'build/dc/engine/dc/unfused.o'],
+                                cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        self.assertIn('-fno-fast-math', recipe)
+        self.assertIn('-ffp-contract=off', recipe)
+        self.assertNotIn('-flto', recipe)
         with tree({}) as root:
             test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), *test_ld.flags('GCC_UNFUSED'),
                         '-Isdk/include', '-Isrc', '-I.', '-nostdlib', '-Wl,-e,_polygon_normal_unfused',

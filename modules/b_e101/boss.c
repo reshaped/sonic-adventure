@@ -1134,9 +1134,11 @@ static void draw(struct task *task)
             njSetTexture(&e102effect_texlist);
 #ifdef NONMATCHING
             {
-                static NJS_MATERIAL flame_mats[4];
-                static NJS_MODEL flame_models[4];
-                static NJS_OBJECT flame_objects[4];
+                /* explicit = {0} keeps these in .data; overlay .bss is not
+                 * zeroed on load */
+                static NJS_MATERIAL flame_mats[4] = {0};
+                static NJS_MODEL flame_models[4] = {0};
+                static NJS_OBJECT flame_objects[4] = {0};
                 int fi = (extra->steps >> 1) & 3;
 
                 if (flame_objects[fi].model == NULL) {

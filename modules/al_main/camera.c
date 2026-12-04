@@ -246,7 +246,7 @@ static void camera_swing(void)
         from.y = 0.0F;
         from.z = garden_camera_pos.z - garden_camera_aim.z;
 #ifdef NONMATCHING
-        zam_vec3_turn_y(step, &from.x, &to.x);
+        zam_vec3_turn_y(step, &from, &to);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, step);

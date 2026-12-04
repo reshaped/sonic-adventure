@@ -1,10 +1,10 @@
 # Engine
 
-The engine runs *Sonic Adventure* on the Dreamcast and PC without replacing the game's C. `make` reconstructs SEGA's binaries byte for byte; `make dc` builds the Dreamcast port with GCC, and `make pc` builds the native game. A PSP backend and Windows build are planned.
+The Dreamcast and PC ports run *Sonic Adventure*'s C game code. `make` reconstructs SEGA's binaries byte for byte; `make dc` builds the Dreamcast port with GCC, and `make pc` builds the native PC game. A PSP backend and Windows build are planned.
 
 The game keeps its tasks, collision, camera, animation and rules. The engine supplies input, storage, sound, resources and rendering: all five on PC, and rendering on Dreamcast, where the game keeps the Katana SDK for the rest.
 
-[PORTS.md](PORTS.md) documents the non-matching code and Dreamcast port's compiler and link; [TOOLCHAIN.md](TOOLCHAIN.md) documents the matching reconstruction.
+[PORTS.md](PORTS.md) documents the non-matching code and the Dreamcast port's compiler and link; [TOOLCHAIN.md](TOOLCHAIN.md) documents the matching reconstruction.
 
 - **Architecture:** [Source boundaries](#source-boundaries), [C ABI](#c-abi), [Memory and lifetimes](#memory-and-lifetimes).
 - **Game behavior:** [Numbers](#numbers), [Visibility](#visibility).
@@ -23,30 +23,30 @@ The game keeps its tasks, collision, camera, animation and rules. The engine sup
 | PC | Vulkan rendering, SDL3, input, sound and storage | `engine/pc/` |
 | Native runner | Compiles the game's C for a host and loads its programs | `engine/native/`, `engine/tools/` |
 
-The game reaches the engine through [`sa_engine.h`](engine/include/sa_engine.h) and SA1's [`sa_sa1.h`](engine/sa1/sa_sa1.h). On the Dreamcast it also uses the headers and model walk under [`engine/dc/`](engine/dc). Where [`config/dreamcast.mk`](config/dreamcast.mk) replaces a source, calls retain the game's, Ninja's or Kamui's names. Backends provide services; they don't call the game's scheduler or read its task memory.
+The game reaches the engine through [`sa_engine.h`](engine/include/sa_engine.h) and SA1's [`sa_sa1.h`](engine/sa1/sa_sa1.h). On Dreamcast it also uses the headers and model walk under [`engine/dc/`](engine/dc). Where [`config/dreamcast.mk`](config/dreamcast.mk) replaces a source, calls keep the game's, Ninja's or Kamui's names. Backends provide services; they don't call the game's scheduler or read its task memory.
 
-The Dreamcast sends draws immediately through inline, game-specific adapters and doesn't link the C++ runtime core. The PC links the core and a backend, and converts the game's drawing calls into resources and records.
+The Dreamcast sends draws immediately through inline, game-specific adapters and doesn't link the C++ runtime core. The PC links the core and a backend, converting the game's draw calls into resources and records.
 
-[`boundary.py`](engine/tests/boundary.py) restricts includes and symbol references between the runtime, backends, adapter, game and numeric library. [`config/parts.txt`](config/parts.txt) classifies each source by part and by play or presentation; [`tools/parts.py`](tools/parts.py) supplies those rows to the boundary, fast-math, make and rules tests.
+[`boundary.py`](engine/tests/boundary.py) restricts includes and symbol references between the runtime, backends, adapter, game and numeric library. [`config/parts.txt`](config/parts.txt) classifies each source by part and by play or presentation; [`tools/parts.py`](tools/parts.py) feeds those rows to the boundary, make and rules tests.
 
-The runtime core and PC backend use C++17, without exceptions or RTTI. The game's source is C: compiling it as C++ would change its language rules, and `extern "C"` changes only linkage.
+The runtime core and PC backend use C++17 without exceptions or RTTI. Compiling the game's C as C++ would change its language rules; `extern "C"` changes only linkage.
 
 ## C ABI
 
 [`sa_engine.h`](engine/include/sa_engine.h) defines version 0 of the ABI. Clients build against headers from the same revision. The header compiles as C17 and C++17, with no C++ class, template, reference or exception.
 
-The ABI has two kinds of data:
+The ABI uses two kinds of data:
 
-- A **record** may cross a process or machine boundary. It uses fixed-width integers and 32-bit floats, with a defined little-endian layout, natural scalar alignment and a size divisible by four. It doesn't contain pointers.
+- A **record** may cross a process or machine boundary. It uses fixed-width integers and 32-bit floats, with a defined little-endian layout, natural scalar alignment, a size divisible by four and no pointers.
 - A **descriptor** passes memory within one process. It may contain pointers and is never written as a portable record.
 
-The header asserts record layouts. `make engine-test` compiles the ABI as C and C++, and for SH-4 when the cross compiler is available.
+The header asserts record layouts. `make engine-test` compiles the ABI as C and C++, and for SH-4 when the cross-compiler is available.
 
 ### Results and handles
 
-A call that can fail returns `sa_result`. `SA_OK` means success, nonnegative values may describe other outcomes, and negative values report errors.
+Calls that can fail return `sa_result`. `SA_OK` means success, nonnegative values describe other outcomes and negative values report errors.
 
-A failing call doesn't retain a new handle or open a picture or scene. It may have written part of an output, shown a picture that was due, or posted events. Read outputs after `SA_OK` and poll events after any result.
+A failing call doesn't retain a new handle or open a picture or scene, though it may have written part of an output, shown a due picture or posted events. Read outputs only after `SA_OK`, and poll events after any result.
 
 | Result | Meaning |
 |---|---|
@@ -58,15 +58,13 @@ A failing call doesn't retain a new handle or open a picture or scene. It may ha
 | `SA_ERR_IO` | Storage failed |
 | `SA_ERR_MISSING` | The requested name isn't in storage |
 
-A handle is 32 bits, containing its kind, slot and generation. Releasing it invalidates the handle immediately. Reusing the slot advances its generation, which wraps after 255 reuses.
+A handle is 32 bits, packing its kind, slot and generation. Releasing a handle invalidates it immediately; reusing the slot advances its generation, wrapping after 255 reuses.
 
-The ABI doesn't take callbacks from the game. The game polls events and runs its own scheduler. One thread calls an engine.
+The ABI takes no callbacks from the game. The game polls events and runs its own scheduler. One thread calls an engine.
 
 ## Memory and lifetimes
 
-The client calls `sa_engine_memory` to size the block that it supplies at creation. The runtime divides it into bounded arenas, handle tables and event storage; none grows afterward.
-
-Platform allocations are separate. Vulkan may allocate device memory, textures, pipelines and staging buffers as resources are created or first used.
+The client calls `sa_engine_memory` to size the memory block it supplies at creation. The runtime partitions it into bounded arenas, handle tables and event storage; none grows afterward. Platform allocations are separate: Vulkan may allocate device memory, textures, pipelines and staging buffers as resources are created or first used.
 
 | Data | Lifetime |
 |---|---|
@@ -77,39 +75,37 @@ Platform allocations are separate. Vulkan may allocate device memory, textures, 
 | A game's geometry passed to `sa_present_live` | Consumed during the call on Dreamcast; copied by SA1's adapter on PC |
 | GPU resources | Reused only after the last picture reading them has completed |
 
-A picture can outlive the task that drew it. Deleting a task doesn't erase draws already submitted to a picture. Releasing a resource prevents new uses of its handle, but resources borrowed by earlier pictures remain alive until those pictures retire.
+A picture can outlive the task that drew it: deleting a task doesn't erase draws already submitted. Releasing a resource prevents new uses of its handle, while earlier pictures borrowing it keep it alive until they retire.
 
-With a display rate set, the PC backend waits one picture longer to retire released resources. It may reuse those resources to draw the pictures between game pictures. If no next picture will come, `sa_pc_retire` waits for pictures already begun, drops the kept scene and retires released resources.
+With a display rate set, the PC backend waits one picture longer to retire released resources so it can still draw with them between game pictures. If no next picture will come, `sa_pc_retire` waits for pictures already begun, drops the kept scene and retires released resources.
 
-Each backend declares its borrowing rule. Dreamcast uses `SA_BORROW_CALL`; PC uses `SA_BORROW_PICTURE`. The game's adapter must satisfy the selected rule before the call returns.
-
-The engine refuses an overfull arena, event ring or resource table. It doesn't silently increase a bound or drop an operation that the ABI promises to retain.
+Each backend declares its borrowing rule: Dreamcast uses `SA_BORROW_CALL`, and PC uses `SA_BORROW_PICTURE` (SA1's adapter copies live geometry before returning, keeping that copy until the picture retires). The engine refuses an overfull arena, event ring or resource table rather than silently growing a bound or dropping a promised operation.
 
 ## Numbers
 
-On the PC, play math targets the same bits on every host. A demo is the reason: [`recorder.c`](src/progress/recorder.c) plays a recording's pad samples back over pad 0, so a float that differs can put the demo out of step. Math used only to produce a picture may use the host's native arithmetic.
+**PC play math.** On PC, play math targets identical bits on every host because [`recorder.c`](src/progress/recorder.c) replays pad recordings over pad 0, where a single differing float can desynchronize a demo. Math used only for rendering may use native host arithmetic.
 
-The Dreamcast port doesn't hold to the console's bits. It runs SH4ZAM's routines, its approximations among them, in play code as in picture code, wherever a routine's accuracy and preconditions fit the call site. Its GCC reads constants and folds and fuses arithmetic as it will, but compares as SHC does where a compare stays the target's: a `<=` or `>=` holds for a NaN ([Floats](PORTS.md#floats)). So its play floats may differ from the console's, and a demo's replay may drift there. The matching build and the port's content keep the disc's bytes. Play must still be right: its signs, axes, units and ranges, and nothing a player could see or feel, such as a missed collision, a jittering camera or a stuck object. The runtime's arctangents are SH4ZAM's, so each heading the game takes from `atan2f`, `asinf` or `acosf` may lie a fraction of a Ninja angle unit from the console's ([SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)). A change that takes an approximation states its error and what reads the value, as upstream's guide asks.
+A host uses [`play_math.h`](engine/numeric/play_math.h) wherever host arithmetic would produce different bits: `FTRV`, `FIPR`, `FSCA`, `FSRRA`, `FMAC`, conversions, comparisons and scalar operations under the game's rounding mode. The library depends on neither the engine nor the game and gives identical bits regardless of host FPU state. [`math.c`](engine/numeric/math.c) is the readable reference; [`fast.c`](engine/numeric/fast.c) matches it with integer arithmetic, tables and bounded approximations and is what the native game links. Built with `SA_NUMERIC_CONSOLE`, both match the console's rules for denormal operands, NaN payloads, `FIPR`, `FTRV`, `FSCA` and `FSRRA`; `make pc` links the default build.
 
-The Dreamcast executes the SH-4's instructions. A host uses play math, declared by [`play_math.h`](engine/numeric/play_math.h), wherever its own arithmetic would give other bits: FTRV, FIPR, FSCA, FSRRA, FMAC, conversions, comparisons and the scalar operations, under the game's rounding. The library depends on neither the engine nor the game, and gives the same bits whatever the host FPU's mode.
+**Dreamcast port math.** The Dreamcast port does not aim to match the retail game's floating-point bits, so demo playback can drift (the matching build and port content keep exact disc bytes). Both play and rendering compile with `-ffast-math -ffp-contract=fast -mno-ieee` ([Floats](PORTS.md#floats)) and use SH4ZAM routines—including approximations—where their accuracy and preconditions fit the call site.
 
-[`math.c`](engine/numeric/math.c) is the readable reference. [`fast.c`](engine/numeric/fast.c) gives the same results with integer arithmetic, tables and bounded approximations, and the native game links it. Built with `SA_NUMERIC_CONSOLE`, both take the console's rules for a denormal operand, a NaN's form, FIPR, FTRV, FSCA and FSRRA; `make pc` links the default build.
-
-No source takes `-ffast-math`, and [`zam.h`](sdk/include/zam.h) refuses it: its `-ffinite-math-only` lets GCC delete a test for a NaN or an infinity, and play code has such tests. SH4ZAM's `SHZ_FAST_MATH` gives one function fast-math. Only a source that [`config/parts.txt`](config/parts.txt) gives the picture bin may take it, on a function with no such test.
+- GCC parses constants to nearest, may fold or fuse arithmetic, and compiles `<=` / `>=` via `FCMP/GT` so NaN compares true just as in SHC's output.
+- Because `-ffast-math` implies `-ffinite-math-only` and `-fno-signed-zeros`, tests for NaN, infinity or `-0.0F` inspect IEEE-754 bit patterns through [`float_bits.h`](sdk/include/float_bits.h).
+- Where a difference of equal products must stay exact zero, [`unfused.c`](engine/dc/unfused.c) compiles outside LTO with `-fno-fast-math -ffp-contract=off` and Ninja uses `shz_opaquef`.
+- Play math must preserve signs, axes, units and ranges; reject an approximation if a player could see or feel a missed collision, jittering camera or stuck object. The runtime's `atan2f`, `asinf` and `acosf` use SH4ZAM, so headings can differ by a fraction of a Ninja angle unit ([SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)). Any change adopting an approximation must state its error bound and what reads the value.
 
 ## Visibility
 
-The engine distinguishes two kinds of visibility.
+The engine separates two kinds of visibility:
 
-**Compatibility visibility** is a decision that the game reads. It stays in the game's code, under play math. A dash panel, for example, advances its animation only where the game's view test sees it. A renderer cannot change that test without changing play.
-
-**Presentation visibility** decides what a backend draws. The backend may cull more geometry, render another view or keep offscreen objects, but its visibility decisions never advance tasks, consume random numbers or otherwise alter play.
+- **Compatibility visibility** is a decision game logic reads. It stays in game code under play math—a dash panel, for example, advances its animation only when the game's view test sees it, so a renderer cannot alter that test without altering play.
+- **Presentation visibility** decides what a backend draws. A backend may cull extra geometry, render another view or keep offscreen objects, but never advances tasks, consumes random numbers or alters play.
 
 ## Dreamcast
 
-`make dc` builds the port with GCC 16.2, replacing selected assembly and SDK routines while keeping the game's C and its guarded non-matching code. [PORTS.md](PORTS.md) gives the compiler, flags and link rules. [`config/dreamcast.mk`](config/dreamcast.mk) names the replacements and added sources.
+`make dc` builds the port with GCC 16.2, replacing selected assembly and SDK routines while keeping the game's C and guarded non-matching code. [PORTS.md](PORTS.md) gives the compiler, flags and link rules; [`config/dreamcast.mk`](config/dreamcast.mk) lists the replacements and added sources.
 
-The Dreamcast backend uses SH4ZAM where its SH-4 math routines fit. [`batch.h`](engine/dc/batch.h) supplies the batched projection, dot products, lighting and store-queue output that SH4ZAM's single-vector routines don't provide. Ninja and Kamui remain where the game needs their state and services.
+The Dreamcast backend uses SH4ZAM where its SH-4 math routines fit. [`batch.h`](engine/dc/batch.h) supplies batched projection, dot products, lighting and store-queue output that SH4ZAM's single-vector routines don't cover. Ninja and Kamui remain where the game needs their state and services.
 
 ### Drawing
 
@@ -119,62 +115,86 @@ The Dreamcast backend uses SH4ZAM where its SH-4 math routines fit. [`batch.h`](
 | Game sprites | [`engine/dc/sprite.c`](engine/dc/sprite.c) |
 | Ninja sprites | [`engine/dc/njSprite.c`](engine/dc/njSprite.c) |
 | Easy models | [`engine/dc/sa1/easy.h`](engine/dc/sa1/easy.h) |
-| Screen polygons, lines and text | The format-specific drawers under `engine/dc/sa1/` |
+| Screen polygons, lines and text | Format-specific drawers under `engine/dc/sa1/` |
 | Vector and matrix operations | `engine/dc/ninja/`, [`math.c`](engine/dc/math.c) |
 | Collision mesh operations | [`mesh.c`](engine/dc/mesh.c) |
 
-The model walk, sprites and screen draws send PowerVR geometry during the call. The model walk caches land models' baked palette entries across pictures, keyed by model address and light; it clears the cache when another land loads or the cache fills.
+The model walk, sprites and screen draws submit PowerVR geometry immediately during the call. The model walk caches baked land-model palette entries across pictures (keyed by model address and light), clearing the cache when a new land loads or the cache fills.
 
-The adapters are inline because calls and loading Ninja's state through pointers cost measurably in a model of the console. The model puts the pointer cost at 91 to 393 cycles per draw ([`live.h`](engine/dc/sa1/live.h)); the cost on hardware isn't established. The adapters read the game's state by its original symbols and reach the drawing kernels without another dispatch. Format-specific headers keep incompatible drawers out of one object. The batch kernels take points, colors and matrices, with no dependency on SA1's tasks or Ninja's object types.
+The adapters are inline because indirect calls and pointer loads for Ninja state cost 91 to 393 cycles per draw in the SH-4 model ([`live.h`](engine/dc/sa1/live.h)). Adapters read game state via original symbols and call the drawing kernels directly; format-specific headers keep incompatible drawers out of the same object. The batch kernels take raw points, colors and matrices with no dependency on SA1 tasks or Ninja types.
 
 ### Submission
 
-Kamui owns the frame in the retail image. The port's [`owner.c`](engine/dc/owner.c) replaces `kmRender`, `kmFlipFrameBuffer` and `kmResetPointer`, including their interrupt handling, but keeps Kamui's texture management, DMA, vertex buffers and register helpers. It refuses `kmRenderDirect` and the two texture renders, which the game never reaches, while preserving the visible statistics and callback order.
+Kamui owns the frame in the retail image. [`owner.c`](engine/dc/owner.c) replaces `kmRender`, `kmFlipFrameBuffer` and `kmResetPointer` (including their interrupt handling) while keeping Kamui's texture management, DMA, vertex buffers and register helpers. It refuses `kmRenderDirect` and the two render-to-texture calls, which the game never reaches, while preserving visible statistics and callback order.
 
-The opaque list goes to the tile accelerator as the game writes it. The buffered lists are submitted when the picture ends, in the game's order.
+The opaque list streams directly to the tile accelerator as the game writes it; buffered lists submit in the game's order at the end of the picture.
 
 ### 16:9
 
-16:9 widens the view by a third while the Dreamcast still draws into 640 by 480 pixels. A 16:9 display stretches them back to shape. Ninja's projection aspect stays unchanged; the window used by the game's view tests widens during play but remains 4:3 in attract demos and recordings ([16:9](README.md#169)). 2D draws keep their pivot at the middle or an edge, so full-screen covers still cover. [`wide.c`](engine/dc/wide.c) sets the picture's aspect and draws the side bands when the window stays 4:3. The PC uses the same rules through SA1's adapter.
+16:9 widens the horizontal view by one-third while still drawing into 640 by 480 pixels, which a 16:9 display stretches back to shape. Ninja's projection aspect stays unchanged; the game's view-test window widens during play but stays 4:3 in attract demos and recordings ([16:9](README.md#169)). 2D draws keep their pivot at the center or an edge so full-screen covers still cover. [`wide.c`](engine/dc/wide.c) sets the aspect and draws side bands when the window stays 4:3; the PC uses the same rules through SA1's adapter.
 
 ### 60 fps
 
-A split frame shows two pictures for one game frame, not twice as many simulation steps. The first takes step 0's drawing; the second takes step 1's and replays the draws that it needs from step 0. The second picture's pass, which the shipped frame doesn't make, must change nothing a step reads ([`port.h`](src/system/port.h)). It keeps the random state, and puts back each object's work, a player's motion, record and shapes, and the bytes an object names to it after the callbacks it gives them to. SEGA's calls that register a collision, make a particle or play a sound do nothing in it, and a callback that writes anything else a step reads puts it back itself. The ring count, the lives and the time draw after the steps, so the second picture shows them as the frame leaves them, and the next first picture draws them again from what that frame's first step left: the time's hundredths change in each picture. After a frame whose objects take every place the presenter has for marking objects, the next first picture shows the ring count, the lives and the time as that frame left them.
+A split frame produces two pictures for one game frame without doubling simulation steps. The first picture takes step 0's draws; the second takes step 1's and replays needed draws from step 0.
 
-An object that draws before it moves would show each state in two pictures, so the second picture redraws it from what its last step started with: its rotation, position and scale, the tick, timer and variables of its work record where it changes none of them before it draws, and any other bytes that its kind names to the presenter as ones its draw reads, as the floating item box, Kiki, Hot Shelter's crane, Final Egg's discharge lamp, Sky Deck's shell launcher, Casinopolis's lion, Speed Highway's police cars and Station Square's cars do. Four steps that scroll or cycle the land's textures behind the land name the bytes they write: Mystic Ruins' scroll and its cycles, the Past's scroll and the waves of Emerald Coast's first act. The second picture draws the land from those bytes as each one's last step found them. Hedgehog Hammer's machine draws its targets, its time and its score before it moves and counts them, and names their bytes the same way, so the second picture draws them as its last step found them. An object with no draw callback can't be redrawn so, and the port has many of them draw on step 1 themselves: Sky Deck's aircraft, Red Mountain's flame skulls, Chaos 4, the leon, the pieces of a broken enemy, an explosion's sparks and the effects of the players' and bosses' attacks among them. An object with no draw callback that the port leaves alone, as Chaos's ribbon beads are, still shows each state in two pictures, and so does motion that an object keeps in a record its kind doesn't name, as a Casinopolis pirate's tumble does. Logic that SEGA's code runs once per frame, and animation that an object advances inside a draw that the shipped game makes on step 0 alone, change only once per frame, so an object's last step finds them as the frame leaves them. The second picture shows a vsync after the first, so an object's own code may draw such a state halfway there: halfway between the two first pictures where the first showed it before the change, and half the next change on where the first showed the change. It does so in its draw callback or in its own draw on step 1, and nothing it writes for that picture stays, so no step reads a halfway state. The freed animals, the walkers of Station Square, Mystic Ruins and the Past, the dash panels, the spinners, Kiki's blends between actions, the hint boxes, Chaos 4's swamp and its reeds, Windy Valley's rotors and the leaves that fly along its wind paths, Twinkle Park's flags, Red Mountain's gears and machines, Sky Deck's machines, the wheels of Speed Highway's cars, Emerald Coast's school of fish, Casinopolis's flies and Hot Shelter's jellyfish are among the objects that do. The school, the flies and the jellyfish keep where each member stood and how it faced as the first picture drew it in bounded stores of their own, outside the game's heap, and a swarm its store has no room for draws as the frame left it. Only a float or an angle takes a halfway state, and an object shows the state the frame left where it jumps or starts over. An object whose code doesn't stays at one state per frame, as Chaos 4's water texture, the leon's tail, a box a player pushes and Casinopolis's fan bits do.
+**Keeping simulation state intact.** Because the shipped game has no second draw pass, the extra pass must leave everything a game step reads unchanged ([`port.h`](src/system/port.h)). It preserves `rand()` state and, after running draw callbacks, restores each object's work record, each player's motion, record and shapes, and any extra bytes the object registered. SEGA calls that register collisions, spawn particles or play sounds are suppressed during the pass; callbacks writing any other game-read state restore it themselves.
 
-The presenter has room for a fixed number of redrawn objects in a frame. The Dreamcast readout's frame times page names that room `REWINDS` in its `PEAK` figure while it is the act's fullest store. An object past that room, an object with a child and an object whose mode changes in the frame draw as the frame left them, or halfway on from it where their own code draws them so, as the hint boxes do. The checkpoints and Final Egg's conveyor belts have children, so their callbacks find the frame's last work, and their own code draws their spinning lamps and their belts in the second picture as their last step found them. Where a frame's camera stands over step 0 after the last frame's moved on its later steps alone, an object that the port has draw on step 1 draws nothing there, and falls back to what the presenter shows of it: its callback's draw, the replay of its step 0 draws where it has no callback, and nothing where the presenter kept no record of them.
+HUD counters (rings, lives and time) draw after the steps. The second picture shows their end-of-frame values, and the next frame's first picture normally shows their post-step-0 values so hundredths advance on every picture. If a frame fills every object-marking slot, the next frame's first picture shows the previous frame's final HUD values instead.
 
-The presenter splits frames after enough consecutive frames have time to spare. It returns to one picture when the frame, upload queue or fixed drawing storage can't hold two.
+**Objects that draw before moving.** An object that draws before advancing would otherwise show the same pose in both pictures. For the second picture, the presenter rewinds it to the rotation, position and scale from the start of its last step—and also rewinds its tick, timer and work variables if the object doesn't modify them before drawing.
+
+- **Extra registered bytes:** Object kinds can register additional draw-read bytes, as done for the floating item box, Kiki, Hot Shelter's crane, Final Egg's discharge lamp, Sky Deck's shell launcher, Casinopolis's lion, Speed Highway's police cars, Station Square's cars, Hedgehog Hammer's machine (targets, time and score), and four land texture scrollers/cyclers (Mystic Ruins scroll and cycles, the Past scroll, and Emerald Coast act 1 waves).
+- **Objects without a draw callback:** The presenter cannot replay these automatically, so many draw themselves on step 1—including Sky Deck's aircraft, Red Mountain's flame skulls, Chaos 4, the leon, broken enemy pieces, explosion sparks, and player/boss attack effects. Unmodified callback-less objects (such as Chaos's ribbon beads) and unregistered private records (such as a Casinopolis pirate's tumble) remain at 30 fps.
+
+**Once-per-frame logic and halfway interpolation.** Logic that SEGA runs once per frame—and animations that advance inside step-0-only draws—only change once per frame, so step 1 sees the same state the frame leaves behind. Because the second picture displays one vsync after the first, participating draws interpolate floats and angles halfway across that change (or half a step ahead if the first picture already showed the change) without keeping the interpolated values, falling back to the uninterpolated end-of-frame state on jumps or resets.
+
+- **Interpolated objects:** Freed animals, Station Square / Mystic Ruins / Past walkers, dash panels, spinners, Kiki's action blends, hint boxes, Chaos 4's swamp and reeds, Windy Valley's rotors and wind-path leaves, Twinkle Park's flags, Red Mountain's gears and machines, Sky Deck's machines, Speed Highway's car wheels, Emerald Coast's fish school, Casinopolis's flies and Hot Shelter's jellyfish.
+- **Swarm storage:** The fish school, flies and jellyfish record each member's first-picture position and facing in bounded stores outside the game's heap; any swarm exceeding store capacity draws uninterpolated.
+- **Uninterpolated 30 fps animations:** Objects that don't interpolate still update once per frame (for example Chaos 4's water texture, the leon's tail, pushable boxes and Casinopolis's fan bits).
+
+**Capacity limits and fallback.** The presenter holds a fixed number of redrawn objects per frame (shown as `REWINDS` in the `PEAK` readout when it is the act's fullest store). Objects beyond that cap, objects with children, and objects whose mode changes mid-frame draw at their end-of-frame state (or self-interpolate from it, as hint boxes do). Checkpoints and Final Egg's conveyor belts have children, so their own callbacks draw their spinning lamps and belts from the last step's state.
+
+If the camera stays still on step 0 after moving only on later steps of the previous frame, objects that normally self-draw on step 1 skip that draw and fall back to their draw callback or recorded step-0 draws (or draw nothing if none were recorded). Splitting engages only after enough consecutive frames finish with time to spare, and drops back to one picture whenever the frame, upload queue or fixed draw storage cannot fit two.
 
 ### The readout
 
-[`overlay.c`](engine/dc/overlay.c) draws the readout: pictures per second, frame times, the 16:9 and 60 fps modes, and pages for per-step times and SH-4 cache counters. The game's chord changes pages ([The readout](README.md#the-readout)).
+[`overlay.c`](engine/dc/overlay.c) renders the readout: FPS, frame times, SH-4 cache counters, per-task times (`TASKS`) and the 16:9 / 60 fps toggles ([The readout](README.md#the-readout)). Hooks in [`task.c`](src/system/task.c) collect per-task timings only while the `TASKS` page is open (zero timer reads or hash probes when closed).
+
+On boot, [`sh4zam_splash.c`](engine/dc/sh4zam_splash.c) shows the SH4ZAM splash screen (skippable with Start) after the Sega logo by unpacking a PRS-compressed indexed bitmap into a `syMalloc` buffer and freeing it before the logo sequence resumes.
 
 ### Crash screen
 
-[`crash.c`](engine/dc/crash.c) draws straight into the displayed frame buffer to show where the game stopped and why. It draws 3 by 5 glyphs, a word of video memory at a time, and doesn't call the renderer, so an exception handler, an interrupt's or the vblank handler can draw the report whatever the game is doing. The report gives the cause, the PC, SR and stack pointer, the game's mode, stage and act, and possible return addresses from the stack. A hang report includes PR when the capture uses Shinobi's outer interrupt frame. A crash report names the event below its code, as `ADDRESS ERROR ON A READ` or `IRL INTERRUPT AT LEVEL 4`, and includes PR and R0 to R14. Its stack pointer's line adds the fault address for an address error or a TLB exception, FPSCR for an FPU exception, TRAPA's number, or the system bus's normal, external and error interrupt status for an IRL interrupt. The caller list comes from stack words, not a stack unwind, so it can include an address left by a function that has already returned.
+[`crash.c`](engine/dc/crash.c) writes 3 by 5 glyphs directly into the displayed frame buffer one video-memory word at a time, allowing exception, interrupt and vblank handlers to draw reports without calling the renderer.
 
-`syIntInit` makes `syIntBrkRteRte` the handler of every exception and interrupt code from 0x40 to 0x800. That handler restores the registers that the master handler saved, sets SR.BL and jumps to H'AC000010 ([`syIntIsr.src`](sdk/shinobi/syIntIsr.src)). What a retail console does there isn't established. With SR.BL set, no interrupt arrives, so the hang watch can't report a stop there, and the sound CPU goes on playing what it has. `sbInitSystem` calls `crash_install`, which copies a trampoline over each of Shinobi's three stubs at VBR: for general exceptions, TLB misses and interrupts. The trampoline reads the event's handler as Shinobi's masters do. If the handler is still `syIntBrkRteRte`, the screen takes the event, turns the FPU on with the FPSCR that the game's C runs under, draws on a stack of its own and stops the game there. Every other event goes on to Shinobi's stub with its registers as the event left them, but DBR, which holds the event's R0 and which nothing else reads, and SR's T bit, which the stub doesn't read and the event kept in SSR. So the interrupts that the game handles keep their handlers: Kamui's at level 6, which runs the vblank chain, and Shinobi's bus handler at level 4, through which the GD drive's, the Maple bus's and the G2 DMAs' interrupts arrive. The screen takes address errors, illegal instructions in and out of delay slots, TRAPA, FPU exceptions, FPU-disabled exceptions, user breaks, TLB exceptions, which need the MMU that the game leaves off, and any interrupt that has no handler of its own. So the port may stop where a retail console wouldn't. Each interrupt runs 25 more instructions on its way to Shinobi's stub. [`test_crash.py`](tests/test_crash.py) runs the trampolines and their entries on a model of the SH-4, for each code at each vector, and checks the names.
+**Report contents.** Every report shows the cause, `PC`, `SR`, `SP`, game mode, stage, act, and candidate return addresses scanned from the stack (not unwound, so stale return addresses may appear). Crash and `port_stop` reports add `VBLANK PC` (the last PC interrupted by vblank) above the caller list. Crash reports also add the cause name (e.g. `ADDRESS ERROR ON A READ` or `IRL INTERRUPT AT LEVEL 4`), `PR`, `R0`–`R14`, and cause-specific details on the `SP` line: fault address for address/TLB faults, `FPSCR` for FPU faults, trap number for `TRAPA`, or system-bus normal/external/error status for IRL interrupts. Hang reports include `PR` when captured from Shinobi's outer interrupt frame.
 
-On Dreamcast, `port_stop` draws the screen for a failure that the game names and stops the game. If the loader can't open a required file, get its size or read it, `loader_failed` calls `port_stop` and the report names the file. The required files are programs that the game runs and data that stages, characters and demos use ([`loader.h`](src/system/loader.h) and [`must_load.h`](src/system/must_load.h)). A failed sector read after a file opens also takes this path. If the tray is open or the disc has changed, the game returns to the boot ROM instead. The same rule applies at the end of a frame. A failed read whose request `gdFsStopRd` can't end is the exception: the drive still owns its destination, so `port_stop` stops the game whether or not the tray is open. On PC, `port_stop` prints the failure and ends the run with status 2 ([`runner.c`](engine/native/runner.c)).
+**Exception and interrupt takeover.** `syIntInit` installs `syIntBrkRteRte` for every exception and interrupt code from `0x40` to `0x800`; that default handler restores saved registers, sets `SR.BL`, and jumps to `H'AC000010` ([`syIntIsr.src`](sdk/shinobi/syIntIsr.src)). With `SR.BL` set, no hang watch can fire while the sound CPU keeps playing.
 
-The hang watch joins the vblank chain when the first frame ends. It notes the PC that each vblank interrupted, and counts the vblanks in which no frame ends and the game doesn't ask for a flip. At 1,800 vblanks (30 seconds at 60 Hz), it draws a report from the interrupt. It then leaves 30 vblanks between writes until a frame ends or the game asks for a flip. It doesn't stop the game, so a report can show over a load that recovers. The report reads PR and R0 to R14 from the frame that Shinobi's master pushed for the vblank. Where the vblank is the outermost interrupt, it takes the stack pointer that the master kept. Its `SEEN` line lists the last four different PCs that the vblanks found since the game last ran, newest first, so it shows where a loop runs. If the vblank interrupted another interrupt's handler, as a level 4 one after it lowers its mask, the second line reads `IN A HANDLER OVER` and the PC under the handlers. The PC, SR, stack pointer and registers are then the handler's. Above its callers, a crash report or `port_stop`'s gives `VBLANK PC`, the PC that the latest vblank interrupted.
+`sbInitSystem` calls `crash_install`, which places a trampoline over each of Shinobi's three VBR stubs (general exceptions, TLB misses and interrupts):
 
-The watch can't see a stop in which no vblank runs its chain:
+- **Unhandled events (handler is still `syIntBrkRteRte`):** The crash screen takes the event, enables the FPU with the game's `FPSCR`, switches to its own stack, draws the report and halts. This catches address errors, illegal instructions (in or out of delay slots), `TRAPA`, FPU and FPU-disabled exceptions, user breaks, TLB exceptions (the MMU stays off), and unhandled interrupts—so the port may halt where a retail console wouldn't.
+- **Handled events:** Forwarded to Shinobi's original stub after 25 extra instructions, preserving all entry registers except `DBR` (which holds entry `R0`, unused on this path) and `SR.T` (saved in `SSR`, unread by the stub). Kamui's level-6 vblank chain and Shinobi's level-4 bus handler (GD drive, Maple, G2 DMA) keep running normally.
+- [`test_crash.py`](tests/test_crash.py) runs the trampolines and entries in an SH-4 model for every event code at every vector and checks all cause names.
 
-- a loop with SR.BL set, or with interrupts masked at level 6 or above, as every handler runs until it lowers its mask: Kamui's level 6 handler and the vblank chain's handlers ahead of the watch among them;
-- an exception taken with SR.BL set, inside Shinobi's stubs and masters or the screen's own entry, which makes a manual reset instead of entering a vector.
+**Explicit stops (`port_stop`).** On Dreamcast, `port_stop` draws the report and halts when a required game program or stage/character/demo data file fails to open, size or read (`loader_failed`; see [`loader.h`](src/system/loader.h) and [`must_load.h`](src/system/must_load.h)), including sector read errors after opening. An open lid or changed disc still returns to the boot ROM—except when `gdFsStopRd` cannot cancel an active read, because the drive still owns the destination buffer. On PC, `port_stop` prints the failure and exits with status 2 ([`runner.c`](engine/native/runner.c)).
 
-A loop that waits on the sound CPU or another device with the vblank unmasked is a hang the watch reports. The same wait inside a handler that masks the vblank is one it can't see. The sound CPU runs its own program and plays on through any stop, and a streamed track repeats what it last had in sound memory. After a manual reset the boot ROM runs, and what it then shows isn't established. A frozen picture with repeating sound and no report after 30 seconds points to one of these stops. Only a console can show which.
+**Hang watches.** Two watches detect stalls without halting the game (so a report can appear over a slow load that later recovers):
+
+| Watch | Mechanism | Behavior |
+|---|---|---|
+| **Vblank watch** | Joins the vblank chain after the first frame ends; counts vblanks without a frame end or flip request | Draws at 1,800 vblanks (30 s at 60 Hz) and redraws every 30 vblanks. Reads `PR` and `R0`–`R14` from Shinobi's pushed vblank frame, lists the last four distinct interrupted PCs on `SEEN` (newest first), and prints `IN A HANDLER OVER <PC>` if vblank preempted another interrupt handler (such as a level-4 handler after lowering its mask) |
+| **TMU2 stall watchdog** | Priority-15 1 Hz timer interrupt (`stall_tick`) armed on the first observed vblank; TMU1 belongs to [`timer.c`](src/system/timer.c), and `sbExitSystem` disarms TMU2 via `crash_stop` | Fires after 10 seconds without a vblank, even when interrupts are masked at levels 1 through 14 (including inside Kamui's level-6 vblank handler or Shinobi's level-4 bus handlers), catching masked hangs that vblank alone cannot see |
+
+Neither watch can fire when interrupts cannot reach vblank or TMU2:
+
+- a loop running with `SR.BL` set or interrupt mask level 15;
+- an exception taken with `SR.BL` set (inside Shinobi's stubs/masters or the crash screen's entry), which triggers a manual reset into the boot ROM.
+
+Once armed, the watches catch loops waiting on the sound CPU or other hardware whenever `SR.BL` is clear and `SR.IMASK < 15`. Because the sound CPU runs independently, streamed audio can keep looping during any SH-4 stall; a frozen picture with repeating sound and no report cannot by itself distinguish `SR.BL`, mask level 15, or a manual reset—only console hardware can tell which occurred.
 
 ## Native game
 
-`make pc` builds the game for a host from the original disc. It uses the non-matching C chosen for the Dreamcast port, except for code that needs the SH-4 itself or the Dreamcast engine's sends ([Switches](PORTS.md#switches)).
-
-The native slice compiles the game's sources as C. It uses Clang because its passes operate on LLVM's typed intermediate representation.
-
-Four tools adapt the game's code for the host:
+`make pc` builds the game natively for a host from the original disc. It compiles the same non-matching C as the Dreamcast port, omitting SH-4-specific code and Dreamcast draw submissions ([Switches](PORTS.md#switches)). Clang compiles the game's C to typed LLVM IR for the native build's adaptation passes:
 
 | Tool | Responsibility |
 |---|---|
@@ -183,88 +203,76 @@ Four tools adapt the game's code for the host:
 | [`tools/floats.py`](tools/floats.py) | Reproduces SHC's constants and floating-point expressions |
 | [`asm2c.py`](engine/tools/asm2c.py) | Translates selected shipped SH-4 assembly to C over a register model and play math |
 
-The slice also provides the original fixed-address regions, program loading, the game's heap and thread switching, and the SDK behavior that the game needs.
+The native slice also supplies the original fixed-address regions, overlay loading, game heap, thread switching and required SDK behavior.
 
 ### Pointers and program loading
 
-The game stores pointers in 32-bit records. Widening them on x86-64 would change task layouts, arrays and disc data. The native build marks the fields that must keep the SH-4 layout and places their targets within a mapped 4 GB domain.
+The game embeds 32-bit pointers in its structs and disc records; widening them on x86-64 would break task layouts, array strides and disc data. The native build marks layout-sensitive pointer fields and allocates their targets inside a mapped 4 GB domain.
 
-The loader's programs overlap in memory on Dreamcast. The native build links them separately, resolves names shared with the main executable, and manages their data and bss as they load and unload. Reading a program's file restores its initial data and zeros its bss.
-
-The game's threads run on separate low stacks, under the game's own scheduler and task records.
+Because overlays overlap in Dreamcast RAM, the native build links them separately, resolves names shared with `1ST_READ.BIN`, and restores initial data and zeroed bss whenever the game loads a program file. Game threads run on separate low stacks under the game's scheduler and task records.
 
 ### Starting the game
 
-A run starts from the disc, with a VMU image for its card. The PC uses local files for the player's settings and card by default. You can set their paths on the command line. If no card exists, it creates and formats one. The game keeps its own menus, save format and progress rules; an existing card carries story progress, clear records and Chao data.
+A run loads directly from the disc and uses local files for player settings and a VMU image (configurable on the command line; created and formatted automatically if missing), preserving original menus, save formats, progress and Chao data.
 
-`play` finds some game statics by name in its own symbol table. `make pc` leaves the program unstripped; a copy without that table or a required name refuses to start and says what's missing.
+`play` looks up certain game statics by name in its own symbol table, so `make pc` leaves it unstripped; a stripped binary or one missing a required symbol refuses to start and reports what's missing.
 
 ## PC rendering
 
-[`engine/pc/`](engine/pc) supplies a Vulkan raster renderer, with SDL3 for the window, pads and sound. Without SDL3 it builds for headless rendering.
+[`engine/pc/`](engine/pc) provides a Vulkan raster renderer with SDL3 for windowing, pads and sound (building headless when SDL3 is absent). Headless and windowed modes share the same picture pipeline; the window presents the latest completed picture at the display refresh rate without altering game timing, and pictures may render above 640 by 480 before filtering down.
 
-Headless and windowed modes use the same picture path. The window shows the latest completed picture at the display's refresh without changing the game's clock. A picture may render above 640 by 480 and be filtered down to the display's resolution.
-
-SA1's adapter converts the game's geometry into engine resources, separate from the disc's format and Vulkan's. The backend reads PVR textures, meshes, materials, palettes, fog and draw records. It doesn't read task records or run stage logic.
+SA1's adapter translates game geometry into engine resources independent of disc formats and Vulkan. The backend reads PVR textures, meshes, materials, palettes, fog and draw records without reading task records or running stage logic.
 
 ### The game adapter
 
-[`engine/sa1/`](engine/sa1) gives the native game its drawing interface. Each draw records the game's state at the call: mesh, transform, materials, shade, view and the instance's game-defined name. Drawing tests that affect play still run in the game.
+[`engine/sa1/`](engine/sa1) gives the native game its drawing interface, recording each draw's mesh, transform, materials, shade, view and game-defined instance identity while keeping play-affecting visibility checks in game code:
 
-The adapter keeps the differences between the game's drawers:
-
-- Basic models use SA1's palettes, indexed by each point's normal against the light.
-- Easy and simple models use their own light calculations.
+- Basic models use SA1 palettes indexed by vertex normal against the light.
+- Easy and simple models use their own lighting formulas.
 - The full Ninja drawer uses its light queue and materials.
-- Sprites keep their facing, scale, depth and texture frame.
-- Screen polygons and lines keep their widths, blending and screen coordinates.
-- Procedural geometry carries the bytes made at the call.
+- Sprites preserve facing, scale, depth and texture frame.
+- Screen polygons and lines preserve widths, blending and screen coordinates.
+- Procedural geometry carries the bytes produced at the call.
 
-A model that the game's view test rejects is still recorded, with `SA_DRAW_OUT`, so the renderer knows its state while the faithful picture leaves it out.
-
-SA1's shared rules and constants live in [`rules.h`](engine/sa1/rules.h), which both the Dreamcast drawers and the native adapter use. [`test_rules.py`](tests/test_rules.py) keeps copies of those rules from diverging.
+Models rejected by the game's view test are still recorded with `SA_DRAW_OUT` so the renderer knows their state while faithful rendering omits them. Shared drawing rules and constants live in [`rules.h`](engine/sa1/rules.h) and are verified against copies by [`test_rules.py`](tests/test_rules.py).
 
 ### Transparency
 
-PowerVR sorts translucent fragments per pixel. Sorting whole draws or triangles cannot reproduce crossings, so the PC backend sorts each pixel's fragments before composing them. It composes the nearest 64; `sa_pc_stats` counts fragments beyond that limit separately from fragments lost when a picture's lists run out of room.
+PowerVR sorts translucent fragments per pixel rather than by whole draw or triangle. The PC backend mirrors this by sorting each pixel's fragments and composing the nearest 64; `sa_pc_stats` counts fragments dropped past 64 separately from fragments lost when per-picture lists fill.
 
 ### The render-owned scene
 
-The faithful renderer draws each picture from the game's records. With `sa_pc_options.rate` set, the backend also keeps a scene across pictures.
+The faithful renderer draws directly from each picture's records. With `sa_pc_options.rate` set, the backend also maintains a scene across pictures: each kept instance tracks its identity, current and previous transforms, mesh, materials, shade and resource lifetimes, and the game supplies act land via `sa_scene_begin` / `sa_scene_part` (including distant land omitted from the draw list).
 
-A kept instance carries its game-defined identity, current and previous transforms, mesh, materials, shade and resource lifetimes. The game gives the backend an act's land through `sa_scene_begin`, `sa_scene_part` and related calls, including distant land omitted from its own draw list.
-
-Scene parts outlive individual pictures and end with the act. Releasing a resource removes the parts that depend on it. A picture may hold draws made under several game views. The backend uses the view that each record names to place the draw in the picture's view. The scene keeps the act's lights, but a picture takes its shading from the game's draws.
+Scene parts live until the act ends or a dependent resource is released. Pictures containing multiple game views place each draw in its recorded view; the scene retains act lights while each picture takes its shading from its own draws.
 
 ### Pictures between game frames
 
-At a requested display rate, the PC draws pictures between the game's own. It interpolates paired instances' positions, scale and rotations, along with procedural geometry and views. Texture frames, HUD text, some colors and visibility have no useful midpoint, so they come from the nearer game picture. Each draw shades from the last palettes supplied before it in its own game picture. Without a requested rate, the game's pictures draw unchanged.
+With a target display rate set, the PC interpolates intermediate pictures between game frames—blending paired instance transforms, procedural geometry and views while taking non-interpolable attributes (texture frames, HUD text, discrete colors and visibility) from the nearer game picture and shading from each game picture's palettes. Without a target rate, game pictures render unchanged.
 
-The scene keeps a game picture whole or not at all. If its stores fill, that game picture still draws complete in place of interpolated pictures; the next starts afresh, as after a cut. If an interpolated picture runs out of room for a draw, the game picture replaces it and the rest of the interpolated pictures before that game picture. `sa_pc_stats` names the store that filled and counts the pictures shown this way.
+The scene retains a game picture whole or not at all. If a scene store fills, the full game picture draws in place of interpolated pictures and the next picture restarts cleanly (as after a cut); if an interpolated picture overflows, the upcoming game picture replaces it for the rest of that interval. `sa_pc_stats` reports the filled store and fallback count.
 
 ## Sound and services
 
 ### Sound
 
-The game's sound queues remain in [`src/sound/`](src/sound). The SA1 adapter implements the Shinobi and CRI calls that the game makes; the PC backend plays the sound through [`sound.cpp`](engine/pc/sound.cpp). SEGA's `MASARU.DRV` ARM7 program doesn't run on PC: the backend handles the commands that the program would receive on Dreamcast.
+Game sound queues stay in [`src/sound/`](src/sound). SA1's adapter implements the game's Shinobi and CRI calls, and [`sound.cpp`](engine/pc/sound.cpp) handles the commands that SEGA's ARM7 `MASARU.DRV` receives on Dreamcast: AICA sample formats, instrument banks, note envelopes (following MAME's implementation, with license notice), channel levels/panning, the game's DSP program and ADX streams.
 
-It covers the game's AICA sample formats, instrument banks, note envelopes, channel levels and panning, the game's DSP program, and ADX streams. The AICA envelope follows MAME's implementation. The source carries its licence notice.
-
-The game's sound-dependent decisions use its own clock and stream state, not SDL's audio timing. Headless playback can write WAV output at the game's vsyncs; windowed audio renders on its own thread. The queue has fixed bounds and reports when it's full rather than dropping commands.
+Sound-dependent game logic uses the game's clock and stream state rather than SDL audio timing. Headless runs can emit WAV output on game vsyncs; windowed audio renders on its own thread. The command queue is fixed-size and reports overflow rather than dropping commands.
 
 ### Input
 
-The PC input code combines SDL3 input from the keyboard and connected gamepads into the game's port 0 pad. Buttons, analog triggers and sticks map to the game's values, with remapping, dead zones and rumble in the settings. The game samples the pad when it asks; the runtime never advances it between samples.
+PC input maps SDL3 keyboard and gamepad inputs onto port 0 (buttons, analog triggers and sticks, with configurable remapping, dead zones and rumble). The runtime updates pad state only when the game requests a sample.
 
 ### Saves
 
-The PC keeps the game's VMU data in files. From the game's point of view, storage requests finish synchronously and report their result through the engine. The PC writes to a temporary file beside the save and renames that file into place, so an interrupted write leaves the previous save intact. The game's save format and checksums are unchanged.
+PC VMU data lives in local files; storage calls complete synchronously from the game's perspective. Writes go to a temporary file beside the save and atomically rename into place so interruptions leave the previous save intact, keeping original save formats and checksums.
 
 ## Build goals
 
-[`engine/engine.mk`](engine/engine.mk) and the fragments under [`engine/mk/`](engine/mk) define the engine goals. The matching and Dreamcast build goals (`make`, `make check`, `make dc`, `make dc-disc` and `make dc-check`) don't read those files.
+[`engine/engine.mk`](engine/engine.mk) and [`engine/mk/`](engine/mk) define the engine goals; matching and Dreamcast goals (`make`, `make check`, `make dc`, `make dc-disc`, `make dc-check`) don't include them.
 
-| Command | What it builds or checks |
+| Command | What it does |
 |---|---|
 | `make` | The retail matching reconstruction |
 | `make dc` | The GCC Dreamcast port |

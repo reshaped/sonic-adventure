@@ -53,7 +53,9 @@ without it, N of M words differ
 as i++, N of M words differ
 ```
 
-M counts the 2-byte instruction words of the original function that control reaches from its entry. N counts how many of them differ, at the same offset in its object, when the function is built in the plain form. A change of size shifts the words after it until an alignment absorbs it ([Alignment](TOOLCHAIN.md#alignment)), so most of the words it shifts count as differing though they only moved. For a hack in a macro, an inline function, a type, a field or a datum, add up N and M separately over the functions that use it. The tag on `drop_vars.steps` in `events/ev0024/wreckage_drop.c` counts 118 of the 267 words of the five functions that use `drop_vars`. Where the count can't be measured, the text gives the form and `count unmeasured`, spelled so: `without it, count unmeasured`. Remove a construct added only to steer SHC if removing it doesn't change a byte.
+`M` counts the reachable 2-byte instruction words of the original function from its entry; `N` counts how many differ at the same object offset when built in the plain form. Because a size change shifts following words until an alignment absorbs it ([Alignment](TOOLCHAIN.md#alignment)), shifted words count as differing even though they only moved.
+
+For a hack in a macro, inline function, type, field or datum, sum `N` and `M` separately across all functions using it (for example, `drop_vars.steps` in `events/ev0024/wreckage_drop.c` counts 118 of 267 words across five functions). If the count cannot be measured, write the form followed by `count unmeasured` (e.g. `without it, count unmeasured`). Remove any SHC-steering construct if deleting it changes no bytes.
 
 | Kind | Hack |
 |---|---|

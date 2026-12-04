@@ -253,7 +253,7 @@ int panel_fly(struct task_work *work, struct task_motion *motion,
     up.x = up.z = 0.0F;
     up.y = player->consts.center_y + AIM_ABOVE;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(next->ang.x, next->ang.y, next->ang.z, &up.x, &way.x);
+    zam_vec3_turn_yxz(next->ang.x, next->ang.y, next->ang.z, &up, &way);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, next->ang.z);

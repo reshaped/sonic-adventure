@@ -1782,7 +1782,7 @@ static int gacha_wall_stop(struct task *robot, struct task *wall_task)
     }
     pos.z = 1.25F;
 #ifdef NONMATCHING
-    zam_vec3_place_y(&wall->pos.x, wall->ang, &pos.x, &work->pos.x);
+    zam_vec3_place_y(&wall->pos, wall->ang, &pos, &work->pos);
 #else
     njPushMatrix(NULL);
     njUnitMatrix(NULL);

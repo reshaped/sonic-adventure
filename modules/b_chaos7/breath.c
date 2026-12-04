@@ -183,10 +183,11 @@ static NJS_SPRITE breath_light_sprite = {
  * tip, mirrored along the beam's x */
 #ifdef NONMATCHING
 /* per-frame copies of breath_flare_object so simultaneous beams replay their
- * own flare animation texture */
-static NJS_MATERIAL breath_flare_frame_mats[FLARE_LAST + 1];
-static NJS_MODEL breath_flare_frame_models[FLARE_LAST + 1];
-static NJS_OBJECT breath_flare_frame_objects[FLARE_LAST + 1];
+ * own flare animation texture; explicit = {0} keeps them in .data because
+ * overlay .bss is not zeroed on load */
+static NJS_MATERIAL breath_flare_frame_mats[FLARE_LAST + 1] = {0};
+static NJS_MODEL breath_flare_frame_models[FLARE_LAST + 1] = {0};
+static NJS_OBJECT breath_flare_frame_objects[FLARE_LAST + 1] = {0};
 
 static NJS_OBJECT *breath_flare_frame(int frame)
 {

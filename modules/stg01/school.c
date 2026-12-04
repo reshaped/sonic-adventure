@@ -216,7 +216,7 @@ static int beach_school_heading(NJS_POINT3 *point, struct task_work *work)
     NJS_POINT3 world;
 
 #ifdef NONMATCHING
-    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &world.x);
+    zam_vec3_place_y(&work->pos, work->ang.y, point, &world);
 #else
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);

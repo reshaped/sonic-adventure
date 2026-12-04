@@ -5,8 +5,10 @@ polygon.h and mesh.h send the game's calls of polygon_find_sides and polygon_fin
 which must give the shipped searches' answers however far the index has come. A run makes a mesh in polygon.c's pools
 as collision_mesh_update makes one, with doubles of the heap's and Kamui's calls, which lend the index a block and keep
 the wait callback it sets. It runs that callback, as Kamui's waits would, until the mesh's boxes are whole. Each search
-then runs twice from the same query: with the index, and with the index refused, which hands the query to the shipped
-search. The two must leave the same query and return the same result."""
+then runs twice from the same query: with the index, and with the index refused (which falls back to the unindexed
+search: mesh.src for heights, and polygon_find_sides sharing index_look for sides). The two must leave the same query
+and return the same result, and test_sides_levels_and_normals_match_triangle_planes independently checks found side
+levels and unit normals against Python plane equations."""
 
 import itertools
 import math
@@ -227,6 +229,71 @@ class Index(unittest.TestCase):
         self.search(*SEARCHES[0], GRID[0])
         self.wait(mesh)
         self.same(POINTS)
+
+    def test_sides_levels_and_normals_match_triangle_planes(self):
+        # Independently verify index_look's found flags, plane levels, and unit normals along all three axes (X, Y, Z)
+        # so the sides test is not solely comparing index_look against itself.
+        self.start()
+        mesh = self.make(TRIANGLES)
+        self.search(*SEARCHES[0], GRID[0])
+        self.wait(mesh)
+        # Query at (-2.0, 7.0, -4.0):
+        # - SIDE_PLUS_X (1): above the slope at z = -4 (max y = 6.5 < 7.0), inside WALLS[0]
+        #   ((7+5)/20 + (-4+8)/16 = 0.85 <= 1), hits x = 12.5, normal = (+1, 0, 0)
+        # - SIDE_MINUS_Z (4): above the slope at x = -2 (max y = 2.5 < 7.0), inside WALLS[1]
+        #   ((-2+8)/16 + (7+5)/20 = 0.975 <= 1), hits z = -12.5, normal = (0, 0, +1)
+        # - SIDE_BELOW (2): hits slope(-8, -8, 0)
+        # - SIDE_ABOVE (3): hits ROOF[0]
+        px, py, pz = -2.0, 7.0, -4.0
+        found, words = self.search(*SEARCHES[1], (px, py, pz))
+        self.assertTrue(found)
+
+        def side_data(idx):
+            base = 3 + idx * 8
+            return (words[base], word_float(words[base + 4]),
+                    (word_float(words[base + 5]), word_float(words[base + 6]), word_float(words[base + 7])))
+
+        def plane_from(tri):
+            (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = tri
+            ux, uy, uz = x1 - x0, y1 - y0, z1 - z0
+            vx, vy, vz = x2 - x0, y2 - y0, z2 - z0
+            nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+            mag = math.sqrt(nx * nx + ny * ny + nz * nz)
+            return (nx / mag, ny / mag, nz / mag), (x0, y0, z0)
+
+        # SIDE_PLUS_X -> WALLS[0] at x = 12.5
+        s_found, s_level, s_norm = side_data(1)
+        self.assertTrue(s_found)
+        self.assertAlmostEqual(s_level, 12.5, delta=1e-4)
+        self.assertAlmostEqual(s_norm[0], 1.0, delta=1e-4)
+        self.assertAlmostEqual(s_norm[1], 0.0, delta=1e-4)
+        self.assertAlmostEqual(s_norm[2], 0.0, delta=1e-4)
+        # SIDE_MINUS_Z -> WALLS[1] at z = -12.5
+        s_found, s_level, s_norm = side_data(4)
+        self.assertTrue(s_found)
+        self.assertAlmostEqual(s_level, -12.5, delta=1e-4)
+        self.assertAlmostEqual(s_norm[0], 0.0, delta=1e-4)
+        self.assertAlmostEqual(s_norm[1], 0.0, delta=1e-4)
+        self.assertAlmostEqual(s_norm[2], 1.0, delta=1e-4)
+        # SIDE_BELOW -> slope(-8, -8, 0)[0]
+        n_below, p0 = plane_from(slope(-8, -8, 0)[0])
+        exp_below = p0[1] - (n_below[0] * (px - p0[0]) + n_below[2] * (pz - p0[2])) / n_below[1]
+        s_found, s_level, s_norm = side_data(2)
+        self.assertTrue(s_found)
+        self.assertAlmostEqual(s_level, exp_below, delta=1e-3)
+        for k in range(3):
+            self.assertAlmostEqual(s_norm[k], n_below[k], delta=1e-3)
+        # SIDE_ABOVE -> ROOF[0]
+        n_above, p0 = plane_from(ROOF[0])
+        exp_above = p0[1] - (n_above[0] * (px - p0[0]) + n_above[2] * (pz - p0[2])) / n_above[1]
+        s_found, s_level, s_norm = side_data(3)
+        self.assertTrue(s_found)
+        self.assertAlmostEqual(s_level, exp_above, delta=1e-3)
+        for k in range(3):
+            self.assertAlmostEqual(s_norm[k], n_above[k], delta=1e-3)
+        # No wall at SIDE_MINUS_X (0) or SIDE_PLUS_Z (5)
+        self.assertFalse(side_data(0)[0])
+        self.assertFalse(side_data(5)[0])
 
     def test_the_searches_read_the_whole_boxes(self):
         # with every box's looks taken away, the indexed search finds no floor where the shipped one finds one: the

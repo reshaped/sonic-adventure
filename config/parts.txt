@@ -1,12 +1,9 @@
 # What each source is part of, its thing, and who reads what it computes,
 # its bin. tools/parts.py reads the table for the checks that ask:
-# tests/test_zam.py, which lets a file mark a function SHZ_FAST_MATH, whose
-# finite math lets GCC delete a test for a NaN or an infinity, only where its
-# bin is picture, engine/tests/boundary.py, which takes from it
-# the directories of the backend and the runtime, the contracts, the adapter,
-# the slice's runner and shim, and the Dreamcast's drawers, and the sources
-# of play math and of the contracts, and tests/test_make.py, which takes play
-# math's sources too.
+# engine/tests/boundary.py, which takes from it the directories of the backend
+# and the runtime, the contracts, the adapter, the slice's runner and shim,
+# and the Dreamcast's drawers, and the sources of play math and of the
+# contracts, and tests/test_make.py, which takes play math's sources too.
 #
 # A row is PATH THING BIN. PATH is a file, or a directory, which ends in /,
 # and a file takes the row with the longest PATH that is the file or a

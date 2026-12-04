@@ -6738,8 +6738,8 @@ static void sonic_carry(struct task_work *work, struct task_motion *motion,
     hands.y -= held->collision->shapes->center.y;
     hands.z -= held->collision->shapes->center.z;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
-                      &offset.x);
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands,
+                      &offset);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
@@ -7250,7 +7250,7 @@ static void sonic_look_step(struct task *task)
             player_turn_to_world(owner, &facing);
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(target->ang.x, target->ang.y, target->ang.z,
-                              &event->look_pos.x, &direction.x);
+                              &event->look_pos, &direction);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, target->ang.z);

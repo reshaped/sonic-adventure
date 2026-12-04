@@ -4,7 +4,7 @@
  * with zero-length guards so coinciding camera and target never produce NaN */
 #include <ninja.h>
 
-#define NO_YAW_LENGTH2_MAX 1.0e-12F
+#define NO_YAW_LENGTH2_MAX 1.0e-30F
 
 extern NJS_MATRIX _nj_camera_matrix_;
 
@@ -12,7 +12,6 @@ void njPointCameraInterest(NJS_CAMERA *c, Float x, Float y, Float z)
 {
     shz_vec3_t dir = shz_vec3_init(x - c->px, y - c->py, z - c->pz);
     Float len2 = shz_vec3_magnitude_sqr(dir);
-    Float inv_distance = len2 > 0.0F ? _builtin_fsrra(len2) : 0.0F;
     Float xz_len2;
     Float xz_len;
     Float inv_len;
@@ -23,14 +22,18 @@ void njPointCameraInterest(NJS_CAMERA *c, Float x, Float y, Float z)
     shz_sincos_t roll;
     Float *m = _nj_camera_matrix_;
 
-    dir = shz_vec3_scale(dir, inv_distance);
+    if (len2 > 0.0F) {
+        dir = shz_vec3_scale(dir, _builtin_fsrra(len2));
+    } else {
+        dir = shz_vec3_init(0.0F, 0.0F, 1.0F);
+    }
     c->vx = dir.x;
     c->vy = dir.y;
     c->vz = dir.z;
     xz_len2 = (dir.x * dir.x) + (dir.z * dir.z);
     xz_len = shz_sqrtf_sh4(xz_len2);
     len2 = xz_len2 + (dir.y * dir.y);
-    inv_len = len2 > 0.0F ? _builtin_fsrra(len2) : 0.0F;
+    inv_len = _builtin_fsrra(len2);
     cos_pitch = xz_len * inv_len;
     sin_pitch = -dir.y * inv_len;
     if (xz_len2 > NO_YAW_LENGTH2_MAX) {

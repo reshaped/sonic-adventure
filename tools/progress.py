@@ -503,19 +503,14 @@ def block(counted, patched=0):
     counts, and patched, how many C sources take shckit's patches, patched
     and grafted. The lines give the headline, the table, an italic line
     under it with a note on those sources where there are any, which C's
-    heading marks, and a link to the accounting, then the basis's share of
-    the assembly's instructions and data, the space it reserves left out.
-    The table has a row for each row of
+    heading marks, and a link to the accounting, then a line on the
+    assembly's handwritten origins. The table has a row for each row of
     counted, then one for All. Fails where a row or All has no C or assembly
-    bytes, or where All's assembly is all reserved space, leaving no share to
-    take."""
+    bytes."""
     total = sum(counted.values(), Counter())
     for name, counts in (*counted.items(), ('All', total)):
         if not compiled(counts):
             fail(f'{name}: no C or assembly bytes, so no share of them')
-    written = total['assembly'] - total['reserved']
-    if not written:
-        fail('no assembly but the space it reserves, so no share of it with a basis')
     lines = ["**100% of the game's code builds from source, byte for byte.**", '',
              row('', 'Binaries', 'Code bytes', 'C\\*' if patched else 'C', 'Assembly'), '|---|---:|---:|---:|---:|']
     for name, counts in counted.items():
@@ -523,14 +518,13 @@ def block(counted, patched=0):
                          *shares(counts)))
     lines.append(row(*(f'**{cell}**' for cell in ('All', f'{total["programs"]:,}', f'{compiled(total):,}',
                                                    *shares(total)))))
-    basis = percent(share(total['basis'], written), total['basis'])
     note = (f"\\*SHC's assembly for {patched} of the C sources matches once "
             '[shckit](https://github.com/reshaped/shckit) patches it ([Patched R10](TOOLCHAIN.md#patched-r10)). '
             if patched else '')
     lines += ['', f'*{note}[Accounting](TOOLCHAIN.md#accounting) explains the percentages.*', '',
-              'Most of the assembly was handwritten in the original, not compiled from C. Compiler analysis and '
-              'original symbol names already provide [evidence](TAGS.md#assembly) of handwritten origins for '
-              f'{basis} of its instructions and data.']
+              'Most of the remaining assembly is handwritten, not compiled from C. Compiler analysis and original '
+              'symbol names provide [evidence](TAGS.md#assembly) of handwritten origins for much of its '
+              'instructions and data.']
     return lines
 
 

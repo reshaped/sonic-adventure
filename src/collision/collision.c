@@ -551,7 +551,7 @@ static void shape_draw_bound(struct task_work *work,
     ang = 0;
     while (i < BOUND_SEGMENTS) {
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, ang, &edge.x, &from.x);
+        zam_vec3_place_y(&work->pos, ang, &edge, &from);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -560,7 +560,7 @@ static void shape_draw_bound(struct task_work *work,
         njPopMatrix(1);
 #endif
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, next, &edge.x, &to.x);
+        zam_vec3_place_y(&work->pos, next, &edge, &to);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -2089,8 +2089,8 @@ static Bool rectangle_contains(struct collision_work *collision,
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, rectangle->ang.y + work->ang.y);
 #ifdef NONMATCHING
-    zam_xmtrx_transform_points(corners, turned, 4, sizeof(NJS_POINT3),
-                               sizeof(NJS_POINT3));
+    zam_xmtrx_transform_points(corners, sizeof(NJS_POINT3), turned,
+                               sizeof(NJS_POINT3), 4);
     for (i = 0; i < 4; i++) {
         corners[i].x = center->x + turned[i].x;
         corners[i].y = point.y;
@@ -2126,7 +2126,7 @@ static void point_to_local(NJS_POINT3 *pos, NJS_POINT3 *center, Angle ang,
     offset.y = pos->y - center->y;
     offset.z = pos->z - center->z;
 #ifdef NONMATCHING
-    zam_vec3_turn_y(ang, &offset.x, &turned.x);
+    zam_vec3_turn_y(ang, &offset, &turned);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, ang);
@@ -2619,7 +2619,7 @@ static void collide_sweep_rectangle2(struct collision_work *collision,
                 break;
             }
 #ifdef NONMATCHING
-            zam_vec3_turn_z(-ang.z, &local.x, &turned.x);
+            zam_vec3_turn_z(-ang.z, &local, &turned);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, -ang.z);
@@ -3847,7 +3847,7 @@ Sint8 collision_get_hit_normal(struct task_work *work, NJS_VECTOR *normal)
         local.y = 0.0F;
         local.z = 1.0F;
 #ifdef NONMATCHING
-        zam_vec3_turn_y(face - ang, &local.x, &normal->x);
+        zam_vec3_turn_y(face - ang, &local, normal);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, face - ang);

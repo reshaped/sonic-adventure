@@ -13,6 +13,7 @@
 #include "system/vector.h"
 #ifdef DREAMCAST
 #ifdef NONMATCHING
+#include <float_bits.h>
 #include <kamui.h>
 #include <sh4zam/shz_mem.h>
 #include <shinobi.h>
@@ -426,6 +427,10 @@ static Bool find_model_heights_near(struct height_query *query,
 static void triangle_normal(const char *v0, const char *v1, const char *v2,
                             NJS_VECTOR *normal)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    polygon_normal_unfused(v0, v1, v2, normal);
+#else
     Float ux;
     Float uy;
     Float uz;
@@ -433,12 +438,6 @@ static void triangle_normal(const char *v0, const char *v1, const char *v2,
     Float vy;
     Float vz;
 
-#ifdef DREAMCAST
-#ifdef NONMATCHING
-    polygon_normal_unfused(v0, v1, v2, normal);
-    return;
-#endif
-#endif
     vx = *(const Float *)v0;
     v0 += sizeof(Float);
     ux = *(const Float *)v1 - vx;
@@ -457,6 +456,34 @@ static void triangle_normal(const char *v0, const char *v1, const char *v2,
     normal->x = (uz * vy) - (uy * vz);
     normal->y = (ux * vz) - (uz * vx);
     normal->z = (uy * vx) - (ux * vy);
+#endif
+#else
+    Float ux;
+    Float uy;
+    Float uz;
+    Float vx;
+    Float vy;
+    Float vz;
+
+    vx = *(const Float *)v0;
+    v0 += sizeof(Float);
+    ux = *(const Float *)v1 - vx;
+    v1 += sizeof(Float);
+    uy = *(const Float *)v1 - (vy = *(const Float *)v0);
+    v1 += sizeof(Float);
+    v0 += sizeof(Float);
+    vz = *(const Float *)v0;
+    uz = *(const Float *)v1;
+    vx -= *(const Float *)v2;
+    v2 += sizeof(Float);
+    vy -= *(const Float *)v2;
+    v2 += sizeof(Float);
+    uz -= vz;
+    vz -= *(const Float *)v2;
+    normal->x = (uz * vy) - (uy * vz);
+    normal->y = (ux * vz) - (uz * vx);
+    normal->z = (uy * vx) - (ux * vy);
+#endif
 }
 
 /* move the cursor on to the meshset's next polygon or strip, and put its
@@ -920,12 +947,6 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                  * 0x8c028b06 and 0x8c028b24. the triangles' loop, CMP/GE
                  * R3,R2 at 0x8c028af2, doesn't. the store indexes the
                  * contacts by the count (MUL.L R3,R2 at 0x8c0288b0) */
-#ifdef NONMATCHING
-                if (sweep->count >= POLYGON_CONTACTS) {
-                    njPopMatrix(1);
-                    break;
-                }
-#endif
                 contact = &sweep->contacts[sweep->count];
                 contact->height = pos.y;
                 contact->height_after = pos.y + speed.y;
@@ -2004,9 +2025,69 @@ Bool collision_mesh_update(void)
     return TRUE;
 }
 
+#ifdef NONMATCHING
+LINKED_LAST(index_look)
+static __attribute__((noinline)) void index_look(struct sides_query *query,
+                                                 const NJS_POINT3 *verts, int u,
+                                                 int v, int w, int minus,
+                                                 Sint32 mesh_flags, Bool *any);
+#endif
+
 Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
                         Uint32 flags)
 {
+#ifdef NONMATCHING
+    struct surface *side;
+    struct collision_mesh *mesh;
+    struct polygon *polygon;
+    Sint32 mesh_flags;
+    Bool found;
+    Bool any;
+    int i;
+
+    any = FALSE;
+    for (i = SIDES, side = query->sides; i > 0; i--, side++) {
+        side->found = FALSE;
+    }
+    query->sides[SIDE_MINUS_X].level = query->pos.x + REACH;
+    query->sides[SIDE_PLUS_X].level = query->pos.x - REACH;
+    query->sides[SIDE_BELOW].level = query->pos.y + REACH;
+    query->sides[SIDE_ABOVE].level = query->pos.y - REACH;
+    query->sides[SIDE_MINUS_Z].level = query->pos.z + REACH;
+    query->sides[SIDE_PLUS_Z].level = query->pos.z - REACH;
+    found = FALSE;
+    for (mesh = collision_mesh_list; mesh != NULL; mesh = mesh->next) {
+        if (mesh->object == object) {
+            found = TRUE;
+            break;
+        }
+    }
+    if (!found) {
+        return FALSE;
+    }
+    polygon = mesh->polygons;
+    mesh_flags = mesh->flags;
+    for (; polygon != NULL; polygon = polygon->next) {
+        if (((polygon->vertex[0].x - query->pos.x) *
+             (polygon->vertex[0].x - query->pos.x)) +
+                ((polygon->vertex[0].y - query->pos.y) *
+                 (polygon->vertex[0].y - query->pos.y)) +
+                ((polygon->vertex[0].z - query->pos.z) *
+                 (polygon->vertex[0].z - query->pos.z)) >
+            REACH * REACH) {
+            continue;
+        }
+        /* share index_look with polygon_find_sides_indexed so both paths
+         * compute identical plane levels under -ffast-math */
+        index_look(query, polygon->vertex, 0, 1, 2, SIDE_MINUS_Z, mesh_flags,
+                   &any);
+        index_look(query, polygon->vertex, 1, 2, 0, SIDE_MINUS_X, mesh_flags,
+                   &any);
+        index_look(query, polygon->vertex, 2, 0, 1, SIDE_BELOW, mesh_flags,
+                   &any);
+    }
+    return any;
+#else
     NJS_POINT3 *p0;
     NJS_POINT3 *p1;
     NJS_POINT3 *p2;
@@ -2213,6 +2294,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
         } while (0);
     }
     return any;
+#endif
 }
 
 #ifdef NONMATCHING
@@ -2966,19 +3048,40 @@ ALWAYS_INLINE struct polygon *box_walk_next(struct box_walk *walk, int *looks)
     }
 }
 
-/* a look of polygon_find_sides from the triangle whose corners start at p0. it
- * looks along axis w, over axes u and v. it works each value as the shipped
+static inline Float point3_axis(const NJS_POINT3 *p, int axis)
+{
+    if (axis == 0) {
+        return p->x;
+    }
+    if (axis == 1) {
+        return p->y;
+    }
+    return p->z;
+}
+
+/* a look of polygon_find_sides from the triangle whose corners start at verts.
+ * it looks along axis w, over axes u and v. it works each value as the shipped
  * look does, in its order, from the same words. minus names the side under the
  * point along w, and minus + 1 the side over it */
 LINKED_LAST(index_look)
 static __attribute__((noinline)) void index_look(struct sides_query *query,
-                                                 const Float *p0, int u, int v,
-                                                 int w, int minus,
+                                                 const NJS_POINT3 *verts, int u,
+                                                 int v, int w, int minus,
                                                  Sint32 mesh_flags, Bool *any)
 {
-    const Float *pos = (const Float *)&query->pos;
-    const Float *p1 = p0 + 3;
-    const Float *p2 = p0 + 6;
+    const NJS_POINT3 *p0 = &verts[0];
+    const NJS_POINT3 *p1 = &verts[1];
+    const NJS_POINT3 *p2 = &verts[2];
+    const NJS_POINT3 *pos = &query->pos;
+    Float p0u = point3_axis(p0, u);
+    Float p0v = point3_axis(p0, v);
+    Float p1u = point3_axis(p1, u);
+    Float p1v = point3_axis(p1, v);
+    Float p2u = point3_axis(p2, u);
+    Float p2v = point3_axis(p2, v);
+    Float posu = point3_axis(pos, u);
+    Float posv = point3_axis(pos, v);
+    Float posw = point3_axis(pos, w);
     struct surface *side;
     NJS_VECTOR normal;
     Float e1;
@@ -2986,26 +3089,28 @@ static __attribute__((noinline)) void index_look(struct sides_query *query,
     Float e3;
     Float plane;
     Float level;
-    const Float *n = (const Float *)&normal;
+    Float nu;
+    Float nv;
+    Float nw;
 
-    e1 = ((p1[u] - p0[u]) * (pos[v] - p0[v])) -
-         ((p1[v] - p0[v]) * (pos[u] - p0[u]));
-    e2 = ((p2[u] - p1[u]) * (pos[v] - p1[v])) -
-         ((p2[v] - p1[v]) * (pos[u] - p1[u]));
-    e3 = ((p0[u] - p2[u]) * (pos[v] - p2[v])) -
-         ((p0[v] - p2[v]) * (pos[u] - p2[u]));
+    e1 = ((p1u - p0u) * (posv - p0v)) - ((p1v - p0v) * (posu - p0u));
+    e2 = ((p2u - p1u) * (posv - p1v)) - ((p2v - p1v) * (posu - p1u));
+    e3 = ((p0u - p2u) * (posv - p2v)) - ((p0v - p2v) * (posu - p2u));
     if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
         return;
     }
     triangle_normal((const char *)p0, (const char *)p1, (const char *)p2,
                     &normal);
-    plane = -(normal.x * p0[0]) - (normal.y * p0[1]) - (normal.z * p0[2]);
-    if (n[w] * n[w] < 0.01F * 0.01F) {
+    plane = -(normal.x * p0->x) - (normal.y * p0->y) - (normal.z * p0->z);
+    nw = point3_axis(&normal, w);
+    if (nw * nw < 0.01F * 0.01F) {
         return;
     }
-    level = (-(n[u] * pos[u]) - (n[v] * pos[v]) - plane) / n[w];
+    nu = point3_axis(&normal, u);
+    nv = point3_axis(&normal, v);
+    level = (-(nu * posu) - (nv * posv) - plane) / nw;
     side = NULL;
-    if (level < pos[w]) {
+    if (level < posw) {
         if (!query->sides[minus].found || level > query->sides[minus].level) {
             side = &query->sides[minus];
         }
@@ -3066,7 +3171,7 @@ Bool polygon_find_sides_indexed(struct sides_query *query, NJS_OBJECT *object,
     struct collision_mesh *mesh;
     struct polygon *polygon;
     struct surface *side;
-    const Float *p0;
+    const NJS_POINT3 *p0;
     Sint32 mesh_flags;
     Bool any;
     int looks;
@@ -3100,7 +3205,7 @@ Bool polygon_find_sides_indexed(struct sides_query *query, NJS_OBJECT *object,
             REACH * REACH) {
             continue;
         }
-        p0 = (const Float *)&polygon->vertex[0];
+        p0 = polygon->vertex;
         if (looks & LOOK_Z) {
             index_look(query, p0, 0, 1, 2, SIDE_MINUS_Z, mesh_flags, &any);
         }
@@ -3318,10 +3423,9 @@ ALWAYS_INLINE void sweep_turn(const NJS_POINT3 *tri, struct sweep_turn *set,
     y_turn = atan2f(normal->x, normal->z);
     ang_x = -(Angle)(x_turn * ANGLE_PER_RADIAN);
     ang_y = -(Angle)(y_turn * ANGLE_PER_RADIAN);
-    /* both finite: a NaN fails each test. __builtin_isfinite would call
-     * libgcc for the NaN */
-    if (__builtin_fabsf(x_turn) < __builtin_inff() &&
-        __builtin_fabsf(y_turn) < __builtin_inff()) {
+    /* both finite: inspect bits via float_bits.h so -ffast-math /
+     * -ffinite-math-only cannot fold the finiteness check away */
+    if (float_is_finite(x_turn) && float_is_finite(y_turn)) {
         set[1] = set[0];
         for (i = 0; i < EDGE_WORDS; i++) {
             set[0].edges[i] = edges[i];
@@ -4201,6 +4305,10 @@ Bool polygon_find_near_heights(struct height_query *query, Float radius)
 void polygon_normal(const char *v0, const char *v1, const char *v2,
                     NJS_VECTOR *normal)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    polygon_normal_unfused(v0, v1, v2, normal);
+#else
     Float ux;
     Float uy;
     Float uz;
@@ -4208,12 +4316,6 @@ void polygon_normal(const char *v0, const char *v1, const char *v2,
     Float vy;
     Float vz;
 
-#ifdef DREAMCAST
-#ifdef NONMATCHING
-    polygon_normal_unfused(v0, v1, v2, normal);
-    return;
-#endif
-#endif
     vx = *(const Float *)v0;
     v0 += sizeof(Float);
     ux = *(const Float *)v1 - vx;
@@ -4232,6 +4334,34 @@ void polygon_normal(const char *v0, const char *v1, const char *v2,
     normal->x = (uz * vy) - (uy * vz);
     normal->y = (ux * vz) - (uz * vx);
     normal->z = (uy * vx) - (ux * vy);
+#endif
+#else
+    Float ux;
+    Float uy;
+    Float uz;
+    Float vx;
+    Float vy;
+    Float vz;
+
+    vx = *(const Float *)v0;
+    v0 += sizeof(Float);
+    ux = *(const Float *)v1 - vx;
+    v1 += sizeof(Float);
+    uy = *(const Float *)v1 - (vy = *(const Float *)v0);
+    v1 += sizeof(Float);
+    v0 += sizeof(Float);
+    vz = *(const Float *)v0;
+    uz = *(const Float *)v1;
+    vx -= *(const Float *)v2;
+    v2 += sizeof(Float);
+    vy -= *(const Float *)v2;
+    v2 += sizeof(Float);
+    uz -= vz;
+    vz -= *(const Float *)v2;
+    normal->x = (uz * vy) - (uy * vz);
+    normal->y = (ux * vz) - (uz * vx);
+    normal->z = (uy * vx) - (ux * vy);
+#endif
 }
 
 Bool collision_segment_nearest(NJS_POINT3 *start, NJS_POINT3 *end,

@@ -1,5 +1,10 @@
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <float_bits.h>
+#endif
+#endif
 
 /* clip the line between in's two points at the near plane into out. a point
  * whose z is at or above _nj_near_clip_ is kept. where the points lie on
@@ -67,7 +72,7 @@ Int njNearClippingLine(NJS_POINT3COL *in, NJS_POINT3COL *out, Uint32 attr)
         }
         out->col[1].color = in->col[1].color;
     }
-    if (in->p[0].z != in->p[0].z || in->p[1].z != in->p[1].z ||
+    if (float_is_nan(in->p[0].z) || float_is_nan(in->p[1].z) ||
         (!cut &&
          !(in->p[0].z >= _nj_near_clip_ && in->p[1].z >= _nj_near_clip_))) {
         return 0;

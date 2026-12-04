@@ -461,7 +461,7 @@ Bool player_get_middle(Uint8 player, int steps, NJS_POINT3 *pos,
     up.y = record->consts.height * 0.5F;
     up.z = 0.0F;
 #ifdef NONMATCHING
-    zam_vec3_place_yxz(&pos->x, ang->x, ang->y, ang->z, &up.x, &pos->x);
+    zam_vec3_place_yxz(pos, ang->x, ang->y, ang->z, &up, pos);
 #else
     njPushMatrix(NULL);
     njUnitMatrix(NULL);

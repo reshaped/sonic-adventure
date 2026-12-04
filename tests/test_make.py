@@ -1021,13 +1021,15 @@ LINT = {'.clang-format': '', '.clang-tidy': '', 'modules/.clang-tidy': 'InheritP
         'modules/mod/a.c': '#include "mod/a.h"\n', 'modules/mod/a.h': '', 'build/lint/modules/mod/a.c.tidy': '',
         'build/lint/modules/mod/a.c.d': ('build/lint/modules/mod/a.c.tidy: modules/mod/a.c modules/mod/a.h\n'
                                          'modules/mod/a.h:\n'),
-        'build/lint/tags.ok': '', 'build/lint/guards.ok': '', 'build/lint/asms.ok': '', 'config/asms.txt': ''}
+        'build/lint/tags.ok': '', 'build/lint/guards.ok': '', 'build/lint/asms.ok': '',
+        'build/lint/windows.ok': '', 'config/asms.txt': ''}
 # a.c's check, which writes its .d file as clang-tidy's compiler reads a.c
 TIDY = ('tools/llvm/bin/clang-tidy --quiet --extra-arg=-Xclang=-dependency-file '
         '--extra-arg=-Xclang=build/lint/modules/mod/a.c.d.tmp --extra-arg=-Xclang=-MT '
         '--extra-arg=-Xclang=build/lint/modules/mod/a.c.tidy --extra-arg=-Xclang=-MP modules/mod/a.c')
 TAGS = 'python3 tools/tags.py src/main.c'
 ASMS = 'python3 tools/asms.py src/main.c'
+WINDOWS = 'python3 tools/windows.py --check'
 
 
 class Lint(unittest.TestCase):
@@ -1064,6 +1066,7 @@ class Lint(unittest.TestCase):
         ('config/asms.txt', ASMS),
         ('tools/asms.py', ASMS),
         ('tools/csource.py', ASMS),
+        ('tools/windows.py', WINDOWS),
     ]
 
     def test_checks_the_format_tags_guards_and_asms_of_the_engine_s_code_and_tidies_none_of_it(self):

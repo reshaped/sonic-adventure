@@ -504,8 +504,8 @@ static void bird_step(struct task *task)
         up.x = up.z = 0.0F;
         up.y = PERCH_HEIGHT;
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z, &up.x,
-                          &to.x);
+        zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z, &up,
+                          &to);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, player->ang.z);

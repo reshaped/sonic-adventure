@@ -36,7 +36,8 @@ Float njDistanceL2PL(NJS_LINE *l, NJS_PLANE *pl, NJS_POINT3 *cp)
         side = shz_vec3_dot(
             shz_vec3_init(pl->vx, pl->vy, pl->vz),
             shz_vec3_sub(origin, shz_vec3_init(pl->px, pl->py, pl->pz)));
-        slope = (l->vx * pl->vx) + (l->vy * pl->vy) + (l->vz * pl->vz);
+        slope = shz_opaquef(l->vx * pl->vx) + shz_opaquef(l->vy * pl->vy) +
+                shz_opaquef(l->vz * pl->vz);
         t = -side / slope;
         zam_store_vec3(cp, shz_vec3_add(origin, shz_vec3_scale(vector, t)));
     }

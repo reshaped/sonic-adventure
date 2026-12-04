@@ -287,7 +287,7 @@ static void small_icicle_ring(NJS_POINT3 *point, struct task_work *work,
     Angle angle;
 
 #ifdef NONMATCHING
-    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+    zam_vec3_place_y(&work->pos, work->ang.y, point, &center);
 #else
     njPushMatrix(&_unit_matrix_);
     /* @hack type: plain 0s for the matrices: with NULL in both calls, index
@@ -361,7 +361,7 @@ void big_icicle_ring(NJS_POINT3 *point, struct task_work *work, Float radius,
     Angle angle;
 
 #ifdef NONMATCHING
-    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+    zam_vec3_place_y(&work->pos, work->ang.y, point, &center);
 #else
     njPushMatrix(&_unit_matrix_);
     /* @hack type: plain 0s for the matrices: with NULL in both calls, index
@@ -433,7 +433,7 @@ static void landing_ring(NJS_POINT3 *point, struct task_work *work,
     Angle angle;
 
 #ifdef NONMATCHING
-    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+    zam_vec3_place_y(&work->pos, work->ang.y, point, &center);
 #else
     njPushMatrix(&_unit_matrix_);
     /* @hack type: plain 0s for the matrices: with NULL in both calls, index
@@ -1140,7 +1140,7 @@ static void futa_world_move(struct task *task, NJS_MODEL *model)
         center = object->model->center;
         ang = work->ang.y;
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+        zam_vec3_place_y(&work->pos, ang, &center, &center);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);

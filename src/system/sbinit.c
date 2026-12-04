@@ -79,6 +79,12 @@ void sbInitSystem(Int mode, Int frame, Int count)
 
 void sbExitSystem(void)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* stop the TMU2 stall watchdog before shutting down interrupts/BIOS */
+    crash_stop();
+#endif
+#endif
     gdFsFinish();
     syRtcFinish();
     pdExitPeripheral();

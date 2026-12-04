@@ -43,7 +43,7 @@ zam_vec3_turn_yxz or zam_vec3_turn_zxy takes, and one read of a point
 after a move and a turn about y, or after a move and three turns in the
 order zam_vec3_place_xyz takes. A window of such a shape that counts under
 no mark but guarded is one run of statements, which a guard can hold
-whole: ENGINE.md's form gives it its kernel's call (ENGINE.md#kernels).
+whole: PORTS.md's form gives it its kernel's call (PORTS.md#sh4zam-and-the-runtime).
 
 It prints a row for each shape: how many windows hold it, in how many
 sources, how many of them count under each mark, and its kernel. Totals
@@ -63,8 +63,8 @@ A function-like macro that the file defines reads as no call where each of
 its definitions calls nothing and changes nothing, but by another such
 macro: an accessor, as a cast of a task's member is.
 The call must take each angle as the window's turn about that axis spells
-it, and a move's vector and the read's two vectors each by its first
-float: &v.x for &v, &p->x for p, and e for a cast (T *)e. It checks each
+it, and a move's vector and the read's two vectors each as its pointer
+(&v, p, or e for a cast (T *)e). It checks each
 call of a kernel too, in the C as the port reads it: the call must be the
 non-matching side of a guard whose matching side is a guarded window.
 Neither the window's push nor the call may follow what would take it
@@ -84,9 +84,10 @@ from tool import content, fail
 
 # a string or character literal, which the scan for calls blanks
 LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
-# a comment or a literal: a comment is blanked, and a literal keeps a comment's
-# opener in it from being one
-NOISE = re.compile(r'/\*.*?\*/|//[^\n]*|' + LITERAL.pattern, re.S)
+# a comment or a literal: a comment is blanked (including // comments
+# continued across lines by a trailing backslash), and a literal keeps a
+# comment's opener in it from being one
+NOISE = re.compile(r'/\*.*?\*/|//[^\n]*(?:\\\n[^\n]*)*|' + LITERAL.pattern, re.S)
 # a preprocessor line: its name and the rest
 DIRECTIVE = re.compile(r'[ \t]*#[ \t]*([a-z]+)(.*)')
 # a conditional's test of one name: whether it is defined, and the name
@@ -186,6 +187,7 @@ class Window:
     guard: int = None
     exact: bool = False
     controlled: bool = False
+    reversed_guard: bool = False
     accessors: frozenset = frozenset()
 
     @property
@@ -273,7 +275,8 @@ def matching_side(text, port=False):
             switch, side, _, sides = groups.pop()
             if switch == 'NONMATCHING':
                 matching, replacing = sides[side], sides[1 - side]
-                guard = (closed, '\n'.join(line for _, line in replacing), '\n'.join(line for _, line in matching))
+                guard = (closed, '\n'.join(line for _, line in replacing), '\n'.join(line for _, line in matching),
+                         side == 0)
                 guards.update(dict.fromkeys((number for number, _ in (replacing if port else matching)), guard))
                 closed += 1
     return '\n'.join(kept), guards
@@ -400,7 +403,8 @@ def accessors(text):
     taken = set(bodies)
     while True:
         stirring = {name for name in taken if any(
-            ASSIGNS.search(body) or any(called not in KEYWORDS and called not in taken for called in CALL.findall(body))
+            ASSIGNS.search(body) or INDIRECT.search(body)
+            or any(called not in KEYWORDS and called not in taken for called in CALL.findall(body))
             for body in bodies[name])}
         if not stirring:
             return frozenset(taken)
@@ -485,6 +489,7 @@ def windows(path, text):
             if call.line in guards:
                 window.marks.add('guarded')
                 window.guard, window.replaced = guards[call.line][:2]
+                window.reversed_guard = guards[call.line][3]
                 window.controlled = controls(scanned, call.start)
             depth, last = 1, None
             for place, inner in enumerate(body[first:], first):
@@ -518,21 +523,21 @@ def windows(path, text):
     return found
 
 
-def first_floats(pointer):
-    """The spellings of the address of the first float of the vector that
-    pointer, C, points to, as the module's docstring gives them."""
-    if pointer.startswith('&') and POSTFIX.fullmatch(pointer[1:]):
-        return {f'{pointer}.x'}
+def vector_pointers(pointer):
+    """The spellings of the NJS_VECTOR/NJS_POINT3 pointer that pointer, C,
+    gives, as the module's docstring defines them."""
     cast = CAST.fullmatch(pointer)
     if cast and POSTFIX.fullmatch(cast[1]):
-        return {cast[1]}
-    return {f'&{pointer}->x' if POSTFIX.fullmatch(pointer) else f'&({pointer})->x'}
+        return {pointer, cast[1]}
+    return {pointer}
 
 
 def problems(window):
     """What breaks --check's rule in window, a guarded window, each as a
     line that names its place."""
     where = f'{window.path}:{window.line}: {window.function}'
+    if window.reversed_guard:
+        return [f'{where}: NONMATCHING guard must place the non-matching side first (#ifdef NONMATCHING, not #ifndef)']
     if not window.closed:
         return [f'{where}: a guard holds a window that no pop takes back to the depth it opened at']
     if not window.kernel or not window.taken:
@@ -568,9 +573,9 @@ def problems(window):
         if letter in ('X', 'Y', 'Z'):
             given[letter] = {call.args[1]}
         elif letter == 'T':
-            given['T'] = first_floats(call.args[-1]) if call.name != 'njTranslate' else set()
+            given['T'] = vector_pointers(call.args[-1]) if call.name != 'njTranslate' else set()
         else:
-            given['in'], given['out'] = first_floats(call.args[1]), first_floats(call.args[2])
+            given['in'], given['out'] = vector_pointers(call.args[1]), vector_pointers(call.args[2])
     found = []
     for i, (taken, argument) in enumerate(zip(takes, made[0].args)):
         if argument not in given[taken]:
@@ -592,15 +597,18 @@ def strays(path, text, found):
     names = {name for name, _ in KERNELS.values()}
     lines = []
     for function, start, end in functions(scanned):
-        for call in calls(ported, start, end):
-            where = f'{path}:{call.line}: {function}'
-            if call.name not in names:
+        for match in CALL.finditer(scanned[start:end]):
+            name = match[1]
+            if name not in names:
                 continue
-            if call.line not in guards or guards[call.line][0] not in held:
-                lines.append(f'{where}: {call.name} stands in for no window: it must be the non-matching side of a '
+            pos = start + match.start()
+            line = ported.count('\n', 0, pos) + 1
+            where = f'{path}:{line}: {function}'
+            if line not in guards or guards[line][0] not in held:
+                lines.append(f'{where}: {name} stands in for no window: it must be the non-matching side of a '
                              'guard whose matching side is the window it replaces')
-            elif controls(scanned, call.start):
-                lines.append(f'{where}: {call.name} follows what takes it alone as its body, an if, an else or a '
+            elif controls(scanned, pos):
+                lines.append(f'{where}: {name} follows what takes it alone as its body, an if, an else or a '
                              'loop\'s head: braces must hold the guard')
     return lines
 
@@ -670,7 +678,8 @@ def main(argv=None):
             text = content(path).decode('latin-1')
             found = windows(path, text)
             broken += [line for window in found
-                       if 'guarded' in window.marks and any(name in window.replaced for name in kernel_names)
+                       if 'guarded' in window.marks
+                       and (window.kernel or any(name in window.replaced for name in kernel_names))
                        for line in problems(window)]
             broken += strays(path, text, found)
         if broken:

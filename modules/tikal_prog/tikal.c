@@ -1033,7 +1033,7 @@ static void tikal_look_step(struct task *task)
             player_turn_to_world(owner, &facing);
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(target->ang.x, target->ang.y, target->ang.z,
-                              &event->look_pos.x, &direction.x);
+                              &event->look_pos, &direction);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, target->ang.z);

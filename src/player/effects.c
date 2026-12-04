@@ -1363,7 +1363,7 @@ static void dash_step(struct task *task)
             vec.y = player_get(DASH(work)->player)->consts.center_y;
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z,
-                              &vec.x, &offset.x);
+                              &vec, &offset);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, player->ang.z);
@@ -1405,7 +1405,7 @@ static void dash_step(struct task *task)
             vec.y = player_get(DASH(work)->player)->consts.center_y;
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z,
-                              &vec.x, &offset.x);
+                              &vec, &offset);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, player->ang.z);
@@ -1440,24 +1440,12 @@ static void dash_step(struct task *task)
                  * 0x8c0bbc98), so njInvertMatrix (JSR at 0x8c0bbe4e) finds a
                  * determinant of 0 and fills the matrix with 3.4e38, which
                  * then turns the streak's points */
-#ifdef NONMATCHING
-                if (work->scl.x != 0.0F && work->scl.y != 0.0F &&
-                    work->scl.z != 0.0F) {
-                    njInvertMatrix(NULL);
-                    njMultiMatrix(NULL, &dash_matrix);
-                    for (i = 0, point++; i < count; i += 2, point += 2) {
-                        vec = *point;
-                        njCalcPoint(NULL, &vec, point);
-                    }
-                }
-#else
                 njInvertMatrix(NULL);
                 njMultiMatrix(NULL, &dash_matrix);
                 for (i = 0, point++; i < count; i += 2, point += 2) {
                     vec = *point;
                     njCalcPoint(NULL, &vec, point);
                 }
-#endif
                 njPopMatrix(1);
             }
         }

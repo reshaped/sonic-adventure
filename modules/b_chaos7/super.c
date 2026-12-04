@@ -1933,7 +1933,7 @@ static void super_dash_step(struct task *task)
             vec.y = player_get(DASH(work)->player)->consts.center_y;
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z,
-                              &vec.x, &offset.x);
+                              &vec, &offset);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, player->ang.z);
@@ -1975,7 +1975,7 @@ static void super_dash_step(struct task *task)
             vec.y = player_get(DASH(work)->player)->consts.center_y;
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z,
-                              &vec.x, &offset.x);
+                              &vec, &offset);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, player->ang.z);

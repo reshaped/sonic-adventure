@@ -134,7 +134,7 @@ static void tube_world_test_near(struct task *task, Float radius)
         center = copy->model->center;
         ang = work->ang.y;
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+        zam_vec3_place_y(&work->pos, ang, &center, &center);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -248,7 +248,7 @@ static void tube_turn(struct task *task, Angle turn, Float radius,
         *out = *player_pos - *tube_pos;
         before = offset;
 #ifdef NONMATCHING
-        zam_vec3_turn_y(turn, &offset.x, &offset.x);
+        zam_vec3_turn_y(turn, &offset, &offset);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, turn);

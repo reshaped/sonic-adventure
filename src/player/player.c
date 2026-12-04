@@ -736,7 +736,7 @@ Bool player_upright(struct task_work *work)
     up.x = up.z = 0.0F;
     up.y = 1.0F;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &up.x, &turned.x);
+    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &up, &turned);
 #else
     matrix_push_unit();
     TURN(njRotateZ, work->ang.z);
@@ -2758,7 +2758,7 @@ void player_accel_board_brake(struct task_work *work,
         turned.y = speed.y;
         turned.z = speed.z;
 #ifdef NONMATCHING
-        zam_vec3_turn_zxy(-work->ang.x, rot, -work->ang.z, &turned.x, &speed.x);
+        zam_vec3_turn_zxy(-work->ang.x, rot, -work->ang.z, &turned, &speed);
 #else
         matrix_push_unit();
         TURN(njRotateY, rot);
@@ -4160,11 +4160,6 @@ static Uint32 player_collide_world(struct task_work *work,
          * 0x8c078766 then jumps to that entry's flags. the sorts below write
          * past sorted the same way, into candidates (MOV.L R1,@R3 at
          * 0x8c077a10 and 0x8c077ab0) */
-#ifdef NONMATCHING
-        if (count >= NEAR_OBJECTS) {
-            break;
-        }
-#endif
         candidates[count] = *world;
         count++;
         if (world->flags & WORLD_NO_SLOPE) {
@@ -6220,11 +6215,6 @@ static Uint32 player_collide_pinball(struct task_work *work,
          * 0x8c07cc06 then jumps to that entry's flags. the sorts below write
          * past sorted the same way, into candidates (MOV.L R1,@R3 at
          * 0x8c07c410 and 0x8c07c4b0) */
-#ifdef NONMATCHING
-        if (count >= NEAR_OBJECTS) {
-            break;
-        }
-#endif
         candidates[count] = *world;
         count++;
     }
@@ -6787,8 +6777,7 @@ void player_turn_back(struct task_work *work, NJS_VECTOR *vector)
     from += sizeof(Float);
     local.z = *(const Float *)from;
 #ifdef NONMATCHING
-    zam_vec3_turn_zxy(-work->ang.x, work->ang.y, -work->ang.z, &local.x,
-                      &vector->x);
+    zam_vec3_turn_zxy(-work->ang.x, work->ang.y, -work->ang.z, &local, vector);
 #else
     matrix_push_unit();
     TURN(njRotateY, work->ang.y);
@@ -6813,8 +6802,7 @@ void player_turn_to_world(struct task_work *work, NJS_VECTOR *vector)
     from += sizeof(Float);
     local.z = *(const Float *)from;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &local.x,
-                      &vector->x);
+    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &local, vector);
 #else
     matrix_push_unit();
     TURN(njRotateZ, work->ang.z);
@@ -6845,7 +6833,7 @@ static void ground_turn_back(NJS_VECTOR *normal, NJS_VECTOR *vector,
     ang_z = -(Angle)(atan2f(normal->x, normal->y) * ANGLE_PER_RADIAN);
     ang_x = (Angle)(asinf(normal->z) * ANGLE_PER_RADIAN);
 #ifdef NONMATCHING
-    zam_vec3_turn_zxy(-ang_x, ang_y, -ang_z, &local.x, &vector->x);
+    zam_vec3_turn_zxy(-ang_x, ang_y, -ang_z, &local, vector);
 #else
     matrix_push_unit();
     TURN(njRotateY, ang_y);
@@ -6875,7 +6863,7 @@ static void ground_turn_to_world(NJS_VECTOR *normal, NJS_VECTOR *vector,
     ang_z = -(Angle)(atan2f(normal->x, normal->y) * ANGLE_PER_RADIAN);
     ang_x = (Angle)(asinf(normal->z) * ANGLE_PER_RADIAN);
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(ang_x, -ang_y, ang_z, &local.x, &vector->x);
+    zam_vec3_turn_yxz(ang_x, -ang_y, ang_z, &local, vector);
 #else
     matrix_push_unit();
     TURN(njRotateZ, ang_z);

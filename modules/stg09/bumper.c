@@ -27,6 +27,11 @@ extern NJS_MODEL bumper_lit_model;
  * BUMPER2_BOUNCED is set from a post's hit until player 0 falls below
  * Bumper2 */
 #define BUMPER_TOUCHING 0x8000
+#ifdef NONMATCHING
+/* remembers whether the normal draw lit the bumper so the extra 60 fps picture
+ * matches when work->mode transitions 1 -> 0 */
+#define BUMPER_DRAWN_LIT 0x4000
+#endif
 #define BUMPER2_BOUNCED 0x200
 
 /* the draws a hit lights the bumper for, counted down in work->mode */
@@ -82,18 +87,29 @@ static void bumper_draw(struct task *task)
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateZ, work->ang.z, ang);
     TURN_VIA(njRotateX, work->ang.x, ang);
-    if (work->mode != 0) {
-        draw_model(&bumper_lit_model);
 #ifdef NONMATCHING
-        if (!frame_redrawing) {
+    if (!frame_redrawing) {
+        if (work->mode != 0) {
             work->mode--;
+            work->flags |= BUMPER_DRAWN_LIT;
+            draw_model(&bumper_lit_model);
+        } else {
+            work->flags &= ~BUMPER_DRAWN_LIT;
+            draw_model(&bumper_model);
         }
-#else
-        work->mode--;
-#endif
+    } else if (work->flags & BUMPER_DRAWN_LIT) {
+        draw_model(&bumper_lit_model);
     } else {
         draw_model(&bumper_model);
     }
+#else
+    if (work->mode != 0) {
+        draw_model(&bumper_lit_model);
+        work->mode--;
+    } else {
+        draw_model(&bumper_model);
+    }
+#endif
     njPopMatrix(1);
 }
 

@@ -45,6 +45,9 @@ void overlay_mark(enum overlay_mark mark);
  * calls it once syHwInit has set the CPU's vectors and its caches, which it
  * writes through. the Dreamcast's alone */
 void crash_install(void);
+/* disarm the TMU2 stall watchdog before sbExitSystem hands off to the boot
+ * ROM or LOADER.BIN */
+void crash_stop(void);
 /* stop the game for good at a failure it can't go on from, and say so: what,
  * the failure in a few capitals, name, what failed, or null, and number, its
  * code. the Dreamcast writes them on its crash screen. a host ends its run

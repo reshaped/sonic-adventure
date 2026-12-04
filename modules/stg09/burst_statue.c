@@ -845,10 +845,11 @@ static void burst_statue_run(struct task *task)
 
 #ifdef NONMATCHING
 /* copy of burst_statue_glow_object carrying GLOW_FLAGS permanently so split-
- * frame replay never sees the restored unlit attrflags */
-static NJS_MATERIAL burst_statue_glow_lit_mat;
-static NJS_MODEL burst_statue_glow_lit_model;
-static NJS_OBJECT burst_statue_glow_lit_object;
+ * frame replay never sees the restored unlit attrflags; explicit = {0} keeps
+ * these in .data because overlay .bss is not zeroed on load */
+static NJS_MATERIAL burst_statue_glow_lit_mat = {0};
+static NJS_MODEL burst_statue_glow_lit_model = {0};
+static NJS_OBJECT burst_statue_glow_lit_object = {0};
 
 static NJS_OBJECT *burst_statue_glow_lit(void)
 {
@@ -900,7 +901,7 @@ static void burst_statue_draw(struct task *task)
                       ANGLE_PER_DEGREE_CUT),
                 0.0F, 0.0F, 0.0F);
 #ifdef NONMATCHING
-            (void)attrflags;
+            (void)sizeof attrflags;
             draw_tree(burst_statue_glow_lit());
 #else
             attrflags = burst_statue_glow_object.model->mats[0].attrflags;

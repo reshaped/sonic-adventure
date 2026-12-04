@@ -387,8 +387,7 @@ static void cannon_m_run(struct task *task)
                 steps = njSqrt((point.y - from->y) / cannon_m_gravity * 2.0F);
                 vector.z *= steps;
 #ifdef NONMATCHING
-                zam_vec3_place_y(&work->pos.x, work->ang.y, &vector.x,
-                                 &vector.x);
+                zam_vec3_place_y(&work->pos, work->ang.y, &vector, &vector);
 #else
                 njPushMatrix(&_unit_matrix_);
                 njTranslateV(NULL, &work->pos);

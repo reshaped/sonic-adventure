@@ -16,7 +16,7 @@ float powf(float x, float y)
 #ifdef DREAMCAST
 #ifdef NONMATCHING
     if (float_is_finite(x) && float_is_finite(y)) {
-        if (y == 2.0F) {
+        if (y == 2.0F && shz_fabsf(x) < 0x1p64F) {
             return x * x;
         }
         if (y == 0.0F) {
@@ -29,7 +29,14 @@ float powf(float x, float y)
             int n = (int)y;
 
             if ((float)n == y && (x != 0.0F || n > 0)) {
-                return shz_powif(x, n);
+                result = shz_powif(x, n);
+                /* Under SH-4 round-toward-zero (FPSCR.RM=1), overflow clamps to
+                 * +/-FLT_MAX instead of +/-Inf; fall back to _in_pows on
+                 * overflow/NaN so errno is set identically to the runtime. */
+                if (float_is_finite(result) &&
+                    shz_fabsf(result) < 0x1.fffffep127F) {
+                    return result;
+                }
             }
         }
     }

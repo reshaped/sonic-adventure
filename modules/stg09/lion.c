@@ -227,7 +227,7 @@ static void lion_dust_ring(NJS_POINT3 *point, struct task_work *work,
     /* NOLINTNEXTLINE(bugprone-integer-division) */
     step = (360 / count) * ANGLE_PER_DEGREE;
 #ifdef NONMATCHING
-    zam_vec3_place_y(&work->pos.x, work->ang.y, &point->x, &center.x);
+    zam_vec3_place_y(&work->pos, work->ang.y, point, &center);
 #else
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);
@@ -350,7 +350,7 @@ static void lion_slam(int right, struct task_work *work)
     *at = *z;
     sound_play(SE_SLAM, 0, 0, 0);
 #ifdef NONMATCHING
-    zam_vec3_place_y(&work->pos.x, work->ang.y, &point.point.x, &point.point.x);
+    zam_vec3_place_y(&work->pos, work->ang.y, &point.point, &point.point);
 #else
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);

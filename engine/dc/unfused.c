@@ -16,15 +16,15 @@
 void polygon_normal_unfused(const char *v0, const char *v1, const char *v2,
                             NJS_VECTOR *normal)
 {
-    const Float *p0 = (const Float *)v0;
-    const Float *p1 = (const Float *)v1;
-    const Float *p2 = (const Float *)v2;
-    Float ux = p1[0] - p0[0];
-    Float uy = p1[1] - p0[1];
-    Float uz = p1[2] - p0[2];
-    Float vx = p0[0] - p2[0];
-    Float vy = p0[1] - p2[1];
-    Float vz = p0[2] - p2[2];
+    const NJS_POINT3 *p0 = (const NJS_POINT3 *)v0;
+    const NJS_POINT3 *p1 = (const NJS_POINT3 *)v1;
+    const NJS_POINT3 *p2 = (const NJS_POINT3 *)v2;
+    Float ux = p1->x - p0->x;
+    Float uy = p1->y - p0->y;
+    Float uz = p1->z - p0->z;
+    Float vx = p0->x - p2->x;
+    Float vy = p0->y - p2->y;
+    Float vz = p0->z - p2->z;
 
     normal->x = (uz * vy) - (uy * vz);
     normal->y = (ux * vz) - (uz * vx);

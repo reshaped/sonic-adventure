@@ -597,8 +597,11 @@ class Watch(unittest.TestCase):
     TCOR1 = 0xffd80014
     TCNT1 = 0xffd80018
     TCR1 = 0xffd8001c
+    TCOR2 = 0xffd80020
+    TCNT2 = 0xffd80024
+    TCR2 = 0xffd80028
     IPRA = 0xffd00004
-    TUNI1_VECT = VBR + HANDLERS + 0x420 // 8
+    TUNI2_VECT = VBR + HANDLERS + 0x440 // 8
     PCS = [0x8c020000 + 0x100 * n for n in range(5)]
 
     def start(self, draw='draw'):
@@ -612,8 +615,8 @@ class Watch(unittest.TestCase):
         self.run = Run(image(path), fakes, {'sr': RUN_SR, 'vbr': VBR, 'spc': 0, 'ssr': 0, 'sgr': 0, **banks})
         for name in ('_game_mode', '__nj_vsync_count_', '_syIntIntStack', '_syIntLastStack', '_syIntNestCount'):
             self.run.put(self.link[name], [0])
-        self.run.put(self.TUNI1_VECT, [self.link['_syIntBrkRteRte']])
-        self.run.put(0xffd80000, [0] * 8)
+        self.run.put(self.TUNI2_VECT, [self.link['_syIntBrkRteRte']])
+        self.run.put(0xffd80000, [0] * 12)
         self.run.put(0xffd00000, [0] * 4)
 
     def setUp(self):
@@ -718,50 +721,73 @@ class Watch(unittest.TestCase):
         self.assertEqual(kinds[0], 'mask')
         self.assertIn('store', kinds)
 
-    def test_crash_frame_arms_tmu1_watchdog_at_priority_15_when_free(self):
+    def test_crash_frame_arms_tmu2_watchdog_at_priority_15_when_free(self):
+        # Not armed until the first vblank confirms the handler joined the chain
         self.call('_crash_frame')
-        self.assertEqual(self.run.load(self.TUNI1_VECT, 4), self.link['_stall_tick'])
-        self.assertEqual(self.run.load(self.TCOR1, 4), 48827)
-        self.assertEqual(self.run.load(self.TCNT1, 4), 48827)
-        self.assertEqual(self.run.load(self.TCR1, 2), 0x0024)
-        self.assertEqual(self.run.load(self.IPRA, 2) & 0x0f00, 0x0f00)
-        self.assertEqual(self.run.load(self.TSTR, 1) & 0x02, 0x02)
+        self.assertEqual(self.run.load(self.TUNI2_VECT, 4), self.link['_syIntBrkRteRte'])
+        self.assertEqual(self.run.load(self.TSTR, 1) & 0x04, 0)
+        self.assertEqual(self.vblank(self.PCS[0]), [])
+        self.assertEqual(self.run.load(self.TUNI2_VECT, 4), self.link['_stall_tick'])
+        self.assertEqual(self.run.load(self.TCOR2, 4), 48827)
+        self.assertEqual(self.run.load(self.TCNT2, 4), 48827)
+        self.assertEqual(self.run.load(self.TCR2, 2), 0x0024)
+        self.assertEqual(self.run.load(self.IPRA, 2) & 0x00f0, 0x00f0)
+        self.assertEqual(self.run.load(self.TSTR, 1) & 0x04, 0x04)
+        # Simulating src/system/timer.c's timer_start() on TMU1 leaves TMU2 intact
+        tstr = self.run.load(self.TSTR, 1)
+        self.run.store(self.TSTR, tstr & ~0x02, 1)
+        self.run.store(self.TCR1, 0, 2)
+        self.run.store(self.TCOR1, 12500000, 4)
+        self.run.store(self.TCNT1, 12500000, 4)
+        self.run.store(self.TSTR, tstr | 0x02, 1)
+        self.assertEqual(self.run.load(self.TSTR, 1) & 0x04, 0x04)
+        self.assertEqual(self.run.load(self.TCR2, 2), 0x0024)
+        self.assertEqual(self.run.load(self.IPRA, 2) & 0x00f0, 0x00f0)
+        # crash_stop() cleanly disarms TMU2 before sbExitSystem / LOADER.BIN
+        self.call('_crash_stop')
+        self.assertEqual(self.run.load(self.TSTR, 1) & 0x04, 0)
+        self.assertEqual(self.run.load(self.TCR2, 2), 0)
+        self.assertEqual(self.run.load(self.IPRA, 2) & 0x00f0, 0)
+        self.assertEqual(self.run.load(self.TUNI2_VECT, 4), self.link['_syIntBrkRteRte'])
 
-    def test_crash_frame_leaves_tmu1_alone_when_busy_or_claimed(self):
+    def test_crash_frame_leaves_tmu2_alone_when_busy_or_claimed(self):
         # already running
-        self.run.store(self.TSTR, 0x02, 1)
+        self.run.store(self.TSTR, 0x04, 1)
         self.call('_crash_frame')
-        self.assertEqual(self.run.load(self.TUNI1_VECT, 4), self.link['_syIntBrkRteRte'])
+        self.assertEqual(self.vblank(self.PCS[0]), [])
+        self.assertEqual(self.run.load(self.TUNI2_VECT, 4), self.link['_syIntBrkRteRte'])
         # already claimed by another handler
         self.start()
-        self.run.put(self.TUNI1_VECT, [0x8c055550])
+        self.run.put(self.TUNI2_VECT, [0x8c055550])
         self.call('_crash_frame')
-        self.assertEqual(self.run.load(self.TUNI1_VECT, 4), 0x8c055550)
-        self.assertEqual(self.run.load(self.TSTR, 1) & 0x02, 0)
+        self.assertEqual(self.vblank(self.PCS[0]), [])
+        self.assertEqual(self.run.load(self.TUNI2_VECT, 4), 0x8c055550)
+        self.assertEqual(self.run.load(self.TSTR, 1) & 0x04, 0)
 
     def test_stall_tick_clears_unf_resets_on_vblank_and_reports_on_10th_tick(self):
         pc = self.PCS[0]
         self.call('_crash_frame')
+        self.assertEqual(self.vblank(pc), [])
         # 9 ticks without a vblank: no report yet, UNF cleared every time
         for _ in range(self.STALL - 1):
-            self.run.store(self.TCR1, 0x0124, 2)
+            self.run.store(self.TCR2, 0x0124, 2)
             self.run.control['spc'] = pc
             self.assertEqual(self.call('_stall_tick'), [])
-            self.assertEqual(self.run.load(self.TCR1, 2) & 0x0100, 0)
+            self.assertEqual(self.run.load(self.TCR2, 2) & 0x0100, 0)
         # a single vblank resets the stall counter on the next tick
         self.assertEqual(self.vblank(pc), [])
-        self.run.store(self.TCR1, 0x0124, 2)
+        self.run.store(self.TCR2, 0x0124, 2)
         self.run.control['spc'] = pc
         self.assertEqual(self.call('_stall_tick'), [])
         for _ in range(self.STALL - 1):
-            self.run.store(self.TCR1, 0x0124, 2)
+            self.run.store(self.TCR2, 0x0124, 2)
             self.run.control['spc'] = pc
             self.assertEqual(self.call('_stall_tick'), [])
         # 10th consecutive stalled tick reports STALL
-        self.run.store(self.TCR1, 0x0124, 2)
+        self.run.store(self.TCR2, 0x0124, 2)
         self.run.control['spc'] = pc
         lines = dict(self.call('_stall_tick'))
-        self.assertEqual(self.run.load(self.TCR1, 2) & 0x0100, 0)
+        self.assertEqual(self.run.load(self.TCR2, 2) & 0x0100, 0)
         self.assertEqual(lines[0], f'STALL {self.STALL:08x}')
         self.assertIn(f'PC {pc:08x}', lines[1])
 

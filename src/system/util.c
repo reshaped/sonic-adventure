@@ -1832,7 +1832,7 @@ int world_sweep_ball(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
         unit_y.y = 1.0F;
         unit_y.z = 0.0F;
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, &unit_y.x, &up.x);
+        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, &unit_y, &up);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, ang->z);

@@ -33,6 +33,11 @@ struct sling_vars {
  * launches only on its first step */
 #define SLING_RIGHT 0x200
 #define SLING_TOUCHING 0x8000
+#ifdef NONMATCHING
+/* remembers whether the normal draw lit the sling so the extra 60 fps picture
+ * matches when work->submode transitions 1 -> 0 */
+#define SLING_DRAWN_LIT 0x4000
+#endif
 
 /* the draws after a touch that show the lit model, counted down in
  * work->submode */
@@ -93,33 +98,44 @@ static void sling_draw(struct task *task)
     TURN_VIA(njRotateZ, work->ang.z, ang);
     TURN_VIA(njRotateY, work->ang.y, ang);
     TURN_VIA(njRotateX, work->ang.x, ang);
+#ifdef NONMATCHING
+    {
+        Bool lit;
+
+        if (!frame_redrawing) {
+            lit = work->submode != 0;
+            if (lit) {
+                work->submode--;
+                work->flags |= SLING_DRAWN_LIT;
+            } else {
+                work->flags &= ~SLING_DRAWN_LIT;
+            }
+        } else {
+            lit = (work->flags & SLING_DRAWN_LIT) != 0;
+        }
+        if (!(work->flags & SLING_RIGHT)) {
+            draw_model(lit ? &sling_left_lit_model : &sling_left_model);
+        } else {
+            draw_model(lit ? &sling_right_lit_model : &sling_right_model);
+        }
+    }
+#else
     if (!(work->flags & SLING_RIGHT)) {
         if (work->submode) {
             draw_model(&sling_left_lit_model);
-#ifdef NONMATCHING
-            if (!frame_redrawing) {
-                work->submode--;
-            }
-#else
             work->submode--;
-#endif
         } else {
             draw_model(&sling_left_model);
         }
     } else {
         if (work->submode) {
             draw_model(&sling_right_lit_model);
-#ifdef NONMATCHING
-            if (!frame_redrawing) {
-                work->submode--;
-            }
-#else
             work->submode--;
-#endif
         } else {
             draw_model(&sling_right_model);
         }
     }
+#endif
     njPopMatrix(1);
 }
 

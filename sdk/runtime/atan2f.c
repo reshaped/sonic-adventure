@@ -27,10 +27,10 @@ float atan2f(float y, float x)
      * arctangent for each arm a float's test leads to. shz_atan2f counts a
      * y of -0 as +0, and gives pi for (-0, -1) where the runtime gives -pi.
      * so the angle is worked from |y| and takes y's sign bit, as the
-     * runtime's does. (0, 0) gives a 0 of y's sign, where the runtime gives
-     * a NaN, and errno stays as it was. a NaN x or y gives a NaN, as the
-     * runtime's does: make dc's >= holds for a NaN, as SHC's does, so the
-     * large sum's test wants the sum to equal itself, which a NaN doesn't */
+     * runtime's does. (±0, ±0) gives a 0 of y's sign (including (±0, -0), where
+     * IEEE 754 gives ±pi and the shipped SHC runtime gives a NaN), and errno
+     * stays as it was. a NaN x or y is caught up front by float_is_nan and
+     * returns a NaN, as the runtime's does */
     {
         float sum = shz_fabsf(x) + shz_fabsf(y);
 
@@ -41,7 +41,7 @@ float atan2f(float y, float x)
             return x + y;
         }
         if ((y_bits & ~FLOAT_SIGN) == 0U) {
-            if (x_bits & FLOAT_SIGN) {
+            if ((x_bits & ~FLOAT_SIGN) != 0U && (x_bits & FLOAT_SIGN)) {
                 return float_from_bits((y_bits & FLOAT_SIGN) |
                                        float_bits(SHZ_F_PI));
             }

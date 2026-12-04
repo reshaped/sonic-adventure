@@ -2656,10 +2656,11 @@ void aclift_step(struct task *task)
 #ifdef NONMATCHING
 /* copy of aclift_lamp_object with LIFT_LAMP_EMPTY so empty lifts replay with
  * their own unlit lamp instead of reading aclift_lamp_object after draw
- * restores LIFT_LAMP_LOADED */
-static NJS_MATERIAL aclift_lamp_empty_mats[9];
-static NJS_MODEL aclift_lamp_empty_model;
-static NJS_OBJECT aclift_lamp_empty_object;
+ * restores LIFT_LAMP_LOADED; explicit = {0} keeps these in .data because
+ * overlay .bss is not zeroed on load */
+static NJS_MATERIAL aclift_lamp_empty_mats[9] = {0};
+static NJS_MODEL aclift_lamp_empty_model = {0};
+static NJS_OBJECT aclift_lamp_empty_object = {0};
 
 static NJS_OBJECT *aclift_lamp_empty(void)
 {
@@ -2694,7 +2695,9 @@ static void aclift_draw(struct task_work *work)
 
 #ifdef NONMATCHING
     (void)lit;
-    if (!(work->flags & ACLIFT_LOADED)) {
+    if (work->flags & ACLIFT_LOADED) {
+        lamp->model->mats[LIFT_LAMP_MATERIAL].attr_texId = LIFT_LAMP_LOADED;
+    } else {
         lamp = aclift_lamp_empty();
     }
 #else

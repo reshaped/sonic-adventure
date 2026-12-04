@@ -271,7 +271,7 @@ void casino_world_set_model(struct task *task, NJS_MODEL *model, Float radius)
             center = copy->model->center;
             ang = work->ang.y;
 #ifdef NONMATCHING
-            zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+            zam_vec3_place_y(&work->pos, ang, &center, &center);
 #else
             njPushMatrix(&_unit_matrix_);
             njTranslateV(NULL, &work->pos);
@@ -313,7 +313,7 @@ void casino_world_test_near(struct task *task, Float radius)
         center = copy->model->center;
         ang = work->ang.y;
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, ang, &center.x, &center.x);
+        zam_vec3_place_y(&work->pos, ang, &center, &center);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -384,7 +384,7 @@ void casino_turn_to(struct task *task, NJS_VECTOR *move, Angle ang)
                           COORDS(&offset));
         before = offset;
 #ifdef NONMATCHING
-        zam_vec3_turn_y(turn, &offset.x, &offset.x);
+        zam_vec3_turn_y(turn, &offset, &offset);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, turn);
@@ -442,7 +442,7 @@ void casino_carry_turn(struct task *task, NJS_VECTOR *move, Angle turn,
             vector_difference(COORDS(&work->pos), COORDS(&player->pos),
                               offset.coords);
 #ifdef NONMATCHING
-            zam_vec3_turn_y(turn, &offset.vector.x, &offset.vector.x);
+            zam_vec3_turn_y(turn, &offset.vector, &offset.vector);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateY, turn);
@@ -472,7 +472,7 @@ void casino_carry_turn(struct task *task, NJS_VECTOR *move, Angle turn,
                           offset.coords);
         before = offset;
 #ifdef NONMATCHING
-        zam_vec3_turn_y(turn, &offset.vector.x, &offset.vector.x);
+        zam_vec3_turn_y(turn, &offset.vector, &offset.vector);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, turn);

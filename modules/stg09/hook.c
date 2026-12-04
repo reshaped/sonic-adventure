@@ -106,7 +106,7 @@ static void hook_run(struct task *task)
             *out++ = SPOT_Y;
             *out = SPOT_Z;
 #ifdef NONMATCHING
-            zam_vec3_place_y(&work->pos.x, work->ang.y, &spot.x, &spot.x);
+            zam_vec3_place_y(&work->pos, work->ang.y, &spot, &spot);
 #else
             njPushMatrix(&_unit_matrix_);
             njTranslateV(NULL, &work->pos);

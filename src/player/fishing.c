@@ -3567,7 +3567,7 @@ static Bool fishing_sweep(NJS_POINT3 *pos, NJS_VECTOR *speed,
         up.y = 1.0F;
         up.z = 0.0F;
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, &up.x, &normal.x);
+        zam_vec3_turn_yxz(ang->x, ang->y, ang->z, &up, &normal);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, ang->z);

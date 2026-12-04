@@ -1700,11 +1700,19 @@ static void draws_clear(struct draws *list)
  * whatever their rounding. a replay reads only words a keep wrote there, and
  * founds_put only bytes present_found or it wrote, so MOVCA.L may claim each
  * whole line unread */
+#ifdef DREAMCAST
+#ifndef PRESENT_CLAIM_LINE
+#define PRESENT_CLAIM_LINE(addr) shz_dcache_alloc_line(addr)
+#endif
+#endif
+
 static void *store_take(struct draws *list, Uint32 bytes)
 {
     Uint32 reach = draws_reach(list);
     Uint32 size;
+#ifdef PRESENT_CLAIM_LINE
     Uint32 line;
+#endif
 
     if (list->top < reach || bytes > list->top - reach) {
         return NULL;
@@ -1713,10 +1721,10 @@ static void *store_take(struct draws *list, Uint32 bytes)
     if (size > list->top - reach) {
         return NULL;
     }
-#ifdef DREAMCAST
+#ifdef PRESENT_CLAIM_LINE
     for (line = (list->top - size + HELD_LINE - 1) & ~(HELD_LINE - 1);
          line + HELD_LINE <= list->top; line += HELD_LINE) {
-        shz_dcache_alloc_line(list->store + line);
+        PRESENT_CLAIM_LINE(list->store + line);
     }
 #endif
     list->top -= size;
@@ -1858,11 +1866,11 @@ static void keep_draw(struct draws *list, enum present_kind kind,
         list->full = TRUE;
         return;
     }
-#ifdef DREAMCAST
+#ifdef PRESENT_CLAIM_LINE
     /* a draw at an even index starts a line, and the draw to come takes its
      * other half. MOVCA.L may so claim the line unread */
     if ((list->count & 1) == 0) {
-        shz_dcache_alloc_line(list->store + list->count * HELD_UNIT);
+        PRESENT_CLAIM_LINE(list->store + list->count * HELD_UNIT);
     }
 #endif
     words_copy((sa_draw_kept *)list->store + list->count, &keep,

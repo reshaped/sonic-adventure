@@ -7,7 +7,8 @@ Sint32 njReleaseTexture(NJS_TEXLIST *texlist)
 #ifdef NONMATCHING
     Sint32 result = 1;
 
-    if (texlist == NULL || texlist->textures == NULL) {
+    if (texlist == NULL ||
+        (texlist->nbTexture != 0 && texlist->textures == NULL)) {
         return -1;
     }
     for (i = 0; i < texlist->nbTexture; i++) {

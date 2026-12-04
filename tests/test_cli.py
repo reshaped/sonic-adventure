@@ -43,6 +43,7 @@ TOOLS = {
     'tags': (['src/main.c'], OUTSIDE),
     'vendor': (['--check'], 'tools/SHA256SUMS: No such file or directory'),
     'verify': (['--abi=-ml', 'spec.txt', 'link'], 'spec.txt: No such file or directory'),
+    'windows': ([], 'src/: not found (run from repository root)\nwindows: modules/: not found (run from repository root)'),
 }
 # command lines argparse takes and the tool's own check refuses: each lacks an argument the check requires, or
 # holds one it rules out

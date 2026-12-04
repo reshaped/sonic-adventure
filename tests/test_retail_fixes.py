@@ -25,6 +25,7 @@ def to_float(word):
 
 SYREALLOC_HARNESS = r"""
 #include <shinobi.h>
+#include <stdint.h>
 #include <stdlib.h>
 
 static unsigned char heap_arena[4096] __attribute__((aligned(32)));
@@ -39,15 +40,13 @@ int test_syrealloc(void)
 
     syMallocInit(heap_arena, sizeof(heap_arena));
 
-    /* Case 1: downward merge (from > block + 1).
-     * Allocate A, B, C; fill B and C with patterns; free A; realloc B to a
-     * larger size so realloc absorbs A below B and shifts B down into A.
-     * The retail bug copied kept (including header unit) instead of kept - 1,
-     * overwriting C's header or reading past B. */
+    /* Case 1: upward merge on a fresh heap (splits from the high end, so
+     * a > b > c). Freeing a above b and growing b to 96 bytes shifts b upward
+     * into the merged chunk (from < block + 1), exercising the backward copy. */
     a = (unsigned char *)malloc(64);
     b = (unsigned char *)malloc(64);
     c = (unsigned char *)malloc(64);
-    if (!a || !b || !c) {
+    if (!a || !b || !c || !((uintptr_t)a > (uintptr_t)b && (uintptr_t)b > (uintptr_t)c)) {
         return -1;
     }
     for (i = 0; i < 64; i++) {
@@ -55,9 +54,12 @@ int test_syrealloc(void)
         c[i] = (unsigned char)(0x55 ^ i);
     }
     free(a);
-    moved = (unsigned char *)realloc(b, 96);
-    if (!moved) {
-        return -2;
+    {
+        uintptr_t b_addr = (uintptr_t)b;
+        moved = (unsigned char *)realloc(b, 96);
+        if (!moved || (uintptr_t)moved <= b_addr) {
+            return -2;
+        }
     }
     for (i = 0; i < 64; i++) {
         if (moved[i] != (unsigned char)(0xA0 ^ i)) {
@@ -70,7 +72,7 @@ int test_syrealloc(void)
         }
     }
 
-    /* Case 2: shrink after downward move, checking no trailing corruption */
+    /* Case 2: shrink after upward move, checking no trailing corruption */
     moved = (unsigned char *)realloc(moved, 32);
     if (!moved) {
         return -5;
@@ -85,38 +87,80 @@ int test_syrealloc(void)
             return -7;
         }
     }
+    /* Verify c's allocator block header (32 bytes below c; unit count in word
+     * +1 -> ((Uint32 *)c)[-7]) was not overwritten by Case 2's downward shrink
+     * copy (retail copied kept instead of kept - 1 units, clobbering c's header). */
+    if (((Uint32 *)c)[-7] != 3U) {
+        return -19;
+    }
 
-    /* Case 3: relocate to a higher address (from < block + 1), including
-     * overlapping upward shift when realloc splits from the top of a merged
-     * free chunk. Verify every payload byte arrives intact and barrier stays
-     * untouched. */
+    /* Case 2b: free a lower adjacent block and shrink hi; verify payload and
+     * subsequent allocation integrity. */
     {
-        unsigned char *first = (unsigned char *)malloc(64);
+        unsigned char *hi = (unsigned char *)malloc(64);
+        unsigned char *lo = (unsigned char *)malloc(64);
+        unsigned char *guard_lo;
+        uintptr_t hi_addr;
+        unsigned char *down;
+
+        if (!hi || !lo || (uintptr_t)hi <= (uintptr_t)lo) {
+            return -20;
+        }
+        for (i = 0; i < 64; i++) {
+            hi[i] = (unsigned char)(0x70 + i);
+            lo[i] = (unsigned char)(0xEE);
+        }
+        hi_addr = (uintptr_t)hi;
+        free(lo);
+        down = (unsigned char *)realloc(hi, 32);
+        if (!down) {
+            return -21;
+        }
+        for (i = 0; i < 32; i++) {
+            if (down[i] != (unsigned char)(0x70 + i)) {
+                return -22;
+            }
+        }
+        /* Re-allocate from the freed remainder to verify heap header integrity */
+        guard_lo = (unsigned char *)malloc(32);
+        if (!guard_lo || (uintptr_t)guard_lo == hi_addr) {
+            return -23;
+        }
+        free(guard_lo);
+        free(down);
+    }
+
+    /* Case 3: shrink a large block adjacent to the free tail by 1 unit (from <
+     * block + 1 WITH genuine overlap!), then grow across a barrier. Verify
+     * every payload byte arrives intact and barrier stays untouched. */
+    {
+        unsigned char *first = (unsigned char *)malloc(128);
         unsigned char *barrier = (unsigned char *)malloc(32);
         unsigned char *canary;
         if (!first || !barrier) {
             return -8;
         }
-        for (i = 0; i < 64; i++) {
+        for (i = 0; i < 128; i++) {
             first[i] = (unsigned char)(0x33 + i);
         }
         for (i = 0; i < 32; i++) {
             barrier[i] = (unsigned char)(0xC0 + i);
         }
-        /* Shrink first: realloc frees first (adjacent to free tail) and splits
-         * the smaller block from the top of that chunk so from < block + 1
-         * with overlap! */
-        moved = (unsigned char *)realloc(first, 48);
+        /* Shrink 128 bytes (5 units) -> 96 bytes (4 units): realloc frees first
+         * into the free tail and splits 4 units from the top, shifting payload
+         * upward by 1 unit (32 bytes) so source and destination genuinely
+         * overlap (from < block + 1)! */
+        moved = (unsigned char *)realloc(first, 96);
         if (!moved) {
             return -9;
         }
-        for (i = 0; i < 48; i++) {
+        for (i = 0; i < 96; i++) {
             if (moved[i] != (unsigned char)(0x33 + i)) {
                 return -10;
             }
         }
         /* Grow moved across barrier into higher free space (from < block + 1) */
-        moved = (unsigned char *)realloc(moved, 128);
+        moved = (unsigned char *)realloc(moved, 160);
         if (!moved) {
             return -11;
         }
@@ -124,7 +168,7 @@ int test_syrealloc(void)
         if (!canary) {
             return -12;
         }
-        for (i = 0; i < 48; i++) {
+        for (i = 0; i < 96; i++) {
             if (moved[i] != (unsigned char)(0x33 + i)) {
                 return -13;
             }
@@ -179,12 +223,17 @@ Sint32 njReleaseTextureLN(Uint32 texaddr)
 
 int test_release_null(void)
 {
-    NJS_TEXLIST empty = { NULL, 3 };
+    NJS_TEXLIST bad = { NULL, 3 };
+    NJS_TEXLIST empty = { NULL, 0 };
+    calls = 0;
     if (njReleaseTexture(NULL) >= 0) {
         return -1;
     }
-    if (njReleaseTexture(&empty) >= 0) {
+    if (njReleaseTexture(&bad) >= 0) {
         return -2;
+    }
+    if (njReleaseTexture(&empty) != 1 || calls != 0) {
+        return -3;
     }
     return 0;
 }
@@ -297,6 +346,9 @@ class RetailFixes(unittest.TestCase):
                     r2 = pl2[3] * (p[0] - pl2[0]) + pl2[4] * (p[1] - pl2[1]) + pl2[5] * (p[2] - pl2[2])
                     self.assertAlmostEqual(r1, 0.0, delta=1e-4)
                     self.assertAlmostEqual(r2, 0.0, delta=1e-4)
+                    if name == 'general_oblique':
+                        # cross product is (-1, -7, 5): unique largest pivot is y -> py == 0.0
+                        self.assertEqual(p[1], 0.0)
 
     def test_nj_release_texture_guards_null_and_continues_on_error(self):
         test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-objdump'))

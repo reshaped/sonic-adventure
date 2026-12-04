@@ -18,10 +18,11 @@
  * POINT_BYTES past out. after a point's loads, skip takes in from the end of
  * its floats to the next point. after a point's stores, step takes end from
  * its first float to POINT_BYTES past the next point's. */
-void zam_xmtrx_transform_points(const float *in, uint32_t in_stride, float *out,
+void zam_xmtrx_transform_points(const void *in, uint32_t in_stride, void *out,
                                 uint32_t out_stride, uint32_t count)
 {
-    float *end = out;
+    const float *src = (const float *)in;
+    float *end = (float *)out;
     uint32_t skip = in_stride - POINT_BYTES;
     uint32_t step = out_stride + POINT_BYTES;
 
@@ -72,7 +73,7 @@ void zam_xmtrx_transform_points(const float *in, uint32_t in_stride, float *out,
         "fmov.s fr5,@-%[end]\n\t"
         "fmov.s fr4,@-%[end]\n"
         "9:"
-        : [in] "+&r"(in), [end] "+&r"(end), [count] "+&r"(count),
+        : [in] "+&r"(src), [end] "+&r"(end), [count] "+&r"(count),
           "+m"(*(float (*)[])out)
         : [skip] "r"(skip), [step] "r"(step), "m"(*(const float (*)[])in)
         : "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "t");

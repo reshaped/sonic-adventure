@@ -225,8 +225,7 @@ NUMBERS = ['--patched', '--grafted', '--inline', 'modules/mod/a.c']
 # mod's 256 code bytes: a.c's 48, of which twice's two copies, 8, and their pool word, 4, are assembly with a basis, and
 # its block's SETT, 2, is open assembly; the linker's 16 of fill; and b.src's 192, of which its first function's
 # instructions, 6, have a basis, and the space it reserves, 4, has none. The row counts the 240 its sources compile to,
-# the fill left out: C's 34 are 14.1%, and assembly is the rest, 85.9%. Of the 202 of assembly's instructions and data,
-# its 206 less the space reserved, the 18 with a basis floor to 8.9%.
+# the fill left out: C's 34 are 14.1%, and assembly is the rest, 85.9%.
 # 1ST_READ.BIN's code is main.c's C, so its rows have no assembly, 0%. All's C floors to 99.9%, so its 206 bytes of
 # assembly, under a tenth, show as the rest, 0.1%
 BLOCK = [
@@ -241,8 +240,8 @@ BLOCK = [
     '',
     '*[Accounting](TOOLCHAIN.md#accounting) explains the percentages.*',
     '',
-    'Most of the assembly was handwritten in the original, not compiled from C. Compiler analysis and original symbol '
-    'names already provide [evidence](TAGS.md#assembly) of handwritten origins for 8.9% of its instructions and data.',
+    'Most of the remaining assembly is handwritten, not compiled from C. Compiler analysis and original symbol names '
+    'provide [evidence](TAGS.md#assembly) of handwritten origins for much of its instructions and data.',
 ]
 
 

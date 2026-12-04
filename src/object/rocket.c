@@ -619,7 +619,7 @@ static void rocket_launcher_open_v(struct task *task)
     scratch_vector.y = 0.0F;
     scratch_vector.z = 0.0F;
 #ifdef NONMATCHING
-    zam_vec3_turn_y(work->ang.y, &scratch_vector.x, &scratch_vector2.x);
+    zam_vec3_turn_y(work->ang.y, &scratch_vector, &scratch_vector2);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, work->ang.y);

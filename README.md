@@ -1,4 +1,30 @@
-# sonic-adventure
+<div align="center">
+  <a href="https://github.com/reshaped/sonic-adventure">
+    <img src=".github/logo.png" alt="sonic-adventure" width="180">
+  </a>
+  <h1 align="center">sonic-adventure</h1>
+  <p align="center">
+    Complete matching decompilation of <em>Sonic Adventure</em> with enhanced ports
+    <br />
+    <a href="#read-on"><strong>Explore the docs »</strong></a>
+    <br />
+    <br />
+    100% Matching
+    ·
+    Dreamcast 60 fps &amp; 16:9
+  </p>
+  <p align="center">
+    <a href="https://github.com/reshaped/sonic-adventure/releases"><img src="https://img.shields.io/github/v/release/reshaped/sonic-adventure?include_prereleases&amp;color=brightgreen" alt="Release"></a>
+    <a href="TOOLCHAIN.md#accounting"><img src="https://img.shields.io/badge/matching-100%25-brightgreen" alt="100% Matching"></a>
+    <a href="https://github.com/reshaped/sonic-adventure/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/reshaped/sonic-adventure/check.yml?label=CI" alt="CI"></a>
+    <a href="#license"><img src="https://img.shields.io/badge/tools%20%26%20engine-MIT-blue" alt="Tools &amp; engine: MIT"></a>
+    <a href="https://github.com/reshaped/sonic-adventure/stargazers"><img src="https://img.shields.io/github/stars/reshaped/sonic-adventure?style=flat" alt="Stars"></a>
+    <br />
+    <img src="https://img.shields.io/badge/C-89%20%7C%2017-informational" alt="C89 | C17">
+    <img src="https://img.shields.io/badge/C%2B%2B-17-informational" alt="C++17">
+    <img src="https://img.shields.io/badge/platforms-Dreamcast%20%7C%20Linux-orange" alt="Platforms: Dreamcast | Linux">
+  </p>
+</div>
 
 The first complete matching decompilation of a retail Dreamcast game, including all of the Katana SDK code it links: *Sonic Adventure*, the original Japanese release, HDR-0001, version 1.007.
 
@@ -18,14 +44,14 @@ The first complete matching decompilation of a retail Dreamcast game, including 
 
 *\*SHC's assembly for 14 of the C sources matches once [shckit](https://github.com/reshaped/shckit) patches it ([Patched R10](TOOLCHAIN.md#patched-r10)). [Accounting](TOOLCHAIN.md#accounting) explains the percentages.*
 
-Most of the assembly was handwritten in the original, not compiled from C. Compiler analysis and original symbol names already provide [evidence](TAGS.md#assembly) of handwritten origins for 61.4% of its instructions and data.
+Most of the remaining assembly is handwritten, not compiled from C. Compiler analysis and original symbol names provide [evidence](TAGS.md#assembly) of handwritten origins for much of its instructions and data.
 <!-- /progress -->
 
 ## Build
 
 The matching build and PC game run on x86-64 Linux. The matching build is tested there with GNU make 4.3 and Python 3.8. macOS supports `make dc`, `make dc-disc`, `make dc-check`, `make test`, `make lint` and `make format`, tested on Apple silicon with macOS 26.6, GNU make 4.4.1 and Xcode's Python 3.9.6. The Dreamcast port reads disc data at offsets that the matching build records and checks on Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
 
-On macOS, install Xcode's command-line tools and GNU make. Apple's `make` is 3.81; Homebrew installs GNU make as `gmake`. Use `gmake` wherever the commands below say `make`, from a terminal running natively rather than under Rosetta 2:
+On macOS, install Xcode's command-line tools and GNU make. Apple's `make` is 3.81; Homebrew installs GNU make as `gmake`. Use `gmake` for the macOS goals listed above, from a native terminal rather than under Rosetta 2:
 
 ```sh
 brew install make
@@ -40,12 +66,12 @@ make           # rebuild every binary and check it against your disc
 make check     # check the linked sources without the disc
 make dc        # build the port with GCC, in build/dc/
 make dc-disc   # build a disc of the port, in build/dc/disc/
-make dc-check  # build and sum the port's objects that don't need the disc
+make dc-check  # build the disc-independent port objects and record hashes
 make pc        # build the PC game from your disc, in build/engine/
 make play      # play the PC game in a window, from Emerald Coast's start
 ```
 
-`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. `make` checks `1ST_READ.BIN`, `LOADER.BIN` and each file it reads from `SONICADV/` against [`SHA256SUMS`](SHA256SUMS) before anything else reads it. This is a matching build, so an edit that changes a byte of output fails it.
+`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. Before using `1ST_READ.BIN`, `LOADER.BIN` or a file from `SONICADV/` to rebuild a binary, `make` checks it against [`SHA256SUMS`](SHA256SUMS). This is a matching build, so an edit that changes a byte of output fails it.
 
 `make check` doesn't need the disc. It compiles the sources it can check without the disc, using placeholders for imported data where needed, and checks each linked source against its recorded hash. It doesn't build a complete binary. [Checks](CONTRIBUTING.md#checks) says what each goal shows, and `make help` lists them all.
 
@@ -59,7 +85,7 @@ Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is
 
 ## The port's features
 
-`make dc` adds 16:9, 60 fps, skips for movies and cutscenes, and a performance readout. The game decides when each may apply, and the engine draws them ([Dreamcast](ENGINE.md#dreamcast)). The port also adds a [crash screen](#the-crash-screen). You can't turn it off with a pad chord.
+`make dc` adds 16:9, 60 fps, skips for movies and cutscenes, and a performance readout. The game decides when each feature applies; the [engine](ENGINE.md#dreamcast) handles the drawing. The port also adds a [crash screen](#the-crash-screen). You can't turn it off with a pad chord.
 
 | Press, on the first pad | Does |
 |---|---|
@@ -72,11 +98,11 @@ The readout, 16:9 and 60 fps start off. The game saves the 16:9 and 60 fps setti
 
 ### The readout
 
-From off, the first press shows just FPS in the top-right corner. It counts game pictures over at least half a second. On PC, it doesn't count extra pictures that the backend interpolates or repeats. Press again for frame times, then cache counters on Dreamcast, then off ([The readout](ENGINE.md#the-readout)).
+From off, the first press shows just FPS in the top-right corner. It counts game pictures over at least half a second. On PC, it doesn't count extra pictures that the backend interpolates or repeats. Press again for frame times, then cache counters, then per-task times (`TASKS`) on Dreamcast, then off ([The readout](ENGINE.md#the-readout)).
 
 ### Skips
 
-Start skips any movie; the shipped game skips only the opening. During an event, a black curtain covers the scene while the script runs quickly, so its flags and placements still happen before control returns ([`skip.c`](src/event/skip.c)).
+Start skips any movie; the shipped game skips only the opening. When you skip an event, a black curtain covers the scene while the script runs quickly, so its flags and placements still happen before control returns ([`skip.c`](src/event/skip.c)).
 
 ### 16:9
 
@@ -88,13 +114,15 @@ Start skips any movie; the shipped game skips only the opening. During an event,
 
 ### The crash screen
 
-The Dreamcast port draws a report of where the game stopped, and why, straight into the visible frame buffer.
+The Dreamcast port draws its crash report straight into the visible frame buffer.
 
-On an exception or an interrupt that the shipped game leaves to Shinobi's default handler, the port draws the report, names the cause and stops the game. What a retail console does from Shinobi's handler isn't established, so the port may stop where a retail console wouldn't.
+On an exception or an interrupt that the shipped game leaves to Shinobi's default handler, the port draws the report, names the cause and stops the game.
 
-If the tray opens or the disc changes, the game still returns to the boot ROM. For other failures to open or read a required file, the port draws the report with the file's name and stops. The PC game prints the failure and ends its run.
+If the lid opens or the disc changes, the game still returns to the boot ROM. For other failures to open or read a required file, the port draws the report with the file's name and stops. The PC game prints the failure and ends its run.
 
-A watchdog flags a hang if the game goes 1,800 vblanks (30 seconds at 60 Hz) without ending a frame or sending a picture. It draws the report then and keeps redrawing it until the game's next frame or picture. It doesn't stop the game, so the report can show over a load that recovers. If the picture freezes, the sound repeats and no report appears after 30 seconds, the game likely stopped where the watchdog can't run ([Crash screen](ENGINE.md#crash-screen)).
+A vblank watchdog flags a hang after 1,800 vblanks (30 seconds at 60 Hz) without a frame end or flip request, backed by a priority-15 TMU2 stall watchdog that still fires when interrupts are masked up to level 14 (`SR.BL` clear and `SR.IMASK < 15`).
+
+The report keeps redrawing without halting the game so it can appear over a slow load that recovers. If the picture freezes with repeating audio and no report appears, the game likely stopped with `SR.BL` set, stalled at interrupt mask level 15, or took a manual reset ([Crash screen](ENGINE.md#crash-screen)).
 
 ## How the matching build works
 
@@ -140,15 +168,15 @@ Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says what helps, a
 
 Special thanks to some amazing engineers:
 
+- [Falco Girgis](https://github.com/gyrovorbis/sh4zam), creator of SH4ZAM, wrote and upstreamed hand-tuned SH-4 assembly for the Dreamcast port, tested and profiled on hardware, and supported this project every step of the way.
 - [wibo](https://github.com/decompals/wibo), by decompals, runs Hitachi's Windows toolchain on Linux. It makes the matching build possible.
-- [decomp.me](https://decomp.me) maintains the [compiler archive](https://github.com/decompme/compilers) used by decompilation projects, including the three SHC releases that this build downloads.
-- [SH4ZAM](https://github.com/gyrovorbis/sh4zam) by Falco Girgis for hand-tuned SH-4 math functions used in the GCC Dreamcast port.
-- [sh4_fpu_approx.h](https://gist.github.com/skmp/4bd7b38149fc455978b5104201573236) by Stefanos Kornilios Mitsis Poiitidis for bit exact SH-4 FPU math.
+- [decomp.me](https://decomp.me) maintains the [compiler archive](https://github.com/decompme/compilers) that holds the three SHC releases this build downloads.
+- [sh4_fpu_approx.h](https://gist.github.com/skmp/4bd7b38149fc455978b5104201573236) by Stefanos Kornilios Mitsis Poiitidis for bit-exact SH-4 FPU math.
 - [MAME](https://github.com/mamedev/mame)'s AICA emulation by ElSemi, Deunan Knute and R. Belmont for the PC port's sound tables.
 - [pl_mpeg](https://github.com/phoboslab/pl_mpeg) by Dominic Szablewski for the MPEG-1 decoder in the PC port's movie player.
 
 ## License
 
-The Makefile, `dc.mk`, `config/compilers.mk`, `config/gcc.mk`, `config/dreamcast.mk` and the files committed to `.github/`, `engine/`, `tools/` and `tests/` are under the [MIT license](tools/LICENSE), except where a file carries its own notice. The rest of the repository has no license.
+The Makefile, `dc.mk`, `config/compilers.mk`, `config/gcc.mk`, `config/dreamcast.mk` and the files committed to `.github/`, `engine/`, `tools/` and `tests/` are under the [MIT license](tools/LICENSE), except where a file carries its own notice. This MIT license doesn't cover the rest of the repository.
 
 This project isn't affiliated with or endorsed by SEGA.

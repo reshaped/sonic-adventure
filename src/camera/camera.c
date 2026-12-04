@@ -245,7 +245,7 @@ static void camera_start_at_player(void)
     up = start_above;
 #ifdef NONMATCHING
     zam_vec3_turn_yxz(player_work[0]->ang.x, 0x4000 - player_work[0]->ang.y,
-                      player_work[0]->ang.z, &up.x, &up.x);
+                      player_work[0]->ang.z, &up, &up);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, player_work[0]->ang.z);

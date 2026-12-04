@@ -13,9 +13,8 @@
 # drawers of sprite_draw_3d's sprites and njSprite's
 DC_REPLACED := src/draw/model.src:src/draw/model.c src/draw/sprite.src:engine/dc/sprite.c \
     sdk/ninja/njSprite.src:engine/dc/njSprite.c
-# Ninja's matrix copies, products, turns and inverse, njCalcVector, and its
-# vector sums and cross product, on SH4ZAM, each in place of a C source
-# whose functions are inline assembly
+# Ninja replacements on SH4ZAM (matrix copies/products/turns/inverse,
+# njCalcVector, njFraction, njPointCameraInterest, njSetCamera, vector ops)
 NINJA_ZAM := njAddVector njCalcVector njFraction njGetMatrix njInvertMatrix njMultiMatrix njOuterProduct \
     njPointCamereInterest njRotate njRotateX njRotateXYZ njRotateY njRotateZ njRotateZXY njSetCamera njSetMatrix \
     njSubVector njUnitMatrix

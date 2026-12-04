@@ -97,7 +97,9 @@ class Sh4zamSplash(unittest.TestCase):
         self.assertEqual(self.lib.sh4zam_splash_build_pvm(buf, size - 1), 0)
         self.assertEqual(buf.raw, fill)
 
-        self.assertEqual(self.lib.sh4zam_splash_build_pvm(buf, size), 1)
+        # Passing capacity larger than SPLASH_PVM_BYTES must still leave bytes
+        # past SPLASH_PVM_BYTES untouched and zero reserved PVMH padding bytes.
+        self.assertEqual(self.lib.sh4zam_splash_build_pvm(buf, len(fill)), 1)
         raw = buf.raw
         self.assertEqual(raw[size:], fill[size:])
         raw = raw[:size]
@@ -110,6 +112,7 @@ class Sh4zamSplash(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(entry_num, 0)
         self.assertEqual(global_index, 0x5348345a)
+        self.assertEqual(raw[18:48], bytes(30))
 
         # PVRT chunk (512x256 linear RGB565 rectangle texture).
         self.assertEqual(raw[48:52], b'PVRT')

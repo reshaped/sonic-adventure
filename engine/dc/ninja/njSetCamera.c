@@ -4,7 +4,7 @@
  * acosf and three matrix rotations */
 #include <ninja.h>
 
-#define NO_YAW_LENGTH2_MAX 1.0e-12F
+#define NO_YAW_LENGTH2_MAX 1.0e-30F
 
 extern NJS_MATRIX _nj_camera_matrix_;
 extern NJS_MATRIX *_nj_base_matrix_ptr_;
@@ -14,22 +14,38 @@ extern Sint32 _stack_size_;
 void njSetCamera(NJS_CAMERA *c)
 {
     Float *m = _nj_camera_matrix_;
-    shz_sincos_t z = zam_fsca(-c->roll);
-    Float xz_len2 = (c->vx * c->vx) + (c->vz * c->vz);
-    Float xz_len = shz_sqrtf_sh4(xz_len2);
-    Float len2 = xz_len2 + (c->vy * c->vy);
-    Float inv_len = len2 > 0.0F ? _builtin_fsrra(len2) : 0.0F;
-    Float cos_x = xz_len * inv_len;
-    Float sin_x = c->vy * inv_len;
+    shz_sincos_t z = zam_fsca((Angle)(0U - (Uint32)(Uint16)c->roll));
+    Float vx = c->vx;
+    Float vy = c->vy;
+    Float vz = c->vz;
+    Float xz_len2 = (vx * vx) + (vz * vz);
+    Float len2 = xz_len2 + (vy * vy);
+    Float xz_len;
+    Float inv_len;
+    Float cos_x;
+    Float sin_x;
     Float cos_y;
     Float sin_y;
     Float *base;
+    Angle half_ang;
+    Float tan_half;
 
+    if (len2 <= 0.0F) {
+        vx = 0.0F;
+        vy = 0.0F;
+        vz = 1.0F;
+        xz_len2 = 1.0F;
+        len2 = 1.0F;
+    }
+    xz_len = shz_sqrtf_sh4(xz_len2);
+    inv_len = _builtin_fsrra(len2);
+    cos_x = xz_len * inv_len;
+    sin_x = vy * inv_len;
     if (xz_len2 > NO_YAW_LENGTH2_MAX) {
         Float inv_xz = _builtin_fsrra(xz_len2);
 
-        cos_y = c->vz * inv_xz;
-        sin_y = -c->vx * inv_xz;
+        cos_y = vz * inv_xz;
+        sin_y = -vx * inv_xz;
     } else {
         cos_y = 1.0F;
         sin_y = 0.0F;
@@ -69,10 +85,17 @@ void njSetCamera(NJS_CAMERA *c)
     base[13] = -m[13];
     base[14] = m[14];
     base[15] = 1.0F;
-    shz_xmtrx_load_4x4((const shz_mat4x4_t *)base);
-    shz_xmtrx_store_4x4((shz_mat4x4_t *)&_nj_view_matrix_);
-    _nj_screen_.dist =
-        _nj_screen_.w / _nj_scr_aspect_x_ / (njTan(c->ang / 2) * 2.0F);
+    shz_xmtrx_load_unaligned_4x4(base);
+    shz_xmtrx_store_unaligned_4x4(_nj_view_matrix_);
+    half_ang = c->ang / 2;
+    if (half_ang == 0) {
+        half_ang = 1;
+    }
+    tan_half = njTan(half_ang);
+    if (_nj_scr_aspect_x_ != 0.0F && tan_half != 0.0F) {
+        _nj_screen_.dist =
+            _nj_screen_.w / _nj_scr_aspect_x_ / (tan_half * 2.0F);
+    }
     _nj_near_clip_ = -c->n_clip;
     _nj_far_clip_ = -c->f_clip;
 }

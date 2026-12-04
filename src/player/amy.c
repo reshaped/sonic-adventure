@@ -1702,7 +1702,7 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
                 ahead.y = ahead.z = 0.0F;
 #ifdef NONMATCHING
                 zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z,
-                                  &ahead.x, &offset.x);
+                                  &ahead, &offset);
 #else
                 njPushMatrix(&_unit_matrix_);
                 TURN(njRotateZ, work->ang.z);
@@ -1898,7 +1898,7 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
                     ahead.y = ahead.z = 0.0F;
 #ifdef NONMATCHING
                     zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z,
-                                      &ahead.x, &offset.x);
+                                      &ahead, &offset);
 #else
                     njPushMatrix(&_unit_matrix_);
                     TURN(njRotateZ, work->ang.z);
@@ -2679,8 +2679,8 @@ static void amy_draw(struct task *task)
         offset.x = offset.z = 0.0F;
         offset.y = record->consts.height * 0.5F;
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset.x,
-                          &middle.x);
+        zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset,
+                          &middle);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, work->ang.z);
@@ -4146,8 +4146,8 @@ static void amy_carry(struct task_work *work, struct task_motion *motion,
     hands.y -= held->collision->shapes->center.y;
     hands.z -= held->collision->shapes->center.z;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands.x,
-                      &offset.x);
+    zam_vec3_turn_yxz(work->ang.x, 0x8000 - work->ang.y, work->ang.z, &hands,
+                      &offset);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
@@ -5017,7 +5017,7 @@ static void amy_look_step(struct task *task)
             player_turn_to_world(owner, &facing);
 #ifdef NONMATCHING
             zam_vec3_turn_yxz(target->ang.x, target->ang.y, target->ang.z,
-                              &event->look_pos.x, &direction.x);
+                              &event->look_pos, &direction);
 #else
             njPushMatrix(&_unit_matrix_);
             TURN(njRotateZ, target->ang.z);
@@ -5298,8 +5298,7 @@ static Bool amy_draw_drum(struct task_work *work, struct task_motion *motion,
     offset.x = offset.z = 0.0F;
     offset.y = DRUM_HEIGHT;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset.x,
-                      &pos.x);
+    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset, &pos);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);
@@ -5466,8 +5465,7 @@ static void amy_afterimage_step(struct task *task)
     offset.x = 0.0F;
     offset.y = AFTERIMAGE_VARS(work)->height * 0.5F;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset.x,
-                      &middle.x);
+    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset, &middle);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);

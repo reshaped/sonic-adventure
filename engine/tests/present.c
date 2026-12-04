@@ -50,11 +50,15 @@ static void *copy_watched(void *to, const void *from, size_t bytes);
  * guards its own definition with #ifndef RESIDENT */
 static const void *unloaded;
 #define RESIDENT(code) ((const void *)(code) != unloaded)
+/* poison every 32-byte line store_take or keep_draw claims with MOVCA.L,
+ * matching SH-4 hardware where the line's previous bytes are arbitrary */
+#define PRESENT_CLAIM_LINE(addr) __builtin_memset((addr), 0xa5, HELD_LINE)
 /* main.h declares the game's main, which returns nothing */
 #define main game_main
 #include "system/present.c"
 #undef main
 #undef memcpy
+#undef PRESENT_CLAIM_LINE
 
 /* what present.c reads of Ninja, Kamui and the game */
 static NJS_MATRIX stack[2];
@@ -580,13 +584,17 @@ static void pointer_step(struct task *task)
 }
 
 /* the camera's task: it draws, and with flag set it moves on the later
- * steps alone, as a path camera's pose reaches camera_work */
+ * steps alone, as a path camera's pose reaches camera_work. with kind set
+ * it also turns ang.y by 0x60 so halfway interpolation crosses wrap */
 static void camera_step(struct task *task)
 {
     stepped();
     gated_draw(task);
     if (frame_step != 0 && FAKE(task)->flag) {
         task->work->pos.x += 1.0F;
+        if (FAKE(task)->kind) {
+            task->work->ang.y = (Angle)((task->work->ang.y + 0x60) & 0xffff);
+        }
     }
 }
 
@@ -1481,6 +1489,22 @@ static void read_plain_step(struct task *task)
  * names and reads none from then on. with kind 0 it first names a null
  * block, as port.h asks of a step that frees the record it named. with kind
  * 1 it names none, which only a later step may do */
+/* heap records retired by reads_freed: instead of calling free() without a
+ * sanitizer, keep them allocated and filled with 0xa5 so copy_watched can HOLD
+ * that no memcpy touches them and reads_freed can CHECK their bytes intact */
+static Uint32 *poisoned_records[8];
+static int poisoned_count;
+
+static void poison_record(Uint32 *record)
+{
+    __builtin_memset(record, 0xa5, 2 * sizeof(Uint32));
+    HOLD(poisoned_count < 8);
+    if (poisoned_count < 8) {
+        poisoned_records[poisoned_count++] = record;
+    }
+}
+
+/* draws by its callback, counts in its record and retires it on flag's step */
 static void read_free_step(struct task *task)
 {
     struct fake *fake = FAKE(task);
@@ -1495,7 +1519,7 @@ static void read_free_step(struct task *task)
         if (fake->kind == 0) {
             name(task, NULL, 0);
         }
-        free(fake->record);
+        poison_record(fake->record);
         fake->record = NULL;
         fake->flag = 0;
     }
@@ -1844,6 +1868,17 @@ static Float weld_seen[WELD_MODELS][2];
  * tasks step 0 named the candidates comes past the steps */
 static void *copy_watched(void *to, const void *from, size_t bytes)
 {
+    int i;
+
+    for (i = 0; i < poisoned_count; i++) {
+        const char *p = (const char *)poisoned_records[i];
+        const char *p_end = p + 2 * sizeof(Uint32);
+        const char *f = (const char *)from;
+        const char *t = (const char *)to;
+
+        HOLD(bytes == 0 || f + bytes <= p || f >= p_end);
+        HOLD(bytes == 0 || t + bytes <= p || t >= p_end);
+    }
     if (!frame_redrawing &&
         (from == (const void *)&SCROLL || from == (const void *)material)) {
         HOLD(!(timer_register & STR1));
@@ -2161,6 +2196,7 @@ static void start(void)
     camera_work = NULL;
     bystander = NULL;
     fake_count = 0;
+    poisoned_count = 0;
     probe = NULL;
     loose = NULL;
     after_pass = NULL;
@@ -2645,21 +2681,49 @@ static int case_full(void)
 
 /* 8. a frame whose step 1 draws nothing: frame_later_draws is FALSE */
 static int drew_later;
+static Float halfway_cam_x;
+static Angle halfway_cam_ang_y;
+static int halfway_cam_seen;
+static Float after_pass_cam_x;
+static Angle after_pass_cam_ang_y;
+
 static void read_later(int step)
 {
     if (step == 0) {
         drew_later = frame_later_draws;
     }
 }
+
+static void ungated_camera_draw(struct task *task)
+{
+    if (frame_redrawing && camera_work != NULL) {
+        halfway_cam_x = camera_work->pos.x;
+        halfway_cam_ang_y = camera_work->ang.y;
+        halfway_cam_seen++;
+    }
+    ungated_draw(task);
+}
+
+static void check_camera_put_back(void)
+{
+    if (camera_work != NULL) {
+        after_pass_cam_x = camera_work->pos.x;
+        after_pass_cam_ang_y = camera_work->ang.y;
+    }
+}
+
 static int case_later(void)
 {
     struct fake *camera, *door, *gear, *mover;
     Float b;
+    Float cam_x;
 
     start();
     camera = make(camera_step, gated_draw, 0.0F);
+    camera->kind = 1;
+    camera->work.ang.y = 0xff80;
     camera_work = camera->task.work;
-    door = make(ungated_step, ungated_draw, 0.0F);
+    door = make(ungated_step, ungated_camera_draw, 0.0F);
     gear = make(draw_move_step, gated_draw, 0.0F);
     mover = make(move_draw_step, gated_draw, 0.0F);
     probe = read_later;
@@ -2672,11 +2736,24 @@ static int case_later(void)
     SHOWS(0, door, b, 0.0F);
     SHOWS(1, door, b + 1.0F, 0.0F);
     SHOWS(1, gear, b + 1.0F, 0.0F);
-    /* the camera moved over that frame's later steps alone, and stands over
-     * this frame's step 0: step 1 draws nothing, and the pass calls the
-     * door's callback, with the pose step 1's step found */
+    /* the camera moved and turned across 0xffff -> 0x0000 over that frame's
+     * later steps alone, and stands over this frame's step 0: step 1 draws
+     * nothing, and the pass calls the door's callback with camera_work at the
+     * halfway pose and angle, then puts camera_work back to what step 1 left */
+    CHECK((camera->work.ang.y & 0xffff) == 0xffe0);
+    cam_x = camera->work.pos.x;
+    halfway_cam_seen = 0;
+    after_pass = check_camera_put_back;
     b = door->work.pos.x;
     CHECK(frame(2) == SHOWN_BOTH && fault == 0 && !drew_later);
+    CHECK(halfway_cam_seen == 1);
+    CHECK(halfway_cam_x == cam_x + 0.5F);
+    CHECK((halfway_cam_ang_y & 0xffff) == 0x0010);
+    CHECK(after_pass_cam_x == cam_x + 1.0F);
+    CHECK((after_pass_cam_ang_y & 0xffff) == 0x0040);
+    CHECK(camera->work.pos.x == cam_x + 1.0F);
+    CHECK((camera->work.ang.y & 0xffff) == 0x0040);
+    after_pass = NULL;
     SHOWS(0, door, b, 0.0F);
     SHOWS(1, door, b + 1.0F, 0.0F);
     SHOWS(1, gear, b + 1.0F, 0.0F);
@@ -5754,14 +5831,17 @@ static struct fake *make_heap_reader(int kind)
     return fake;
 }
 
-/* a record that is freed, and a task that is deleted. a kind whose record
- * is gone makes no call, and the presenter reads through no address it
- * kept: a build with the address sanitizer faults on such a read */
+/* a record that is retired, and a task that is deleted. a kind whose record
+ * is gone makes no call, and the presenter reads or writes through no address
+ * it kept: retired records stay allocated and filled with 0xa5 so copy_watched
+ * faults on any memcpy touching them and every byte is checked still 0xa5 */
 static int reads_freed(void)
 {
     struct fake *late, *bare, *soon, *gone, *first, *last;
     Float x;
     int c;
+    int i;
+    size_t j;
 
     start();
     late = make_heap_reader(0);
@@ -5777,21 +5857,31 @@ static int reads_freed(void)
     READ(1, bare, 0, c + 1);
     READ(1, soon, 0, c + 1);
     READ(1, gone, 0, c + 1);
-    /* one record freed between two frames, whose slot and whose room in
-     * reads the frame's end let go. one freed as step 0 ends, once its step
-     * has told present_read. two freed as step 1 ends, once that step's
+    /* one record retired between two frames, whose slot and whose room in
+     * reads the frame's end let go. one retired as step 0 ends, once its step
+     * has told present_read. two retired as step 1 ends, once that step's
      * call kept them, one of them with no word to present_read: the pass
      * gives the callback a slot, and the callback makes no call */
     late->flag = 2;
     bare->flag = 2;
     soon->flag = 1;
-    free(gone->record);
+    poison_record(gone->record);
     gone->record = NULL;
     CHECK(frame(2) == SHOWN_BOTH && fault == 0);
     CHECK(late->record == NULL && bare->record == NULL && soon->record == NULL);
     CHECK(seen[1][ID(late)].draws == 1 && seen[1][ID(bare)].draws == 1 &&
           seen[1][ID(soon)].draws == 1 && seen[1][ID(gone)].draws == 1);
     CHECK(frame(2) == SHOWN_BOTH && fault == 0);
+    CHECK(poisoned_count == 4);
+    for (i = 0; i < poisoned_count; i++) {
+        const unsigned char *bytes = (const unsigned char *)poisoned_records[i];
+
+        for (j = 0; j < 2 * sizeof(Uint32); j++) {
+            CHECK(bytes[j] == 0xa5);
+        }
+        free(poisoned_records[i]);
+    }
+    poisoned_count = 0;
     /* a task its step deletes once it has named its record, on step 0 and
      * on step 1: no watch and no slot names it again, and the pass calls no
      * callback of it */

@@ -156,7 +156,7 @@ static void spin_tube_big_turn(struct task *task)
     njCalcPoint(NULL, &pos, &local);
     njPopMatrix(1);
 #ifdef NONMATCHING
-    zam_vec3_turn_z(TURN_STEP, &local.x, &turned.x);
+    zam_vec3_turn_z(TURN_STEP, &local, &turned);
 #else
     njPushMatrix(&_unit_matrix_);
     njRotateZ(NULL, TURN_STEP);

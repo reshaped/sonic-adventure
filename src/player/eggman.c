@@ -775,8 +775,7 @@ static void eggman_draw(struct task_work *work, struct task_motion *motion,
     offset.x = offset.z = 0.0F;
     offset.y = record->consts.height * 0.5F;
 #ifdef NONMATCHING
-    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset.x,
-                      &pos.x);
+    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset, &pos);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, work->ang.z);

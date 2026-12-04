@@ -664,8 +664,8 @@ test:
 # edited since, or all of them when the style or the tool changes, and
 # clang-tidy each C source whose text, headers or settings changed, against
 # the stub bodies. make -k lint goes on past the first failure
-## check C formatting, diagnostics, guards, assembly and tags
-lint: build/lint/format.ok $(TIDIED) build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok
+## check C format, tidy, guards, asm, windows and tags
+lint: build/lint/format.ok $(TIDIED) build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok build/lint/windows.ok
 
 ## list each open @asm tag, and count the @asm tags by kind
 review:
@@ -1419,8 +1419,15 @@ build/lint/asms.ok: $(C_FILES) $(ENGINE_FILES) config/asms.txt tools/asms.py too
 	$(Q)python3 tools/asms.py $(C_FILES) $(ENGINE_FILES)
 	$(Q)mkdir -p $(@D) && touch $@
 
+# tools/windows.py verifies every guarded turn/place kernel window in src/ and
+# modules/ against the shipped matrix window it replaces
+build/lint/windows.ok: $(C_FILES) tools/windows.py tools/tool.py build/lint/files.txt
+	@$(call status,windows,turn windows)
+	$(Q)python3 tools/windows.py --check
+	$(Q)mkdir -p $(@D) && touch $@
+
 # A cached check depends too on the recipe and options this file gives it
-build/lint/format.ok build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok $(TIDIED): Makefile
+build/lint/format.ok build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok build/lint/windows.ok $(TIDIED): Makefile
 
 .PHONY: all relink shift check offsets dc dc-disc dc-check dc-order native pc play engine-test accept test \
 	 progress lint review format clean help unpack stub-bodies stub-includes \

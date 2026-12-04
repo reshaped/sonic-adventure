@@ -99,7 +99,10 @@ static char perf_lines[PERF_LINES][LINE_CHARS + 1];
 static Uint32 page_step1;
 static int page_timed;
 /* per-task profiler tables for READOUT_TASKS: open-addressed by callback
- * address, zero overhead when overlay_timing is FALSE */
+ * address. STEP rows time each root task's step inclusively (including child
+ * steps); DRAW rows time each callback's own draw (children are accounted
+ * under their own callbacks). No timer reads or hash probes run when
+ * overlay_timing is FALSE */
 struct task_row {
     Uint32 key;
     Uint32 counts;
@@ -164,6 +167,8 @@ enum { PAIR_FREEZES, PAIR_OC, PAIR_IC, PAIR_ISSUED, PAIRS };
 #define CACHE_LINES (ZONES + PAIRS - 1)
 _Static_assert(CACHE_LINES <= PERF_LINES,
                "the cache page has more lines than PERF_LINES");
+_Static_assert(TASKS_LINES <= PERF_LINES,
+               "the tasks page has more lines than PERF_LINES");
 /* each zone's sums of the counters' changes, over the frames it was done */
 static struct {
     Uint32 sum[ZONES][2];
@@ -697,8 +702,10 @@ static void counter_clear(void)
 {
     memset(&page, 0, sizeof(page));
     memset(&counts, 0, sizeof(counts));
-    memset(&task_draws, 0, sizeof(task_draws));
-    memset(&task_steps, 0, sizeof(task_steps));
+    if (readout == READOUT_TASKS) {
+        memset(&task_draws, 0, sizeof(task_draws));
+        memset(&task_steps, 0, sizeof(task_steps));
+    }
     counter_frames = counter_split = counter_reason = 0;
     counter_sum.busy = counter_sum.gpu = counter_peak = counter_gpu_peak = 0;
 }

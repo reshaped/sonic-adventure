@@ -29,10 +29,10 @@ SH4ZAM_INCLUDE := tools/sh4zam/include
 # single-precision FPU model, as this one is. No -D pins SHZ_BACKEND: a pin
 # would take that back end under any model
 GCC_TARGET := -ml -m4-single-only
-# GCC may compute a sine or cosine by FSCA and a reciprocal square root by
-# FSRRA, the SH-4's approximations, only under unsafe math, which no compile
-# takes: SH4ZAM's SHZ_FAST_MATH gives it to a function it marks. GCC_ABI
-# takes both, though neither changes a call or a layout
+# GCC emits FSCA and FSRRA under -ffast-math (which every game and SH4ZAM
+# compile takes, except GCC_UNFUSED's unfused.o), turning x / sqrtf(y) into
+# x * FSRRA(y) and letting SH4ZAM's radian sincos take GCC's builtins.
+# GCC_ABI takes both, though neither changes a call or a layout
 GCC_TARGET += -mfsca -mfsrra
 # GCC reads the C as C17 with GNU's extensions: sg_xpt.h's enum bool doesn't
 # parse as C23
@@ -179,10 +179,9 @@ GCC_HOT += sdk/runtime/atan2f.c
 GCC_HOT += sdk/runtime/asinf.c sdk/runtime/acosf.c sdk/runtime/memcpy.c
 # The player's step and welds, the camera, the rings' attraction, and
 # util.c's sphere tests: 0.3% added at -Os, Emerald Coast
-GCC_HOT += src/player/player.c src/player/sonic.c src/player/tails.c \
-    src/player/knuckles.c src/player/amy.c src/player/e102.c src/player/big.c \
-    src/camera/camera.c src/camera/modes.c src/path/curve.c src/path/steps.c \
-    src/object/ring.c src/system/util.c
+GCC_HOT += src/player/player.c src/camera/camera.c src/object/ring.c src/system/util.c
+# Path-curve hot paths (expanded after the four-file measurement above)
+GCC_HOT += src/path/curve.c src/path/steps.c
 # The sine's series, the VMU screen's pack and unpack, and Emerald Coast's
 # footprints, which -O2 inlines or unrolls: with the runtime's arctangent
 # series, 0.4% added at -Os, Emerald Coast

@@ -25,7 +25,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | `make shift` | Each whole link is tested at two shifted bases. Every aligned 32-bit word moves by both shifts or stays unchanged under both; `config/kept.txt` accounts for unchanged values in the binary's span ([Build model](TOOLCHAIN.md#build-model)). |
 | `make check` | Without the disc, checks linked-source hashes, imported definitions, tracked offset tables and README.md's numbers. It also checks that every byte of code has a writer. |
 | `make test` | The tests for the tools, builds and ports pass, and the vendored tools match their pins. |
-| `make lint` | C and engine C++ formatting, C diagnostics, `.src` checks, tags ([What lint checks](TAGS.md#what-lint-checks)), guards ([Switches](PORTS.md#switches)) and the port's `asm` statements ([SHC's C under GCC](PORTS.md#shcs-c-under-gcc)). |
+| `make lint` | C and engine C++ formatting, C diagnostics, `.src` checks, tags ([What lint checks](TAGS.md#what-lint-checks)), guards ([Switches](PORTS.md#switches)), the port's `asm` statements ([SHC's C under GCC](PORTS.md#shcs-c-under-gcc)) and turn-kernel windows ([SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)). |
 | `make review` | Tag checks and a list of the `@asm open` tags ([Assembly evidence](TAGS.md#assembly-evidence)). |
 | `make dc` | Compiles the GCC Dreamcast port with warnings as errors, checks the disc-derived content, imports and memory limits, and links every image anew ([Build model](PORTS.md#build-model)). |
 | `make dc-disc` | Builds a disc from the port's link, checks replaced files against the manifest and preserves the other files' placements ([Memory contract and disc](PORTS.md#memory-contract-and-disc)). |
@@ -35,9 +35,14 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | `make engine-test` | Compiles and runs C17 and C++17 code against the engine's C ABI, and runs the engine tests ([Build goals](ENGINE.md#build-goals)). |
 | `make accept` | On a tree matching `HEAD`, runs the matching, Dreamcast and PC gates and writes their results and the Dreamcast port's output hashes to `build/accept.txt`. |
 
-`make test` and `make review` don't need the disc or SHC; `make test` needs git and a C compiler. `make check` and `make offsets` use SHC and wibo but don't need the disc. `make`, `make relink` and `make shift` also need the disc. `make lint` downloads clang-format and clang-tidy on first use. `make dc` and `make dc-disc` need the disc but don't need SHC or wibo; they build their GCC toolchain and fetch SH4ZAM on first use. `make dc-disc` needs the disc's `.gdi` and tracks, not just its extracted files. `make dc-check` needs the toolchain but doesn't need the disc. `make test` skips toolchain-dependent tests where the tools aren't installed; setting `SH_ELF` makes a missing tool an error. `make accept` needs everything that its gates need. Where `make check` finds README.md's numbers stale, `make progress` rewrites them.
+**Host and disc requirements:**
 
-`make pc` needs the disc, a C compiler, `clang`, `readelf`, `nm`, `objcopy`, a C++17 compiler and its standard library. It downloads Vulkan's headers, glslang and pl_mpeg on first use. The engine's build goals need Python 3.9 or later. `make native` runs after `make pc` and also needs `strip`; it doesn't need a display. `make play` needs SDL3 for its window, input and sound, and a Vulkan device for rendering. `make engine-test` needs Clang and a C++17 compiler but doesn't need the disc. Some tests also need SDL3, SH4ZAM or the SH-4 toolchain. [Build](README.md#build) gives the supported hosts and installation requirements.
+- **No disc or SHC:** `make test` (needs `git` and a C compiler), `make review`, `make lint` (downloads pinned clang-format/clang-tidy wheels on first use), and `make dc-check` (needs the GCC toolchain). `make test` skips toolchain-dependent tests unless `SH_ELF` is set, in which case a missing tool fails.
+- **SHC + wibo, no disc:** `make check` and `make offsets` (x86-64 Linux). If `make check` reports stale `README.md` numbers, run `make progress`.
+- **Disc + SHC:** `make`, `make relink` and `make shift`.
+- **Disc, no SHC:** `make dc` and `make dc-disc` (build GCC and fetch SH4ZAM on first use; `make dc-disc` requires the `.gdi` and tracks, not just extracted files).
+- **PC and engine goals (Python 3.9+):** `make pc` needs the disc, a C compiler, `clang`, `readelf`, `nm`, `objcopy` and a C++17 toolchain (downloads Vulkan headers, glslang and `pl_mpeg` on first use); `make native` also needs `strip` (no display); `make play` needs SDL3 and Vulkan; `make engine-test` needs Clang and C++17 without the disc (some tests also use SDL3, SH4ZAM or `SH_ELF`).
+- **All gates:** `make accept` needs everything its gates require ([Build](README.md#build)).
 
 What passing doesn't show:
 
@@ -48,7 +53,7 @@ What passing doesn't show:
 - **Clang's diagnostics help us read the C; they don't establish a match.** Clang reads the stub's placeholders and never sees inline assembly's instructions. SHC's output and the byte comparisons decide whether the reconstruction matches ([C for SHC](TOOLCHAIN.md#c-for-shc)).
 - **The import and census checks don't prove every name or address is right.** Different images can define a name at the same address. The import check reads the stage loads from `loader_read_stage_files` and uses `uses.txt`, which still needs review; the census catches literal addresses and simple expressions, not every address constructed at runtime ([Imports and the census](PORTS.md#imports-and-the-census)).
 - **`make dc-check` is not `make dc`.** It doesn't link any images or check disc-derived content. Its sums aren't reference hashes: comparison across hosts shows only whether they built the same covered objects, archives and `libgcc.a`, and whether their prskit compresses two files alike. The sums don't cover prskit or shckit themselves. Only the matching build verifies offset tables against stub builds.
-- **The gates don't show how either port plays.** `make dc` and `make accept` don't boot the Dreamcast disc; `make native` runs without pictures, sound or a pad. Test the disc on a console or emulator, and the PC game with `make play`. `make accept` also doesn't run `make relink` or `make shift`.
+- **The gates don't show how either port plays.** `make dc` and `make accept` don't boot the Dreamcast disc; `make native` runs without pictures, sound or a pad. Test the disc on a console, and the PC game with `make play`. `make accept` also doesn't run `make relink` or `make shift`.
 
 CI runs `make test`, `make check` and `make lint`, and builds gdi and prskit. It has no disc, so it doesn't run `make dc`. A second job runs `make dc-check`, `make test` and `make engine-test` with the Dreamcast toolchain and SH4ZAM, for the checks and tests that need them.
 

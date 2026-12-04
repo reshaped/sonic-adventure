@@ -54,8 +54,8 @@ static void crash_stars_place(struct task_work *work)
         offset.x = offset.z = 0.0F;
         offset.y = 5.0F;
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z,
-                          &offset.x, &point.x);
+        zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z, &offset,
+                          &point);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, player->ang.z);

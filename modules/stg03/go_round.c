@@ -203,7 +203,7 @@ static void go_round_floor_step(struct task *task)
                         from.y = 0.0F;
                         from.z = player_work[player]->pos.z - work->pos.z;
 #ifdef NONMATCHING
-                        zam_vec3_turn_y(ang, &from.x, &to.x);
+                        zam_vec3_turn_y(ang, &from, &to);
 #else
                         njPushMatrix(&_unit_matrix_);
                         TURN(njRotateY, ang);

@@ -15,7 +15,7 @@
  * no later one's. Both give each point its input's product when out starts at
  * or before in and out_stride <= in_stride. Reads stop at the last point. The
  * SH-4 kernel clobbers FR0 to FR7. */
-void zam_xmtrx_transform_points(const float *in, uint32_t in_stride, float *out,
+void zam_xmtrx_transform_points(const void *in, uint32_t in_stride, void *out,
                                 uint32_t out_stride, uint32_t count);
 
 #endif

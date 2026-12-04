@@ -965,14 +965,16 @@ static void car_draw_lights(struct task_work *work, Bool lit)
  * their own paint texture instead of overwriting one shared material */
 #define CAR_COLOR_COUNT 6
 #define CAR_MAT_COUNT 9
-static NJS_MATERIAL plain_car_mats[CAR_COLOR_COUNT][CAR_MAT_COUNT];
-static NJS_MODEL plain_car_models[CAR_COLOR_COUNT];
-static NJS_OBJECT plain_car_objects[CAR_COLOR_COUNT];
-static NJS_ACTION plain_car_actions[CAR_COLOR_COUNT];
-static NJS_MATERIAL parked_car_mats[CAR_COLOR_COUNT][CAR_MAT_COUNT];
-static NJS_MODEL parked_car_models[CAR_COLOR_COUNT];
-static NJS_OBJECT parked_car_objects[CAR_COLOR_COUNT];
-static NJS_ACTION parked_car_actions[CAR_COLOR_COUNT];
+/* explicit zero initializers keep these in .data (GCC_ZEROS_IN_DATA) so the
+ * overlay file supplies zeros on every load; ADV00's .bss is not zeroed */
+static NJS_MATERIAL plain_car_mats[CAR_COLOR_COUNT][CAR_MAT_COUNT] = {0};
+static NJS_MODEL plain_car_models[CAR_COLOR_COUNT] = {0};
+static NJS_OBJECT plain_car_objects[CAR_COLOR_COUNT] = {0};
+static NJS_ACTION plain_car_actions[CAR_COLOR_COUNT] = {0};
+static NJS_MATERIAL parked_car_mats[CAR_COLOR_COUNT][CAR_MAT_COUNT] = {0};
+static NJS_MODEL parked_car_models[CAR_COLOR_COUNT] = {0};
+static NJS_OBJECT parked_car_objects[CAR_COLOR_COUNT] = {0};
+static NJS_ACTION parked_car_actions[CAR_COLOR_COUNT] = {0};
 
 static NJS_ACTION *colored_car_action(int kind, int color, NJS_ACTION *base)
 {
@@ -1189,7 +1191,7 @@ static void car_carry_turn(struct task *task, Angle turn, int player)
     offset.y = before.y = rider->pos.y - work->pos.y;
     offset.z = before.z = rider->pos.z - work->pos.z;
 #ifdef NONMATCHING
-    zam_vec3_turn_y(turn, &offset.x, &turned.x);
+    zam_vec3_turn_y(turn, &offset, &turned);
 #else
     njPushMatrix(NULL);
     njUnitMatrix(NULL);

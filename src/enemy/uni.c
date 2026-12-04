@@ -428,7 +428,7 @@ static void uni_a_spike_orbit(struct task *task, struct lockon_target *record)
 
         ENEMY_SET_MODE(work, record, SPIKE_FLY);
 #ifdef NONMATCHING
-        zam_vec3_turn_y(yaw, &speed.x, &record->motion.speed.x);
+        zam_vec3_turn_y(yaw, &speed, &record->motion.speed);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, yaw);
@@ -633,7 +633,7 @@ static void uni_b_spike_orbit(struct task *task, struct lockon_target *record)
 
         ENEMY_SET_MODE(work, record, SPIKE_FLY);
 #ifdef NONMATCHING
-        zam_vec3_turn_y(yaw, &speed.x, &record->motion.speed.x);
+        zam_vec3_turn_y(yaw, &speed, &record->motion.speed);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, yaw);
@@ -876,7 +876,7 @@ static void uni_c_fireball_fall_with_body(struct task *task,
 
 #ifdef NONMATCHING
         zam_vec3_turn_y(body->ang.y - record->angles[UNI_PHASE] + 0xc000,
-                        &speed.x, &record->motion.speed.x);
+                        &speed, &record->motion.speed);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, body->ang.y - record->angles[UNI_PHASE] + 0xc000);
@@ -919,7 +919,7 @@ static void uni_c_fireball_orbit(struct task *task,
 
         ENEMY_SET_MODE(work, record, FIREBALL_SPREAD);
 #ifdef NONMATCHING
-        zam_vec3_turn_y(yaw, &speed.x, &record->motion.speed.x);
+        zam_vec3_turn_y(yaw, &speed, &record->motion.speed);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateY, yaw);
@@ -1304,7 +1304,7 @@ static void uni_a_edit_draw(struct task *task)
     edge.z = 0.0F;
     for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x, &from.x);
+        zam_vec3_place_y(&work->pos, i * ENEMY_RANGE_TURN, &edge, &from);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -1313,8 +1313,7 @@ static void uni_a_edit_draw(struct task *task)
         njPopMatrix(1);
 #endif
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN, &edge.x,
-                         &to.x);
+        zam_vec3_place_y(&work->pos, (i + 1) * ENEMY_RANGE_TURN, &edge, &to);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -1362,7 +1361,7 @@ static void uni_c_edit_draw(struct task *task)
     edge.z = 0.0F;
     for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x, &from.x);
+        zam_vec3_place_y(&work->pos, i * ENEMY_RANGE_TURN, &edge, &from);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -1371,8 +1370,7 @@ static void uni_c_edit_draw(struct task *task)
         njPopMatrix(1);
 #endif
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN, &edge.x,
-                         &to.x);
+        zam_vec3_place_y(&work->pos, (i + 1) * ENEMY_RANGE_TURN, &edge, &to);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);

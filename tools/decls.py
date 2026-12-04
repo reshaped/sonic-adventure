@@ -269,9 +269,9 @@ MODE_SIZES = (1, 2, 4, 8)
 # options outside GCC_ABI that change how a call passes a value or how a
 # type lays out. The check's model of GCC's SH ABI assumes none of them
 FOREIGN = frozenset(('-fno-pack-struct', '-fpcc-struct-return', '-fshort-enums', '-fshort-wchar'))
-# -m options outside GCC_ABI that change neither a call nor a layout, but
-# whether a float's <= or >= holds for a NaN: config/gcc.mk's GCC_AS_SHC
-# gives the tree's C -mno-ieee, which SH4ZAM's library doesn't take
+# -m options outside GCC_ABI that change neither a call nor a layout, only
+# whether a float's <= or >= holds for a NaN (both game C and SH4ZAM's
+# archive take -mno-ieee in config/gcc.mk)
 NEUTRAL = frozenset(('-mieee', '-mno-ieee'))
 # the tags of the types an object's storage holds, which type_entry() takes.
 # A caller that reads restrict or a function's type gives type_entry() those

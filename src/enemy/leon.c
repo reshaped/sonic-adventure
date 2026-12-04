@@ -2203,8 +2203,8 @@ static void leon_edit_draw(struct task *task)
             edge.z = 0.0F;
             for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
 #ifdef NONMATCHING
-                zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x,
-                                 &from.x);
+                zam_vec3_place_y(&work->pos, i * ENEMY_RANGE_TURN, &edge,
+                                 &from);
 #else
                 njPushMatrix(&_unit_matrix_);
                 njTranslateV(NULL, &work->pos);
@@ -2213,8 +2213,8 @@ static void leon_edit_draw(struct task *task)
                 njPopMatrix(1);
 #endif
 #ifdef NONMATCHING
-                zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN,
-                                 &edge.x, &to.x);
+                zam_vec3_place_y(&work->pos, (i + 1) * ENEMY_RANGE_TURN, &edge,
+                                 &to);
 #else
                 njPushMatrix(&_unit_matrix_);
                 njTranslateV(NULL, &work->pos);
@@ -2242,7 +2242,7 @@ static void leon_edit_draw(struct task *task)
     edge.z = 0.0F;
     for (i = 0; i < ENEMY_RANGE_SEGMENTS; i++) {
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, i * ENEMY_RANGE_TURN, &edge.x, &from.x);
+        zam_vec3_place_y(&work->pos, i * ENEMY_RANGE_TURN, &edge, &from);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);
@@ -2251,8 +2251,7 @@ static void leon_edit_draw(struct task *task)
         njPopMatrix(1);
 #endif
 #ifdef NONMATCHING
-        zam_vec3_place_y(&work->pos.x, (i + 1) * ENEMY_RANGE_TURN, &edge.x,
-                         &to.x);
+        zam_vec3_place_y(&work->pos, (i + 1) * ENEMY_RANGE_TURN, &edge, &to);
 #else
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &work->pos);

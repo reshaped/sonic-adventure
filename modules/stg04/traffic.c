@@ -1306,7 +1306,7 @@ static void traffic_car_carry_turn(struct task *task, Angle turn, Sint8 number)
     offset.y = dy = player->pos.y - work->pos.point.y;
     offset.z = dz = player->pos.z - work->pos.point.z;
 #ifdef NONMATCHING
-    zam_vec3_turn_y(turn, &offset.x, &rotated.x);
+    zam_vec3_turn_y(turn, &offset, &rotated);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, turn);

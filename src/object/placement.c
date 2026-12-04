@@ -2,6 +2,9 @@
  * them */
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef NONMATCHING
+#include <float_bits.h>
+#endif
 
 #include "adv00/object_list.h"
 #include "adv0100/object_list.h"
@@ -497,9 +500,9 @@ have_other:
         }
 #ifdef NONMATCHING
         /* the mark skips the test: an infinite range refuses a NaN point,
-         * which a KIND_ALWAYS kind places anyway. the mark is tested as ==,
-         * since this side calls __unordsf2 for != */
-        if (reach->range == __builtin_inff()) {
+         * which a KIND_ALWAYS kind places anyway. test bits via float_is_inf
+         * so -ffast-math / -ffinite-math-only cannot delete the check */
+        if (float_is_inf(reach->range)) {
         } else if (!in_range_or_near(&reach->pos.x, x, y, z, reach->range,
                                      other)) {
             continue;
@@ -647,7 +650,7 @@ static void place_near_one(void)
         }
 #ifdef NONMATCHING
         /* in_range on the reach, as in place_near_two */
-        if (reach->range == __builtin_inff()) {
+        if (float_is_inf(reach->range)) {
         } else if (!in_range(&reach->pos, x, y, z, reach->range)) {
             continue;
         }

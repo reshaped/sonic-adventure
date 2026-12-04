@@ -11,7 +11,7 @@
 #ifdef DREAMCAST
 #include <shinobi.h>
 
-#include "engine/dc/overlay.h"
+#include "../../engine/dc/overlay.h"
 #endif
 #endif
 
@@ -349,11 +349,11 @@ void task_draw_level(int level)
         /* present_draw takes a task with no callback too: the second
          * picture may replay the draws its step made */
 #ifdef DREAMCAST
-        if (overlay_timing && draw != NULL) {
+        if (overlay_timing && (draw != NULL || frame_redrawing)) {
             Uint32 began = syTmrGetCount();
 
             present_draw(task, draw);
-            overlay_task_time(draw, began, TRUE);
+            overlay_task_time(draw != NULL ? draw : task->step, began, TRUE);
         } else {
             present_draw(task, draw);
         }
@@ -384,11 +384,11 @@ void task_draw_children(struct task *task)
         /* present_draw takes a task with no callback too: the second
          * picture may replay the draws its step made */
 #ifdef DREAMCAST
-        if (overlay_timing && draw != NULL) {
+        if (overlay_timing && (draw != NULL || frame_redrawing)) {
             Uint32 began = syTmrGetCount();
 
             present_draw(child, draw);
-            overlay_task_time(draw, began, TRUE);
+            overlay_task_time(draw != NULL ? draw : child->step, began, TRUE);
         } else {
             present_draw(child, draw);
         }

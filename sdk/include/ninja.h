@@ -1288,69 +1288,54 @@ void njInitSprite(void);
 #ifdef DREAMCAST
 #include <ninja_zam.h>
 #else
-static inline void zam_vec3_turn_x(Angle angx, const Float *in, Float *out)
+static inline void zam_vec3_turn_x(Angle angx, const NJS_VECTOR *in,
+                                   NJS_VECTOR *out)
 {
-    NJS_VECTOR v;
+    NJS_VECTOR v = *in;
 
-    v.x = in[0];
-    v.y = in[1];
-    v.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
+    njPushMatrix(&_unit_matrix_);
     if (angx) {
         njRotateX(NULL, angx);
     }
     njCalcVector(NULL, &v, &v);
     njPopMatrix(1);
-    out[0] = v.x;
-    out[1] = v.y;
-    out[2] = v.z;
+    *out = v;
 }
 
-static inline void zam_vec3_turn_y(Angle angy, const Float *in, Float *out)
+static inline void zam_vec3_turn_y(Angle angy, const NJS_VECTOR *in,
+                                   NJS_VECTOR *out)
 {
-    NJS_VECTOR v;
+    NJS_VECTOR v = *in;
 
-    v.x = in[0];
-    v.y = in[1];
-    v.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
+    njPushMatrix(&_unit_matrix_);
     if (angy) {
         njRotateY(NULL, angy);
     }
     njCalcVector(NULL, &v, &v);
     njPopMatrix(1);
-    out[0] = v.x;
-    out[1] = v.y;
-    out[2] = v.z;
+    *out = v;
 }
 
-static inline void zam_vec3_turn_z(Angle angz, const Float *in, Float *out)
+static inline void zam_vec3_turn_z(Angle angz, const NJS_VECTOR *in,
+                                   NJS_VECTOR *out)
 {
-    NJS_VECTOR v;
+    NJS_VECTOR v = *in;
 
-    v.x = in[0];
-    v.y = in[1];
-    v.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
+    njPushMatrix(&_unit_matrix_);
     if (angz) {
         njRotateZ(NULL, angz);
     }
     njCalcVector(NULL, &v, &v);
     njPopMatrix(1);
-    out[0] = v.x;
-    out[1] = v.y;
-    out[2] = v.z;
+    *out = v;
 }
 
 static inline void zam_vec3_turn_yxz(Angle angx, Angle angy, Angle angz,
-                                     const Float *in, Float *out)
+                                     const NJS_VECTOR *in, NJS_VECTOR *out)
 {
-    NJS_VECTOR v;
+    NJS_VECTOR v = *in;
 
-    v.x = in[0];
-    v.y = in[1];
-    v.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
+    njPushMatrix(&_unit_matrix_);
     if (angz) {
         njRotateZ(NULL, angz);
     }
@@ -1362,20 +1347,15 @@ static inline void zam_vec3_turn_yxz(Angle angx, Angle angy, Angle angz,
     }
     njCalcVector(NULL, &v, &v);
     njPopMatrix(1);
-    out[0] = v.x;
-    out[1] = v.y;
-    out[2] = v.z;
+    *out = v;
 }
 
 static inline void zam_vec3_turn_zxy(Angle angx, Angle angy, Angle angz,
-                                     const Float *in, Float *out)
+                                     const NJS_VECTOR *in, NJS_VECTOR *out)
 {
-    NJS_VECTOR v;
+    NJS_VECTOR v = *in;
 
-    v.x = in[0];
-    v.y = in[1];
-    v.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
+    njPushMatrix(&_unit_matrix_);
     if (angy) {
         njRotateY(NULL, angy);
     }
@@ -1387,41 +1367,32 @@ static inline void zam_vec3_turn_zxy(Angle angx, Angle angy, Angle angz,
     }
     njCalcVector(NULL, &v, &v);
     njPopMatrix(1);
-    out[0] = v.x;
-    out[1] = v.y;
-    out[2] = v.z;
+    *out = v;
 }
 
-static inline void zam_vec3_place_y(const Float *at, Angle angy,
-                                    const Float *in, Float *out)
+static inline void zam_vec3_place_y(const NJS_POINT3 *at, Angle angy,
+                                    const NJS_POINT3 *in, NJS_POINT3 *out)
 {
-    NJS_POINT3 p;
+    NJS_POINT3 p = *in;
 
-    p.x = in[0];
-    p.y = in[1];
-    p.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
-    njTranslate(NULL, at[0], at[1], at[2]);
+    njPushMatrix(&_unit_matrix_);
+    njTranslate(NULL, at->x, at->y, at->z);
     if (angy) {
         njRotateY(NULL, angy);
     }
     njCalcPoint(NULL, &p, &p);
     njPopMatrix(1);
-    out[0] = p.x;
-    out[1] = p.y;
-    out[2] = p.z;
+    *out = p;
 }
 
-static inline void zam_vec3_place_xyz(const Float *at, Angle angx, Angle angy,
-                                      Angle angz, const Float *in, Float *out)
+static inline void zam_vec3_place_xyz(const NJS_POINT3 *at, Angle angx,
+                                      Angle angy, Angle angz,
+                                      const NJS_POINT3 *in, NJS_POINT3 *out)
 {
-    NJS_POINT3 p;
+    NJS_POINT3 p = *in;
 
-    p.x = in[0];
-    p.y = in[1];
-    p.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
-    njTranslate(NULL, at[0], at[1], at[2]);
+    njPushMatrix(&_unit_matrix_);
+    njTranslate(NULL, at->x, at->y, at->z);
     if (angz) {
         njRotateZ(NULL, angz);
     }
@@ -1433,21 +1404,17 @@ static inline void zam_vec3_place_xyz(const Float *at, Angle angx, Angle angy,
     }
     njCalcPoint(NULL, &p, &p);
     njPopMatrix(1);
-    out[0] = p.x;
-    out[1] = p.y;
-    out[2] = p.z;
+    *out = p;
 }
 
-static inline void zam_vec3_place_yxz(const Float *at, Angle angx, Angle angy,
-                                      Angle angz, const Float *in, Float *out)
+static inline void zam_vec3_place_yxz(const NJS_POINT3 *at, Angle angx,
+                                      Angle angy, Angle angz,
+                                      const NJS_POINT3 *in, NJS_POINT3 *out)
 {
-    NJS_POINT3 p;
+    NJS_POINT3 p = *in;
 
-    p.x = in[0];
-    p.y = in[1];
-    p.z = in[2];
-    njPushMatrix(&_nj_unit_matrix_);
-    njTranslate(NULL, at[0], at[1], at[2]);
+    njPushMatrix(&_unit_matrix_);
+    njTranslate(NULL, at->x, at->y, at->z);
     if (angz) {
         njRotateZ(NULL, angz);
     }
@@ -1459,14 +1426,12 @@ static inline void zam_vec3_place_yxz(const Float *at, Angle angx, Angle angy,
     }
     njCalcPoint(NULL, &p, &p);
     njPopMatrix(1);
-    out[0] = p.x;
-    out[1] = p.y;
-    out[2] = p.z;
+    *out = p;
 }
 
-static inline void zam_xmtrx_transform_points(const void *in, void *out,
-                                              Uint32 count, Uint32 in_stride,
-                                              Uint32 out_stride)
+static inline void zam_xmtrx_transform_points(const void *in, Uint32 in_stride,
+                                              void *out, Uint32 out_stride,
+                                              Uint32 count)
 {
     const Uint8 *src = (const Uint8 *)in;
     Uint8 *dst = (Uint8 *)out;

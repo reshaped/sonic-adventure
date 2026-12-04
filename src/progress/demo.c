@@ -28,7 +28,7 @@
 #include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-#include "engine/dc/sh4zam_splash.h"
+#include "../../engine/dc/sh4zam_splash.h"
 #endif
 #endif
 

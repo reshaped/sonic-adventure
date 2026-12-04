@@ -241,7 +241,7 @@ static Bool crane_platform_holds(struct task *task)
     to.y = player_work[0]->pos.y - work->pos.y - PLATFORM_MIDDLE;
     to.z = player_work[0]->pos.z - work->pos.z;
 #ifdef NONMATCHING
-    zam_vec3_turn_y(WHOLE_TURN - work->ang.y, &to.x, &local.x);
+    zam_vec3_turn_y(WHOLE_TURN - work->ang.y, &to, &local);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, WHOLE_TURN - work->ang.y);

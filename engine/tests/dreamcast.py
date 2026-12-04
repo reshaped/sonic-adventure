@@ -2,8 +2,8 @@
 links the tree's code as it stands. It runs from the tree's root, wherever it is started. MAKE names the make it
 runs: gmake on macOS (README.md#build).
 
-Boot the ELF in Flycast with its HLE BIOS or load it on a console. The mesh and readout tests set result to 1
-on success and to the failed check plus one otherwise.
+Load the ELF on a console. The mesh and readout tests set result to 1 on success and to the failed check plus one
+otherwise.
 """
 import argparse
 import os

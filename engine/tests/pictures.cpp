@@ -4660,7 +4660,8 @@ int between_order()
     /* task 7 stays where it was up to half the way, and then goes */
     CHECK(show(16, 0, 260, false));
     CHECK(first(0) == 140 && last(0) >= 245 && first(1) == 140 &&
-          last(1) >= 250 && first(2) == 255 && last(2) < 265);
+          last(1) >= 250 && first(2) == 255 && last(2) < 265 &&
+          fake.xs[2].size() * 2 == fake.xs[1].size());
     for (bool &b : fake.busy) {
         b = false;
     }

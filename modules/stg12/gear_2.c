@@ -157,7 +157,7 @@ static void gear_2_turn(struct task *task)
     offset.y = player_work[0]->pos.y - work->pos.y;
     offset.z = 0.0F;
 #ifdef NONMATCHING
-    zam_vec3_turn_z(turn, &offset.x, &moved.x);
+    zam_vec3_turn_z(turn, &offset, &moved);
 #else
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateZ, turn);

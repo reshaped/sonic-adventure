@@ -599,8 +599,8 @@ static void tank_add_side(struct task *task)
         }
         offset.z = 0.0F;
 #ifdef NONMATCHING
-        zam_vec3_turn_yxz(work->ang.x, work->ang.y, work->ang.z, &offset.x,
-                          &moved.x);
+        zam_vec3_turn_yxz(work->ang.x, work->ang.y, work->ang.z, &offset,
+                          &moved);
 #else
         njPushMatrix(&_unit_matrix_);
         TURN(njRotateZ, work->ang.z);
