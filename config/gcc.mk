@@ -102,54 +102,14 @@ GCC_AS_SHC := -fno-strict-aliasing
 GCC_AS_SHC += -fno-delete-null-pointer-checks
 # Signed addition, subtraction and multiplication wrap, as SHC's do
 GCC_AS_SHC += -fwrapv
-# The float flags below, in their order: -fno-fast-math turns math-errno
-# and trapping math back on, so -fno-math-errno and -fno-trapping-math
-# follow it. The port's floats may differ from the console's
-# (PORTS.md#floats).
-#
-# GCC takes no float as finite: the game meets NaNs, as from the port's
-# njUnitVector of a zero vector, and the port's code tests for them, as
-# pose_cut in src/system/present.c and path_axis_position in
-# src/path/curve.c do. sdk/include/zam.h refuses a compile that takes every
-# float as finite. GCC keeps signed zeros, and neither regroups sums and
-# products nor multiplies by a reciprocal in a divide's place
-GCC_AS_SHC += -fno-fast-math -fno-finite-math-only
-# GCC may fuse a product into a sum by FMAC, within an expression or across
-# statements, and the fused sum rounds once where FMUL and FADD round twice.
-# That permits a fusion and promises none: the target's patterns, its
-# registers, the level and the cost model decide each. R26 and R32 fused
-# some products, each within its expression, and R10 none, so a sum can
-# round otherwise than the console's. Where Ninja's code tests a difference
-# of two products for 0, each product rounds first, by SH4ZAM's shz_opaquef
-# (PORTS.md#floats). SH4ZAM's shz_fmaf is a * b + c, which is one FMAC only
-# where this permits it
-GCC_AS_SHC += -ffp-contract=fast
-# A call of GCC's builtin square root, as sdk/include/mathf.h makes sqrtf,
-# can be FSQRT with no errno path. GCC may still fold it, or take it into
-# another expansion
-GCC_AS_SHC += -fno-math-errno
-# The game's FPSCR, H'40001, enables no FPU exception, so GCC may move or
-# drop an operation whose effect would be a flag or a trap alone, and may
-# invert a float compare
-GCC_AS_SHC += -fno-trapping-math
-# GCC takes round to nearest, where the game's FPSCR rounds toward zero. So
-# it rounds a literal to the float nearest it, as SHC doesn't, and may fold
-# an operation on constants, as 1.0F / 3.0F, to the float nearest its value,
-# where the FPU would round it toward zero at run time. That rounds the one
-# operation; it doesn't give SHC's evaluation of an expression. A fold may
-# reach through calls and static consts that SHC's code reads at run time,
-# and flushes no denormal. make dc's float pass gives SHC's values to an
-# image's content alone, whose bytes the disc holds (dc.mk's gcc)
-GCC_AS_SHC += -fno-rounding-math
-# Where a float's <= or >= stays a compare of the target's, GCC writes the
-# strict compare's FCMP/GT, negated, with no FCMP/EQ for IEEE's unordered
-# result, so the compare holds where a NaN comes in, as SHC's does, and the
-# game's code takes the branch it takes on the console. That is the target
-# compare's rule, not C's: GCC's optimizers read <= as false on a NaN. A
-# negated compare, as !(a > b), which C holds on a NaN, isn't one the target
-# writes: GCC calls libgcc's __unordsf2 before its FCMP/GT. x != x stays
-# FCMP/EQ, so the port's code whose test must fail on a NaN tests that
-GCC_AS_SHC += -mno-ieee
+# Dreamcast game C compiles with stock GCC -ffast-math -ffp-contract=fast
+# -mno-ieee, matching libsh4zam.a. Negated float compares such as !(a > b)
+# compile to a single FCMP/GT with no __unordsf2 call, and FMAC fuses
+# products into sums except in GCC_UNFUSED objects and shz_opaquef sites.
+# NaN, infinity, and -0.0F checks inspect IEEE-754 bit patterns through
+# sdk/include/float_bits.h. An image's content still runs tools/floats.py so
+# its bytes match the retail disc (dc.mk's gcc)
+GCC_AS_SHC += -ffast-math -ffp-contract=fast -mno-ieee
 # GCC_LAYOUT, how the tree's objects lay out what they hold, as its C and its
 # tools read it. Each function starts a section of its own, at offset 0, so a
 # branch to it from the inline assembly's P lands on it: GNU as relocates a
@@ -237,18 +197,16 @@ GCC_OPTIMIZE = $(if $(filter $(GCC_HOT),$<),-O2,-Os)
 # float pass gives SHC's values. SH4ZAM's archive is a third kind, under
 # flags of its own
 GCCFLAGS = $(GCC_TARGET) $(GCC_OPTIMIZE) $(GCC_ZEROS_IN_DATA) $(GCC_AS_SHC) $(GCC_LAYOUT) $(GCC_WARNINGS)
-# GCC_SH4ZAM_FLAGS, SH4ZAM's archive's flags, which take neither of the
-# tree's sets: SHC never compiled the library, and its types keep the layout
-# their headers declare, in its objects without -fpack-struct=4 as in the
-# game's under it. A warning on its sources' lines fails as on a game
-# source's. Its C, complex and matrix math, compiles at -O2, as the hot
-# set's does. It takes none of GCC_AS_SHC's float flags, but GCC's own
-# defaults: math-errno, trapping math, IEEE's compares and GNU C's
-# -ffp-contract=fast. Its members carry no intermediate code, so the
-# link-time compile links them as they are. The inline functions of
-# SH4ZAM's headers compile in game C, under game C's flags
-GCC_SH4ZAM_FLAGS := $(GCC_TARGET) -O2 $(GCC_ZEROS_IN_DATA) $(GCC_WARNINGS)
+# GCC_SH4ZAM_FLAGS, SH4ZAM's archive's flags: compiled at -O2 with the same
+# -ffast-math -ffp-contract=fast -mno-ieee float flags as game C, while
+# keeping SH4ZAM's native struct layout without -fpack-struct=4.
+GCC_SH4ZAM_FLAGS := $(GCC_TARGET) -O2 $(GCC_ZEROS_IN_DATA) -ffast-math -ffp-contract=fast -mno-ieee $(GCC_WARNINGS)
 build/dc/sh4zam/%.o: private GCCFLAGS := $(GCC_SH4ZAM_FLAGS)
+# GCC_UNFUSED keeps exact separate FMUL + FSUB rounding outside LTO for
+# polygon_normal (engine/dc/unfused.c), so flat axis-aligned collision faces
+# keep an exact 0.0F normal component with 0 FMACs
+GCC_UNFUSED := -fno-fast-math -ffp-contract=off
+build/dc/engine/dc/unfused.o: private GCCFLAGS += $(GCC_UNFUSED)
 # GCC_LTO, which make dc's C objects take, but a source's split from its
 # inline assembly, whose P branches to its C by ld's file order, an image's
 # content, whose data keeps its source's order, and the object of a source
@@ -268,7 +226,7 @@ GCC_LTO = -flto -ffat-lto-objects -frandom-seed=$@
 # hold that, and one compile of both may not, so the compile fails on such a
 # pair (-Werror=lto-type-mismatch): the definer's object keeps its own code,
 # and no two such declarations meet
-GCC_APART := sdk/runtime/consts.c sdk/shinobi/_0sbver.c
+GCC_APART := sdk/runtime/consts.c sdk/shinobi/_0sbver.c engine/dc/unfused.c
 # GCC_LTO_LINK, that compile's flags. The intermediate code carries options
 # of each object's compile, a function's level and delayed branches among
 # them, which GCC merges by its own rules where objects differ, and which a

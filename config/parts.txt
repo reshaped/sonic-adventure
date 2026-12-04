@@ -71,6 +71,7 @@ engine/dc/owner.h              backend    picture
 engine/dc/sa1/                 drawer     picture
 engine/dc/sa_dc.h              backend    picture
 engine/dc/sprite.c             game       both    # sprite_draw_3d keeps which step draws, the frame's timer and the split frame's record, and includes the sprite sends, sa1/sprite.h
+engine/dc/unfused.c            game       play
 engine/dc/wide.c               game       picture
 engine/include/                contract   picture
 engine/include/sa_pc.h         backend    picture

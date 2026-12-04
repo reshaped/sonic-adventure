@@ -2,6 +2,7 @@
 #include <mathf.h>
 #ifdef DREAMCAST
 #ifdef NONMATCHING
+#include <float_bits.h>
 #include <sh4zam/shz_trig.h>
 #endif
 #endif
@@ -19,7 +20,7 @@ float acosf(float x)
      * gives a NaN past 1 in size, and errno stays as it was. a NaN x comes
      * back, a NaN as the runtime's is: make dc's >= holds for a NaN, as
      * SHC's does, so shz_acosf would give 0 */
-    if (x != x) {
+    if (float_is_nan(x)) {
         return x;
     }
     return shz_acosf(x);

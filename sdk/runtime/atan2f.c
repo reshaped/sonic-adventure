@@ -2,6 +2,7 @@
 #include <mathf.h>
 #ifdef DREAMCAST
 #ifdef NONMATCHING
+#include <float_bits.h>
 #include <sh4zam/shz_trig.h>
 #endif
 #endif
@@ -33,31 +34,40 @@ float atan2f(float y, float x)
     {
         float sum = shz_fabsf(x) + shz_fabsf(y);
 
+        uint32_t x_bits = float_bits(x);
+        uint32_t y_bits = float_bits(y);
+
+        if (float_is_nan(x) || float_is_nan(y)) {
+            return x + y;
+        }
+        if ((y_bits & ~FLOAT_SIGN) == 0U) {
+            if (x_bits & FLOAT_SIGN) {
+                return float_from_bits((y_bits & FLOAT_SIGN) |
+                                       float_bits(SHZ_F_PI));
+            }
+            return float_from_bits(y_bits);
+        }
         if (sum < 0x1p-58F) {
             x *= 0x1p100F;
             y *= 0x1p100F;
-        } else if (sum >= 0x1p58F && sum == sum) {
-            union {
-                float value;
-                unsigned long bits;
-            } across = {x}, up = {y};
-            int x_infinite = across.bits << 1 == 0xff000000;
-            int y_infinite = up.bits << 1 == 0xff000000;
+        } else if (sum >= 0x1p58F) {
+            int x_infinite = (x_bits & ~FLOAT_SIGN) == FLOAT_EXPONENT;
+            int y_infinite = (y_bits & ~FLOAT_SIGN) == FLOAT_EXPONENT;
 
             if (x_infinite || y_infinite) {
-                across.bits =
-                    (across.bits & 0x80000000) | (x_infinite ? 0x3f800000 : 0);
-                up.bits =
-                    (up.bits & 0x80000000) | (y_infinite ? 0x3f800000 : 0);
-                x = across.value;
-                y = up.value;
+                x = float_from_bits((x_bits & FLOAT_SIGN) |
+                                    (x_infinite ? 0x3f800000U : 0U));
+                y = float_from_bits((y_bits & FLOAT_SIGN) |
+                                    (y_infinite ? 0x3f800000U : 0U));
             } else {
                 x *= 0x1p-100F;
                 y *= 0x1p-100F;
             }
         }
         result = shz_atan2f(shz_fabsf(y), x);
-        return __builtin_signbit(y) ? -result : result;
+        return (y_bits & FLOAT_SIGN)
+                   ? float_from_bits(float_bits(result) ^ FLOAT_SIGN)
+                   : result;
     }
 #endif
 #endif

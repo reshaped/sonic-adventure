@@ -312,6 +312,7 @@
  * the split engages as on a console whose frames all fit. a host keeps no
  * display lists, so its adapter counts the draws it takes in their place */
 #ifdef NONMATCHING
+#include <float_bits.h>
 #include <kamui.h>
 #include <kmistat.h>
 #include <ninja.h>
@@ -3445,8 +3446,8 @@ static enum went pose_went(const struct pose *from, const struct pose *to)
     return WENT_MOVED;
 }
 
-/* TRUE where the move from from to to is a cut. a NaN, which equals
- * nothing, cuts: make dc's <= and >= hold for a NaN, as SHC's do */
+/* TRUE where the move from from to to is a cut. a NaN cuts, tested via its
+ * IEEE-754 bit pattern so -ffast-math cannot delete the check */
 static int pose_cut(const struct pose *from, const struct pose *to)
 {
     Float x = to->pos.x - from->pos.x;
@@ -3456,10 +3457,11 @@ static int pose_cut(const struct pose *from, const struct pose *to)
     Angle ang_y = angle_difference(from->ang.y, to->ang.y);
     Angle ang_z = angle_difference(from->ang.z, to->ang.z);
 
-    return x != x || y != y || z != z || x > CUT_MOVE || x < -CUT_MOVE ||
-           y > CUT_MOVE || y < -CUT_MOVE || z > CUT_MOVE || z < -CUT_MOVE ||
-           ang_x > CUT_TURN || ang_x < -CUT_TURN || ang_y > CUT_TURN ||
-           ang_y < -CUT_TURN || ang_z > CUT_TURN || ang_z < -CUT_TURN;
+    return float_is_nan(x) || float_is_nan(y) || float_is_nan(z) ||
+           x > CUT_MOVE || x < -CUT_MOVE || y > CUT_MOVE || y < -CUT_MOVE ||
+           z > CUT_MOVE || z < -CUT_MOVE || ang_x > CUT_TURN ||
+           ang_x < -CUT_TURN || ang_y > CUT_TURN || ang_y < -CUT_TURN ||
+           ang_z > CUT_TURN || ang_z < -CUT_TURN;
 }
 
 /* TRUE where Ninja's view is main.c's view and no camera action gives it, so

@@ -22,12 +22,9 @@
  * where model.src computes a float from the same inputs, the code here takes
  * its operations in their order, but where a departure below says otherwise.
  * model.src holds no FMAC, where make dc may fuse a product into a sum. some
- * of model.src's tests branch on a false FCMP/GT, which a NaN gives. the
- * tests here spell those not_greater(a, b), C's !(a > b), which holds for a
- * NaN, as a <= b does under make dc's -mno-ieee and not under IEEE's
- * compare. GCC compiles C's !(a > b) to a call of libgcc's __unordsf2 and
- * then FCMP/GT, which would take the kernels past their windows.
- * not_greater runs the one FCMP/GT.
+ * of model.src's tests branch on a false FCMP/GT, which a NaN gives. under
+ * make dc's -ffast-math -mno-ieee, plain C !(a > b) compiles directly to one
+ * FCMP/GT with no libgcc call.
  *
  * apart from the aspect, the code here departs from model.src in these ways.
  * - near_clip takes the screen's scales back by their reciprocals, which
@@ -114,7 +111,6 @@
  * point_alpha out of line. so does clipped_untextured, which
  * strips_untextured, its one caller, would take whole into the rare kernel's
  * window */
-#include <float_compare.h>
 #include <kamui.h>
 #include <machine.h>
 #include <ninja.h>
@@ -474,7 +470,7 @@ static inline Bool sphere_in_view(shz_vec3_t center, Float r, Float near,
     Float far;
     Float inv;
 
-    if (not_greater(center.z, near - r) || center.z > sa1_live_far_clip + r) {
+    if (!(center.z > near - r) || center.z > sa1_live_far_clip + r) {
         return FALSE;
     }
     far = center.z + r;
@@ -482,7 +478,7 @@ static inline Bool sphere_in_view(shz_vec3_t center, Float r, Float near,
     side *= inv;
     bottom *= inv;
     top *= inv;
-    if (not_greater((center.x + r) * side + cx, clip[0].x - SPHERE_PAD) ||
+    if (!((center.x + r) * side + cx > clip[0].x - SPHERE_PAD) ||
         (center.x - r) * side + cx > clip[1].x + SPHERE_PAD) {
         return FALSE;
     }
@@ -491,7 +487,7 @@ static inline Bool sphere_in_view(shz_vec3_t center, Float r, Float near,
      * FR9 and compares y with FR8, the right edge, in cull_model at
      * 0x8c03821c and 0x8c038224 */
     return (center.y + r) * top + cy > clip[0].y - SPHERE_PAD &&
-           not_greater((center.y - r) * bottom + cy, clip[1].x + SPHERE_PAD);
+           !((center.y - r) * bottom + cy > clip[1].x + SPHERE_PAD);
 }
 
 OUT_OF_LINE Bool model_in_view(const NJS_MODEL *model)
@@ -943,7 +939,7 @@ ALWAYS_INLINE int point_alpha(struct colors *colors, int count,
         if (alpha > 1.0F) {
             alpha = 1.0F;
         }
-        if (not_greater(alpha, 0.0F)) {
+        if (!(alpha > 0.0F)) {
             alpha = 0.0F;
         }
     }
@@ -1531,8 +1527,8 @@ OUT_OF_LINE struct vertex *near_clip(struct vertex *sq,
         take_corner(&corners[i], strips, uv, index[i],
                     uv == MESH_UV ? &vertuv[i] : NULL);
     }
-    if (not_greater(corners[0].z, 1.0F) && not_greater(corners[1].z, 1.0F) &&
-        not_greater(corners[2].z, 1.0F)) {
+    if (!(corners[0].z > 1.0F) && !(corners[1].z > 1.0F) &&
+        !(corners[2].z > 1.0F)) {
         return sq;
     }
     /* each edge runs from the corner before. a cut lies on it when one end is
@@ -1565,7 +1561,7 @@ static inline int point_flag(const struct strips *strips, int index)
 {
     Float rhw = strips->points[index].at.rhw;
 
-    return rhw > 0.0F && not_greater(rhw, 1.0F) ? 0 : FLAGGED_A;
+    return rhw > 0.0F && !(rhw > 1.0F) ? 0 : FLAGGED_A;
 }
 
 /* the edges of the screen p lies past, as OFF_ bits. take_corner rebuilds from
@@ -1587,8 +1583,8 @@ static inline int off_edges(const struct screen *p, Float cx, Float cy, Float w,
     Float rhw = p->rhw;
     int edges = 0;
 
-    if (not_greater(OFF_REACH * shz_fabsf(rhw),
-                    shz_fabsf(p->x - cx) + shz_fabsf(p->y - cy) + w)) {
+    if (!(OFF_REACH * shz_fabsf(rhw) >
+          shz_fabsf(p->x - cx) + shz_fabsf(p->y - cy) + w)) {
         return 0;
     }
     if ((p->x + OFF_EDGE) * rhw < 0.0F) {

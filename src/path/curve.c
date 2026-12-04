@@ -2,6 +2,9 @@
  * one axis */
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef NONMATCHING
+#include <float_bits.h>
+#endif
 
 #include "path/curve.h"
 
@@ -206,9 +209,9 @@ Float path_axis_position(const Float *stops, Float distance)
 
 #ifdef NONMATCHING
     /* repairs a distance below 0 or NaN, where the image reads stops[-1] and
-     * an unset local. a NaN equals nothing: make dc's >= holds for one, as
-     * SHC's does */
-    if (distance < 0.0F || distance != distance) {
+     * an unset local. float_is_nan reads the IEEE-754 bit pattern so the NaN
+     * guard stays exact under -ffast-math */
+    if (distance < 0.0F || float_is_nan(distance)) {
         return stops[0];
     }
 #endif

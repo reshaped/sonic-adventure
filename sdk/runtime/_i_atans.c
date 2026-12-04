@@ -39,7 +39,11 @@ static unsigned int classify(float x)
         kind |= CLASS_ZERO;
     } else if ((word.bits & 0x7fffffff) == 0x7f800000) {
         kind |= CLASS_INFINITE;
+#ifdef NONMATCHING
+    } else if ((word.bits & 0x7fffffff) > 0x7f800000) {
+#else
     } else if (x != x) {
+#endif
         kind |= CLASS_NAN;
     }
     return kind;

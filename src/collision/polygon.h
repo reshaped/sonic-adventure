@@ -336,6 +336,14 @@ NJS_OBJECT *polygon_cast_segment(struct segment_query *query,
  * each point is the address of an NJS_POINT3, as a char pointer */
 void polygon_normal(const char *v0, const char *v1, const char *v2,
                     NJS_VECTOR *normal);
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+/* unfused cross product in engine/dc/unfused.c (-fno-fast-math
+ * -ffp-contract=off, outside LTO) so z-axis flat faces keep exact 0.0F */
+void polygon_normal_unfused(const char *v0, const char *v1, const char *v2,
+                            NJS_VECTOR *normal);
+#endif
+#endif
 /* the squared distance between the points */
 Float polygon_point_distance2(NJS_POINT3 *from, NJS_POINT3 *to);
 /* the same over x and z alone */

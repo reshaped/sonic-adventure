@@ -47,10 +47,8 @@ PINNED_TOOLCHAIN = {f'tools/sh-elf/{path}': '' for path in SH_ELF_FILES}
 FLOAT_FLAG = re.compile(r'-f(no-)?(fast-math|finite-math-only|fp-contract=.*|math-errno|trapping-math|rounding-math|'
                         r'unsafe-math-optimizations|associative-math|reciprocal-math|signed-zeros|cx-limited-range)$'
                         r'|-m(no-)?ieee$')
-# game C's float flags, in their order: -fno-fast-math turns math-errno and trapping math back on, which the
-# -fno-math-errno and -fno-trapping-math after it turn off
-GAME_FLOATS = ['-fno-fast-math', '-fno-finite-math-only', '-ffp-contract=fast', '-fno-math-errno', '-fno-trapping-math',
-               '-fno-rounding-math', '-mno-ieee']
+# game C's and SH4ZAM's Dreamcast float flags, in their order
+GAME_FLOATS = ['-ffast-math', '-ffp-contract=fast', '-mno-ieee']
 
 
 def gccflags():
@@ -1246,8 +1244,9 @@ class Gcc(unittest.TestCase):
         a = compiled['build/dc/sh4zam/sh4/a.o']
         self.assertEqual([flag for flag in test_ld.flags() if flag not in compiled['build/dc/src/main.o']], [])
         self.assertEqual([flag for name in shared for flag in sets[name] if flag not in a], [])
-        self.assertEqual([flag for name in tree for flag in sets[name] if flag in a], [])
-        self.assertEqual([flag for flag in a if FLOAT_FLAG.match(flag)], [])
+        self.assertEqual([flag for name in tree for flag in sets[name]
+                          if flag in a and not FLOAT_FLAG.match(flag)], [])
+        self.assertEqual([flag for flag in a if FLOAT_FLAG.match(flag)], GAME_FLOATS)
         self.assertIn('-fno-zero-initialized-in-bss', a)
         self.assertNotIn('-fpack-struct=4', a)
 
@@ -1308,21 +1307,17 @@ class Gcc(unittest.TestCase):
             with self.subTest(path=path.name):
                 self.assertEqual(re.findall(changes, path.read_text()), [])
 
-    def test_no_rule_turns_on_fast_math_and_none_but_make_dc_s_two_variables_link_time_optimization(self):
-        # ENGINE.md#numbers: fast math crosses into the math play reads, so no rule takes it. Link-time optimization
-        # compiles play math and picture math as one program, so the engine's rules and config/dreamcast.mk take
-        # none. make dc takes it by two variables of config/gcc.mk alone, GCC_LTO for an object and GCC_LTO_LINK for
-        # the link, and dc.mk names no such flag itself. The engine's rules and config/dreamcast.mk name neither
-        # variable, by which a line of theirs could give an object the flags without spelling one
+    def test_fast_math_and_lto_live_only_in_config_gcc_mk(self):
+        # Dreamcast game C and SH4ZAM take -ffast-math -ffp-contract=fast -mno-ieee from config/gcc.mk alone, and
+        # engine/dc/unfused.c overrides with GCC_UNFUSED (-fno-fast-math -ffp-contract=off) outside LTO. The native
+        # engine rules and config/dreamcast.mk set neither fast-math nor LTO.
         fast = r'-ffast-math|-Ofast|-funsafe-math-optimizations|-ffinite-math-only|-fassociative-math|' \
                r'-freciprocal-math'
         whole = r'-flto|-fwhole-program|-fuse-linker-plugin'
         engine = (ROOT / 'config/dreamcast.mk', ROOT / 'engine/engine.mk', *(ROOT / 'engine/mk').glob('*.mk'))
-        for path in (ROOT / 'dc.mk', ROOT / 'config/gcc.mk', *engine):
-            with self.subTest(path=path.name):
-                self.assertNotRegex(path.read_text(), fast)
         for path in (ROOT / 'dc.mk', *engine):
             with self.subTest(path=path.name):
+                self.assertNotRegex(path.read_text(), fast)
                 self.assertNotRegex(path.read_text(), whole)
         for path in engine:
             with self.subTest(path=path.name):
@@ -1341,6 +1336,7 @@ class Gcc(unittest.TestCase):
         named = [line.split()[0] for line in (ROOT / 'config/gcc.mk').read_text().splitlines()
                  if re.search(whole, line) and not line.startswith('#')]
         self.assertEqual(named, ['GCC_LTO', 'GCC_LTO_LINK'])
+        self.assertEqual(test_ld.flags('GCC_UNFUSED'), ['-fno-fast-math', '-ffp-contract=off'])
 
     def test_links_again_once_a_source_the_memory_contract_reads_changes_and_stops_once_one_goes(self):
         # MEMORY_SOURCES is tools/memory.py's SOURCES. The manifest depends on each, so a missing one stops make even

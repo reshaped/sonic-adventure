@@ -17,12 +17,10 @@
 #if SHZ_BACKEND != SHZ_SH4
 #error "the helpers run SH4ZAM's SH-4 back end, which -m4-single-only selects"
 #endif
-/* fast-math's -ffinite-math-only lets GCC take a float for never a NaN or an
- * infinity, and delete each test for one. GCC takes that flag alone without
- * defining __FAST_MATH__, so the test reads __FINITE_MATH_ONLY__ too */
-#if defined(__FAST_MATH__) || __FINITE_MATH_ONLY__
-#error "the port takes no fast-math, which deletes its NaN and infinity tests"
-#endif
+
+/* make dc compiles game C and SH4ZAM with -ffast-math -ffp-contract=fast
+ * -mno-ieee. NaN, infinity and -0.0F checks read integer bit patterns via
+ * sdk/include/float_bits.h instead of IEEE float comparisons */
 
 /* system RAM is area 3. ZAM_SYSTEM_RAM_BITS picks bits 26 to 28 and bit 30 of
  * an address. they hold ZAM_SYSTEM_RAM exactly where the address reaches

@@ -391,50 +391,22 @@ class Calls(unittest.TestCase):
 class FastMath(unittest.TestCase):
     maxDiff = None
 
-    def test_marks_fast_math_only_in_a_file_whose_bin_is_picture(self):
-        with cwd(ROOT):
-            found = [path for path in tracked('*.c', '*.h')
-                     if Path(path).is_file() and marked(Path(path).read_text(errors='replace'))]
-            rows = parts.rows()
-        # no file takes the mark today: the model walk's six functions gave theirs up
-        self.assertEqual(off_picture(found, rows), [])
-
-    def test_names_a_mark_in_a_file_of_another_bin_and_none_in_a_comment(self):
-        self.assertTrue(marked('static SHZ_FAST_MATH float f(float x)\n{\n    return x;\n}\n'))
-        self.assertFalse(marked('/* SHZ_FAST_MATH */\nfloat f(float x);\nconst char *g = "SHZ_FAST_MATH";\n'))
-        # the walk's row lets its mark by, and a file of play, of both, of none or of no row is named
-        table = ('engine/dc/sa1/  drawer  picture\nsrc/  game  play\nsrc/draw/model.c  game  both  # a layer\n'
-                 'engine/tests/  tool  none\n')
-        with tree({'config/parts.txt': table}):
-            rows = parts.rows()
-        only = 'take the mark off, as only a file whose bin is picture takes one'
-        self.assertEqual(
-            off_picture(['engine/dc/sa1/model.c', 'src/system/math.c', 'src/draw/model.c', 'engine/tests/a.c',
-                         'engine/dc/math.c'], rows),
-            [f'src/system/math.c: marks a function SHZ_FAST_MATH, and config/parts.txt gives it play: {only}',
-             f'src/draw/model.c: marks a function SHZ_FAST_MATH, and config/parts.txt gives it both: {only}',
-             f'engine/tests/a.c: marks a function SHZ_FAST_MATH, and config/parts.txt gives it none: {only}',
-             f'engine/dc/math.c: marks a function SHZ_FAST_MATH, and config/parts.txt gives it no row: {only}'])
-
-    def test_zam_h_refuses_a_compile_under_fast_math_or_finite_math_alone(self):
-        # -ffinite-math-only deletes the tests for a NaN or an infinity without the rest of -ffast-math, and without
-        # __FAST_MATH__
+    def test_zam_h_compiles_under_make_dc_fast_math_flags(self):
         test_ld.toolchain(('bin/sh-elf-gcc',))
         fetched(self)
         with tree({'consumer.c': '#include <zam.h>\n'}) as root:
             argv = ('bin/sh-elf-gcc', *test_ld.flags(), '-Isdk/include', '-Isrc', '-I.', '-fsyntax-only',
                     str(root / 'consumer.c'))
             test_ld.run(*argv, root=ROOT)
-            for flag in ('-ffast-math', '-ffinite-math-only'):
-                with self.assertRaises(AssertionError, msg=flag) as raised:
-                    test_ld.run(*argv, flag, root=ROOT)
-                self.assertIn('error: #error "the port takes no fast-math', str(raised.exception))
 
-    def test_compiles_the_tree_and_sh4zam_with_the_same_arctangent_and_dots(self):
-        # the seven-term arctangent, and the dots and squared lengths on FIPR, which keep 1ST_READ's room
+    def test_compiles_the_tree_and_sh4zam_with_the_same_arctangent_dots_and_fast_math(self):
+        # the seven-term arctangent, FIPR dots/squared lengths, and -ffast-math -ffp-contract=fast -mno-ieee
         for flags in (test_ld.flags(), test_ld.flags('GCC_SH4ZAM_FLAGS')):
             self.assertEqual([flag for flag in flags if flag.startswith('-DSHZ_')],
                              ['-DSHZ_ATAN2F_TERMS=7', '-DSHZ_SH4_DOT_FIPR'])
+            self.assertIn('-ffast-math', flags)
+            self.assertIn('-ffp-contract=fast', flags)
+            self.assertIn('-mno-ieee', flags)
 
 
 class Alignment(unittest.TestCase):
@@ -494,22 +466,9 @@ class Alignment(unittest.TestCase):
             self.assertEqual(judged([line.replace(old, new) for line in guard]), said, new)
 
 
-# sdk/include/float_compare.h's not_greater and C's !(a > b), each as a value and as a branch
+# plain C !(a > b) and a <= b under stock GCC -ffast-math -mno-ieee, each as a value and as a branch
 COMPARED = """\
-#include <float_compare.h>
-
-int helper_value(Float a, Float b)
-{
-    return not_greater(a, b);
-}
-
-int helper_branch(Float a, Float b)
-{
-    if (not_greater(a, b)) {
-        return 7;
-    }
-    return 3;
-}
+#include <sg_xpt.h>
 
 int c_value(Float a, Float b)
 {
@@ -523,9 +482,21 @@ int c_branch(Float a, Float b)
     }
     return 3;
 }
+
+int le_value(Float a, Float b)
+{
+    return a <= b;
+}
+
+int le_branch(Float a, Float b)
+{
+    if (a <= b) {
+        return 7;
+    }
+    return 3;
+}
 """
-# the levels make dc compiles game C at, after GCCFLAGS' -Os: GCC_HOT's -O2, and the model walk's -O3, which takes
-# not_greater
+# the levels make dc compiles game C at, after GCCFLAGS' -Os: GCC_HOT's -O2, and the model walk's -O3
 LEVELS = ([], ['-O2'], ['-O3', '-fno-unswitch-loops', '-fno-split-paths'])
 # the floats a compare meets: each zero, 1 and -1, the largest float of each sign, each infinity, and the console's
 # NaN and a signaling one, whose fraction's top bit is set, each of either sign
@@ -534,40 +505,123 @@ COMPARED_WORDS = (0, sh4.SIGN, 0x3F800000, 0xBF800000, sh4.LARGEST, sh4.LARGEST 
 
 
 class Compare(unittest.TestCase):
-    """sdk/include/float_compare.h's not_greater beside C's !(a > b) under make dc's flags, at each level, as a value
-    and as a branch, in tests/sh4.py's reading of their link: each gives TRUE where FCMP/GT finds a no greater than b,
-    a NaN on either side among them. GCC compiles C's through libgcc's __unordsf2 and FCMP/GT, and the helper to
-    FCMP/GT alone, which calls nothing."""
+    """Plain C !(a > b) and a <= b under make dc's -ffast-math -mno-ieee flags, at each level, as a value and as a
+    branch: each compiles to FCMP/GT alone with zero calls (no libgcc __unordsf2) and holds where FCMP/GT finds a no
+    greater than b, including NaN on either side."""
 
-    def test_not_greater_holds_where_c_s_negated_compare_does_and_calls_nothing(self):
+    def test_negated_compare_emits_fcmp_gt_with_no_unordsf2_call(self):
         test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-objdump'))
         with tree({'compared.c': COMPARED}) as root:
             for level in LEVELS:
                 test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), *level, '-Isdk/include', '-nostdlib',
-                            '-Wl,-e,_helper_value', '-o', str(root / 'compared.elf'), str(root / 'compared.c'),
+                            '-Wl,-e,_c_value', '-o', str(root / 'compared.elf'), str(root / 'compared.c'),
                             '-lgcc', root=ROOT)
                 image = sh4.Image.linked(test_ld.TOOLCHAIN / 'bin/sh-elf-objdump', root / 'compared.elf')
                 starts = sorted(set(image.symbols.values()))
                 called = {}
-                for name in ('helper_value', 'helper_branch', 'c_value', 'c_branch'):
+                for name in ('c_value', 'c_branch', 'le_value', 'le_branch'):
                     start = image.symbols[name]
-                    end = starts[starts.index(start) + 1]
-                    called[name] = [address for address in range(start, end, 2)
-                                    if image.instruction(address)[0] in ('jsr', 'bsr', 'bsrf')] != []
-                self.assertEqual(called, {'helper_value': False, 'helper_branch': False, 'c_value': True,
-                                          'c_branch': True}, level)
-                self.assertIn('__unordsf2', image.symbols)
+                    image.instruction(start)
+                    next_starts = [s for s in starts if s > start]
+                    end = next_starts[0] if next_starts else max(image.read) + 2
+                    called[name] = [address for address in image.read
+                                    if start <= address < end
+                                    and image.instruction(address)[0] in ('jsr', 'bsr', 'bsrf')] != []
+                self.assertEqual(called, {'c_value': False, 'c_branch': False, 'le_value': False,
+                                          'le_branch': False}, level)
+                self.assertNotIn('__unordsf2', image.symbols)
                 for (a, b), shape in itertools.product(itertools.product(COMPARED_WORDS, repeat=2),
                                                        ('value', 'branch')):
                     with self.subTest(level=level, a=f'{a:#010x}', b=f'{b:#010x}', shape=shape):
                         found = []
-                        for name in (f'helper_{shape}', f'c_{shape}'):
+                        for name in (f'c_{shape}', f'le_{shape}'):
                             run = sh4.Machine(image)
                             run.r[15] = STACK
                             run.front[4], run.front[5] = a, b
                             found.append(run.call(image.symbols[name]))
                         held = {'value': (0, 1), 'branch': (3, 7)}[shape][1 - sh4.fcmp_gt(a, b)]
                         self.assertEqual(found, [held, held])
+
+
+FLOAT_BITS_CHECK = """\
+#include <float_bits.h>
+#include <math.h>
+#include <mathf.h>
+
+int is_nan_of(float x) { return float_is_nan(x); }
+int is_inf_of(float x) { return isinf(x); }
+int sign_of(float x) { return float_sign_bit(x); }
+float asin_of(float x) { return asinf(x); }
+float acos_of(float x) { return acosf(x); }
+float atan2_of(float y, float x) { return atan2f(y, x); }
+"""
+
+
+class FloatBitsAndUnfused(unittest.TestCase):
+    """Bit-level NaN/Inf/sign helpers, runtime arc functions under -ffast-math, and GCC_UNFUSED polygon_normal_unfused."""
+
+    def test_float_bits_and_runtime_arcs_preserve_nan_inf_and_neg_zero_under_fast_math(self):
+        test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-objdump'))
+        fetched(self)
+        with tree({'bits.c': FLOAT_BITS_CHECK}) as root:
+            test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-O2', '-Isdk/include', '-Isrc', '-I.', '-nostdlib',
+                        '-Wl,-e,_is_nan_of', '-o', str(root / 'bits.elf'),
+                        str(root / 'bits.c'), 'sdk/runtime/asinf.c', 'sdk/runtime/acosf.c', 'sdk/runtime/atan2f.c',
+                        '-lgcc', root=ROOT)
+            image = sh4.Image.linked(test_ld.TOOLCHAIN / 'bin/sh-elf-objdump', root / 'bits.elf')
+
+            def call1(name, word):
+                run = sh4.Machine(image)
+                run.r[15] = STACK
+                run.front[4] = word
+                return run.call(image.symbols[name]), run.front[0]
+
+            def call2(name, y, x):
+                run = sh4.Machine(image)
+                run.r[15] = STACK
+                run.front[4], run.front[5] = y, x
+                run.call(image.symbols[name])
+                return run.front[0]
+
+            for word in (sh4.NAN, sh4.NAN | sh4.SIGN, 0x7FC00000, 0xFFC00000):
+                self.assertEqual(call1('is_nan_of', word)[0], 1, hex(word))
+                self.assertEqual(call1('is_inf_of', word)[0], 0, hex(word))
+                self.assertGreater(call1('asin_of', word)[1] & ~sh4.SIGN, sh4.INFINITY, hex(word))
+                self.assertGreater(call1('acos_of', word)[1] & ~sh4.SIGN, sh4.INFINITY, hex(word))
+                self.assertGreater(call2('atan2_of', word, 0x3F800000) & ~sh4.SIGN, sh4.INFINITY, hex(word))
+                self.assertGreater(call2('atan2_of', 0x3F800000, word) & ~sh4.SIGN, sh4.INFINITY, hex(word))
+            for word in (sh4.INFINITY, sh4.INFINITY | sh4.SIGN):
+                self.assertEqual(call1('is_nan_of', word)[0], 0, hex(word))
+                self.assertEqual(call1('is_inf_of', word)[0], 1, hex(word))
+            self.assertEqual(call1('sign_of', 0)[0], 0)
+            self.assertEqual(call1('sign_of', sh4.SIGN)[0], 1)
+            # atan2f(-0.0F, 1.0F) must preserve -0.0F sign bit; atan2f(-0.0F, -1.0F) must be -pi
+            self.assertEqual(call2('atan2_of', sh4.SIGN, 0x3F800000), sh4.SIGN)
+            self.assertEqual(call2('atan2_of', 0, 0x3F800000), 0)
+            self.assertEqual(call2('atan2_of', sh4.SIGN, 0xBF800000) & sh4.SIGN, sh4.SIGN)
+
+    def test_unfused_polygon_normal_emits_zero_fmacs_and_exact_zero_on_flat_z_face(self):
+        test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-objdump'))
+        with tree({}) as root:
+            test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), *test_ld.flags('GCC_UNFUSED'),
+                        '-Isdk/include', '-Isrc', '-I.', '-nostdlib', '-Wl,-e,_polygon_normal_unfused',
+                        '-o', str(root / 'unfused.elf'), 'engine/dc/unfused.c', root=ROOT)
+            image = sh4.Image.linked(test_ld.TOOLCHAIN / 'bin/sh-elf-objdump', root / 'unfused.elf')
+            start = image.symbols['polygon_normal_unfused']
+            image.instruction(start)
+            fmacs = [addr for addr in image.read
+                     if addr >= start and image.instruction(addr)[0] == 'fmac']
+            self.assertEqual(fmacs, [])
+            # flat z-axis face: (0.1, 0.2, 0), (0.4, 0.8, 0), (0.7, 1.4, 1) -> uy*vx - ux*vy == 0.0F exactly
+            run = sh4.Machine(image)
+            run.r[15] = STACK
+            p0, p1, p2, out = 0x10000, 0x10010, 0x10020, 0x10030
+            for base, pts in ((p0, (0.1, 0.2, 0.0)), (p1, (0.4, 0.8, 0.0)), (p2, (0.7, 1.4, 1.0))):
+                for i, val in enumerate(pts):
+                    run.store(base + i * 4, struct.unpack('<I', struct.pack('<f', val))[0], 4)
+            run.r[4], run.r[5], run.r[6], run.r[7] = p0, p1, p2, out
+            run.call(start)
+            self.assertEqual(run.load(out + 8, 4) & ~sh4.SIGN, 0)
 
 
 # floorf, ceilf, njRoundOff and njTan as game C calls them, inline: mathf.h's shz_floorf and shz_ceilf, and

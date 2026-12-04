@@ -433,6 +433,12 @@ static void triangle_normal(const char *v0, const char *v1, const char *v2,
     Float vy;
     Float vz;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    polygon_normal_unfused(v0, v1, v2, normal);
+    return;
+#endif
+#endif
     vx = *(const Float *)v0;
     v0 += sizeof(Float);
     ux = *(const Float *)v1 - vx;
@@ -4196,6 +4202,12 @@ void polygon_normal(const char *v0, const char *v1, const char *v2,
     Float vy;
     Float vz;
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    polygon_normal_unfused(v0, v1, v2, normal);
+    return;
+#endif
+#endif
     vx = *(const Float *)v0;
     v0 += sizeof(Float);
     ux = *(const Float *)v1 - vx;

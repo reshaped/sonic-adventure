@@ -9,11 +9,12 @@ double cos(double x);
  * only where double is float. its callers are compiled with -fpu=single or
  * -double=float */
 #ifdef NONMATCHING
+#include <float_bits.h>
 #define _builtin_sqrtf __builtin_sqrtf
-/* C99's INFINITY and isinf, by GCC's builtins: SH4ZAM's shz_complex.inl.h
- * reads both */
+/* C99's INFINITY and bit-level isinf: SH4ZAM's shz_complex.inl.h reads both,
+ * and bit inspection stays exact under -ffast-math */
 #define INFINITY __builtin_inff()
-#define isinf(x) __builtin_isinf(x)
+#define isinf(x) float_is_inf((float)(x))
 #endif
 #define sqrt _builtin_sqrtf
 
