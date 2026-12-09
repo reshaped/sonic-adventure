@@ -979,9 +979,10 @@ class Gcc(unittest.TestCase):
         self.assertNotIn('adx_sh4', plain)
         self.assertIn(f'--little -o build/dc/aicaflow/adx_sh4.o {kernel}\n', output)
         self.assertIn(f'{archive} build/dc/aicaflow/adx_sh4.o\n', output)
-        # the decoder's C alone sees AICAFLOW_ADX: no source of this tree is the decoder
+        # the decoder's C and its caller's alone see AICAFLOW_ADX: no source of this tree is either
         self.assertNotIn('-DAICAFLOW_ADX', output)
-        self.assertIn('build/dc/sdk/sofdec/adx_dcda.o: private GCCFLAGS += -DAICAFLOW_ADX\n',
+        self.assertIn('build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += '
+                      '-DAICAFLOW_ADX\n',
                       (ROOT / 'dc.mk').read_text())
 
     def test_python_changes_no_command_s_record(self):

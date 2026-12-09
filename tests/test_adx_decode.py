@@ -1,20 +1,27 @@
 """AICAflow's decoding of ADX in SH-4 assembly beside the C it stands in for. In make dc's AICAFLOW builds,
-sdk/sofdec/adx_dcda.c's ADX_DecodeSteFloat decodes in AICAflow's driver/sh4/src/adx_sh4.s where its two outputs each
-start on a line of the cache, and in its C otherwise. The assembly's sums are a FMUL and two FMACs in a fixed order,
-and the port relies on GCC giving the C's sum the same three steps in that order, which no flag fixes.
+ADXPD_ExecHndl decodes stereo blocks by sdk/sofdec/adx_dcda.c's adx_decode_ste_aicaflow, which decodes in AICAflow's
+driver/sh4/src/adx_sh4.s where its two outputs each start on a line of the cache, and calls ADX_DecodeSteFloat
+otherwise. The assembly's sums are a FMUL and two FMACs in a fixed order, and the port relies on GCC giving the C's
+sum the same three steps in that order, which no flag fixes.
 
 With an SH-4 toolchain and AICAFLOW naming an AICAflow checkout, Decode compiles adx_dcda.c, as an AICAFLOW build
 does, and adx_qtbl.c under make dc's flags, at their level and at -O2, links them with the assembly, as dc.mk has
-GNU as assemble it, and runs the decoder in tests/sh4.py. Each case of blocks runs twice, with outputs that take the
-assembly and with outputs 2 bytes on, which take the C. The two runs return the same count of blocks, store the same
-samples and leave the same history, at blocks that saturate and at a scale that ends the stream among them. The
-first run reaches the assembly and the second doesn't. Each routine of the assembly, called alone as GCC's code
-calls it, keeps R8 to R15, FR12 to FR15, XMTRX and FPSCR, stores each byte of the cache lines MOVCA.L claims, and
-stores nothing outside its outputs, its sums and its stack."""
+GNU as assemble it, and runs the decoders in tests/sh4.py. Each case of blocks runs three times: by
+adx_decode_ste_aicaflow with outputs that take the assembly, by it with outputs 2 bytes on, and by
+ADX_DecodeSteFloat. The three return the same count of blocks, store the same samples and leave the same history,
+at blocks that saturate and at a scale that ends the stream among them. The first run reaches the assembly and the
+others don't. Each routine of the assembly, called alone as GCC's code calls it, keeps R8 to R15, FR12 to FR15,
+XMTRX and FPSCR, stores each byte of the cache lines MOVCA.L claims, and stores nothing outside its outputs, its
+sums and its stack.
+
+ADX_DecodeSteFloat is a warm row of config/1st_read/kernel.txt, with room in the image for its size and little
+more, so Placed holds it to one size with and without AICAFLOW_ADX, and holds ADXPD_ExecHndl's object to calling
+adx_decode_ste_aicaflow in its place."""
 
 import os
 import random
 import struct
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -97,7 +104,7 @@ class Decode(unittest.TestCase):
                 test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), AICAFLOW_BUILD, *level, '-Isdk/include', '-Isdk', '-c',
                             '-o', objects[-1], f'sdk/sofdec/{source}.c', root=ROOT)
             elf = root / f'adx{name}.elf'
-            test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-nostdlib', '-Wl,-e,_ADX_DecodeSteFloat',
+            test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-nostdlib', '-Wl,-e,_adx_decode_ste_aicaflow',
                         '-Wl,--no-warn-rwx-segments', '-o', str(elf), *objects, str(root / 'adx_sh4.o'), root=ROOT)
             cls.linked.append((name, sh4.Image.linked(test_ld.TOOLCHAIN / 'bin/sh-elf-objdump', elf)))
 
@@ -113,9 +120,9 @@ class Decode(unittest.TestCase):
         """The size bytes a run left at address: a byte of each that a store wrote, and None of each other."""
         return [run.memory.get(at) for at in range(address, address + size)]
 
-    def decoded(self, image, data, count, out, delays, k0, k1):
-        """One call of ADX_DecodeSteFloat on count blocks of data, its left output at out: the count it returns,
-        each output's bytes, each history after it, and the machine."""
+    def decoded(self, image, decoder, data, count, out, delays, k0, k1):
+        """One call of decoder on count blocks of data, its left output at out: the count it returns, each
+        output's bytes, each history after it, and the machine."""
         run = self.machine(image)
         for i, byte in enumerate(data):
             run.store(IBUF + i, byte, 1)
@@ -124,7 +131,7 @@ class Decode(unittest.TestCase):
         # ibuf, nblk, obufl and delayl in registers, and obufr, delayr, k0 and k1 on the stack
         run.put(STACK, [out + RIGHT, DELAY + 4, k0, k1])
         run.written.clear()
-        returned = run.call(image.symbols['ADX_DecodeSteFloat'], IBUF, count, out, DELAY)
+        returned = run.call(image.symbols[decoder], IBUF, count, out, DELAY)
         size = count // 2 * SAMPLES * 2
         return (returned, [self.stored(run, at, size) for at in (out, out + RIGHT)],
                 [run.load(DELAY + 2 * i, 2) for i in range(4)], run)
@@ -146,16 +153,21 @@ class Decode(unittest.TestCase):
                 # it has the mono routine decode a left block whose right block ends the stream
                 reached = {stereo} | ({mono} if ended < whole and ended % 2 else set())
                 try:
-                    fast = self.decoded(image, data, count, OBUF, delays, k0, k1)
-                    plain = self.decoded(image, data, count, OBUF + 2, delays, k0, k1)
+                    fast = self.decoded(image, 'adx_decode_ste_aicaflow', data, count, OBUF, delays, k0, k1)
+                    aside = self.decoded(image, 'adx_decode_ste_aicaflow', data, count, OBUF + 2, delays, k0, k1)
+                    plain = self.decoded(image, 'ADX_DecodeSteFloat', data, count, OBUF, delays, k0, k1)
                 except sh4.Unmodeled as error:
                     found.append(f'{said}: {error}')
                     continue
+                if aside[:3] != plain[:3]:
+                    found.append(f'{said}: outputs off the boundary give other than ADX_DecodeSteFloat gives')
+                if aside[3].entered:
+                    found.append(f'{said}: outputs off the boundary reach the assembly')
                 if fast[3].entered != reached:
                     found.append(f"{said}: outputs on the assembly's boundary reach "
                                  f'{sorted(map(hex, fast[3].entered))}')
                 if plain[3].entered:
-                    found.append(f'{said}: outputs off the boundary reach the assembly')
+                    found.append(f'{said}: ADX_DecodeSteFloat reaches the assembly')
                 if (fast[0], plain[0]) != (expected, expected):
                     found.append(f'{said}: the assembly returns {fast[0]} and the C {plain[0]}, for {expected}')
                 if fast[1] != plain[1]:
@@ -216,3 +228,43 @@ class Decode(unittest.TestCase):
             for count in (0, 1, 3):
                 with self.subTest(routine=routine, count=count):
                     self.assertEqual(self.alone(routine, channels, count, 93 + count), [])
+
+
+class Placed(unittest.TestCase):
+    """The decoder's objects, with AICAFLOW_ADX and without, as make dc compiles them."""
+
+    @classmethod
+    def setUpClass(cls):
+        test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-nm'))
+        work = tree({})
+        cls.root = work.__enter__()
+        cls.addClassCleanup(work.__exit__, None, None, None)
+
+    def symbols(self, source, *defines):
+        """The object of sdk/sofdec's source under make dc's flags and defines: each symbol's kind and size."""
+        obj = self.root / f'{source}{"".join(defines)}.o'
+        test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), *defines, '-Isdk/include', '-Isdk', '-c', '-o', str(obj),
+                    f'sdk/sofdec/{source}.c', root=ROOT)
+        listed = subprocess.run([str(test_ld.TOOLCHAIN / 'bin/sh-elf-nm'), '-S', str(obj)], stdout=subprocess.PIPE,
+                                check=True, text=True).stdout
+        found = {}
+        for line in listed.splitlines():
+            words = line.split()
+            found[words[-1]] = (words[-2], int(words[1], 16) if len(words) == 4 else None)
+        return found
+
+    def test_adx_decode_ste_float_is_one_size_with_and_without_the_assembly(self):
+        # compiled with the choice of decoder inside it, it took 0x370 bytes for 0x1f4, ran past the next warm
+        # row's place, and stopped the link
+        plain, built = self.symbols('adx_dcda'), self.symbols('adx_dcda', AICAFLOW_BUILD)
+        self.assertEqual(built['_ADX_DecodeSteFloat'], plain['_ADX_DecodeSteFloat'])
+        self.assertEqual(built['_adx_decode_ste_aicaflow'][0], 'T')
+        self.assertNotIn('_adx_decode_ste_aicaflow', plain)
+        self.assertNotIn('_afx_adx_sh4_stereo', plain)
+
+    def test_the_expander_calls_the_choice_of_decoder_in_an_aicaflow_build_alone(self):
+        plain, built = self.symbols('adx_xpnd'), self.symbols('adx_xpnd', AICAFLOW_BUILD)
+        self.assertEqual(plain['_ADX_DecodeSteFloat'][0], 'U')
+        self.assertNotIn('_adx_decode_ste_aicaflow', plain)
+        self.assertEqual(built['_adx_decode_ste_aicaflow'][0], 'U')
+        self.assertNotIn('_ADX_DecodeSteFloat', built)

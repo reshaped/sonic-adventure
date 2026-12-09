@@ -328,6 +328,19 @@ void ADXCRS_Unlock(void);
 Sint32 ADX_DecodeSteFloat(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
                           Sint16 *delayl, Sint16 *obufr, Sint16 *delayr,
                           Sint16 k0, Sint16 k1);
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#ifdef AICAFLOW_ADX
+/* ADX_DecodeSteFloat for make dc's AICAFLOW builds (adx_dcda.c): the same
+ * arguments and results, by AICAflow's SH-4 assembly where obufl and obufr
+ * each start on a line of the operand cache, and by ADX_DecodeSteFloat
+ * otherwise */
+Sint32 adx_decode_ste_aicaflow(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
+                               Sint16 *delayl, Sint16 *obufr, Sint16 *delayr,
+                               Sint16 k0, Sint16 k1);
+#endif
+#endif
+#endif
 /* the float decoder's step for each 4-bit code: the code read as signed,
  * times 65536. AdxQtblFloat holds it by code, AdxQtblFloat0 by byte for the
  * byte's high code, and AdxQtblFloat1 for its low code */
