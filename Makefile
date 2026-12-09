@@ -24,6 +24,7 @@ REGION ?= jp
 export REGION
 ## SH_ELF=dir: use this sh-elf toolchain instead of building one
 SH_ELF ?= tools/sh-elf
+## AICAFLOW=dir: decode ADX in this AICAflow checkout's SH-4 assembly
 ## V=1: print commands, bytes by category and relink's stand-ins
 VERBOSE := $(filter-out 0,$(V))
 ## SEARCH=1: have dc-order search the warm rows' whole block too
@@ -143,10 +144,13 @@ endif
 # none, and its outputs would pass for make's own, so make refuses it, but
 # MAKE, HUNG and GRACE, which change no output. SEARCH and PACK change none
 # either: they change which tables make dc-order writes. Nor does PYTHON,
-# which names the interpreter that runs the same tools. REGION has
-# build/region.txt, which rebuilds nothing: it stops a make of another
-# region. Change a setting in the file that sets it
-SETTINGS := CC PYTHON WIBO R10 R26 R32 V51R03 REGION SH_ELF V SEARCH PACK MAKE HUNG GRACE
+# either: they change which tables make dc-order writes. Nor does PYTHON,
+# which names the interpreter that runs the same tools. AICAFLOW has no
+# stamp either: the objects it changes name its file among their
+# prerequisites and its flag or its member in their commands' records
+# (dc.mk). REGION has build/region.txt, which rebuilds nothing: it stops a
+# make of another region. Change a setting in the file that sets it
+SETTINGS := CC PYTHON WIBO R10 R26 R32 V51R03 REGION SH_ELF AICAFLOW V SEARCH PACK MAKE HUNG GRACE
 GIVEN := $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$v))
 ifneq ($(filter-out $(SETTINGS),$(GIVEN)),)
 $(error $(filter-out $(SETTINGS),$(GIVEN)): make takes no such setting; make help lists those it takes)

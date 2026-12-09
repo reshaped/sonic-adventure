@@ -965,6 +965,25 @@ def receipt(root):
 
 
 class Gcc(unittest.TestCase):
+    def test_aicaflow_assembles_its_adx_decoder_into_the_wrappers_archive_and_changes_nothing_without_it(self):
+        # the decoder's object comes from the checkout AICAFLOW names, and the archive holds it after the wrappers'.
+        # Without AICAFLOW make names neither, and the archive's command is as it was
+        kernel = 'aicaflow/driver/sh4/src/adx_sh4.s'
+        with stood_in({kernel: DIVIDE}) as root:
+            status, plain = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
+            self.assertEqual(status, 0, plain)
+            status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', 'AICAFLOW=aicaflow')
+            self.assertEqual(status, 0, output)
+        archive = 'sh-elf/bin/sh-elf-ar rcsD build/dc/engine/dc/libdivide.a build/dc/engine/dc/divide.o'
+        self.assertIn(f'{archive}\n', plain)
+        self.assertNotIn('adx_sh4', plain)
+        self.assertIn(f'--little -o build/dc/aicaflow/adx_sh4.o {kernel}\n', output)
+        self.assertIn(f'{archive} build/dc/aicaflow/adx_sh4.o\n', output)
+        # the decoder's C alone sees AICAFLOW_ADX: no source of this tree is the decoder
+        self.assertNotIn('-DAICAFLOW_ADX', output)
+        self.assertIn('build/dc/sdk/sofdec/adx_dcda.o: private GCCFLAGS += -DAICAFLOW_ADX\n',
+                      (ROOT / 'dc.mk').read_text())
+
     def test_python_changes_no_command_s_record(self):
         # a record holds python3 whatever PYTHON names, so a build that sets PYTHON builds nothing again
         with stood_in() as root:

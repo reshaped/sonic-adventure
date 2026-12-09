@@ -1409,7 +1409,8 @@ class Host(unittest.TestCase):
 GOALS = {'all', 'relink', 'shift', 'check', 'offsets', 'dc', 'dc-disc', 'dc-check', 'dc-order', 'native', 'pc', 'play',
          'engine-test', 'accept', 'test', 'lint',
          'review', 'format', 'progress', 'clean', 'help', 'stub-includes'}
-VARIABLES = {'V', 'SEARCH', 'PACK', 'CC', 'PYTHON', 'WIBO', 'R10', 'R26', 'R32', 'V51R03', 'REGION', 'SH_ELF'}
+VARIABLES = {'V', 'SEARCH', 'PACK', 'CC', 'PYTHON', 'WIBO', 'R10', 'R26', 'R32', 'V51R03', 'REGION', 'SH_ELF',
+             'AICAFLOW'}
 
 
 def written(root):

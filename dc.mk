@@ -225,8 +225,19 @@ DC_SH4ZAM_LIB := build/dc/sh4zam/libsh4zam.a
 # image that divides takes its one member
 DC_DIVIDE_OBJ := build/dc/engine/dc/divide.o
 DC_DIVIDE_LIB := build/dc/engine/dc/libdivide.a
+# AICAFLOW, an AICAflow checkout, has ADX_DecodeSteFloat decode in AICAflow's
+# SH-4 assembly (sdk/sofdec/adx_dcda.c; PORTS.md#sh4zam-and-the-runtime).
+# The decoder's C sees AICAFLOW_ADX, and the assembly's object, DC_ADX_OBJ,
+# joins the wrappers' in their archive, from which 1ST_READ.BIN's link takes
+# it. Without AICAFLOW no command changes, and the C decodes
+ifneq ($(AICAFLOW),)
+DC_ADX_SOURCE := $(AICAFLOW)/driver/sh4/src/adx_sh4.s
+DC_ADX_OBJ := build/dc/aicaflow/adx_sh4.o
+build/dc/sdk/sofdec/adx_dcda.o: private GCCFLAGS += -DAICAFLOW_ADX
+endif
 # DC_OBJ is every object make dc builds, from the lists DC_OBJ_LISTS names
-DC_OBJ_LISTS := DC_C_OBJ DC_PAIRED_OBJ DC_INLINE_OBJ DC_ASM_OBJ DC_CONTENT_OBJ DC_SH4ZAM_OBJ DC_DIVIDE_OBJ
+DC_OBJ_LISTS := DC_C_OBJ DC_PAIRED_OBJ DC_INLINE_OBJ DC_ASM_OBJ DC_CONTENT_OBJ DC_SH4ZAM_OBJ DC_DIVIDE_OBJ \
+	DC_ADX_OBJ
 DC_OBJ := $(foreach l,$(DC_OBJ_LISTS),$($l))
 # Stop on an entry of DC_REPLACED that isn't P.src:C or P.c:C, P.src a
 # .src file an image places, P.c one of ASMCODE's and C a C source, and on
@@ -475,8 +486,13 @@ $(DC_SH4ZAM_LIB): $(DC_SH4ZAM_OBJ) build/dc/sh4zam/members.txt $(LD_ID) \
 $(DC_DIVIDE_OBJ): build/dc/%.o: %.s $(GCC_ID) $$(call dc_recorded,$$*.s,dc_sh4zam_as)
 	@$(call status,gas,$<)
 	$(Q)$(dc_sh4zam_as)
-dc_divide_archive = mkdir -p $(@D) && rm -f $@ && $(SH_ELF)/bin/sh-elf-ar rcsD $@ $(DC_DIVIDE_OBJ)
-$(DC_DIVIDE_LIB): $(DC_DIVIDE_OBJ) $(LD_ID) $$(call dc_recorded,$(DC_DIVIDE_OBJ),dc_divide_archive)
+ifneq ($(AICAFLOW),)
+$(DC_ADX_OBJ): $(DC_ADX_SOURCE) $(GCC_ID) $$(call dc_recorded,$(DC_ADX_SOURCE),dc_sh4zam_as)
+	@$(call status,gas,$<)
+	$(Q)$(dc_sh4zam_as)
+endif
+dc_divide_archive = mkdir -p $(@D) && rm -f $@ && $(SH_ELF)/bin/sh-elf-ar rcsD $@ $(DC_DIVIDE_OBJ)$(DC_ADX_OBJ:%= %)
+$(DC_DIVIDE_LIB): $(DC_DIVIDE_OBJ) $(DC_ADX_OBJ) $(LD_ID) $$(call dc_recorded,$(DC_DIVIDE_OBJ),dc_divide_archive)
 	@$(call status,ar,$@)
 	$(Q)$(dc_divide_archive)
 
