@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import shutil
+import sys
 import tempfile
 import unittest
 import unittest.mock
@@ -964,6 +965,19 @@ def receipt(root):
 
 
 class Gcc(unittest.TestCase):
+    def test_python_changes_no_command_s_record(self):
+        # a record holds python3 whatever PYTHON names, so a build that sets PYTHON builds nothing again
+        with stood_in() as root:
+            records = []
+            for settings in ((), (f'PYTHON={sys.executable}',)):
+                status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', *settings)
+                self.assertEqual(status, 0, output)
+                records.append({path.relative_to(root): path.read_text() for path in root.rglob('*.cmd')})
+        self.assertTrue(any('python3 tools/' in text for text in records[0].values()))
+        self.assertEqual(records[0], records[1])
+        self.assertIn(f"'{sys.executable}' tools/", output)
+        self.assertNotIn('python3 tools/', output)
+
     def test_compiles_each_c_source_and_assembles_each_src_file(self):
         with stood_in() as root:
             status, output = make(root, 'dc', 'SH_ELF=sh-elf', 'CC=true')
@@ -1327,11 +1341,11 @@ class Gcc(unittest.TestCase):
         named = [line for line in (ROOT / 'dc.mk').read_text().splitlines()
                  if 'GCC_LTO' in line and not line.startswith('#')]
         self.assertEqual(named[0], '$(DC_LTO_OBJ): private GCCFLAGS += $(GCC_LTO)')
-        self.assertIn("$(Q)SH_ELF=$(SH_ELF) python3 tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt "
+        self.assertIn("$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt "
                       'build/dc/link', named[1:])
         for line in named[1:]:
             with self.subTest(line=line):
-                self.assertRegex(line, r"^\t?\$\(Q\)SH_ELF=\$\(SH_ELF\) python3 tools/\w+\.py --lto='\$\(GCC_LTO_LINK\)' "
+                self.assertRegex(line, r"^\t?\$\(Q\)SH_ELF=\$\(SH_ELF\) \$\(python_cmd\) tools/\w+\.py --lto='\$\(GCC_LTO_LINK\)' "
                                        r'[^$]*$')
         named = [line.split()[0] for line in (ROOT / 'config/gcc.mk').read_text().splitlines()
                  if re.search(whole, line) and not line.startswith('#')]

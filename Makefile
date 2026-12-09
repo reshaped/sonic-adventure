@@ -29,10 +29,20 @@ VERBOSE := $(filter-out 0,$(V))
 ## SEARCH=1: have dc-order search the warm rows' whole block too
 ## PACK=1: have dc-order lay the warm rows with no byte free among them
 Q := $(if $(VERBOSE),,@)
+# $1 as one shell word, whatever it holds, as a person's .gdi name may
+quoted = '$(subst ','\'',$1)'
+## PYTHON=path: run this Python interpreter instead of python3
+# pyenv's python3 is a shim that runs pyenv's scripts before each Python it
+# starts, some 0.65 s on a Mac, and a build starts Python thousands of times.
+# PYTHON names the interpreter itself, and changes nothing else: PATH stays
+# as it is for every other tool, and each command's record holds python3
+# whatever PYTHON is (recorded), so setting it builds nothing again
+python_cmd := $(if $(value PYTHON),$(call quoted,$(value PYTHON)),python3)
 # Python bytecode for tools/ goes under build/, not beside the sources.
 # make before 4.4 passes no exported variable to $(shell), so a $(shell)
 # that runs Python sets it there too
 export PYTHONPYCACHEPREFIX := build/pycache
+python = PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) $(python_cmd)
 
 # Stop before all, check, progress, relink, shift, offsets, dc, dc-disc,
 # dc-check, dc-order, pc, lint or format runs on a host that lacks what the
@@ -125,17 +135,18 @@ DRY_RUN    := $(findstring n,$(firstword -$(MAKEFLAGS)))
 # The tree states every rule it uses: a built-in rule such as %: %.c could
 # chain onto the generate rule for a file a stale dependency file names
 MAKEFLAGS += --no-builtin-rules
-ifneq ($(shell PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) python3 -c 'import sys; print(sys.version_info >= (3, 8))'),True)
-$(error the build needs Python 3.8 or later, as python3)
+ifneq ($(shell $(python) -c 'import sys; print(sys.version_info >= (3, 8))'),True)
+$(error the build needs Python 3.8 or later, as $(or $(value PYTHON),python3))
 endif
 # Each setting make help lists that changes an output has a stamp, so a
 # change rebuilds what it built. Another setting on the command line has
 # none, and its outputs would pass for make's own, so make refuses it, but
 # MAKE, HUNG and GRACE, which change no output. SEARCH and PACK change none
-# either: they change which tables make dc-order writes. REGION has
+# either: they change which tables make dc-order writes. Nor does PYTHON,
+# which names the interpreter that runs the same tools. REGION has
 # build/region.txt, which rebuilds nothing: it stops a make of another
 # region. Change a setting in the file that sets it
-SETTINGS := CC WIBO R10 R26 R32 V51R03 REGION SH_ELF V SEARCH PACK MAKE HUNG GRACE
+SETTINGS := CC PYTHON WIBO R10 R26 R32 V51R03 REGION SH_ELF V SEARCH PACK MAKE HUNG GRACE
 GIVEN := $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$v))
 ifneq ($(filter-out $(SETTINGS),$(GIVEN)),)
 $(error $(filter-out $(SETTINGS),$(GIVEN)): make takes no such setting; make help lists those it takes)
@@ -160,7 +171,7 @@ TOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(REGION)
 # (TOOLCHAIN.md#regions). tools/regions.py --defines gives them as SHC's
 # -define takes them, and names a REGION that has no row. REGION_CPP is the
 # same as a C preprocessor's options
-REGION_DEFINES := $(shell $(TOOL_ENV) python3 tools/regions.py --defines)
+REGION_DEFINES := $(shell $(TOOL_ENV) $(python_cmd) tools/regions.py --defines)
 ifneq ($(.SHELLSTATUS),0)
 $(error REGION=$(REGION): tools/regions.py --defines failed)
 endif
@@ -176,7 +187,7 @@ REGION_CPP = $(addprefix -D,$(subst $(comma), ,$(REGION_DEFINES)))
 # table of offsets of the body source STEM.c. IMAGE_HOMES is the directory
 # of each image the region builds, and SPLITS each one's splits.txt
 CONFIG := config/$(REGION)
-CHAIN := $(shell $(TOOL_ENV) python3 tools/regions.py --chain)
+CHAIN := $(shell $(TOOL_ENV) $(python_cmd) tools/regions.py --chain)
 ifneq ($(.SHELLSTATUS),0)
 $(error REGION=$(REGION): tools/regions.py --chain failed)
 endif
@@ -322,7 +333,7 @@ lacking = $(shell for c in $(if $(DRY_RUN),,$(if $(BUILDING)$(filter lint,$(MAKE
 	$(if $(filter $(UNPACKED),$(DOWNLOADS)),tar $(call unpacker,zlib,gzip)) $1 \
 	$(if $(filter cmp,$1),,$(if $(filter $(MATCHING_GOALS),$(BUILDING)),cmp))); do \
 	command -v $$c > /dev/null || echo $$c; done; $(if $(DRY_RUN),,$(if $(filter $(CLANG_TOOLS),$(DOWNLOADS)), \
-	PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) python3 -c 'import ensurepip' 2> /dev/null || echo python3-venv)))
+	$(python) -c 'import ensurepip' 2> /dev/null || echo python3-venv)))
 # $(call check_host,COMMANDS) stops make, naming each command
 # $(call lacking,COMMANDS) gives
 check_host = $(if $(call lacking,$1),$(error $(call lacking,$1): not found; see README.md#build))
@@ -372,7 +383,7 @@ endif
 # tools/tables.py, and stops make where the query fails. A comma outside
 # parentheses in ITEMS would end make's argument, and a single quote the
 # shell's word
-from_tools = $(shell $(TOOL_ENV) python3 -c 'import sys; sys.path[:0] = ["tools"]; import bodies, images, tables; print(*$1)')$(if $(filter-out 0,$(.SHELLSTATUS)),$(error $1 failed))
+from_tools = $(shell $(TOOL_ENV) $(python_cmd) -c 'import sys; sys.path[:0] = ["tools"]; import bodies, images, tables; print(*$1)')$(if $(filter-out 0,$(.SHELLSTATUS)),$(error $1 failed))
 # The gen/ ranges the tables place, whose C the build writes from the disc,
 # and the images that place them
 GEN      := $(sort $(call from_tools,(row[0] for path in "$(SPLITS)".split() \
@@ -600,13 +611,14 @@ keep = $(if $(call unheld,$1,$2),$(file >$1,$2))
 # the variable that $@'s recipe runs, and the record holds its text as make
 # expands it for $@: with $@'s own variables, as config/gcc.mk gives an
 # object its flags, with SOURCE as $<, which names no prerequisite while make
-# works out the prerequisites, and with Q as @, whatever V makes it. make
+# works out the prerequisites, with Q as @, whatever V makes it, and with
+# python_cmd as python3, whatever PYTHON makes it. make
 # keeps the text in the record as it works out $@'s prerequisites, under
 # make -n too, so $@ builds again where its command changes, and on no edit
 # to a makefile that leaves the command as it was, as a comment does. A
 # target with no record builds again: nothing says what command built it.
 # $@'s directory must be in place
-recorded = $(foreach <,$(firstword $1 $@),$(foreach Q,@,$(call keep,$@.cmd,$($2))))$@.cmd
+recorded = $(foreach <,$(firstword $1 $@),$(foreach Q,@,$(foreach python_cmd,python3,$(call keep,$@.cmd,$($2)))))$@.cmd
 # $(call adopted,SOURCE,RECIPE) is recorded's record of $@'s command, for a
 # target that a tree may hold from before its record. A record it writes
 # beside a $@ in place is dated the epoch, as record dates a new file: $@ is
@@ -646,8 +658,6 @@ endef
 
 comma := ,
 space := $(empty) $(empty)
-# $1 as one shell word, whatever it holds, as a person's .gdi name may
-quoted = '$(subst ','\'',$1)'
 # Print a step's status line: its label, $1, padded to the longest label's
 # six characters, then $2 as given. tools/splice.py prints its line in this
 # column too
@@ -755,7 +765,7 @@ fetch = sum=$$(awk '$$2 == "$2" { n++; sum = $$1 } END { if (n == 1) print sum }
 ## build every binary and check each against SHA256SUMS
 all: $(IMAGES) $(STUB_LINKS) $(addprefix orig/,$(ALIASES))
 	$(file >build/expected.txt,$(EXPECTED))
-	$(Q)python3 tools/sums.py build/expected.txt build/sums.txt
+	$(Q)$(python_cmd) tools/sums.py build/expected.txt build/sums.txt
 	$(Q)sha256sum -c --quiet build/sums.txt
 	@$(call status,sums,$(words $(EXPECTED) $(DISC)) files match $(CONFIG)/SHA256SUMS)
 
@@ -777,13 +787,13 @@ shift: build/relink/fixed.txt
 check: $(CHECKED) $(BUILT_OFFSETS:.txt=.ok)
 	$(if $(orphaned),$(error $(orphaned): a table of offsets with no body source. make offsets removes it on x86 Linux; a renamed source takes a git mv; see TOOLCHAIN.md#stub-and-full-builds))
 	$(file >build/expected.txt,$(EXPECTED))
-	$(Q)python3 tools/sums.py build/expected.txt
-	$(Q)python3 tools/splice.py --check
-	$(Q)python3 tools/imports.py --definitions
+	$(Q)$(python_cmd) tools/sums.py build/expected.txt
+	$(Q)$(python_cmd) tools/splice.py --check
+	$(Q)$(python_cmd) tools/imports.py --definitions
 	$(file >build/checked.txt,$(CHECKED))
 	$(Q)awk 'NR == FNR { for (i = 1; i <= NF; i++) checked[$$i] = 1; next } $$2 in checked' build/checked.txt $(CONFIG)/SHA256SUMS | sha256sum -c --quiet -
 	@$(call status,sums,$(words $(CHECKED)) files match $(CONFIG)/SHA256SUMS)
-	$(Q)python3 tools/progress.py --check $(ROUTES)
+	$(Q)$(python_cmd) tools/progress.py --check $(ROUTES)
 
 # No rule writes a table under offsets/, which git tracks. make offsets
 # copies in each table a stub build gives that differs from the one there,
@@ -833,8 +843,8 @@ TEST_MAKE = $(MAKE)
 # Needs neither the disc nor SHC
 ## run the tests, and check the vendored tools' files
 test:
-	$(Q)env -u REGION MAKE=$(call quoted,$(TEST_MAKE)) PYTHONPATH=tools:tests python3 -m unittest discover -s tests $(if $(VERBOSE),-v,-q)
-	$(Q)env -u REGION python3 tools/vendor.py --check
+	$(Q)env -u REGION MAKE=$(call quoted,$(TEST_MAKE)) PYTHONPATH=tools:tests $(python_cmd) -m unittest discover -s tests $(if $(VERBOSE),-v,-q)
+	$(Q)env -u REGION $(python_cmd) tools/vendor.py --check
 
 # Lint what changed since the last run that passed: clang-format the files
 # edited since, or all of them when the style or the tool changes, and
@@ -845,7 +855,7 @@ lint: build/lint/format.ok $(TIDIED) build/lint/asm.ok build/lint/tags.ok build/
 
 ## list each open @asm tag, and count the @asm tags by kind
 review:
-	$(Q)python3 tools/tags.py --review $(call here,$(C_FILES)) $(ASM_SRC)
+	$(Q)$(python_cmd) tools/tags.py --review $(call here,$(C_FILES)) $(ASM_SRC)
 
 ## format every C file in place
 format: | $(LLVM)/clang-format
@@ -856,8 +866,8 @@ format: | $(LLVM)/clang-format
 # the links make check builds
 ## report what writes the code, and write README.md's numbers
 progress: $(CHECKED)
-	$(Q)python3 tools/progress.py $(ROUTES)
-	$(Q)python3 tools/progress.py --write $(ROUTES)
+	$(Q)$(python_cmd) tools/progress.py $(ROUTES)
+	$(Q)$(python_cmd) tools/progress.py --write $(ROUTES)
 
 ## remove build/
 clean:
@@ -944,7 +954,7 @@ endif
 # finds, so each object depends on build/headers.txt, their inventory, too
 $(C_OBJ): build/headers.txt
 build/deps.mk: FORCE
-	+$(Q)python3 tools/deps.py build/deps.mk
+	+$(Q)$(python_cmd) tools/deps.py build/deps.mk
 
 $(C_OBJ) $(ASM_OBJ): Makefile $(COMPILERS_MK) $(if $(COMPILING),build/compilers.txt $(DEFINES_SUB))
 
@@ -990,7 +1000,7 @@ $(PATCHED_OBJ): build/%.obj: %.c build/shckit tools/align.py tools/tool.py $(R32
 	$(Q)$(call depend,$(PATCHED_INC))
 	$(Q)$(call shc,$($(sdk_release)),$(PATCHED_INC),$<,-objectfile=build/$*.src -code=asmcode $(SDK))
 	$(Q)build/shckit apply $(PATCHES:%=-p %) -o build/$*_patched.src build/$*.src
-	$(if $(ALIGN),$(Q)python3 tools/align.py $(if $(POOLS),--pools )$(ALIGN) build/$*_patched.src build/$*_aligned.src)
+	$(if $(ALIGN),$(Q)$(python_cmd) tools/align.py $(if $(POOLS),--pools )$(ALIGN) build/$*_patched.src build/$*_aligned.src)
 	$(Q)$(call asmsh,build/$*$(assembled).src,$(ASMFLAGS))
 	$(Q)touch $@
 
@@ -1005,7 +1015,7 @@ $(GRAFTED_OBJ): build/%.obj: %.c $(DONOR_C) tools/graft.py tools/tool.py build/s
 	$(Q)$(call depend_donor,$(SDK_INC))
 	$(Q)$(call shc,$($(sdk_release)),$(SDK_INC),$<,-objectfile=build/$*.src -code=asmcode $(SDK))
 	$(Q)$(call shc,$($(sdk_release)),$(SDK_INC),$(DONOR_C),-objectfile=build/$*_donor.src -code=asmcode $(SDK))
-	$(Q)python3 tools/graft.py build/$*.src build/$*_donor.src build/$*_grafted.src
+	$(Q)$(python_cmd) tools/graft.py build/$*.src build/$*_donor.src build/$*_grafted.src
 	$(Q)build/shckit apply $(PATCHES:%=-p %) -o build/$*_patched.src build/$*_grafted.src
 	$(Q)$(call asmsh,build/$*_patched.src,$(ASMFLAGS))
 	$(Q)touch $@
@@ -1054,7 +1064,7 @@ REGIONAL_SRC := $(shell grep -l '\\&REGION' /dev/null $(ASM_SRC))
 region_src = $(foreach s,$1,$(if $(filter $s,$(REGIONAL_SRC)),build/view/$s,$s))
 $(REGIONAL_SRC:%=build/view/%): build/view/%: % $(REGION_TOOLS)
 	$(Q)mkdir -p $(@D)
-	$(Q)python3 tools/regions.py --lines $(REGION) $< > $@.tmp && mv $@.tmp $@
+	$(Q)$(python_cmd) tools/regions.py --lines $(REGION) $< > $@.tmp && mv $@.tmp $@
 # tools/data.py and the modules it imports
 DATA_TOOLS := tools/data.py tools/items.py tools/cdata.py $(C_TOOLS) tools/offsets.py \
 	tools/shc_listing.py $(CONFIG_TOOLS)
@@ -1130,7 +1140,8 @@ accept:
 		echo "build/accept.txt: the tree differs from $$commit"; exit 1; fi; \
 	for gate in $(ACCEPT_GATES); do \
 		printf '  %-6s %s\n' gate "$(ACCEPT_MAKE) $$gate"; \
-		env $(addprefix -u ,$(ACCEPT_UNSET)) $(ACCEPT_ENV) $(ACCEPT_MAKE) $$gate; status=$$?; \
+		env $(addprefix -u ,$(ACCEPT_UNSET)) $(ACCEPT_ENV) $(if $(value PYTHON),PYTHON=$(python_cmd)) \
+			$(ACCEPT_MAKE) $$gate; status=$$?; \
 		echo "gate     $$status  $(ACCEPT_MAKE) $$gate" >> build/accept.txt || exit 1; \
 		[ $$status = 0 ] || exit $$status; \
 	done; \
@@ -1161,10 +1172,10 @@ stub-includes: stub-bodies $(TEXTS) $(VALUES)
 $(STUB_OBJ): | stub-bodies
 
 $(TEXTS): build/stub/%/text.inc: %.c $(DATA_TOOLS)
-	$(Q)python3 tools/data.py --texts $< $@
+	$(Q)$(python_cmd) tools/data.py --texts $< $@
 
 $(VALUES): build/stub/%/values.inc: %.c $(DATA_TOOLS)
-	$(Q)python3 tools/data.py --values $< $@
+	$(Q)$(python_cmd) tools/data.py --values $< $@
 
 # A stub builds with zero bodies and values and placeholder texts, and writes
 # the listing whose offsets tools/data.py --offsets reads. This rule's stubs
@@ -1296,7 +1307,7 @@ $(Q)touch $@
 endef
 offsets_recorded = $(if $(COMPILING),$(call adopted,$1,$2))
 $(BUILT_OFFSETS): build/offsets/%.txt: %.c build/stub/%.obj build/reads/%.d $(DATA_TOOLS)
-	$(Q)python3 tools/data.py --offsets $< build/stub/$*.lis build/reads/$*.d $@
+	$(Q)$(python_cmd) tools/data.py --offsets $< build/stub/$*.lis build/reads/$*.d $@
 $(BUILT_OFFSETS:.txt=.ok): build/offsets/%.ok: $$(call offsets_of,$$*) build/offsets/%.txt $$(call offsets_recorded,$$(call offsets_of,$$*),hold_offsets)
 	$(hold_offsets)
 # A body source with no table stops make where a rule comes to read the
@@ -1330,7 +1341,7 @@ $(BODY_C:%.c=build/gen/%/bodies.txt): build/gen/%/bodies.txt: | build/offsets/%.
 endif
 $(foreach i,$(GEN_INC_FILES),$(eval $(dir $i)bodies.txt: $i))
 $(GEN_INC_FILES): ;
-write_bodies = python3 tools/data.py --bodies $(call disc_image,$(BODIES_IMAGE)) $< $(call offsets_of,$(<:.c=)) \
+write_bodies = $(python_cmd) tools/data.py --bodies $(call disc_image,$(BODIES_IMAGE)) $< $(call offsets_of,$(<:.c=)) \
 	build/reads/$(<:.c=.d) $(@D) $(BODIES_IMAGE)
 define bodies
 build/gen/$(1:.c=)/bodies.txt: private BODIES_IMAGE := $2
@@ -1345,7 +1356,7 @@ $(BODY_C:%.c=build/gen/%/bodies.txt): build/gen/%/bodies.txt: $$(call disc_recor
 # from the disc. Its .c.d file names the sources and headers whose types lay
 # out its rows of C types. It depends on the record of its command, as the
 # bodies do
-write_range = python3 tools/data.py $< $(@:build/%=%) $@
+write_range = $(python_cmd) tools/data.py $< $(@:build/%=%) $@
 define generate
 build/gen/$1/%.c: $(call disc_image,$1) $(call verified,$(call disc_image,$1)) $(call tables,$1) $(call image_dir,$1)/data.txt $(DATA_TOOLS) \
 		$$$$(call disc_recorded,$(call disc_image,$1),write_range)
@@ -1375,7 +1386,7 @@ endif
 # rule of its own names, as the bodies' does: the content's rule names
 # CONFIG's IMAGE/data.txt, so that generate's pattern takes a missing one for
 # a file that ought to exist, and stops make
-write_content = python3 tools/content.py $< $@
+write_content = $(python_cmd) tools/content.py $< $@
 define content
 build/gen/$1/content.c: $(call disc_image,$1) $(call verified,$(call disc_image,$1)) $(call tables,$1) $(call image_dir,$1)/data.txt tools/content.py tools/stages.py tools/memory.py tools/bodies.py $(DATA_TOOLS) | $(patsubst build/$1/%.bin,build/gen/%/bodies.txt,$(filter build/$1/%,$(BODY_LINKS)))
 	@$$(call status,data,$$@)
@@ -1412,19 +1423,19 @@ $(filter-out $(PATCHED_OBJ),$(C_OBJ) $(ASM_OBJ)): $$(unaligned)
 $(LINKS): build/%.bin: $$(call object,$$*) $$(call tables,$$(call image,$$*)) tools/link.py tools/shc_object.py \
 		$(CONFIG_TOOLS) $(R32_ID)
 	@$(call status,link,$@)
-	$(Q)python3 tools/link.py $< $(call image,$*)
+	$(Q)$(python_cmd) tools/link.py $< $(call image,$*)
 
 $(STUB_LINKS): build/stub/%.bin: $$(call stub_object,$$*) $$(call tables,$$(call image,$$*)) tools/link.py \
 		tools/shc_object.py $(CONFIG_TOOLS) $(R32_ID)
 	@$(call status,link,$@)
-	$(Q)python3 tools/link.py $< $(call image,$*)
+	$(Q)$(python_cmd) tools/link.py $< $(call image,$*)
 
 # Build each image from its linked bytes and fill, which tools/splice.py
 # checks against the original: the file in orig/, or for a .PRS file the .BIN
 # build/gen/img/ decodes it to. A stored byte nothing writes fails the splice
 # rather than fall back to the original's. The disc's data comes in through
 # the sources and gen/ ranges that import it
-splice = python3 tools/splice.py $< $@ $(if $(VERBOSE),--verbose) $(ROUTES)
+splice = $(python_cmd) tools/splice.py $< $@ $(if $(VERBOSE),--verbose) $(ROUTES)
 SPLICE_TOOLS := tools/splice.py tools/bodies.py $(REGION_TOOLS) $(CONFIG_TOOLS) tools/link.py tools/shc_object.py \
 	tools/code_ranges.py
 $(addprefix build/,$(filter %.BIN,$(DISC))): build/%: orig/% build/verified/%.ok $(SPLICE_TOOLS)
@@ -1447,7 +1458,7 @@ $(IMAGES): $(R32_ID)
 $(RELINKED): build/relink/%.bin: $$(call spliced,$$*) $$(call tables,$$*) tools/relink.py tools/link.py \
 		tools/shc_object.py $(CONFIG_TOOLS) tools/kept.py tools/code_ranges.py $(R32_ID)
 	@$(call status,relink,$(call spliced,$*))
-	$(Q)python3 tools/relink.py $* $(call spliced,$*) $(if $(VERBOSE),--verbose)
+	$(Q)$(python_cmd) tools/relink.py $* $(call spliced,$*) $(if $(VERBOSE),--verbose)
 
 # The shift test, once an image's whole link matches its splice: link it at
 # two shifted bases too, and list the words that keep a value in its span,
@@ -1455,7 +1466,7 @@ $(RELINKED): build/relink/%.bin: $$(call spliced,$$*) $$(call tables,$$*) tools/
 # and rewrites build/relink/IMAGE.bin, so it compares that link with the
 # splice again
 $(FIXED): build/relink/%/fixed.txt: build/relink/%.bin $(CONFIG)/kept.txt
-	$(Q)python3 tools/relink.py $* $(call spliced,$*) --shift
+	$(Q)$(python_cmd) tools/relink.py $* $(call spliced,$*) --shift
 
 build/relink/fixed.txt: $(FIXED)
 	$(Q)cat $^ > $@
@@ -1470,7 +1481,7 @@ build/%.PRS: build/%.BIN build/prskit
 build/verified/%.ok: orig/% $(CONFIG)/SHA256SUMS
 	$(Q)mkdir -p $(@D)
 	$(Q)awk '$$2 == "$<"' $(CONFIG)/SHA256SUMS | grep -q . || (echo '$<: not in $(CONFIG)/SHA256SUMS'; false)
-	$(Q)awk '$$2 == "$<"' $(CONFIG)/SHA256SUMS | sha256sum -c --quiet - || { python3 tools/regions.py --whose "$<" --for "$(REGION)"; echo '$<: not the original file; replace it'; false; }
+	$(Q)awk '$$2 == "$<"' $(CONFIG)/SHA256SUMS | sha256sum -c --quiet - || { $(python_cmd) tools/regions.py --whose "$<" --for "$(REGION)"; echo '$<: not the original file; replace it'; false; }
 	$(Q)touch $@
 
 # Take the original files from orig/, extracting those it lacks from a GDI
@@ -1524,7 +1535,7 @@ unpack: build/gdi
 	$(Q)for f in $(MISSING:orig/%=%); do \
 		rows=$$(awk -v f="orig/$$f" '$$2 == f { print $$1 "  build/unpack/" substr(f, 6) }' $(CONFIG)/SHA256SUMS); \
 		[ -n "$$rows" ] || { echo "orig/$$f: not in $(CONFIG)/SHA256SUMS"; exit 1; }; \
-		echo "$$rows" | sha256sum -c --quiet --status - || { python3 tools/regions.py --whose "build/unpack/$$f" --for "$(REGION)" --path "$$f"; echo $(call quoted,$(GDI_IMAGE))": its $$f isn't the original"; exit 1; }; \
+		echo "$$rows" | sha256sum -c --quiet --status - || { $(python_cmd) tools/regions.py --whose "build/unpack/$$f" --for "$(REGION)" --path "$$f"; echo $(call quoted,$(GDI_IMAGE))": its $$f isn't the original"; exit 1; }; \
 	done
 	$(Q)for f in $(MISSING:orig/%=%); do \
 		mkdir -p "$$(dirname "orig/$$f")" && mv "build/unpack/$$f" "orig/$$f" || exit 1; \
@@ -1538,7 +1549,7 @@ endif
 VENDORED := gdi prskit shckit
 build/tools/vendored.ok: tools/SHA256SUMS $(VENDORED:%=tools/%) $(wildcard $(VENDORED:%=tools/%/*)) \
 		tools/vendor.py tools/sums.py $(IMAGE_TOOLS)
-	$(Q)python3 tools/vendor.py --check
+	$(Q)$(python_cmd) tools/vendor.py --check
 	$(Q)mkdir -p $(@D) && touch $@
 
 # The vendored tools build with their repositories' flags, once the check
@@ -1620,7 +1631,7 @@ $(CLANG_TOOLS) &: $(if $(UNINSTALLED),FORCE)
 	@$(call status,fetch,$(CLANG_TIDY_WHEEL))
 	$(Q)$(call fetch,https://files.pythonhosted.org/packages/py2.py3/c/clang-tidy/$(notdir $(CLANG_TIDY_WHEEL)),$(CLANG_TIDY_WHEEL))
 	@$(call status,venv,tools/llvm)
-	$(Q)python3 -m venv tools/llvm
+	$(Q)$(python_cmd) -m venv tools/llvm
 	$(Q)rm -f $(INSTALLED)
 	$(Q)$(LLVM)/pip install -q --no-index --no-deps --force-reinstall $(CLANG_FORMAT_WHEEL) $(CLANG_TIDY_WHEEL)
 	$(Q)rm $(CLANG_FORMAT_WHEEL) $(CLANG_TIDY_WHEEL)
@@ -1681,27 +1692,27 @@ build/lint/asm.ok: $(call region_src,$(ASM_SRC)) build/shckit build/lint/files.t
 build/lint/tags.ok: $(C_FILES) $(ENGINE_FILES) $(ASM_SRC) $(TABLES) tools/tags.py $(C_TOOLS) \
 		$(CONFIG_TOOLS) build/lint/files.txt
 	@$(call status,tags,$(words $(call here,$(C_FILES)) $(ENGINE_FILES) $(ASM_SRC)) files)
-	$(Q)python3 tools/tags.py $(call here,$(C_FILES)) $(ENGINE_FILES) $(ASM_SRC)
+	$(Q)$(python_cmd) tools/tags.py $(call here,$(C_FILES)) $(ENGINE_FILES) $(ASM_SRC)
 	$(Q)mkdir -p $(@D) && touch $@
 
 # tools/guards.py checks an assembly source's tests of REGION too
 build/lint/guards.ok: $(C_FILES) $(ENGINE_FILES) $(ASM_SRC) tools/guards.py $(C_TOOLS) build/lint/files.txt
 	@$(call status,guards,$(words $(C_FILES) $(ENGINE_FILES) $(ASM_SRC)) files)
-	$(Q)python3 tools/guards.py $(C_FILES) $(ENGINE_FILES) $(ASM_SRC)
+	$(Q)$(python_cmd) tools/guards.py $(C_FILES) $(ENGINE_FILES) $(ASM_SRC)
 	$(Q)mkdir -p $(@D) && touch $@
 
 # tools/asms.py reads config/asms.txt for the reason each asm statement that
 # stands against one of its rules gives
 build/lint/asms.ok: $(C_FILES) $(ENGINE_FILES) config/asms.txt tools/asms.py $(C_TOOLS) build/lint/files.txt
 	@$(call status,asms,$(words $(C_FILES) $(ENGINE_FILES)) files)
-	$(Q)python3 tools/asms.py $(C_FILES) $(ENGINE_FILES)
+	$(Q)$(python_cmd) tools/asms.py $(C_FILES) $(ENGINE_FILES)
 	$(Q)mkdir -p $(@D) && touch $@
 
 # tools/windows.py verifies every guarded turn/place kernel window in src/ and
 # modules/ against the shipped matrix window it replaces
 build/lint/windows.ok: $(C_FILES) tools/windows.py $(REGION_TOOLS) build/lint/files.txt
 	@$(call status,windows,turn windows)
-	$(Q)python3 tools/windows.py --check
+	$(Q)$(python_cmd) tools/windows.py --check
 	$(Q)mkdir -p $(@D) && touch $@
 
 # A cached check depends too on the recipe and options this file gives it

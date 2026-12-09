@@ -93,7 +93,7 @@ $(call record,$(NATIVE)/sources.txt,$(sort $(NATIVE_SOURCES)))
 $(NATIVE)/marked.mk: engine/tools/marks.py engine/dc/dreamcast.h $(NATIVE_SOURCES) $(NATIVE)/sources.txt \
 		$(NATIVE_MK) $(NATIVE)/request.txt $(C_TOOLS) $(IMAGE_TOOLS)
 	@$(call status,marks,$(NATIVE_TREE))
-	$(Q)python3 engine/tools/marks.py tree $(NATIVE_TREE)
+	$(Q)$(python_cmd) engine/tools/marks.py tree $(NATIVE_TREE)
 	$(Q)echo '# $(NATIVE_TREE) is current' > $@
 include $(NATIVE)/marked.mk
 endif
@@ -170,10 +170,10 @@ NATIVE_DOUBLE_FLOAT := $(shell awk '/SDK \+= .*-double=float/ { for (i = 1; i <=
 $(foreach s,$(NATIVE_DOUBLE_FLOAT),$(eval $(NATIVE)/obj/$s.o: private SDK += -double=float))
 native_pass = $(NATIVE_CC) $(call native_pass_flags,$2,$3) $1 -E -MD -MP -MT $@ -MF $(@:.o=.d) \
 	-o $(@:.o=.i) $< && \
-	python3 tools/floats.py --shc $2 $(filter -fpu=single -double=float -aggressive=2,$3) $(@:.o=.i) && \
-	python3 engine/tools/marks.py mark $(NATIVE_TREE) $(@:.o=.i) && \
+	$(python_cmd) tools/floats.py --shc $2 $(filter -fpu=single -double=float -aggressive=2,$3) $(@:.o=.i) && \
+	$(python_cmd) engine/tools/marks.py mark $(NATIVE_TREE) $(@:.o=.i) && \
 	$(NATIVE_CC) $(call native_pass_flags,$2,$3) -S -emit-llvm -Xclang -disable-llvm-passes -o $(@:.o=.ll) $(@:.o=.i) && \
-	python3 engine/tools/refs.py $(@:.o=.ll) $(NATIVE_REFS) && \
+	$(python_cmd) engine/tools/refs.py $(@:.o=.ll) $(NATIVE_REFS) && \
 	$(NATIVE_CC) $(call native_pass_flags,$2,$3) -c -o $@ $(@:.o=.ll)
 NATIVE_GAME_INC := sdk/include $(addprefix $(NATIVE_TREE)/,src modules events) build/gen/src build/gen/modules \
 	build/gen/events build/gen/sdk
@@ -291,7 +291,7 @@ $(NATIVE)/obj/engine/native/%.o: engine/native/%.c engine/tools/refs.py $(NATIVE
 	$(Q)mkdir -p $(@D)
 	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -Wall -Wextra -Werror -Wno-microsoft-anon-tag -MD -MP -MT $@ \
 		-MF $(@:.o=.d) -S -emit-llvm -Xclang -disable-llvm-passes -o $(@:.o=.ll) $<
-	$(Q)python3 engine/tools/refs.py $(@:.o=.ll) --base $(NATIVE_DOMAIN) --host
+	$(Q)$(python_cmd) engine/tools/refs.py $(@:.o=.ll) --base $(NATIVE_DOMAIN) --host
 	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -w -c -o $@ $(@:.o=.ll)
 # The movies' MPEG-1 decoder, pl_mpeg's one header, fetched at the commit
 # tools/SHA256SUMS sums, under the MIT licence the header gives. It keeps the
@@ -320,10 +320,10 @@ NATIVE_SA1_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) $(if $(NATIVE_WINDOWS),-DNO
 # marks of them and refs.py, and writes $@'s .d file, which names the
 # headers it read, the game's and the SDK's among them
 native_ninja = $(NATIVE_CC) $(NATIVE_SA1_CFLAGS) -E -MD -MP -MT $@ -MF $(@:.o=.d) -o $(@:.o=.i) $< && \
-	python3 engine/tools/marks.py ninja $(@:.o=.i) && \
+	$(python_cmd) engine/tools/marks.py ninja $(@:.o=.i) && \
 	$(NATIVE_CC) $(NATIVE_SA1_CFLAGS) $1 -Wno-unused-command-line-argument -S -emit-llvm -Xclang -disable-llvm-passes \
 		-o $(@:.o=.ll) $(@:.o=.i) && \
-	python3 engine/tools/refs.py $(@:.o=.ll) --base $(NATIVE_DOMAIN) --host && \
+	$(python_cmd) engine/tools/refs.py $(@:.o=.ll) --base $(NATIVE_DOMAIN) --host && \
 	$(NATIVE_CC) $(NATIVE_SA1_CFLAGS) -w -Wno-unused-command-line-argument -c -o $@ $(@:.o=.ll)
 $(NATIVE)/obj/engine/sa1/%.o: engine/sa1/%.c $(NATIVE_PRELUDE) engine/tools/marks.py engine/tools/refs.py \
 		$(NATIVE_NEEDS) $(NATIVE_HEADERS)
@@ -337,7 +337,7 @@ $(NATIVE)/asm.c: engine/tools/asm2c.py $(foreach f,$(NATIVE_ASM),$(firstword $(s
 		$(NATIVE_EXPLORED) $(REGION_TOOLS)
 	@$(call status,asm2c,$@)
 	$(Q)mkdir -p $(@D)
-	$(Q)python3 engine/tools/asm2c.py $@ $(NATIVE_ASM) $(NATIVE_EXPLORING)
+	$(Q)$(python_cmd) engine/tools/asm2c.py $@ $(NATIVE_ASM) $(NATIVE_EXPLORING)
 # $(call native_reads,FLAGS) writes $@'s .d file, the headers $< reads under
 # FLAGS, for an object one command compiles. It runs ahead of the compile:
 # clang writes a .d file after the object of the same command, and an object
@@ -410,13 +410,13 @@ NATIVE_MEMORY := $(MEMORY_TOOLS) \
 NATIVE_ANCHORS := $(NATIVE)/anchors.txt
 $(NATIVE_ANCHORS): $(NATIVE_MEMORY) $(filter config/%,$(TABLES)) engine/mk/native.mk
 	$(Q)mkdir -p $(@D)
-	$(Q)python3 -c 'import sys; sys.path[:0] = ["tools"]; import images, memory; \
+	$(Q)$(python_cmd) -c 'import sys; sys.path[:0] = ["tools"]; import images, memory; \
 		[print(image, name, at) for image, names in memory.contract(images.images()).anchored.items() \
 			for name, at in names.items()]' > $@.tmp && mv $@.tmp $@
 NATIVE_DEFSYM := $(if $(NATIVE_WINDOWS),--defsym ,-Wl$(comma)--defsym$(comma))
 native_anchors = $$(awk -v p=$1 '$$1 == p { print $$2, $$3 }' $(NATIVE_ANCHORS) | \
 	while read name at; do printf ' $(NATIVE_DEFSYM)%s=0x%x' $$name $$(($(NATIVE_DOMAIN) + at)); done)
-NATIVE_PARTIAL := $(if $(NATIVE_WINDOWS),python3 engine/tools/coff.py -r,$(NATIVE_CC) $(NATIVE_ARCH) -r -nostdlib \
+NATIVE_PARTIAL := $(if $(NATIVE_WINDOWS),$(python_cmd) engine/tools/coff.py -r,$(NATIVE_CC) $(NATIVE_ARCH) -r -nostdlib \
 	-Wl$(comma)-d)
 $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.r): $(NATIVE)/program-%.r: $(NATIVE_OBJ) $(NATIVE_ANCHORS) $(NATIVE_COFF) \
 		$(NATIVE_LINKED)
@@ -425,12 +425,12 @@ $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.r): $(NATIVE)/program-%.r: $(NATIVE_OBJ)
 $(NATIVE)/programs.c: engine/tools/programs.py config/imports.txt $(CONFIG)/1st_read/imports.txt $(NATIVE_MEMORY) \
 		$(NATIVE_REST_OBJ) $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.r) $(NATIVE_LINKED) $(NATIVE_EXPLORED)
 	@$(call status,programs,$@)
-	$(Q)NM=$(NATIVE_NM) python3 engine/tools/programs.py $(NATIVE_EXPLORING) $(NATIVE) $(NATIVE_PROGRAMS) -- \
+	$(Q)NM=$(NATIVE_NM) $(python_cmd) engine/tools/programs.py $(NATIVE_EXPLORING) $(NATIVE) $(NATIVE_PROGRAMS) -- \
 		$(NATIVE_REST_OBJ)
 # PE gives no section's bounds by name: there a program's section sorts
 # between programs.c's two marks of it, by the name after its $
 native_section = $(if $(NATIVE_WINDOWS),'.$1$$sa1_$2$$m',sa1_$1_$2)
-NATIVE_OBJCOPY := $(if $(NATIVE_WINDOWS),python3 engine/tools/coff.py,objcopy)
+NATIVE_OBJCOPY := $(if $(NATIVE_WINDOWS),$(python_cmd) engine/tools/coff.py,objcopy)
 $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.o): $(NATIVE)/program-%.o: $(NATIVE)/program-%.r $(NATIVE)/programs.c \
 		$(NATIVE_COFF)
 	$(Q)$(NATIVE_OBJCOPY) --redefine-syms=$(NATIVE)/rename-$*.txt --keep-global-symbols=$(NATIVE)/keep-$*.txt \
@@ -462,7 +462,7 @@ $(NATIVE)/stubs.c: $(NATIVE_LINK_OBJ) engine/tools/stubs.py engine/native/stubs.
 		$(NATIVE_MEMORY) $(CONFIG)/1st_read/symbols.txt $(CONFIG)/1st_read/imports.txt \
 		$(foreach i,advertise b_robo b_e101_r loader,$(CONFIG)/$i/splits.txt) $(NATIVE_LINKED) $(NATIVE_EXPLORED)
 	@$(call status,stubs,$@)
-	$(Q)NM=$(NATIVE_NM) python3 engine/tools/stubs.py $@ $(NATIVE_LINK_OBJ) --aliases $(NATIVE)/aliases.txt \
+	$(Q)NM=$(NATIVE_NM) $(python_cmd) engine/tools/stubs.py $@ $(NATIVE_LINK_OBJ) --aliases $(NATIVE)/aliases.txt \
 		--base $(NATIVE_DOMAIN) $(if $(NATIVE_WINDOWS),--libraries $(NATIVE_LIBRARIES)) $(NATIVE_EXPLORING)
 # Windows' C library: the UCRT's, mingw's, its POSIX clocks' and compiler-rt's
 NATIVE_LIBRARIES = $(addprefix $(LLVM_MINGW)/x86_64-w64-mingw32/lib/,libucrt.a libmingwex.a libmingw32.a \
@@ -546,7 +546,7 @@ endif
 $(NATIVE)/census.txt: engine/tools/census.py $(NATIVE_MK) $(NATIVE)/request.txt
 	@$(call status,census,$@)
 	$(Q)mkdir -p $(@D)
-	$(Q)python3 engine/tools/census.py $(NATIVE_CC) $@
+	$(Q)$(python_cmd) engine/tools/census.py $(NATIVE_CC) $@
 
 # How many vsyncs the slice runs headless, the stage and act it begins
 # after the opening, Emerald Coast's first, and the disc it
@@ -679,7 +679,7 @@ engine-test: engine-sa1
 engine-sa1: build/engine/tests/sa1 build/engine/tests/pictures
 	$(Q)$< build/engine/tests/sa1.capture
 	$(Q)build/engine/tests/pictures build/engine/tests/sa1.capture
-	$(Q)python3 engine/tests/boundary.py
+	$(Q)$(python_cmd) engine/tests/boundary.py
 	@$(call status,sa1,the adapter's contracts$(comma) its capture through a client$(comma) and what a backend may read)
 .PHONY: engine-sa1
 
@@ -691,7 +691,7 @@ engine-sa1: build/engine/tests/sa1 build/engine/tests/pictures
 # fails
 engine-test: engine-native-tools
 engine-native-tools: $(call play_math_reference,$(PLAY_MATH_HOST))
-	$(Q)out=$$(PLAY_MATH='$^' python3 engine/tests/native_tools.py 2>&1) || { echo "$$out"; exit 1; }; \
+	$(Q)out=$$(PLAY_MATH='$^' $(python_cmd) engine/tests/native_tools.py 2>&1) || { echo "$$out"; exit 1; }; \
 		echo "$$out" | tail -n 1
 	@$(call status,native,the slice's passes$(comma) its textures$(comma) its reads of the disc$(comma) the memory card$(comma) the threads and its symbols)
 .PHONY: engine-native-tools

@@ -299,7 +299,7 @@ gcc_flags = $(GCCFLAGS) $(if $(filter $(GCC_IGNORE_SHC_O0),$<),,$(if $(filter -o
 # is in place, so it stays for a compile that fails
 gcc = mkdir -p $(@D) && (LC_ALL=C $(SH_ELF)/bin/sh-elf-gcc $(call gcc_flags,$2) $(if $4,-iquote $(<D)) \
 	$(addprefix -I,$(subst $(comma), ,$1)) -fdiagnostics-plain-output -MD -MP -MT $@ -MF $(@:.o=.d).tmp $(if $3,-E \
-	$(or $4,$<) > $(@:.o=.i) && python3 tools/floats.py \
+	$(or $4,$<) > $(@:.o=.i) && $(python_cmd) tools/floats.py \
 	$(strip --shc $3 $(filter -fpu=single -double=float -aggressive=2,$2)) \
 	--system $(SH4ZAM_INCLUDE) $(@:.o=.i) && LC_ALL=C $(SH_ELF)/bin/sh-elf-gcc $(call gcc_flags,$2) \
 	-fdiagnostics-plain-output -c -o $@ $(@:.o=.i),-c -o $@ $(or $4,$<))) $(gcc_quiet) && \
@@ -487,8 +487,8 @@ $(DC_DIVIDE_LIB): $(DC_DIVIDE_OBJ) $(LD_ID) $$(call dc_recorded,$(DC_DIVIDE_OBJ)
 # tools/float_asm.py says
 define dc_assemble
 $(Q)mkdir -p $(@D)
-$(Q)python3 tools/tags.py --abi $(CONTRACTS:%=--contract %) $<
-$(Q)python3 tools/floats.py --assembly $<
+$(Q)$(python_cmd) tools/tags.py --abi $(CONTRACTS:%=--contract %) $<
+$(Q)$(python_cmd) tools/floats.py --assembly $<
 $(Q)build/shckit translate -o build/dc/$*.s $(call region_src,$<)
 $(Q)$(SH_ELF)/bin/sh-elf-as $(GASFLAGS) -o $@ build/dc/$*.s
 endef
@@ -502,9 +502,9 @@ $(DC_ASM_OBJ): build/dc/%.o: %.src $$(call region_src,$$*.src) build/shckit tool
 # translates for the C's file-scope asm to include. Where every block lies on
 # the matching side of a guard, the text is empty. shckit refuses an empty text,
 # so the split translates none, and the C includes none
-split = mkdir -p $(@D) && python3 tools/tags.py --abi $(CONTRACTS:%=--contract %) $< && \
-	python3 tools/inline.py $< build/dc/$*.c build/dc/$*_inline.src && \
-	python3 tools/floats.py --assembly build/dc/$*_inline.src && \
+split = mkdir -p $(@D) && $(python_cmd) tools/tags.py --abi $(CONTRACTS:%=--contract %) $< && \
+	$(python_cmd) tools/inline.py $< build/dc/$*.c build/dc/$*_inline.src && \
+	$(python_cmd) tools/floats.py --assembly build/dc/$*_inline.src && \
 	if [ -s build/dc/$*_inline.src ]; then build/shckit translate -o build/dc/$*_inline.s build/dc/$*_inline.src; \
 	else rm -f build/dc/$*_inline.s; fi
 SPLIT_NEEDS := tools/inline.py $(FLOATS) tools/tags.py $(CONFIG_TOOLS) \
@@ -591,7 +591,7 @@ endif
 # and each name nothing binds to DIR/unbound.txt. It takes
 # config/dreamcast.mk's DC_STARTS as --starts, where that names any. Each
 # image searches SH4ZAM's archive, then the division's
-dc_spec = SH_ELF=$(SH_ELF) python3 tools/spec.py --archive $(DC_SH4ZAM_LIB) --archive $(DC_DIVIDE_LIB)$(if \
+dc_spec = SH_ELF=$(SH_ELF) $(python_cmd) tools/spec.py --archive $(DC_SH4ZAM_LIB) --archive $(DC_DIVIDE_LIB)$(if \
 	$(DC_ADDED), $(subst :, build/dc/,$(DC_ADDED:%.c=--add %.o)))$(if \
 	$(DC_STARTS), --starts $(DC_STARTS)) --list $1/unbound.txt $1/spec.txt
 # make dc's link. tools/spec.py plans it, writing the spec by which
@@ -609,9 +609,9 @@ define dc_link
 $(Q)rm -rf $@ build/dc/disc build/dc/disc.partial
 $(Q)mkdir -p build/dc/link
 $(Q)$(call dc_spec,build/dc/link)
-$(Q)SH_ELF=$(SH_ELF) python3 tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt build/dc/link
-$(Q)SH_ELF=$(SH_ELF) python3 tools/verify.py --abi='$(GCC_ABI)' build/dc/link/spec.txt build/dc/link
-$(Q)SH_ELF=$(SH_ELF) python3 tools/publish.py build/dc/link/spec.txt build/dc/link $@
+$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt build/dc/link
+$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/verify.py --abi='$(GCC_ABI)' build/dc/link/spec.txt build/dc/link
+$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/publish.py build/dc/link/spec.txt build/dc/link $@
 endef
 build/dc/manifest.txt: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB) $(MEMORY_SOURCES) $(DC_PUBLISHED) \
 		config/imports.txt config/declarations.txt $(TABLES) tools/spec.py tools/ld.py tools/verify.py \
@@ -643,7 +643,7 @@ dc-order: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB)
 	@$(call status,order,$(call image_dir,1st_read)/kernel.txt)
 	$(Q)mkdir -p build/dc/order
 	$(Q)$(call dc_spec,build/dc/order)
-	$(Q)SH_ELF=$(SH_ELF) python3 tools/order.py$(DC_SEARCH)$(DC_PACK) build/dc/order/spec.txt build/dc/order
+	$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/order.py$(DC_SEARCH)$(DC_PACK) build/dc/order/spec.txt build/dc/order
 
 # make dc-disc builds its disc from the one .gdi in orig/, the Makefile's
 # GDI_IMAGE, and its tracks
@@ -655,7 +655,7 @@ endif
 dc-disc: build/dc/manifest.txt build/gdi
 	@$(call status,disc,build/dc/disc)
 	$(Q)rm -rf build/dc/disc build/dc/disc.partial
-	$(Q)python3 tools/disc.py $(call quoted,$(GDI_IMAGE)) build/dc/manifest.txt build/dc/disc
+	$(Q)$(python_cmd) tools/disc.py $(call quoted,$(GDI_IMAGE)) build/dc/manifest.txt build/dc/disc
 
 # The census check. The link lays out 1ST_READ.BIN anew, so it waits for the
 # check. Its first pass, census.py --generated --disc, reads each decoded
@@ -680,8 +680,8 @@ CENSUSED := $(filter $(ASM_SRC),$(FIRST_READ_OBJ:build/%.obj=%.src)) \
 dc_composed = $(if $(DC_REPLACED), $(subst :, ,$(DC_REPLACED:%=--replace %)))$(if \
 	$(DC_ADDED), $(subst :, ,$(DC_ADDED:%=--add %)))
 define dc_census
-$(Q)python3 tools/census.py --generated --disc
-$(Q)python3 tools/census.py --dc$(dc_composed)
+$(Q)$(python_cmd) tools/census.py --generated --disc
+$(Q)$(python_cmd) tools/census.py --dc$(dc_composed)
 $(Q)mkdir -p $(@D) && touch $@
 endef
 build/dc/census.ok: $(CENSUSED) $(MOTION_DECODED) $(DC_LINKED) $(call image_dir,1st_read)/census.txt $(TABLES) \
@@ -712,7 +712,7 @@ build/dc/census.ok: $(CENSUSED) $(MOTION_DECODED) $(DC_LINKED) $(call image_dir,
 # and it names the record of the check's command, to which
 # config/dreamcast.mk gives its operands
 define dc_imports
-$(Q)python3 tools/imports.py --uses$(dc_composed)
+$(Q)$(python_cmd) tools/imports.py --uses$(dc_composed)
 $(Q)mkdir -p $(@D) && touch $@
 endef
 build/dc/imports.ok: $(C_FILES) $(foreach p,$(DC_PAIRS),$(lastword $(subst :, ,$p))) $(DC_HEADERS) \
@@ -757,7 +757,7 @@ $(shell mkdir -p $(sort $(dir $(if $(DC_LINKING),$(DC_OBJ),$(DC_CHECKED)))) buil
 endif
 dc-check: build/dc/imports.ok build/dc/check.txt $(READS) $(if $(BODY_C),build/dc/offsets.ok)
 	@$(call status,census,$(call image_dir,1st_read)/census.txt)
-	$(Q)python3 tools/census.py
+	$(Q)$(python_cmd) tools/census.py
 
 # make dc-check reads each body source's table of offsets, one of the
 # Makefile's OFFSETS, which needs no SHC either. tools/offsets.py fails on a
@@ -772,7 +772,7 @@ ifneq ($(DC_GOALS),)
 $(call record,build/dc/offsets.txt,$(OFFSETS))
 endif
 define dc_offsets
-$(Q)python3 tools/offsets.py $(sort $(BODY_C))
+$(Q)$(python_cmd) tools/offsets.py $(sort $(BODY_C))
 $(Q)mkdir -p $(@D) && touch $@
 endef
 build/dc/offsets.ok: build/dc/offsets.txt $(OFFSETS) tools/offsets.py tools/regions.py tools/csource.py \

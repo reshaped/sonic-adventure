@@ -45,7 +45,7 @@ MOVIE_SDK := $(shell find modules/movie/sdk -name '*.c')
 # either, as tools/tags.py reads them: a directive, never a comment or a
 # literal that mentions one. It stops make when tags.py fails, since a
 # partial list would move a source off its route
-inline_asm = $(shell $(TOOL_ENV) python3 tools/tags.py --inline $1)$(if $(filter-out 0,$(.SHELLSTATUS)),$(error tools/tags.py --inline failed; make can't tell which sources hold inline assembly))
+inline_asm = $(shell $(TOOL_ENV) $(python_cmd) tools/tags.py --inline $1)$(if $(filter-out 0,$(.SHELLSTATUS)),$(error tools/tags.py --inline failed; make can't tell which sources hold inline assembly))
 INLINE_C := $(call inline_asm,sdk src $(MOVIE_SDK))
 # GAME_ASMCODE_C builds game C with inline assembly on the game route through
 # assembly (GAME flags and headers). polygon.c uses R32 and R32_GAME.
