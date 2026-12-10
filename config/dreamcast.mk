@@ -22,6 +22,16 @@ DC_REPLACED += $(foreach f,$(NINJA_ZAM),sdk/ninja/$f.c:engine/dc/ninja/$f.c)
 # The game's vector, angle and color math, and its collision meshes' pools
 # and searches, on SH4ZAM
 DC_REPLACED += src/system/math.src:engine/dc/math.c src/collision/mesh.src:engine/dc/mesh.c
+# DC_ABSENT, the C sources an AICAFLOW build links nothing of: the SDK's
+# sound library, in whose place AICAflow has the sound processor
+# (engine/dc/aicaflow/aicaflow_sound.h). Each compiles
+# engine/dc/aicaflow/absent.c, which holds nothing, to its own object, so
+# its image's tables still find the object and the image takes none of the
+# library's code or buffers. Without AICAFLOW there are none
+ifneq ($(AICAFLOW),)
+DC_ABSENT := $(sort $(wildcard sdk/shinobi/sd_*.c))
+DC_REPLACED += $(DC_ABSENT:%=%:engine/dc/aicaflow/absent.c)
+endif
 
 # DC_ADDED, the C an image adds, each as IMAGE:C. C compiles to
 # build/dc/C.o, which IMAGE links after its sources', in this order. The
@@ -33,6 +43,21 @@ DC_ADDED := 1st_read:engine/dc/overlay.c 1st_read:engine/dc/wide.c 1st_read:engi
     1st_read:engine/dc/crash.c 1st_read:engine/dc/sh4zam_splash.c 1st_read:engine/dc/unfused.c \
     1st_read:engine/dc/turn.c 1st_read:engine/dc/xmtrx.c \
     $(patsubst %,1st_read:%,$(filter-out $(foreach r,$(DC_REPLACED),$(word 2,$(subst :, ,$r))),$(NONMATCHING_C)))
+# With AICAFLOW, the main executable adds AICAflow's Shinobi layer, the
+# stand-ins for the SDK's sound library and the middleware's sound ports
+# (engine/dc/aicaflow), and AICAflow's SH4 library, each source of it by
+# the file under lib/ that includes it from the checkout
+ifneq ($(AICAFLOW),)
+DC_ADDED += $(patsubst %,1st_read:engine/dc/aicaflow/%.c,aicaflow_shinobi aicaflow_sound fx mw_afx sfx \
+    $(addprefix lib/,allocator bank dma dsp_scene flow instance ipc scene stream codec firmware))
+# and ADVERTISE adds AICAflow's splash (engine/dc/aicaflow/splash.h): its
+# picture, and AICAflow's sound for it, with the sound's bank and flow, the
+# DSP presets it calls and the builder they are made with. It adds SH4ZAM's
+# splash too, which the main executable has no room for: there, dc.mk
+# compiles engine/dc/sh4zam_splash.c to nothing
+DC_ADDED += $(patsubst %,advertise:engine/dc/aicaflow/%.c,splash lib/splash_audio lib/splash_assets lib/dsp_prefabs lib/dsp \
+    sh4zam_splash)
+endif
 
 # DC_STARTS, the output sections of its data, of .rodata, .data and .bss,
 # joined by commas, that each image whose tables place code starts on the

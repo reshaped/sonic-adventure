@@ -1,11 +1,15 @@
 """Build a disc from the original's .gdi and its tracks, with the files make
 dc's link wrote in their originals' places, and check it.
 
-    python3 tools/disc.py GDI MANIFEST DIR
+    python3 tools/disc.py [--file PATH FILE]... GDI MANIFEST DIR
 
 GDI is the original's .gdi, its tracks beside it, MANIFEST the manifest
 tools/publish.py writes once the checks it names pass, and DIR the
-directory the disc is written to.
+directory the disc is written to. Each --file gives a file of the disc
+that is no image's, by its PATH there, the bytes of FILE: dc.mk gives the
+sound driver AICAflow's firmware so. Such a file is replaced, placed and
+checked as an image's is, by the hash disc.py takes of FILE as it starts,
+and a PATH that is an image's file, or that two --file name, fails.
 
 Each image's file takes its original's place on the disc: its .PRS file,
 which publish compressed from its image, or its .BIN, as the original is
@@ -400,10 +404,11 @@ def check_original_boot(original):
         fail(*problems)
 
 
-def build(original, manifest, out):
+def build(original, manifest, out, others=()):
     """Build the disc at out, from the original's .gdi, original, and the files
     the manifest at manifest names, and check it, as the module docstring
-    gives. The disc is built at out.partial, which takes out's name once
+    gives. others gives each --file, as (disc path, source's path). The disc
+    is built at out.partial, which takes out's name once
     every check passes. out and out.partial must not exist, and a failure or
     an interrupt removes out.partial, check and all, as removed() does.
     Where removed() fails then, build() writes its problem to stderr, and
@@ -419,8 +424,17 @@ def build(original, manifest, out):
     found = read(listed, manifest, known)
     sources = replacements(found.images)
     problems, usage = limits(found.images, terms)
+    hashes, given = dict(found.hashes), {}
+    for path, source in others:
+        if path in sources:
+            problems.append(f"{path}: an image's file, which --file can't give")
+        elif path in given:
+            problems.append(f'{path}: two --file name it')
+        else:
+            given[path], hashes[str(source)] = source, digest(source)
     if problems:
         fail(*problems)
+    sources = dict(sorted({**sources, **given}.items()))
     mapped = regions(gdi('map', original), original)
     on_disc = file_runs(mapped)
     problems = check_sized_files(on_disc)
@@ -434,15 +448,17 @@ def build(original, manifest, out):
     try:
         gdi('rebuild', original, partial, *edits)
         disc = partial / Path(original).name
-        problems = check_rebuilt(disc, partial / 'check', on_disc, sources, placed, found.hashes)
+        problems = check_rebuilt(disc, partial / 'check', on_disc, sources, placed, hashes)
         if problems:
             fail(*problems)
         lines = [f"# the disc tools/disc.py builds from {manifest}: the manifest's hash, then each file it replaced, "
                  'its bytes, sectors and first sector, and what holds it against its limit',
                  f'manifest  {hashlib.sha256(listed).hexdigest()}  {manifest}']
         for path, source in sources.items():
+            held = (f"--file's, where the original holds {on_disc[path].size} bytes" if path in given
+                    else usage[str(source.relative_to(OUT))])
             lines.append(f'file  {path}  {sizes[path]}  {sectors(sizes[path])}  '
-                         f'{placed.get(path, on_disc[path].start)}  {usage[str(source.relative_to(OUT))]}')
+                         f'{placed.get(path, on_disc[path].start)}  {held}')
         save(partial / 'disc.txt', ''.join(f'{line}\n' for line in lines).encode())
         try:
             os.replace(partial, out)
@@ -461,8 +477,10 @@ def main(argv):
     parser.add_argument('original', metavar='GDI', type=Path, help="the original disc's .gdi, its tracks beside it")
     parser.add_argument('manifest', metavar='MANIFEST', type=Path, help="make dc's manifest")
     parser.add_argument('out', metavar='DIR', type=Path, help='where to write the disc')
+    parser.add_argument('--file', metavar=('PATH', 'FILE'), nargs=2, action='append', default=[],
+                        help="a file of the disc that is no image's, and the file whose bytes it takes")
     args = parser.parse_args(argv)
-    build(args.original, args.manifest, args.out)
+    build(args.original, args.manifest, args.out, [(path, Path(source)) for path, source in args.file])
 
 
 if __name__ == '__main__':

@@ -4,6 +4,9 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
+#ifdef AICAFLOW_SOUND
+#include <engine/dc/aicaflow/aicaflow_sound.h>
+#endif
 
 #include "adv02/fog.h"
 #if REGION > REGION_JAPAN

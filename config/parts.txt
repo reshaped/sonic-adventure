@@ -51,6 +51,7 @@
 #   none     neither: a test's own code
 #
 # path                         thing      bin
+engine/dc/aicaflow/            backend    play
 engine/dc/batch.h              backend    picture
 engine/dc/crash.c              game       picture
 engine/dc/crash.h              game       picture

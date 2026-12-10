@@ -8,7 +8,13 @@
  * The artwork is the SH4ZAM project's logo (from the MIT-licensed upstream
  * repository https://github.com/gyrovorbis/sh4zam), belonging to the SH4ZAM
  * project's authors and included here under the upstream repository's notice;
- * this repository's own license does not cover it. */
+ * this repository's own license does not cover it.
+ *
+ * dc.mk's AICAFLOW builds have no room for the splash in the main
+ * executable. They compile this file to nothing there, with
+ * SH4ZAM_SPLASH_ABSENT, and ADVERTISE, which the logos load before the
+ * splash, holds it (engine/dc/aicaflow/sh4zam_splash.c). */
+#ifndef SH4ZAM_SPLASH_ABSENT
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
@@ -2165,3 +2171,4 @@ void sh4zam_splash_release(void)
     njReleaseTexture(&splash_texlist);
     splash_loaded = FALSE;
 }
+#endif

@@ -3,6 +3,9 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
+#ifdef AICAFLOW_SOUND
+#include <engine/dc/aicaflow/aicaflow_sound.h>
+#endif
 #include <sofdec.h>
 #include <stdlib.h>
 
@@ -142,6 +145,11 @@ void main(void)
     while (!game_leaving) {
         timer_start();
         ADXT_ExecServer();
+#ifdef AICAFLOW_SOUND
+        /* AICAflow's part of the frame: its reports, and the streams the
+         * server above asked for */
+        aicaflow_sound_frame();
+#endif
         if (!card_notice_busy()) {
             game_mode_step();
         }
@@ -150,6 +158,10 @@ void main(void)
             vmu_frame_update(game_mode);
         }
         sound_send_queue();
+#ifdef AICAFLOW_SOUND
+        /* the effects the queue asked for */
+        aicaflow_sound_effects();
+#endif
         /* @hack redundant: an empty test of hud_hidden, which keeps the image's
          * CMP/PZ (0x8c056d1c); without it, 83 of 113 words differ */
         if (hud_hidden >= 0) {

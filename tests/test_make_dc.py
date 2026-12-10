@@ -967,9 +967,10 @@ def receipt(root):
 class Gcc(unittest.TestCase):
     def test_aicaflow_assembles_its_adx_decoder_into_the_wrappers_archive_and_changes_nothing_without_it(self):
         # the decoder's object comes from the checkout AICAFLOW names, and the archive holds it after the wrappers'.
-        # Without AICAFLOW make names neither, and the archive's command is as it was
+        # Without AICAFLOW make names neither, and the archive's command is as it was. The link takes the imports
+        # of what only an AICAFLOW build links from the tree's engine/dc/aicaflow/imports.txt
         kernel = 'aicaflow/driver/sh4/src/adx_sh4.s'
-        with stood_in({kernel: DIVIDE}) as root:
+        with stood_in({kernel: DIVIDE, 'engine/dc/aicaflow/imports.txt': ''}) as root:
             status, plain = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
             self.assertEqual(status, 0, plain)
             status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', 'AICAFLOW=aicaflow')

@@ -157,8 +157,10 @@ DC_PAIRS := $(join $(DC_REPLACED_OBJ),$(patsubst %,:%,$(foreach r,$(DC_REPLACED)
 	$(join $(DC_ADDED_OBJ),$(DC_ADDED_C:%=:%))
 # $(call gcc_of,OBJECTS) gives the GCC object of each of OBJECTS, which are
 # SHC's objects under build/. It leaves out each whose source holds inline
-# assembly, which the split's rules build
-gcc_of   = $(patsubst build/%.obj,build/dc/%.o,$(filter-out $(INLINE_C:%.c=build/%.obj),$1))
+# assembly, which the split's rules build, and each a C of DC_REPLACED's
+# compiles to, config/dreamcast.mk's DC_ABSENT
+gcc_of   = $(filter-out $(DC_REPLACED_OBJ),$(patsubst build/%.obj,build/dc/%.o,$(filter-out \
+	$(INLINE_C:%.c=build/%.obj),$1)))
 DC_C_OBJ := $(call gcc_of,$(C_SOURCE_OBJ))
 DC_INLINE_OBJ := $(filter-out $(DC_REPLACED_OBJ),$(patsubst %.c,build/dc/%.o,$(filter-out $(DONOR_C),$(INLINE_C))))
 DC_ASM_OBJ := $(filter-out $(DC_REPLACED_OBJ),$(ASM_SRC:%.src=build/dc/%.o))
@@ -235,18 +237,61 @@ ifneq ($(AICAFLOW),)
 DC_ADX_SOURCE := $(AICAFLOW)/driver/sh4/src/adx_sh4.s
 DC_ADX_OBJ := build/dc/aicaflow/adx_sh4.o
 build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += -DAICAFLOW_ADX
+# AICAflow also takes the sound processor in place of the SDK's sound
+# library (engine/dc/aicaflow/aicaflow_sound.h). The objects named here see
+# AICAFLOW_SOUND. The main executable adds AICAflow's library and its layer
+# (config/dreamcast.mk's DC_ADDED), which compile under DC_AICAFLOW_FLAGS:
+# AICAflow without threads or files, its realloc the layer's
+# (afx_shinobi_realloc), the layer's math.h and malloc.h ahead of the
+# SDK's, and the checkout's headers and sources. The disc's sound driver,
+# SONICADV/MASARU.DRV, which the
+# game reads into the work area and gives sdDrvInit, takes AICAflow's
+# firmware, DC_AICAFLOW_DRIVER
+DC_AICAFLOW_FLAGS := -DAFX_HOST_THREADS=0 -DAFX_NO_FILE_IO -Drealloc=afx_shinobi_realloc \
+	-Iengine/dc/aicaflow/include $(addprefix -I$(AICAFLOW)/driver/,host/shim sh4/include include format/include . \
+	splash/src splash/generated)
+# AICAFLOW_REPORT=1 has the sound's counts on kos-tool's console every few
+# seconds, under its GD resident (engine/dc/aicaflow/aicaflow_sound.c)
+DC_AICAFLOW_FLAGS += $(if $(AICAFLOW_REPORT),-DAICAFLOW_REPORT)
+# AICAFLOW_SFX_ONLY=1 keeps the streams, the music and the voices, at no
+# gain: they run as ever, so the game's timing is its own, and the effects
+# are heard alone (engine/dc/aicaflow/mw_afx.c)
+DC_AICAFLOW_FLAGS += $(if $(AICAFLOW_SFX_ONLY),-DAICAFLOW_SFX_ONLY)
+DC_AICAFLOW_DRIVER := build/dc/SONICADV/MASARU.DRV
+# what ADVERTISE, which holds AICAflow's splash, takes of the main
+# executable's AICAflow, for tools/spec.py's --imports
+DC_AICAFLOW_IMPORTS := engine/dc/aicaflow/imports.txt
+# the file holds the firmware and, behind it, the table of QSound's places
+# from the disc's own driver, DC_SDK_DRIVER, for engine/dc/aicaflow/fx.c
+# (tools/qsound.py)
+DC_SDK_DRIVER := build/dc/orig/SONICADV/MASARU.DRV
+$(DC_SDK_DRIVER): build/gdi
+	@$(call status,gdi,$@)
+	$(Q)build/gdi extract $(call quoted,$(GDI_IMAGE)) build/dc/orig SONICADV/MASARU.DRV
+$(DC_AICAFLOW_DRIVER): $(AICAFLOW)/firmware/aicaflow.drv $(DC_SDK_DRIVER) tools/qsound.py tools/tool.py
+	@$(call status,qsound,$@)
+	$(Q)mkdir -p $(@D) && $(python_cmd) tools/qsound.py $< $(DC_SDK_DRIVER) $@
+$(filter build/dc/engine/dc/aicaflow/%,$(DC_ADDED_OBJ)): private GCCFLAGS += $(DC_AICAFLOW_FLAGS)
+# SH4ZAM's splash is ADVERTISE's (engine/dc/aicaflow/sh4zam_splash.c): the
+# main executable's object of it, which its kernel table places, holds
+# nothing
+build/dc/engine/dc/sh4zam_splash.o: private GCCFLAGS += -DSH4ZAM_SPLASH_ABSENT
+build/dc/src/main.o build/dc/src/sound/sound.o build/dc/src/system/frame.o \
+build/dc/sdk/sofdec/mw_sdcs.o build/dc/modules/movie/movie.o build/dc/modules/movie/sdk/mwsfd.o \
+build/dc/src/progress/demo.o: private GCCFLAGS += -DAICAFLOW_SOUND -I.
 endif
 # DC_OBJ is every object make dc builds, from the lists DC_OBJ_LISTS names
 DC_OBJ_LISTS := DC_C_OBJ DC_PAIRED_OBJ DC_INLINE_OBJ DC_ASM_OBJ DC_CONTENT_OBJ DC_SH4ZAM_OBJ DC_DIVIDE_OBJ \
 	DC_ADX_OBJ
 DC_OBJ := $(foreach l,$(DC_OBJ_LISTS),$($l))
 # Stop on an entry of DC_REPLACED that isn't P.src:C or P.c:C, P.src a
-# .src file an image places, P.c one of ASMCODE's and C a C source, and on
+# .src file an image places, P.c one of ASMCODE's or DC_ABSENT's and C a C
+# source, and on
 # one of DC_ADDED that isn't IMAGE:C, C a C source. Stop too where an added
 # C compiles to another source's object
 ifneq ($(DC_GOALS),)
 UNREPLACED := $(strip $(foreach r,$(DC_REPLACED),$(if $(and $(filter 2,$(words $(subst :, ,$r))),\
-	$(filter $(ASM_SRC) $(ASMCODE),$(word 1,$(subst :, ,$r))),$(filter %.c,$(wildcard $(word 2,$(subst :, ,$r))))),,$r)))
+	$(filter $(ASM_SRC) $(ASMCODE) $(DC_ABSENT),$(word 1,$(subst :, ,$r))),$(filter %.c,$(wildcard $(word 2,$(subst :, ,$r))))),,$r)))
 ifneq ($(UNREPLACED),)
 $(error $(UNREPLACED): an entry of DC_REPLACED, and not P.src:C or P.c:C, P.src a .src file an image places, \
 	P.c one of ASMCODE's and C a C source)
@@ -610,7 +655,7 @@ endif
 # image searches SH4ZAM's archive, then the division's
 dc_spec = SH_ELF=$(SH_ELF) $(python_cmd) tools/spec.py --archive $(DC_SH4ZAM_LIB) --archive $(DC_DIVIDE_LIB)$(if \
 	$(DC_ADDED), $(subst :, build/dc/,$(DC_ADDED:%.c=--add %.o)))$(if \
-	$(DC_STARTS), --starts $(DC_STARTS)) --list $1/unbound.txt $1/spec.txt
+	$(DC_STARTS), --starts $(DC_STARTS))$(DC_AICAFLOW_IMPORTS:%= --imports %) --list $1/unbound.txt $1/spec.txt
 # make dc's link. tools/spec.py plans it, writing the spec by which
 # tools/ld.py links each image. The link-time compile's flags reach it as
 # one word, --lto=FLAGS, so that a FLAGS of one flag is no option of
@@ -631,7 +676,8 @@ $(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/verify.py --abi='$(GCC_ABI)' build/dc/l
 $(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/publish.py build/dc/link/spec.txt build/dc/link $@
 endef
 build/dc/manifest.txt: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB) $(MEMORY_SOURCES) $(DC_PUBLISHED) \
-		config/imports.txt config/declarations.txt $(TABLES) tools/spec.py tools/ld.py tools/verify.py \
+		config/imports.txt $(DC_AICAFLOW_IMPORTS) config/declarations.txt $(TABLES) tools/spec.py tools/ld.py \
+		tools/verify.py \
 		tools/decls.py tools/dwarf.py tools/publish.py tools/manifest.py tools/gcclink.py tools/elf.py \
 		$(MEMORY_TOOLS) build/prskit $(LD_ID) $$(call dc_recorded,config/imports.txt,dc_link) | \
 		build/dc/census.ok build/dc/imports.ok
@@ -669,10 +715,13 @@ ifneq ($(FOUND),1)
 $(error dc-disc needs the disc's .gdi and its tracks in orig/, and orig/ holds $(FOUND) .gdi files)
 endif
 endif
-dc-disc: build/dc/manifest.txt build/gdi
+# the files of the disc that are no image's, as tools/disc.py's --file
+# takes them: with AICAFLOW, the sound driver
+DC_DISC_FILES = $(DC_AICAFLOW_DRIVER:%= --file SONICADV/MASARU.DRV %)
+dc-disc: build/dc/manifest.txt build/gdi $(DC_AICAFLOW_DRIVER)
 	@$(call status,disc,build/dc/disc)
 	$(Q)rm -rf build/dc/disc build/dc/disc.partial
-	$(Q)$(python_cmd) tools/disc.py $(call quoted,$(GDI_IMAGE)) build/dc/manifest.txt build/dc/disc
+	$(Q)$(python_cmd) tools/disc.py $(call quoted,$(GDI_IMAGE)) build/dc/manifest.txt build/dc/disc$(DC_DISC_FILES)
 
 # The census check. The link lays out 1ST_READ.BIN anew, so it waits for the
 # check. Its first pass, census.py --generated --disc, reads each decoded

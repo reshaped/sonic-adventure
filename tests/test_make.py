@@ -1410,7 +1410,7 @@ GOALS = {'all', 'relink', 'shift', 'check', 'offsets', 'dc', 'dc-disc', 'dc-chec
          'engine-test', 'accept', 'test', 'lint',
          'review', 'format', 'progress', 'clean', 'help', 'stub-includes'}
 VARIABLES = {'V', 'SEARCH', 'PACK', 'CC', 'PYTHON', 'WIBO', 'R10', 'R26', 'R32', 'V51R03', 'REGION', 'SH_ELF',
-             'AICAFLOW'}
+             'AICAFLOW', 'AICAFLOW_REPORT', 'AICAFLOW_SFX_ONLY'}
 
 
 def written(root):

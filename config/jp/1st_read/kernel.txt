@@ -239,6 +239,12 @@ window   sprite    114
 data     src/draw/model.src        draw_colors
 data     sdk/ninja/njkm.c          _nj_parameterkm_
 data     sdk/ninja/njGlobal.c      _nj_current_matrix_ptr_
+# no kernel reads this, the sound's slots: it takes bytes ld.py would
+# otherwise skip, from the last data row's section up to the 16 KB the
+# rest of .bss starts on. Without it the .bss ahead of task.c's, which
+# starts on the 16 KB by its own alignment, runs past one, and the image
+# past its load area
+data     src/sound/sound.c         sound_slots
 
 over     walk     rare
 over     sweep    mesh

@@ -1,3 +1,6 @@
+/* with AICAFLOW_SOUND, engine/dc/aicaflow/mw_afx.c has these calls, over
+ * AICAflow's streams */
+#ifndef AICAFLOW_SOUND
 /* the sound ports (mw_snd.h): stream ports, their rings in sound memory, and
  * the transfers that fill the rings */
 #include <mw_rna.h>
@@ -1551,4 +1554,5 @@ void mwSndAdjustFlshPosEx(MwSnd *snd, Sint32 nflsh, Sint32 ndata,
     *flshpos = (nflsh + ndata) % (snd->ringsize / snd->bps * 8);
 }
 
+#endif
 #endif
