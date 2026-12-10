@@ -536,22 +536,28 @@ static uint32_t release_ms(const struct split *split, int32_t cents)
 }
 
 /* how long the split's sample plays at a pitch of cents, with its slack.
- * the pitch holds to the chip's eight octaves either way, as pitch_word's */
+ * the pitch holds to the chip's eight octaves either way, as pitch_word's.
+ * in float, whose division the SH-4 does itself, where 64-bit integers
+ * took libgcc's __udivdi3, half a kilobyte of the main image; it may come
+ * out 1 ms short or long of the exact time, which the slack covers. every
+ * conversion goes through int32_t, which the FPU converts itself */
 static uint32_t sample_ms(const struct split *split, int32_t cents)
 {
     int32_t octave;
-    uint64_t rate = (uint64_t)RATE * cents_ratio(cents, &octave);
+    float ms;
+    uint32_t ratio = cents_ratio(cents, &octave);
 
     if (octave < -8) {
-        rate = (uint64_t)RATE * ONE;
+        ratio = ONE;
         octave = -8;
     } else if (octave > 7) {
-        rate = (uint64_t)RATE * 2 * ONE;
+        ratio = 2 * ONE;
         octave = 7;
     }
-    rate = octave >= 0 ? rate << octave : rate >> -octave;
-    return (uint32_t)(((uint64_t)split->loop_end << 16) * 1000 / rate) +
-           ONE_SHOT_SLACK_MS;
+    ms = (float)(int32_t)split->loop_end * (65536000.0F / RATE) /
+         (float)(int32_t)ratio;
+    ms = octave >= 0 ? ms / (float)(1 << octave) : ms * (float)(1 << -octave);
+    return (uint32_t)(int32_t)ms + ONE_SHOT_SLACK_MS;
 }
 
 static void voice_free(struct voice *voice)

@@ -64,7 +64,8 @@ static volatile int irq_pending;
 static int polling;
 
 static Uint32 timer_last;
-static uint64_t timer_counts;
+static uint64_t timer_blocks; /* whole blocks of 3125 counts, 4 ms each */
+static Uint32 timer_rest; /* the counts after them, below 3125 */
 
 int afx_shinobi_init(void)
 {
@@ -337,20 +338,30 @@ void afx_host_thd_pass(void)
 
 /* the milliseconds since syTmrInit(). a count is 1.28 microseconds, and the
  * 32 bits of them wrap in 91 minutes, so a longer gap between two calls
- * loses time. AICAflow measures only waits of a second or less */
+ * loses time. AICAflow measures only waits of a second or less. 3125 counts
+ * are exactly 4 ms, so the time is kept as whole blocks of them and a rest,
+ * and no 64-bit number is divided: the SH-4 does that in libgcc's
+ * __udivdi3, half a kilobyte of the main image */
 uint64_t afx_host_timer_ms_gettime64(void)
 {
     Sint32 mask = get_imask();
-    uint64_t counts;
-    Uint32 now;
+    uint64_t blocks;
+    Uint32 now, diff, rest;
 
     set_imask(IMASK_ALL);
     now = syTmrGetCount();
-    timer_counts += syTmrDiffCount(timer_last, now);
+    diff = syTmrDiffCount(timer_last, now);
     timer_last = now;
-    counts = timer_counts;
+    timer_blocks += diff / 3125;
+    timer_rest += diff % 3125;
+    if (timer_rest >= 3125) {
+        timer_rest -= 3125;
+        timer_blocks++;
+    }
+    blocks = timer_blocks;
+    rest = timer_rest;
     set_imask(mask);
-    return counts * 128 / 100000;
+    return blocks * 4 + rest * 4 / 3125;
 }
 
 void afx_host_thd_sleep(uint32_t milliseconds)
