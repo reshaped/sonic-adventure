@@ -88,6 +88,10 @@ static Sint32 dat_0cab1ee0;
  * count */
 static Sint32 beach_sea_visits;
 static struct beach_sea_ripple beach_sea_ripples[RIPPLES];
+#ifdef NONMATCHING
+/* TRUE while the ripple grid holds non-flat points from a recent ripple */
+static Bool beach_sea_grid_dirty;
+#endif
 
 static void beach_sea_step(struct task *task);
 static void beach_sea_draw(struct task *task);
@@ -111,6 +115,9 @@ void beach_sea_init(struct task *task)
     TASK_TIMER(work) = 0;
     TEXTURE(work) = 0;
     VARS(work)->ripples = 0;
+#ifdef NONMATCHING
+    beach_sea_grid_dirty = FALSE;
+#endif
     work->scl.x = 0.0F;
     VARS(work)->unk_08 = 0.0F;
     point = beach_sea_grid_object.model->points;
@@ -188,6 +195,64 @@ static void beach_sea_step(struct task *task)
     plane = VARS(work)->plane;
     plane->pos[0] = x;
     plane->pos[2] = z;
+#ifdef NONMATCHING
+    /* faster: skip flattening and rebuilding the 676-point ripple grid while no
+     * ripples are active, flattening once when the last ripple expires */
+    count = (int)VARS(work)->ripples;
+    if (count != 0) {
+        point = beach_sea_grid_object.model->points;
+        for (i = 0; i < GRID_POINTS; i++) {
+            point->y = 0.0F;
+            point++;
+        }
+        beach_sea_visits = 0;
+        each = beach_sea_ripples;
+        for (i = 0; i < count; i++) {
+            beach_sea_step_ripple(each);
+            each++;
+        }
+        point = beach_sea_grid_object.model->points;
+        normal = beach_sea_grid_object.model->normals;
+        for (i = 0; i < GRID_POINTS; i++) {
+            normal->y = 1.0F + (point->y * 0.2F);
+            point++;
+            normal++;
+        }
+        count = (int)VARS(work)->ripples;
+        last = &beach_sea_ripples[count - 1];
+        ripple = beach_sea_ripples;
+        for (i = 0; i < count; i++) {
+            if (!(ripple->life > 0.0F)) {
+                Float *from = RIPPLE_FLOATS(last);
+                Float *to = RIPPLE_FLOATS(ripple);
+
+                *to++ = *from++;
+                *to++ = *from++;
+                *to++ = *from++;
+                *to++ = *from++;
+                *to++ = *from++;
+                *to++ = *from++;
+                last--;
+                i--;
+                count--;
+            } else {
+                ripple++;
+            }
+        }
+        VARS(work)->ripples = count;
+        beach_sea_grid_dirty = TRUE;
+    } else if (beach_sea_grid_dirty) {
+        point = beach_sea_grid_object.model->points;
+        normal = beach_sea_grid_object.model->normals;
+        for (i = 0; i < GRID_POINTS; i++) {
+            point->y = 0.0F;
+            normal->y = 1.0F;
+            point++;
+            normal++;
+        }
+        beach_sea_grid_dirty = FALSE;
+    }
+#else
     point = beach_sea_grid_object.model->points;
     for (i = 0; i < GRID_POINTS; i++) {
         point->y = 0.0F;
@@ -242,6 +307,7 @@ static void beach_sea_step(struct task *task)
         }
     }
     VARS(work)->ripples = count;
+#endif
     TASK_TIMER(work)++;
     if (TASK_TIMER(work) > TEXTURE_WAIT) {
         TASK_TIMER(work) = 0;
