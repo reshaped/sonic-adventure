@@ -111,8 +111,8 @@ USAGE = '''%(prog)s --shc RELEASE [FLAG]... [--system DIR]... C
 def main(argv):
     parser = argparse.ArgumentParser(prog='floats', usage=USAGE, description=__doc__.split('\n\n')[0])
     parser.add_argument('c', nargs='?', metavar='C', help="respell and fold C, a source's preprocessed C, in place")
-    parser.add_argument('--shc', choices=('r10', 'r26', 'r32'), metavar='RELEASE',
-                        help='the SHC release that builds the source: r10, r26 or r32')
+    parser.add_argument('--shc', choices=('r10', 'r26', 'r32', 'v51r03'), metavar='RELEASE',
+                        help='the SHC release that builds the source: r10, r26, r32 or v51r03')
     parser.add_argument('-fpu', choices=('single',),
                         help="FLAG: SHC's -fpu=single for the source, which R10 doesn't take")
     parser.add_argument('-double', choices=('float',), help="FLAG: SHC's -double=float for the source")
@@ -128,8 +128,8 @@ def main(argv):
         parser.error('name --shc and C, or --assembly and TEXT')
     if args.shc == 'r10' and args.fpu:
         parser.error('-fpu=single: R10 takes -double=float alone')
-    if args.aggressive and args.shc != 'r32':
-        parser.error('-aggressive=2: the probes read it under R32 alone')
+    if args.aggressive and args.shc not in ('r32', 'v51r03'):
+        parser.error('-aggressive=2: the probes read it under R32 and V51R03 alone')
     if args.assembly:
         problems = assembled(content(args.assembly).decode('latin-1'), args.assembly)
         if problems:

@@ -176,7 +176,7 @@ import elf
 import gcclink
 import ld
 from config import gcc_object
-from images import CONFIG
+from images import CONFIG, home
 from tables import hexa
 from tool import content, fail, publish, remove, stoppable
 
@@ -721,7 +721,7 @@ def reorder(spec, images, image, out, whole=False, pack=False):
     that outgrew its place fails no link. It reads of the pass only .text's
     start, the kernel rows' sections' places and each row's section's
     size, which are alike with the link-time compile and without it."""
-    table, path = CONFIG / image.name / 'kernel.txt', CONFIG / image.name / 'heat.txt'
+    table, path = home(image.name) / 'kernel.txt', home(image.name) / 'heat.txt'
     # each warm row's object, by its PATH: the table's rows are held to them, and each section is aligned as its own
     # says
     objects = {}

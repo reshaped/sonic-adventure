@@ -347,6 +347,7 @@ build/dc/loader/sdk/gdfs.o: private GCCFLAGS += -fdata-sections
 # start, where the main loop reads it. SHC's #pragma section HEAD puts the
 # table in DHEAD
 build/dc/modules/summary/summary.o: private GCCFLAGS += -fdata-sections
+build/dc/modules/alertwnd/card_notice.o: private GCCFLAGS += -fdata-sections
 # Each variable njkm.c and njGlobal.c defines takes a section of its own, so
 # kernel.txt's data rows place only _nj_parameterkm_ and
 # _nj_current_matrix_ptr_ in the padded .bss opener rather than pulling all of

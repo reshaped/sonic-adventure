@@ -318,9 +318,9 @@ unexport CPATH C_INCLUDE_PATH
 # its path from the root, as it names engine/dc/njsprite.h and
 # sdk/ninja/njkamui.h
 DC_INC    := sdk/include,src,.
-# A movie SDK member with inline assembly sees the SDK's headers under GCC
-# too, as under SHC
-$(patsubst %.c,build/dc/%.o,$(filter $(MOVIE_SDK),$(ASMCODE))): ASMCODE_INC := $(SDK_INC)
+# Movie SDK and SDK_ASMCODE_C members with inline assembly see the SDK's
+# headers under GCC too, as under SHC
+$(patsubst %.c,build/dc/%.o,$(filter $(MOVIE_SDK) $(SDK_ASMCODE_C),$(ASMCODE))): ASMCODE_INC := $(SDK_INC)
 
 # make dc builds every GCC object, and links the images
 dc: $(DC_OBJ) build/dc/manifest.txt
@@ -519,6 +519,15 @@ $(filter-out $(DC_REPLACED_OBJ),$(ASMCODE:%.c=build/dc/%.o)): build/dc/%.o: %.c 
 	@$(call status,gcc,$< (split))
 	$(dc_asmcode_split)
 
+define dc_game_asmcode_split
+$(Q)$(split)
+$(Q)$(call gcc,$(GAME_INC),$(GAME),,build/dc/$*.c)
+endef
+$(filter-out $(DC_REPLACED_OBJ),$(GAME_ASMCODE_C:%.c=build/dc/%.o)): build/dc/%.o: %.c $(SPLIT_NEEDS) \
+		$$(call dc_recorded,$$*.c,dc_game_asmcode_split) | $(FETCHED)
+	@$(call status,gcc,$< (split))
+	$(dc_game_asmcode_split)
+
 define dc_patched_split
 $(Q)$(split)
 $(Q)$(call gcc,$(PATCHED_INC),$(SDK),,build/dc/$*.c)
@@ -552,7 +561,7 @@ dc_content_ld = $(SH_ELF)/bin/sh-elf-ld -m shlelf --orphan-handling=error --fata
 dc_content_cmp = cmp -s $(@:.o=.bin) build/$*/content.bin || \
 	(echo "$@: linked at the disc's addresses, it differs from build/$*/content.bin"; false)
 define dc_content
-$(Q)$(call gcc,$(GEN_INC),$(GAME),r32)
+$(Q)$(call gcc,$(GEN_INC),$(GAME),$(if $(filter V51R03,$(GAME_RELEASE)),v51r03,r32))
 $(Q)$(dc_content_ld)
 $(Q)$(dc_content_cmp)
 endef
@@ -660,7 +669,7 @@ dc-disc: build/dc/manifest.txt build/gdi
 # That pass reads the C sources' reads too, to tell which rows of census.txt
 # the first pass counts, and counts the others. The check can't run without
 # census.txt, which it names, so a deleted census.txt stops make
-MOTION_DECODED := $(patsubst SONICADV/%.PRS,build/gen/img/%.BIN,$(MOTIONS))
+MOTION_DECODED := $(patsubst $(DISC_DIR)/%.PRS,build/gen/img/%.BIN,$(MOTIONS))
 FIRST_READ_OBJ := $(call shc_image_obj,1st_read)
 CENSUSED := $(filter $(ASM_SRC),$(FIRST_READ_OBJ:build/%.obj=%.src)) \
 	$(filter $(READS),$(FIRST_READ_OBJ:build/%.obj=build/reads/%.d)) \

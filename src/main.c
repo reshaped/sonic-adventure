@@ -120,11 +120,20 @@ NJS_FOG_TABLE fog_table;
 static Bool game_leaving = FALSE;
 
 #if REGION > REGION_JAPAN
+#ifdef NONMATCHING
+/* GCC links by symbol name rather than address: call sdk/network/ntutl.c's
+ * real exported names instead of the SHC-only sdk_fn_8c10ba12/1e aliases */
+extern void ntUtlSetJumpNumber(Sint16 number);
+extern Sint16 ntUtlGetJumpNumber(void);
+#define sdk_fn_8c10ba12 ntUtlSetJumpNumber
+#define sdk_fn_8c10ba1e ntUtlGetJumpNumber
+#else
 /* two US SDK calls of the system's boot block, without a name or a source on
  * this side yet: one hands the console's menu a number at 0x8c008200 with
  * its "SEGA" mark, the other reads it */
 extern void sdk_fn_8c10ba12(Sint16 number);
 extern int sdk_fn_8c10ba1e(void);
+#endif
 
 #endif
 void main(void)

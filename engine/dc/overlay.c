@@ -821,7 +821,13 @@ static void counter_measure(Uint32 now, enum present_shown shown)
         [HELD_LATE] = 'T',   [HELD_STOPPED] = 'T', [HELD_FULL] = 'C',
         [HELD_FIRST] = 'T',  [HELD_PVR] = 'R',     [HELD_SECOND] = 'T',
         [HELD_BITMAP] = 'B', [HELD_SPARE] = 'E'};
+#if REGION > REGION_JAPAN
+    Uint32 budget =
+        frame_interval *
+        (display_mode == DISPLAY_MODE_PAL50 ? PAL_VSYNC_COUNTS : VSYNC_COUNTS);
+#else
     Uint32 budget = frame_interval * VSYNC_COUNTS;
+#endif
     int busy;
     int gpu;
 
