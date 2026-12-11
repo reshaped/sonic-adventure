@@ -36,15 +36,18 @@ import csource
 import tags
 from code_ranges import CATEGORIES, overlap, written
 from config import Config
-from images import binaries
+from images import CONFIG, PROGRAMS, binaries
 from link import section
+from regions import DEFAULT, chosen, viewed
 from shc_object import section_table
 from tool import content, fail, save
 
-# the number of binaries config/ describes: a repeated event file shares its event's image
-PROGRAMS = 247
 README = Path('README.md')
-OPENING, CLOSING = '<!-- progress -->', '<!-- /progress -->'
+# the lines README.md's numbers lie between: Japan's between the first two, and another region's between its own
+# opening line, which names it, and the second
+OPENING, CLOSING = '<!-- progress -->' if chosen() == DEFAULT else f'<!-- progress {chosen()} -->', '<!-- /progress -->'
+# any region's opening line
+ANY_OPENING = re.compile(r'<!-- progress(?: [a-z][a-z0-9.-]*)? -->')
 # README.md's table rows, in order, each with fnmatch patterns of the config/ names of the images whose game code it
 # counts. An image that no row's patterns match, or that more than one row's match, fails. The SDK libraries' row has no
 # patterns: it counts every image's SDK code instead
@@ -55,7 +58,7 @@ AREAS = (('Main executable', ('1st_read',)),
          ('Bosses', ('b_*',)),
          ('Fields and Chao', ('adv0*', 'al_*', 'tikal_prog')),
          ('Events', ('ev*',)),
-         ('Menus and system', ('advertise', 'summary', 'loader', 'movie')))
+         ('Menus and system', ('advertise', 'summary', 'loader', 'movie', 'alertwnd')))
 # the routes of C sources, whose inline assembly numbers() takes out of C
 C = ('c', 'shckit', 'grafted', 'inline')
 
@@ -93,7 +96,7 @@ def survey():
     PROGRAMS binaries. A repeated event file has no image of its own here."""
     images = [Config(name) for name in binaries()]
     if len(images) != PROGRAMS:
-        fail(f'config/ has {len(images)} binaries, and progress expects {PROGRAMS}')
+        fail(f'{CONFIG}/ has {len(images)} binaries, and progress expects {PROGRAMS}')
     return images
 
 
@@ -150,8 +153,10 @@ def rows(path):
     (listing line, offset, code, line number, text). listing line is the
     number of the listing's line the row is on. offset and line number are
     None where the row gives none. Page headers, totals and blank lines
-    are skipped. Fails on a nonblank line that is no row, no page header and
-    no total, and on a listing that ends before its lists."""
+    are skipped. asmsh marks with a C, before its text, each line it
+    assembles in a group of a conditional, as an .AIF's that tests REGION.
+    Fails on a nonblank line that is no row, no page header and no total,
+    and on a listing that ends before its lists."""
     found = []
     for number, raw in enumerate(content(path).decode('latin-1').split('\r\n'), 1):
         if LISTS.match(raw):
@@ -160,7 +165,8 @@ def rows(path):
             continue
         row = raw.ljust(TEXT)
         if not (NUMBER.fullmatch(row[:5]) and OFFSET.fullmatch(row[6:14]) and CODE.fullmatch(row[15:32])
-                and NUMBER.fullmatch(row[32:37]) and row[5] + row[14] + row[37:TEXT] == ' ' * 7):
+                and NUMBER.fullmatch(row[32:37]) and row[5] + row[14] + row[37] + row[39:TEXT] == ' ' * 6
+                and row[38] in ' C'):
             fail(f'{path}:{number}: not a row of asmsh\'s listing')
         found.append((number, int(row[6:14], 16) if row[6:14].strip() else None, row[15:32].strip(),
                       int(row[32:37]) if row[32:37].strip() else None, row[TEXT:].rstrip()))
@@ -289,7 +295,7 @@ def bodies(source, texts, tables):
     - a body or block whose lines stand nowhere in texts;
     - two whose lines overlap, with neither inside the other;
     - two on the same lines, one with a basis and one open."""
-    text = content(source).decode('latin-1')
+    text = viewed(source, 'latin-1')
     lines, sites = text.split('\n'), []
     ends = [each.line - 1 for each in csource.parse(text).directives if csource.pragma(each) == ['endasm']]
     for line, what, found in tags.check_c(source, text, tables, []):
@@ -326,7 +332,7 @@ def functions(source, texts, tables):
     functions are those tags.check_src() finds. A function's lines run from
     its first label to the next function's first label. A line ahead of the
     first function is open."""
-    text = content(source).decode('latin-1')
+    text = viewed(source, 'latin-1')
     labels = tags.starts(text.split('\n'))
     firsts = sorted((next(run for run in labels if line - 1 in run)[0] + 1, standing(found and found[0]))
                     for line, _, found in tags.check_src(source, text, tables, []))
@@ -529,15 +535,19 @@ def block(counted, patched=0):
 
 
 def rewritten(text, lines):
-    """README.md's text with lines in place of the lines between its markers,
-    which are one OPENING line and one CLOSING line below it. Fails unless
-    text has exactly one of each, with CLOSING below OPENING."""
+    """README.md's text with lines in place of the lines between the build's
+    region's markers, which are one OPENING line and the CLOSING line below
+    it. README.md holds such a pair for each region. Fails unless text has
+    exactly one OPENING, and each region's opening line has a CLOSING line
+    below it before the next's."""
     old = text.split('\n')
-    openings = [at for at, line in enumerate(old) if line == OPENING]
-    closings = [at for at, line in enumerate(old) if line == CLOSING]
-    if len(openings) != 1 or len(closings) != 1 or closings[0] < openings[0]:
+    marks = [(at, line) for at, line in enumerate(old) if line == CLOSING or ANY_OPENING.fullmatch(line)]
+    paired = len(marks) % 2 == 0 and all(opening != CLOSING and closing == CLOSING
+                                         for (_, opening), (_, closing) in zip(marks[::2], marks[1::2]))
+    own = [index for index, (_, line) in enumerate(marks) if line == OPENING]
+    if not paired or len(own) != 1:
         fail(f'{README}: its numbers go between one {OPENING} line and one {CLOSING} line after it')
-    return '\n'.join(old[:openings[0] + 1] + lines + old[closings[0]:])
+    return '\n'.join(old[:marks[own[0]][0] + 1] + lines + old[marks[own[0] + 1][0]:])
 
 
 def main(argv):

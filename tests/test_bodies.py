@@ -43,10 +43,10 @@ class Bodies(unittest.TestCase):
 
 # a source 1ST_READ.BIN links, then another image whose ranges keep its bss
 SHARED = {
-    'config/1st_read/splits.txt': ('sdk/x.c  PSG  0x8c600000  0x8c600010\n'
+    'config/jp/1st_read/splits.txt': ('sdk/x.c  PSG  0x8c600000  0x8c600010\n'
                                    'sdk/x.c  DSG  0x8c680000  0x8c680008\n'
                                    'sdk/x.c  BSG  0x8c8f0000  0x8c8f0100\n'),
-    'config/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS),
+    'config/jp/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS),
     'sdk/x.c': '',
 }
 STORED = [('PSG', 0x8c600000, 0x8c600010), ('DSG', 0x8c680000, 0x8c680008)]
@@ -57,10 +57,10 @@ BSS = ('BSG', 0x8ce50040, 0x8ce50140)
 class Home(unittest.TestCase):
     def home(self, ranges, files=SHARED):
         with tree(files):
-            return bodies.home('sdk/x.c', ranges, Path('config/loader/splits.txt'), configs())
+            return bodies.home('sdk/x.c', ranges, Path('config/jp/loader/splits.txt'), configs())
 
     def rejects(self, ranges, files=SHARED, image='1st_read'):
-        with self.assertRaisesRegex(SystemExit, rf'sdk/x\.c: its ranges in config/{image}/splits\.txt differ'):
+        with self.assertRaisesRegex(SystemExit, rf'sdk/x\.c: its ranges in config/jp/{image}/splits\.txt differ'):
             self.home(ranges, files)
 
     def test_lets_bss_follow_the_ranges_1st_read_stores(self):
@@ -74,11 +74,11 @@ class Home(unittest.TestCase):
 
     def test_lets_bss_follow_only_1st_reads_ranges(self):
         files = dict(SHARED, **{
-            'config/img/splits.txt': ('PSG  0x0c900000  0x0c900100\n'
+            'config/jp/img/splits.txt': ('PSG  0x0c900000  0x0c900100\n'
                                       'DSG  0x0c900100  0x0c900200\n'
                                       'sdk/x.c  PSG  0x0c900000  0x0c900010\n'
                                       'sdk/x.c  DSG  0x0c900100  0x0c900108\n'),
-            'config/img/symbols.txt': '',
+            'config/jp/img/symbols.txt': '',
         })
-        del files['config/1st_read/splits.txt']
+        del files['config/jp/1st_read/splits.txt']
         self.rejects(LOADED + [BSS], files, 'img')

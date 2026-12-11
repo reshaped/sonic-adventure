@@ -2,6 +2,13 @@
 
 # SHC 5.0 R32 builds game code; R10 builds most SDK code.
 # TOOLCHAIN.md#releases gives the evidence for each release.
+# The Makefile's rules build each route with the release named here: the
+# game's route and the gen/ ranges; the SDK's route, with the patched and
+# grafted sources and those with inline assembly; and the C runtime's, with
+# GD_C. A release's own list, as R26_C, names what it builds instead
+GAME_RELEASE := R32
+SDK_RELEASE := R10
+RUNTIME_RELEASE := R32
 # build/shckit patches the assembly R10 writes for these sources, with the
 # patches named for each, before asmsh assembles it. TOOLCHAIN.md#patched-r10
 # says why each source takes its patches, and shckit's docs/patches.md what
@@ -66,12 +73,13 @@ INLINE_C := $(call inline_asm,sdk src $(MOVIE_SDK))
 ASMCODE := $(filter-out $(PATCHED_C) $(GRAFTED_C) $(DONOR_C),$(INLINE_C))
 # R26 builds Shinobi's overlay library
 R26_C := sdk/shinobi/ov_main.c
-# R32 builds the C runtime, with RUNTIME's flags
+# The C runtime builds with RUNTIME's flags
 RUNTIME_C := $(shell find sdk/runtime -name '*.c')
-# R32 also builds SDK 1.30J's GD and ADX decoders and its GD file system
-R32_C := sdk/shinobi/gdDec.c sdk/sofdec/adx_dcda.c \
-         sdk/shinobi/gdctl.c sdk/shinobi/gdfs.c sdk/shinobi/gdfsdir.c \
-         sdk/shinobi/gdfshn.c sdk/shinobi/gdfsif.c
+# SDK 1.30J's GD and ADX decoders and its GD file system see the SDK's
+# headers alone, as the runtime does, and build with their library's flags
+GD_C := sdk/shinobi/gdDec.c sdk/sofdec/adx_dcda.c \
+        sdk/shinobi/gdctl.c sdk/shinobi/gdfs.c sdk/shinobi/gdfsdir.c \
+        sdk/shinobi/gdfshn.c sdk/shinobi/gdfsif.c
 # SDK 1.30J's Kamui members build as game code, with R32 and the game's flags
 KAMUI_C := $(wildcard sdk/ninja/*_kamui_lib.c)
 # The game's C that no SHC compiles, each whole under #ifdef NONMATCHING:
@@ -83,14 +91,16 @@ NONMATCHING_C := src/system/pace.c src/system/port.c src/system/present.c \
 
 # Compiler flags change object bytes; TOOLCHAIN.md#flags says how. SHC's
 # builds define DREAMCAST, one of the two switches a guard tests, and not
-# NONMATCHING (PORTS.md#switches)
-SHCFLAGS := -cpu=sh4 -endian=little -define=DREAMCAST
+# NONMATCHING (PORTS.md#switches), and REGION_DEFINES, the build's region
+# and each region's macro (TOOLCHAIN.md#regions)
+SHCFLAGS := -cpu=sh4 -endian=little -define=DREAMCAST,$(REGION_DEFINES)
 GAME     := $(SHCFLAGS) -fpu=single -speed -extra=a=800 -macsave=0
 SDK      := $(SHCFLAGS)
 RUNTIME  := $(SHCFLAGS) -fpu=single
 
-# asmsh assembles FSCA and FSRRA only under -private
-ASMFLAGS := -cpu=sh4 -endian=little -sjis -private
+# asmsh assembles FSCA and FSRRA only under -private. It takes
+# REGION_DEFINES as preprocessor variables, which an .AIF tests
+ASMFLAGS := -cpu=sh4 -endian=little -sjis -private -assigna=$(REGION_DEFINES)
 
 # $(call own,SOURCES,FLAGS) adds FLAGS to GAME for each source, a path less
 # its .c. A per-source flag names the source's stub object too, where it has

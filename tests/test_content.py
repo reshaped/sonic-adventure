@@ -26,7 +26,7 @@ class Keys(unittest.TestCase):
         files = {**KEYED, '1ST_READ.BIN': words(0x100, 0x0C900000, 0x302, 0x0C900000, 0xFFFF, 0)}
         with tree(files), self.assertRaisesRegex(SystemExit, ': path_lists: its row at 0x8c010008 keys 0x0c900000 to '
                                                              'STAGE_THREE, act 2, which reads three on every pass, and '
-                                                             'config/1st_read/imports.txt takes a_init from mod and '
+                                                             'config/jp/1st_read/imports.txt takes a_init from mod and '
                                                              'two__a_init from two there$'):
             content.keyed(content.Config('1st_read').image('1ST_READ.BIN'))
 
@@ -41,7 +41,7 @@ class Keys(unittest.TestCase):
         loader = LOADS['src/system/loader.c'].replace(read, read + read.replace('mod', 'two'))
         with tree({**KEYED, 'src/system/loader.c': loader}), \
                 self.assertRaisesRegex(SystemExit, ': path_lists: its row at 0x8c010000 keys 0x0c900000 to STAGE_ONE, '
-                                                   'act 0, which reads mod, two on every pass, and config/1st_read/'
+                                                   'act 0, which reads mod, two on every pass, and config/jp/1st_read/'
                                                    'imports.txt takes a_init from mod and two__a_init from two there$'):
             content.keyed(content.Config('1st_read').image('1ST_READ.BIN'))
 
@@ -52,7 +52,7 @@ class Keys(unittest.TestCase):
         loader = LOADS['src/system/loader.c'].replace(read, '        if (sonic) {\n    ' + read + '        }\n')
         with tree({**KEYED, 'src/system/loader.c': loader}), \
                 self.assertRaisesRegex(SystemExit, ': path_lists: its row at 0x8c010000 keys 0x0c900000 to STAGE_ONE, '
-                                                   'act 0, which reads no image on every pass, and config/1st_read/'
+                                                   'act 0, which reads no image on every pass, and config/jp/1st_read/'
                                                    'imports.txt takes a_init from mod and two__a_init from two there$'):
             content.keyed(content.Config('1st_read').image('1ST_READ.BIN'))
 
@@ -64,7 +64,7 @@ class Keys(unittest.TestCase):
 
     def test_reads_path_lists_keys_for_1st_read_bin_alone(self):
         # keyed() would read 1ST_READ.BIN's path_lists from test's image, which doesn't hold it, and fail
-        written = write_content({'config/1st_read/symbols.txt': '0x8c010000  path_lists\n'})
+        written = write_content({'config/jp/1st_read/symbols.txt': '0x8c010000  path_lists\n'})
         self.assertIn(b'dat_0c000180', written['.c'])
 
     def test_the_content_takes_no_definition_beside_it_that_no_key_gives(self):
@@ -117,15 +117,15 @@ ROWS = ('0x0c000000  points[3]\n0x0c000024  strips[3]\n0x0c00002c  material[1]\n
         '0x0c000058  model\n0x0c000080  object\n0x0c0000b4  land_entry[2]\n0x0c0000fc  land\n0x0c000120  words[8]\n'
         '0x0c000180  pointers[4]  vouched\n0x0c000190  words[28]\n')
 CONTENT = {
-    'config/1st_read/splits.txt': '',
-    'config/1st_read/symbols.txt': '',
-    'config/test/splits.txt': ('D  0x0c000000  0x0c000200\nC  0x0c000200  0x0c000240\n'
+    'config/jp/1st_read/splits.txt': '',
+    'config/jp/1st_read/symbols.txt': '',
+    'config/jp/test/splits.txt': ('D  0x0c000000  0x0c000200\nC  0x0c000200  0x0c000240\n'
                                'gen/test/d_0c000000.c  D  0x0c000000  0x0c000140\n'
                                'modules/test/a.c  D  0x0c000140  0x0c000180\n'
                                'gen/test/d_0c000180.c  D  0x0c000180  0x0c000200\n'
                                'modules/test/b.c  C  0x0c000200  0x0c000240\n'),
-    'config/test/symbols.txt': '0x0c0000fc  test_land\n0x0c000140  a_table\n',
-    'config/test/data.txt': ROWS,
+    'config/jp/test/symbols.txt': '0x0c0000fc  test_land\n0x0c000140  a_table\n',
+    'config/jp/test/data.txt': ROWS,
     'modules/test/a.c': 'Uint32 a_table[4];\n',
     'modules/test/b.c': '#define TEXT_1_LENGTH 3\n#include "test/b/text.inc"\n',
     'build/gen/modules/test/b/bodies.txt': 'TEXT_1  0x0c000210  3  text\n',
@@ -149,10 +149,10 @@ def pointing(value):
 # CONTENT with its third pointer at b_value, which test's tables and two's give 0x0ca00000. A gen/ range of two's
 # holds b_value, and two's data.txt types it
 TAKEN = {**pointing(0x0CA00000),
-         'config/test/symbols.txt': CONTENT['config/test/symbols.txt'] + '0x0ca00000  b_value\n',
-         'config/1st_read/splits.txt': MODULE['config/1st_read/splits.txt'], 'src/main.c': '',
-         'config/two/splits.txt': 'D  0x0ca00000  0x0ca00100\ngen/two/d_0ca00000.c  D  0x0ca00000  0x0ca00100\n',
-         'config/two/symbols.txt': '0x0ca00000  b_value\n', 'config/two/data.txt': '0x0ca00000  Uint32\n'}
+         'config/jp/test/symbols.txt': CONTENT['config/jp/test/symbols.txt'] + '0x0ca00000  b_value\n',
+         'config/jp/1st_read/splits.txt': MODULE['config/jp/1st_read/splits.txt'], 'src/main.c': '',
+         'config/jp/two/splits.txt': 'D  0x0ca00000  0x0ca00100\ngen/two/d_0ca00000.c  D  0x0ca00000  0x0ca00100\n',
+         'config/jp/two/symbols.txt': '0x0ca00000  b_value\n', 'config/jp/two/data.txt': '0x0ca00000  Uint32\n'}
 
 
 def gcc(*args):
@@ -214,7 +214,7 @@ class Content(unittest.TestCase):
         self.assertIn('Uint8 dat_0c000190[112] = {\n    0x78, 0x56, 0x34, 0x12, 0xf0, 0xde, 0xbc, 0x9a, 0x00,', text)
         for row in ('test_land  0x0c0000fc  36  struct land_table',
                     'dat_0c000058  0x0c000058  40  NJS_MODEL',
-                    'dat_0c000180  0x0c000180  16  void *[]: config/test/data.txt:10',
+                    'dat_0c000180  0x0c000180  16  void *[]: config/jp/test/data.txt:10',
                     'dat_0c000190  0x0c000190  112  bytes: non-address data, no word an address',
                     'dat_0c000210  0x0c000210  4  text: a copy of TEXT_1, which modules/test/b.c declares',
                     'a_table  0x0c000140  -  taken: test a_table Uint32[]',
@@ -240,9 +240,9 @@ class Content(unittest.TestCase):
         # text it copies, with every image's splits.txt, which give the source's home
         rule = write_content(TAKEN)['.d'].decode()
         self.assertTrue(rule.startswith('build/gen/test/content.c: '), rule)
-        for path in ('TEST.BIN', 'config/test/data.txt', 'config/test/splits.txt', 'modules/test/a.c',
-                     'config/two/data.txt', 'modules/test/b.c', 'build/gen/modules/test/b/bodies.txt',
-                     'config/two/splits.txt'):
+        for path in ('TEST.BIN', 'config/jp/test/data.txt', 'config/jp/test/splits.txt', 'modules/test/a.c',
+                     'config/jp/two/data.txt', 'modules/test/b.c', 'build/gen/modules/test/b/bodies.txt',
+                     'config/jp/two/splits.txt'):
             self.assertIn(f' {path}', rule.split('\n', 1)[0])
             self.assertIn(f'\n{path}:\n', rule)
 
@@ -253,9 +253,9 @@ class Content(unittest.TestCase):
         self.assertIn('b_value  0x0ca00000  -  taken: two b_value Uint32\n', written['.txt'].decode())
 
     def test_a_malformed_row_of_another_images_data_txt_fails_naming_its_line(self):
-        with self.assertRaisesRegex(SystemExit, r'config/two/data\.txt:1: not a row: ADDRESS KIND, or KIND\[COUNT\] '
+        with self.assertRaisesRegex(SystemExit, r'config/jp/two/data\.txt:1: not a row: ADDRESS KIND, or KIND\[COUNT\] '
                                                 r'for an array, then vouched where it vouches$'):
-            write_content({**TAKEN, 'config/two/data.txt': '0x0ca00000  Uint32[2\n'})
+            write_content({**TAKEN, 'config/jp/two/data.txt': '0x0ca00000  Uint32[2\n'})
 
     def test_a_pointer_into_an_array_a_source_defines_names_its_element(self):
         # a_table's second element, and a byte inside its first, which no element starts
@@ -276,28 +276,28 @@ class Content(unittest.TestCase):
 
     def test_a_pointer_into_the_contents_const_data_casts_the_const_away(self):
         # a gen/ range of constants in b.c's place, which the content defines const, holds the string at 0x0c000210
-        splits = CONTENT['config/test/splits.txt'].replace('modules/test/b.c  C', 'gen/test/d_0c000200.c  C')
+        splits = CONTENT['config/jp/test/splits.txt'].replace('modules/test/b.c  C', 'gen/test/d_0c000200.c  C')
         rows = ROWS + '0x0c000200  words[4]\n0x0c000210  string[48]\n'
-        text = write_content({'config/test/splits.txt': splits, 'config/test/data.txt': rows})['.c'].decode()
+        text = write_content({'config/jp/test/splits.txt': splits, 'config/jp/test/data.txt': rows})['.c'].decode()
         self.assertIn('char const dat_0c000210[48] = "abc";', text)
         self.assertIn('    a_table, (void *)dat_0c000210, unresolved_0c000188, dat_0c000190,\n', text)
 
     def test_a_pointer_to_a_text_of_a_source_another_image_links_first_takes_its_address_there(self):
         # one, first by name, links b.c at 0x0ca00000, so b.c's bodies.txt gives TEXT_1 there. It lies as far into
         # b.c in test, at 0x0c000210, and 4 bytes further where bodies.txt gives 0x0ca00014
-        one = {'config/one/splits.txt': 'C  0x0ca00000  0x0ca00040\nmodules/test/b.c  C  0x0ca00000  0x0ca00040\n',
-               'config/one/symbols.txt': ''}
+        one = {'config/jp/one/splits.txt': 'C  0x0ca00000  0x0ca00040\nmodules/test/b.c  C  0x0ca00000  0x0ca00040\n',
+               'config/jp/one/symbols.txt': ''}
         for row, value in (('0x0ca00010', '(void *)dat_0c000210'), ('0x0ca00014', 'unresolved_0c000184')):
             with self.subTest(row):
                 written = write_content({**one, 'build/gen/modules/test/b/bodies.txt': f'TEXT_1  {row}  3  text\n'})
                 self.assertIn(f'    a_table, {value}, unresolved_0c000188, dat_0c000190,\n', written['.c'].decode())
-                self.assertIn(' config/one/splits.txt', written['.d'].decode())
+                self.assertIn(' config/jp/one/splits.txt', written['.d'].decode())
 
     def test_a_pointer_to_a_text_that_takes_no_copy_stays_unresolved_beside_one_that_does(self):
         # the char * and the int * both point at TEXT_1, and only a void or char pointer takes a copy
         files = {**pointing(BASE + 0x210), 'modules/test/a.h': 'struct refs { void *a; char *b; int *c; void *d; };\n',
                  'modules/test/a.c': '#include "test/a.h"\n' + CONTENT['modules/test/a.c'],
-                 'config/test/data.txt': ROWS.replace('pointers[4]  vouched', 'struct refs')}
+                 'config/jp/test/data.txt': ROWS.replace('pointers[4]  vouched', 'struct refs')}
         written = write_content(files)
         text, record = written['.c'].decode(), written['.txt'].decode()
         self.assertIn('extern char unresolved_0c000188[] __asm__("unresolved.test.0c000188.0c000210");\n', text)
@@ -330,7 +330,7 @@ class Content(unittest.TestCase):
         with self.assertRaisesRegex(EmitError, r'TEST\.BIN: 0x0c000180: 0x0c000140 lies in RAM, in dat_0c000180, an '
                                                r'array of no known structure, and nothing says whether it is a '
                                                r'pointer: a type data\.txt gives, or vouched on its row, says so'):
-            write_content({'config/test/data.txt': ROWS.replace('  vouched', '')})
+            write_content({'config/jp/test/data.txt': ROWS.replace('  vouched', '')})
 
     def test_a_word_of_a_blob_that_points_into_ram_fails(self):
         # 0xac000100, RAM through its uncached view, which the content's views leave out
@@ -346,7 +346,7 @@ class Content(unittest.TestCase):
                                                        '0x0c0001a2  halves[1]\n0x0c0001a4  words[23]\n')
         with self.assertRaisesRegex(EmitError, r'TEST\.BIN: 0x0c0001a0: 0x0c000140 lies in RAM, across dat_0c0001a0 and '
                                                r'dat_0c0001a2, bytes of no known structure'):
-            write_content({'TEST.BIN': payload, 'config/test/data.txt': rows})
+            write_content({'TEST.BIN': payload, 'config/jp/test/data.txt': rows})
 
     def test_a_word_in_ram_that_a_row_and_the_fill_aligning_the_next_split_fails(self):
         # meshset's address, at 0x0c0001a0: a row of bytes holds its low byte, then a byte of fill aligns a row of
@@ -357,19 +357,19 @@ class Content(unittest.TestCase):
                                                        '0x0c0001a2  halves[1]\n0x0c0001a4  words[23]\n')
         with self.assertRaisesRegex(EmitError, r'TEST\.BIN: 0x0c0001a0: 0x0c000040 lies in RAM, across dat_0c0001a0, '
                                                r'dat_0c0001a2 and alignment fill, bytes of no known structure'):
-            write_content({'TEST.BIN': payload, 'config/test/data.txt': rows})
+            write_content({'TEST.BIN': payload, 'config/jp/test/data.txt': rows})
 
     def test_a_word_a_row_vouches_for_that_points_into_ram_through_another_view_fails(self):
         # a_table, through RAM's uncached view
         with self.assertRaisesRegex(EmitError, r"TEST\.BIN: 0x0c000188: 0xac000140 points into RAM through a view the "
                                                r"content doesn't name$"):
             write_content({**pointing(0xAC000140),
-                           'config/test/data.txt': ROWS.replace('pointers[4]  vouched', 'mixed[4]  vouched')})
+                           'config/jp/test/data.txt': ROWS.replace('pointers[4]  vouched', 'mixed[4]  vouched')})
 
     def test_a_row_of_bytes_no_structure_claims_vouches_for_nothing(self):
-        with self.assertRaisesRegex(SystemExit, r'config/test/data\.txt:11: words: vouched, and only pointers, mixed or '
+        with self.assertRaisesRegex(SystemExit, r'config/jp/test/data\.txt:11: words: vouched, and only pointers, mixed or '
                                                 r'a C type holds words a row vouches for$'):
-            write_content({'config/test/data.txt': ROWS.replace('words[28]', 'words[28]  vouched')})
+            write_content({'config/jp/test/data.txt': ROWS.replace('words[28]', 'words[28]  vouched')})
 
     def test_a_pointer_into_padding_fails(self):
         # the strip's two bytes of padding, up to the material's alignment
@@ -385,26 +385,26 @@ class Content(unittest.TestCase):
 
     def test_an_image_with_no_gen_range_fails(self):
         splits = 'D  0x0c000000  0x0c000200\nmodules/test/a.c  D  0x0c000140  0x0c000180\n'
-        with tree(dict(CONTENT, **{'config/test/splits.txt': splits})), \
-                self.assertRaisesRegex(SystemExit, r'config/test/splits\.txt: no gen/ range, so no content'):
+        with tree(dict(CONTENT, **{'config/jp/test/splits.txt': splits})), \
+                self.assertRaisesRegex(SystemExit, r'config/jp/test/splits\.txt: no gen/ range, so no content'):
             content.gcc_content('TEST.BIN', str(CONTENT_C))
 
     def test_a_gen_range_in_bss_or_past_the_image_fails(self):
-        splits = CONTENT['config/test/splits.txt'].replace(
+        splits = CONTENT['config/jp/test/splits.txt'].replace(
             'D  0x0c000000  0x0c000200\n', 'D  0x0c000000  0x0c000180\nB  0x0c000180  0x0c000200\n').replace(
             'gen/test/d_0c000180.c  D', 'gen/test/d_0c000180.c  B')
-        for files, problem in (({'config/test/splits.txt': splits},
+        for files, problem in (({'config/jp/test/splits.txt': splits},
                                 'lies in B, and the C it takes defines data for D, DHEAD or C'),
                                ({'TEST.BIN': CONTENT['TEST.BIN'][:0x1C0]},
                                 r'lies outside TEST\.BIN, 0x0c000000 to 0x0c0001c0')):
             with self.subTest(problem), tree(dict(CONTENT, **files)), self.assertRaisesRegex(
-                    SystemExit, rf'config/test/splits\.txt: 0x0c000180 to 0x0c000200 {problem}$'):
+                    SystemExit, rf'config/jp/test/splits\.txt: 0x0c000180 to 0x0c000200 {problem}$'):
                 content.gcc_content('TEST.BIN', str(CONTENT_C))
 
     def test_takes_each_definition_from_data_txt_alone(self):
         # test_land's row, made nine words, holds dat_0c0000b4 in an array of no known structure
         with self.assertRaisesRegex(EmitError, '0x0c0000b4 lies in RAM, in test_land, an array of no known structure'):
-            write_content({'config/test/data.txt': ROWS.replace('  land\n', '  words[9]\n')})
+            write_content({'config/jp/test/data.txt': ROWS.replace('  land\n', '  words[9]\n')})
 
     def test_a_name_no_definition_types_fails(self):
         with self.assertRaisesRegex(SystemExit, r'test: a_table, at 0x0c000140, which its content takes from test: '
@@ -415,8 +415,8 @@ class Content(unittest.TestCase):
         # c_store lies in bss that no row holds, and b.c's non-matching side defines it. A word into it past its start
         # names an element
         store = '#ifdef NONMATCHING\nUint32 c_store[4];\n#endif\n'
-        storage = {'config/test/splits.txt': CONTENT['config/test/splits.txt'] + 'B  0x0c000240  0x0c000280\n',
-                   'config/test/symbols.txt': CONTENT['config/test/symbols.txt'] + '0x0c000240  c_store\n',
+        storage = {'config/jp/test/splits.txt': CONTENT['config/jp/test/splits.txt'] + 'B  0x0c000240  0x0c000280\n',
+                   'config/jp/test/symbols.txt': CONTENT['config/jp/test/symbols.txt'] + '0x0c000240  c_store\n',
                    'modules/test/b.c': CONTENT['modules/test/b.c'] + store,
                    'TEST.BIN': CONTENT['TEST.BIN'].replace(words(BASE + 0x150, BASE + 0x190),
                                                            words(BASE + 0x240, BASE + 0x248))}
@@ -428,11 +428,11 @@ class Content(unittest.TestCase):
         # two sources' definitions of it fail, naming both
         twice = dict(storage, **{'modules/test/a.c': CONTENT['modules/test/a.c'] + store})
         with self.assertRaisesRegex(SystemExit, r'test: c_store, at 0x0c000240, where no row of '
-                                                r'config/test/splits\.txt lies: modules/test/a\.c and '
+                                                r'config/jp/test/splits\.txt lies: modules/test/a\.c and '
                                                 r'modules/test/b\.c define it$'):
             write_content(twice)
         # outside bss, a definition no row holds stands for no storage
-        storage['config/test/splits.txt'] = CONTENT['config/test/splits.txt'] + 'DSG  0x0c000240  0x0c000280\n'
+        storage['config/jp/test/splits.txt'] = CONTENT['config/jp/test/splits.txt'] + 'DSG  0x0c000240  0x0c000280\n'
         with self.assertRaisesRegex(SystemExit, r'test: c_store, at 0x0c000240, which its content takes from test: '
                                                 r'no definition or pointer types it'):
             write_content(storage)
@@ -444,13 +444,13 @@ class Content(unittest.TestCase):
         area = 0x0CC00000
         hero = (words(0, 0, 0, 0, 1, 0, 0, 0) + words(area, 2) + words(area + 0x20, 2) + struct.pack('<HH', 2, 1)
                 + words(0x8C1755E4, area + 0x28))
-        files = {**MODULE, 'config/1st_read/symbols.txt': MODULE['config/1st_read/symbols.txt'] + '0x8c1755e4  hero_object\n',
-                 'config/1st_read/splits.txt': (MODULE['config/1st_read/splits.txt']
+        files = {**MODULE, 'config/jp/1st_read/symbols.txt': MODULE['config/jp/1st_read/symbols.txt'] + '0x8c1755e4  hero_object\n',
+                 'config/jp/1st_read/splits.txt': (MODULE['config/jp/1st_read/splits.txt']
                                                 + 'src/main.c  D  0x8c1755e4  0x8c175618\n'),
                  'src/main.c': 'NJS_OBJECT hero_object;\n',
-                 'config/hero/splits.txt': 'D  0x0cc00000  0x0cc0003c\ngen/hero/d_0cc00000.c  D  0x0cc00000  0x0cc0003c\n',
-                 'config/hero/symbols.txt': '0x0cc00034  hero_action\n',
-                 'config/hero/data.txt': '0x0cc00000  mkey_a[2]\n0x0cc00020  mdata1[1]\n0x0cc00028  motion\n'
+                 'config/jp/hero/splits.txt': 'D  0x0cc00000  0x0cc0003c\ngen/hero/d_0cc00000.c  D  0x0cc00000  0x0cc0003c\n',
+                 'config/jp/hero/symbols.txt': '0x0cc00034  hero_action\n',
+                 'config/jp/hero/data.txt': '0x0cc00000  mkey_a[2]\n0x0cc00020  mdata1[1]\n0x0cc00028  motion\n'
                                          '0x0cc00034  action\n',
                  'HERO.BIN': hero}
         out = Path('build/gen/hero/content.c')
@@ -504,12 +504,12 @@ class Content(unittest.TestCase):
 # second word, and the first point's angles, read as addresses. The
 # record's third word, where its points go, holds step's address
 EVIDENCE = {
-    'config/1st_read/symbols.txt': '',
-    'config/test/splits.txt': ('P  0x0c000000  0x0c000020\nD  0x0c000020  0x0c000080\n'
+    'config/jp/1st_read/symbols.txt': '',
+    'config/jp/test/splits.txt': ('P  0x0c000000  0x0c000020\nD  0x0c000020  0x0c000080\n'
                                'modules/test/a.c  P  0x0c000000  0x0c000020\n'
                                'gen/test/d_0c000020.c  D  0x0c000020  0x0c000080\n'),
-    'config/test/symbols.txt': '0x0c000000  step\n',
-    'config/test/data.txt': '0x0c000020  string[16]\n0x0c000030  path_point[2]\n0x0c000058  path\n0x0c000068  words[6]\n',
+    'config/jp/test/symbols.txt': '0x0c000000  step\n',
+    'config/jp/test/data.txt': '0x0c000020  string[16]\n0x0c000030  path_point[2]\n0x0c000058  path\n0x0c000068  words[6]\n',
     'modules/test/a.c': '#include "test/a.h"\n#include "test/b.h"\n\nvoid step(void)\n{\n}\n',
     'modules/test/a.h': '', 'modules/test/b.h': '',
     'TEST.BIN': (words(0x0009000B, BASE + 0x20, BASE + 0x30) + bytes(0x14)
@@ -530,8 +530,8 @@ def evidence(files=None):
 ODD = ('struct odd_point { short ang_x; short ang_z; float length; float pos[3]; };\n'
        'struct odd { unsigned long count; struct odd_point *points; };\n')
 # EVIDENCE with a struct odd at 0x0c000058, odd_record, that points at the points as struct odd_point
-ODD_RECORD = {'config/test/symbols.txt': '0x0c000000  step\n0x0c000058  odd_record\n',
-              'config/test/data.txt': ('0x0c000020  string[16]\n0x0c000030  struct odd_point[2]\n'
+ODD_RECORD = {'config/jp/test/symbols.txt': '0x0c000000  step\n0x0c000058  odd_record\n',
+              'config/jp/test/data.txt': ('0x0c000020  string[16]\n0x0c000030  struct odd_point[2]\n'
                                        '0x0c000058  struct odd\n0x0c000060  words[8]\n'),
               'TEST.BIN': EVIDENCE['TEST.BIN'][:0x58] + words(2, BASE + 0x30, 0, 0) + bytes(0x18)}
 # test's image: a code word, then zeros, the words 1 to 4 at 0x0c000020,
@@ -563,14 +563,14 @@ class Definitions(unittest.TestCase):
     def test_a_c_type_a_source_the_image_doesnt_link_defines_has_no_layout(self):
         # other.c, a source the image doesn't link, defines struct odd. Another image's source can give a type of the
         # same name another layout
-        with self.assertRaisesRegex(SystemExit, r"config/test/data\.txt:2: struct odd_point: no kind, and no type the "
+        with self.assertRaisesRegex(SystemExit, r"config/jp/test/data\.txt:2: struct odd_point: no kind, and no type the "
                                                 r"image's declarations lay out"):
             evidence({**ODD_RECORD, 'modules/test/other.c': ODD})
 
     def test_a_union_is_its_first_member(self):
         # the second cell's word, as the union's first member, is a long
-        files = {'config/test/symbols.txt': '0x0c000000  step\n0x0c000020  cells\n',
-                 'config/test/data.txt': '0x0c000020  union cell[24]\n',
+        files = {'config/jp/test/symbols.txt': '0x0c000000  step\n0x0c000020  cells\n',
+                 'config/jp/test/data.txt': '0x0c000020  union cell[24]\n',
                  'modules/test/a.h': 'union cell { long word; float number; };\nextern union cell cells[];\n',
                  'TEST.BIN': words(0x0009000B, BASE + 0x20) + bytes(0x18) + words(5, 0x12345678, 7) + bytes(0x54)}
         text, record = evidence(files)
@@ -580,8 +580,8 @@ class Definitions(unittest.TestCase):
     def test_halves_no_structure_claims_are_an_array_of_halves(self):
         # xs, at 2 mod 4, after the half at 0x0c000020. SH's GCC aligns an array of bytes to 4, which would part xs
         # from that half
-        files = {'config/test/symbols.txt': '0x0c000000  step\n0x0c000022  xs\n',
-                 'config/test/data.txt': '0x0c000020  halves[1]\n0x0c000022  halves[1]\n0x0c000024  words[23]\n',
+        files = {'config/jp/test/symbols.txt': '0x0c000000  step\n0x0c000022  xs\n',
+                 'config/jp/test/data.txt': '0x0c000020  halves[1]\n0x0c000022  halves[1]\n0x0c000024  words[23]\n',
                  'TEST.BIN': NUMBERS[:0x22] + struct.pack('<H', 0x1234) + NUMBERS[0x24:]}
         text, record = evidence(files)
         self.assertIn('Uint16 dat_0c000020[1] = {\n    0x0001,\n};\n\nUint16 xs[1] = {\n    0x1234,\n};', text)
@@ -614,10 +614,10 @@ def node(child=0):
 
 # an object, whose child is an object at 0x0c000034
 ROOTED = {
-    'config/1st_read/symbols.txt': '',
-    'config/test/splits.txt': 'D  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  D  0x0c000000  0x0c000100\n',
-    'config/test/symbols.txt': '',
-    'config/test/data.txt': '0x0c000000  object\n0x0c000034  object\n0x0c000068  words[38]\n',
+    'config/jp/1st_read/symbols.txt': '',
+    'config/jp/test/splits.txt': 'D  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  D  0x0c000000  0x0c000100\n',
+    'config/jp/test/symbols.txt': '',
+    'config/jp/test/data.txt': '0x0c000000  object\n0x0c000034  object\n0x0c000068  words[38]\n',
     'TEST.BIN': node(BASE + 0x34) + node() + bytes(0x98),
 }
 
@@ -647,8 +647,8 @@ class Floats(unittest.TestCase):
 
 class Owners(unittest.TestCase):
     # mod, and two, whose span holds 0x0ca00000, where its table names b_value
-    FILES = {**MODULE, 'config/two/splits.txt': 'D  0x0ca00000  0x0ca00010\n',
-             'config/two/symbols.txt': '0x0ca00000  b_value\n'}
+    FILES = {**MODULE, 'config/jp/two/splits.txt': 'D  0x0ca00000  0x0ca00010\n',
+             'config/jp/two/symbols.txt': '0x0ca00000  b_value\n'}
 
     def test_a_name_no_definition_types_whose_pointers_take_it_as_one_record_is_no_array(self):
         # two's b_value lies in no row, so only its pointers type it, as a motion. A motion is one record, so
@@ -660,15 +660,15 @@ class Owners(unittest.TestCase):
 
     def test_a_name_an_image_beside_gives_where_its_span_holds_it_is_that_images(self):
         # and three's table gives it too, where its span doesn't hold it
-        files = {**self.FILES, 'config/three/splits.txt': 'D  0x0cb00000  0x0cb00010\n',
-                 'config/three/symbols.txt': '0x0ca00000  b_value\n'}
+        files = {**self.FILES, 'config/jp/three/splits.txt': 'D  0x0cb00000  0x0cb00010\n',
+                 'config/jp/three/symbols.txt': '0x0ca00000  b_value\n'}
         with tree(files):
             providers = content.Providers(content.Config('mod'))
             self.assertEqual(providers.provider('b_value', 0x0CA00000), ('two', 'b_value'))
 
     def test_a_name_two_images_beside_give_where_their_spans_hold_it_is_neithers(self):
-        files = {**self.FILES, 'config/three/splits.txt': 'D  0x0ca00000  0x0ca00010\n',
-                 'config/three/symbols.txt': '0x0ca00000  b_value\n'}
+        files = {**self.FILES, 'config/jp/three/splits.txt': 'D  0x0ca00000  0x0ca00010\n',
+                 'config/jp/three/symbols.txt': '0x0ca00000  b_value\n'}
         with tree(files):
             providers = content.Providers(content.Config('mod'))
             self.assertIsNone(providers.provider('b_value', 0x0CA00000))
@@ -684,14 +684,14 @@ class Owners(unittest.TestCase):
 # step and a number. The first part's number holds the address of thing,
 # eight floats
 PARTS = {
-    'config/1st_read/symbols.txt': '',
-    'config/test/splits.txt': ('P  0x0c000000  0x0c000020\nD  0x0c000020  0x0c000060\n'
+    'config/jp/1st_read/symbols.txt': '',
+    'config/jp/test/splits.txt': ('P  0x0c000000  0x0c000020\nD  0x0c000020  0x0c000060\n'
                                'modules/test/a.c  P  0x0c000000  0x0c000020\n'
                                'gen/test/d_0c000020.c  D  0x0c000020  0x0c000060\n'),
-    'config/test/symbols.txt': '0x0c000000  step\n0x0c000020  parts\n0x0c000040  thing\n',
+    'config/jp/test/symbols.txt': '0x0c000000  step\n0x0c000020  parts\n0x0c000040  thing\n',
     'modules/test/a.c': '#include "test/a.h"\n\nvoid step(void)\n{\n}\n',
     'modules/test/a.h': 'struct part { void (*step)(void); long var; };\nextern struct part parts[];\n',
-    'config/test/data.txt': '0x0c000020  struct part[4]\n0x0c000040  floats[8]\n',
+    'config/jp/test/data.txt': '0x0c000020  struct part[4]\n0x0c000040  floats[8]\n',
     'TEST.BIN': (words(0x0009000B, BASE + 0x20) + bytes(0x18) + words(BASE, BASE + 0x40, 0, 0) + bytes(0x10)
                  + struct.pack('<8f', *[1.0] * 8)),
 }
@@ -710,14 +710,14 @@ class Numbers(unittest.TestCase):
             parts()
 
     def test_a_row_that_vouches_makes_its_number_an_address(self):
-        text, record = parts({'config/test/data.txt': PARTS['config/test/data.txt'].replace('[4]', '[4]  vouched')})
+        text, record = parts({'config/jp/test/data.txt': PARTS['config/jp/test/data.txt'].replace('[4]', '[4]  vouched')})
         self.assertIn('struct part parts[] = {\n    { step, (Sint32)thing },\n    { 0, 0 },\n', text)
-        self.assertIn('parts  0x0c000020  32  struct part[]: config/test/data.txt:1\n', record)
+        self.assertIn('parts  0x0c000020  32  struct part[]: config/jp/test/data.txt:1\n', record)
 
     def test_a_declared_float_that_lies_in_ram_fails_where_its_row_vouches(self):
         # the row makes an integer's word an address, and no float's
         files = {'modules/test/a.h': 'struct part { void *thing; float scale; };\nextern struct part parts;\n',
-                 'config/test/data.txt': '0x0c000020  struct part  vouched\n0x0c000028  words[6]\n0x0c000040  floats[8]\n',
+                 'config/jp/test/data.txt': '0x0c000020  struct part  vouched\n0x0c000028  words[6]\n0x0c000040  floats[8]\n',
                  'TEST.BIN': PARTS['TEST.BIN'][:0x20] + words(BASE + 0x40, BASE + 0x40) + PARTS['TEST.BIN'][0x28:]}
         with self.assertRaisesRegex(EmitError, r'0x0c000024: 0x0c000040 lies in RAM, in parts, a struct part, whose '
                                                r'type gives it a float, and nothing says whether it is a pointer$'):

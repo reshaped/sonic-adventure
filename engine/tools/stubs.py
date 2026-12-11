@@ -67,7 +67,7 @@ from coff import calls
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 from config import Config, imports  # noqa: E402
-from images import FIRST, images  # noqa: E402
+from images import FIRST, home, images  # noqa: E402
 from memory import LOADER_H, WORK, contract, macros, physical  # noqa: E402
 from tables import NAME, named  # noqa: E402
 from tables import rows as table_rows  # noqa: E402
@@ -123,7 +123,7 @@ def heap_place():
     """heap_arena's address and room: twice the room 1ST_READ.BIN's tables
     give it, to the next name they place, ending at MODULE_AREA in the view
     they give it"""
-    places = {name: address for address, name in named(FIRST / 'symbols.txt')}
+    places = {name: address for address, name in named(home(FIRST) / 'symbols.txt')}
     at = places[HEAP]
     room = 2 * (min(address for address in places.values() if address > at) - at)
     return at - physical(at) + ((macros(LOADER_H)['MODULE_AREA'] - room) & ~(HEAP_ALIGNMENT - 1)), room

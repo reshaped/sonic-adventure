@@ -220,7 +220,7 @@ import elf
 import gcclink
 import memory
 from config import HANDOFF, Config, gcc_object, handoffs, imports, order
-from images import CONFIG, images
+from images import home, images
 from tables import ADDRESS, hexa, named, rows
 from tool import content, fail, save
 
@@ -409,7 +409,7 @@ def addresses(config, recorded):
         if row.name not in found:
             found[row.name] = row.address
         elif memory.physical(row.address) != memory.physical(found[row.name]):
-            fail(f"{row.where}: gives {row.name} at {hexa(row.address)}, and config/{config.name}/'s tables give it "
+            fail(f"{row.where}: gives {row.name} at {hexa(row.address)}, and {home(config.name)}/'s tables give it "
                  f'at {hexa(found[row.name])}')
     return found
 
@@ -515,14 +515,14 @@ def binding(facts, image, wanted, address, row):
     if row:
         given = facts.tables[row.provider].get(row.symbol)
         if address is not None and given is not None and memory.physical(address) != memory.physical(given):
-            fail(f'{row.where}: config/{image}/ gives {wanted} at {hexa(address)}, and '
-                 f'config/{row.provider}/symbols.txt gives {row.symbol} at {hexa(given)}')
+            fail(f'{row.where}: {home(image)}/ gives {wanted} at {hexa(address)}, and '
+                 f'{home(row.provider)}/symbols.txt gives {row.symbol} at {hexa(given)}')
         if row.symbol not in facts.defined[row.provider]:
             fail(f"{row.where}: {row.provider}'s objects don't define {row.symbol}")
         if row.provider == image:
             return 'alias', row.symbol
         if address is not None and view(address, row.where) != row.view:
-            fail(f'{row.where}: config/{image}/ gives {wanted} at {hexa(address)}, in the '
+            fail(f'{row.where}: {home(image)}/ gives {wanted} at {hexa(address)}, in the '
                  f'{view(address, row.where)} view, and the row takes the {row.view} view')
         if not contract_holds(contract, image, row):
             fail(f"{row.where}: a hand-off, and no state of the memory contract holds {row.provider}'s file, read "
@@ -652,7 +652,7 @@ def kernel(image, added):
     object. An over row fails where it names one kernel twice, or a kernel
     of image's that no row makes. tools/ld.py checks OTHER's, and each
     window's, of which one whose KERNEL is warm is the warm rows'. It fails as content() and elf.read() do on the object."""
-    path, table = CONFIG / image / 'kernel.txt', Table([], [], [], [], [], [], [])
+    path, table = home(image) / 'kernel.txt', Table([], [], [], [], [], [], [])
     if not path.exists():
         return table
     spelling = gcclink.SPELLINGS['KERNEL']
@@ -705,7 +705,7 @@ def kernel(image, added):
             return gcc_object(source, image)
         obj = Path('build/dc', source).with_suffix('.o')
         if not (source.endswith('.c') and obj in added):
-            fail(f'{where}: config/{image}/ places no {source}, and no --add gives {image} its object')
+            fail(f'{where}: {home(image)}/ places no {source}, and no --add gives {image} its object')
         return obj
 
     for where, (name, source, function) in rowed:
@@ -749,13 +749,13 @@ def searched(image):
     merge of two records leaves, and it names the first: the spec would
     give the section two places, and tools/order.py, which reads the spec,
     could write no record."""
-    path, out, held = CONFIG / image / 'order.txt', [], {}
+    path, out, held = home(image) / 'order.txt', [], {}
     if not path.exists():
         return out
     forms = {'heat': 'heat HASH', 'text': 'text ADDRESS', 'searched': 'searched PATH INPUT PLACE SIZE'}
     for where, fields in rows(path):
         kinds = ('heat',) if not out else ('text', 'searched') if len(out) == 1 else ('searched',)
-        given = [image, *([str(CONFIG / image / 'heat.txt')] if fields[0] == 'heat' else []), *fields[1:]]
+        given = [image, *([str(home(image) / 'heat.txt')] if fields[0] == 'heat' else []), *fields[1:]]
         if fields[0] not in kinds or not gcclink.fits(fields[0], given):
             fail(f'{where}: not a row: ' + ', or '.join(forms[kind] for kind in kinds))
         if fields[0] == 'searched' and tuple(fields[1:3]) in held:
@@ -790,7 +790,7 @@ def rowed(image):
     A row fails, naming its path:line, where it starts with starts or packed
     and takes neither form, where it names an OUTPUT twice, and where an
     earlier row of the table is one of the two."""
-    path, found, said = CONFIG / image / 'kernel.txt', None, None
+    path, found, said = home(image) / 'kernel.txt', None, None
     for where, fields in rows(path) if path.exists() else ():
         if fields[0] not in (STARTS, PACKED):
             continue

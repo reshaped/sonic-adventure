@@ -3,6 +3,8 @@
 -pedantic
 -ffreestanding
 -nostdinc
+-DREGION=0
+-DREGION_JAPAN=0
 -include
 engine/native/intrinsics.h
 -Isdk/include

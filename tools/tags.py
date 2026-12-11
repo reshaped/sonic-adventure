@@ -113,7 +113,8 @@ from itertools import chain
 
 from config import Config, configs
 from csource import blanked, bodies, inline_sites, macro_directives, matching_side, pairs, parse, pragma, regions
-from images import CONFIG, images
+from images import elsewhere, home, images
+from regions import before, held, run, view
 from tables import hexa, named, table
 from tool import content, fail
 
@@ -151,6 +152,8 @@ UNREAD = ('comment', 'string', 'character')
 # in assembly: a label, but for a name .EQU or .ASSIGN gives a value; a label local to its function; the name an .EQU
 # or .ASSIGN gives a value; the names an .EXPORT exports; a comment on its own line, indented or not; and one that
 # starts a tag
+# the place a problem opens with: a path, then a line's number
+PLACE = re.compile(r'([^:]*:)([0-9]+):')
 LABEL = re.compile(r'(\w+):(?!\s*\.(?:EQU|ASSIGN)\b)', re.I)
 LOCAL = re.compile(r'\?\w*:')
 VALUE = re.compile(r'\w+:')
@@ -228,7 +231,7 @@ class Tables:
         # each source's functions: the names in its rows of code, whose sections' names start with P
         self.functions = {}
         read = configs() if wanted is None else [
-            Config(name) for name in images() if any(row[0] in wanted for row in table(CONFIG / name / 'splits.txt'))]
+            Config(name) for name in images() if any(row[0] in wanted for row in table(home(name) / 'splits.txt'))]
         for config in read:
             names = sorted(named(config.path / 'symbols.txt'))
             for source, section, start, end in config.placements:
@@ -282,11 +285,11 @@ def tag(where, text, problems):
 
 def cited(where, kind, text, ranges, problems, scope='its function'):
     """Check the addresses a tag's text cites: at least one, but for an open tag, and each inside one of ranges, which
-    are scope's."""
+    are scope's. With ranges None the addresses are another region's image's, which that region's build checks."""
     addresses = [int(found, 16) for found in ADDRESS.findall(text)]
     if not addresses and kind != 'open':
         problems.append(f'{where}: @asm {kind} cites no address')
-    for address in addresses:
+    for address in addresses if ranges is not None else ():
         if not any(start <= address < end for start, end in ranges):
             problems.append(f'{where}: {hexa(address)} is outside {scope}')
 
@@ -698,12 +701,13 @@ def ends_on(name, body):
                                body.index(';', at) == len(body) - 1 for at in sites)
 
 
-def check_c(path, text, tables, problems, abi=None):
+def check_c(path, text, tables, problems, abi=None, elder=frozenset()):
     """Check a C source's tags, and return each body and block as (line, what, its @asm tag's [kind, text]), with
     None for no tag. Where abi is a list, check_c() puts on it each body GCC compiles whose @asm tag is abi or that
     may not be call-safe. Each entry is (line, its function's name, why). A body --abi can't read goes on it too,
     with why None. Each reason --abi can't read a body goes on problems. So does a problem naming each #pragma asm
-    block GCC compiles whose @asm tag is abi."""
+    block GCC compiles whose @asm tag is abi. A tag on a line of elder cites an earlier region's image, and its
+    addresses go unchecked."""
     code = blanked(text)
     lines = code.split('\n')
     sites = {i + 1: name for i, name in inline_sites(lines).items()}
@@ -732,7 +736,8 @@ def check_c(path, text, tables, problems, abi=None):
             continue
         if end + 1 in assembly:
             tagged[end + 1] = found
-            cited(f'{path}:{start}', *found, tables.rows.get(path, []), problems, 'its source\'s rows')
+            cited(f'{path}:{start}', *found, None if start in elder else tables.rows.get(path, []), problems,
+                  'its source\'s rows')
             continue
         name = sites.get(end + 1)
         if name is None:
@@ -743,7 +748,8 @@ def check_c(path, text, tables, problems, abi=None):
         ranges = tables.ranges(path, name)
         for host in hosts(name, functions, macros):
             ranges += tables.ranges(path, host)
-        cited(f'{path}:{start}', *found, ranges + tables.mentioned(path, found[1]), problems)
+        cited(f'{path}:{start}', *found, None if start in elder else ranges + tables.mentioned(path, found[1]),
+              problems)
     for line, test in never_run(text):
         below = line
         while below in hacks and hacks[below][0] != 'redundant':
@@ -832,11 +838,12 @@ def starts(lines):
     return found
 
 
-def check_src(path, text, tables, problems, abi=None):
+def check_src(path, text, tables, problems, abi=None, elder=frozenset()):
     """Check an assembly source's tags, and return each function as (line, its names, its @asm tag's [kind, text]),
     with None for no tag. A function is a run of labels that starts code, as starts() gives them, with a label the
     source exports or the image tables name. Its names are those labels. A run with neither starts no function. Where
-    abi is a list, each label tagged abi goes on it as (line, its function's name as a --contract names it, why)."""
+    abi is a list, each label tagged abi goes on it as (line, its function's name as a --contract names it, why). A
+    tag on a line of elder cites an earlier region's image, and its addresses go unchecked."""
     lines = text.split('\n')
     exported = {name.strip() for line in lines if (match := EXPORT.match(line)) for name in match[1].split(',')}
     # each label's line, and its function's ranges: those the tables give it
@@ -876,7 +883,8 @@ def check_src(path, text, tables, problems, abi=None):
             problems.append(f'{where}: an @asm tag above {LABEL.match(lines[i])[1]}, a label that starts no code')
         elif found:
             tagged[i], at[i] = found[1:], where
-            cited(where, *found[1:], functions[i] + tables.mentioned(path, found[2]), problems)
+            cited(where, *found[1:],
+                  None if start + 1 in elder else functions[i] + tables.mentioned(path, found[2]), problems)
     found = []
     for labels, names in runs:
         if len(second := [i for i in labels if i in tagged]) > 1:
@@ -927,17 +935,31 @@ def main(argv):
     if args.inline:
         for path in args.paths:
             for source in sources(path):
-                if inline(content(source).decode('latin-1')):
+                raw = content(source)
+                if b'asm' in raw and inline(view(raw.decode('latin-1'), source)):
                     print(source)
         return
     tables = Tables(args.paths)
+    # each region the build's follows, and the sources its tables leave to another
+    elders = {name: elsewhere(name) for name in before()}
     problems, pieces, abi = [], [], []
     for path in args.paths:
         check = check_src if path.endswith('.src') else check_c
-        entries = [] if args.abi else None
-        pieces += [(path, *piece) for piece in check(path, content(path).decode('latin-1'), tables, problems,
-                                                       entries)]
-        abi += [(path, *entry) for entry in entries or []]
+        entries, found = [] if args.abi else None, []
+        # a tag stands directly above its statement in the region's text, whatever of another region's lies
+        # between the two in the file: the check reads that text, and each line it names takes its number in the
+        # file
+        whole = content(path).decode('latin-1')
+        text, numbers = run(whole, path)
+        # a comment's address names the image of the first region that compiles its line. Where a region the
+        # build's follows takes the source and compiles the line, the address is that region's to check
+        theirs = held(whole, path, [name for name in elders if path not in elders[name]])
+        elder = {line for line, number in enumerate(numbers, 1) if number in theirs}
+        pieces += [(path, numbers[line - 1], *piece)
+                   for line, *piece in check(path, text, tables, found, entries, elder)]
+        problems += [PLACE.sub(lambda place: f'{place[1]}{numbers[int(place[2]) - 1]}:', problem, count=1)
+                     if problem.startswith(f'{path}:') else problem for problem in found]
+        abi += [(path, numbers[line - 1], *entry) for line, *entry in entries or []]
     problems += [f'{path}:{line}: {what} has no @asm tag' for path, line, what, found in pieces if found is None]
     if args.abi:
         problems += [f'{path}:{line}: {name}: {why}, and no --contract names it'

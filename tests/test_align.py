@@ -22,10 +22,17 @@ TEXT = ('          .IMPORT     _njPushMatrix\r\n'
         '          .END\r\n')
 
 
-def aligned(text, section='P', alignment='32'):
-    """OUT's bytes, as align.py writes them from text, given as latin-1, for section and alignment."""
+# the same text as shckit's use-assembler-pools leaves it: a pool after each of two functions, each an .ALIGN 4 and
+# a .POOL, as SHC 5.0 R10's action.c and action_link.c have them before asmsh lays out their literals
+POOLED = TEXT.replace('          NOP\r\n', '          NOP\r\n          .NOPOOL\r\n          .ALIGN      4\r\n'
+                      '          .POOL\r\n_more:\r\n          RTS\r\n          NOP\r\n'
+                      '          .ALIGN      4\r\n          .POOL\r\n')
+
+
+def aligned(text, section='P', alignment='32', *options):
+    """OUT's bytes, as align.py writes them from text, given as latin-1, for section, alignment and options."""
     with tree({'in.src': text.encode('latin-1')}):
-        align.main([section, alignment, 'in.src', 'out.src'])
+        align.main([*options, section, alignment, 'in.src', 'out.src'])
         return Path('out.src').read_bytes().decode('latin-1')
 
 
@@ -41,18 +48,40 @@ class Rewrite(unittest.TestCase):
                 '          NOP')
         self.assertEqual(aligned(text), text.replace('ALIGN=4', 'ALIGN=32'))
 
+    def test_puts_each_pool_of_the_section_on_the_alignment_with_pools(self):
+        # each pool's .ALIGN takes the section's new alignment, and a copy of it follows the .POOL, CRs and all
+        pool = '          .ALIGN      4\r\n          .POOL\r\n'
+        on = '          .ALIGN      32\r\n          .POOL\r\n          .ALIGN      32\r\n'
+        self.assertEqual(aligned(POOLED, 'P', '32', '--pools'),
+                         POOLED.replace('P,CODE,ALIGN=4', 'P,CODE,ALIGN=32').replace(pool, on))
+        # without --pools, the pools stay as they are
+        self.assertEqual(aligned(POOLED), POOLED.replace('P,CODE,ALIGN=4', 'P,CODE,ALIGN=32'))
+
     def test_takes_the_directive_in_either_case(self):
         self.assertEqual(aligned(TEXT.replace('.SECTION    P', '.section    P')),
                          TEXT.replace('.SECTION    P,CODE,ALIGN=4', '.section    P,CODE,ALIGN=32'))
 
 
 class Refusals(unittest.TestCase):
-    def rejects(self, pattern, text=TEXT, section='P', alignment='32'):
+    def rejects(self, pattern, text=TEXT, section='P', alignment='32', *options):
         # align.py fails with pattern, and writes no OUT
         with tree({'in.src': text.encode('latin-1')}):
             with self.assertRaisesRegex(SystemExit, pattern):
-                align.main([section, alignment, 'in.src', 'out.src'])
+                align.main([*options, section, alignment, 'in.src', 'out.src'])
             self.assertFalse(Path('out.src').exists())
+
+    def test_rejects_pools_where_the_section_holds_none(self):
+        self.rejects(r'in\.src: P holds no pool', TEXT, 'P', '32', '--pools')
+        # D holds none of P's pools
+        self.rejects(r'in\.src: D holds no pool', POOLED, 'D', '8', '--pools')
+
+    def test_rejects_a_pool_with_no_alignment_before_it_or_one_already_on_the_alignment(self):
+        self.rejects(r'in\.src:8: a pool with no \.ALIGN line before it',
+                     POOLED.replace('          .ALIGN      4\r\n          .POOL\r\n_more', '          .POOL\r\n_more'),
+                     'P', '32', '--pools')
+        self.rejects(r'in\.src:8: the pool is on 32 already, and 16 is no larger',
+                     POOLED.replace('.ALIGN      4\r\n          .POOL\r\n_more', '.ALIGN      32\r\n          .POOL\r\n_more'),
+                     'P', '16', '--pools')
 
     def test_rejects_a_section_no_line_declares(self):
         self.rejects(r'in\.src: no \.SECTION line declares C', section='C')
@@ -91,8 +120,8 @@ class Refusals(unittest.TestCase):
         self.rejects(r'in\.src:10: declares P again, and would change with line 3; the tool changes one line', again)
 
 
-# a makefile that reads the repository's config/compilers.mk and prints each patched or grafted object and its ALIGN
-PROBE = ('include config/compilers.mk\n'
+# a makefile that reads the repository's config/jp/compilers.mk and prints each patched or grafted object and its ALIGN
+PROBE = ('include config/jp/compilers.mk\n'
          'OBJECTS := $(patsubst %.c,build/%.obj,$(PATCHED_C) $(GRAFTED_C))\n'
          'all: $(OBJECTS)\n'
          '$(OBJECTS): FORCE\n'
@@ -103,7 +132,7 @@ PROBE = ('include config/compilers.mk\n'
 
 def settings():
     """Each object the repository builds on a patched or grafted route, by its path under build/, and the ALIGN its
-    config/compilers.mk gives it, or ''."""
+    config/jp/compilers.mk gives it, or ''."""
     with tree({'probe.mk': PROBE}) as probe:
         status, output = make(ROOT, '-s', '-f', str(probe / 'probe.mk'))
     if status:

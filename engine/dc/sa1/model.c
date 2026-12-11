@@ -103,7 +103,7 @@
  *
  * OUT_OF_LINE keeps a function out of line under its own name, which GCC would
  * otherwise inline or clone. ld.py places each function a kernel row of
- * config/1st_read/kernel.txt names by its name, so each takes OUT_OF_LINE. so
+ * 1ST_READ.BIN's kernel.txt names by its name, so each takes OUT_OF_LINE. so
  * do bake_make and bake_admit, so that shade_from_bake alone takes the land
  * kernel's lines. so does strips_culled, whose code GCC would make larger
  * inlined into draw_meshes_like_ninja, its one caller. so does
@@ -219,7 +219,7 @@ static inline struct colors *point_colors(struct point *points, int count)
 _Static_assert(sizeof(struct point) == 16, "a point isn't 16 bytes");
 
 /* the operand cache, as live.h's OC_LINE, OC_SETS and OC_SIZE give it. code
- * reads its literal pools through it. config/1st_read/kernel.txt lays out
+ * reads its literal pools through it. 1ST_READ.BIN's kernel.txt lays out
  * the code the draws run first, then the object walks', which call the
  * draws, then the sweep's, whose pools no draw reads. the draws' scratch in
  * _nj_vertex_buf_ starts at the first line in the set of polygon_sweep's

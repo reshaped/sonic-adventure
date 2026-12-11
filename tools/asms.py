@@ -155,7 +155,9 @@ an operand. This fails, naming each statement's path:line, on:
   through the copy;
 - a line of TABLE that is no row, a row that repeats another, and a row
   that answers nothing, of a file the run reads or of no file at all. A
-  run of some files alone holds no other file's rows to account.
+  run of some files alone holds no other file's rows to account. Nor does
+  a build hold a row to account whose function only another region's lines
+  of the file name: that region's build does (TOOLCHAIN.md#regions).
 
 It prints a note, and fails on none, for:
 
@@ -195,6 +197,7 @@ import re
 from collections import namedtuple
 
 from csource import GCC, KEYWORDS, LATER, OPENING, code, compiled, parse
+from regions import taken
 from tool import content, fail
 
 # the table of exceptions a run reads unless --allow names another
@@ -1057,6 +1060,16 @@ def rooted(path):
     return os.path.relpath(path).replace(os.sep, '/')
 
 
+def only_in_other_regions(path, name):
+    """Return True if name only appears in lines inactive for the active region."""
+    text = content(path).decode('latin-1') if os.path.isfile(path) else ''
+    if 'REGION' not in text:
+        return False
+    lines, word = text.split('\n'), re.compile(rf'\b{re.escape(name)}\b')
+    named = [kept for line, kept in zip(lines, taken(lines, path)) if word.search(line)]
+    return bool(named) and not any(named)
+
+
 def check(found, table, allowed, read):
     """What a run says of found, each Hit of the files it read, under allowed, the Rows of the table at the path
     table: as (problems, notes), the lines it fails with and the lines it prints. read holds each file the run read,
@@ -1076,7 +1089,7 @@ def check(found, table, allowed, read):
     # a row of a file that the run didn't read answers what the run can't say, but where no such file is
     problems += [f'{table}:{row.line}: {" ".join(row[1:])}: answers nothing: the rule finds {row.fact} in no asm of '
                  f'{row.name} in {row.path}' for row in allowed if row[1:] not in answered
-                 and (row.path in read or not os.path.isfile(row.path))]
+                 and (row.path in read and not only_in_other_regions(row.path, row.name) or not os.path.isfile(row.path))]
     return problems, notes
 
 

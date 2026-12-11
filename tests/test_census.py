@@ -31,18 +31,18 @@ ASSEMBLY = '''        .DATA.L     H'0CC00080          ; H'0CC00090 is a comment'
 CENSUS = '''# the census
 src/area.h                   0x0cc00000  1  anchor   AREA      0x0cc00000  0x0cc10000  where hero.PRS loads
 src/main.c                   0x0cc00040  2  anchor   AREA      0x0cc00000  0x0cc10000  hero's land, in AREA
-config/1st_read/symbols.txt  0x0c900040  1  anchor   shadowed  0x0c900000  0x0c900100  a name past the image
+config/jp/1st_read/symbols.txt  0x0c900040  1  anchor   shadowed  0x0c900000  0x0c900100  a name past the image
 src/hero.src                 0x0cc00080  1  anchor   AREA      0x0cc00000  0x0cc10000  the hero's work in AREA
 '''
 # support.py's MODULE, a module's tables and sources beside 1ST_READ.BIN's, with hero.PRS and 1ST_READ.BIN's main.c,
 # hero.src and census. hero.PRS is an image that loads at AREA, and make has written main.c's reads, which name area.h
 FILES = {**MODULE, 'src/main.c': MAIN, 'src/area.h': '#define AREA ((Uint8 *)0x0cc00000)\n', 'src/hero.src': ASSEMBLY,
-         'config/1st_read/splits.txt': (MODULE['config/1st_read/splits.txt']
+         'config/jp/1st_read/splits.txt': (MODULE['config/jp/1st_read/splits.txt']
                                         + 'src/hero.src  P  0x8c0101b0  0x8c0101c0\n'),
-         'config/hero/splits.txt': 'P  0x0cc00000  0x0cc00040\nD  0x0cc00040  0x0cc00100\n',
-         'config/hero/symbols.txt': '',
+         'config/jp/hero/splits.txt': 'P  0x0cc00000  0x0cc00040\nD  0x0cc00040  0x0cc00100\n',
+         'config/jp/hero/symbols.txt': '',
          'build/reads/src/main.d': 'build/reads/src/main.d: src/main.c src/area.h\nsrc/area.h:\n',
-         'config/1st_read/census.txt': CENSUS}
+         'config/jp/1st_read/census.txt': CENSUS}
 
 
 def words(*values):
@@ -68,11 +68,11 @@ MOTION = 0x0CC80000
 H_MOT = motion(MOTION)
 # FILES with h_mot.PRS, an image whose one section, D, holds no code. The address of its action's object takes no row,
 # since its content places a pointer there
-MOTIONS = {**FILES, 'config/h_mot/splits.txt': ('D  0x0cc80000  0x0cc8003c\n'
+MOTIONS = {**FILES, 'config/jp/h_mot/splits.txt': ('D  0x0cc80000  0x0cc8003c\n'
                                                  'gen/h_mot/d_0cc80000.c  D  0x0cc80000  0x0cc8003c\n'),
-           'config/h_mot/symbols.txt': '', 'config/h_mot/data.txt': defined(MOTION),
-           'config/1st_read/symbols.txt': MODULE['config/1st_read/symbols.txt'] + '0x8c1755e4  hero_object\n',
-           'config/1st_read/splits.txt': (FILES['config/1st_read/splits.txt']
+           'config/jp/h_mot/symbols.txt': '', 'config/jp/h_mot/data.txt': defined(MOTION),
+           'config/jp/1st_read/symbols.txt': MODULE['config/jp/1st_read/symbols.txt'] + '0x8c1755e4  hero_object\n',
+           'config/jp/1st_read/splits.txt': (FILES['config/jp/1st_read/splits.txt']
                                           + 'src/main.c  D  0x8c1755e4  0x8c175618\n'),
            'src/main.c': MAIN + '\nNJS_OBJECT hero_object;\n', 'build/gen/img/H_MOT.BIN': H_MOT}
 
@@ -94,7 +94,7 @@ class Check(unittest.TestCase):
 
     def test_rejects_a_number_no_row_explains(self):
         files = {**FILES, 'src/main.c': MAIN + 'int far = 0x0cc00080;\n'}
-        self.assertEqual(check(files), 'census: src/main.c:11: 0x0cc00080, which no row of config/1st_read/census.txt '
+        self.assertEqual(check(files), 'census: src/main.c:11: 0x0cc00080, which no row of config/jp/1st_read/census.txt '
                                        'explains')
 
     def test_rejects_a_row_whose_numbers_are_gone_or_counted_otherwise(self):
@@ -104,11 +104,11 @@ class Check(unittest.TestCase):
                 ('(struct land_table *)0x0cc00040' + second, '0', 'src/main.c holds no number the row spans')):
             with self.subTest(problem=problem):
                 files = {**FILES, 'src/main.c': MAIN.replace(old, new)}
-                self.assertEqual(check(files), f'census: config/1st_read/census.txt:3: {problem}')
+                self.assertEqual(check(files), f'census: config/jp/1st_read/census.txt:3: {problem}')
 
     def test_reads_the_numbers_of_assembly_outside_its_comments_and_strings(self):
         files = {**FILES, 'src/hero.src': ASSEMBLY.replace(".DATA.L     H'0CC00080", ".DATA.L     H'00000080")}
-        self.assertEqual(check(files), 'census: config/1st_read/census.txt:5: src/hero.src holds no number the row '
+        self.assertEqual(check(files), 'census: config/jp/1st_read/census.txt:5: src/hero.src holds no number the row '
                                        'spans')
 
     def test_reads_a_macro_whole_where_a_comment_spans_its_lines(self):
@@ -120,9 +120,9 @@ class Check(unittest.TestCase):
         # other.c defines an AREA of its own. main.c's compile reads area.h's alone, so neither sum has two values
         other = '#define AREA ((Uint8 *)0x0cd00000)\nUint8 *other_land = AREA + 0x40;\n'
         files = {**FILES, 'src/other.c': other, 'build/reads/src/other.d': 'build/reads/src/other.d: src/other.c\n',
-                 'config/1st_read/splits.txt': FILES['config/1st_read/splits.txt'] + 'src/other.c  P  0x8c0101c0  '
+                 'config/jp/1st_read/splits.txt': FILES['config/jp/1st_read/splits.txt'] + 'src/other.c  P  0x8c0101c0  '
                                                                                     '0x8c0101d0\n',
-                 'config/1st_read/census.txt': CENSUS + 'src/other.c  0x0cd00000  0x0cd00100  2  data  the reason\n'}
+                 'config/jp/1st_read/census.txt': CENSUS + 'src/other.c  0x0cd00000  0x0cd00100  2  data  the reason\n'}
         self.assertEqual(check(files), 0)
 
     def test_takes_no_value_for_a_macro_a_compile_defines_two_ways(self):
@@ -166,7 +166,7 @@ class Check(unittest.TestCase):
         # number joins it too, so main.c's AREA + 0x40 takes its value
         files = {**FILES, 'src/main.c': MAIN + 'int far = 0x0cc0\\\n0080;\n'}
         self.assertEqual(check(files), 'census: src/main.c:11: 0x0cc00080, which no row of '
-                                       'config/1st_read/census.txt explains')
+                                       'config/jp/1st_read/census.txt explains')
         self.assertEqual(check({**FILES, 'src/area.h': '#define AREA ((Uint8 *)0x0cc0\\\n0000)\n'}), 0)
 
     def test_rejects_a_row_out_of_form(self):
@@ -177,17 +177,17 @@ class Check(unittest.TestCase):
                 'src/a.c  0x0cc00000  0x8cc00010  1  data  the reason': 'not a span of RAM, in one view',
                 'src/a.c  0x8c8fd150  0x8c8fd170  1  data  the reason': "on both sides of 1ST_READ.BIN's image's end",
                 'src/a.c  0x0cc00000  1  anchor  AREA  0x0cc00004  0x0cc00010  the reason': 'outside its extent',
-                'src/a.c  0x0cc00000  1  placed  src/main.c  the reason': "a placed row is config/1st_read/symbols",
-                'config/1st_read/symbols.txt  0x0c900040  1  placed  src/none.c  the reason': 'src/none.c: no source',
-                'config/1st_read/symbols.txt  0x8c0101a0  1  data  the reason': "in 1ST_READ.BIN's image or below it",
+                'src/a.c  0x0cc00000  1  placed  src/main.c  the reason': "a placed row is config/jp/1st_read/symbols",
+                'config/jp/1st_read/symbols.txt  0x0c900040  1  placed  src/none.c  the reason': 'src/none.c: no source',
+                'config/jp/1st_read/symbols.txt  0x8c0101a0  1  data  the reason': "in 1ST_READ.BIN's image or below it",
                 'build/gen/src/main/hero.inc  0x8c010000  1  data  the reason': "in 1ST_READ.BIN's image or below it",
                 'src/area.h  0x0cc00000  0x0cc00008  1  data  the reason': 'meet those of the row at'}
         for row, problem in rows.items():
             with self.subTest(row=row):
-                self.assertIn(problem, check({**FILES, 'config/1st_read/census.txt': CENSUS + row + '\n'}))
+                self.assertIn(problem, check({**FILES, 'config/jp/1st_read/census.txt': CENSUS + row + '\n'}))
         # a row that ends where the image does lies in it alone
         row = 'src/a.c  0x8c8fd150  0x8c8fd160  1  data  the reason\n'
-        self.assertEqual(check({**FILES, 'config/1st_read/census.txt': CENSUS + row}), 0)
+        self.assertEqual(check({**FILES, 'config/jp/1st_read/census.txt': CENSUS + row}), 0)
 
     def test_reads_the_generated_data_only_where_asked(self):
         # main.c takes a body from the disc, hero.inc, and its reads name the body's stub, a zero. With --generated
@@ -197,12 +197,12 @@ class Check(unittest.TestCase):
                                                      'build/stub/src/main/hero.inc\n'),
                  'build/stub/src/main/hero.inc': '0\n',
                  'build/gen/src/main/hero.inc': '0x0cb50000, 0x00000003,\n',
-                 'config/1st_read/census.txt': CENSUS + 'build/gen/src/main/hero.inc  0x0cb50000  1  anchor  '
+                 'config/jp/1st_read/census.txt': CENSUS + 'build/gen/src/main/hero.inc  0x0cb50000  1  anchor  '
                                                         'CAMERA  0x0cb50000  0x0cb54000  a camera file\n'}
         self.assertEqual((check(files), check(files, '--generated')), (0, 0))
         files['build/gen/src/main/hero.inc'] = '0x00000003,\n'
         self.assertEqual((check(files), check(files, '--generated')),
-                         (0, 'census: config/1st_read/census.txt:6: build/gen/src/main/hero.inc holds no number the '
+                         (0, 'census: config/jp/1st_read/census.txt:6: build/gen/src/main/hero.inc holds no number the '
                              'row spans'))
         # without --generated the census reads nothing under build/gen/, so it passes before make writes the body,
         # which --generated needs
@@ -218,7 +218,7 @@ class Check(unittest.TestCase):
                  'build/src/main.d': 'build/src/main.obj: src/main.c src/area.h src/far.h\n'}
         self.assertEqual(check(files), 0)
         files['build/reads/src/main.d'] = 'build/reads/src/main.d: src/main.c src/area.h src/far.h\n'
-        self.assertEqual(check(files), 'census: src/far.h:1: 0x0cc00090, which no row of config/1st_read/census.txt '
+        self.assertEqual(check(files), 'census: src/far.h:1: 0x0cc00090, which no row of config/jp/1st_read/census.txt '
                                        'explains')
 
     def test_needs_each_c_sources_reads(self):
@@ -230,8 +230,8 @@ class Check(unittest.TestCase):
                          'census: build/reads/src/main.d: not a .d file: TARGET: PREREQUISITE ...')
 
     def test_holds_each_row_of_symbols_txt_to_its_form(self):
-        files = {**FILES, 'config/1st_read/symbols.txt': MODULE['config/1st_read/symbols.txt'] + '0x0c900044  a  b\n'}
-        self.assertEqual(check(files), 'census: config/1st_read/symbols.txt:4: not a row: ADDRESS NAME')
+        files = {**FILES, 'config/jp/1st_read/symbols.txt': MODULE['config/jp/1st_read/symbols.txt'] + '0x0c900044  a  b\n'}
+        self.assertEqual(check(files), 'census: config/jp/1st_read/symbols.txt:4: not a row: ADDRESS NAME')
 
 
 class Disc(unittest.TestCase):
@@ -240,8 +240,8 @@ class Disc(unittest.TestCase):
         # the word past the action holds an address in 1ST_READ.BIN's image, and no structure of its content's holds
         # it. Without --disc, the census reads no motion file
         stray = {**MOTIONS, 'build/gen/img/H_MOT.BIN': H_MOT + words(0x8C1755E8),
-                 'config/h_mot/splits.txt': MOTIONS['config/h_mot/splits.txt'].replace('0x0cc8003c', '0x0cc80040'),
-                 'config/h_mot/data.txt': defined(MOTION, 'pointers[1]')}
+                 'config/jp/h_mot/splits.txt': MOTIONS['config/jp/h_mot/splits.txt'].replace('0x0cc8003c', '0x0cc80040'),
+                 'config/jp/h_mot/data.txt': defined(MOTION, 'pointers[1]')}
         self.assertEqual(check(stray, '--disc'),
                          "census: orig/SONICADV/H_MOT.PRS: the word at offset 0x3c holds 0x8c1755e8, an address in "
                          "1ST_READ.BIN's image, and its content places it as no pointer")
@@ -249,11 +249,11 @@ class Disc(unittest.TestCase):
         # the census names each such word of each motion file, in each view, and none at the image's end. A second
         # motion file, i_mot.PRS, loads at 0x0cb00000 and holds one such word too
         strays = {**stray, 'build/gen/img/H_MOT.BIN': H_MOT + words(0x8C1755E8, 0x0C1755E8, 0xAC1755E8, 0x8C8FD160),
-                  'config/h_mot/splits.txt': MOTIONS['config/h_mot/splits.txt'].replace('0x0cc8003c', '0x0cc8004c'),
-                  'config/h_mot/data.txt': defined(MOTION, 'mixed[4]'),
-                  'build/gen/img/I_MOT.BIN': motion(0x0CB00000) + words(0x8C1755EC), 'config/i_mot/symbols.txt': '',
-                  'config/i_mot/data.txt': defined(0x0CB00000, 'pointers[1]'),
-                  'config/i_mot/splits.txt': ('D  0x0cb00000  0x0cb00040\n'
+                  'config/jp/h_mot/splits.txt': MOTIONS['config/jp/h_mot/splits.txt'].replace('0x0cc8003c', '0x0cc8004c'),
+                  'config/jp/h_mot/data.txt': defined(MOTION, 'mixed[4]'),
+                  'build/gen/img/I_MOT.BIN': motion(0x0CB00000) + words(0x8C1755EC), 'config/jp/i_mot/symbols.txt': '',
+                  'config/jp/i_mot/data.txt': defined(0x0CB00000, 'pointers[1]'),
+                  'config/jp/i_mot/splits.txt': ('D  0x0cb00000  0x0cb00040\n'
                                               'gen/i_mot/d_0cb00000.c  D  0x0cb00000  0x0cb00040\n')}
         self.assertEqual(check(strays, '--disc'), '\n'.join(
             f"census: orig/SONICADV/{name}.PRS: the word at offset {offset} holds {word}, an address in 1ST_READ.BIN's "
@@ -264,14 +264,14 @@ class Disc(unittest.TestCase):
     def test_fails_on_a_motion_file_a_row_vouches_for(self):
         # its content reads the mark, and the pointers the census holds the file to don't
         files = {**MOTIONS, 'build/gen/img/H_MOT.BIN': H_MOT + words(0x8C1755E8),
-                 'config/h_mot/splits.txt': MOTIONS['config/h_mot/splits.txt'].replace('0x0cc8003c', '0x0cc80040'),
-                 'config/h_mot/data.txt': defined(MOTION, 'pointers[1]  vouched')}
-        self.assertEqual(check(files, '--disc'), 'census: config/h_mot/data.txt:5: vouched, in h_mot, whose pointers '
+                 'config/jp/h_mot/splits.txt': MOTIONS['config/jp/h_mot/splits.txt'].replace('0x0cc8003c', '0x0cc80040'),
+                 'config/jp/h_mot/data.txt': defined(MOTION, 'pointers[1]  vouched')}
+        self.assertEqual(check(files, '--disc'), 'census: config/jp/h_mot/data.txt:5: vouched, in h_mot, whose pointers '
                                                  'the census checks without it')
 
     def test_fails_where_items_refuses_the_contents_items(self):
         # items that hold a name inside one of their words, which Items refuses
-        files = {**MOTIONS, 'config/h_mot/symbols.txt': '0x0cc80002  inner\n'}
+        files = {**MOTIONS, 'config/jp/h_mot/symbols.txt': '0x0cc80002  inner\n'}
         with mock.patch('content.definitions', return_value=[Item(MOTION, MOTION + 0x3c, 'words')]):
             self.assertEqual(check(files, '--disc'),
                              'census: build/gen/img/H_MOT.BIN: 0x0cc80002: inner falls inside Uint32 0x0cc80000')
@@ -302,7 +302,7 @@ class Placed(unittest.TestCase):
         """census.py --dc's result, as check() gives it, with rows as the census. main.c's GCC object is compiled
         from source, and hero.src's from an empty file, so that it defines no name. With port, an --add gives
         1ST_READ.BIN engine/dc/port.c, whose GCC object is compiled from port."""
-        files = {**FILES, **DEPENDS, 'config/1st_read/census.txt': rows, 'src/main.c': source, 'empty.c': ''}
+        files = {**FILES, **DEPENDS, 'config/jp/1st_read/census.txt': rows, 'src/main.c': source, 'empty.c': ''}
         added = []
         if port is not None:
             files.update({'engine/dc/port.c': port,
@@ -321,7 +321,7 @@ class Placed(unittest.TestCase):
         return 0
 
     def test_explains_a_name_past_the_image_as_a_number_of_its_table(self):
-        self.assertEqual(check({**FILES, 'config/1st_read/census.txt': PLACED}), 0)
+        self.assertEqual(check({**FILES, 'config/jp/1st_read/census.txt': PLACED}), 0)
 
     def test_holds_each_placed_row_to_its_sources_gcc_object(self):
         self.assertEqual(self.check_gcc('#include <sg_xpt.h>\n\nUint32 shadowed[4];\n'), 0)
@@ -329,33 +329,33 @@ class Placed(unittest.TestCase):
         for declaration in ('static Uint32 shadowed[4];', 'extern Uint32 shadowed[];'):
             source = f'#include <sg_xpt.h>\n\n{declaration}\n\nUint32 *f(void)\n{{\n    return shadowed;\n}}\n'
             with self.subTest(declaration=declaration):
-                self.assertEqual(self.check_gcc(source), 'census: config/1st_read/census.txt:4: build/dc/src/main.o '
-                                                      'defines no global shadowed, which config/1st_read/symbols.txt '
+                self.assertEqual(self.check_gcc(source), 'census: config/jp/1st_read/census.txt:4: build/dc/src/main.o '
+                                                      'defines no global shadowed, which config/jp/1st_read/symbols.txt '
                                                       'gives 0x0c900040')
 
     def test_fails_on_a_placed_row_at_an_address_symbols_txt_names_nothing_at(self):
         rows = PLACED.replace('0x0c900040', '0x0c900044', 1)
         self.assertEqual(self.check_gcc('#include <sg_xpt.h>\n\nUint32 shadowed[4];\n', rows),
-                         'census: config/1st_read/census.txt:4: config/1st_read/symbols.txt gives 0x0c900044 no name')
+                         'census: config/jp/1st_read/census.txt:4: config/jp/1st_read/symbols.txt gives 0x0c900044 no name')
 
     def test_holds_each_other_row_of_symbols_txt_to_no_gcc_object_that_defines_its_name(self):
         # CENSUS's row of shadowed is an anchor, which keeps its address. Where main.c's non-matching side defines
         # shadowed, the link places it, so the row fails
         self.assertEqual(self.check_gcc('#include <sg_xpt.h>\n\nUint32 main_other[4];\n', CENSUS), 0)
         self.assertEqual(self.check_gcc('#include <sg_xpt.h>\n\nUint32 shadowed[4];\n', CENSUS),
-                         'census: config/1st_read/census.txt:4: build/dc/src/main.o defines global shadowed, which '
-                         "config/1st_read/symbols.txt gives 0x0c900040, so the link places it, and the row's "
+                         'census: config/jp/1st_read/census.txt:4: build/dc/src/main.o defines global shadowed, which '
+                         "config/jp/1st_read/symbols.txt gives 0x0c900040, so the link places it, and the row's "
                          'disposition is anchor, not placed')
         # a definition in engine/dc/port.c, which an --add gives 1ST_READ.BIN, fails the row too
         other = '#include <sg_xpt.h>\n\nUint32 main_other[4];\n'
         self.assertEqual(self.check_gcc(other, CENSUS, '#include <sg_xpt.h>\n\nUint32 port_other[4];\n'), 0)
         self.assertEqual(self.check_gcc(other, CENSUS, '#include <sg_xpt.h>\n\nUint32 shadowed[4];\n'),
-                         'census: config/1st_read/census.txt:4: build/dc/engine/dc/port.o defines global shadowed, '
-                         "which config/1st_read/symbols.txt gives 0x0c900040, so the link places it, and the row's "
+                         'census: config/jp/1st_read/census.txt:4: build/dc/engine/dc/port.o defines global shadowed, '
+                         "which config/jp/1st_read/symbols.txt gives 0x0c900040, so the link places it, and the row's "
                          'disposition is anchor, not placed')
 
     def test_needs_the_gcc_object(self):
-        with tree({**FILES, 'config/1st_read/census.txt': PLACED}), contextlib.redirect_stdout(io.StringIO()), \
+        with tree({**FILES, 'config/jp/1st_read/census.txt': PLACED}), contextlib.redirect_stdout(io.StringIO()), \
                 mock.patch.object(sys, 'argv', ['tools/census.py']), \
                 self.assertRaisesRegex(SystemExit, r'^census: build/dc/src/main\.o: missing, and make dc builds it$'):
             census.main(['--dc'])
@@ -370,8 +370,8 @@ class Placed(unittest.TestCase):
 
 # the tree as make dc leaves it, but with no name past 1ST_READ.BIN's image in its table, so --dc reads no object.
 # mod's table gives a_init 0x0c900000, and shared 0x0c900104
-GCC = {**FILES, **DEPENDS, 'config/1st_read/symbols.txt': '0x8c0101a0  main\n0x8c0101a4  shared\n',
-       'config/1st_read/census.txt': ''.join(line for line in CENSUS.splitlines(True)
+GCC = {**FILES, **DEPENDS, 'config/jp/1st_read/symbols.txt': '0x8c0101a0  main\n0x8c0101a4  shared\n',
+       'config/jp/1st_read/census.txt': ''.join(line for line in CENSUS.splitlines(True)
                                              if not line.startswith('config/'))}
 # mod's a.c, which names a_init on the non-matching side of its guard, and spells a_init's address on SHC's
 GUARDED = '''#ifdef NONMATCHING
@@ -382,7 +382,7 @@ extern void a_init(void);
 #endif
 void (*a_step)(void) = A_INIT;
 '''
-UNEXPLAINED = 'census: {}: {}, which no row of config/1st_read/census.txt explains'
+UNEXPLAINED = 'census: {}: {}, which no row of config/jp/1st_read/census.txt explains'
 
 
 class NonmatchingBuild(unittest.TestCase):
@@ -404,7 +404,7 @@ class NonmatchingBuild(unittest.TestCase):
         # mod's table gives a name 0x9c900200, which lies in no view of RAM, so a_far's 0x0c900200 is no name's
         # address
         files = {**GCC, 'modules/mod/a.c': 'int *a_far = (int *)0x0c900200;\n',
-                 'config/mod/symbols.txt': GCC['config/mod/symbols.txt'] + '0x9c900200  a_far_name\n'}
+                 'config/jp/mod/symbols.txt': GCC['config/jp/mod/symbols.txt'] + '0x9c900200  a_far_name\n'}
         self.assertEqual(check(files, '--dc'), 0)
 
     def test_reads_each_header_the_d_file_names(self):
@@ -427,7 +427,7 @@ class NonmatchingBuild(unittest.TestCase):
                  'build/dc/modules/mod/a.d': 'build/dc/modules/mod/a.o: modules/mod/a.c ./modules/mod/a.h\n',
                  'build/dc/src/main.d': 'build/dc/src/main.o: src/main.c src/area.h src/../modules/mod/a.h\n'}
         self.assertEqual(check(files, '--dc'), UNEXPLAINED.format('modules/mod/a.h:1', '0x0c900000'))
-        files['config/1st_read/census.txt'] += 'modules/mod/a.h  0x0c900000  1  data  the reason\n'
+        files['config/jp/1st_read/census.txt'] += 'modules/mod/a.h  0x0c900000  1  data  the reason\n'
         self.assertEqual(check(files, '--dc'), 0)
 
     def test_reads_a_src_file_as_assembly_or_the_c_that_replaces_it(self):
@@ -457,15 +457,15 @@ class NonmatchingBuild(unittest.TestCase):
         self.assertEqual(check(files, '--dc', '--add', '1st_read', 'engine/dc/port.c'),
                          'census: build/dc/engine/dc/port.d: missing, and make dc writes it')
         self.assertEqual(check(files, '--dc', '--add', 'nine', 'engine/dc/port.c'),
-                         'census: nine: no such image, a directory in config/')
+                         'census: nine: no such image, a directory in config/jp/')
 
     def test_explains_a_number_by_the_rows_of_the_file_that_spells_it(self):
         # hero's table gives hero_step AREA's address, 0x0cc00000. area.h's row explains area.h's number there, not
         # a.c's. --dc alone counts a.c's row, as the census without it doesn't read a.c
-        files = {**GCC, 'config/hero/symbols.txt': '0x0cc00000  hero_step\n',
+        files = {**GCC, 'config/jp/hero/symbols.txt': '0x0cc00000  hero_step\n',
                  'modules/mod/a.c': 'Uint8 *a_area = (Uint8 *)0x0cc00000;\n'}
         self.assertEqual(check(files, '--dc'), UNEXPLAINED.format('modules/mod/a.c:1', '0x0cc00000'))
-        files['config/1st_read/census.txt'] += ('modules/mod/a.c  0x0cc00000  1  anchor  AREA  0x0cc00000  0x0cc10000  '
+        files['config/jp/1st_read/census.txt'] += ('modules/mod/a.c  0x0cc00000  1  anchor  AREA  0x0cc00000  0x0cc10000  '
                                                 'where hero.PRS loads\n')
         self.assertEqual((check(files), check(files, '--dc')), (0, 0))
         for text, problem in (('Uint8 *a_area = (Uint8 *)0x0cc00000, *a_top = (Uint8 *)0x0cc00000;\n',
@@ -473,7 +473,7 @@ class NonmatchingBuild(unittest.TestCase):
                               ('Uint8 *a_area;\n', 'modules/mod/a.c holds no number the row spans')):
             with self.subTest(problem=problem):
                 self.assertEqual(check({**files, 'modules/mod/a.c': text}, '--dc'),
-                                 f'census: config/1st_read/census.txt:5: {problem}')
+                                 f'census: config/jp/1st_read/census.txt:5: {problem}')
 
     def test_reads_the_numbers_in_1st_read_bins_image_too(self):
         # the link lays 1ST_READ.BIN out anew too, so a number at main's address or at shared's fails. mod's a.c
@@ -486,22 +486,22 @@ class NonmatchingBuild(unittest.TestCase):
                 files = {**GCC, path: text}
                 self.assertEqual(check(files, '--dc'), UNEXPLAINED.format(f'{path}:{line}', number))
                 # a row of the number's file explains it, and --dc alone counts the row
-                files['config/1st_read/census.txt'] += f'{path}  {number}  1  data  the reason\n'
+                files['config/jp/1st_read/census.txt'] += f'{path}  {number}  1  data  the reason\n'
                 self.assertEqual((check(files), check(files, '--dc')), (0, 0))
         files['src/main.c'] = MAIN
-        self.assertEqual(check(files, '--dc'), 'census: config/1st_read/census.txt:5: src/main.c holds no number '
+        self.assertEqual(check(files, '--dc'), 'census: config/jp/1st_read/census.txt:5: src/main.c holds no number '
                                                 'the row spans')
 
     def test_counts_the_row_of_a_header_only_other_images_read(self):
         files = {**GCC, 'modules/mod/a.h': '#define A_INIT ((void (*)(void))0x0c900000)\n',
                  'build/dc/modules/mod/a.d': 'build/dc/modules/mod/a.o: modules/mod/a.c modules/mod/a.h\n'}
-        files['config/1st_read/census.txt'] += 'modules/mod/a.h  0x0c900000  1  data  the reason\n'
+        files['config/jp/1st_read/census.txt'] += 'modules/mod/a.h  0x0c900000  1  data  the reason\n'
         self.assertEqual((check(files), check(files, '--dc')), (0, 0))
         # the row fails once a.h holds no number, or once no compile reads a.h
         self.assertEqual(check({**files, 'modules/mod/a.h': ''}, '--dc'),
-                         'census: config/1st_read/census.txt:5: modules/mod/a.h holds no number the row spans')
+                         'census: config/jp/1st_read/census.txt:5: modules/mod/a.h holds no number the row spans')
         unread = {**files, 'build/dc/modules/mod/a.d': 'build/dc/modules/mod/a.o: modules/mod/a.c\n'}
-        self.assertEqual(check(unread, '--dc'), "census: config/1st_read/census.txt:5: the row is --dc's, and no "
+        self.assertEqual(check(unread, '--dc'), "census: config/jp/1st_read/census.txt:5: the row is --dc's, and no "
                                                  "image's non-matching build reads modules/mod/a.h")
 
     def test_counts_the_rows_of_the_files_only_1st_read_bins_non_matching_build_reads(self):
@@ -512,7 +512,7 @@ class NonmatchingBuild(unittest.TestCase):
                  'build/dc/src/hero.d': 'build/dc/src/hero.o: engine/dc/hero.c engine/dc/hero.h\n'}
         rows = ('engine/dc/hero.c  0x0c900104  1  data  the reason\n'
                 'engine/dc/hero.h  0x0c900000  1  data  the reason\n')
-        files['config/1st_read/census.txt'] += rows
+        files['config/jp/1st_read/census.txt'] += rows
         replace = ('--replace', 'src/hero.src', 'engine/dc/hero.c')
         self.assertEqual((check(files), check(files, '--dc', *replace)), (0, 0))
         twice = '#include "hero.h"\nint *hero_shared = (int *)0x0c900104, *hero_top = (int *)0x0c900104;\n'
@@ -521,14 +521,14 @@ class NonmatchingBuild(unittest.TestCase):
                 ('engine/dc/hero.h', '', '6: engine/dc/hero.h holds no number the row spans')):
             with self.subTest(path=path):
                 self.assertEqual(check({**files, path: text}, '--dc', *replace),
-                                 f'census: config/1st_read/census.txt:{problem}')
+                                 f'census: config/jp/1st_read/census.txt:{problem}')
 
     def test_needs_each_images_symbols_txt(self):
         # --dc reads every image's symbols.txt for its names, LOADER.BIN's too, though LOADER.BIN's other tables
         # need none
-        files = {**GCC, 'config/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS)}
-        self.assertEqual(check(files, '--dc'), 'census: config/loader/symbols.txt: No such file or directory')
-        self.assertEqual(check({**files, 'config/loader/symbols.txt': ''}, '--dc'), 0)
+        files = {**GCC, 'config/jp/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS)}
+        self.assertEqual(check(files, '--dc'), 'census: config/jp/loader/symbols.txt: No such file or directory')
+        self.assertEqual(check({**files, 'config/jp/loader/symbols.txt': ''}, '--dc'), 0)
 
     def test_needs_each_d_file(self):
         files = {**GCC}

@@ -1,7 +1,9 @@
 import contextlib
 import io
+import os
 import re
 import unittest
+from unittest import mock
 
 import tags
 from support import MODULE, tree
@@ -42,11 +44,11 @@ TAIL = SRC.replace('        .EXPORT     _c_next\n', '        .EXPORT     _c_next
 # a module whose a.c holds host, outer and outline, whose other source, b.c, holds entry, and whose c.src holds
 # c_entry and c_next
 TABLES = dict(MODULE, **{
-    'config/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
+    'config/jp/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
                               'modules/mod/a.c  P  0x0c900000  0x0c900020\n'
                               'modules/mod/b.c  P  0x0c900020  0x0c900040\n'
                               'modules/mod/c.src  P  0x0c900040  0x0c900060\n'),
-    'config/mod/symbols.txt': ('0x0c900000  host\n0x0c900008  outer\n0x0c900010  outline\n0x0c900020  entry\n'
+    'config/jp/mod/symbols.txt': ('0x0c900000  host\n0x0c900008  outer\n0x0c900010  outline\n0x0c900020  entry\n'
                                '0x0c900040  c_entry\n0x0c900050  c_next\n0x0c900058  c_data\n'),
     'modules/mod/b.c': '',
     'modules/mod/c.src': SRC,
@@ -140,15 +142,15 @@ def check(c=C, src=SRC):
         tags.main(['modules/mod/a.c', 'modules/mod/c.src'])
 
 
-def reviewed(c=C, src=SRC, symbols=TABLES['config/mod/symbols.txt']):
+def reviewed(c=C, src=SRC, symbols=TABLES['config/jp/mod/symbols.txt']):
     """What --review prints for a.c and c.src, as its lines."""
-    files = {'modules/mod/a.c': c, 'modules/mod/c.src': src, 'config/mod/symbols.txt': symbols}
+    files = {'modules/mod/a.c': c, 'modules/mod/c.src': src, 'config/jp/mod/symbols.txt': symbols}
     with tree(dict(TABLES, **files)), contextlib.redirect_stdout(io.StringIO()) as out:
         tags.main(['--review', 'modules/mod/a.c', 'modules/mod/c.src'])
     return out.getvalue().splitlines()
 
 
-def review(c=C, src=SRC, symbols=TABLES['config/mod/symbols.txt']):
+def review(c=C, src=SRC, symbols=TABLES['config/jp/mod/symbols.txt']):
     """What --review lists for a.c and c.src, as its lines, without the count it ends on."""
     *listed, count = reviewed(c, src, symbols)
     assert re.fullmatch(r'\d+ of \d+ inline bodies, .*', count), count
@@ -274,9 +276,9 @@ class Tags(unittest.TestCase):
         self.rejects(r'a\.c:4: 0x0c900020 is outside its function',
                      C.replace('0x0c900014 follows', '0x0c900014 follows entry\'s 0x0c900020 and'))
         # nor in a datum of its source that the tag names
-        splits = TABLES['config/mod/splits.txt'].replace('modules/', 'D  0x0c900100  0x0c900200\nmodules/', 1)
-        data = {'config/mod/splits.txt': splits + 'modules/mod/a.c  D  0x0c900100  0x0c900110\n',
-                'config/mod/symbols.txt': TABLES['config/mod/symbols.txt'] + '0x0c900100  table\n',
+        splits = TABLES['config/jp/mod/splits.txt'].replace('modules/', 'D  0x0c900100  0x0c900200\nmodules/', 1)
+        data = {'config/jp/mod/splits.txt': splits + 'modules/mod/a.c  D  0x0c900100  0x0c900110\n',
+                'config/jp/mod/symbols.txt': TABLES['config/jp/mod/symbols.txt'] + '0x0c900100  table\n',
                 'modules/mod/a.c': C.replace('0x0c900014 follows', '0x0c900014 follows table\'s 0x0c900104 and')}
         with tree(dict(TABLES, **data)):
             with self.assertRaisesRegex(SystemExit, r'a\.c:4: 0x0c900104 is outside its function'):
@@ -361,6 +363,51 @@ class Tags(unittest.TestCase):
     def test_wants_a_block_s_addresses_in_its_source_s_rows(self):
         self.rejects(r"a\.c:\d+: 0x0c900020 is outside its source's rows",
                      BLOCKS.replace('from 0x0c900018', 'from 0x0c900020'))
+
+    def test_holds_an_address_to_the_first_region_that_compiles_its_line(self):
+        # the later region's image holds mod 0x100 on, so its rows hold none of the addresses Japan's lines cite. A
+        # line both compile cites Japan's image, which Japan's build checks and the later region's leaves be
+        regions = {'config/regions.txt': ('jp  REGION_JAPAN  Japan  1.007  HDR-0001  1998-12-10  -\n'
+                                          'xx  REGION_LATER  Later  1.000  XX-0001  1999-10-05  -\n')}
+        later = {path.replace('config/jp/', 'config/xx/'):
+                 re.sub('0x0c9[0-9a-f]{5}', lambda found: f'0x{int(found[0], 16) + 0x100:08x}', text)
+                 for path, text in TABLES.items() if path.startswith('config/jp/')}
+        files = dict(TABLES, **regions, **later, **{'modules/mod/a.c': BLOCKS})
+        with tree(files), mock.patch.dict(os.environ, {'REGION': 'xx'}):
+            tags.main(['modules/mod/a.c'])
+        # a line of the later region's own cites its image
+        own = BLOCKS.replace('#ifdef DREAMCAST\n/* @asm open',
+                             '#if REGION > REGION_JAPAN\n#ifdef DREAMCAST\n/* @asm open')
+        own = own.replace('#endif\n/* clang-format on */', '#endif\n#endif\n/* clang-format on */')
+        self.assertNotEqual(own, BLOCKS)
+        with tree(dict(files, **{'modules/mod/a.c': own})), mock.patch.dict(os.environ, {'REGION': 'xx'}):
+            with self.assertRaisesRegex(SystemExit, r"a\.c:\d+: 0x0c900018 is outside its source's rows"):
+                tags.main(['modules/mod/a.c'])
+        moved = own.replace('from 0x0c900018', 'from 0x0c900118')
+        with tree(dict(files, **{'modules/mod/a.c': moved})), mock.patch.dict(os.environ, {'REGION': 'xx'}):
+            tags.main(['modules/mod/a.c'])
+        # and so does each line of a source Japan's tables don't place
+        alone = TABLES['config/jp/mod/splits.txt'].replace('modules/mod/a.c  P  0x0c900000  0x0c900020\n', '')
+        with tree(dict(files, **{'config/jp/mod/splits.txt': alone})), mock.patch.dict(os.environ, {'REGION': 'xx'}):
+            with self.assertRaisesRegex(SystemExit, r"a\.c:\d+: 0x0c900018 is outside its source's rows"):
+                tags.main(['modules/mod/a.c'])
+
+    def test_reads_a_tag_above_its_statement_past_another_region_s_lines(self):
+        # each region has its own tag above the if (0) they share. In Japan's text its tag stands directly above
+        # the statement, though the later region's lies between the two in the file. Without Japan's tag the
+        # statement has none, and the problem names its line in the file
+        regions = {'config/regions.txt': ('jp  REGION_JAPAN  Japan  1.007  HDR-0001  1998-12-10  -\n'
+                                          'xx  REGION_LATER  Later  1.000  XX-0001  1999-10-05  -\n')}
+        later = ('#else\n    /* @hack redundant: a never-run call; without it, 3 of 9 words differ */\n#endif\n'
+                 '    if (0) {\n')
+        parted = HACKED.replace(CALL, '#if REGION <= REGION_JAPAN\n' + CALL.replace('    if (0) {\n', later))
+        with tree(dict(TABLES, **regions, **{'modules/mod/a.c': parted, 'modules/mod/c.src': SRC})):
+            tags.main(['modules/mod/a.c', 'modules/mod/c.src'])
+        untagged = parted.replace('    /* @hack redundant: a never-run call; without it, 2 of 8', '    /* a call; 2 of 8')
+        at = line(untagged, '#endif\n    if (0) {') + 1
+        with tree(dict(TABLES, **regions, **{'modules/mod/a.c': untagged, 'modules/mod/c.src': SRC})), \
+                self.assertRaisesRegex(SystemExit, rf'(?m)a\.c:{at}: if \(0\) has no @hack redundant tag above it$'):
+            tags.main(['modules/mod/a.c', 'modules/mod/c.src'])
 
     def test_wants_a_hack_tag_above_each_if_0(self):
         check(HACKED)
@@ -538,7 +585,7 @@ class Tags(unittest.TestCase):
         check(src=SRC.replace('_c_next:\n', 'c_next_entry:\n_c_next:\n')
               .replace('; @asm open: every instruction', '; @asm open: at 0x0c900050, every instruction'))
         # a function runs past a second name at its address
-        self.assertEqual(review(symbols=TABLES['config/mod/symbols.txt'] + '0x0c900040  c_start\n'), [NEXT])
+        self.assertEqual(review(symbols=TABLES['config/jp/mod/symbols.txt'] + '0x0c900040  c_start\n'), [NEXT])
         # and a hex number of fewer than 8 digits is no address
         check(src=SRC.replace('invalidates a line', 'invalidates the line at VBR + 0x100'))
 
@@ -585,7 +632,7 @@ class Tags(unittest.TestCase):
             return [f'modules/mod/c.src:{line(text, "_c_after:")}: _c_after, _c_next: every instruction is one SHC '
                     'writes for C']
         self.assertEqual(review(src=src), listed(src))
-        symbols = TABLES['config/mod/symbols.txt'] + '0x0c900048  c_tail\n'
+        symbols = TABLES['config/jp/mod/symbols.txt'] + '0x0c900048  c_tail\n'
         with self.assertRaisesRegex(SystemExit, rf'(?m)c\.src:{line(src, "c_tail:")}: c_tail has no @asm tag$'):
             review(src=src, symbols=symbols)
         # a tag above either name is their code's, and may cite it
@@ -680,7 +727,7 @@ class Contracts(unittest.TestCase):
 
     def test_reads_only_the_images_that_place_its_sources(self):
         # other's splits.txt holds a line that isn't a row, which reading the image would fail on
-        with tree(dict(TABLES, **{'config/other/splits.txt': 'not a row\n', 'modules/mod/a.c': C,
+        with tree(dict(TABLES, **{'config/jp/other/splits.txt': 'not a row\n', 'modules/mod/a.c': C,
                                   'modules/mod/c.src': ENTRY})):
             tags.main(['--abi', '--contract=c_next', 'modules/mod/a.c', 'modules/mod/c.src'])
 

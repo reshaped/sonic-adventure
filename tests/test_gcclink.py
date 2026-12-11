@@ -165,10 +165,10 @@ class Read(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root, 'link.txt')
             path.write_text('image  main  0x8c010000  0x00010000\nimage  ova  0x0c900000  0x00010000\n'
-                            f'heat  main  config/main/heat.txt  {"5a" * 32}\n'
+                            f'heat  main  config/jp/main/heat.txt  {"5a" * 32}\n'
                             'searched  main  b.o  .text.step  0x40  24\nsearched  main  a.o  P  0  0x10\n')
             images = gcclink.read(path)
-            self.assertEqual(images['main'].heat, ['config/main/heat.txt', '5a' * 32])
+            self.assertEqual(images['main'].heat, ['config/jp/main/heat.txt', '5a' * 32])
             self.assertEqual(images['main'].searched, [gcclink.Searched('b.o', '.text.step', 64, 24),
                                                        gcclink.Searched('a.o', 'P', 0, 16)])
             self.assertEqual((images['ova'].heat, images['ova'].searched), ([], []))

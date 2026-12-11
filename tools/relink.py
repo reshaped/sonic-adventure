@@ -81,7 +81,7 @@ from pathlib import Path
 
 from code_ranges import writers
 from config import Config, order
-from images import ZEROED, images
+from images import CONFIG, ZEROED, images
 from kept import KEPT, reasons
 from link import define, dos, grouped, place, section, symbols
 from shc_object import definitions, records, references, section_table
@@ -376,7 +376,7 @@ def main(argv):
                              'names apart')
     args = parser.parse_args(argv)
     if args.image not in images():
-        fail(f'config/{args.image}/: no such image')
+        fail(f'{CONFIG / args.image}/: no such image')
     config = Config(args.image)
     out = Path('build/relink', f'{config.name}.bin')
     side = out.with_suffix('')

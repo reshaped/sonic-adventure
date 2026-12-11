@@ -427,8 +427,8 @@ class Contract(unittest.TestCase):
 class Tree(unittest.TestCase):
     def test_fails_where_an_image_s_base_isn_t_its_loader_s_destination(self):
         # loader_read_stage_files reads stga to MODULE_AREA, and stga's tables link it 64 KB on
-        splits = GAME_TREE['config/stga/splits.txt'].replace('0x0c900', '0x0c910')
-        files = {**GAME_TREE, 'config/stga/splits.txt': splits, 'config/stga/symbols.txt': ''}
+        splits = GAME_TREE['config/jp/stga/splits.txt'].replace('0x0c900', '0x0c910')
+        files = {**GAME_TREE, 'config/jp/stga/splits.txt': splits, 'config/jp/stga/symbols.txt': ''}
         with tree(files), self.assertRaisesRegex(SystemExit, ": stga: its tables link it at 0x0c910000, and loader.c's "
                                                              'loader_read_stage_files, for STAGE_A, reads it to '
                                                              '0x0c900000$'):

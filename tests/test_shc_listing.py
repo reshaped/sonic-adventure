@@ -72,8 +72,8 @@ class Listing(unittest.TestCase):
                          'D1       SECTION (DAT1):                            00000004 Byte(s)'])
         with tree({'a.lis': text, 'b.lis': shc + '\n'}):
             self.assertEqual(shc_listing.listing(Path('a.lis'))[0], [('first', 'DAT0', 0, 4), ('second', 'DAT1', 0, 8)])
-            with self.assertRaisesRegex(SystemExit, r'b\.lis:1: no one section starts DAT$'):
-                shc_listing.listing(Path('b.lis'))
+            # SHC's rows show both as DAT: each start of the letters is the next section that holds bytes
+            self.assertEqual(shc_listing.listing(Path('b.lis'))[0], [('first', 'DAT0', 0, 4)])
 
     def test_an_assembled_listings_long_line_goes_on_in_its_code(self):
         # a line too long for the listing is cut short, and its code goes on

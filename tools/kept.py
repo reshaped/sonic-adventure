@@ -1,12 +1,12 @@
 """Read config/kept.txt, the shift test's reasons, for tools/relink.py."""
 
-from images import CONFIG, binaries
+from images import SHARED, binaries
 from tables import ADDRESS, address, aligned, hexa, interval, rows
 from tool import fail
 
 # the aligned 32-bit words the shift test may find keeping a value in their
 # image's span, each with the reason it takes no name
-KEPT = CONFIG / 'kept.txt'
+KEPT = SHARED / 'kept.txt'
 
 
 def reasons():

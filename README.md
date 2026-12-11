@@ -71,7 +71,7 @@ make pc        # build the PC game from your disc, in build/engine/
 make play      # play the PC game in a window, from Emerald Coast's start
 ```
 
-`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. Before using `1ST_READ.BIN`, `LOADER.BIN` or a file from `SONICADV/` to rebuild a binary, `make` checks it against [`SHA256SUMS`](SHA256SUMS). This is a matching build, so an edit that changes a byte of output fails it.
+`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. Before using `1ST_READ.BIN`, `LOADER.BIN` or a file from `SONICADV/` to rebuild a binary, `make` checks it against [`config/jp/SHA256SUMS`](config/jp/SHA256SUMS). This is a matching build, so an edit that changes a byte of output fails it.
 
 `make check` doesn't need the disc. It compiles the sources it can check without the disc, using placeholders for imported data where needed, and checks each linked source against its recorded hash. It doesn't build a complete binary. [Checks](CONTRIBUTING.md#checks) says what each goal shows, and `make help` lists them all.
 
@@ -126,7 +126,7 @@ The report keeps redrawing without halting the game so it can appear over a slow
 
 ## How the matching build works
 
-- Each binary has two main tables in `config/`: `splits.txt` places each source's sections at their original addresses, and `symbols.txt` names addresses that the code refers to. A binary with data that no source holds has a third, `data.txt`, which types that data ([Generated ranges](TOOLCHAIN.md#generated-ranges)).
+- Each binary has two main tables in its region's directory of `config/`: `splits.txt` places each source's sections at their original addresses, and `symbols.txt` names addresses that the code refers to. A binary with data that no source holds has a third, `data.txt`, which types that data ([Generated ranges](TOOLCHAIN.md#generated-ranges)).
 - Each source compiles with a release of Hitachi's SHC 5.0 and flags chosen to reproduce its bytes. Some sources require documented assembly patches or grafts to achieve a match ([Releases](TOOLCHAIN.md#releases)). Shared sources compile once and link at each binary's original addresses.
 - Each binary is rebuilt from compiled source, explicitly declared disc data and linker fill. Any unaccounted-for byte fails the build.
 - For PRS files, the original is decompressed before the byte check and the rebuilt image is compressed afterward. Every binary that `make` rebuilds is checked against the original.
@@ -177,6 +177,6 @@ Special thanks to some amazing engineers:
 
 ## License
 
-The Makefile, `dc.mk`, `config/compilers.mk`, `config/gcc.mk`, `config/dreamcast.mk` and the files committed to `.github/`, `engine/`, `tools/` and `tests/` are under the [MIT license](tools/LICENSE), except where a file carries its own notice. This MIT license doesn't cover the rest of the repository.
+The Makefile, `dc.mk`, `config/*/compilers.mk`, `config/gcc.mk`, `config/dreamcast.mk` and the files committed to `.github/`, `engine/`, `tools/` and `tests/` are under the [MIT license](tools/LICENSE), except where a file carries its own notice. This MIT license doesn't cover the rest of the repository.
 
 This project isn't affiliated with or endorsed by SEGA.

@@ -62,6 +62,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+from images import elsewhere  # noqa: E402
+from regions import run  # noqa: E402
+
 ROOTS = 'src', 'modules', 'events'
 # what the game's C reaches by a path from its own directory outside the
 # roots: port.h's include of the Dreamcast engine's declarations, which the
@@ -522,8 +526,10 @@ def tree(dest):
             if at == source or source in at.parents or at in source.parents:
                 sys.exit(f"{dest}: the copy's {copy}/ and the tree's {root}/ hold one another, and the copy would "
                          "write over the sources: name a directory apart from them")
-    files = sorted(p for root in ROOTS for p in Path(root).rglob('*.[ch]'))
-    sources = {p: p.read_text(errors='surrogateescape') for p in files}
+    # the tree holds every region's sources, and the copy the build's
+    apart = elsewhere()
+    files = sorted(p for root in ROOTS for p in Path(root).rglob('*.[ch]') if p.as_posix() not in apart)
+    sources = {p: text_of(p) for p in files}
     # a source that has moved, or a struct that has taken another name, would
     # leave its table's entry standing for nothing
     for path in (*SITES, *CONSOLE):
@@ -556,6 +562,13 @@ def tree(dest):
         path.unlink()
     put(dest / 'overlaid.txt', '\n'.join(sorted(names)) + '\n')
     print(f'{len(names)} overlaid structs, {written} files written, {len(stale)} removed')
+
+
+def text_of(path):
+    """the text of the source at path as the build's region compiles it,
+    without a test of REGION or another region's lines: a site's text stands
+    in a region's own lines, one directly above the next"""
+    return run(Path(path).read_text(errors='surrogateescape'), path)[0]
 
 
 def replaced(path, text, old, replacement, count=1):

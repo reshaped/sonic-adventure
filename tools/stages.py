@@ -10,13 +10,14 @@ what 1ST_READ.BIN's path_lists point at.
 from pathlib import Path
 
 from csource import macro_directives, parse
-from images import CONFIG, FIRST, images
+from images import CONFIG, FIRST, home, images
+from regions import viewed
 from tables import PLACE, rows
-from tool import content, fail
+from tool import fail
 
 # the uses of 1ST_READ.BIN's imports that the uses' stages don't hold, each
 # with the image it means and the evidence for it
-USES = FIRST / 'uses.txt'
+USES = home(FIRST) / 'uses.txt'
 # the source whose loader_read_stage_files reads each stage's images, and the
 # header that numbers the stages
 STAGE_LOADER = Path('src/system/loader.c')
@@ -101,10 +102,10 @@ def stages():
     if not STAGE_LOADER.exists():
         return {}
     known = set(images())
-    numbers = {name: int(macro[1][0]) for _, name, macro in macro_directives(content(STAGE_HEADER).decode())
+    numbers = {name: int(macro[1][0]) for _, name, macro in macro_directives(viewed(STAGE_HEADER))
                if name.startswith('STAGE_') and macro is not None and macro[0] is None and len(macro[1]) == 1
                and macro[1][0].isdigit()}
-    loader = parse(content(STAGE_LOADER).decode())
+    loader = parse(viewed(STAGE_LOADER))
     body = next((block for block in loader.blocks if block.closing is not None
                  and [token.text for token in block.head if token.kind != 'comment'] == STAGE_READER), None)
     if body is None:

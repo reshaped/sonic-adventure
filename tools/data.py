@@ -48,8 +48,9 @@ compiler writes for SOURCE, searching the include directories its stub build
 searches, whose first rule names the headers SOURCE's types come from.
 
 --texts writes OUT, the stub build's text.inc: a distinct placeholder for
-each of SOURCE's texts. --values writes OUT, the stub build's values.inc: 0
-for each of SOURCE's values.
+each of SOURCE's texts, as long as the text where SOURCE defines TEXT_FILLED.
+--values writes OUT, the stub build's values.inc: 0 for each of SOURCE's
+values.
 
 TOOLCHAIN.md#declared-data gives the rules a body keeps.
 """
@@ -66,10 +67,11 @@ import config
 from cdata import (BODY_KINDS, EXTENT, SCALARS, Bodies, EmitError, Items, Writer, counted, element_size, quote,
                    unqualified)
 from csource import INCLUDE_ROOTS, included, matches, parse, uncommented
-from images import ALONE, FIRST, FIRST_BASE, FIRST_END, FIRST_GAME_CODE, FIRST_SDK_CODE
+from images import ALONE, FIRST, FIRST_BASE, FIRST_END, FIRST_GAME_CODE, FIRST_SDK_CODE, GEN_START
 from items import MESHSET, Declared, Image, Item, Laid, ReadError, defined, window
 from layout import QUALIFIERS, Array, LayoutError, Pointer, Scalar, Types, spelled
 from offsets import Offsets, differing, read, write
+from regions import viewed
 from shc_listing import listing, strings
 from tool import content, fail, publish
 
@@ -127,6 +129,10 @@ DECLARATION = re.compile(r'^(?:[ \t]+static\s+|(?:static\s+)?)' + QUALIFIED + r'
                          r'((?:\[[^]\n]*\])*)\s*[=;]', re.M)
 # a text's length macro: the text's name, number and length
 TEXT = re.compile(r'^#define (TEXT_([0-9]+))_LENGTH ([0-9]+)$', re.M)
+# a source whose code depends on its texts' lengths, as SHC's _builtin_strcpy
+# of a literal does, which it copies byte for byte, defines this so that its
+# stub build's placeholders fill each text's length
+TEXT_FILLED = re.compile(r'^#define TEXT_FILLED$', re.M)
 # a value, VALUE_n, and its number n. A value stands alone for one arithmetic
 # member or element in an initializer the source writes, and the full build's
 # values.inc defines it as the number the disc holds there
@@ -169,10 +175,10 @@ class Config(config.Config):
         definition by itself."""
         game, sdk = self.code()
         code, windows, imports = (*game, *sdk), (window(self.base),), frozenset()
-        if self.path == FIRST:
+        if self.name == FIRST:
             windows = ((FIRST_BASE, FIRST_END),)
             imports = frozenset(address for _, _, _, address, _ in config.imports())
-        elif self.path not in ALONE:
+        elif self.name not in ALONE:
             code += FIRST_CODE
             windows += ((FIRST_BASE, FIRST_END),)
         return Image(str(path), content(path), self.base, code, windows, self.fill, imports)
@@ -272,8 +278,9 @@ def generate(path, source, out):
     (section, low, high), = ranges
     if section not in GEN_SECTIONS:
         fail(f'{source}: its row lies in {section}, and the C it takes defines data for D, DHEAD or C')
-    if low % 8:
-        fail(f'{source}: R32 starts its data on 8 bytes, and 0x{low:08x} is {low % 8} past')
+    if low % GEN_START:
+        fail(f'{source}: the release that builds it starts its data on {GEN_START} bytes, and 0x{low:08x} is '
+             f'{low % GEN_START} past')
     image = config.image(path)
     if not image.inside(low, high - low):
         fail(f'{source}: 0x{low:08x} to 0x{high:08x} lies outside {path}, 0x{image.base:08x} to 0x{image.end:08x}')
@@ -346,8 +353,11 @@ def texts(source):
     - the texts aren't numbered from 1 with none missing;
     - a text has no length;
     - more than 255 texts share one length."""
-    text = uncommented(content(source).decode(errors='replace'))
+    text = uncommented(viewed(source, errors='replace'))
     found = [(match.group(1), int(match.group(2)), int(match.group(3))) for match in matches(TEXT, text)]
+    filled = TEXT_FILLED.search(text) is not None
+    if filled and len(found) > 255:
+        fail(f'{source}: more than 255 texts, and it defines TEXT_FILLED')
     if sorted(number for _, number, _ in found) != list(range(1, len(found) + 1)):
         fail(f'{source}: its texts are numbered from 1, with none missing')
     if not all(length for _, _, length in found):
@@ -356,7 +366,9 @@ def texts(source):
     # placeholder. A placeholder is a byte and then zeros, so it differs from
     # every placeholder of another length and ends no other. The byte is the
     # text's number, or for a number past 255 the least byte no other text of
-    # its length takes.
+    # its length takes. In a source that defines TEXT_FILLED the byte fills
+    # the placeholder, so the text's length is its stub's too; no two of its
+    # texts take one byte, as TEXT_FILLED allows 255 texts at most.
     taken = {}
     for _, number, length in found:
         if number <= 255:
@@ -370,7 +382,7 @@ def texts(source):
                 fail(f'{source}: more than 255 texts of length {length}')
             byte = free[0]
             taken[length].add(byte)
-        placed.append((name, number, length, bytes([byte]) + bytes(length - 1)))
+        placed.append((name, number, length, bytes([byte]) * length if filled else bytes([byte]) + bytes(length - 1)))
     return placed
 
 
@@ -380,8 +392,8 @@ def text_stubs(source, out):
     does."""
     lines = []
     for name, _, length, placeholder in texts(Path(source)):
-        zeros = '\\0' * (length - 1)
-        lines.append(f'#define {name} "\\x{placeholder[0]:02x}{zeros}"\n')
+        rest = f'\\x{placeholder[0]:02x}' * (length - 1) if placeholder[-1] else '\\0' * (length - 1)
+        lines.append(f'#define {name} "\\x{placeholder[0]:02x}{rest}"\n')
     publish(Path(out), ''.join(lines))
 
 
@@ -395,7 +407,7 @@ def value_numbers(source):
     - a macro holds a value;
     - the source writes a value more than once;
     - the values aren't numbered from 1 with none missing."""
-    code = uncommented(content(source).decode(errors='replace'), lines=False).replace('\\\n', '')
+    code = uncommented(viewed(source, errors='replace'), lines=False).replace('\\\n', '')
     if any(line.lstrip().startswith('#') and VALUE.search(line) for line in code.splitlines()):
         fail(f'{source}: a macro holds a value, which stands alone in an initializer')
     found = Counter(int(match.group(1)) for match in map(VALUE.fullmatch, spelled(code)) if match)
@@ -502,7 +514,7 @@ class Source:
         self.source = Path(source)
         # the source's text as uncommented() gives it, which every pass reads,
         # each scan of it through matches()
-        written = content(self.source).decode(errors='replace')
+        written = viewed(self.source, errors='replace')
         self.text = uncommented(written)
         # the directory the source's includes name its bodies in: its path
         # less its top directory and .c
@@ -510,7 +522,7 @@ class Source:
         # the source's text and each header's that its reads name. The Types
         # read the headers, then the source as written, whose comments Types
         # reads as C does
-        self.files = [(self.source, written), *((header, content(header).decode(errors='replace'))
+        self.files = [(self.source, written), *((header, viewed(header, errors='replace'))
                                                 for header in headers(Path(reads)))]
         self.types = Types([text for _, text in self.files[1:]] + [written])
         # each datum's type as a pointer to it takes it, qualifiers kept, and
@@ -612,7 +624,8 @@ def measured(source, lis):
     - each named datum the listing holds, in its order;
     - each automatic array that takes a body, at its template: the one
       unnamed datum of the array's size that its function loads;
-    - each text with its null, where its placeholder ends a string. asmsh's
+    - each text with its null, where its placeholder ends a string, or ends
+      it but for the zeros that pad an array's template. asmsh's
       listing gives no strings, so a patched source can't take texts.
 
     Fails, naming the source, where:
@@ -639,6 +652,11 @@ def measured(source, lis):
         mark = placeholder + b'\0'
         found = [(section, offset + len(data) - len(mark)) for section, offset, data in found_strings
                  if data.endswith(mark)]
+        if not found:
+            # a char array's template longer than its text (char name[16] =
+            # TEXT_3): the text and its null, then the zeros SHC pads with
+            found = [(section, offset + data.rfind(mark)) for section, offset, data in found_strings
+                     if mark in data and not any(data[data.rfind(mark) + len(mark):])]
         if len(found) != 1:
             source.fail(f'its stub build ends {len(found)} strings with {name}\'s placeholder')
         placed[name] = (*found[0], length + 1)
@@ -968,7 +986,8 @@ class BodySource(Source):
         - on a text the offsets don't place, or place in other than its
           length and its null;
         - on a text check_place() fails on with its null;
-        - on a text whose bytes on the disc aren't of its length;
+        - on a text whose bytes on the disc aren't of its length, or its
+          length of nulls, then its null;
         - on a text the offsets place and the source doesn't declare."""
         placed = []
         for name, _, length, _ in self.declared_texts():
@@ -979,7 +998,9 @@ class BodySource(Source):
                 self.stale(f'{name} is {length} bytes long, and its offsets give it and its null {size}')
             start = self.check_place(f'{name} with its null', section, at, size)
             body = self.image.payload[start - self.image.base:start - self.image.base + size]
-            if body.find(0) != length:
+            # a blanked text, all nulls, is its length of nulls then its null
+            # (US 1.005's al_main card.c blanks the card file's game name)
+            if body.find(0) != length and (body[length] != 0 or any(body[:length])):
                 self.fail(f'{name} isn\'t {length} bytes long on the disc')
             placed.append((name, start, body[:length]))
         for name in self.offsets.texts:

@@ -68,6 +68,7 @@ from float_scope import Scopes
 from float_tokens import marked
 from float_value import Route, floating, respelled
 from layout import Types
+from regions import viewed
 from tool import content, fail, save
 
 
@@ -135,7 +136,7 @@ def main(argv):
             fail(*problems)
         return
     route = Route(args.shc, bool(args.fpu or args.double), bool(args.aggressive))
-    text = content(args.c).decode('latin-1')
+    text = viewed(args.c, 'latin-1')
     written, problems = translate(text, args.c, route, args.system)
     if problems:
         fail(*problems)

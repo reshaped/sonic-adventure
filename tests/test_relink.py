@@ -67,10 +67,10 @@ OBJECTS = {
     'modules/two/a.c': obj('a', {'P': P}, ('_a_init',)),
 }
 IMAGE = {
-    'config/1st_read/splits.txt': MODULE['config/1st_read/splits.txt'],
-    'config/1st_read/symbols.txt': MODULE['config/1st_read/symbols.txt'],
-    'config/img/splits.txt': SPLITS,
-    'config/img/symbols.txt': ('0x0c900000  a_init\n0x0c900020  b_step\n0x0c900064  c_static\n'
+    'config/jp/1st_read/splits.txt': MODULE['config/jp/1st_read/splits.txt'],
+    'config/jp/1st_read/symbols.txt': MODULE['config/jp/1st_read/symbols.txt'],
+    'config/jp/img/splits.txt': SPLITS,
+    'config/jp/img/symbols.txt': ('0x0c900000  a_init\n0x0c900020  b_step\n0x0c900064  c_static\n'
                                '0x0c900090  b_free\n'),
     'src/main.c': '',
     **{source: '' for source in OBJECTS},
@@ -147,14 +147,14 @@ class Reserved(unittest.TestCase):
         # c.c's 6 bytes of bss end at 0x0c900076, and a.c's on 8 follow at 0x0c900078
         splits = SPLITS.replace('c.c  B  0x0c900070  0x0c900078', 'c.c  B  0x0c900070  0x0c900076').replace(
             'a.c  B  0x0c900080  0x0c900088', 'a.c  B  0x0c900078  0x0c900080')
-        with tree(dict(IMAGE, **{'config/img/splits.txt': splits})):
+        with tree(dict(IMAGE, **{'config/jp/img/splits.txt': splits})):
             objects = declared()
             objects['modules/img/c.c']['B'] = (6, 8, False)
             self.assertEqual(relink.holes(Config('img'), objects, STARTS), [])
 
     def test_reserves_bss_before_a_sections_first_object(self):
         splits = SPLITS.replace('c.c  B  0x0c900070  0x0c900078', 'c.c  B  0x0c900078  0x0c900080')
-        with tree(dict(IMAGE, **{'config/img/splits.txt': splits})):
+        with tree(dict(IMAGE, **{'config/jp/img/splits.txt': splits})):
             self.assertEqual(relink.holes(Config('img'), declared(), STARTS),
                              [('B', 0x0C900070, 0x0C900078, 'modules/img/c.c')])
 
@@ -185,17 +185,17 @@ class Reserved(unittest.TestCase):
 
     def test_rejects_a_section_past_its_extent(self):
         config = Config.__new__(Config)
-        config.splits = Path('config/movie/splits.txt')
+        config.splits = Path('config/jp/movie/splits.txt')
         with mock.patch.object(Config, 'extents', lambda config: (('PSGSFD00', 0x8CEB0BE0, 0x8CEB25D2),)), \
-                self.assertRaisesRegex(SystemExit, r"config/movie/splits\.txt: the whole link's PSGSFD00 runs to "
+                self.assertRaisesRegex(SystemExit, r"config/jp/movie/splits\.txt: the whole link's PSGSFD00 runs to "
                                                    r'0x8ceb25d4, past 0x8ceb25d2, where tools/images\.py ends it'):
             relink.tails(config, {'PSGSFD00': [(0x19F4, 4, True)]}, {'PSGSFD00': 0x8CEB0BE0})
 
     def test_reserves_from_a_start_rounded_up_to_4(self):
         config = Config.__new__(Config)
-        config.splits = Path('config/img/splits.txt')
+        config.splits = Path('config/jp/img/splits.txt')
         self.assertEqual(relink.reserve(config, 'B', 0x0C900076, 0x0C900080), ('B', 8, 4, False))
-        with self.assertRaisesRegex(SystemExit, r'config/img/splits\.txt: B 0x0c900079 to 0x0c90007c is too short to '
+        with self.assertRaisesRegex(SystemExit, r'config/jp/img/splits\.txt: B 0x0c900079 to 0x0c90007c is too short to '
                                                 r'reserve on 4'):
             relink.reserve(config, 'B', 0x0C900079, 0x0C90007C)
 
@@ -217,14 +217,14 @@ class Bindings(unittest.TestCase):
 
     def test_binds_by_address_the_names_from_the_spans_start_up_to_its_end(self):
         # c.c takes img_start, at the span's start, and img_end, at its end
-        files = dict(IMAGE, **{'config/img/symbols.txt': (IMAGE['config/img/symbols.txt']
+        files = dict(IMAGE, **{'config/jp/img/symbols.txt': (IMAGE['config/jp/img/symbols.txt']
                                                           + '0x0c900000  img_start\n0x0c9000a0  img_end\n'),
                                'build/modules/img/c.obj': obj('c', {'D': D, 'B': B}, ('_img_start', '_img_end'))})
         _, inside = self.bindings(files)
         self.assertEqual(inside, {'c_static': 0x0C900064, 'b_free': 0x0C900090, 'img_start': 0x0C900000})
 
     def test_rejects_a_name_the_tables_dont_give(self):
-        files = dict(IMAGE, **{'config/img/symbols.txt': IMAGE['config/img/symbols.txt'].replace('b_free', 'b_freed')})
+        files = dict(IMAGE, **{'config/jp/img/symbols.txt': IMAGE['config/jp/img/symbols.txt'].replace('b_free', 'b_freed')})
         with self.assertRaisesRegex(SystemExit, r"modules/img/b\.c: takes b_free, which no object of img defines and "
                                                 r"its tables don't name"):
             self.bindings(files)
@@ -240,7 +240,7 @@ class Image(unittest.TestCase):
         splits = ('P  0x0c900000  0x0c900020\nB  0x0c900020  0x0c900028\nD  0x0c900030  0x0c900038\n'
                   'modules/img/a.c  P  0x0c900000  0x0c900020\nmodules/img/c.c  B  0x0c900020  0x0c900028\n'
                   'modules/img/c.c  D  0x0c900030  0x0c900038\nfill  0xff\n')
-        with tree(dict(IMAGE, **{'config/img/splits.txt': splits})):
+        with tree(dict(IMAGE, **{'config/jp/img/splits.txt': splits})):
             image = relink.image(Config('img'), {0x0C900000: 1, 0x0C900030: 2})
         self.assertEqual(image, b'\1' + b'\xff' * 0x1F + bytes(8) + b'\xff' * 8 + b'\2' + b'\xff' * 7)
 
@@ -273,8 +273,8 @@ class Shifted(unittest.TestCase):
         # the first and sixth words point into the image; 0x0c900000, the span's start, lies in the span and
         # 0x8c90009c in its mirror, and 0x0c9000a0, its end, 0x8c9000a0, its end's mirror, and 7 in neither. Linked at
         # 0x8c900000, img holds each address at its mirror
-        mirrored = {path: IMAGE[path].replace('0x0c9', '0x8c9') for path in ('config/img/splits.txt',
-                                                                             'config/img/symbols.txt')}
+        mirrored = {path: IMAGE[path].replace('0x0c9', '0x8c9') for path in ('config/jp/img/splits.txt',
+                                                                             'config/jp/img/symbols.txt')}
         for files, mirror in ((IMAGE, 0), ({**IMAGE, **mirrored}, relink.MIRROR)):
             with self.subTest(base=0x0C900000 ^ mirror):
                 def at(value):
@@ -476,12 +476,12 @@ class Main(unittest.TestCase):
         # the map gives a_init, which a.c defines, at 0x0c900000, and a name past 32 characters, on a line of its own,
         # at 0x0c900040; their rows put each 16 bytes on
         long = 'two_a_start_under_a_long_enough_name'
-        symbols = IMAGE['config/img/symbols.txt'].replace('0x0c900000', '0x0c900010') + f'0x0c900050  {long}\n'
-        with self.assertRaisesRegex(SystemExit, r'^.*: config/img/symbols\.txt:1: puts a_init at 0x0c900010, and the '
+        symbols = IMAGE['config/jp/img/symbols.txt'].replace('0x0c900000', '0x0c900010') + f'0x0c900050  {long}\n'
+        with self.assertRaisesRegex(SystemExit, r'^.*: config/jp/img/symbols\.txt:1: puts a_init at 0x0c900010, and the '
                                                 r'whole link of img defines it at 0x0c900000\n'
-                                                rf'.*: config/img/symbols\.txt:5: puts {long} at 0x0c900050, and the '
+                                                rf'.*: config/jp/img/symbols\.txt:5: puts {long} at 0x0c900050, and the '
                                                 r'whole link of img defines it at 0x0c900040$'):
-            self.relink(files=dict(IMAGE, **{'config/img/symbols.txt': symbols}),
+            self.relink(files=dict(IMAGE, **{'config/jp/img/symbols.txt': symbols}),
                         listed=[*LISTED, (f'_{long}', 0x0C900040, 'ENT')])
         self.assertIsNone(self.left)
 
@@ -496,11 +496,11 @@ class Main(unittest.TestCase):
     def test_rejects_a_map_without_a_name_the_link_exports(self):
         # b.c defines b_step, and the symbols object b_free. No object defines or takes b_static, in b.c's data, so the
         # map's lacking it goes unchecked
-        files = dict(IMAGE, **{'config/img/symbols.txt': IMAGE['config/img/symbols.txt'] + '0x0c900068  b_static\n'})
+        files = dict(IMAGE, **{'config/jp/img/symbols.txt': IMAGE['config/jp/img/symbols.txt'] + '0x0c900068  b_static\n'})
         self.relink(files=files)
-        with self.assertRaisesRegex(SystemExit, r'^.*: config/img/symbols\.txt:2: names b_step, which the whole link '
+        with self.assertRaisesRegex(SystemExit, r'^.*: config/jp/img/symbols\.txt:2: names b_step, which the whole link '
                                                 r'of img exports, and build/relink/img/link\.map gives it no address\n'
-                                                r'.*: config/img/symbols\.txt:4: names b_free, which the whole link '
+                                                r'.*: config/jp/img/symbols\.txt:4: names b_free, which the whole link '
                                                 r'of img exports, and build/relink/img/link\.map gives it no address$'):
             self.relink(files=files, listed=[row for row in LISTED if row[0] not in ('_b_step', '_b_free')])
         self.assertIsNone(self.left)
@@ -527,7 +527,7 @@ class Main(unittest.TestCase):
 
     def test_names_each_later_module_of_a_name_apart(self):
         # three sources are named a: two/a.c's object links as module 1, and three/a.c's as module 2
-        files = dict(IMAGE, **{'config/img/splits.txt': SPLITS.replace('fill', 'modules/three/a.c  B  0x0c900088  '
+        files = dict(IMAGE, **{'config/jp/img/splits.txt': SPLITS.replace('fill', 'modules/three/a.c  B  0x0c900088  '
                                                                                '0x0c900090\nfill'),
                                'modules/three/a.c': '', 'build/modules/three/a.obj': obj('a', {'B': B})})
         ran, *_ = self.relink(files=files)
@@ -542,7 +542,7 @@ class Main(unittest.TestCase):
                                 (('img/holes', 'two/holes'), 'hole2')):
             rows = ''.join(f'modules/{source}.c  B  {span}\n'
                            for source, span in zip(sources, ('0x0c900088  0x0c900090', '0x0c900090  0x0c900098')))
-            files = dict(IMAGE, **{'config/img/splits.txt': SPLITS.replace('fill', f'{rows}fill')})
+            files = dict(IMAGE, **{'config/jp/img/splits.txt': SPLITS.replace('fill', f'{rows}fill')})
             for source in sources:
                 files.update({f'modules/{source}.c': '',
                               f'build/modules/{source}.obj': obj(Path(source).name, {'B': B})})
@@ -555,7 +555,7 @@ class Main(unittest.TestCase):
         # as 1ST_READ.BIN's extents give RSG and RSG32 at B's start: the empty C, which no row places, starts at its
         # extent ahead of B, and B's pieces end at 0x0c900088, short of its extent's end
         extents = (('C', 0x0C900070, 0x0C900070), ('B', 0x0C900070, 0x0C9000A0))
-        with mock.patch.dict(images.EXTENTS, {images.CONFIG / 'img': extents}):
+        with mock.patch.dict(images.EXTENTS, {'img': extents}):
             ran, assembled, out, image = self.relink('--verbose')
         commands = next(stdin for tool, *_, stdin in ran if tool == 'lnk.exe').splitlines()
         self.assertIn('start P(0c900000),D(0c900060),C,B(0c900070)', commands)
@@ -566,7 +566,7 @@ class Main(unittest.TestCase):
     def test_binds_a_name_a_gen_range_adds(self):
         # a gen/ range holds the data c.c held, and points into b.c's at dat_0c90006c, which only the range's .syms
         # names
-        files = dict(IMAGE, **{'config/img/splits.txt': SPLITS.replace('modules/img/c.c  D', 'gen/img/d_0c900060.c  D'),
+        files = dict(IMAGE, **{'config/jp/img/splits.txt': SPLITS.replace('modules/img/c.c  D', 'gen/img/d_0c900060.c  D'),
                                'build/modules/img/c.obj': obj('c', {'B': B}),
                                'build/gen/img/d_0c900060.obj': obj('d_0c900060', {'D': D}, ('_dat_0c90006c',)),
                                'build/gen/img/d_0c900060.syms': '0x0c90006c  dat_0c90006c\n'})
@@ -635,7 +635,7 @@ class Main(unittest.TestCase):
             self.relink(files=files)
 
     def test_refuses_an_image_config_lacks(self):
-        with self.assertRaisesRegex(SystemExit, r'config/none/: no such image'), tree(IMAGE):
+        with self.assertRaisesRegex(SystemExit, r'config/jp/none/: no such image'), tree(IMAGE):
             relink.main(['none'])
 
 

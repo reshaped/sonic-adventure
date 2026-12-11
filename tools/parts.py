@@ -28,11 +28,11 @@ tests/test_parts.py holds the table to none.
 from collections import namedtuple
 from pathlib import Path
 
-from images import CONFIG, SOURCE_ROOTS
+from images import SHARED, SOURCE_ROOTS
 from tables import lines
 from tool import fail
 
-PARTS = CONFIG / 'parts.txt'
+PARTS = SHARED / 'parts.txt'
 # the names a row may give its thing and its bin, which no other file sets.
 # The table's head says what each is, and tests/test_names.py holds its two
 # lists to THINGS and BINS

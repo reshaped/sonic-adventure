@@ -14,19 +14,66 @@ import re
 from pathlib import Path
 
 from images import FIRST, ZEROED
+from regions import view
 from tables import address, hexa, rows
 from tool import content, fail
 
 # a C source that includes a .inc file, a body or its text.inc or values.inc,
-# has a stub build; the Makefile's BODY_C and STUB_INC_FILES grep the same pattern
-BODY = re.compile(r'include "[A-Za-z0-9_/]*\.inc"$', re.M)
+# has a stub build. The pattern reads the source as the build's region
+# compiles it, since a region can include a file another doesn't
+BODY = re.compile(r'include "([A-Za-z0-9_/]*\.inc)"$', re.M)
 
 
 def has_bodies(source):
     """Whether a C source imports bodies, texts or values through .inc files.
     A source that can't be read fails, naming it."""
     path = Path(source)
-    return path.suffix == '.c' and path.exists() and BODY.search(content(path).decode(errors='replace')) is not None
+    if path.suffix != '.c' or not path.exists():
+        return False
+    raw = content(path)
+    return b'.inc"' in raw and BODY.search(view(raw.decode(errors='replace'), path)) is not None
+
+
+def scan(roots, excluded=frozenset()):
+    """Return sorted (body_sources, stub_includes) for C files under roots not in excluded."""
+    body_c, stubs = [], set()
+    for root in roots:
+        for path in sorted(Path(root).rglob('*.c')):
+            source = path.as_posix()
+            if source in excluded:
+                continue
+            raw = content(path)
+            if b'.inc"' not in raw:
+                continue
+            text = view(raw.decode(errors='replace'), path)
+            matches = [match[1] for match in BODY.finditer(text)]
+            if matches:
+                body_c.append(source)
+                prefix = f'build/stub/{source.split("/", 1)[0]}/'
+                stubs.update(prefix + inc for inc in matches)
+    return sorted(body_c), sorted(stubs)
+
+
+def scan_make(roots, excluded=frozenset()):
+    """Return body sources and stub includes in one flat list for Makefile filtering."""
+    body_c, stubs = scan(roots, excluded)
+    return [*body_c, *stubs]
+
+
+def included(roots, excluded=frozenset()):
+    """Each .inc file a C source under one of roots includes, as SOURCE:INCLUDE."""
+    found = []
+    for root in roots:
+        for path in sorted(Path(root).rglob('*.c')):
+            source = path.as_posix()
+            if source in excluded:
+                continue
+            raw = content(path)
+            if b'.inc"' not in raw:
+                continue
+            text = view(raw.decode(errors='replace'), path)
+            found.extend(f'{source}:{match[1]}' for match in BODY.finditer(text))
+    return found
 
 
 def home(source, ranges, splits, images):
@@ -44,7 +91,7 @@ def home(source, ranges, splits, images):
         held = config.held().get(source)
         if held:
             shared, rest = ranges[:len(held)], ranges[len(held):]
-            bss = config.path == FIRST and all(name in ZEROED for name, _, _ in rest)
+            bss = config.name == FIRST and all(name in ZEROED for name, _, _ in rest)
             if sizes(shared) != sizes(held) or (rest and not bss):
                 fail(f'{source}: its ranges in {config.splits} differ in sections or sizes from those in {splits}')
             return held

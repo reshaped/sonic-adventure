@@ -33,7 +33,7 @@ import re
 import sys
 from collections import Counter
 
-from images import EVENT_ALIASES, binaries, files
+from images import DISC_DIR, EVENT_ALIASES, SUMS, binaries, files
 from tables import lines
 from tool import fail, save
 
@@ -56,33 +56,33 @@ def main(argv):
     listed = Counter()
     hashes, problems = {}, []
     above = None  # the path on the line above, where that line has one
-    for number, line in lines('SHA256SUMS'):
+    for number, line in lines(SUMS):
         match = LINE.fullmatch(line)
         if not match:
-            problems.append(f'SHA256SUMS:{number}: not a hash, two spaces and a path')
+            problems.append(f'{SUMS}:{number}: not a hash, two spaces and a path')
             above = None
             continue
         digest, path = match.groups()
         # sort -k 2's key is the two spaces and the path, the same spaces on every line, and the C locale compares
         # bytes, which UTF-8 orders as str orders code points
         if above is not None and path < above:
-            problems.append(f'SHA256SUMS:{number}: {path} sorts before the line above it; LC_ALL=C sort -k 2 orders it')
+            problems.append(f'{SUMS}:{number}: {path} sorts before the line above it; LC_ALL=C sort -k 2 orders it')
         listed[path] += 1
         hashes[path] = digest
         above = path
-    problems += [f'{path}: in SHA256SUMS {count} times' for path, count in sorted(listed.items()) if count > 1]
-    problems += [f'{path}: not in SHA256SUMS' for path in sorted(expected - set(listed))]
+    problems += [f'{path}: in {SUMS} {count} times' for path, count in sorted(listed.items()) if count > 1]
+    problems += [f'{path}: not in {SUMS}' for path in sorted(expected - set(listed))]
     for alias, event in EVENT_ALIASES.items():
-        repeat, original = f'orig/SONICADV/{alias}.PRS', f'orig/SONICADV/{event}.PRS'
+        repeat, original = f'orig/{DISC_DIR}/{alias}.PRS', f'orig/{DISC_DIR}/{event}.PRS'
         if repeat in hashes and original in hashes and hashes[repeat] != hashes[original]:
-            problems.append(f'{repeat}: in SHA256SUMS with a hash other than {original}\'s, which it repeats')
+            problems.append(f'{repeat}: in {SUMS} with a hash other than {original}\'s, which it repeats')
     for path in sorted(set(listed) - expected):
         if path.startswith('orig/'):
-            problems.append(f'{path}: in SHA256SUMS, and config/ describes no such file')
+            problems.append(f'{path}: in {SUMS}, and config/ describes no such file')
         elif path.startswith('build/') and path[len('build/'):] in rebuilt:
-            problems.append(f'{path}: in SHA256SUMS, and make checks it against orig/{path[len("build/"):]}\'s line')
+            problems.append(f'{path}: in {SUMS}, and make checks it against orig/{path[len("build/"):]}\'s line')
         else:
-            problems.append(f'{path}: in SHA256SUMS, and make expects no line for it')
+            problems.append(f'{path}: in {SUMS}, and make expects no line for it')
     if problems:
         fail(*problems)
     if args.out is not None:

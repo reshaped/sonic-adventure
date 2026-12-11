@@ -4,8 +4,10 @@ where its data sits in the original.
     python3 tools/offsets.py SOURCE...
 
 A body source takes bodies, texts or values from the disc
-(TOOLCHAIN.md#stub-and-full-builds). Its table is offsets/ and its path
-with .txt for its .c: offsets/src/camera/modes.txt for src/camera/modes.c.
+(TOOLCHAIN.md#stub-and-full-builds). Its table is its path under the
+build's region's directory of offsets/, with .txt for its .c: Japan's is
+offsets/jp/src/camera/modes.txt for src/camera/modes.c. A region with a
+parent takes the parent's table where it has none of its own.
 For each datum the source names, each of its automatic arrays that takes a
 body and each of its texts, the table gives the section that holds it, its
 offset in the source's part of that section and its size. An image's
@@ -57,10 +59,11 @@ import sys
 from collections import Counter, namedtuple
 from pathlib import Path
 
+from regions import chain
 from tables import NAME, SECTION, address, hexa, rows
 from tool import fail, publish
 
-# the directory of the tables
+# the directory of the tables, each region's in one of its name
 ROOT = Path('offsets')
 # a row's kinds, in the order a table gives its rows
 DATUM, TEMPLATE, TEXT = KINDS = ('datum', 'template', 'text')
@@ -100,8 +103,13 @@ class Offsets(namedtuple('Offsets', 'data templates texts')):
 
 
 def table(source):
-    """The path of the table of the C source at path source."""
-    return ROOT / Path(source).with_suffix('.txt')
+    """Return the offsets table path for source, searching the active region's parent chain."""
+    rel = Path(source).with_suffix('.txt')
+    candidates = [ROOT / name / rel for name in chain()]
+    for path in candidates:
+        if path.is_file():
+            return path
+    return candidates[0]
 
 
 def spell(offsets):

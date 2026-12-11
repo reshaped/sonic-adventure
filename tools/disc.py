@@ -98,7 +98,7 @@ from collections import namedtuple
 from pathlib import Path
 
 import memory
-from images import EVENT_ALIASES, files, images
+from images import DISC_DIR, EVENT_ALIASES, files, images
 from manifest import digest, recorded
 from tables import aligned, hexa
 from tool import content, fail, run_child, save, stoppable
@@ -159,8 +159,8 @@ def replacements(images_of):
             continue
         found[originals[image]] = path
     for alias, event in EVENT_ALIASES.items():
-        if f'SONICADV/{event}.PRS' in found:
-            found[f'SONICADV/{alias}.PRS'] = found[f'SONICADV/{event}.PRS']
+        if f'{DISC_DIR}/{event}.PRS' in found:
+            found[f'{DISC_DIR}/{alias}.PRS'] = found[f'{DISC_DIR}/{event}.PRS']
     if problems:
         fail(*problems)
     return dict(sorted(found.items()))
@@ -292,7 +292,7 @@ def check_sized_files(on_disc):
     bytes."""
     problems = []
     for name, size in [*memory.MESSAGES.values(), *memory.CAST.items(), *sum(memory.BANKS.values(), ())]:
-        path = f'SONICADV/{name}'
+        path = f'{DISC_DIR}/{name}'
         if path not in on_disc:
             problems.append(f'{path}: no file of the disc, and the memory contract gives it {size} bytes')
         elif on_disc[path].size != size:
