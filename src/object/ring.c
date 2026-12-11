@@ -1009,6 +1009,61 @@ static Bool ring_attract(struct task_work *work)
         !(record->effects & PLAYER_MAGNETIC_BARRIER)) {
         return FALSE;
     }
+#ifdef NONMATCHING
+    /* faster: reject out-of-range rings by squared distance before taking a
+     * square root, and rotate (0, ATTRACT_HEIGHT, 0) by Rz(z)*Rx(x)*Ry(y)
+     * directly with two FSCA pairs instead of pushing/popping XMTRX */
+    {
+        Float dist_sq;
+#ifdef DREAMCAST
+        dist_sq = shz_vec3_distance_sqr(zam_load_vec3(&work->pos),
+                                        zam_load_vec3(&player->pos));
+#else
+        Float dx = work->pos.x - player->pos.x;
+        Float dy = work->pos.y - player->pos.y;
+        Float dz = work->pos.z - player->pos.z;
+
+        dist_sq = (dx * dx) + (dy * dy) + (dz * dz);
+#endif
+        if (dist_sq < ATTRACT_RANGE * ATTRACT_RANGE || TASK_TIMER(work) >= 1) {
+#ifdef DREAMCAST
+            shz_sincos_t px = zam_fsca(player->ang.x);
+            shz_sincos_t pz = zam_fsca(player->ang.z);
+            Float cy = ATTRACT_HEIGHT * px.cos;
+
+            target.x = player->pos.x - (cy * pz.sin);
+            target.y = player->pos.y + (cy * pz.cos);
+            target.z = player->pos.z + (ATTRACT_HEIGHT * px.sin);
+            if (dist_sq >= ATTRACT_RANGE * ATTRACT_RANGE) {
+                distance = ATTRACT_RANGE;
+            } else {
+                distance = dist_sq > 0.0F ? shz_sqrtf_fsrra(dist_sq) : 0.0F;
+            }
+#else
+            Float cy = ATTRACT_HEIGHT * njCos(player->ang.x);
+
+            target.x = player->pos.x - (cy * njSin(player->ang.z));
+            target.y = player->pos.y + (cy * njCos(player->ang.z));
+            target.z = player->pos.z + (ATTRACT_HEIGHT * njSin(player->ang.x));
+            if (dist_sq >= ATTRACT_RANGE * ATTRACT_RANGE) {
+                distance = ATTRACT_RANGE;
+            } else {
+                distance = njSqrt(dist_sq);
+            }
+#endif
+            distance = distance * (0.02F * 1.3F);
+            if (distance > 5.0F) {
+                distance = 5.0F;
+            } else if (distance < 0.85F) {
+                distance = 0.85F;
+            }
+            speed = record->speed;
+            distance *= (njScalor(&speed) * 0.5F) + 1.0F;
+            point_toward(&work->pos, &target, distance, &work->pos);
+            work->timer++;
+        }
+    }
+#else
     distance = njDistanceP2P(&work->pos, &player->pos);
     if (distance < ATTRACT_RANGE || TASK_TIMER(work) >= 1) {
         target.y = ATTRACT_HEIGHT;
@@ -1044,6 +1099,7 @@ static Bool ring_attract(struct task_work *work)
         point_toward(&work->pos, &target, distance, &work->pos);
         work->timer++;
     }
+#endif
     RING(work)->spin += 3.0F;
     collision_register(work);
     return TRUE;
