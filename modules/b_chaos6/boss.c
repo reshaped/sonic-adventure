@@ -327,13 +327,23 @@ enum shape_row {
 #define BAND_NEAR 100.0F
 #define BAND_MIDDLE 150.0F
 
+#if REGION > REGION_JAPAN
+/* in Sonic's and Knuckles' fights, he leaps home from BOSS_CHASE once he's
+ * HOME_RANGE or more across of chaos6_tether_center */
+#define HOME_RANGE 210.0F
+
+#endif
 /* the steps after his guard flash shows during which a hit shows no
  * other */
 #define FLASH_WAIT 60
 
 /* the voice Sonic's fight plays once he's frozen, unless a hint has just
  * shown */
+#if REGION <= REGION_JAPAN
 #define VOICE_FROZEN 179
+#else
+#define VOICE_FROZEN 177
+#endif
 
 #define SE_MELT 341 /* each step of a melt or a rise */
 #define SE_STEP 342
@@ -440,7 +450,11 @@ static Sint8 chaos6_started = 0;
  * world in place */
 static NJS_VECTOR hit_recoil = {-2.0F, 2.0F, 0.0F};
 static NJS_VECTOR inhale_recoil = {-2.0F, 2.0F, 0.0F};
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT *puddle_objects[] = {&chaos_puddle, NULL};
+#else
+static NJS_OBJECT *puddle_objects[] = {chaos_puddle, NULL};
+#endif
 
 /* each weld's indices: for each vertex its two nodes share, its index in
  * object_a, then in object_b */
@@ -975,8 +989,13 @@ static void chaos6_melt(struct task_work *work, struct motion *motion)
  * over MELT_STEPS and take boss_return_mode */
 static void chaos6_form(struct task_work *work, struct motion *motion)
 {
+#if REGION <= REGION_JAPAN
     struct chaos *chaos = (struct chaos *)motion;
     struct task_work *player = player_work[0];
+#else
+    struct task_work *player = player_work[0];
+    struct chaos *chaos = (struct chaos *)motion;
+#endif
 
     switch (work->submode) {
     case 0:
@@ -1200,6 +1219,7 @@ static void chaos6_fire_jets(struct task_work *work, struct task_motion *unused,
  * no health breaks him, and the stage clears BREAK_WAIT + 1 steps after it.
  * after any other hit he chases again. unhit, he thaws as the overlay fades
  * out at the same rate, and chases */
+#if REGION <= REGION_JAPAN
 static void chaos6_frozen(struct task *task, struct motion *motion)
 {
     struct task_work *work = task->work;
@@ -1344,6 +1364,150 @@ static void chaos6_frozen(struct task *task, struct motion *motion)
         return;
     }
 }
+#else
+static void chaos6_frozen(struct task *task, struct chaos *chaos)
+{
+    struct task_work *work = task->work;
+    struct motion *motion = &chaos->motion;
+    /* @hack spelling: 1/30 in a local, which SHC loads once, from the pool's
+     * first word, by the MOVA at 0x0c900e16. as two literals, SHC loads it
+     * from the second word, the record and boss_next_mode's address trade R9
+     * and R8, and 17 of 463 words differ */
+    Float fade_step = 1.0F / 30.0F;
+    /* @hack spelling: boss_next_mode written through a pointer, which keeps its
+     * address in R8, loaded at 0x0c900e18. written by name, R8 holds -1,
+     * and 170 of 463 words differ */
+    Sint8 *next_mode = &boss_next_mode;
+    struct task_work *player;
+    struct angles slope;
+    Float ground;
+
+    switch (work->submode) {
+    case 0:
+        chaos6_set_shapes(work, SHAPES_FROZEN);
+        motion->wanted = BODY_FREEZE;
+        work->submode = 1;
+        chaos6_frozen_alpha = 0.0F;
+        player_set_mode(0, PLAYER_MODE_RESET);
+        break;
+    case 1:
+        if (motion_flags & MOTION_HOLDING) {
+            chaos->figures |= FIGURE_FROZEN;
+            chaos->unk_b8 = -1.0F;
+            work->submode = 2;
+            if (get_character() == CHARACTER_SONIC && !chaos6_hint_waiting) {
+                stream_request_voice(VOICE_FROZEN);
+            }
+        }
+        break;
+    case 2:
+        chaos6_frozen_alpha += fade_step;
+        sound_play_for(SE_FROST, (int)work, 1, 0, 10);
+        if (chaos6_frozen_alpha >= 1.0F && (motion_flags & MOTION_HOLDING)) {
+            VARS(work)->mode.steps = FROZEN_HOLD;
+            work->submode = 3;
+        }
+        break;
+    case 3:
+        if (work->flags & COLLISION_DAMAGED) {
+            player = player_work[0];
+            /* @bug logic: turns hit_recoil into the world in place, and nothing
+             * sets it back, so each hit after the first turns the world speed
+             * the hit before it left (JSR at 0x0c90102e) */
+            player_turn_to_world(player, &hit_recoil);
+            /* @hack spelling: x read through a Float pointer, which loads
+             * each member from a pool entry of its own (0x0c900f1e to
+             * 0x0c900f26). as members, SHC loads hit_recoil's address once,
+             * into R11, player takes R9, and 19 instructions differ */
+            player_set_speed(0, *(Float *)&hit_recoil, hit_recoil.y,
+                             hit_recoil.z);
+            chaos->figures &= ~FIGURE_FROZEN;
+            if ((player->collision->shapes[0].levels & SHAPE_ATTACK) >= 2) {
+                chaos->health -= 2.0F;
+            } else {
+                chaos->health -= 1.0F;
+            }
+            if (chaos->health <= 0.0F) {
+                work->submode = 5;
+            } else {
+                work->submode = 7;
+            }
+            vibration_start_fading(0, 7, 59, 6);
+        } else {
+            --VARS(work)->mode.steps;
+            if (VARS(work)->mode.steps == 0) {
+                motion_flags &= ~MOTION_HOLDING;
+                sound_play(SE_THAW, 0, 0, 0);
+                work->submode = 4;
+            }
+        }
+        break;
+    case 4:
+        if ((chaos6_frozen_alpha -= fade_step) <= 0.0F) {
+            if (work->mode != BOSS_CHASE) {
+                *next_mode = BOSS_CHASE;
+                boss_last_mode = work->mode;
+            }
+            chaos->figures &= ~FIGURE_FROZEN;
+            work->submode = MODE_DONE;
+        }
+        break;
+    case 5:
+        sound_play(SE_HIT, 0, 0, 0);
+        motion_flags &= ~MOTION_HOLDING;
+        chaos->figures &= ~FIGURE_BODY;
+        VARS(work)->mode.steps = BREAK_WAIT;
+        chaos6_debris_scatter(1, 50);
+        work->submode = 6;
+        /* fall through */
+    case 6:
+        if (VARS(work)->mode.steps-- == 0) {
+            if (work->mode != BOSS_DEFEATED) {
+                *next_mode = BOSS_DEFEATED;
+                boss_last_mode = work->mode;
+            }
+            stage_clear();
+            if (get_character() == CHARACTER_KNUCKLES) {
+                player = player_work[0];
+                ground =
+                    ground_below(player->pos.x, 754.0F, player->pos.z, &slope);
+                if (ground <= 744.0F) {
+                    ground = 744.0F;
+                }
+                player->pos.y = ground > player->pos.y ? ground : player->pos.y;
+            }
+            task_destroy_children(task);
+            work->submode = MODE_DONE;
+        }
+        break;
+    case 7:
+        sound_play(SE_HIT, 0, 0, 0);
+        motion_flags &= ~MOTION_HOLDING;
+        motion->wanted = BODY_FROZEN_HIT;
+        chaos6_debris_scatter(0, 40);
+        work->submode = 8;
+        /* fall through */
+    case 8:
+        if (motion->current == BODY_STAND) {
+            if (work->mode != BOSS_CHASE) {
+                *next_mode = BOSS_CHASE;
+                boss_last_mode = work->mode;
+            }
+            work->submode = MODE_DONE;
+        }
+        break;
+    }
+    chaos6_frozen_alpha = CLAMP(chaos6_frozen_alpha, 0.0F, 1.0F);
+    chaos6_frozen_object->model->mats[0].diffuse.argb.a =
+        (Uint8)(chaos6_frozen_alpha * 255.0F);
+    /* @hack redundant: a return that ends nothing, for the image's MOV.B and
+     * CMP/EQ at 0x0c90128a. without it, the functions after move, and 18 of
+     * 373 words differ */
+    if (work->submode == MODE_DONE) {
+        return;
+    }
+}
+#endif
 
 /* BOSS_INHALE: breathe in for INHALE_STEPS steps once BODY_INHALING plays.
  * once chaos6_inhale_pull catches player 0, player 0 spins at his mouth
@@ -1414,12 +1578,21 @@ static void chaos6_inhale(struct task *task, struct motion *motion)
              * turns the world speed the one before it left (JSR at
              * 0x0c9014ac) */
             player_turn_to_world(player, &inhale_recoil);
+#if REGION <= REGION_JAPAN
             /* @hack spelling: x read through inhale_recoil's address, which
              * gives each speed's address a pool word of its own, from
              * 0x0c9014b0. as inhale_recoil.x, SHC loads the address once,
              * into R13, and 7 of 233 words differ */
             player_set_speed(0, (&inhale_recoil)->x, inhale_recoil.y,
                              inhale_recoil.z);
+#else
+            /* @hack spelling: x read through a Float pointer, which loads
+             * each member from a pool entry of its own (0x0c901378 to
+             * 0x0c90137e). as members, SHC loads inhale_recoil's address
+             * once, into R13, and 9 instructions differ */
+            player_set_speed(0, *(Float *)&inhale_recoil, inhale_recoil.y,
+                             inhale_recoil.z);
+#endif
             work->submode = 5;
         }
         break;
@@ -1586,8 +1759,10 @@ static void chaos6_leap_home(struct task *task, struct task_motion *movement,
 
     switch (work->submode) {
     case 0:
+#if REGION <= REGION_JAPAN
         /* a count drawn as BOSS_LEAP draws it, though he leaps home once */
         VARS(work)->mode.count = rand() * RAND_SCALE > 0.5F ? 1 : 2;
+#endif
         motion->wanted = BODY_LEAP_START;
         work->submode = 1;
         /* fall through */
@@ -1809,11 +1984,19 @@ static void chaos6_step_mode(struct task *task)
             }
             time_start();
             pad_enable_player(0);
+#if REGION > REGION_JAPAN
+            pad_enable();
+#endif
             if (!chaos6_started) {
                 chaos6_started = 1;
                 switch (get_character()) {
+#if REGION <= REGION_JAPAN
                 case CHARACTER_SONIC:
                 case CHARACTER_KNUCKLES:
+#else
+                case CHARACTER_KNUCKLES:
+                case CHARACTER_SONIC:
+#endif
                     camera_override_mode(CAMERA_MODE_CHAOS_STD,
                                          CAMERA_ADJUST_NONE);
                     life_gauge_create(0, 0, chaos_params->hits);
@@ -1848,7 +2031,11 @@ static void chaos6_step_mode(struct task *task)
         chaos6_fire_jets(work, movement, &chaos->motion);
         break;
     case BOSS_FROZEN:
+#if REGION <= REGION_JAPAN
         chaos6_frozen(task, &chaos->motion);
+#else
+        chaos6_frozen(task, chaos);
+#endif
         break;
     case BOSS_INHALE:
         chaos6_inhale(task, &chaos->motion);
@@ -1907,6 +2094,7 @@ static int chaos6_step_attack_timer(struct task_work *work, void *arg)
     return 1;
 }
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: BOSS_INHALE through an inline function, which keeps
  * chaos6_choose_attack's record at R15+0 and player at R15+4. as
  * BOSS_INHALE in place, the record takes R11 and player R15+0, the
@@ -1917,10 +2105,12 @@ static int inhale_mode(void)
     return BOSS_INHALE;
 }
 
+#endif
 /* choose his next mode in Sonic's and Knuckles' fights, each time his
  * attack timer runs out. the choice turns on his health, player 0's
  * distance and chaos6_inhale_due. to transform, he leaps home first, with
  * BOSS_TRANSFORM as boss_return_mode */
+#if REGION <= REGION_JAPAN
 static void chaos6_choose_attack(struct task_work *work, struct chaos *record)
 {
     /* @hack spelling: the record copied to a local, which keeps it at R15+0
@@ -2109,6 +2299,134 @@ static void chaos6_choose_attack(struct task_work *work, struct chaos *record)
         /* NOLINTEND(clang-diagnostic-literal-conversion) */
     }
 }
+#else
+static void chaos6_choose_attack(struct task_work *work, struct chaos *record)
+{
+    struct chaos *chaos = record;
+    int band;
+    struct task_work *player = player_work[0];
+    int return_mode = BOSS_CHASE;
+    int next;
+    Float random;
+    Float distance;
+
+    if (work->mode == BOSS_CHASE) {
+        distance =
+            chaos_distance_across_squared(&work->pos, &chaos6_tether_center);
+        if (distance >= HOME_RANGE * HOME_RANGE) {
+            if (work->mode != BOSS_LEAP_HOME) {
+                boss_next_mode = BOSS_LEAP_HOME;
+                boss_last_mode = work->mode;
+            }
+            boss_return_mode = return_mode;
+            return;
+        }
+    }
+    if (chaos6_step_attack_timer(work, record)) {
+        random = rand() * RAND_SCALE;
+        distance = njDistanceP2P(&player->pos, &work->pos);
+        if (distance < BAND_NEAR) {
+            band = 0;
+        } else if (distance < BAND_MIDDLE) {
+            band = 1;
+        } else {
+            band = 2;
+        }
+        switch ((int)chaos->health) {
+        case 5:
+        case 4:
+        case 3:
+            switch (chaos6_inhale_due) {
+            case 0:
+                switch (band) {
+                case 0:
+                    if (random < 0.7F) {
+                        next = BOSS_STRIKE;
+                    } else if (random < 0.8F) {
+                        next = BOSS_LEAP_HOME;
+                        return_mode = BOSS_TRANSFORM;
+                    } else {
+                        next = BOSS_LEAP;
+                    }
+                    break;
+                case 1:
+                    if (random < 0.7F) {
+                        next = BOSS_LEAP_HOME;
+                        return_mode = BOSS_TRANSFORM;
+                    } else {
+                        next = BOSS_LEAP;
+                    }
+                    break;
+                case 2:
+                    if (random < 0.3F) {
+                        next = BOSS_LEAP_HOME;
+                        return_mode = BOSS_TRANSFORM;
+                    } else {
+                        next = BOSS_LEAP;
+                    }
+                    break;
+                }
+                chaos6_inhale_due = 1;
+                break;
+            case 1:
+                next = BOSS_INHALE;
+                chaos6_inhale_due = 0;
+                break;
+            }
+            break;
+        case 2:
+        case 1:
+            switch (chaos6_inhale_due) {
+            case 0:
+                switch (band) {
+                case 0:
+                    if (random < 0.7F) {
+                        next = BOSS_STRIKE;
+                    } else if (random < 0.8F) {
+                        next = BOSS_LEAP_HOME;
+                        return_mode = BOSS_TRANSFORM;
+                    } else {
+                        next = BOSS_LEAP;
+                    }
+                    break;
+                case 1:
+                    if (random < 0.7F) {
+                        next = BOSS_LEAP_HOME;
+                        return_mode = BOSS_TRANSFORM;
+                    } else {
+                        next = BOSS_LEAP;
+                    }
+                    break;
+                case 2:
+                    if (random < 0.3F) {
+                        next = BOSS_LEAP_HOME;
+                        return_mode = BOSS_TRANSFORM;
+                    } else {
+                        next = BOSS_LEAP;
+                    }
+                    break;
+                }
+                chaos6_inhale_due = 1;
+                break;
+            case 1:
+                if (random < 0.65F) {
+                    next = BOSS_INHALE;
+                } else {
+                    next = BOSS_CHASE;
+                }
+                chaos6_inhale_due = 0;
+                break;
+            }
+            break;
+        }
+        if (next != work->mode) {
+            boss_next_mode = next;
+            boss_last_mode = work->mode;
+        }
+        boss_return_mode = return_mode;
+    }
+}
+#endif
 
 /* choose his next mode in Big's fight. once Big has caught the frog, he
  * stands from BOSS_CHASE or BOSS_WEAVE. until then, he chooses each time
@@ -2469,7 +2787,11 @@ static void chaos6_draw(struct task *task)
         if (chaos->health > 0.0F) {
             njPushMatrix(NULL);
             njScaleV(NULL, &chaos->scale);
+#if REGION <= REGION_JAPAN
             draw_tree(&chaos_puddle);
+#else
+            draw_tree(chaos_puddle);
+#endif
             njPopMatrix(1);
         } else {
             blob_draw_spread(work, chaos, chaos->motion.pace);
@@ -2516,7 +2838,11 @@ static void chaos6_draw(struct task *task)
             njPushMatrix(NULL);
             draw_set_palette(0);
             njScale(NULL, 1.01F, 1.01F, 1.01F);
+#if REGION <= REGION_JAPAN
             draw_tree(&chaos6_frozen_object);
+#else
+            draw_tree(chaos6_frozen_object);
+#endif
             njPopMatrix(1);
         }
         njPopMatrix(1);

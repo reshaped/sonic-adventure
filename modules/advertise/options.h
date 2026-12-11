@@ -26,4 +26,12 @@
 struct task *options_create(struct screen_links *links);
 void options_destroy(void);
 
+#if REGION > REGION_JAPAN
+/* the draw callbacks of the language menus: the text's and the voices'. each
+ * draws its picture over the menu */
+struct menu_view;
+void options_text_menu_draw(struct menu_view *view);
+void options_voice_menu_draw(struct menu_view *view);
+
+#endif
 #endif

@@ -1,0 +1,6 @@
+datum  _mp_Per2APTable  CSG  0x00000000  24
+datum  _mp_RootDeviceNo  CSG  0x00000018  16
+datum  _mp_MajorVersion  CSG  0x00000028  4
+datum  _mp_MinorVersion  CSG  0x0000002c  4
+datum  _mp_Context  BSG  0x00000000  4348
+datum  _mp  BSG  0x000010fc  4

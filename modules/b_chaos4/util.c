@@ -18,10 +18,17 @@
 #include "player/player.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 50
+#else
+#define TEXT_1_LENGTH 52
+#endif
 #define TEXT_2_LENGTH 9
 #define TEXT_3_LENGTH 9
 #define TEXT_4_LENGTH 9
@@ -30,6 +37,12 @@
 #define TEXT_7_LENGTH 9
 #define TEXT_8_LENGTH 9
 #define TEXT_9_LENGTH 9
+#if REGION > REGION_JAPAN
+#define TEXT_10_LENGTH 60
+#define TEXT_11_LENGTH 37
+#define TEXT_12_LENGTH 59
+#define TEXT_13_LENGTH 50
+#endif
 #include "b_chaos4/util/text.inc"
 
 /* the share of what is left of his turn that chaos4_turn makes a call */
@@ -57,7 +70,11 @@
 #define HINT_TIME 6000
 #define HINT_HEALTH 5.0F
 #define HINT_STEPS 150
+#if REGION <= REGION_JAPAN
 #define HINT_VOICE 0xb9
+#else
+#define HINT_VOICE 0xb7
+#endif
 
 /* an effect sprite's task's work, which overlays struct task_work with
  * fields of its own. speed lies where task_work's ang does */
@@ -106,10 +123,28 @@ static NJS_TEXANIM drop_texanim[1] = {
 #include "b_chaos4/util/drop_texanim.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages[2] = {
     {TEXT_1, HINT_STEPS},
     {NULL, 0},
 };
+#else
+/* the hint's page in each language of text_language */
+static const struct script_page hint_pages[TEXT_LANGUAGES][2] = {
+    {{TEXT_1, HINT_STEPS}, {NULL, 0}},  {{TEXT_10, HINT_STEPS}, {NULL, 0}},
+    {{TEXT_11, HINT_STEPS}, {NULL, 0}}, {{TEXT_12, HINT_STEPS}, {NULL, 0}},
+    {{TEXT_13, HINT_STEPS}, {NULL, 0}},
+};
+
+/* the pages by text_language */
+static struct script_page *hint_language_pages[TEXT_LANGUAGES] = {
+    (struct script_page *)hint_pages[TEXT_JAPANESE],
+    (struct script_page *)hint_pages[TEXT_ENGLISH],
+    (struct script_page *)hint_pages[TEXT_FRENCH],
+    (struct script_page *)hint_pages[TEXT_SPANISH],
+    (struct script_page *)hint_pages[TEXT_GERMAN],
+};
+#endif
 
 /* TRUE once the hint has shown, until the module loads again */
 static Bool hint_shown = FALSE;
@@ -311,7 +346,11 @@ void chaos4_hint(void)
     }
     if (show) {
         hint_shown = TRUE;
+#if REGION <= REGION_JAPAN
         tikal_hint_create((struct script_page *)hint_pages, HINT_VOICE);
+#else
+        tikal_hint_create(hint_language_pages[text_language], HINT_VOICE);
+#endif
     }
 }
 

@@ -8,7 +8,14 @@
 #define CABLE_PINS 0x0300
 #define CABLE_SHIFT 8
 
+#if REGION <= REGION_JAPAN
 char *sygCblBuild = "\nsyCbl Ver 1.00 Build:Sep 29 1998 13:22:53\n";
+#else
+#define TEXT_1_LENGTH 43
+#include "shinobi/sg_syCbl/text.inc"
+
+char *const sygCblBuild = TEXT_1;
+#endif
 
 Uint32 syCblCheckCableType(void);
 

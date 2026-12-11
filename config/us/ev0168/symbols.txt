@@ -1,0 +1,36 @@
+# EV0168.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0168_head
+0x0cb80020  ev0168_script
+0x0cb80400  event_light_destroy
+0x0cb80406  event_light_draw
+0x0cb8040a  event_light_step
+0x0cb8047c  event_light_create
+0x0cb80560  event_sound_destroy
+0x0cb80570  event_sound_step
+0x0cb80612  event_sound_hold
+0x0cb80672  event_sound_move_volume
+0x0cb80698  event_sound_move_pan
+0x0cb806be  event_sound_move_pitch
+0x0cb80740  event_sound_init
+0x0cb80768  event_sound_stop_all
+0x0cb807c6  event_sound_start
+0x0cb80806  event_sound_stop
+0x0cb80846  event_sound_fade_volume
+0x0cb808a0  event_sound_fade_pan
+0x0cb808cc  event_sound_fade_pitch
+0x0cb808f8  event_sound_play
+0x0cb80afc  ev0168_light_points
+0x0cb8287c  ev0168_light_path
+0x0cb828c0  ev0168_light
+0x0cb828c4  ev0168_textures
+0x0cb828cc  dat_0cb82660
+0x0cb84b98  ev0168_tails_action_0
+0x0cb8704c  ev0168_tails_action_1
+0x0cb89ab4  dat_0cb89848
+0x0cb89ef4  ev0168_tails_motion_2
+0x0cb89f00  ev0168_tails_action_2
+0x0cb89f08  event_sound_count
+0x0cb89f0c  event_sounds
+0x0cb89f10  event_sound_next

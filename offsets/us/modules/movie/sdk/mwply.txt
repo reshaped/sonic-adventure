@@ -1,0 +1,2 @@
+datum  mwg_ply_build  DSG  0x00000000  4
+text  TEXT_1  CSG  0x00000000  44

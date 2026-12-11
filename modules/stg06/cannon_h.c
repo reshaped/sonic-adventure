@@ -320,6 +320,7 @@ static void cannon_h_destroy(struct task *task)
 
 /* after its mode's work, each step tests every flying rocket. one in the
  * barrel breaks the cannon, and one too near it loses its rider */
+#if REGION <= REGION_JAPAN
 static void cannon_h_run(struct task *task)
 {
     struct cannon_h_work *work = (struct cannon_h_work *)task->work;
@@ -542,6 +543,267 @@ static void cannon_h_run(struct task *task)
         }
     }
 }
+#else
+static void cannon_h_run(struct task *task)
+{
+    struct cannon_h_work *work = (struct cannon_h_work *)task->work;
+    NJS_POINT3 point;
+    NJS_POINT3 origin;
+    NJS_POINT3 muzzle;
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    NJS_POINT3 above;
+    Angle pitch;
+    Angle yaw;
+    Angle aim_pitch;
+    Angle aim_yaw;
+    Angle level;
+    Angle ang;
+    int way;
+    int i;
+    int nearest;
+    struct task_work *player;
+    struct rocket_work *rocket;
+
+    if (work->mode == CANNON_BROKEN) {
+        for (i = 0; i < ROCKET_COUNT; i++) {
+            rocket = rockets[i];
+            if (rocket) {
+                rocket->state |= ROCKET_RELEASE;
+            }
+        }
+    }
+    if (placement_try_leave(task) || work->mode == CANNON_BROKEN) {
+        return;
+    }
+    cannon_h_draw(task);
+    if (placement_editing(task)) {
+        return;
+    }
+    work->timer++;
+    switch (work->mode) {
+    case CANNON_WAIT:
+        nearest = player_nearest(&work->pos);
+        player = player_work[nearest];
+        if (njDistanceP2P(&player->pos, &work->pos) < CANNON_NEAR) {
+            work->mode = CANNON_OPEN;
+            work->timer = 0;
+        }
+        break;
+    case CANNON_OPEN:
+        sound_play_at_for(SE_CANNON_TURN, (int)task, 1, CANNON_VOLUME,
+                          work->pos.x, work->pos.y, work->pos.z,
+                          TURN_SOUND_UPDATES);
+        if (work->timer >= cannon_h_motion.nbFrame) {
+            work->shots = 0;
+            work->aim[0] = 0;
+            work->aim[1] = work->ang.y;
+            work->mode = CANNON_PICK;
+            work->timer = 0;
+        }
+        break;
+    case CANNON_PICK:
+        /* a first shot waits for the barrel to level, then picks a heading
+         * at random */
+        if (work->shots == 0) {
+            Sint16 left;
+            Sint16 *at;
+            Sint16 *to;
+            level = 0;
+            /* @hack type: level's low half read and rewritten through a
+             * Sint16 pointer (0x0c91244e to 0x0c9124cc); as union
+             * angle_halves, 21 of 692 words differ */
+            to = (Sint16 *)&level;
+            at = (Sint16 *)&work->aim[0];
+            left = *to - *at;
+            if (left > PITCH_SPEED) {
+                *to = *at + PITCH_SPEED;
+            } else if (left < -PITCH_SPEED) {
+                *to = *at - PITCH_SPEED;
+            }
+            *at = *to;
+            if (left == 0) {
+                /* @hack redundant: never-run stores of WAY_FIRST, which load
+                 * -90 into FR14, ANGLE_PER_DEGREE into FR13 and WAY_APART into
+                 * FR12 (0x0c91169a to 0x0c9116a4); without them, 10 of 854
+                 * words differ */
+                if (0U) {
+                    point.x = WAY_FIRST;
+                    point.x = WAY_FIRST;
+                }
+                /* @hack redundant: a never-run store of 0.0F, which keeps
+                 * 0.0F in FR15 and -90 in FR14 (0x0c9116a4 to 0x0c9117e4);
+                 * without it, 15 of 854 words differ */
+                if (0U) {
+                    point.y = 0.0F;
+                }
+                work->shots++;
+                way = rand() % WAYS;
+                /* @hack redundant: a never-run test of way, which puts the
+                 * first release loop's cursor in R5 and its rocket in R4
+                 * (0x0c9115aa to 0x0c9115b2); without it, 22 of 854 words
+                 * differ */
+                if (0U) {
+                    if (way) {
+                    }
+                }
+                /* the first shot lands 600 from the cannon along the
+                 * heading */
+                point.x = 0.0F;
+                point.y = 0.0F;
+                point.z = njSqrt(3600.0F) * 10.0F;
+                njPushMatrix(&_unit_matrix_);
+                njTranslateV(NULL, &work->pos);
+                TURN_VIA(
+                    njRotateY,
+                    (Angle)((WAY_FIRST + (way * WAY_APART)) * ANGLE_PER_DEGREE),
+                    ang);
+                njCalcPoint(NULL, &point, &work->target);
+                njPopMatrix(1);
+                work->way = way;
+                work->mode = CANNON_AIM;
+                work->timer = 0;
+            }
+        } else {
+            work->shots++;
+            point.x = 0.0F;
+            point.y = 0.0F;
+            point.z = NEXT_SHOT;
+            njPushMatrix(&_unit_matrix_);
+            njTranslateV(NULL, &work->target);
+            TURN_VIA(njRotateY,
+                     (Angle)((WAY_FIRST + (work->way * WAY_APART)) *
+                             ANGLE_PER_DEGREE),
+                     ang);
+            njCalcPoint(NULL, &point, &work->target);
+            njPopMatrix(1);
+            work->mode = CANNON_AIM;
+            work->timer = 0;
+            if (work->shots >= SHOTS) {
+                work->shots = 0;
+            }
+        }
+        break;
+    case CANNON_AIM: {
+        Sint16 pitch_left;
+        Sint16 yaw_left;
+        /* @hack type: aim_pitch's low half read and rewritten through a
+         * Sint16 pointer (0x0c912654 to 0x0c91270e); as union angle_halves,
+         * 253 of 692 words differ */
+        Sint16 *to_pitch = (Sint16 *)&aim_pitch;
+        /* @hack type: aim_yaw's the same way (0x0c91267a to 0x0c912714); as
+         * union angle_halves, 405 of 692 words differ */
+        Sint16 *to_yaw = (Sint16 *)&aim_yaw;
+        Sint16 *at_pitch = (Sint16 *)&work->aim[0];
+        Sint16 *at_yaw = (Sint16 *)work->aim + 1;
+        sound_play_at_for(SE_CANNON_TURN, (int)task, 1, TURN_VOLUME,
+                          work->pos.x, work->pos.y, work->pos.z,
+                          TURN_SOUND_UPDATES);
+        point = work->pos;
+        point.y += BARREL_HEIGHT;
+        if (cannon_h_aim(&point, &work->target, &muzzle, &aim_pitch,
+                         &aim_yaw)) {
+            cannon_h_find_muzzle(&aim_pitch, &aim_yaw, &origin, work);
+            pitch_left = *to_pitch - *at_pitch;
+            if (pitch_left > PITCH_SPEED) {
+                *to_pitch = *at_pitch + PITCH_SPEED;
+            } else if (pitch_left < -PITCH_SPEED) {
+                *to_pitch = *at_pitch - PITCH_SPEED;
+            }
+            /* @hack redundant: a never-run step of at_yaw, which adds a use
+             * to its record and keeps the aim's pointers as the image has them
+             * (0x0c9116b4 to 0x0c91195c); without it, 322 of 854 words differ
+             */
+            if (0) {
+                at_yaw++;
+            }
+            yaw_left = *to_yaw - *at_yaw;
+            if (yaw_left > YAW_SPEED) {
+                *to_yaw = *at_yaw + YAW_SPEED;
+            } else if (yaw_left < -YAW_SPEED) {
+                *to_yaw = *at_yaw - YAW_SPEED;
+            }
+            *at_pitch = *to_pitch;
+            *at_yaw = *to_yaw;
+            if (pitch_left == 0 && yaw_left == 0) {
+                work->recoil_speed += RECOIL_KICK;
+                work->mode = CANNON_FIRE;
+                work->timer = 0;
+            }
+        } else {
+            work->mode = CANNON_RELOAD;
+            work->timer = 0;
+        }
+        break;
+    }
+    case CANNON_FIRE:
+        if (work->recoil_speed >= 0.0F) {
+            origin = work->pos;
+            origin.y += BARREL_HEIGHT;
+            if (cannon_h_aim(&origin, &work->target, &point, &pitch, &yaw)) {
+                cannon_h_find_muzzle(&pitch, &yaw, &muzzle, work);
+                sound_play_at(SE_CANNON_FIRE, 0, 0, CANNON_VOLUME, work->pos.x,
+                              work->pos.y, work->pos.z);
+                cannon_h_aim(&muzzle, &work->target, &point, &pitch, &yaw);
+                sky_deck_shell_fire(&muzzle, &work->target, &point,
+                                    &cannon_h_shell);
+            }
+            work->mode = CANNON_RELOAD;
+            work->timer = 0;
+        }
+        break;
+    case CANNON_RELOAD:
+        if (work->timer > RELOAD_STEPS) {
+            work->mode = CANNON_PICK;
+            work->timer = 0;
+        }
+        break;
+    }
+    work->recoil_speed += work->recoil > 0.0F ? -(work->recoil * RECOIL_IN)
+                                              : -(work->recoil * RECOIL_OUT);
+    work->recoil_speed *= RECOIL_DAMP;
+    work->recoil += work->recoil_speed;
+    collision_register((struct task_work *)work);
+    if (work->mode != CANNON_BROKEN) {
+        for (i = 0; i < ROCKET_COUNT && work->mode != CANNON_BROKEN; i++) {
+            rocket = rockets[i];
+            if (rocket && (rocket->state & ROCKET_FLYING)) {
+                point = cannon_h_still;
+                switch (cannon_h_in_barrel(&rocket->pos, &point, work)) {
+                case 1:
+                    origin = cannon_h_debris_speed;
+                    muzzle = cannon_h_debris_accel;
+                    explosion_create((struct task_work *)work, BREAK_BLAST);
+                    sky_deck_debris_create(&work->pos, &work->ang, &origin,
+                                           &muzzle, work->pos.y,
+                                           &cannon_h_debris);
+                    sound_play_at(SE_CANNON_BREAK, 0, 0, CANNON_VOLUME,
+                                  work->pos.x, work->pos.y, work->pos.z);
+                    /* @hack redundant: above, set to a point 200 over the
+                     * cannon and never read (0x0c912946 to 0x0c91295e);
+                     * without it, 675 of 692 words differ */
+                    above = work->pos;
+                    above.y += 200.0F;
+                    work->mode = CANNON_BROKEN;
+                    work->timer = 0;
+                    task_create(TASK_WORK, 0, sky_deck_change_act_step);
+                    break;
+                case -1:
+                    rocket->state |= ROCKET_RELEASE;
+                    bomb_create(&rocket->pos, RELEASE_PUFF);
+                }
+            }
+        }
+        if (work->mode == CANNON_BROKEN) {
+            for (i = 0; i < ROCKET_COUNT; i++) {
+                rocket = rockets[i];
+                if (rocket) {
+                    rocket->state |= ROCKET_RELEASE;
+                }
+            }
+        }
+    }
+}
+#endif
 
 /* closed or opening, the cannon draws as its motion. open, it draws node by
  * node. the node that holds the barrel turns to the barrel's yaw. the barrel

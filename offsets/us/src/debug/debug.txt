@@ -1,0 +1,7 @@
+datum  debug_flag  D  0x00000000  2
+datum  debug_axis_points  D  0x00000004  72
+datum  debug_axis_colors  D  0x0000004c  24
+datum  debug_axes  D  0x00000064  16
+datum  light_entries  D  0x00000074  32
+datum  light_items  D  0x00000094  192
+datum  light_menu  D  0x00000154  20

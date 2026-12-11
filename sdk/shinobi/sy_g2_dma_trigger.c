@@ -9,12 +9,22 @@ SYE_G2_ERR syG2DmaTriger(SYG2DMA handle, SYE_G2_DMA_TRIGGER triger_mode)
 
 SYE_G2_ERR syG2DmaTrigger(SYG2DMA handle, SYE_G2_DMA_TRIGGER triger_mode)
 {
+#if REGION <= REGION_JAPAN
     struct g2_dma_channel *channel = (struct g2_dma_channel *)handle;
     SYE_G2_ERR err = SYE_G2_ERR_NOTHING;
     struct g2_dma_registers *registers =
         G2_DMA_CHANNEL_REGISTERS(channel->type);
+#else
+    struct g2_dma_channel *channel;
+    SYE_G2_ERR err = SYE_G2_ERR_NOTHING;
+    struct g2_dma_registers *registers;
+#endif
     Bool busy;
 
+#if REGION > REGION_JAPAN
+    channel = (struct g2_dma_channel *)handle;
+    registers = G2_DMA_CHANNEL_REGISTERS(channel->type);
+#endif
     syG2DmaIsBusy(handle, &busy);
     if (busy == true) {
         err = SYE_G2_ERR_DMA_BUSY;

@@ -59,10 +59,17 @@ enum rock_mode {
     ROCK_DONE
 };
 
+#if REGION > REGION_JAPAN
+/* US 1.005 has no NULL after the pieces: dandelion.c's data follows */
+#endif
 static NJS_OBJECT *windy_rock_pieces[] = {
     &windy_rock_piece_0_object, &windy_rock_piece_1_object,
     &windy_rock_piece_2_object, &windy_rock_piece_3_object,
+#if REGION <= REGION_JAPAN
     &windy_rock_piece_4_object, NULL,
+#else
+    &windy_rock_piece_4_object,
+#endif
 };
 
 static void windy_rock_draw(struct task *task);
@@ -100,6 +107,9 @@ void windy_rock_step(struct task *task)
     case ROCK_START:
         work->mode = ROCK_WAIT;
         work->scl.y = _builtin_fabsf(rand() * (AIM_DROP / 65536.0F));
+#if REGION > REGION_JAPAN
+        task->draw = windy_rock_draw;
+#endif
         break;
     case ROCK_WAIT:
         windy_rock_draw(task);
@@ -127,6 +137,7 @@ void windy_rock_step(struct task *task)
         mark.y = work->pos.y - work->scl.y;
         point_toward(&work->pos, &mark, distance * 2.0F, &work->pos);
         work->pos.y += FLY_LIFT;
+#if REGION <= REGION_JAPAN
         if (njDistanceP2P(&work->pos, &mark) < BREAK_REACH) {
             /* @bug uninitialized: x is first set at 0x0c906054, inside this
              * test. so the FCMP/GT at 0x0c906038 compares 320 with FR15 as
@@ -164,6 +175,35 @@ void windy_rock_step(struct task *task)
                 work->timer = 0;
             }
         }
+#else
+        /* the distance is tested against 320 as well, which always holds
+         * within BREAK_REACH */
+        if ((distance = njDistanceP2P(&work->pos, &mark)) < BREAK_REACH) {
+            if (distance < 320.0F) {
+                if (work->scl.x != 0.0F) {
+                    placement_kill(task);
+                }
+                x = work->pos.x;
+                y = work->pos.y;
+                z = work->pos.z;
+                ang = work->ang.y;
+                for (i = 0; i < PIECES; i++) {
+                    child = task_create_child(TASK_WORK | TASK_MOTION,
+                                              windy_bridge_piece_start, task);
+                    piece = child->work;
+                    node = windy_rock_pieces[i];
+                    PIECE(piece)->node = node;
+                    piece->ang.y = ang;
+                    piece->pos.x = x + node->pos[0];
+                    piece->pos.y = y + node->pos[1];
+                    piece->pos.z = z + node->pos[2];
+                    PIECE(piece)->thrown[0] = FALSE;
+                }
+                work->mode = ROCK_BROKEN;
+                work->timer = 0;
+            }
+        }
+#endif
         windy_rock_draw(task);
         break;
     case ROCK_BROKEN:

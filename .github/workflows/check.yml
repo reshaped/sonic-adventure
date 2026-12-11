@@ -22,6 +22,26 @@ jobs:
       # check and lint build shckit; without the disc, nothing builds these
       - run: make build/gdi build/prskit
 
+  # make check and make lint for each region but Japan, which the check job
+  # builds. make check compiles and links the region's sources without its
+  # disc, and checks each against the region's SHA256SUMS
+  regions:
+    timeout-minutes: 120
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        region: [us]
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Check matching objects
+        run: make -j"$(nproc)" check REGION=${{ matrix.region }}
+        env:
+          RETRY_WIBO_TIMEOUT: '1'
+      - run: make -j"$(nproc)" lint REGION=${{ matrix.region }}
+
   # make dc-check, make test and make engine-test with make dc's toolchain and
   # SH4ZAM, which the check job lacks, so the checks that need them run here.
   # Without the disc, it builds no image

@@ -20,11 +20,23 @@
 #include "system/texture.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_MODEL upper_slide_model;
 extern NJS_MODEL lower_slide_model;
 /* drawn over the lower slide's model with h_nadd_texlist, whose eight
  * textures it steps through, one each second step */
 extern NJS_MODEL lower_slide_cover_model;
+#else
+/* @hack type: the slides' three models declared arrays, not the one NJS_MODEL
+ * each is, so SHC pools a model's address and reads its members at their
+ * offsets from it, as MOV.L @(12,R4),R4 at 0x0c905d34; declared as models, the
+ * pool holds the member's address, count unmeasured */
+extern NJS_MODEL upper_slide_model[];
+extern NJS_MODEL lower_slide_model[];
+/* drawn over the lower slide's model with h_nadd_texlist, whose eight
+ * textures it steps through, one each second step */
+extern NJS_MODEL lower_slide_cover_model[];
+#endif
 extern NJS_TEXLIST h_nadd_texlist;
 extern NJS_MODEL slide_clump_model;
 extern NJS_MODEL slide_small_clump_model;
@@ -201,10 +213,14 @@ static void upper_slide_destroy(struct task *task)
 
 static void lower_slide_destroy(struct task *task)
 {
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the model reached through its address, which loads it
      * into R6 and its points over it (0x0c905ea6, 0x0c905eae); from the model
      * itself, R3 takes it and 2 of 31 words differ */
     NJS_POINT3 *point = (&lower_slide_model)->points;
+#else
+    NJS_POINT3 *point = lower_slide_model->points;
+#endif
     int i;
 
     for (i = 0; i < LOWER_POINTS; ++i, ++point) {
@@ -229,7 +245,11 @@ static void upper_slide_draw(struct task *task)
     TURN_VIA(njRotateX, ang->x + 640, angle);
     TURN_VIA(njRotateY, ang->y, angle);
     njScale(NULL, 1.0F, VARS(work)->stretch, 1.0F);
+#if REGION <= REGION_JAPAN
     draw_model(&upper_slide_model);
+#else
+    draw_model(upper_slide_model);
+#endif
     njPopMatrix(1);
 }
 
@@ -251,10 +271,14 @@ static void upper_slide_step(struct task *task)
         njClipZ(-3.0F, -300.0F);
         return;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the model reached through its address, which loads it and
      * then its meshsets at 12 (0x0c906040, 0x0c906048); from the model
      * itself, the pool holds the member's address and 2 of 306 words differ */
     uv = (&upper_slide_model)->meshsets->vertuv;
+#else
+    uv = upper_slide_model->meshsets->vertuv;
+#endif
     for (i = 0; i < UPPER_UVS; ++i, ++uv) {
         uv->tex.v += TASK_TIMER(work) / 8;
     }
@@ -320,7 +344,11 @@ static void lower_slide_draw(struct task *task)
         TURN_VIA(njRotateZ, ang->z, angle);
         TURN_VIA(njRotateX, ang->x, angle);
         TURN_VIA(njRotateY, ang->y, angle);
+#if REGION <= REGION_JAPAN
         draw_model(&lower_slide_model);
+#else
+        draw_model(lower_slide_model);
+#endif
         /* @hack redundant: a jump to the statement after the else, which puts
          * njPushMatrix's address in R1 at 0x0c906400; without it, R2 takes
          * it and 2 of 165 words differ */
@@ -331,7 +359,11 @@ static void lower_slide_draw(struct task *task)
         TURN_VIA(njRotateZ, ang->z, angle);
         TURN_VIA(njRotateX, ang->x, angle);
         TURN_VIA(njRotateY, ang->y, angle);
+#if REGION <= REGION_JAPAN
         draw_model(&lower_slide_model);
+#else
+        draw_model(lower_slide_model);
+#endif
         njPopMatrix(1);
         njTranslate(NULL, pos->x + (njSin(ang->y) * 15.0F),
                     pos->y + (njSin(ang->z) * 15.0F),
@@ -344,14 +376,23 @@ drawn:
     /* @hack redundant: a never-run draw, which puts work in R11 and
      * draw_model's address in R12 (0x0c90634e, 0x0c906366); without it, the
      * two trade and 8 of 165 words differ */
+#if REGION <= REGION_JAPAN
     if (0) {
         draw_model(&lower_slide_cover_model);
     }
     njSetTexture(&h_nadd_texlist);
     draw_model(&lower_slide_cover_model);
+#else
+    if (0) {
+        draw_model(lower_slide_cover_model);
+    }
+    njSetTexture(&h_nadd_texlist);
+    draw_model(lower_slide_cover_model);
+#endif
     njPopMatrix(1);
 }
 
+#if REGION <= REGION_JAPAN
 static void lower_slide_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -535,6 +576,173 @@ static void lower_slide_step(struct task *task)
         object_clear_touch(work, NULL);
     }
 }
+#else
+static void lower_slide_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *player = player_work[0];
+    Float speed = VARS(work)->speed;
+    Float distance = njDistanceP2P(&player->pos, &work->pos);
+    /* @hack spelling: shove declared ahead of ang, which puts shove at sp+20
+     * and ang at sp+8 (0x0c906956, 0x0c9068d0); the other way round, the
+     * two trade and 5 of 574 words differ */
+    NJS_VECTOR shove;
+    Angle ang[3];
+    NJS_MODEL *model;
+    NJS_MODEL *bound_model;
+    NJS_POINT3 *point;
+    NJS_COLOR *uv;
+    Float ripple;
+    int i;
+    int j;
+
+    if (player->pos.y < LOWER_GONE) {
+        task_destroy(task);
+        return;
+    }
+    model = lower_slide_model;
+    if (work->pos.y > LOWER_FLOOR) {
+        if (distance >= LOWER_FAR) {
+            speed += 0.18F;
+        } else if (speed > 2.5F) {
+            speed -= 0.4F;
+        }
+        if (!(work->mode & 3)) {
+            work->tick = (work->tick + 1) % RIPPLES;
+            point = model->points;
+            /* @hack spelling: the increment written out, which keeps 2.0F
+             * in FR6 and 3.0F in FR5 for the cover model's sinking below
+             * (0x0c9066d4, 0x0c9066da); as ++i, the two trade and 14 of 574
+             * words differ */
+            for (i = 0; i < LOWER_ROWS; i = 1 + i) {
+                ripple = lower_slide_ripples[(work->tick + (i * 2)) % RIPPLES];
+                for (j = 0; j < LOWER_ROW_POINTS; ++j, ++point) {
+                    point->y =
+                        lower_slide_rest_heights[(i * LOWER_ROW_POINTS) + j] +
+                        ripple;
+                }
+            }
+        }
+    } else {
+        if (!(work->flags & LOWER_RESTING)) {
+            /* LOWER_RESTING is clear here, so the add sets it */
+            work->flags += LOWER_RESTING;
+            work->pos.y = LOWER_FLOOR;
+            point = model->points;
+            for (i = 0; i < LOWER_POINTS; ++i, ++point) {
+                point->y = lower_slide_rest_heights[i];
+            }
+            njClipZ(-3.0F, -1800.0F);
+        }
+        if (TASK_TIMER(work) > SINK_END) {
+            --work->timer;
+            point = lower_slide_cover_model->points + 4;
+            /* @hack spelling: the increment written out, under which SHC
+             * unrolls the loop four times; as ++i, it doesn't, the function
+             * is 98 bytes shorter and 522 of 574 words differ */
+            for (i = 0; i < 11; i = 1 + i) {
+                point->y -= 1.0F;
+                ++point;
+                point->y -= 2.0F;
+                ++point;
+                point->y -= 3.0F;
+                ++point;
+                point->y -= 4.0F;
+                ++point;
+                point->y -= 5.0F;
+                /* point's last step, to index 103 of the cover model's 99
+                 * points, would be undefined as pointer arithmetic */
+                /* @hack type: the step taken on the address as an integer,
+                 * which keeps 1.0F, 2.0F, 3.0F and 4.0F in FR4, FR6, FR5 and
+                 * FR7 (0x0c9066ca to 0x0c9066da); as point += 5, they take
+                 * other registers and 30 of 574 words differ */
+                point =
+                    (NJS_POINT3 *)((Uint32)point + (5 * sizeof(NJS_POINT3)));
+            }
+            point = model->points;
+            for (i = 0; i < LOWER_ROW_POINTS; ++i, ++point) {
+                point->y -= 5.0F;
+            }
+            for (i = 0; i < LOWER_ROW_POINTS; ++i, ++point) {
+                point->y -= 4.0F;
+            }
+            for (i = 0; i < LOWER_ROW_POINTS; ++i, ++point) {
+                point->y -= 3.0F;
+            }
+            for (i = 0; i < LOWER_ROW_POINTS; ++i, ++point) {
+                point->y -= 2.0F;
+            }
+            for (i = 0; i < LOWER_ROW_POINTS; ++i, ++point) {
+                point->y -= 1.0F;
+            }
+        }
+        speed = 0.0F;
+    }
+    ++work->mode;
+    if (!(work->mode & 1)) {
+        lower_slide_cover_model->mats->attr_texId++;
+        if (lower_slide_cover_model->mats->attr_texId >= COVER_TEXTURES) {
+            lower_slide_cover_model->mats->attr_texId = 0;
+        }
+    }
+    bound_model = model;
+    /* @hack redundant: a never-run store, which keeps bound_model apart from
+     * model: the walk's first test reads it through R6, a copy of R9 made at
+     * 0x0c90688e; without it, the copy goes, the code after is 2 bytes early
+     * and 71 of 574 words differ */
+    if (0) {
+        bound_model = 0;
+    }
+    uv = model->meshsets->vertuv;
+    i = 0;
+    if (bound_model->meshsets->nbMesh * 4 > 0) {
+        do {
+            uv->tex.v -= TASK_TIMER(work) / 8;
+            ++i;
+            ++uv;
+        } while (i < model->meshsets->nbMesh * 4);
+    }
+    if (distance < LOWER_REACH) {
+        ang[0] = player->ang.x;
+        ang[1] = (Angle)(atan2f(work->pos.x - player->pos.x,
+                                work->pos.z - player->pos.z) *
+                         ANGLE_PER_RADIAN) -
+                 (LOWER_HEADING + 0x8000);
+        if (ang[1] < SHOVE_AHEAD && ang[1] > -SHOVE_AHEAD) {
+            ang[1] = LOWER_HEADING;
+        } else if (ang[1] > 0) {
+            ang[1] = LOWER_HEADING - SHOVE_ASIDE;
+        } else {
+            ang[1] = LOWER_HEADING + SHOVE_ASIDE;
+        }
+        ang[2] = player->ang.z;
+        shove.x = SHOVE_SPEED;
+        shove.y = 0.0F;
+        shove.z = 0.0F;
+        player_send_flying(0, &shove, ang, SHOVE_STEPS);
+        speed = AFTER_SHOVE;
+    }
+    SLIDE_MOVE(work).x = -speed * LOWER_X;
+    SLIDE_MOVE(work).y = speed * LOWER_Y;
+    SLIDE_MOVE(work).z = -speed * LOWER_Z;
+    work->pos.x += SLIDE_MOVE(work).x;
+    work->pos.y -= SLIDE_MOVE(work).y;
+    work->pos.z += SLIDE_MOVE(work).z;
+    if (speed) {
+        VARS(work)->speed = speed;
+    } else {
+        VARS(work)->speed = REST_SPEED;
+    }
+    sound_play_at_for(SE_SLIDE, (int)work, 1, 96, work->pos.x, work->pos.y,
+                      work->pos.z, 2);
+    lower_slide_draw(task);
+    task_step_children(task);
+    if (!placement_editing(task)) {
+        collision_register(work);
+        object_clear_touch(work, NULL);
+    }
+}
+#endif
 
 static void slide_spray_draw(struct task *task)
 {
@@ -563,8 +771,13 @@ static void slide_spray_step(struct task *task)
         SPRAY(work)->count =
             15 - (Uint8)_builtin_fabsf(rand() * (1.0F / 8192.0F));
     }
+#if REGION <= REGION_JAPAN
     center = &task->parent->work->pos;
     pos = &work->pos;
+#else
+    pos = &work->pos;
+    center = &task->parent->work->pos;
+#endif
     angle = work->ang.y;
     if (SPRAY(work)->slide == SPRAY_UPPER) {
         pos->x = center->x + (njSin(angle) * 230.0F);
@@ -805,6 +1018,7 @@ void snow_slide_release(void)
     snow_slide_released = 1;
 }
 
+#if REGION <= REGION_JAPAN
 void snow_slide_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -909,3 +1123,96 @@ void snow_slide_step(struct task *task)
         child->draw = slide_spray_draw;
     }
 }
+#else
+void snow_slide_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task *child;
+    NJS_POINT3 *point;
+    int i;
+
+    work->ang.x = -0x888;
+    work->ang.y = LOWER_HEADING;
+    work->ang.z = 0x16c1;
+    work->pos.x = -469.0F;
+    work->pos.y = -607.0F;
+    work->pos.z = -266.0F;
+    VARS(work)->speed = 2.5F;
+    work->mode = 0;
+    work->tick = 0;
+    work->timer = LOWER_TIMER;
+    work->flags &= ~LOWER_RESTING;
+    /* @hack spelling: the first shape by its address, which starts the save
+     * loop's index from R11's 0 through R1 (0x0c9072f2, 0x0c9072fa); as the
+     * bare array, R4 copies R11 directly and 314 of 389 words differ */
+    collision_init(task, &lower_slide_shape[0], COLLISION_ENEMY, 1, 1);
+    work->collision->radius = 650.0F;
+    lower_slide_cover_model->mats->attr_texId = 0;
+    point = lower_slide_model->points;
+    for (i = 0; i < LOWER_POINTS; i++, point++) {
+        lower_slide_rest_heights[i] = point->y;
+    }
+    child = task_create_child(TASK_WORK, slide_launch_step, task);
+    work = child->work;
+    work->ang.y = LOWER_HEADING;
+    work->pos.x = -5350.0F;
+    work->pos.y = -3325.0F;
+    work->pos.z = -2100.0F;
+    collision_init(child, slide_launch_shape, COLLISION_OBJECT, 1, 1);
+    task->destructor = lower_slide_destroy;
+    /* until the lower slide starts, its step and its draw are both the wait,
+     * which draws nothing */
+    task->step = lower_slide_wait;
+    task->draw = lower_slide_wait;
+    for (i = 0; i < 6; i++) {
+        child = task_create_child(TASK_WORK, slide_spray_step, task);
+        child->work->ang.y = LOWER_HEADING + ((Angle)i * 0x700) - 0xe00;
+        SPRAY(child->work)->count = i * 2;
+        SPRAY(child->work)->slide = SPRAY_LOWER;
+        child->draw = slide_spray_draw;
+    }
+    for (i = 0; i < 20; i++) {
+        child = task_create_child(TASK_WORK, slide_powder_step, task);
+        slide_powder_reset(child);
+        child->draw = slide_powder_draw;
+    }
+    for (i = 0; i < 10; i++) {
+        child = task_create_child(TASK_WORK, slide_clump_step, task);
+        CLUMP(child->work)->kind = 0;
+        slide_clump_reset(child);
+        child->draw = slide_clump_draw;
+    }
+    child = task_create_child(TASK_WORK, slide_clump_step, task);
+    CLUMP(child->work)->kind = 1;
+    slide_clump_reset(child);
+    child->draw = slide_clump_draw;
+    child = task_create_child(TASK_WORK, slide_clump_step, task);
+    CLUMP(child->work)->kind = 2;
+    slide_clump_reset(child);
+    child->draw = slide_clump_draw;
+
+    task = task_create(TASK_WORK | TASK_MOTION, 3, upper_slide_step);
+    work = task->work;
+    work->pos.x = 341.0F;
+    work->pos.y = 583.0F;
+    work->pos.z = 45.0F;
+    work->ang.x = 0xf480;
+    work->ang.y = 0xb180;
+    work->ang.z = 0x2e80;
+    VARS(work)->stretch = 1.0F;
+    VARS(work)->roll = -0x1400;
+    VARS(work)->speed = 1.0F;
+    work->timer = UPPER_TIMER;
+    task->destructor = upper_slide_destroy;
+    task->step = upper_slide_step;
+    task->draw = upper_slide_draw;
+    snow_slide_released = 0;
+    for (i = 0; i < 6; i++) {
+        child = task_create_child(TASK_WORK, slide_spray_step, task);
+        child->work->ang.y = work->ang.y + ((Angle)i * 0x700) - 0xd00;
+        SPRAY(child->work)->count = i * 2;
+        SPRAY(child->work)->slide = SPRAY_UPPER;
+        child->draw = slide_spray_draw;
+    }
+}
+#endif

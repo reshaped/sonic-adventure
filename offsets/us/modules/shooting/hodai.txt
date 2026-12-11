@@ -1,0 +1,3 @@
+datum  stretches  D  0x00000000  400
+datum  hodai_shapes  D  0x00000190  52
+datum  hodai_shell_shape  D  0x000001c4  52

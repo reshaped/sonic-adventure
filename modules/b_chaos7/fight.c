@@ -206,8 +206,12 @@ static NJS_VECTOR fall_speeds[3] = {
 
 Sint8 chaos7_part_2;
 Sint8 chaos7_won;
+#if REGION <= REGION_JAPAN
 /* the place the fight is at, 0 to 2 */
 static Sint8 chaos7_place;
+#else
+Sint8 chaos7_place;
+#endif
 /* set once player 0 has come within PLACE_REACH of the boss */
 static Sint8 fight_inside;
 static struct task *chaos7_boss;
@@ -519,6 +523,9 @@ void chaos7_fight_step(struct task *task)
         VARS(work)->clock.steps.wait++;
         if (VARS(work)->clock.steps.wait > PAD_WAIT) {
             pad_enable_player(0);
+#if REGION > REGION_JAPAN
+            pause_enable();
+#endif
             work->mode = FIGHT_ON;
         }
         break;

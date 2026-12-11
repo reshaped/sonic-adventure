@@ -78,7 +78,11 @@ void mwRnaGetFilter(MWRNA rna, Sint32 *coff, Sint32 *q);
  * it returns before it copies the port's format, because mwSndGetBitPerSmpl
  * always stores 0 bits per sample. hdinfo and result are never read */
 void mwRnaSetStmHdInfo(MWRNA rna, char *hdinfo, Sint32 *result);
+#if REGION <= REGION_JAPAN
 void mwRnaGetHdPrm(MWRNA rna, Sint32 arg1, Sint32 arg2);
+#else
+Sint32 mwRnaGetHdPrm(MWRNA rna, Sint32 arg1, Sint32 arg2);
+#endif
 
 /* mwRnaErrEntryFunc sets the function that receives the renderer's and the
  * sound ports' error messages, and the obj it is called with. mwRnaErrCallFunc

@@ -12,6 +12,9 @@
 #include "object/placement.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg03/barrel.h"
 #include "stg03/mirror.h"
 #include "system/frame.h"
@@ -156,10 +159,21 @@ static void barrel_blast(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void barrel_destroy(struct task *task)
 {
     task_kill(task);
 }
+#else
+/* a barrel that goes outside act 1 stops its fuse's sound and blows up */
+static void barrel_destroy(struct task *task)
+{
+    if ((Uint8)stage_get_stage_act() != 1) {
+        sound_stop(SE_FUSE);
+        sound_play(SE_EXPLOSION, 0, 0, 0);
+    }
+}
+#endif
 
 /* unlike barrel_draw, a piece's draw also turns about x. it draws on every
  * step, not only on a frame's first */

@@ -1,0 +1,26 @@
+# EV00B2.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00b2_head
+0x0cb80020  ev00b2_script
+0x0cb80460  event_sound_destroy
+0x0cb80470  event_sound_step
+0x0cb80512  event_sound_hold
+0x0cb80572  event_sound_move_volume
+0x0cb80598  event_sound_move_pan
+0x0cb805be  event_sound_move_pitch
+0x0cb80640  event_sound_init
+0x0cb80668  event_sound_stop_all
+0x0cb806c6  event_sound_start
+0x0cb80706  event_sound_stop
+0x0cb80746  event_sound_fade_volume
+0x0cb807a0  event_sound_fade_pan
+0x0cb807cc  event_sound_fade_pitch
+0x0cb807f8  event_sound_play
+0x0cb809f4  ev00b2_textures
+0x0cb831e4  dat_0cb82ff0
+0x0cb836b4  ev00b2_e102_motion_0
+0x0cb836c0  ev00b2_e102_action_0
+0x0cb836c8  event_sound_count
+0x0cb836cc  event_sounds
+0x0cb836d0  event_sound_next

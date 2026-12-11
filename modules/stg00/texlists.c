@@ -43,6 +43,7 @@ NJS_TEXLIST practice_texlist = {
 #include "stg00/texlists/practice_texlist.inc"
 };
 
+#if REGION <= REGION_JAPAN
 /* the first four entries fill the stage's texlist slots, and a null texlist
  * leaves its slot empty. texture_load_stage then loads the entries after them
  * up to the next null texlist */
@@ -50,4 +51,17 @@ struct texture_pvm practice_pvms[6] = {
     {TEXT_22, &practice_texlist}, {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
     {TEXT_23, &mole_texlist},     {NULL, NULL},
 };
+#else
+/* the first four entries fill the stage's texlist slots, and a null texlist
+ * leaves its slot empty. texture_load_stage then loads the entries after them
+ * up to the next null texlist. US 1.005 puts the mole's textures in the second
+ * slot, where Japan 1.007 loads them after the four */
+struct texture_pvm practice_pvms[5] = {
+    {TEXT_22, &practice_texlist},
+    {TEXT_23, &mole_texlist},
+    {NULL, NULL},
+    {NULL, NULL},
+    {NULL, NULL},
+};
+#endif
 #pragma section

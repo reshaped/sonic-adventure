@@ -1,0 +1,29 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV00B8.PRS, Tikal's light finds E-102 and Froggy
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb80ae0
+C          0x0cb80ae0  0x0cb80aec
+D          0x0cb80aec  0x0cb81ef0
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev00b8/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev00b8/script.c                 P        0x0cb80020  0x0cb803a0
+events/ev00b8/script.c                 C        0x0cb80ae0  0x0cb80aea
+events/ev00b8/script.c                 D        0x0cb80aec  0x0cb80f80
+events/shared/fade.c                   P        0x0cb803a0  0x0cb80560
+events/shared/fade.c                   D        0x0cb81ec4  0x0cb81ee4
+events/shared/sound.c                  P        0x0cb80560  0x0cb80980
+events/shared/sound.c                  D        0x0cb81ee4  0x0cb81ef0
+events/shared/light.c                  P        0x0cb80980  0x0cb80ae0
+# position keys of a node of ev00b8_frog_action's motion: it starts on 8, past the 4 bytes of 0xff after script.c's data, where that object's next item would start on 4, as another object's would: those 4 bytes are the linker's fill, as the fill rule takes them, or a last word of script.c's object. nothing with code links between script.c and fade.c, so its object holds data alone, or is script.c's, were that word its. angle keys meet it on 8 with no fill at 0x0cb80f78, so the bytes don't say how far its object runs: the generated row from there may be its. that row's motion data names it through symbols.txt
+events/ev00b8/dat_0cb80e78.c           D        0x0cb80f80  0x0cb81080
+# ev00b8_frog_action and its motion, the last items of an object: the action ends 4 past 8, and the 4 bytes of 0xff after it, to fade.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of the object. it meets motion data at 0x0cb81cb8 on 8 with no fill, so the bytes don't say whether the generated row before it is its object's. script.c reads the action, and places its data elsewhere
+events/ev00b8/frog_action.c            D        0x0cb81eb0  0x0cb81ec4
+#
+# generated data ranges
+gen/ev00b8/d_0cb81080.c                D        0x0cb81080  0x0cb81eb0

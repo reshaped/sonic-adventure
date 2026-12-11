@@ -147,14 +147,30 @@ void egg_walker_flames(struct task *task)
         flames_aim(task);
         work->submode = FLAMES_BREATHE;
     case FLAMES_BREATHE:
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a never-run store of MODE_DONE, which gives
+         * 1/65536 FR14 and 60.0F FR15 (MOVA at 0x0c904094 and 0x0c904098);
+         * without it, the two trade and 6 of 291 words differ */
+        if (0) {
+            work->submode = MODE_DONE;
+        }
+#endif
         sound_play_held(SE_FLAMES, 0, 1, 0);
         turn = (Uint16)(boss->turret_aim - boss->turret_yaw);
         boss->turret_yaw += SHORT_TURN(turn) * TURRET_PACE;
+#if REGION <= REGION_JAPAN
         /* @hack spelling: turn assigned inside the sum, under which SHC takes
          * nozzle_aim's address before the turret's store and loads both
          * angles through registers (MOV #100,R4 at 0x0c904364, MOV.W @R4,R4
          * at 0x0c904380); as a statement of its own, 22 of 235 words
          * differ */
+#else
+        /* @hack spelling: turn assigned inside the sum, under which SHC takes
+         * nozzle_aim's address before the turret's store and loads both
+         * angles through registers (MOV #100,R4 at 0x0c90404a, MOV.W @R4,R4
+         * at 0x0c904066); as a statement of its own, 126 of 291 words
+         * differ */
+#endif
         boss->nozzle_pitch +=
             (turn = (Uint16)(boss->nozzle_aim - boss->nozzle_pitch),
              SHORT_TURN(turn)) *
@@ -169,11 +185,19 @@ void egg_walker_flames(struct task *task)
                 STEPS_PER_SECOND;
         }
         if (--boss->nozzle_hold < 0) {
+#if REGION <= REGION_JAPAN
             /* @hack spelling: the aim set level, to 0, and then tipped, as
              * the turret's is aimed at player 0 and then swept. SHC stores
              * the 0 (MOV.L R11,@(R0,R14) at 0x0c90443a) and reads it back
              * for the add (MOV.L @R1,R2 at 0x0c904482); as one store of the
              * tip, 105 of 235 words differ */
+#else
+            /* @hack spelling: the aim set level, to 0, and then tipped, as
+             * the turret's is aimed at player 0 and then swept. SHC stores
+             * the 0 (MOV.L R11,@(R0,R14) at 0x0c9040fa) and reads it back
+             * for the add (MOV.L @R1,R2 at 0x0c90411c); as one store of the
+             * tip, 162 of 291 words differ */
+#endif
             boss->nozzle_aim = 0;
             boss->nozzle_aim +=
                 ((++boss->nozzle_tips & 1) == 0) ? NOZZLE_TIP : -NOZZLE_TIP;

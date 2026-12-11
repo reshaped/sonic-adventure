@@ -28,8 +28,13 @@ Sint32 MPSDEL_CheckDelim(Uint8 *buf)
         code = MPS_DLM_END;
         break;
     case 0x1bd:
+#if REGION <= REGION_JAPAN
     case 0x1be:
     case 0x1bf:
+#else
+    case 0x1bf:
+    case 0x1be:
+#endif
         code = MPS_DLM_PKET;
         break;
     default:

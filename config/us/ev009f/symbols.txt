@@ -1,0 +1,44 @@
+# EV009F.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev009f_head
+0x0cb80020  ev009f_script
+0x0cb80480  event_sparkle_step
+0x0cb80516  event_sparkle_create
+0x0cb805ac  event_sparkle_step_shrinking
+0x0cb806a0  event_sparkle_create_shrinking
+0x0cb80780  event_sprite_load_texture
+0x0cb80786  event_sprite_loop_draw
+0x0cb80838  event_sprite_loop_step
+0x0cb8083c  event_sprite_destroy
+0x0cb808a0  event_sprite_draw
+0x0cb80a84  event_sprite_step
+0x0cb80a88  event_sprite_kill
+0x0cb80b00  event_sprite_loop_start
+0x0cb80b9c  event_sprite_create_loop
+0x0cb80d20  event_sprite_start
+0x0cb80dbc  event_sprite_create
+0x0cb80f80  event_sprite_set_scale
+0x0cb80f9e  event_sprite_set_color
+0x0cb80fc6  event_sprite_turn
+0x0cb80fe6  event_sprite_set_growth
+0x0cb81006  event_sprite_nop
+0x0cb8100a  event_sprite_set_speed
+0x0cb81060  event_fade_draw
+0x0cb81114  event_fade_step
+0x0cb81136  event_fade_destroy
+0x0cb8113a  event_fade_init
+0x0cb81148  event_fade_create
+0x0cb811a2  event_fade_set_speed
+0x0cb81200  event_fade_set_alpha
+0x0cb81208  event_fade_set_color
+0x0cb81218  event_fade_set_depth
+0x0cb81758  ev009f_textures
+0x0cb839cc  ev009f_knuckles_action_0
+0x0cb83a40  event_sprite_slots
+0x0cb83a90  event_sprite_splash_textures
+0x0cb83af0  event_sprite_texlists
+0x0cb83ba0  event_sprite_frames
+0x0cb83ce0  event_fade_corners
+0x0cb83d00  ev009f_sparkle_pos
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev009f/script.c:B at +0xc: 0x0cb8371c  ev009f_sparkle_speed

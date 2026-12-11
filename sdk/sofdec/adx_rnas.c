@@ -6,6 +6,11 @@
 #include <sj.h>
 #include <sofdec.h>
 
+#if REGION > REGION_JAPAN
+/* mw_rna.c exports it, though no header of the SDK declares it */
+Sint32 mwRnaDiscardData(MWRNA rna, Sint32 nsmpl);
+
+#endif
 void ADXRNA_Init(void)
 {
     mwRnaInit();
@@ -107,6 +112,7 @@ Sint32 ADXRNA_GetSfreq(ADXRNA rna)
     return mwRnaGetSfreq(rna);
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 ADXRNA_GetOutVol(ADXRNA rna, Sint32 ch)
 {
     /* @bug logic: returns ch's pan, not a volume: the image jumps to
@@ -114,6 +120,12 @@ Sint32 ADXRNA_GetOutVol(ADXRNA rna, Sint32 ch)
      * (0x8c66d8fc) */
     return mwRnaGetOutPan(rna, ch);
 }
+#else
+Sint32 ADXRNA_GetOutVol(ADXRNA rna)
+{
+    return mwRnaGetOutVol(rna);
+}
+#endif
 
 Sint32 ADXRNA_GetOutPan(ADXRNA rna, Sint32 ch)
 {
@@ -125,6 +137,13 @@ Sint32 ADXRNA_GetBitPerSmpl(ADXRNA rna)
     return mwRnaGetBitPerSmpl(rna);
 }
 
+#if REGION > REGION_JAPAN
+Sint32 ADXRNA_DiscardData(ADXRNA rna, Sint32 nsmpl)
+{
+    return mwRnaDiscardData(rna, nsmpl);
+}
+
+#endif
 void ADXRNA_ClearBuf(ADXRNA rna)
 {
 }

@@ -270,7 +270,15 @@ static void view_follow(void)
             view_lifted = FALSE;
         }
         rate = LIFTED_RATE;
+#if REGION <= REGION_JAPAN
         high += LIFTED_HEIGHT;
+#else
+        /* @hack spelling: the += written out, which has SHC 5.1 load the
+         * address at 0x0c904a38 into R12 before the MOVA at 0x0c9048de, as
+         * the image does; with +=, the two trade places and 4 of 546 words
+         * differ */
+        high = high + LIFTED_HEIGHT;
+#endif
         far += LIFTED_DISTANCE;
         break;
     }

@@ -40,12 +40,25 @@
 #include "sound/sound.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 /* the race's scripts, for script_set_table */
 extern struct script_row race_script_table[];
+#else
+/* the race's scripts in each text language, for script_set_table. the last
+ * row of each picks the race's help pages in that language */
+extern struct script_row race_script_table[];
+extern struct script_row race_script_table_english[];
+extern struct script_row race_script_table_french[];
+extern struct script_row race_script_table_spanish[];
+extern struct script_row race_script_table_german[];
+#endif
 
 /* where race_place_chao makes the Chao */
 enum race_place {
@@ -158,6 +171,13 @@ static void race_shuffle_entries(struct race_game *game);
 static int race_in_commendation(struct race_game *game);
 
 struct race_game *race_game_current = NULL;
+#if REGION > REGION_JAPAN
+/* race_script_table and its like in each other text language, by
+ * text_language */
+static struct script_row *race_script_tables[TEXT_LANGUAGES] = {
+#include "al_race/race_game/race_script_tables.inc"
+};
+#endif
 
 /* the debug page's label for each enum race_state, then eight more. those
  * eight, from NO on, follow the enum's last state */
@@ -267,6 +287,7 @@ Bool race_game_step(struct race_game *game)
  * player 0 walks the entrance, and the windows choose the race and enter
  * its Chao. then step the places' entrants and the camera, and poll the
  * drives while GAME_POLL_CARDS is set */
+#if REGION <= REGION_JAPAN
 static void race_hall_step(struct race_game *game)
 {
     struct race_places *places = game->places;
@@ -431,6 +452,174 @@ static void race_hall_step(struct race_game *game)
         card_drives_take_changes();
     }
 }
+#else
+static void race_hall_step(struct race_game *game)
+{
+    struct race_places *places = game->places;
+    struct entrant *entrant;
+    int i;
+    int character;
+    int stage;
+
+    /* @hack redundant: an empty do-while (0), which gives the lane loops
+     * US's entry, the base worked out once and copied to the cursor
+     * (0x0cb8b70e to 0x0cb8b71c); without it, 26 of 490 instructions
+     * differ */
+    do {
+    } while (0);
+    if (game == NULL) {
+        return;
+    }
+    game->timer++;
+    switch (game->state) {
+    case STATE_ENTRANCE_INIT:
+        race_set_camera_mode(game, RACE_CAMERA_HALL);
+        scenery_create();
+        race_clear_entries(game);
+        pad_disable_player(0);
+        game->card_drives = 0;
+        if (game->flags & GAME_WON) {
+            game->flags &= ~GAME_WON;
+            game->flags &= ~GAME_FIRST_WIN;
+            character = player_get_character(0);
+            stage = stage_get_stage_act() >> 8;
+            /* the race's kind is the hall's mission */
+            if (emblem_check_mission(&saves[save_slot], character, stage,
+                                     game->kind) == 1) {
+                game->state = STATE_VMS_ERROR_CHECK;
+                game->timer = 0;
+            } else {
+                emblem_set_mission(&saves[save_slot], character, stage,
+                                   game->kind);
+                game->emblem_display = emblem_start_count_display();
+                game->state = STATE_MEDAL_GET;
+                game->timer = 0;
+            }
+        } else {
+            game->state = STATE_VMS_ERROR_CHECK;
+            game->timer = 0;
+        }
+        break;
+    case STATE_MEDAL_GET:
+        if (game->timer > 120) {
+            game->emblem_display = NULL;
+            game->state = STATE_VMS_ERROR_CHECK;
+            game->timer = 0;
+        }
+        break;
+    case STATE_VMS_ERROR_CHECK:
+        if (game->flags & GAME_NOT_SAVED) {
+            menu_draw_message();
+            if (per_info[0]->press & PAD_MASH_BUTTONS) {
+                game->flags &= ~GAME_NOT_SAVED;
+                game->state = STATE_ENTRANCE_INIT2;
+                game->timer = 0;
+            }
+        } else {
+            game->state = STATE_ENTRANCE_INIT2;
+            game->timer = 0;
+        }
+        break;
+    case STATE_ENTRANCE_RE_INIT:
+        for (entrant = places->places; entrant < places->places + RACE_LANES;
+             entrant++) {
+            entrant->state = 0;
+        }
+        game->state = STATE_ENTRANCE;
+        break;
+    case STATE_ENTRANCE_INIT2:
+        if (game->flags & GAME_RACED) {
+            music_start_later(MUSIC_CHAOHALL, 10);
+        }
+        pad_enable_player(0);
+        game->state = STATE_ENTRANCE;
+        game->timer = 0;
+        /* fall through */
+    case STATE_ENTRANCE:
+        if (game->flags & GAME_TO_COURSE) {
+            game->flags &= ~GAME_TO_COURSE;
+            race_go_to_course(game);
+            return;
+        }
+        if (message_busy() == 1) {
+            game->state = STATE_HINT_BOX;
+            game->timer = 0;
+        }
+        break;
+    case STATE_HINT_BOX:
+        if (message_busy() != 1) {
+            game->state = STATE_HINT_BOX_WAIT;
+            game->timer = 0;
+            pad_disable_player(0);
+        }
+        break;
+    case STATE_HINT_BOX_WAIT:
+        if (game->timer > 3) {
+            game->state = STATE_ENTRANCE;
+            game->timer = 0;
+            pad_enable_player(0);
+            race_set_camera_mode(game, RACE_CAMERA_HALL);
+        }
+        break;
+    case STATE_RACE_WINDOW_INI:
+        race_set_camera_mode(game, RACE_CAMERA_HALL_FIXED);
+        race_suspend_player(game);
+        game->state = STATE_RACE_WINDOW;
+        /* fall through */
+    case STATE_RACE_WINDOW:
+        race_window_step(game);
+        break;
+    case STATE_CUPS_WINDOW_INI:
+        game->state = STATE_CUPS_WINDOW;
+        game->timer = 0;
+        /* fall through */
+    case STATE_CUPS_WINDOW:
+        cups_window_step(game);
+        break;
+    case STATE_GARDEN_WINDOW_INI:
+        game->state = STATE_GARDEN_WINDOW;
+        game->timer = 0;
+        /* fall through */
+    case STATE_GARDEN_WINDOW:
+        garden_window_step(game);
+        break;
+    case STATE_CHAO_WINDOW_INI:
+        for (entrant = places->places; entrant < places->places + RACE_LANES;
+             entrant++) {
+            entrant->state = 2;
+        }
+        game->state = STATE_CHAO_WINDOW;
+        game->timer = 0;
+        /* fall through */
+    case STATE_CHAO_WINDOW:
+        chao_window_step(game);
+        break;
+    case STATE_CHAO_WINDOW_SLIDE:
+        race_place_chao(game, PLACE_BOARD);
+        game->state = STATE_CHAO_WINDOW_INI;
+        game->timer = 0;
+        /* @hack spelling: the places reached again through game, which loads
+         * them for each store (0x0cb8c592, 0x0cb8c59a); through places, 93
+         * of 409 words and 47 pool words differ, and the code after moves */
+        game->places->step = 0;
+        game->places->timer = 0;
+        break;
+    case STATE_CHAO_DEMO_0:
+    case STATE_CHAO_DEMO_1:
+    case STATE_CHAO_DEMO_2:
+    case STATE_CHAO_DEMO_3:
+        chao_demo_step(game);
+    }
+    places->timer++;
+    for (i = 0; i < RACE_LANES; i++) {
+        entrant_step(&places->places[i]);
+    }
+    race_camera_step(&game->camera, game);
+    if (game->flags & GAME_POLL_CARDS) {
+        card_drives_take_changes();
+    }
+}
+#endif
 
 /* run the course a step. outside the commendation, first collect the
  * collision meshes. race_run then runs the state, and GAME_TO_HALL takes
@@ -601,7 +790,11 @@ static int race_game_init(struct race_game *game)
 {
     int i;
 
+#if REGION <= REGION_JAPAN
     script_set_table(race_script_table);
+#else
+    script_set_table(race_script_tables[text_language]);
+#endif
     race_places_create(game);
     game->kind = 0;
     game->lane = 0;
@@ -737,7 +930,13 @@ static int race_board_fill(struct race_game *game)
             if (!race_card_has_chao(&game->cards, place)) {
                 continue;
             }
+#if REGION <= REGION_JAPAN
             type = game->chao[place].type & 0x7f;
+#else
+            /* the card's Chao keeps its type without the top bit */
+            type = game->chao[place].type & 0x7f;
+            game->chao[place].type = type;
+#endif
             if (type == CHAO_NOTHING) {
                 continue;
             }
@@ -1042,6 +1241,7 @@ static int race_place_chao(struct race_game *game, int where)
  * finish, then fades out. the commendation saves each changed card entry's
  * Chao to its card. through the commendation's states, every racer faces
  * race_course's target 16 */
+#if REGION <= REGION_JAPAN
 static void race_run(struct race_game *game)
 {
     int i;
@@ -1259,6 +1459,221 @@ static void race_run(struct race_game *game)
         break;
     }
 }
+#else
+static void race_run(struct race_game *game)
+{
+    int i;
+    struct racer *racer;
+    struct racer *slot;
+
+    game->timer++;
+    if (race_in_commendation(game) == 1) {
+        /* @hack redundant: the loop wrapped in a do-while (0), which loads
+         * its hoisted values after the entry test, as the image does;
+         * without it, 68 more of race_run's 727 instructions differ */
+        do {
+            for (i = 0; i < RACE_LANES; i++) {
+                racer_face_target(&game->racers[i], &race_course.targets[16]);
+            }
+        } while (0);
+    }
+    switch (game->state) {
+    case STATE_INIT:
+        /* @hack redundant: two never-run camera calls, which tip a tie so that
+         * 29 (not 28) is the commendation lane constant kept in R8, as the
+         * image has it */
+        if (0) {
+            race_set_camera_mode(game, RACE_CAMERA_AHEAD);
+            race_set_camera_mode(game, RACE_CAMERA_AHEAD);
+        }
+        race_set_camera_mode(game, RACE_CAMERA_AHEAD);
+        game->lane = 0;
+        scenery_create();
+        confetti_task_create();
+        cracker_stop();
+        race_suspend_player(game);
+        for (racer = game->racers; racer < game->racers + RACE_LANES;
+             racer = racer + 1) {
+            racer->state = RACER_TO_WAIT;
+        }
+        game->state = STATE_WAIT;
+        game->timer = 0;
+        break;
+    case STATE_RE_INIT:
+        game->state = STATE_WAIT;
+        game->timer = 0;
+        break;
+    case STATE_WAIT:
+        if (game->timer % LANE_SHOW_STEPS == LANE_SHOW_STEPS - 1) {
+            game->lane++;
+            game->camera_timer = 0;
+        }
+        if (game->lane >= RACE_LANES) {
+            game->lane = 0;
+            race_set_camera_mode(game, RACE_CAMERA_COURSE_FIXED);
+            for (racer = game->racers; racer < game->racers + RACE_LANES;
+                 racer = racer + 1) {
+                racer->state = RACER_TO_RACE;
+            }
+            menu_show_start();
+            sound_play(SE_START_1, 0, 0, 0);
+            sound_play(SE_START_2, 0, 0, 0);
+            menu_slot_look(0, LOOK_POP);
+            game->flags |= GAME_RACED;
+            game->state = STATE_RACE;
+            /* @hack redundant: a sound that never plays, a second use of
+             * sound_play, which keeps its address in R8 (0x0cb8c7f2) for the
+             * two cursors of the podium loop; without it, the function runs
+             * 32 bytes short and 726 of 871 words differ */
+            if (0U) {
+                sound_play(SE_START_1, 0, 0, 0);
+            }
+            game->timer = 0;
+        }
+        break;
+    case STATE_RACE:
+        race_clock_step(&game->clock);
+        race_cheer_step(&game->cheer, game);
+        for (i = 0; i < RACE_LANES; i++) {
+            Float lead;
+
+            racer = &game->racers[i];
+            lead = racer->distance - game->average_distance;
+            if (!racer_is_active(racer)) {
+                continue;
+            }
+            if (lead > LEAD && race_cheer_started(&game->cheer) != 1) {
+                if (racer->state != RACER_WALKING &&
+                    racer->state != RACER_RESTING) {
+                    racer->state = RACER_TO_WALK;
+                }
+            } else {
+                if (racer->state == RACER_WALKING ||
+                    (racer->state == RACER_RESTING && racer_place(racer))) {
+                    racer->state = RACER_TO_RACE;
+                }
+            }
+        }
+        race_finish_racers(game);
+        game->guide(game);
+        if (game->timer > RACE_TIMEOUT) {
+            game->state = STATE_RACEEND;
+            game->timer = 0;
+        }
+        /* @hack redundant: a never-run store of 2, which weighs the 2 that
+         * STATE_INIT gives the racers in the function's register picks;
+         * without it, 55 more of race_run's 727 instructions differ */
+        if (0) {
+            game->timer = 2;
+        }
+        race_average(game);
+        race_rank(game);
+        break;
+    case STATE_RACEEND:
+        race_finish_late_racers(game);
+        if (game->timer == 100) {
+            race_fade_out(35);
+        }
+        if (game->timer == 110) {
+            music_stop();
+        }
+        if (game->timer > 2.8F * 60.0F) {
+            game->state = STATE_COMMENDATION_INI;
+            game->timer = 0;
+            /* @hack spelling: both cursors from &game->racers[0], which drops
+             * the second copy of the base; with game->racers they are two
+             * registers and a dead mov stays */
+            racer = &game->racers[0];
+            for (slot = &game->racers[0]; slot < &game->racers[RACE_LANES];
+                 slot = slot + 1) {
+                racer_cancel_item(slot);
+                racer->state = RACER_TO_PODIUM;
+                racer = racer + 1;
+            }
+        }
+        break;
+    case STATE_COMMENDATION_INI:
+        music_play(MUSIC_CHAOGOAL);
+        cracker_start();
+        if (game->flags & GAME_WON) {
+            NJS_POINT3 pos;
+
+            pos.x = race_course.targets[8].x;
+            pos.y = race_course.targets[8].y;
+            pos.z = race_course.targets[8].z;
+            sound_play(SE_WON, 0, 0, 0);
+            pos.y += 10.0F;
+            menu_spin_create(game->kind, &pos);
+        } else if (game->mode == RACE_RECORDED &&
+                   !(game->records->flags & game->kind)) {
+            /* @bug logic: the records' flags are tested with the kind
+             * itself, TST R2,R3 at 0x0cb8dbb2, where race_finish_racers sets
+             * RACE_KIND_WON(kind). kind 0's test always passes, and the other
+             * kinds test the bits of other kinds' wins */
+            sound_play(SE_NOT_WON, 0, 0, 0);
+        }
+        i = game->standings.lanes[0];
+        if (game->entries[i].kind != ENTRY_RIVAL) {
+            if (game->flags & GAME_FIRST_WIN) {
+                menu_show_get();
+                menu_slot_look(0, LOOK_POP + 2);
+            } else {
+                menu_show_cool();
+                menu_slot_look(0, LOOK_POP + 2);
+            }
+        }
+        race_fade_in(47);
+        race_record_win(game);
+        game->state = STATE_COMMENDATION_0;
+        game->result_lane = 0;
+        game->timer = 0;
+        /* fall through */
+    case STATE_COMMENDATION_0:
+        for (;;) {
+            if (game->racers[game->result_lane].flags & RACER_CHANGED) {
+                struct race_entry *entry;
+                struct alife_chao *chao;
+
+                game->racers[game->result_lane].flags &= ~RACER_CHANGED;
+                entry = &game->entries[game->result_lane];
+                chao = racer_chao(&game->racers[game->result_lane]);
+                if (entry->kind == ENTRY_CARD && chao != NULL) {
+                    if (race_card_remains(&game->cards, entry->index) == 1) {
+                        race_card_save(&game->cards, entry->index,
+                                       chao->record);
+                        game->state = STATE_COMMENDATION_1;
+                        return;
+                    } else {
+                        game->flags |= GAME_NOT_SAVED;
+                    }
+                } else {
+                    game->flags |= GAME_NOT_SAVED;
+                }
+            }
+            game->result_lane++;
+            if (game->result_lane >= RACE_LANES) {
+                game->state = STATE_COMMENDATION_2;
+                break;
+            }
+        }
+        break;
+    case STATE_COMMENDATION_1:
+        if (!race_cards_busy(&game->cards)) {
+            game->state = STATE_COMMENDATION_0;
+        }
+        break;
+    case STATE_COMMENDATION_2:
+        if (edit_mode) {
+            game->timer = 0;
+        }
+        if (game->timer > 630.0F) {
+            menu_slots_clear();
+            game->flags |= GAME_TO_HALL;
+        }
+        break;
+    }
+}
+#endif
 
 static void race_return_to_hall(struct race_game *game)
 {
@@ -1269,9 +1684,20 @@ static void race_return_to_hall(struct race_game *game)
     race_path_set_target(&game->path, race_course.distances[game->kind]);
     race_places_create(game);
     scenery_destroy();
+#if REGION <= REGION_JAPAN
     for (i = 0; i < RACE_LANES; i++) {
         racer_destroy_chao(&game->racers[i]);
     }
+#else
+    /* @hack redundant: the loop wrapped in a do-while (0), which loads
+     * racer_destroy_chao's address after the entry test (0x0cb8cec4), as the
+     * image does; without it, 18 of 89 instructions differ */
+    do {
+        for (i = 0; i < RACE_LANES; i++) {
+            racer_destroy_chao(&game->racers[i]);
+        }
+    } while (0);
+#endif
     /* @hack redundant: an empty loop over the lanes, which the image runs
      * (0x0cb8de4a to 0x0cb8de50); without it, 28 of 75 words differ */
     for (i = 0; i < RACE_LANES; i++) {
@@ -1286,6 +1712,9 @@ static void race_go_to_course(struct race_game *game)
 {
     struct race_places *places = game->places;
     int i;
+#if REGION > REGION_JAPAN
+    struct racer *racer;
+#endif
 
     game->timer = 0;
     standings_init(&game->standings);
@@ -1294,6 +1723,7 @@ static void race_go_to_course(struct race_game *game)
     race_set_camera_mode(game, RACE_CAMERA_WATCH);
     race_path_set_target(&game->path, race_course.distances[game->kind]);
     race_cheer_init(&game->cheer);
+#if REGION <= REGION_JAPAN
     if (places != NULL) {
         for (i = 0; i < RACE_LANES; i++) {
             entrant_remove(&places->places[i]);
@@ -1304,6 +1734,24 @@ static void race_go_to_course(struct race_game *game)
     do {
         game->racers[i].state = RACER_TO_RESTART;
     } while (++i < RACE_LANES);
+#else
+    if (places != NULL) {
+        /* @hack redundant: the loop wrapped in a do-while (0), which loads
+         * entrant_remove's address after the entry test (0x0cb8cfa6), as the
+         * image does; without it, 11 of 134 instructions differ and
+         * entrant_remove's address and the lanes' size trade R10 and R11 */
+        do {
+            for (i = 0; i < RACE_LANES; i++) {
+                entrant_remove(&places->places[i]);
+            }
+        } while (0);
+    }
+    race_place_chao(game, PLACE_STARTS);
+    for (racer = game->racers; racer < game->racers + RACE_LANES;
+         racer = racer + 1) {
+        racer->state = RACER_TO_RESTART;
+    }
+#endif
     scenery_destroy();
     game->state = STATE_INIT;
     game->timer = 0;
@@ -1399,6 +1847,7 @@ static void race_finish_racers(struct race_game *game)
 /* in STATE_RACEEND, move the racers still running to RACER_FINISHING and on
  * to RACER_TO_GOAL, as race_finish_racers does. this shows no GOAL, moves no
  * camera and enters no records */
+#if REGION <= REGION_JAPAN
 static void race_finish_late_racers(struct race_game *game)
 {
     Float finish = race_course.distances[game->kind];
@@ -1418,6 +1867,33 @@ static void race_finish_late_racers(struct race_game *game)
         }
     } while (++i < RACE_LANES);
 }
+#else
+static void race_finish_late_racers(struct race_game *game)
+{
+    Float finish = race_course.distances[game->kind];
+    struct racer *slot;
+
+    /* @hack redundant: an empty do-while (0), which gives the loop US's
+     * entry, the base worked out once and copied to the cursor, and its
+     * hoisted values after the entry test (0x0cb8d38c to 0x0cb8d3a0); without
+     * it, the function runs 4 bytes long */
+    do {
+    } while (0);
+    for (slot = game->racers; slot < &game->racers[RACE_LANES];
+         slot = slot + 1) {
+        struct racer *racer = slot;
+
+        if (racer->distance > finish && racer_is_active(racer)) {
+            racer->state = RACER_FINISHING;
+        }
+        if (racer->state == RACER_FINISHING) {
+            if (race_path_at_target(&game->path, &racer->work->pos)) {
+                racer->state = RACER_TO_GOAL;
+            }
+        }
+    }
+}
+#endif
 
 void race_set_camera_mode(struct race_game *game, int mode)
 {
@@ -1709,12 +2185,23 @@ static void cups_window_step(struct race_game *game)
     int first_four_won = 0;
     int i;
     int previous;
+#if REGION <= REGION_JAPAN
     int flags = game->records->flags;
+#endif
 
+#if REGION <= REGION_JAPAN
     if ((flags & RACE_KIND_WON(0)) && (flags & RACE_KIND_WON(1)) &&
         (flags & RACE_KIND_WON(2)) && (flags & RACE_KIND_WON(3))) {
         first_four_won = 1;
     }
+#else
+    if ((game->records->flags & RACE_KIND_WON(0)) &&
+        (game->records->flags & RACE_KIND_WON(1)) &&
+        (game->records->flags & RACE_KIND_WON(2)) &&
+        (game->records->flags & RACE_KIND_WON(3))) {
+        first_four_won = 1;
+    }
+#endif
     switch (places->step) {
     case 0:
         menu_show_courses(first_four_won);
@@ -1861,6 +2348,7 @@ static void garden_window_step(struct race_game *game)
  * once an entry is made, sends the entrants to the gates when the cards are
  * idle. back returns to the garden window, as a card put in or taken out
  * does, which also clears the entries */
+#if REGION <= REGION_JAPAN
 static void chao_window_step(struct race_game *game)
 {
     struct race_places *places = game->places;
@@ -2131,6 +2619,297 @@ static void chao_window_step(struct race_game *game)
         }
     }
 }
+#else
+static void chao_window_step(struct race_game *game)
+{
+    struct race_places *places = game->places;
+    int most = game->mode == RACE_GROUP ? RACE_LANES : 1;
+    int i;
+    int old_cursor;
+    int left;
+    int found;
+    struct race_entry *slot;
+
+    /* @hack redundant: an empty do-while (0). its presence alone changes the
+     * whole function: each lane loop then works out its base once and copies
+     * it to its cursor, and loads its hoisted values after its entry test, as
+     * the image's do (0x0cb8e0e4, 0x0cb8e57e); without it, the function runs
+     * 64 bytes long */
+    do {
+    } while (0);
+    /* @hack redundant: the pad's presses read and dropped, which weighs 4
+     * into R10 and the places' size into R9 (0x0cb8e022, 0x0cb8e030); without
+     * it, the two trade and 15 of 829 instructions differ */
+    (void)per_info[0]->press;
+    switch (places->step) {
+    case 0:
+        menu_show_entry();
+        for (places->cursor = 0; places->cursor < RACE_LANES;
+             places->cursor++) {
+            if (entrant_ready(&places->places[places->cursor])) {
+                break;
+            }
+        }
+        places->timer = 0;
+        places->step = 1;
+        for (i = 0; i < 4; i++) {
+            menu_slot_look(i, LOOK_PLAIN);
+        }
+        break;
+    case 1:
+        for (slot = game->entries; slot < game->entries + RACE_LANES;
+             slot = slot + 1) {
+            struct race_entry *entry = slot;
+
+            /* the image compares the unsigned kind with the signed one. both
+             * hold 0 to 4, so the signs agree */
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+            if (entry->kind == places->kind) {
+                places->places[entry->index].state = 6;
+            }
+        }
+        /* @hack spelling: a jump into the else arm, so the nested tests share
+         * its one store of step 5, and the cursor is read again for the
+         * call as at 0x0cb8f0da; as one test with &&, 41 of 751 words and 1
+         * pool word differ */
+        if (places->cursor < RACE_LANES) {
+            if (!entrant_entered(&places->places[places->cursor])) {
+                places->step = 2;
+            } else {
+                goto chosen;
+            }
+        } else {
+        chosen:
+            places->step = 5;
+        }
+        break;
+    case 2:
+        if (places->cursor < RACE_LANES) {
+            places->places[places->cursor].state = 4;
+            sound_play(SE_PICK, 0, 0, 0);
+        }
+        places->step = 5;
+        break;
+    case 3:
+        if (places->cursor < RACE_LANES) {
+            places->places[places->cursor].state = 2;
+        }
+        places->step = 5;
+        break;
+    case 4:
+        if (places->cursor < RACE_LANES) {
+            places->places[places->cursor].state = 6;
+            sound_play(SE_ENTER, 0, 0, 0);
+        }
+        places->step = 5;
+        break;
+    /* @hack redundant: a case for step 5 that only breaks, whose CMP/EQ #5 the
+     * switch makes (0x0cb8eff4); without it, 59 of 751 words differ */
+    case 5:
+        break;
+    case 6:
+        places->step = 7;
+        /* fall through */
+    case 7:
+        if (!race_cards_busy(&game->cards)) {
+            menu_slots_clear();
+            menu_panel_close();
+            for (i = 0; i < RACE_LANES; i++) {
+                entrant_remove(&places->places[i]);
+            }
+            game->state = STATE_CHAO_DEMO_0;
+            game->timer = 0;
+        }
+        break;
+    }
+    if (places->kind == ENTRY_CARD) {
+        menu_draw_drives();
+    }
+    menu_draw_gardens(places->kind);
+    /* the cursor holds 0 to 9, and widening it to int keeps the value */
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    old_cursor = places->cursor;
+    i = 0;
+    do {
+        NJS_POINT3 pos;
+
+        /* @hack redundant: an empty block, which keeps the place's offset in
+         * R8 for the whole pass and i in the frame, as the image does
+         * (0x0cb8e270 to 0x0cb8e2f4); without it, 33 more of the function's
+         * 829 instructions differ. and the 0.5F written +0.5F, which loads
+         * it into FR13 and 25.0F into FR14 as the image does */
+        if (0) {
+        }
+        if (entrant_ready(&places->places[i])) {
+            if (i == places->cursor) {
+                entrant_screen_pos(&places->places[i], &pos);
+                menu_draw_sprite_at(pos.x, pos.y - 25.0F, +0.5F, 1);
+                places->places[i].flags |= ENTRANT_NAME;
+            }
+            if (entrant_entered(&places->places[i])) {
+                if (i != places->cursor) {
+                    entrant_screen_pos(&places->places[i], &pos);
+                }
+                menu_draw_sprite_at(pos.x, pos.y, 1.0F, 0);
+            }
+        }
+    } while (++i < RACE_LANES);
+    {
+        struct race_digit digit;
+
+        left = most - game->entry_count;
+        digit.x = 300.0F;
+        digit.y = 355.0F;
+        digit.sx = 0.85F;
+        digit.sy = 1.0F;
+        digit.color.a = 1.0F;
+        if (left) {
+            digit.color.r = digit.color.g = left * 0.125F;
+            digit.color.b = 1.0F - (left * 0.125F);
+        } else {
+            digit.color.r = 1.0F;
+            digit.color.g = digit.color.b = 0.0F;
+        }
+        race_draw_digit(&digit, left, 1);
+    }
+    switch (places->cursor) {
+    case BOARD_START:
+        menu_slot_look(0, LOOK_PULSE_YELLOW);
+        break;
+    case BOARD_BACK:
+        menu_slot_look(1, LOOK_PULSE_YELLOW);
+        break;
+    }
+    if (race_cards_changed(&game->cards)) {
+        menu_slots_clear();
+        for (i = 0; i < RACE_LANES; i++) {
+            entrant_remove(&places->places[i]);
+        }
+        race_clear_entries(game);
+        race_open_garden_window();
+        return;
+    }
+    if (places->step == 6 || places->step == 7) {
+        return;
+    }
+    if (edit_mode) {
+        return;
+    }
+    if (per_info[0]->press & PDD_DGT_TL) {
+        chao_window_slide(game, menu_garden_before(places->kind));
+        return;
+    }
+    if (per_info[0]->press & PDD_DGT_TR) {
+        chao_window_slide(game, menu_garden_after(places->kind));
+        return;
+    }
+    if (per_info[0]->press & PDD_DGT_TA) {
+        switch (places->cursor) {
+        case BOARD_START:
+            if (game->entry_count != 0) {
+                places->step = 6;
+            }
+            break;
+        case BOARD_BACK:
+            menu_slots_clear();
+            for (i = 0; i < RACE_LANES; i++) {
+                entrant_remove(&places->places[i]);
+            }
+            race_open_garden_window();
+            break;
+        default:
+            if (entrant_shows_egg(&places->places[places->cursor])) {
+                break;
+            }
+            /* @hack spelling: the limit worked out again, which reads the
+             * mode back and selects 8 or 1 at 0x0cb8f576 to 0x0cb8f584; as
+             * most, 33 of 751 words differ */
+            if (game->entry_count ==
+                (game->mode == RACE_GROUP ? RACE_LANES : 1)) {
+                break;
+            }
+            found = 0;
+            for (i = 0; i < RACE_LANES; i++) {
+                struct race_entry *entry = &game->entries[i];
+
+                /* the image compares the unsigned kind and index with the
+                 * signed kind and cursor. kinds hold 0 to 4, and the cursor
+                 * 0 to 7 here, so the signs agree */
+                /* NOLINTBEGIN(bugprone-signed-char-misuse) */
+                if (entry->kind == places->kind) {
+                    if (entry->index == places->cursor) {
+                        /* NOLINTEND(bugprone-signed-char-misuse) */
+                        found = 1;
+                        break;
+                    }
+                }
+            }
+            if (!found) {
+                for (i = 0; i < RACE_LANES; i++) {
+                    struct race_entry *entry = &game->entries[i];
+
+                    if (entry->kind == ENTRY_RIVAL) {
+                        entry->kind = places->kind;
+                        entry->index = places->cursor;
+                        places->step = 4;
+                        game->entry_count++;
+                        if (game->mode != RACE_GROUP) {
+                            places->places[places->cursor].state = 6;
+                            sound_play(SE_ENTER, 0, 0, 0);
+                            /* @hack spelling: the places reached again through
+                             * game (0x0cb8f63e, 0x0cb8f640); through places,
+                             * 6 of 751 words and 4 pool words differ */
+                            game->places->cursor = BOARD_START;
+                            return;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (!edit_mode && (per_info[0]->press & PDD_DGT_TB)) {
+        switch (places->cursor) {
+        case BOARD_START:
+        case BOARD_BACK:
+            break;
+        default:
+            if (game->entry_count) {
+                for (i = 0; i < RACE_LANES; i++) {
+                    struct race_entry *entry = &game->entries[i];
+
+                    /* the same comparison as in the search above */
+                    /* NOLINTBEGIN(bugprone-signed-char-misuse) */
+                    if (entry->kind == places->kind) {
+                        if (entry->index == places->cursor) {
+                            /* NOLINTEND(bugprone-signed-char-misuse) */
+                            entry->kind = ENTRY_RIVAL;
+                            entry->index = 8;
+                            places->step = 2;
+                            game->entry_count--;
+                            break;
+                        }
+                    }
+                }
+            }
+            break;
+        }
+    }
+    race_board_cursor(game);
+    if (old_cursor != places->cursor) {
+        if (old_cursor < RACE_LANES) {
+            if (!entrant_entered(&places->places[old_cursor])) {
+                places->places[old_cursor].state = 2;
+            }
+        }
+        if (places->cursor < RACE_LANES) {
+            if (!entrant_entered(&places->places[places->cursor])) {
+                places->step = 2;
+            }
+        }
+    }
+}
+#endif
 
 /* empty the board and set STATE_CHAO_WINDOW_SLIDE, whose step fills it
  * with kind's Chao */
@@ -2139,6 +2918,13 @@ static void chao_window_slide(struct race_game *game, int kind)
     struct race_places *places = game->places;
     int i;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: an empty do-while (0), which loads entrant_remove's
+     * address after the loop's entry test (0x0cb8e78e), as the image does;
+     * without it, 13 of 53 instructions differ */
+    do {
+    } while (0);
+#endif
     menu_slots_clear();
     for (i = 0; i < RACE_LANES; i++) {
         entrant_remove(&places->places[i]);
@@ -2157,15 +2943,25 @@ static void chao_demo_step(struct race_game *game)
 {
     struct race_places *places = game->places;
     int i;
+#if REGION > REGION_JAPAN
+    struct entrant *entrant;
+#endif
 
     switch (game->state) {
     case STATE_CHAO_DEMO_0:
         game->flags |= GAME_WATCH_CARDS;
         race_place_chao(game, PLACE_GATES);
+#if REGION <= REGION_JAPAN
         i = 0;
         do {
             places->places[i].state = 8;
         } while (++i < RACE_LANES);
+#else
+        for (entrant = places->places; entrant < places->places + RACE_LANES;
+             entrant = entrant + 1) {
+            entrant->state = 8;
+        }
+#endif
         sound_play(SE_TO_GATES, 0, 0, 0);
         places->timer = 0;
         game->state = STATE_CHAO_DEMO_1;
@@ -2178,9 +2974,21 @@ static void chao_demo_step(struct race_game *game)
         }
         break;
     case STATE_CHAO_DEMO_2:
+#if REGION <= REGION_JAPAN
         for (i = 0; i < RACE_LANES; i++) {
             entrant_remove(&places->places[i]);
         }
+#else
+        /* @hack redundant: the loop wrapped in a do-while (0), which gives
+         * both lane loops US's entry, the base worked out once and copied to
+         * the cursor (0x0cb8e824 to 0x0cb8e82c); without it, 27 of 133
+         * instructions differ */
+        do {
+            for (i = 0; i < RACE_LANES; i++) {
+                entrant_remove(&places->places[i]);
+            }
+        } while (0);
+#endif
         race_set_camera_mode(game, RACE_CAMERA_HALL);
         race_resume_player(game);
         game->state = STATE_ENTRANCE_RE_INIT;
@@ -2424,6 +3232,7 @@ static void race_cheer_step(struct race_cheer *cheer, struct race_game *game)
     int second;
     NJS_POINT3 pos;
 
+#if REGION <= REGION_JAPAN
     if (cheer->state == CHEER_CHOSEN || cheer->state == CHEER_CHEERING) {
         /* @hack spelling: pos through its address, which forms each member's
          * stack address apart (0x0cb8fd10, 0x0cb8fd30, 0x0cb8fd50); as
@@ -2437,6 +3246,21 @@ static void race_cheer_step(struct race_cheer *cheer, struct race_game *game)
         pos.z += RANDOM(-2.5F, 2.5F);
         sparkle_create_glint(&pos, 0.25F, 0.25F);
     }
+#else
+    /* @hack redundant: a read of sound_play that is dropped, which puts its
+     * address ahead of edit_mode's in the pool (0x0cb8eeb8). without it,
+     * 4 of 821 words differ */
+    (void)sound_play;
+    if (cheer->state == CHEER_CHOSEN || cheer->state == CHEER_CHEERING) {
+        pos.x = game->racers[cheer->lane].work->pos.x;
+        pos.y = game->racers[cheer->lane].work->pos.y;
+        pos.z = game->racers[cheer->lane].work->pos.z;
+        pos.x += RANDOM(-2.5F, 2.5F);
+        pos.y += 2.5F;
+        pos.z += RANDOM(-2.5F, 2.5F);
+        sparkle_create_glint(&pos, 0.25F, 0.25F);
+    }
+#endif
     switch (cheer->state) {
     case CHEER_WAIT:
         if (game->entries[cheer->lane].kind != ENTRY_RIVAL) {

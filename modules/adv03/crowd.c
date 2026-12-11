@@ -20,6 +20,9 @@
 #include "progress/progress.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/loader.h"
 #include "system/math.h"
 #include "system/task.h"
@@ -336,6 +339,7 @@ static struct walker_kind walker_kinds[3] = {
     {ECHIDNA_MOVES, 7.0F, 9.5F, 0.32F, WALKER_SHAPE(7.0F, 4.0F, 5.0F)},
 };
 
+#if REGION <= REGION_JAPAN
 /* each character's message file, by character number. Eggman and Tikal have
  * none */
 static char *message_files[CHARACTER_COUNT] = {
@@ -348,6 +352,58 @@ static char *message_files[CHARACTER_COUNT] = {
     "past_mes_e.bin",
     "past_mes_b.bin",
 };
+#else
+/* each character's message file in each text language, by character number.
+ * Eggman and Tikal have none. the names come from the disc */
+#define TEXT_1_LENGTH 16
+#define TEXT_2_LENGTH 16
+#define TEXT_3_LENGTH 16
+#define TEXT_4_LENGTH 16
+#define TEXT_5_LENGTH 16
+#define TEXT_6_LENGTH 16
+#define TEXT_7_LENGTH 16
+#define TEXT_8_LENGTH 16
+#define TEXT_9_LENGTH 16
+#define TEXT_10_LENGTH 16
+#define TEXT_11_LENGTH 16
+#define TEXT_12_LENGTH 16
+#define TEXT_13_LENGTH 16
+#define TEXT_14_LENGTH 16
+#define TEXT_15_LENGTH 16
+#define TEXT_16_LENGTH 16
+#define TEXT_17_LENGTH 16
+#define TEXT_18_LENGTH 16
+#define TEXT_19_LENGTH 16
+#define TEXT_20_LENGTH 16
+#define TEXT_21_LENGTH 16
+#define TEXT_22_LENGTH 16
+#define TEXT_23_LENGTH 16
+#define TEXT_24_LENGTH 16
+#define TEXT_25_LENGTH 16
+#define TEXT_26_LENGTH 16
+#define TEXT_27_LENGTH 16
+#define TEXT_28_LENGTH 16
+#define TEXT_29_LENGTH 16
+#define TEXT_30_LENGTH 16
+#include "adv03/crowd/text.inc"
+static char *message_files[TEXT_LANGUAGES][CHARACTER_COUNT] = {
+    {TEXT_1, NULL, TEXT_2, TEXT_3, NULL, TEXT_4, TEXT_5, TEXT_6},
+    {TEXT_7, NULL, TEXT_8, TEXT_9, NULL, TEXT_10, TEXT_11, TEXT_12},
+    {TEXT_13, NULL, TEXT_14, TEXT_15, NULL, TEXT_16, TEXT_17, TEXT_18},
+    {TEXT_19, NULL, TEXT_20, TEXT_21, NULL, TEXT_22, TEXT_23, TEXT_24},
+    {TEXT_25, NULL, TEXT_26, TEXT_27, NULL, TEXT_28, TEXT_29, TEXT_30},
+};
+
+/* the field's script table in each text language, which past_messages_load
+ * hands to script_set_table: US names the one table in every language */
+static struct script_row *script_tables[TEXT_LANGUAGES] = {
+    (struct script_row *)past_script_table,
+    (struct script_row *)past_script_table,
+    (struct script_row *)past_script_table,
+    (struct script_row *)past_script_table,
+    (struct script_row *)past_script_table,
+};
+#endif
 
 /* a route walker's shapes: its kind's capsule, copied in by
  * walker_start_walking, and a flat cylinder of the same radius */
@@ -382,6 +438,7 @@ void past_messages_load(void)
     struct task *task;
     struct crowd *crowd;
 
+#if REGION <= REGION_JAPAN
     if (loader_read_file(message_files[get_character()], &field_messages) !=
         -1) {
         script_set_lines_table(field_messages.table);
@@ -389,6 +446,15 @@ void past_messages_load(void)
         script_set_lines_table(NULL);
     }
     script_set_table((struct script_row *)past_script_table);
+#else
+    if (loader_read_file(message_files[text_language][get_character()],
+                         &field_messages) != -1) {
+        script_set_lines_table(field_messages.table);
+    } else {
+        script_set_lines_table(NULL);
+    }
+    script_set_table(script_tables[text_language]);
+#endif
     if ((task = task_create(0, 1, crowd_step)) != NULL) {
         crowd = heap_calloc(1, sizeof(struct crowd));
         if (crowd) {
@@ -445,12 +511,14 @@ static struct task *crowd_route_create(int act)
         size = walk_routes[act].count * sizeof(struct walk_point);
         /* the points take whole sectors, as loader_read_file reads them */
         alloc = size / SECTOR_SIZE;
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a jump to the next line, which has SHC load the mask
          * 0x7ff into R2 ahead of size's multiply (MOV.W at 0x0c90328c);
          * without it, SHC loads it into R3 partway through the multiply, and
          * 8 of 102 words differ */
         goto round_partial;
     round_partial:
+#endif
         alloc += size % SECTOR_SIZE ? 1 : 0;
         /* @hack redundant: a never-run test of size, which keeps the image's
          * operand order in the test of size % SECTOR_SIZE and heap_alloc's
@@ -1398,10 +1466,21 @@ static Bool walker_talk(struct task *task)
         work->frame = 0.0F;
     }
     move = &walker->kind->moves[walker->move];
+#if REGION <= REGION_JAPAN
     if ((work->frame += MOVE_TIME * move->speed) >
         move->motion->nbFrame - 1.0F) {
         work->frame = 0.0F;
     }
+#else
+    /* @hack spelling: the wrap as a ?: with a (void)0 arm, as Station
+     * Square's walker_talk has it, which has SHC load 0.0F for its store
+     * (FLDI0 FR3 at 0x0c904378); as an if, SHC keeps 0.0F in FR15 for the
+     * function's two stores of it, and 14 of 67 words differ */
+    ((work->frame += MOVE_TIME * move->speed) >
+     (Float)move->motion->nbFrame - 1.0F)
+        ? (void)(work->frame = 0.0F)
+        : (void)0;
+#endif
     return TRUE;
 }
 

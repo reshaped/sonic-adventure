@@ -32,6 +32,9 @@
 #include "stg08/act_joins.h"
 #include "stg08/big_bone.h"
 #include "stg08/big_icicle.h"
+#if REGION > REGION_JAPAN
+#include "stg08/futa.h"
+#endif
 #include "stg08/big_plank.h"
 #include "stg08/big_rock.h"
 #include "stg08/bridge.h"

@@ -38,7 +38,11 @@ extern NJS_ACTION west_rock_action[];
 #define FRAME_SPEED 0.5F
 /* the collision world tests the rock only while player 0 or player 1 is within
  * NEAR */
+#if REGION <= REGION_JAPAN
 #define NEAR 250.0F
+#else
+#define NEAR 290.0F
+#endif
 
 /* the rock's flags in the collision world */
 #define ROCK_WORLD_FLAGS (WORLD_LARGE | WORLD_MOVES)
@@ -342,11 +346,17 @@ static Bool west_rock_broken(void)
         return event_flags[FLAG_TAILS_MR_WEST_ROCK];
     case CHARACTER_KNUCKLES:
         return event_flags[FLAG_KNUCKLES_MR_WEST_ROCK];
+#if REGION > REGION_JAPAN
+    case CHARACTER_AMY:
+        return FALSE;
+#endif
     case CHARACTER_E102:
         return event_flags[FLAG_E102_MR_WEST_ROCK];
     case CHARACTER_BIG:
         return event_flags[FLAG_BIG_MR_WEST_ROCK];
+#if REGION <= REGION_JAPAN
     case CHARACTER_AMY:
+#endif
     default:
         return FALSE;
     }

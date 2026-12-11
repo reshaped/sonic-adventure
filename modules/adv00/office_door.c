@@ -83,14 +83,20 @@ static struct collision_shape office_door_shapes[] = {
 static Bool office_door_unlocked(void)
 {
     switch (player_get_character(0)) {
+#if REGION <= REGION_JAPAN
     case CHARACTER_KNUCKLES:
         return event_flags[FLAG_KNUCKLES_SS_BARRICADE];
+#endif
     case CHARACTER_SONIC:
     case CHARACTER_TAILS:
     case CHARACTER_AMY:
     case CHARACTER_E102:
     case CHARACTER_BIG:
         return FALSE;
+#if REGION > REGION_JAPAN
+    case CHARACTER_KNUCKLES:
+        return event_flags[FLAG_KNUCKLES_SS_BARRICADE];
+#endif
     }
     return FALSE;
 }

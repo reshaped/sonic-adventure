@@ -61,5 +61,15 @@ void player_add_target(Float x, Float y, Float z, Float radius);
  * of the target turns toward it. then player_accel_roll runs */
 Bool player_steer_to_target(struct task_work *work, struct task_motion *motion,
                             struct player *record);
+#if REGION > REGION_JAPAN
+/* the remark a player makes as it starts to fidget: a voice chosen by its
+ * character and the stage it stands in */
+void player_idle_voice(struct task_work *work);
+/* as a player puts down what it held: while held is nearer than the
+ * player's radius and its own shape's reach together, move it level out
+ * from the player to that distance */
+void player_put_down_clear(struct task_work *work, struct task_work *held,
+                           struct player *record);
+#endif
 
 #endif

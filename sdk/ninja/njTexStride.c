@@ -87,6 +87,9 @@ void njFrameBufferBmp(char *bmp, char *buffer)
      * address in R4 ahead of the switch (ADD #54,R4 at 0x8c65ae7a in
      * 1ST_READ.BIN); as a cast in its place, 59 of 206 words differ */
     void *pixels;
+#if REGION > REGION_JAPAN
+    char *dst;
+#endif
     Sint32 x;
     Sint32 y;
     Uint32 shown;
@@ -143,6 +146,7 @@ void njFrameBufferBmp(char *bmp, char *buffer)
     case NJD_FRAMEBUFFER_MODE_RGB888:
         for (y = height - 1; y >= 0; y--) {
             for (x = 0; x < width; x++) {
+#if REGION <= REGION_JAPAN
                 /* @bug memory: each pixel's first byte goes to its
                  * byte 3, which is the next pixel's byte 0. the frame's top
                  * right pixel is the last in bmp, so its first byte lands one
@@ -151,17 +155,32 @@ void njFrameBufferBmp(char *bmp, char *buffer)
                 PIXEL(bmp, width, x, y)[3] = *src++;
                 PIXEL(bmp, width, x, y)[1] = *src++;
                 PIXEL(bmp, width, x, y)[2] = *src++;
+#else
+                /* each pixel's bytes in the frame's order. the 1998 library
+                 * put the first at byte 3, the next pixel's byte 0 */
+                dst = PIXEL(bmp, width, x, y);
+                *dst++ = *src++;
+                *dst++ = *src++;
+                *dst = *src++;
+#endif
             }
         }
         break;
     case NJD_FRAMEBUFFER_MODE_ARGB8888:
         for (y = height - 1; y >= 0; y--) {
             for (x = 0; x < width; x++) {
+#if REGION <= REGION_JAPAN
                 /* @bug memory: as in the RGB888 copy (MOV #57,R0 at
                  * 0x8c65af24 in 1ST_READ.BIN) */
                 PIXEL(bmp, width, x, y)[3] = *src++;
                 PIXEL(bmp, width, x, y)[1] = *src++;
                 PIXEL(bmp, width, x, y)[2] = *src++;
+#else
+                dst = PIXEL(bmp, width, x, y);
+                *dst++ = *src++;
+                *dst++ = *src++;
+                *dst = *src++;
+#endif
                 src++;
             }
         }

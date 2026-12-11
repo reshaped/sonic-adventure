@@ -520,6 +520,7 @@ static void shape_draw_wall(struct task_work *work,
 
 /* draw the bound's circle, of its radius about its task's position, in
  * BOUND_SEGMENTS lines */
+#if REGION <= REGION_JAPAN
 static void shape_draw_bound(struct task_work *work,
                              struct collision_shape *shape, NJS_POINT3 *pos)
 {
@@ -574,6 +575,56 @@ static void shape_draw_bound(struct task_work *work,
         ang += BOUND_TURN;
     }
 }
+#else
+static void shape_draw_bound(struct task_work *work,
+                             struct collision_shape *shape, NJS_POINT3 *pos)
+{
+    NJS_POINT3 edge;
+    NJS_POINT3 from;
+    NJS_POINT3 to;
+    Angle ang;
+    Angle next;
+    Float radius;
+    /* @hack redundant: height, set and never read, which keeps njCalcPoint in
+     * R8, njTranslateV in R9 and the two copies of &_unit_matrix_ at R15+4
+     * and R15+8 (0x8c02f0b8 to 0x8c02f0dc); without it, 42 of 238 words
+     * differ */
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    Float height;
+
+    radius = shape->radius;
+    height = shape->size_y;
+    edge.x = radius;
+    edge.y = 0.0F;
+    edge.z = 0.0F;
+    next = BOUND_TURN;
+    /* @hack spelling: ang = ang + BOUND_TURN, not ang += BOUND_TURN, which
+     * gives US's loop registers (0x8c02f0a0); with +=, 21 of 238 words
+     * differ */
+    for (ang = 0; ang < 0x10000; ang = ang + BOUND_TURN) {
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos, ang, &edge, &from);
+#else
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, ang);
+        njCalcPoint(NULL, &edge, &from);
+        njPopMatrix(1);
+#endif
+#ifdef NONMATCHING
+        zam_vec3_place_y(&work->pos, next, &edge, &to);
+#else
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, next);
+        njCalcPoint(NULL, &edge, &to);
+        njPopMatrix(1);
+#endif
+        draw_line_v(&from, &to);
+        next += BOUND_TURN;
+    }
+}
+#endif
 
 /* draw the shape once a step, however many checks it's in */
 static void shape_draw(struct task_work *work, struct collision_shape *shape,
@@ -754,12 +805,20 @@ void collision_register(struct task_work *work)
         return;
     }
 #endif
+#if REGION <= REGION_JAPAN
     if (edit_mode) {
         return;
     }
     if (collision == NULL) {
         return;
     }
+#else
+    /* a task that destroys itself this step registers no collision */
+    if (edit_mode || collision == NULL ||
+        collision->owner->step == task_destroy) {
+        return;
+    }
+#endif
     collision_reset(work, collision);
     switch (collision->kind) {
     case COLLISION_PLAYER:
@@ -1396,9 +1455,15 @@ static Float collide_sphere_cylinder(struct collision_work *collision,
     struct collision_shape *shape = &collision->shapes[index];
     struct collision_shape *other_shape = &other->shapes[other_index];
     Float radius = shape->radius;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: height, set and never read, which keeps shape and
      * other_shape from trading R11 and R12 (0x8c0312ba on); without it, 15
      * of 125 words differ */
+#else
+    /* @hack redundant: height, set and never read, which keeps shape and
+     * other_shape from trading R11 and R12 (US 0x8c030540 on); without it,
+     * 15 of 122 words differ */
+#endif
     Float height = shape->size_y;
     Float other_radius = other_shape->radius;
     Float other_height = other_shape->size_y;
@@ -1415,7 +1480,11 @@ static Float collide_sphere_cylinder(struct collision_work *collision,
     distance = ((pos.x - other_pos.x) * (pos.x - other_pos.x)) +
                ((pos.z - other_pos.z) * (pos.z - other_pos.z));
     top = other_pos.y + other_height + radius;
+#if REGION <= REGION_JAPAN
     bottom = other_pos.y - radius - other_height;
+#else
+    bottom = other_pos.y - other_height - radius;
+#endif
     if ((radius + other_radius) * (radius + other_radius) > distance) {
         if (top > pos.y && pos.y > bottom) {
             collision_hit(work, collision, other_work, other);
@@ -2001,6 +2070,7 @@ static Float collide_capsule_capsule(struct collision_work *collision,
 {
     Uint16 index = collision->current;
     Uint16 other_index = other->current;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the locals read in this order, which gives shape R13 and
      * height FR14, and other_shape R14 and other_height FR15 (0x8c0325b8
      * on); read as the other checks read theirs, shapes, then sizes, then
@@ -2009,6 +2079,17 @@ static Float collide_capsule_capsule(struct collision_work *collision,
     struct task_work *work = collision->owner->work;
     struct collision_shape *other_shape = &other->shapes[other_index];
     Float other_height = other_shape->size_y;
+#else
+    /* @hack spelling: the locals read in this order, which decides which of
+     * R11 and R12 holds work and other_work (0x8c031746 on); of the 60
+     * orders with each size read after its shape, 5 give US's code, and
+     * Japan's (shape, work, other_shape, other_height, height, other_work)
+     * differs in 5 words */
+    struct collision_shape *shape = &collision->shapes[index];
+    struct collision_shape *other_shape = &other->shapes[other_index];
+    Float other_height = other_shape->size_y;
+    struct task_work *work = collision->owner->work;
+#endif
     Float height = shape->size_y;
     struct task_work *other_work = other->owner->work;
     NJS_POINT3 pos;
@@ -2179,20 +2260,34 @@ static Float collide_sphere_rectangle(struct collision_work *collision,
 
     collision_get_shape_center(work, shape, &pos);
     shape_get_box_center(other_work, rectangle, &center);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the bounds set ahead of the angle, in four statements,
      * not summed in the test. they give width FR13, height FR12 and depth FR14.
      * they give other R12 and other_work R11, and other_bottom the FR5 that
      * held center.y (0x8c032a44 on); summed in the test, 116 of 153 words
      * differ and collision.c's code runs 32 bytes short */
+#else
+    /* @hack spelling: the bounds set ahead of the angle, in four statements,
+     * not summed in the test. they give height FR12 and other_work R11
+     * (0x8c031bd2, 0x8c031be6 on); summed in the test, 113 of 176 words
+     * differ */
+#endif
     top = pos.y + radius;
     bottom = pos.y - radius;
     other_top = center.y + height;
     other_bottom = center.y - height;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: ang.z, set in both arms and never read. it keeps
      * width in FR13, height in FR12 and depth in FR14. it keeps work in R9,
      * other_work in R11 and other in R12. it leaves the first arm's BRA a NOP
      * and has the second arm sum in R2; without both stores, 107 of 153 words
      * differ and collision.c's code runs 32 bytes short */
+#else
+    /* @hack redundant: ang.z, set in both arms and never read. it keeps
+     * height in FR12, work in R9 and other_work in R11 (0x8c031bc8 on). it
+     * leaves the first arm's BRA a NOP and has the second arm sum in R2;
+     * without both stores, 107 of 176 words differ */
+#endif
     if ((rectangle->flags & SHAPE_IN_WORLD) ||
         (rectangle->flags & SHAPE_UNTURNED)) {
         ang.y = rectangle->ang.y;
@@ -2201,6 +2296,7 @@ static Float collide_sphere_rectangle(struct collision_work *collision,
         ang.y = other_work->ang.y + rectangle->ang.y;
         ang.z = rectangle->ang.z;
     }
+#if REGION <= REGION_JAPAN
     if (top > other_bottom && bottom < other_top) {
         point_to_local(&pos, &center, -ang.y, &local);
         if (debug_hidden >= 0) {
@@ -2214,6 +2310,30 @@ static Float collide_sphere_rectangle(struct collision_work *collision,
             }
         }
     }
+#else
+    /* @hack spelling: the first bound written other_bottom < top, which
+     * gives other_bottom FR4 and top FR5 (FCMP/GT FR4,FR5 at 0x8c031c20);
+     * written top > other_bottom, they trade and 8 of 176 words differ */
+    if (other_bottom < top && bottom < other_top) {
+        point_to_local(&pos, &center, -ang.y, &local);
+        if (debug_hidden >= 0) {
+            shape_draw(other_work, rectangle, &center);
+        }
+        if (-width < local.x + radius && local.x - radius < width) {
+            if (-depth < local.z + radius && local.z - radius < depth) {
+                collision_hit(work, collision, other_work, other);
+                collision_hurt(collision, other);
+                collision->flags |= COLLISION_HIT_KEPT;
+                /* @hack redundant: a second hurt that never runs. it gives
+                 * width FR14 and depth FR13 (0x8c031bce, 0x8c031bd6); without
+                 * it, they trade and 14 of 176 words differ */
+                if (0) {
+                    collision_hurt(collision, other);
+                }
+            }
+        }
+    }
+#endif
     return 100.0F;
 }
 
@@ -2339,7 +2459,12 @@ static void collide_sweep_rectangle(struct collision_work *collision,
     Float other_bottom;
     Float other_top;
 
+#if REGION <= REGION_JAPAN
     player_get_history(PLAYER_VARS(work)->player, 1, &last, NULL);
+#else
+    player_get_history(PLAYER_VARS(collision->owner->work)->player, 1, &last,
+                       NULL);
+#endif
     stride.x = work->pos.x - last.x;
     stride.y = work->pos.y - last.y;
     stride.z = work->pos.z - last.z;
@@ -2396,6 +2521,14 @@ static void collide_sweep_rectangle(struct collision_work *collision,
             if (try_mark_pushed(collision, shape, other, rectangle)) {
                 work->pos.y = other_top - 0.01F;
                 work->ang.x = 0;
+#if REGION > REGION_JAPAN
+                /* @hack redundant: an empty never-run block, which deals the
+                 * float registers and frame slots as US does (FMOV.S
+                 * @R11,FR12 at 0x8c032014); without it, 103 of 575 words
+                 * differ */
+                if (0) {
+                }
+#endif
                 work->ang.z = 0;
                 work->flags |= COLLISION_ON_TOP;
                 work->flags &= ~COLLISION_TOUCHING;
@@ -2486,7 +2619,12 @@ static void collide_sweep_rectangle2(struct collision_work *collision,
     Float across;
     int count;
 
+#if REGION <= REGION_JAPAN
     player_get_history(PLAYER_VARS(work)->player, 1, &last, NULL);
+#else
+    player_get_history(PLAYER_VARS(collision->owner->work)->player, 1, &last,
+                       NULL);
+#endif
     stride.x = work->pos.x - last.x;
     stride.y = work->pos.y - last.y;
     stride.z = work->pos.z - last.z;
@@ -2715,6 +2853,7 @@ static void collide_sweep_wall(struct collision_work *collision,
     Float width = wall->radius;
     Float height = shape->size_y;
     Float other_height = wall->size_y;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: reach, set and never read, which keeps the hoisted
      * -other_height at R15+8 and -width at R15+16 (0x8c033f88, 0x8c033f90);
      * without it, 4 of 384 words differ */
@@ -2724,10 +2863,19 @@ static void collide_sweep_wall(struct collision_work *collision,
      * differ */
     struct task_work *other_work = other->owner->work;
     struct task_work *work = collision->owner->work;
+#else
+    struct task_work *work = collision->owner->work;
+    struct task_work *other_work = other->owner->work;
+#endif
     Float distance;
     int count;
 
+#if REGION <= REGION_JAPAN
     player_get_history(PLAYER_VARS(work)->player, 1, &last, NULL);
+#else
+    player_get_history(PLAYER_VARS(collision->owner->work)->player, 1, &last,
+                       NULL);
+#endif
     stride.x = work->pos.x - last.x;
     stride.y = work->pos.y - last.y;
     stride.z = work->pos.z - last.z;
@@ -2756,6 +2904,14 @@ static void collide_sweep_wall(struct collision_work *collision,
     pos.y = last.y + height;
     pos.z = last.z;
     shape_get_box_center(other_work, wall, &center);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a second call that never runs, which swaps the frame
+     * slots of the two negated extents the loop tests (R15+12 and R15+16 at
+     * 0x8c032f42); without it, 4 of 453 words differ */
+    if (0) {
+        shape_get_box_center(other_work, wall, &center);
+    }
+#endif
     if (debug_hidden >= 0) {
         shape_draw(other_work, wall, &center);
     }
@@ -3750,9 +3906,11 @@ Sint8 collision_get_hit_normal(struct task_work *work, NJS_VECTOR *normal)
                 (normal->z * normal->z) !=
             0.0F) {
             njUnitVector(normal);
+#if REGION <= REGION_JAPAN
             normal->x *= -1.0F;
             normal->y *= -1.0F;
             normal->z *= -1.0F;
+#endif
         } else {
             normal->x = 0.0F;
             normal->y = 0.0F;

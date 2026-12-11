@@ -1,0 +1,28 @@
+# EV00B2.PRS: each definition of its gen/ ranges, by address.
+# A definition is a kind or a C type, with [COUNT] for an array. Both
+# builds write each row (TOOLCHAIN.md#generated-ranges).
+#
+# address   definition
+0x0cb80a04  mkey_f[30]
+0x0cb80be4  mkey_a[30]
+0x0cb80dc4  mkey_a[30]
+0x0cb80fa4  mkey_a[27]
+0x0cb81154  mkey_a[27]
+0x0cb81304  mkey_a[30]
+0x0cb814e4  mkey_a[30]
+0x0cb816c4  mkey_a[30]
+0x0cb818a4  mkey_a[29]
+0x0cb81a74  mkey_a[29]
+0x0cb81c44  mkey_a[30]
+0x0cb81e24  mkey_a[16]
+0x0cb81f24  mkey_a[30]
+0x0cb82104  mkey_a[30]
+0x0cb822e4  mkey_a[30]
+0x0cb824c4  mkey_a[30]
+0x0cb826a4  mkey_a[30]
+0x0cb82884  mkey_a[30]
+0x0cb82a64  mkey_a[30]
+0x0cb82c44  mkey_a[30]
+0x0cb82e24  mkey_a[30]
+0x0cb83004  mkey_a[30]
+0x0cb831e4  mdata2[77]

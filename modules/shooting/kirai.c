@@ -1,28 +1,42 @@
+#if REGION <= REGION_JAPAN
 /* the kirai and the hodai. KIRAI is a mine that bursts at a touch. HODAI is
  * a battery that fires shells at the path ahead of the tornado. it fires
  * while the tornado is in its stretch of the course. one hit downs it */
+#else
+/* the kirai. KIRAI is a mine that bursts at a touch. the hodai is a source
+ * of its own (hodai.c) */
+#endif
+#if REGION <= REGION_JAPAN
 #include <mathf.h>
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <stdlib.h>
 
+#if REGION <= REGION_JAPAN
 #include "camera/camera.h"
+#endif
 #include "collision/collision.h"
 #include "draw/draw.h"
+#if REGION <= REGION_JAPAN
 #include "draw/tree.h"
+#endif
 #include "effect/bomb.h"
 #include "enemy/enemy.h"
 #include "object/placement.h"
 #include "player/lockon.h"
 #include "shooting/hud.h"
 #include "shooting/kirai.h"
+#if REGION <= REGION_JAPAN
 #include "shooting/reticle.h"
+#endif
 #include "shooting/shooting.h"
 #include "sound/sound.h"
 #include "system/frame.h"
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 /* shared by a kirai, a hodai and a hodai's shells */
 struct kirai_vars {
     Float frame; /* how far the action has played */
@@ -35,8 +49,15 @@ struct kirai_vars {
      * 58 of hodai_step's 104 words and 40 of hodai_take_hit's 46 differ */
     Sint8 counts[2];
 };
+#else
+struct kirai_vars {
+    Float frame; /* how far the action has played */
+    Sint16 wait; /* steps until a burst kirai goes */
+};
+#endif
 
 #define VARS(work) ((struct kirai_vars *)&(work)->vars)
+#if REGION <= REGION_JAPAN
 /* a hodai's counts: the hits it has left, and the stretch of the course its
  * scl.x picks */
 #define HITS(work) (VARS(work)->counts[0])
@@ -56,9 +77,13 @@ struct stretch {
 #define STRETCHES 20
 
 /* the work mode of a kirai, a hodai and a shell */
+#else
+/* the work mode of a kirai */
+#endif
 enum kirai_mode { KIRAI_INIT, KIRAI_RUN, KIRAI_DOWN, KIRAI_GONE, KIRAI_KILL };
 
 #define KIRAI_POINTS 20
+#if REGION <= REGION_JAPAN
 #define HODAI_POINTS 50
 #define SHELL_POINTS 5
 
@@ -66,10 +91,12 @@ enum kirai_mode { KIRAI_INIT, KIRAI_RUN, KIRAI_DOWN, KIRAI_GONE, KIRAI_KILL };
  * squared */
 #define HODAI_REACH (3000.0F * 3000.0F)
 #define HODAI_RANGE (5000.0F * 5000.0F)
+#endif
 
 #define KIRAI_BURST_STEPS 10 /* a burst kirai's steps before it goes */
 #define KIRAI_FRAMES 30.0F /* the frames kirai_action loops through */
 
+#if REGION <= REGION_JAPAN
 #define SHELL_SPEED 30.0F /* per step */
 #define SHELL_STEPS 120
 
@@ -77,6 +104,10 @@ extern NJS_TEXLIST shooting0_texlist;
 extern NJS_ACTION kirai_action;
 extern NJS_OBJECT hodai_object;
 extern NJS_ACTION hodai_shell_action;
+#else
+extern NJS_TEXLIST shooting0_texlist;
+extern NJS_ACTION kirai_action;
+#endif
 
 static struct collision_shape kirai_shape = {SHAPE_SPHERE | SHAPE_HURTABLE,
                                              ATTACK(1) | SHAPE_HURTS_PLAYERS,
@@ -88,6 +119,7 @@ static struct collision_shape kirai_shape = {SHAPE_SPHERE | SHAPE_HURTABLE,
                                              {0},
                                              0,
                                              NULL};
+#if REGION <= REGION_JAPAN
 /* nothing reads it */
 static int dat_0c9561c4 = 0;
 static struct stretch stretches[STRETCHES] = {
@@ -116,11 +148,13 @@ static struct collision_shape hodai_shell_shape = {
     {0},
     0,
     NULL};
+#endif
 
 static void kirai_draw(struct task *task);
 static void kirai_destroy(struct task *task);
 static void kirai_take_touch(struct task *task);
 static void kirai_animate(struct task_work *work);
+#if REGION <= REGION_JAPAN
 static void hodai_draw(struct task *task);
 static void hodai_destroy(struct task *task);
 static void hodai_take_hit(struct task *task);
@@ -131,6 +165,7 @@ static void hodai_shell_step(struct task *task);
 static void hodai_shell_aim(struct task_work *work);
 static void hodai_shell_take_hit(struct task *task);
 static void hodai_shell_destroy(struct task *task);
+#endif
 
 /* the kirai stops and hides while an event or the score plays. it goes once
  * the course is flown */
@@ -219,6 +254,7 @@ static void kirai_animate(struct task_work *work)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* the hodai stops and hides while an event or the score plays. it goes once
  * the course is flown. it fires in its stretch of the course, and takes hits
  * within HODAI_REACH of the camera */
@@ -481,3 +517,5 @@ static void hodai_shell_destroy(struct task *task)
 {
     enemy_end(task, task->work, (struct lockon_target *)task->motion);
 }
+
+#endif

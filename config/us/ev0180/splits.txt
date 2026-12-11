@@ -1,0 +1,24 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0180.PRS, Egg Carrier flyby at Red Mountain
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb81c60
+C          0x0cb81c60  0x0cb81d7c
+D          0x0cb81d7c  0x0cb94120
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0180/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0180/script.c                 P        0x0cb80020  0x0cb802c0
+events/ev0180/script.c                 C        0x0cb81c60  0x0cb81d79
+events/ev0180/script.c                 D        0x0cb81d7c  0x0cb940c4
+events/shared/prop.c                   P        0x0cb802c0  0x0cb805e0
+events/shared/prop.c                   D        0x0cb940c4  0x0cb940ec
+events/shared/move.c                   P        0x0cb805e0  0x0cb81840
+events/shared/move.c                   D        0x0cb940ec  0x0cb94114
+# retarget: not placed: events/shared/mover.c                 P        0x0cb8106c  0x0cb81804
+events/shared/sound.c                  P        0x0cb81840  0x0cb81c60
+events/shared/sound.c                  D        0x0cb94114  0x0cb94120

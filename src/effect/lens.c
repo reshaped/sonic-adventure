@@ -7,6 +7,9 @@
 #include "draw/draw.h"
 #include "effect/lens.h"
 #include "main.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texlists.h" /* NOLINT(misc-include-cleaner) */
 #include "system/util.h"
@@ -80,6 +83,11 @@ void lens_draw(NJS_POINT3 *pos)
     Float size;
 
     camera = camera_work;
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     to_light.x = pos->x - camera->pos.x;
     to_light.y = pos->y - camera->pos.y;
     to_light.z = pos->z - camera->pos.z;
@@ -195,6 +203,11 @@ void lens_draw_facing(NJS_POINT3 *pos, NJS_VECTOR *dir)
     Float size;
 
     camera = camera_work;
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     to_light.x = pos->x - camera->pos.x;
     to_light.y = pos->y - camera->pos.y;
     to_light.z = pos->z - camera->pos.z;

@@ -42,6 +42,10 @@
 /* 1: write an intra macroblock of an I or P picture to the output only, not
  * into the second frame as well. 0 by default */
 #define MPV_COND_INTRA_TA 4
+#if REGION > REGION_JAPAN
+/* 1 by default: take 16 off each Y sample the makers write to the output */
+#define MPV_COND_Y16 5
+#endif
 
 /* a macroblock's type, as bits. its type code gives them, unless the code of
  * its address increment gave them already, which then sets MPV_MB_TYPED too */
@@ -174,6 +178,16 @@ struct mpv_out_block {
     Sint32 pitch;
 };
 
+#if REGION > REGION_JAPAN
+/* where MPVACMC_OutputIntra6blk writes a macroblock's blocks. from the block
+ * of index sub_at on, it takes 16 off each sample it writes to the output;
+ * sub_at is -1 for none */
+struct mpv_out {
+    Sint32 sub_at;
+    struct mpv_out_block blk[MPV_BLOCKS];
+};
+
+#endif
 /* a frame: its Cb, Cr and Y planes, and their pitches */
 struct mpv_frame {
     Uint8 *cb;
@@ -292,8 +306,13 @@ struct mpv_obj {
     /* where MPVACMC_OutputIntra6blk puts an intra macroblock's blocks, besides
      * the output. rt holds their places in the second frame. ta puts every
      * block through mb_work's first 64 bytes, rows 8 apart */
+#if REGION <= REGION_JAPAN
     struct mpv_out_block rt[MPV_BLOCKS];
     struct mpv_out_block ta[MPV_BLOCKS];
+#else
+    struct mpv_out rt;
+    struct mpv_out ta;
+#endif
     Sint32 stat; /* free, or handed out */
     Sint32 unk_16c;
     Sint32 cond[MPV_COND_MAX]; /* by MPV_COND_* */
@@ -341,7 +360,11 @@ struct mpv_obj {
     struct mpv_dc_pred dc_pred;
     /* blocks, in the order the inverse DCT writes them */
     Sint16 *block_ptr[MPV_BLOCKS];
+#if REGION <= REGION_JAPAN
     Uint8 unk_2d0[16];
+#else
+    Uint8 unk_2d8[8];
+#endif
     /* the decoded blocks, in the output's order: Cb, Cr, then the four Y
      * blocks */
     Sint16 blocks[MPV_BLOCKS][64];
@@ -466,6 +489,10 @@ void MPVCMC_Init(Uint8 *clip);
 void MPVCMC_InitObj(struct mpv_obj *mpv);
 /* give mpv's rt destinations the pitches of its request's second frame */
 void MPVCMC_InitMcOiRt(struct mpv_obj *mpv);
+#if REGION > REGION_JAPAN
+/* set mpv's rt and ta sub_at from its MPV_COND_Y16 */
+void MPVCMC_SetCcnt(struct mpv_obj *mpv);
+#endif
 /* an intra macroblock, from mpv->blocks. MPVCMC_IntraRt also writes it to its
  * place in the second frame */
 void MPVCMC_IntraRt(struct mpv_obj *mpv);
@@ -594,8 +621,13 @@ void MPVAMC_OneRef4(struct mpv_mc *mc);
 void MPVAMC_OneRef1Byte(Uint8 *block, const Uint8 *src, Sint32 pitch);
 void MPVAMC_OneRef1Word(Uint8 *block, const Uint8 *src, Sint32 pitch);
 void MPVAMC_OneRef1Long(Uint8 *block, const Uint8 *src, Sint32 pitch);
+#if REGION <= REGION_JAPAN
 void MPVACMC_OutputIntra6blk(Sint16 *blocks, Uint8 *write,
                              struct mpv_out_block *out, const Uint8 *clip);
+#else
+void MPVACMC_OutputIntra6blk(Sint16 *blocks, Uint8 *write, struct mpv_out *out,
+                             const Uint8 *clip);
+#endif
 void MPVACMC_OneMakeMbTaSub(Uint8 *write, struct mpv_mb_param *mb, Uint32 cbp);
 void MPVACMC_BiMakeMbTaSub(Uint8 *write, struct mpv_mb_param *mb, Uint32 cbp);
 void MPVACMC_OutputMbRfb(Uint8 *pred, struct mpv_mb_offset *ofs,

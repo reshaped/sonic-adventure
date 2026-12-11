@@ -7,7 +7,13 @@ static struct rf_server *vmsfs_server;
 
 struct rf_server *vmsfb_init(void)
 {
+#if REGION <= REGION_JAPAN
     return vmsfs_server = rfCreateServer(VMSFS_DRIVES);
+#else
+    rfInitSystem();
+    vmsfs_server = rfCreateServer(VMSFS_DRIVES);
+    return vmsfs_server;
+#endif
 }
 
 Sint32 vmsfb_create(void (*func)(void), void *stack, Sint32 size)

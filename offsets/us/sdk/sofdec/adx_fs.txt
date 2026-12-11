@@ -1,0 +1,4 @@
+datum  adxf_build  C  0x00000000  4
+datum  adxf_load_buf  B  0x00000000  8320
+datum  adxf_add_buf  B  0x00002080  8320
+text  TEXT_1  C  0x00000004  43

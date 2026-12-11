@@ -93,6 +93,14 @@ void race_guide_racers(struct race_game *game)
     struct racer *racer;
     int i;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: an empty do-while (0), which gives the loop US's
+     * entry, the base worked out once and copied to the cursor, and its
+     * hoisted values after the entry test (0x0cb90198 to 0x0cb901ac); without
+     * it, 14 of 109 instructions differ */
+    do {
+    } while (0);
+#endif
     for (i = 0; i < RACE_LANES; i++) {
         racer = &game->racers[i];
         switch (racer->route) {

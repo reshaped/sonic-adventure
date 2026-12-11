@@ -25,9 +25,20 @@ static union heap_unit *heap_base;
 static Uint32 heap_size;
 static union heap_unit *heap_first;
 
+#if REGION <= REGION_JAPAN
 char *sygMallocBuild = "\r\nsyMalloc Ver 1.01 Build:Sep 17 1998 19:49:50\r\n";
 /* the major version, then the minor */
 const Uint16 sygMallocVer[2] = {1, 1};
+#else
+/* US 1.005's banner and version, from the disc. its banner's pointer is
+ * const, so SHC writes it in C ahead of the version and the banner */
+#define TEXT_1_LENGTH 46
+#include "shinobi/syMalloc/text.inc"
+#include "shinobi/syMalloc/values.inc"
+char *const sygMallocBuild = TEXT_1;
+/* the version's digits, as SA2's later member declares them: 1.35 */
+const Uint8 sygMallocVer[4] = {VALUE_1, VALUE_2, VALUE_3, VALUE_4};
+#endif
 
 void syMallocInit(void *heap, Uint32 size)
 {
@@ -37,9 +48,16 @@ void syMallocInit(void *heap, Uint32 size)
      * address from R4 into each (0x8c61c2ee and 0x8c61c2f0, and 0x8ce09472
      * and 0x8ce09474 in LOADER.BIN); as two statements, SHC copies it to R2
      * first, and 16 of 26 words differ */
+#if REGION <= REGION_JAPAN
     heap_first = heap_base =
         (union heap_unit *)(((Uint32)heap + sizeof(union heap_unit)) &
                             ~(sizeof(union heap_unit) - 1));
+#else
+    heap_first = heap_base =
+        (union heap_unit *)(((Uint32)heap + sizeof(union heap_unit) - 1) &
+                            ~(sizeof(union heap_unit) - 1));
+    size &= ~(sizeof(union heap_unit) - 1);
+#endif
     heap_size = size;
     free_head.header.next = free_last = &free_head;
     free_head.header.units = 0;
@@ -132,6 +150,9 @@ void *malloc(size_t size)
             return NULL;
         }
     }
+#if REGION > REGION_JAPAN
+    set_imask(mask);
+#endif
 }
 
 void syFree(void *ptr)
@@ -207,10 +228,16 @@ void *realloc(void *ptr, size_t size)
     } else {
         kept = to->header.units;
     }
+#if REGION <= REGION_JAPAN
     /* @hack redundant: an in-place shrink that never runs, kept as in the
      * image, which keeps ptr in R14 (0x8c61c50a) and units in R13 (0x8c61c524);
      * without it, the function runs 4 bytes short and 157 of 163 words
      * differ */
+#else
+    /* @hack redundant: an in-place shrink that never runs, kept as in the
+     * image, which keeps ptr in R14 (0x8c602326) and units in R13 (0x8c602346);
+     * without it, 70 of 141 words differ */
+#endif
     if (0) {
         rest = to + units;
         rest->header.units = kept - units;
@@ -218,6 +245,13 @@ void *realloc(void *ptr, size_t size)
         free(rest + 1);
         return ptr;
     }
+#if REGION > REGION_JAPAN
+    /* @hack redundant: an empty block that never runs, which puts the first
+     * block's units in R3 for the loop's first CMP/HS (0x8c602378); without
+     * it, 2 of 141 words differ */
+    if (0) {
+    }
+#endif
     from = (union heap_unit *)ptr;
     free(ptr);
     before = free_last;
@@ -230,10 +264,16 @@ void *realloc(void *ptr, size_t size)
                 block->header.units -= units;
                 block += block->header.units;
             }
+#if REGION <= REGION_JAPAN
             /* @hack redundant: an empty arm for from == block + 1, which keeps
              * its test (CMP/EQ R14,R12 at 0x8c61c586, and at 0x8ce0970a in
              * LOADER.BIN); without it, the function is 4 bytes shorter and
              * 101 of 163 words differ */
+#else
+            /* @hack redundant: an empty arm for from == block + 1, which keeps
+             * its test (CMP/EQ R14,R12 at 0x8c6023a2); without it, 81 of 141
+             * words differ */
+#endif
             if (from == block + 1) {
             } else if (from < block + 1) {
 #ifdef NONMATCHING

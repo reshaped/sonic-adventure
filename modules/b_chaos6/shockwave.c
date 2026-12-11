@@ -78,9 +78,15 @@ static NJS_VECTOR shock_normals[32] = {
 #include "b_chaos6/shockwave/shock_normals.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_MODEL shock_model = {
 #include "b_chaos6/shockwave/shock_model.inc"
 };
+#else
+static NJS_MODEL shock_model[1] = {
+#include "b_chaos6/shockwave/shock_model.inc"
+};
+#endif
 
 static NJS_OBJECT shock_object = {
 #include "b_chaos6/shockwave/shock_object.inc"
@@ -111,9 +117,15 @@ static NJS_POINT3 quad_points[4] = {
 static NJS_COLOR quad_colors[8] = {
 #include "b_chaos6/shockwave/quad_colors.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_POINT3COL quad = {
 #include "b_chaos6/shockwave/quad.inc"
 };
+#else
+static NJS_POINT3COL quad[1] = {
+#include "b_chaos6/shockwave/quad.inc"
+};
+#endif
 
 void chaos6_shockwave_create(struct task_work *from)
 {
@@ -182,10 +194,14 @@ static void shockwave_draw(struct task *task)
         return;
     }
     work = task->work;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: col stored through quad's address, which the pool holds
      * (0x0c90638c), at an offset of 4 (0x0c906396); without it, 17 of 240
      * words differ */
     (&quad)->col = &quad_colors[(VARS(work)->age & 2) * 2];
+#else
+    quad->col = &quad_colors[(VARS(work)->age & 2) * 2];
+#endif
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
     njPushMatrix(NULL);
@@ -201,10 +217,14 @@ static void shockwave_draw(struct task *task)
         shock_materials[0].attr_texId =
             ((VARS(work)->age & 2) >> 1) + SHOCK_TEXTURE;
         /* the model's bounding radius takes the ring's, for clipping */
+#if REGION <= REGION_JAPAN
         /* @hack spelling: r stored through shock_model's address, which the
          * pool holds (0x0c906422), at an offset of 36 (0x0c90642a); without it,
          * 141 of 240 words differ */
         (&shock_model)->r = work->scl.x;
+#else
+        shock_model->r = work->scl.x;
+#endif
         draw_tree(&shock_object);
         njPopMatrix(1);
     }

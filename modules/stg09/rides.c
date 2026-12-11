@@ -48,6 +48,11 @@ enum ride_mode { RIDE_WAITING, RIDE_RIDING };
 #define RIDE_CAMERA_LIFT 5.0F
 /* ride_ahead_action keeps this far ahead of player 0 along the path */
 #define RIDE_AHEAD 28.0F
+#if REGION > REGION_JAPAN
+/* a camera that moves less than RIDE_CAMERA_EASE in a step moves only half of
+ * the way, it and its target both */
+#define RIDE_CAMERA_EASE 20.0F
+#endif
 
 /* marks along the second ride's path. past RIDE_FREE_FROM the ride gives
  * the camera back, and past RIDE_FREE_TO it takes it again. in between,
@@ -126,6 +131,12 @@ struct ride_vars {
 
 #define VARS(work) ((struct ride_vars *)&(work)->vars)
 
+#if REGION > REGION_JAPAN
+/* the camera's position and target at the ride's last step */
+static NJS_POINT3 ride_camera_last;
+static NJS_POINT3 ride_target_last;
+
+#endif
 static void ride_destroy(struct task *task)
 {
 }
@@ -209,6 +220,9 @@ static void ride_run(struct task *task)
 {
     struct task_work *work = task->work;
     struct path_sample sample;
+#if REGION > REGION_JAPAN
+    NJS_VECTOR step;
+#endif
     NJS_POINT3 *pos;
 
     switch (work->mode) {
@@ -246,6 +260,7 @@ static void ride_run(struct task *task)
                 VARS(work)->path = &ride_path_2;
                 work->scl.x = 7652.0F;
                 sound_play(SE_RIDE_2, 0, 0, 0);
+#if REGION <= REGION_JAPAN
                 /* @hack redundant: a call of sound_play that never runs. SHC
                  * drops it but counts it as a use, so it keeps sound_play's
                  * address in R10 (0x0c90895c), as the image does. without it,
@@ -254,6 +269,7 @@ static void ride_run(struct task *task)
                 if (0) {
                     sound_play(0, 0, 0, 0);
                 }
+#endif
                 work->submode = RIDE_DRAWS_AHEAD;
                 break;
             case 3:
@@ -284,6 +300,31 @@ static void ride_run(struct task *task)
         CAMERA_VARS(camera_work)->target.x = pos->x;
         CAMERA_VARS(camera_work)->target.y = pos->y + RIDE_CAMERA_LIFT;
         CAMERA_VARS(camera_work)->target.z = pos->z;
+#if REGION > REGION_JAPAN
+        step.x = camera_work->scl.x - ride_camera_last.x;
+        step.y = camera_work->scl.y - ride_camera_last.y;
+        step.z = camera_work->scl.z - ride_camera_last.z;
+        if (njScalor(&step) < RIDE_CAMERA_EASE) {
+            camera_work->scl.x = ride_camera_last.x + (step.x * 0.5F);
+            camera_work->scl.y = ride_camera_last.y + (step.y * 0.5F);
+            camera_work->scl.z = ride_camera_last.z + (step.z * 0.5F);
+            step.x = CAMERA_VARS(camera_work)->target.x - ride_target_last.x;
+            step.y = CAMERA_VARS(camera_work)->target.y - ride_target_last.y;
+            step.z = CAMERA_VARS(camera_work)->target.z - ride_target_last.z;
+            CAMERA_VARS(camera_work)->target.x =
+                ride_target_last.x + (step.x * 0.5F);
+            CAMERA_VARS(camera_work)->target.y =
+                ride_target_last.y + (step.y * 0.5F);
+            CAMERA_VARS(camera_work)->target.z =
+                ride_target_last.z + (step.z * 0.5F);
+        }
+        ride_camera_last.x = camera_work->scl.x;
+        ride_camera_last.y = camera_work->scl.y;
+        ride_camera_last.z = camera_work->scl.z;
+        ride_target_last.x = CAMERA_VARS(camera_work)->target.x;
+        ride_target_last.y = CAMERA_VARS(camera_work)->target.y;
+        ride_target_last.z = CAMERA_VARS(camera_work)->target.z;
+#endif
         if (work->submode == RIDE_DRAWS_AHEAD) {
             sample.distance = VARS(work)->distance + RIDE_AHEAD;
             if (sample.distance < work->scl.x) {

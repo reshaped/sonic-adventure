@@ -60,6 +60,7 @@ void sound_set_space(void);
  * sound_load_file does. it then resets the fx levels, qsound and the
  * channels. it ends sound_mute's hold on the queue, and nothing else of it */
 void sound_load_stage(void);
+#if REGION <= REGION_JAPAN
 /* read the file name into WORK_AREA, overwriting it, and send it to the
  * sound memory. sound_load_file sends a file of banks, and the others one
  * bank of their kind as number bank. name must be a file on the disc that
@@ -71,6 +72,20 @@ void sound_load_program_bank(int bank, const char *name);
 /* send the file of banks at data to the sound memory, as sound_load_file
  * does from WORK_AREA */
 void sound_download(void *data);
+#else
+/* read the file name into WORK_AREA, overwriting it, and send it to the
+ * sound memory. sound_load_file sends a file of banks, and the others one
+ * bank of their kind as number bank. name must be a file on the disc that
+ * fits WORK_AREA in whole 2048-byte sectors. no failure is reported: they
+ * return 0 */
+int sound_load_file(const char *name);
+int sound_load_shot_bank(int bank, const char *name);
+int sound_load_sequence_bank(int bank, const char *name);
+int sound_load_program_bank(int bank, const char *name);
+/* send the file of banks at data to the sound memory, as sound_load_file
+ * does from WORK_AREA */
+int sound_download(void *data);
+#endif
 /* play number from bank in slot now. slot must be below 38. slots 0 to 31
  * are midi channels, and each slot from 32 on plays sequences on a port of
  * its own. priority counts only on a sequence slot */
@@ -121,22 +136,36 @@ void sound_stop_id(int id);
 /* set the volume, pan or pitch of every slot playing for id, from the next
  * update. the pitch is a midi bend. a volume set here replaces the falloff
  * by distance */
+#if REGION <= REGION_JAPAN
 void sound_set_volume(int id, int volume);
 void sound_set_pan(int id, int pan);
 void sound_set_pitch(int id, int pitch);
+#else
+int sound_set_volume(int id, int volume);
+int sound_set_pan(int id, int pan);
+int sound_set_pitch(int id, int pitch);
+#endif
 
 /* silence every slot and the streams, and hold the queue. sound_unmute sends
  * each slot its last volume again, and lets the queue run */
+#if REGION <= REGION_JAPAN
 void sound_mute(void);
 void sound_unmute(void);
 /* stop and free every slot, now */
 void sound_kill_all(void);
+#else
+int sound_mute(void);
+int sound_unmute(void);
+/* stop and free every slot, now */
+int sound_kill_all(void);
+#endif
 /* carry out the queue, once a step of the game. it starts what the queue
  * holds, sends each playing slot what changed and counts its updates down.
  * it then sends the qsound places that changed, and an fx level asked for.
  * while muted, it does nothing */
 void sound_send_queue(void);
 
+#if REGION <= REGION_JAPAN
 /* fun_8c09a47e, sound_end_act, sound_pause and sound_resume do nothing.
  * the stage calls sound_end_act as an act ends, and sound_pause and
  * sound_resume around a pause */
@@ -144,6 +173,15 @@ void fun_8c09a47e(void);
 void sound_end_act(void);
 void sound_pause(void);
 void sound_resume(int unused);
+#else
+/* fun_8c09a47e, sound_end_act, sound_pause and sound_resume do nothing
+ * but return 0. the stage calls sound_end_act as an act ends, and
+ * sound_pause and sound_resume around a pause */
+int fun_8c09a47e(void);
+int sound_end_act(void);
+int sound_pause(void);
+int sound_resume(int unused);
+#endif
 
 /* ask for an fx level on outputs 0 and 1: level, or the most, 15. the next
  * sound_send_queue sends it, and the outputs keep it until another is sent.

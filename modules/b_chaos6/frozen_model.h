@@ -5,6 +5,10 @@
 
 #include <ninja.h>
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos6_frozen_object;
+#else
+extern NJS_OBJECT chaos6_frozen_object[];
+#endif
 
 #endif

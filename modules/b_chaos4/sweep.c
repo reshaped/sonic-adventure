@@ -110,6 +110,7 @@ void chaos4_sweep(struct task_work *work, struct task_motion *motion,
     int i;
     struct collision_work *collision;
 
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run test of the submode against SWEEP_SHRINK,
      * which tips SHC's registers for 5 and 0 to the image's: 5 in R9 and 0 in
      * R10 (0x0c903e98, 0x0c903eac); without it, the two trade and 13 of 305
@@ -118,6 +119,7 @@ void chaos4_sweep(struct task_work *work, struct task_motion *motion,
         if (work->submode == SWEEP_SHRINK) {
         }
     }
+#endif
     switch (work->submode) {
     case SWEEP_START:
         chaos4_set_shapes(work, SHAPES_ON);
@@ -162,7 +164,15 @@ void chaos4_sweep(struct task_work *work, struct task_motion *motion,
                 struct angles *spin = &arm->spin[i];
 
                 spin->x = spin->y = spin->z = 0;
+#if REGION <= REGION_JAPAN
                 spin->y += SWING_SPIN;
+#else
+                /* @hack spelling: the += written out, which has SHC 5.1
+                 * work out the loop's end in R5 (ADD #60,R5 at 0x0c903754),
+                 * as the image does; with +=, it takes R4 and 11 of 337
+                 * words differ */
+                spin->y = spin->y + SWING_SPIN;
+#endif
             }
             work->submode = SWEEP_STRETCH;
         }
@@ -174,7 +184,11 @@ void chaos4_sweep(struct task_work *work, struct task_motion *motion,
             for (i = 0; i < SWEEP_SPRINGS; i++) {
                 struct angles *spin = &arm->spin[i];
 
+#if REGION <= REGION_JAPAN
                 spin->z = spin->z + DIP_SPIN;
+#else
+                spin->z += DIP_SPIN;
+#endif
             }
             sound_play(SE_SWEEP, 0, 0, 0);
             work->submode = SWEEP_SHRINK;

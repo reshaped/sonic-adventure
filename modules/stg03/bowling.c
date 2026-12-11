@@ -424,8 +424,10 @@ static void pin_step(struct task *task)
          * none ahead. the pins step from the front row back, so a fall
          * reaches the back row within one step */
         switch (TASK_TIMER(work)) {
+#if REGION <= REGION_JAPAN
         case PIN(1):
             break;
+#endif
         case PIN(2):
         case PIN(3):
             if (parent->flags & PIN(1)) {
@@ -467,6 +469,10 @@ static void pin_step(struct task *task)
                 work->flags |= COLLISION_DAMAGED;
             }
             break;
+#if REGION > REGION_JAPAN
+        case PIN(1):
+            break;
+#endif
         }
         if ((work->flags & COLLISION_DAMAGED) ||
             (work->collision->flags & COLLISION_HIT)) {
@@ -1114,6 +1120,9 @@ static void ball_step(struct task *task)
     struct task_work *parent = task->parent->work;
     NJS_OBJECT *object = &bowling_ball_object;
 
+#if REGION > REGION_JAPAN
+    (void)player_work[0]->pos.x;
+#endif
     if (edit_mode) {
         VARS(work)->object = object;
         ball_draw(task);

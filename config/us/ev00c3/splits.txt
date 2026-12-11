@@ -1,0 +1,51 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV00C3.PRS, E-102's story: E-102 leaves Eggman's service and flies off the Egg Carrier
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb879dc
+C          0x0cb879dc  0x0cb8872c
+D          0x0cb8872c  0x0cb89ac8
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev00c3/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev00c3/script.c                 P        0x0cb80020  0x0cb80c60
+events/ev00c3/script.c                 C        0x0cb879dc  0x0cb882d0
+events/ev00c3/script.c                 D        0x0cb8872c  0x0cb893e0
+events/ev00c3/textures.c               C        0x0cb882d0  0x0cb88327
+events/ev00c3/textures.c               D        0x0cb893e0  0x0cb89450
+events/shared/stopwatch.c              P        0x0cb80c60  0x0cb80e40
+events/shared/stopwatch.c              C        0x0cb88328  0x0cb88341
+events/shared/stopwatch.c              D        0x0cb89450  0x0cb89454
+events/shared/fade.c                   P        0x0cb80e40  0x0cb81000
+events/shared/fade.c                   D        0x0cb89454  0x0cb89474
+# follows fade.c with no fill; as one file, the code runs 4 bytes shorter. 9,869 of its 11,772 bytes differ
+events/shared/path_editor.c            P        0x0cb81000  0x0cb83ee0
+events/shared/path_editor.c            C        0x0cb88344  0x0cb88714
+events/shared/path_editor.c            D        0x0cb89474  0x0cb89980
+# follows path_editor.c with no fill; as one file, the code runs 4 bytes longer. 2,650 of its first 14,232 bytes differ
+events/shared/move.c                   P        0x0cb83ee0  0x0cb85140
+events/shared/move.c                   D        0x0cb89980  0x0cb899a8
+# retarget: not placed: events/shared/mover.c                 P        0x0cb845b4  0x0cb84d4c
+events/shared/noise.c                  P        0x0cb85140  0x0cb85960
+events/shared/noise.c                  D        0x0cb899a8  0x0cb899ac
+events/shared/clouds.c                 P        0x0cb85960  0x0cb85fc0
+events/shared/clouds.c                 C        0x0cb88714  0x0cb88724
+events/shared/clouds.c                 D        0x0cb899ac  0x0cb89a80
+events/shared/picture.c                P        0x0cb85fc0  0x0cb86180
+events/shared/picture.c                D        0x0cb89a80  0x0cb89ab4
+events/shared/sound.c                  P        0x0cb86180  0x0cb865a0
+events/shared/sound.c                  D        0x0cb89ab4  0x0cb89ac0
+events/shared/scanlines.c              P        0x0cb865a0  0x0cb867a0
+events/shared/scanlines.c              C        0x0cb88724  0x0cb8872c
+events/shared/scanlines.c              D        0x0cb89ac0  0x0cb89ac8
+events/shared/sdk/sscanf.c             P        0x0cb867a0  0x0cb867dc
+events/shared/sdk/strchr.c             P        0x0cb867dc  0x0cb867f8
+events/shared/sdk/_fmtin.c             P        0x0cb867f8  0x0cb87678
+events/shared/sdk/_stf.c               P        0x0cb87678  0x0cb87704
+events/shared/sdk/_calcfpow.c          P        0x0cb87704  0x0cb878c4
+events/shared/sdk/_calcint.c           P        0x0cb878c4  0x0cb87970
+events/shared/sdk/_packf.c             P        0x0cb87970  0x0cb879dc

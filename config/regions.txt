@@ -7,3 +7,4 @@
 #
 # REGION  MACRO         RELEASE      PRODUCT   DATED       PARENT
 jp        REGION_JAPAN  Japan 1.007  HDR-0001  1998-12-10  -
+us        REGION_US     US 1.005     MK-51000  1999-10-05  -

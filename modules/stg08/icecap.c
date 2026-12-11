@@ -11,6 +11,9 @@
 #include "effect/lens.h"
 #include "effect/snow.h"
 #include "event/event.h"
+#if REGION > REGION_JAPAN
+#include "hud/hud.h"
+#endif
 #include "object/placement.h"
 #include "player/fishing.h"
 #include "player/tails.h"
@@ -389,6 +392,9 @@ void icecap_step(struct task *task)
             player_event_end(0);
             pad_enable_player(0);
             player_set_mode(0, PLAYER_MODE_BOARD);
+#if REGION > REGION_JAPAN
+            time_start();
+#endif
             camera_override(camera_step_board, CAMERA_ADJUST_THREE1,
                             CAMERA_LOOK_AT);
         }
@@ -531,6 +537,9 @@ static void icecap_act_start(struct task *task)
             stream_reset();
             music->mode = MUSIC_ICECAP3;
             sound_play_held(SE_ACT0_HELD, -1, 8, 0);
+#if REGION > REGION_JAPAN
+            work->flags |= ICECAP_BOARD_TAKEN;
+#endif
             return;
         }
         if (act == 0) {
@@ -589,6 +598,9 @@ static void icecap_act1_step(struct task *task)
         stage_change_act(1);
         work->mode = ICECAP_BOARD_WAIT;
         sound_play_held(SE_ACT0_HELD, -1, 8, 0);
+#if REGION > REGION_JAPAN
+        time_stop();
+#endif
         board =
             task_create(TASK_MOTION | TASK_WORK, 2, sonic_board_start)->work;
         board->pos.x = 16.44F;
@@ -718,6 +730,7 @@ static void icecap_sky_run(struct task *task)
 /* acts 0 and 2 draw the sky's three objects about the camera, unfogged. act 2
  * turns its third by 0xc000, and draws it only while player 0 is shallower
  * than FOG_CLOSING. acts 0, 1 and 3 step the light, the task's child */
+#if REGION <= REGION_JAPAN
 static void icecap_sky_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -922,6 +935,215 @@ static void icecap_sky_draw(struct task *task)
     }
     draw_control_restore();
 }
+#else
+static void icecap_sky_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float near;
+    /* @hack spelling: FOG_BAND through a local set ahead of the fog arms,
+     * which loads 500.0F into FR14 ahead of 1/3 (0x0c90eee6, 0x0c90eeec) and
+     * pools it first; as the constant at each use, 6 of 686 words differ */
+    Float band;
+    /* @hack spelling: -1.0F through a local, which makes it with FLDI1 and
+     * FNEG into FR12 at the top (0x0c90ebfe, 0x0c90ec02); as the constant at
+     * each use, 19 of 686 words differ */
+    Float down;
+    /* @hack spelling: njSetFogColor called through a local, which keeps its
+     * address in R9 (0x0c90ebfa); called directly, with the test of it
+     * below gone, the code runs 4 bytes long and 169 of 686 words differ */
+    void (*set_fog_color)(Uint32 color);
+    /* @hack spelling: njSetFogTable called through a local, which keeps its
+     * address in R8 and njSetFogColor's in R9 (0x0c90ebfa, 0x0c90ebfc);
+     * called directly, 18 of 686 words differ */
+    void (*set_fog_table)(NJS_FOG_TABLE fog);
+
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * start, which loads its sky's textures, sets the fog, the clip and the
+     * light and makes the light, the task's child. the second picture's pass
+     * calls this as the frame left the sky, so it draws only a drawing
+     * mode */
+    if (frame_redrawing && work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
+    draw_control_save();
+    draw_control_set(NJD_CONTROL_3D_NO_CLIP_CHECK);
+    draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);
+    down = -1.0F;
+    set_fog_table = njSetFogTable;
+    set_fog_color = njSetFogColor;
+    switch (work->mode) {
+    case SKY_MODE(0, SKY_START):
+        njSetBackColor(0xcccccc, 0xdddddd, 0xeeeeee);
+        texture_load_pvm("bg_icecap", &icecap_sky_texlist);
+        njSetDepthQueue(-1700.0F, -1900.0F);
+        njClipZ(-3.0F, -1700.0F);
+        /* @hack redundant: a test of set_fog_color that never runs, which keeps
+         * njSetFogColor's address in R9, njSetFogTable's in R8 and
+         * njGenerateFogTable3's in R11 (0x0c90ebf0 to 0x0c90ebfc); without
+         * it, 19 of 686 words differ */
+        if (0) {
+            if (set_fog_color) {
+            }
+        }
+        /* @hack redundant: a test of draw_tree's address that never runs, which
+         * keeps it in R10, with njSetFogColor's in R9 and njSetFogTable's in R8
+         * (0x0c90ebf4 to 0x0c90ebfc); without it, 19 of 686 words
+         * differ */
+        if (0) {
+            /* NOLINTNEXTLINE(clang-diagnostic-pointer-bool-conversion) */
+            if (draw_tree) {
+            }
+        }
+        set_fog_color(0xffffffff);
+        njGenerateFogTable3(icecap_fog_table, -800.0F, -1400.0F);
+        set_fog_table(icecap_fog_table);
+        njFogEnable();
+        njSetLightIntensity(&dir_light, 1.0F, 1.0F, 0.36F);
+        njSetLightColor(&dir_light, 1.0F, 1.0F, 1.0F);
+        njSetLightDirection(&dir_light, 0.0F, down, 0.0F);
+        light_create(task, &icecap_sky_light, &icecap_light_spec);
+        work->mode = SKY_MODE(0, SKY_DRAW);
+        /* falls through, so the sky draws on the step it starts */
+    case SKY_MODE(0, SKY_DRAW):
+        task_step_children(task);
+        njFogDisable();
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &camera_work->pos);
+        njSetTexture(&icecap_sky_texlist);
+        draw_tree(&icecap_sky_object_0);
+        draw_tree(&icecap_sky_object_1);
+        draw_tree(&icecap_sky_object_2);
+        njPopMatrix(1);
+        set_fog_table(icecap_fog_table);
+        njFogEnable();
+        break;
+    case SKY_MODE(0, SKY_RESET):
+        icecap_sky_destroy(task);
+        work->mode = 0;
+        break;
+    case SKY_MODE(1, SKY_START):
+        njSetBackColor(0x001040, 0x401074, 0x807474);
+        set_fog_color(0x60);
+        njSetLightIntensity(&dir_light, 1.0F, 1.0F, 0.22F);
+        njSetLightColor(&dir_light, 0.59F, 0.75F, 0.77F);
+        njSetLightDirection(&dir_light, 0.0F, down, 0.0F);
+        light_create(task, &icecap_sky_light, &icecap_light_spec);
+        work->mode = SKY_MODE(1, SKY_DRAW);
+        /* falls through, so the light, the task's child, steps from the step
+         * it is made */
+    case SKY_MODE(1, SKY_DRAW):
+        task_step_children(task);
+        break;
+    case SKY_MODE(1, SKY_RESET):
+        icecap_sky_destroy(task);
+        work->mode = 0;
+        break;
+    case SKY_MODE(2, SKY_START):
+        njSetBackColor(0xcccccc, 0xdddddd, 0xeeeeee);
+        texture_load_pvm("bg_icecap", &icecap_sky_texlist);
+        njClipZ(-3.0F, -1600.0F);
+        set_fog_color(0xffffffff);
+        njGenerateFogTable3(icecap_fog_table, -1200.0F, -1600.0F);
+        set_fog_table(icecap_fog_table);
+        njFogEnable();
+        njSetLightIntensity(&dir_light, 1.0F, 1.0F, 0.68F);
+        njSetLightColor(&dir_light, 1.0F, 1.0F, 1.0F);
+        njSetLightDirection(&dir_light, 1.0F, 0.0F, 0.0F);
+        work->mode = SKY_MODE(2, SKY_DRAW);
+        /* falls through, so the sky draws on the step it starts */
+    case SKY_MODE(2, SKY_DRAW):
+        njFogDisable();
+        if (player_work[0]->pos.y > -FOG_CLOSING ||
+            player_work[0]->pos.y < -FOG_OPENED) {
+            njPushMatrix(NULL);
+            njTranslateV(NULL, &camera_work->pos);
+            njSetTexture(&icecap_sky_texlist);
+            draw_tree(&icecap_sky_object_0);
+            draw_tree(&icecap_sky_object_1);
+            if (player_work[0]->pos.y > -FOG_CLOSING) {
+                njRotateY(NULL, 0xc000);
+                draw_tree(&icecap_sky_object_2);
+            }
+            njPopMatrix(1);
+        }
+        band = FOG_BAND;
+        if (player_work[0]->pos.y < -FOG_CLOSING &&
+            player_work[0]->pos.y > -FOG_CLOSED) {
+            /* @hack redundant: a test of player_work[0] that never runs, which
+             * with the next one and the jump below keeps 1/3 in FR5 and the
+             * second arm's pos.y in FR6 (0x0c90eef0, 0x0c90ef1c); without
+             * it, 10 of 686 words differ */
+            if (0) {
+                if (player_work[0]) {
+                }
+            }
+            /* @hack redundant: the same test again, which with the one above
+             * keeps 1/3 in FR5 and the second arm's pos.y in FR6 (0x0c90eef0,
+             * 0x0c90ef1c); without it, 10 of 686 words differ */
+            if (0) {
+                if (player_work[0]) {
+                }
+            }
+            /* @hack redundant: a goto to the next statement, which loads
+             * player_work[0] into R2 at 0x0c90ef06; without it, 2 of 686
+             * words differ */
+            goto upper;
+        upper:
+            near = ((-player_work[0]->pos.y - FOG_CLOSING) * FOG_SLOPE) -
+                   FOG_OPEN_NEAR;
+            njGenerateFogTable3(icecap_fog_table, near, near + band);
+        } else if (player_work[0]->pos.y < -FOG_OPENING &&
+                   player_work[0]->pos.y > -FOG_OPENED) {
+            near = ((-player_work[0]->pos.y - FOG_OPENED) * FOG_SLOPE) -
+                   FOG_OPEN_NEAR;
+            njGenerateFogTable3(icecap_fog_table, near, near + band);
+        } else if (player_work[0]->pos.y >= -FOG_CLOSING) {
+            njGenerateFogTable3(icecap_fog_table, -FOG_OPEN_NEAR,
+                                -(FOG_OPEN_NEAR + FOG_BAND));
+        } else if (player_work[0]->pos.y <= -FOG_OPENED) {
+            njGenerateFogTable3(icecap_fog_table, -FOG_OPEN_NEAR,
+                                -(FOG_OPEN_NEAR + FOG_BAND));
+        } else {
+            njGenerateFogTable3(icecap_fog_table, -FOG_CLOSED_NEAR,
+                                -(FOG_CLOSED_NEAR + FOG_BAND));
+        }
+        set_fog_table(icecap_fog_table);
+        njFogEnable();
+        break;
+    case SKY_MODE(2, SKY_RESET):
+        icecap_sky_destroy(task);
+        work->mode = 0;
+        break;
+    case SKY_MODE(3, SKY_START):
+        njSetBackColor(0, 0, 0);
+        set_fog_color(0x60);
+        njSetLightIntensity(&dir_light, 1.0F, 1.0F, 0.22F);
+        njSetLightColor(&dir_light, 0.59F, 0.75F, 0.77F);
+        njSetLightDirection(&dir_light, 0.0F, down, 0.0F);
+        light_create(task, &icecap_sky_light, &icecap_light_spec);
+        work->mode = SKY_MODE(3, SKY_DRAW);
+        /* falls through, so the light, the task's child, steps from the step
+         * it is made */
+    case SKY_MODE(3, SKY_DRAW):
+        task_step_children(task);
+        break;
+    case SKY_MODE(3, SKY_RESET):
+        icecap_sky_destroy(task);
+        work->mode = 0;
+        break;
+    default:
+        /* @bug memory: a mode past 11 would hand the task itself to heap_free
+         * (JSR at 0x0c90fd66). tasks come from task_init's pool, not from
+         * heap_alloc. Ice Cap's four acts give modes 0 to 11. icecap_sky_run
+         * sets a mode past them only for an act of 4 or more */
+        heap_free(task);
+        break;
+    }
+    draw_control_restore();
+}
+#endif
 
 /* only act 2's sky, drawing or resetting, turns the fog off */
 static void icecap_sky_destroy(struct task *task)

@@ -126,9 +126,15 @@ extern struct motion_entry chaos0_actions[];
  * stretches along x. dat_0c9262bc and dat_0c926514, two nodes under it at
  * the hand, shrink by as much, so they keep their size */
 extern NJS_OBJECT chaos0_stretch_object;
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos0_stretch_arm;
 extern NJS_OBJECT dat_0c9262bc;
 extern NJS_OBJECT dat_0c926514;
+#else
+extern NJS_OBJECT chaos0_stretch_arm[];
+extern NJS_OBJECT dat_0c9262bc[];
+extern NJS_OBJECT dat_0c926514[];
+#endif
 
 /* his hands' points in the world, as chaos0_arm_pose last found them, and
  * as it found them the call before. chaos0_hands[1] is the punching arm's

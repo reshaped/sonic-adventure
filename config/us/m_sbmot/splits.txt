@@ -1,0 +1,8 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# M_SBMOT.PRS, Tails' board motions, and his board
+#
+# section  start       end
+D          0x0cadc000  0x0cb04570
+#
+# source                  section  start       end
+gen/m_sbmot/d_0cadc000.c               D        0x0cadc000  0x0cb04570

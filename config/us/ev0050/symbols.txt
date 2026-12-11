@@ -1,0 +1,163 @@
+# EV0050.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# ADV00.PRS is in the stage slot as the event plays, and the names its
+# sources take from there are here too, as ADV00.PRS spells them where it
+# names them.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0ca9b040  sscar_texlist
+0x0caa17c4  parked_car_object
+0x0caba5c0  dat_0cabaec8
+0x0cabf06c  dat_0cabf974
+0x0cac8174  dat_0cac8a7c
+0x0cad3b8c  dat_0cad4494
+0x0cad7594  dat_0cad7e9c
+0x0cae95d8  dat_0cae9ee0
+0x0caedfdc  dat_0caee8e4
+0x0caf301c  dat_0caf3924
+0x0cb0b90c  dat_0cb0c214
+0x0cb0ca98  dat_0cb0d3a0
+0x0cb13350  dat_0cb13c58
+0x0cb17d10  dat_0cb18618
+0x0cb25144  dat_0cb25a4c
+0x0cb28808  dat_0cb29110
+0x0cb2c024  ss_people_texlist
+0x0cb80000  ev0050_head
+0x0cb80020  ev0050_script
+0x0cb80f40  event_eggmobile_destroy
+0x0cb80f60  event_eggmobile_draw
+0x0cb81034  event_eggmobile_puff
+0x0cb81186  event_eggmobile_jet
+0x0cb81280  event_eggmobile_glare
+0x0cb81360  event_eggmobile_step
+0x0cb816c6  event_eggmobile_init
+0x0cb81736  event_eggmobile_create
+0x0cb8179c  event_eggmobile_kill
+0x0cb817b8  event_eggmobile_set_mode
+0x0cb81840  event_eggmobile_set_jets
+0x0cb81852  event_eggmobile_fly_to
+0x0cb8189c  event_eggmobile_slide_to
+0x0cb818e6  event_eggmobile_turn
+0x0cb81936  event_eggmobile_fly_turn
+0x0cb819b8  event_eggmobile_set_bob
+0x0cb819d4  event_eggmobile_get_task
+0x0cb81a00  ev0050_walker_destroy
+0x0cb81a04  ev0050_walker_draw
+0x0cb81aa4  ev0050_walker_start
+0x0cb81b26  ev0050_walker_fall
+0x0cb81bc0  ev0050_walker_dust_ring
+0x0cb82138  ev0050_walker_raise_dust
+# retarget: unplaced, the database has no exact address for it (follows); it lies in events/ev0050/walker.c:P at +0x76a: 0x0cb81fa2  ev0050_walker_step
+0x0cb822bc  ev0050_walker_create
+0x0cb82328  ev0050_walker_set_mode
+0x0cb82332  ev0050_walker_kill
+0x0cb82380  ev0050_walker_set_shadow
+0x0cb823e0  event_motion_enter
+0x0cb823fa  event_motion_follow
+0x0cb82438  event_motion_blend_make
+0x0cb82b50  event_motion_blend_start
+0x0cb82bb0  event_motion_blend_free
+0x0cb82c4c  event_motion_step
+0x0cb82f00  event_motion_weld
+0x0cb83600  event_motion_alloc
+0x0cb83626  event_motion_free
+0x0cb83666  event_motion_weld_pose
+0x0cb83b4a  event_actor_draw
+0x0cb83d20  ev0050_car_destroy
+0x0cb83d30  ev0050_car_draw
+0x0cb83d8e  ev0050_car_step
+0x0cb83e50  ev0050_car_create
+0x0cb83f00  find_slot
+0x0cb83f20  event_move
+0x0cb84040  event_move_turn_degrees
+0x0cb841dc  event_move_turn
+0x0cb84340  event_follow
+0x0cb843fc  event_follow_turn
+0x0cb84502  event_follow_angles
+0x0cb84600  event_follow_facing
+0x0cb84728  event_follow_weld0
+0x0cb847d2  event_follow_weld1
+0x0cb848a0  event_move_stop
+0x0cb848fe  event_move_stop_all
+0x0cb84948  event_mover_init
+0x0cb84980  event_mover_step
+0x0cb85122  event_mover_draw
+0x0cb85126  event_mover_destroy
+0x0cb85160  event_sound_destroy
+0x0cb85170  event_sound_step
+0x0cb85212  event_sound_hold
+0x0cb85272  event_sound_move_volume
+0x0cb85298  event_sound_move_pan
+0x0cb852be  event_sound_move_pitch
+0x0cb85340  event_sound_init
+0x0cb85368  event_sound_stop_all
+0x0cb853c6  event_sound_start
+0x0cb85406  event_sound_stop
+0x0cb85446  event_sound_fade_volume
+0x0cb854a0  event_sound_fade_pan
+0x0cb854cc  event_sound_fade_pitch
+0x0cb854f8  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x0: 0x0cb85488  ev0050_person_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x4: 0x0cb8548c  ev0050_person_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x8: 0x0cb85490  ev0050_person_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0xc: 0x0cb85494  ev0050_person_3
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x10: 0x0cb85498  ev0050_person_4
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x14: 0x0cb8549c  ev0050_person_5
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x18: 0x0cb854a0  ev0050_person_6
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x1c: 0x0cb854a4  ev0050_person_7
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x20: 0x0cb854a8  ev0050_person_8
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x24: 0x0cb854ac  ev0050_car_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x28: 0x0cb854b0  ev0050_car_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x2c: 0x0cb854b4  ev0050_car_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0050/script.c:D at +0x30: 0x0cb854b8  ev0050_car_3
+0x0cb85d60  ev0050_textures
+0x0cb85d80  dat_0cb854e0
+0x0cb87bb0  ev0050_tails_motion_mdata
+0x0cb87ff0  ev0050_tails_motion
+0x0cb87ffc  ev0050_tails_action
+0x0cb88004  event_eggmobile_puff_params
+0x0cb88040  event_eggmobile_jet_params
+0x0cb880f4  event_eggmobile_jets
+0x0cb88148  event_eggmobile_nozzle
+0x0cb88154  event_eggmobile_glare_aim
+0x0cb88160  event_eggmobile_actions
+0x0cb88180  event_eggmobile_elbow_indices
+0x0cb88194  event_eggmobile_finger_indices
+0x0cb881a4  event_eggmobile_welds
+0x0cb8821c  event_eggmobile_task
+0x0cb88220  ev0050_eggman_body_textures
+0x0cb882c8  ev0050_eggman_body_texlist
+0x0cb882d0  ev0050_walker_textures
+0x0cb88414  ev0050_walker_texlist
+0x0cb8841c  dat_0cb87b84
+0x0cb8b9dc  ev0050_eggman_body_object
+0x0cb9549c  ev0050_walker_object
+0x0cb984b0  ev0050_walker_landing_keys
+0x0cb98710  ev0050_walker_landing_motion
+0x0cb9871c  ev0050_walker_landing
+0x0cb98724  ev0050_walker_feet
+0x0cb98754  ev0050_walker_dust
+0x0cb98790  ev0050_walker
+0x0cb98794  event_eggmobile_textures
+0x0cb9892c  event_eggmobile_texlist
+0x0cb99928  event_eggmobile_fingers_minus_z
+0x0cb99de8  event_eggmobile_hand_minus_z
+0x0cb9a5ac  event_eggmobile_forearm_minus_z
+0x0cb9aae0  event_eggmobile_upper_arm_minus_z
+0x0cb9ae4c  event_eggmobile_fingers_plus_z
+0x0cb9b30c  event_eggmobile_hand_plus_z
+0x0cb9bad0  event_eggmobile_forearm_plus_z
+0x0cb9c004  event_eggmobile_upper_arm_plus_z
+0x0cba3620  event_eggmobile_object
+0x0cba42a4  event_eggmobile_mdata
+0x0cba4424  event_eggmobile_motion
+0x0cba4430  event_eggmobile_action
+0x0cba4438  ev0050_car_collision
+0x0cba446c  event_movers
+0x0cba4494  event_sound_count
+0x0cba4498  event_sounds
+0x0cba449c  event_sound_next
+0x0cba44a0  event_motion_weld_matrix_a
+0x0cba44e0  event_motion_weld_matrix_b
+0x0cba4520  event_motion_weld_inverse_a
+0x0cba4560  event_motion_weld_inverse_b
+0x0cba45a0  event_motion_pose_matrix

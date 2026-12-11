@@ -4,6 +4,9 @@
 #include <sg_xpt.h>
 
 #include "shared/shade.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 /* the shade's record, which lies in its task's work from vars on */
@@ -50,6 +53,11 @@ static void event_shade_draw(struct task *task)
     goto copy;
 copy:
     color = shade->color;
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     polygon.p = shade->points;
     polygon.num = count;
     polygon.col = heap_alloc(count * sizeof(NJS_COLOR));

@@ -1,4 +1,9 @@
+#if REGION <= REGION_JAPAN
 /* O SHUTTER shutter in act 0 that rises out of the way */
+#else
+/* O SHUTTER shutter in act 0 that rises out of the way, and lowers again
+ * behind a cart that has left */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 
@@ -18,7 +23,11 @@
 extern NJS_OBJECT twinkle_shutter_object;
 
 /* the shutter's range for placement_try_leave_by, squared */
+#if REGION <= REGION_JAPAN
 #define SHUTTER_RANGE (810.0F * 810.0F)
+#else
+#define SHUTTER_RANGE (1010.0F * 1010.0F)
+#endif
 #define SHUTTER_ACT STAGE_ACT(STAGE_TWINKLE, 0)
 
 /* the sound of the shutter rising. each step that lifts the shutter refreshes
@@ -29,8 +38,14 @@ extern NJS_OBJECT twinkle_shutter_object;
 #define SHUTTER_REACH 102.8F
 /* a shut shutter starts to rise once player 0 is within this distance */
 #define SHUTTER_NEAR 80.0F
+#if REGION <= REGION_JAPAN
 /* a rising shutter waits SHUTTER_WAIT + 1 steps. it then rises SHUTTER_SPEED
  * every second step, to SHUTTER_RISE above where it started */
+#else
+/* a rising shutter waits SHUTTER_WAIT + 1 steps. it then rises SHUTTER_SPEED
+ * every second step, to SHUTTER_RISE above where it started. a lowering one
+ * comes back down at SHUTTER_SPEED a step */
+#endif
 #define SHUTTER_RISE 64.6F
 #define SHUTTER_SPEED 0.5F
 #define SHUTTER_WAIT 120
@@ -54,7 +69,11 @@ extern NJS_OBJECT twinkle_shutter_object;
 
 struct shutter_vars {
     NJS_OBJECT *object;
+#if REGION <= REGION_JAPAN
     Uint8 unk_04[4];
+#else
+    Float bottom; /* the height it starts at, and lowers back to */
+#endif
     Float top; /* the height it rises to */
 };
 
@@ -64,6 +83,7 @@ struct shutter_vars {
 /* the steps a rising shutter has waited */
 #define SHUTTER_WAITED(work) ((work)->tick)
 
+#if REGION <= REGION_JAPAN
 /* shutter modes. a set entry whose scale x is below 0 starts in SHUTTER_HELD */
 enum shutter_mode {
     SHUTTER_INIT,
@@ -71,6 +91,18 @@ enum shutter_mode {
     SHUTTER_HELD, /* until player 0 rides */
     SHUTTER_RISING
 };
+#else
+/* shutter modes. a set entry whose scale x is below 0 starts in
+ * SHUTTER_HELD. a rising shutter keeps the mode it rose from in
+ * work->submode */
+enum shutter_mode {
+    SHUTTER_INIT,
+    SHUTTER_SHUT, /* until player 0 comes within SHUTTER_NEAR units */
+    SHUTTER_HELD, /* until player 0 rides */
+    SHUTTER_RISING, /* one that was held lowers once player 0 stops riding */
+    SHUTTER_LOWERING /* back to SHUTTER_HELD at the bottom */
+};
+#endif
 
 static struct collision_shape twinkle_shutter_shape[1] = {
     {SHAPE_RECTANGLE,
@@ -90,9 +122,13 @@ static void twinkle_shutter_destroy(struct task *task)
     task_kill(task);
 }
 
+#if REGION <= REGION_JAPAN
 /* on a frame's first step, draw the shutter offset by work->scl along the
  * world's axes. init zeroes scl.y and scl.z, so outside the set editor only
  * scale x offsets it */
+#else
+/* on a frame's first step, draw the shutter */
+#endif
 static void twinkle_shutter_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -101,7 +137,9 @@ static void twinkle_shutter_draw(struct task *task)
     if (frame_step == 0) {
         texture_set_stage();
         njPushMatrix(NULL);
+#if REGION <= REGION_JAPAN
         njTranslateV(NULL, &work->scl);
+#endif
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
         draw_tree(VARS(work)->object);
@@ -177,6 +215,7 @@ static void twinkle_shutter_draw_face(struct task *task)
 #endif
 }
 
+#if REGION <= REGION_JAPAN
 /* scroll the face until player 0 comes near or rides. the shutter then waits,
  * and rises SHUTTER_RISE with its face scrolling back */
 void twinkle_shutter_step(struct task *task)
@@ -253,3 +292,127 @@ void twinkle_shutter_step(struct task *task)
         }
     }
 }
+#else
+/* scroll the face until player 0 comes near, or for a held shutter rides.
+ * the shutter then waits, and rises SHUTTER_RISE with its face scrolling
+ * back. one that was held lowers again once player 0 no longer rides */
+void twinkle_shutter_step(struct task *task)
+{
+    struct task_work *work;
+    NJS_OBJECT *object;
+
+    work = task->work;
+    /* @hack redundant: a never-run store of the mode, which gives
+     * player_work's address R11 and collision_register's R8 (MOV.L
+     * @(disp,PC),R11 at 0x0c907350, R8 at 0x0c90735a); without it, 13 of 345
+     * words differ */
+    if (0) {
+        work->mode = SHUTTER_LOWERING;
+    }
+    if (placement_try_leave_by(task, SHUTTER_RANGE)) {
+        return;
+    }
+    if (stage_get_stage_act() != SHUTTER_ACT) {
+        return;
+    }
+    object = &twinkle_shutter_object;
+    if (edit_mode) {
+        VARS(work)->object = object;
+        /* @hack redundant: the model stored again, never run, which keeps
+         * 0x400 in R9 (SHLL8 R9 at 0x0c907358); without it, 18 of 345 words
+         * differ */
+        if (0) {
+            VARS(work)->object = object;
+        }
+        twinkle_shutter_draw_face(task);
+    } else {
+        switch (work->mode) {
+        case SHUTTER_INIT:
+            if (work->scl.x < 0.0F) {
+                work->mode = SHUTTER_HELD;
+            } else {
+                work->mode = SHUTTER_SHUT;
+            }
+            work->scl.x = 0.0F;
+            work->scl.y = work->scl.z = 0.0F;
+            VARS(work)->top = work->pos.y + SHUTTER_RISE;
+            VARS(work)->bottom = work->pos.y;
+            work->submode = SHUTTER_INIT;
+            VARS(work)->object = object;
+            task->destructor = twinkle_shutter_destroy;
+            task->draw = twinkle_shutter_draw_face;
+            collision_init(task, twinkle_shutter_shape, COLLISION_OBJECT, 1, 1);
+            task->work->collision->radius = SHUTTER_REACH;
+            break;
+        case SHUTTER_SHUT:
+            if (njDistanceP2P(&work->pos, &player_work[0]->pos) <
+                SHUTTER_NEAR) {
+                work->submode = work->mode;
+                work->mode = SHUTTER_RISING;
+            }
+            if ((SHUTTER_SCROLL(work) += SCROLL_SPEED) >= SCROLL_END) {
+                SHUTTER_SCROLL(work) = 0;
+            }
+            twinkle_shutter_draw_face(task);
+            collision_register(work);
+            break;
+        case SHUTTER_HELD:
+            if (player_work[0]->submode == PLAYER_MODE_RIDE) {
+                work->submode = work->mode;
+                work->mode = SHUTTER_RISING;
+            }
+            if ((SHUTTER_SCROLL(work) += SCROLL_SPEED) >= SCROLL_END) {
+                SHUTTER_SCROLL(work) = 0;
+            }
+            twinkle_shutter_draw_face(task);
+            collision_register(work);
+            break;
+        case SHUTTER_RISING:
+            if (player_work[0]->submode != PLAYER_MODE_RIDE &&
+                work->submode == SHUTTER_HELD) {
+                work->mode = SHUTTER_LOWERING;
+            }
+            if (SHUTTER_WAITED(work)++ > SHUTTER_WAIT) {
+                SHUTTER_WAITED(work) = SHUTTER_WAIT;
+                if ((work->pos.y += SHUTTER_SPEED) > VARS(work)->top) {
+                    work->pos.y = VARS(work)->top;
+                } else {
+                    sound_play_at_for(SE_SHUTTER, (int)work, 1, 0, work->pos.x,
+                                      work->pos.y, work->pos.z, 2);
+                }
+            }
+            /* @hack spelling: <= 0, which for the unsigned scroll is == 0,
+             * keeps the image's CMP/PL R0 at 0x0c907726. as == 0, 2 of 195
+             * words differ */
+            if ((SHUTTER_SCROLL(work) -= SCROLL_SPEED) <= 0) {
+                SHUTTER_SCROLL(work) = SCROLL_END;
+            }
+            collision_register(work);
+            VARS(work)->object->model->mats[FACE_MATERIAL].attr_texId =
+                FACE_RISING_TEXTURE;
+            twinkle_shutter_draw_face(task);
+            VARS(work)->object->model->mats[FACE_MATERIAL].attr_texId =
+                FACE_STILL_TEXTURE;
+            break;
+        case SHUTTER_LOWERING:
+            if ((work->pos.y -= SHUTTER_SPEED) < VARS(work)->bottom) {
+                work->pos.y = VARS(work)->bottom;
+                work->mode = SHUTTER_HELD;
+                SHUTTER_WAITED(work) = 0;
+            } else {
+                sound_play_at_for(SE_SHUTTER, (int)work, 1, 0, work->pos.x,
+                                  work->pos.y, work->pos.z, 2);
+            }
+            if (player_work[0]->submode == PLAYER_MODE_RIDE) {
+                work->mode = SHUTTER_RISING;
+            }
+            if ((SHUTTER_SCROLL(work) += SCROLL_SPEED) >= SCROLL_END) {
+                SHUTTER_SCROLL(work) = 0;
+            }
+            twinkle_shutter_draw_face(task);
+            collision_register(work);
+            break;
+        }
+    }
+}
+#endif

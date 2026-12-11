@@ -184,6 +184,7 @@ static struct texture_anim land_anim_water = {
 /* the tasks running, 0 or 1. a task waits in land_anim_step while one runs,
  * or while the set editor is open */
 static int land_anim_count = 0;
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT *land_anim_solid_objects[SOLID_OBJECTS + 1] = {
     &casino_act0_land_136_object, &casino_act0_land_2_object,
     &casino_act0_land_4_object,   &casino_act0_land_5_object,
@@ -229,6 +230,55 @@ static NJS_OBJECT *land_anim_solid_objects[SOLID_OBJECTS + 1] = {
     &casino_act0_land_144_object, &casino_act0_land_145_object,
     &casino_act0_land_147_object, NULL,
 };
+#else
+/* act 0's solid objects. US 1.005 has no NULL after them, as Japan 1.007
+ * has: hook.c's data follows the last */
+static NJS_OBJECT *land_anim_solid_objects[SOLID_OBJECTS] = {
+    &casino_act0_land_136_object, &casino_act0_land_2_object,
+    &casino_act0_land_4_object,   &casino_act0_land_5_object,
+    &casino_act0_land_6_object,   &casino_act0_land_0_object,
+    &casino_act0_land_8_object,   &casino_act0_land_9_object,
+    &casino_act0_land_10_object,  &casino_act0_land_22_object,
+    &casino_act0_land_25_object,  &casino_act0_land_26_object,
+    &casino_act0_land_29_object,  &casino_act0_land_38_object,
+    &casino_act0_land_39_object,  &casino_act0_land_40_object,
+    &casino_act0_land_41_object,  &casino_act0_land_42_object,
+    &casino_act0_land_43_object,  &casino_act0_land_44_object,
+    &casino_act0_land_46_object,  &casino_act0_land_47_object,
+    &casino_act0_land_49_object,  &casino_act0_land_51_object,
+    &casino_act0_land_52_object,  &casino_act0_land_53_object,
+    &casino_act0_land_57_object,  &casino_act0_land_58_object,
+    &casino_act0_land_59_object,  &casino_act0_land_60_object,
+    &casino_act0_land_76_object,  &casino_act0_land_80_object,
+    &casino_act0_land_84_object,  &casino_act0_land_98_object,
+    &casino_act0_land_100_object, &casino_act0_land_103_object,
+    &casino_act0_land_104_object, &casino_act0_land_105_object,
+    &casino_act0_land_108_object, &casino_act0_land_110_object,
+    &casino_act0_land_111_object, &casino_act0_land_112_object,
+    &casino_act0_land_213_object, &casino_act0_land_214_object,
+    &casino_act0_land_215_object, &casino_act0_land_216_object,
+    &casino_act0_land_217_object, &casino_act0_land_218_object,
+    &casino_act0_land_219_object, &casino_act0_land_220_object,
+    &casino_act0_land_221_object, &casino_act0_land_222_object,
+    &casino_act0_land_223_object, &casino_act0_land_224_object,
+    &casino_act0_land_225_object, &casino_act0_land_226_object,
+    &casino_act0_land_227_object, &casino_act0_land_228_object,
+    &casino_act0_land_229_object, &casino_act0_land_230_object,
+    &casino_act0_land_231_object, &casino_act0_land_123_object,
+    &casino_act0_land_124_object, &casino_act0_land_125_object,
+    &casino_act0_land_126_object, &casino_act0_land_127_object,
+    &casino_act0_land_128_object, &casino_act0_land_132_object,
+    &casino_act0_land_133_object, &casino_act0_land_232_object,
+    &casino_act0_land_233_object, &casino_act0_land_234_object,
+    &casino_act0_land_134_object, &casino_act0_land_135_object,
+    &casino_act0_land_1_object,   &casino_water_object,
+    &casino_act0_land_138_object, &casino_act0_land_139_object,
+    &casino_act0_land_140_object, &casino_act0_land_141_object,
+    &casino_act0_land_142_object, &casino_act0_land_143_object,
+    &casino_act0_land_144_object, &casino_act0_land_145_object,
+    &casino_act0_land_147_object,
+};
+#endif
 /* the entries land_anim_find_solid finds for land_anim_solid_objects, ending
  * in NULL */
 static struct land_entry *land_anim_solid_entries[SOLID_OBJECTS + 1];

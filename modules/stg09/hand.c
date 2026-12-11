@@ -35,6 +35,11 @@ extern NJS_ACTION hand_action;
 
 #define SE_CLAW 271 /* refreshed each step of a grab */
 #define SE_JAWS 272 /* as the jaws take player 0, and as they let it go */
+#if REGION > REGION_JAPAN
+#define SE_RINGS_BURST                                                         \
+    0x330 /* with SE_RINGS_LOST, as a shake throws a burst                     \
+           */
+#endif
 
 /* frames of the action. while the jaws hold nothing, the checks test the
  * grip's shape only from GRIP_FIRST to GRIP_LAST. while they hold player 0,
@@ -46,8 +51,13 @@ extern NJS_ACTION hand_action;
 
 /* the steps the hand waits after it starts and after each grab */
 #define GRAB_WAIT 100
+#if REGION <= REGION_JAPAN
 /* the hand grabs only while switch GRAB_SWITCH is on and the gold heap holds
  * HEAP_MOST rings or fewer */
+#else
+/* the hand grabs only while switch GRAB_SWITCH is on and the gold heap holds
+ * fewer than HEAP_MOST rings */
+#endif
 #define GRAB_SWITCH 1
 #define HEAP_MOST 9999
 /* the launch_steps a grab adds to player 0's */
@@ -83,6 +93,10 @@ enum hand_mode {
     HAND_RETURNING
 };
 
+#if REGION > REGION_JAPAN
+#include "stg09/hand/values.inc"
+
+#endif
 static Float hand_frame_rate = 0.3F; /* the action's frames a step */
 static Float dat_0cb14bdc = 80.0F;
 static Float dat_0cb14be0 = 90.0F;
@@ -101,7 +115,13 @@ static Float hand_burst_rise = 2.0F;
 /* the rings' spread and scale, for coin_spray_add */
 static Float hand_ring_spread = 3.0F;
 static Float hand_ring_scale = 1.0F;
+#if REGION <= REGION_JAPAN
 static int hand_burst_rings = 9; /* the rings in a burst */
+#else
+/* the rings in a burst, which US 1.005 changes: it comes from the disc,
+ * through values.inc */
+static int hand_burst_rings = {VALUE_1};
+#endif
 /* the grip, which follows the midpoint of the jaws' tips, and the hand */
 static struct collision_shape hand_shapes[2] = {
     {
@@ -261,6 +281,7 @@ static void hand_sum(const Float *right, const Float *left, Float *out)
     *out = *left + *right;
 }
 
+#if REGION <= REGION_JAPAN
 static void hand_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -551,6 +572,294 @@ static void hand_run(struct task *task)
     }
     collision_register(work);
 }
+#else
+static void hand_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct collision_work *collision;
+    Float frame;
+    struct task_work *player;
+    Float gap;
+    Float rise;
+    Float across;
+    Float ground;
+    /* @hack spelling: the sums into the tips, the grip and the center, and the
+     * speed's walk, take their arrays as (&v)->elements, whose address SHC
+     * forms from the stack pointer at each use. as v.elements, the object
+     * builds 64 bytes shorter, and 864 of hand_run's 974 words differ */
+    union point_floats center;
+    union point_floats first;
+    union point_floats second;
+    union point_floats first_axis;
+    union point_floats second_axis;
+    union point_floats normal;
+    union point_floats first_offset;
+    union point_floats second_offset;
+    union point_floats height;
+    union point_floats midpoint;
+    union point_floats first_tip;
+    union point_floats second_tip;
+    union point_floats grip;
+    NJS_POINT3 grip_pos;
+    NJS_VECTOR grip_normal;
+    union point_floats speed;
+    NJS_VECTOR burst;
+    int count;
+    int rings;
+    int i;
+    int pitch;
+    int yaw;
+    int roll;
+    Sint8 nearest;
+    Angle ang;
+
+    /* @hack redundant: a copy of second_axis to itself that never runs.
+     * without it, the object no longer matches */
+    if (0) {
+        second_axis = *&second_axis;
+    }
+    if (placement_try_leave_by(task, RANGE)) {
+        return;
+    }
+    hand_draw(task);
+    if (placement_editing(task)) {
+        return;
+    }
+    /* @hack spelling: the test for the wrap to 0, written <= 0 for the image's
+     * CMP/PL (0x0c912f8a). the decrement undoes the wrap, which holds the timer
+     * at 65535. as == 0, the test is TST, and 2 of hand_run's 974 words
+     * differ */
+    if (++TASK_TIMER(work) <= 0) {
+        --TASK_TIMER(work);
+    }
+    collision = work->collision;
+    collision->shapes[GRIP_SHAPE].flags |= SHAPE_OFF;
+    switch (work->mode) {
+    case HAND_WAITING:
+        player = player_work[nearest = player_nearest(&work->pos)];
+        if (TASK_TIMER(work) <= GRAB_WAIT || !switch_is_on(GRAB_SWITCH) ||
+            gold_heap_get_rings() >= HEAP_MOST) {
+            break;
+        }
+        if ((Sint16)ring_count() > 0) {
+            player_get(0)->launch_steps += GRAB_LOCK;
+            player_set_speed(0, 0.0F, 0.0F, 0.0F);
+            player_event_stop(nearest);
+            work->mode = HAND_GRABBING;
+            work->timer = 0;
+            HOLDING(work) = FALSE;
+            FALL_STEPS(work) = 0;
+            restart_save(&player->pos, &player->ang);
+        } else {
+            switch_set(GRAB_SWITCH, FALSE);
+        }
+        break;
+    case HAND_RETURNING:
+        frame = GRIP_LAST - (TASK_TIMER(work) * hand_frame_rate);
+        if (frame < 0.0F) {
+            work->mode = HAND_WAITING;
+            work->timer = 0;
+        }
+        break;
+    case HAND_GRABBING:
+        frame = TASK_TIMER(work) * hand_frame_rate;
+        player = player_work[0];
+        gap = -1.0F;
+        rise = VARS(work)->rise;
+#ifdef NONMATCHING
+        /* GCC can't see that grip is set wherever it is read: the hold below
+         * reads it only where gap is above 0, which only a pose sets */
+        grip.point = (NJS_POINT3){0.0F, 0.0F, 0.0F};
+        /* GCC can't see that hand_pose sets second wherever it sets first:
+         * pose_action always returns TRUE */
+        second.point = (NJS_POINT3){0.0F, 0.0F, 0.0F};
+#endif
+        if (hand_pose(frame, &first.point, &first_axis.vector, &second.point,
+                      &second_axis.vector)) {
+            /* each tip lies hand_jaw_length down its jaw's y axis. normal,
+             * the unit sum of the two offsets, is the way the jaws point.
+             * grip lies player 0's height past the tips' midpoint along
+             * normal. the grip's shape goes to center, 1 unit past the midpoint
+             * along normal */
+            first_offset.vector = first_axis.vector;
+            second_offset.vector = second_axis.vector;
+            {
+                Float *at = first_offset.elements;
+
+                *at++ *= -hand_jaw_length;
+                *at++ *= -hand_jaw_length;
+                *at *= -hand_jaw_length;
+            }
+            {
+                Float *at = second_offset.elements;
+
+                *at++ *= -hand_jaw_length;
+                *at++ *= -hand_jaw_length;
+                *at *= -hand_jaw_length;
+            }
+            hand_sum((&first)->elements, (&first_offset)->elements,
+                     (&first_tip)->elements);
+            hand_sum((&second)->elements, (&second_offset)->elements,
+                     (&second_tip)->elements);
+            hand_sum(second_tip.elements, first_tip.elements,
+                     midpoint.elements);
+            {
+                Float *at = midpoint.elements;
+
+                *at++ *= 0.5F;
+                *at++ *= 0.5F;
+                *at *= 0.5F;
+            }
+            hand_sum(second_offset.elements, first_offset.elements,
+                     normal.elements);
+            njUnitVector(&normal.vector);
+            height.vector = normal.vector;
+            {
+                Float *at = height.elements;
+
+                *at++ *= player_get(0)->consts.height;
+                *at++ *= player_get(0)->consts.height;
+                *at *= player_get(0)->consts.height;
+            }
+            hand_sum((&midpoint)->elements, (&height)->elements,
+                     (&grip)->elements);
+            hand_sum((&midpoint)->elements, (&normal)->elements,
+                     (&center)->elements);
+            rise = center.point.y - collision->shapes[GRIP_SHAPE].center.y;
+            collision->shapes[GRIP_SHAPE].center = center.point;
+            collision->radius =
+                njScalor(&collision->shapes[GRIP_SHAPE].center) + GRIP_REACH;
+            gap = njDistanceP2P(&first_tip.point, &second_tip.point);
+        }
+        if (HOLDING(work) && gap > 0.0F) {
+            /* hold player 0 at the grip, placed in the world. its y angle is
+             * the hand's. its x and z angles are both normal's angle from
+             * straight up */
+            njPushMatrix(&_unit_matrix_);
+            njTranslateV(NULL, &work->pos);
+            TURN_VIA(njRotateY, work->ang.y, ang);
+            njCalcPoint(NULL, &grip.point, &grip_pos);
+            njCalcVector(NULL, &normal.vector, &grip_normal);
+            njPopMatrix(1);
+            across = njSqrt((grip_normal.x * grip_normal.x) +
+                            (grip_normal.z * grip_normal.z));
+            pitch = (int)(atan2f(across, grip_normal.y) * ANGLE_PER_RADIAN);
+            yaw = work->ang.y;
+            roll = (int)(atan2f(across, grip_normal.y) * ANGLE_PER_RADIAN);
+            player_set_angles(0, pitch, yaw, roll);
+            player_set_position(0, grip_pos.x, grip_pos.y, grip_pos.z);
+            if ((Sint16)ring_count() > 0 && !(frame < SHAKE_FIRST) &&
+                !(frame > SHAKE_LAST)) {
+                count = 1;
+                ground = player_get(0)->shadow.below +
+                         (rand() * (BOUNCE_HEIGHT * RAND_SCALE));
+                {
+                    Float *at = (&speed)->elements;
+
+                    *at++ = 0.0F;
+                    *at++ = 1.0F;
+                    *at = 0.0F;
+                }
+                coin_spray_add(&grip_pos, &speed.vector, hand_ring_spread,
+                               ground, hand_ring_scale);
+                if (VARS(work)->rise > 0.0F && rise < 0.0F) {
+                    sound_play(SE_RINGS_LOST, 0, 0, 0);
+                    sound_play(SE_RINGS_BURST, 0, 0, 0);
+                    burst.x = 0.0F;
+                    burst.y = hand_burst_rise + (0.5F * VARS(work)->rise);
+                    burst.z = 0.0F;
+                    for (i = 0; i < hand_burst_rings; ++i) {
+                        coin_spray_add(&grip_pos, &burst, hand_ring_spread,
+                                       ground, hand_ring_scale);
+                    }
+                    count += hand_burst_rings;
+                }
+                if (VARS(work)->rise < 0.0F && rise > 0.0F) {
+                    sound_play(SE_RINGS_LOST, 0, 0, 0);
+                    sound_play(SE_RINGS_BURST, 0, 0, 0);
+                    burst.x = 0.0F;
+                    burst.y = hand_burst_rise + (0.5F * VARS(work)->rise);
+                    burst.z = 0.0F;
+                    for (i = 0; i < hand_burst_rings; ++i) {
+                        coin_spray_add(&grip_pos, &burst, hand_ring_spread,
+                                       ground, hand_ring_scale);
+                    }
+                    count += hand_burst_rings;
+                }
+                rings = (Sint16)ring_count();
+                if (rings < count) {
+                    count = rings;
+                }
+                ring_add(-count);
+                gold_heap_set_rings(gold_heap_get_rings() + count);
+            }
+            if (!(frame < SHAKE_FIRST) && !(frame > SHAKE_LAST)) {
+                if (VARS(work)->rise > 0.0F && rise < 0.0F) {
+                    vibration_start(0, 3, 20, 1);
+                }
+                if (VARS(work)->rise < 0.0F && rise > 0.0F) {
+                    vibration_start(0, 4, 15, 1);
+                }
+            }
+            if (gap > 0.0F && gap > hand_open_gap) {
+                count = (Sint16)ring_count();
+                ring_add(-count);
+                gold_heap_set_rings(gold_heap_get_rings() + count);
+                player_set_mode(0, PLAYER_MODE_RESET);
+                HOLDING(work) = FALSE;
+                counter_set(1, gold_heap_get_rings());
+                counter_set(2, gold_heap_get_rings());
+                sound_play(SE_JAWS, 0, 0, 0);
+                work->mode = HAND_LETTING_GO;
+            }
+        } else {
+            HOLDING(work) = FALSE;
+            if (VARS(work)->gap > gap && hand_grip_gap > gap &&
+                (work->collision->flags & COLLISION_HIT)) {
+                GRIPPED_AT(work) = player->pos;
+                sound_play(SE_JAWS, 0, 0, 0);
+                HOLDING(work) = TRUE;
+            }
+            if (gap > 0.0F && !(frame > GRIP_LAST) && !(frame < GRIP_FIRST)) {
+                collision->shapes[GRIP_SHAPE].flags &= ~SHAPE_OFF;
+            }
+            if (frame > GRIP_LAST && !HOLDING(work)) {
+                work->mode = HAND_RETURNING;
+                work->timer = 0;
+                switch_set(GRAB_SWITCH, FALSE);
+            }
+        }
+        if (gap > 0.0F) {
+            VARS(work)->gap = gap;
+        }
+        VARS(work)->rise = rise;
+        if (!(frame < hand_motion.nbFrame - 1.0F)) {
+            if (HOLDING(work)) {
+                player_set_mode(0, PLAYER_MODE_RESET);
+            }
+            HOLDING(work) = FALSE;
+            work->mode = HAND_WAITING;
+            work->timer = 0;
+        }
+        sound_play_for(SE_CLAW, (int)work, 1, 0, 5);
+        break;
+    case HAND_LETTING_GO:
+        frame = TASK_TIMER(work) * hand_frame_rate;
+        if (!(frame < hand_motion.nbFrame - 1.0F)) {
+            work->mode = HAND_WAITING;
+            work->timer = 0;
+        }
+        /* no break: a break moves collision_register's call from the image's
+         * R3 to R2 (0x0c9138d2). with one, 2 of hand_run's 974 words differ */
+    }
+    collision_register(work);
+    /* @hack redundant: a call that never runs. without it, the object no
+     * longer matches */
+    if (0U) {
+        switch_is_on(rise);
+    }
+}
+#endif
 
 static void hand_draw(struct task *task)
 {

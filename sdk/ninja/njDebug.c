@@ -109,6 +109,11 @@ void njPrintColor(Uint32 c)
 #define FONT_COLUMNS 16
 /* a character's side in texture coordinates */
 #define FONT_CELL (1.0F / FONT_COLUMNS)
+#if REGION > REGION_JAPAN
+/* a character's u and v start CELL_INSET inside its cell, and its right and
+ * bottom edges lie on its cell's */
+#define CELL_INSET (1.0F / 1024)
+#endif
 
 /* send character c, its top left corner at x, y in pixels, as a strip of four
  * 32-byte vertices. each vertex is written from its color back to its control
@@ -139,12 +144,21 @@ void njCharacter(Sint16 x, Sint16 y, char c)
     /* unsigned, so that codes 128 to 255 take rows 8 to 15, the texture's
      * bottom half */
     ch = c;
+#if REGION <= REGION_JAPAN
     col = ch % FONT_COLUMNS;
     row = ch / FONT_COLUMNS;
     left = col * FONT_CELL;
     top = row * FONT_CELL;
     right = left + FONT_CELL;
     bottom = top + FONT_CELL;
+#else
+    col = ch & (FONT_COLUMNS - 1);
+    row = ch >> 4;
+    left = (col * FONT_CELL) + CELL_INSET;
+    top = (row * FONT_CELL) + CELL_INSET;
+    right = left + (FONT_CELL - CELL_INSET);
+    bottom = top + (FONT_CELL - CELL_INSET);
+#endif
     print_sq += 7;
     SQ_PUT(Uint32, print_color);
     SQ_PUT(Float, top);
@@ -249,6 +263,14 @@ void njPrintD(Int loc, Int val, Int digit)
     Sint16 x;
     Sint16 y;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a read of x that never runs, which deals x R11 and
+     * the hoisted 1000 R9 (0x8c640b0a, 0x8c640b50); without
+     * it, 185 of 308 words differ */
+    if (0) {
+        (void)x;
+    }
+#endif
     PRINT_OPEN();
     x = (Sint16)(loc >> 16) * print_size;
     y = (Sint16)loc * print_size;
@@ -335,7 +357,12 @@ void njPrintH(Int loc, Uint32 val, Int digit)
     x = (Sint16)(loc >> 16) * print_size;
     y = (Sint16)loc * print_size;
     for (i = digit - 1; i >= 0; i--) {
+#if REGION <= REGION_JAPAN
         d = (val >> (i * 4)) & 0xf;
+#else
+        /* @hack type: the shift's count unsigned, where i * 4 would do */
+        d = (val >> (i * (Uint32)4)) & 0xf;
+#endif
         njCharacter(x, y, print_digits[d]);
         x += print_size;
     }

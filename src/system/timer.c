@@ -44,7 +44,12 @@
 static int dat_8c1d4878 = 6;
 int debug_page = 0;
 Bool draw_off = FALSE;
+#if REGION <= REGION_JAPAN
 static int dat_8c1d4884 = 0;
+#else
+/* Japan's data has a fourth word here, dat_8c1d4884, which nothing names.
+ * US 1.005 has none: player.c's data follows draw_off */
+#endif
 
 static int dat_8c795150;
 /* the counts timer_show_counts prints. timer_start sets each to -1, and

@@ -4,7 +4,9 @@
 #include <sg_xpt.h>
 #include <stdlib.h>
 
+#if REGION <= REGION_JAPAN
 #include "al_race/coconut_speed.h"
+#endif
 #include "al_race/item.h"
 #include "al_race/palm_coconut.h"
 #include "al_race/racer.h"
@@ -108,6 +110,11 @@ static struct collision_shape palm_coconut_shapes[1] = {
  * the coconut */
 static struct palm_coconut_start palm_coconut_kind = {
     0, &dat_0cbd12e8, {palm_coconut_shapes, 1, 40.0F}, NULL, NULL, NULL};
+#if REGION > REGION_JAPAN
+/* a zero word ahead of palm_coconut_start's drop_speed in US 1.005, which
+ * nothing reads */
+static Sint32 palm_coconut_unread = 0;
+#endif
 
 void palm_coconut_create(int lane, NJS_POINT3 *pos, struct angles *ang,
                          struct task *owner)
@@ -172,6 +179,7 @@ int palm_coconut_get_rest(NJS_POINT3 *pos, int lane)
     return found;
 }
 
+#if REGION <= REGION_JAPAN
 static void palm_coconut_start(struct task *task, void *arg)
 {
     struct palm_coconut_start *start = arg;
@@ -204,6 +212,33 @@ owner_setup:
 owner_copy:
     coconut->owner = start->owner;
 }
+#else
+static void palm_coconut_start(struct task *task, void *arg)
+{
+    struct palm_coconut_start *start = arg;
+    struct collision_list *list;
+    struct task_work *work = task->work;
+    struct palm_coconut *coconut = PALM_COCONUT(task);
+    /* the velocity a coconut falls from its palm at: x is drawn at random
+     * from -0.5 up to -0.25 for each coconut and the whole vector copied, so
+     * y and z stay 0 */
+    static NJS_VECTOR drop_speed = {0.0F, 0.0F, 0.0F};
+
+    list = &start->list;
+    work->pos = *start->pos;
+    work->ang = *start->ang;
+    work->scl = palm_coconut_unit;
+    object_collision_init(task, list, &palm_coconut_collision);
+    coconut->mode = PALM_COCONUT_FALLING;
+    coconut->lane = start->lane;
+    coconut->model = start->object->model;
+    coconut->list = list;
+    drop_speed.x = RANDOM(-0.5F, -0.25F);
+    coconut->speed = drop_speed;
+    coconut->spin = -(drop_speed.x * 364.0F);
+    coconut->owner = start->owner;
+}
+#endif
 
 static void palm_coconut_step(struct task *task)
 {

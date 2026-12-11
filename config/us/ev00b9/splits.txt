@@ -1,0 +1,21 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV00B9.PRS, E-102 arrives in the past
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb80e00
+C          0x0cb80e00  0x0cb8102c
+D          0x0cb8102c  0x0cb810c8
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev00b9/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev00b9/script.c                 P        0x0cb80020  0x0cb80820
+events/ev00b9/script.c                 C        0x0cb80e00  0x0cb81029
+events/ev00b9/script.c                 D        0x0cb8102c  0x0cb8109c
+events/shared/fade.c                   P        0x0cb80820  0x0cb809e0
+events/shared/fade.c                   D        0x0cb8109c  0x0cb810bc
+events/shared/sound.c                  P        0x0cb809e0  0x0cb80e00
+events/shared/sound.c                  D        0x0cb810bc  0x0cb810c8

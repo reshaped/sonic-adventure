@@ -1,0 +1,1 @@
+datum  SFPLY_cond_dfl  CSG  0x00000000  192

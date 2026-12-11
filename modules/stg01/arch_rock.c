@@ -187,7 +187,9 @@ static void arch_rock_step(struct task *task)
     struct task *child;
     struct task_work *piece;
     struct task_work *rock;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT **next;
+#endif
     NJS_OBJECT *part;
     Float x;
     Float y;
@@ -217,12 +219,18 @@ static void arch_rock_step(struct task *task)
             y = work->pos.y;
             z = work->pos.z;
             ang = work->ang.y;
+#if REGION <= REGION_JAPAN
             next = &arch_rock_top_parts[1];
+#endif
             for (i = 0; i < TOP_PIECES; ++i) {
                 child =
                     task_create_child(TASK_WORK, arch_rock_piece_start, task);
                 piece = child->work;
+#if REGION <= REGION_JAPAN
                 part = *next++;
+#else
+                part = arch_rock_top_parts[i + 1];
+#endif
                 PIECE(piece)->part = part;
                 piece->ang.x = 0;
                 piece->ang.y = ang;

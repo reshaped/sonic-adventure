@@ -5,6 +5,7 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
+#if REGION <= REGION_JAPAN
 /* what game_mode_step runs. MENU, SUMMARY, TUTORIAL and STAFF_ROLL load
  * their overlay and start it. they then move on to their _RUN mode, the
  * next value, which steps the overlay in the same call and every later
@@ -31,6 +32,44 @@ enum game_mode {
     GAME_MODE_STAFF_ROLL = 18, /* the staff roll, then the logo */
     GAME_MODE_STAFF_ROLL_RUN = 19
 };
+#else
+/* what game_mode_step runs. CARD_NOTICE, PAL_CHOICE, MENU, SUMMARY,
+ * TUTORIAL and STAFF_ROLL load their overlay and start it. they then move on
+ * to their _RUN mode, the next value, which steps the overlay in the same
+ * call and every later one. where the summary's start returns OVERLAY_EMPTY,
+ * SUMMARY moves to the story in GAME_MODE_FIELD instead */
+enum game_mode {
+    GAME_MODE_BOOT = 0,
+    GAME_MODE_LOGO = 1,
+    GAME_MODE_TITLE = 2, /* the title, and the way to the stage select */
+    GAME_MODE_STAGE_SELECT = 3,
+    GAME_MODE_ACTION = 4, /* a stage with an end to reach */
+    GAME_MODE_FIELD = 5, /* a field or a garden */
+    /* the movie numbered movie_request. the opening, or the pads' quit, goes
+     * on to the menus, and any other movie to a stage */
+    GAME_MODE_MOVIE = 8,
+    GAME_MODE_TRIAL = 9, /* a stage picked from the menus */
+    GAME_MODE_MENU = 10, /* ADVERTISE's menus */
+    GAME_MODE_MENU_RUN = 11,
+    /* ALERTWND's notice that no port holds a memory card, then PAL_CHOICE */
+    GAME_MODE_CARD_NOTICE = 12,
+    GAME_MODE_CARD_NOTICE_RUN = 13,
+    /* the summary of the story so far, then the story */
+    GAME_MODE_SUMMARY = 16,
+    GAME_MODE_SUMMARY_RUN = 17,
+    GAME_MODE_TUTORIAL = 18, /* how to play, then the summary */
+    GAME_MODE_TUTORIAL_RUN = 19,
+    GAME_MODE_STAFF_ROLL = 20, /* the staff roll, then the logo */
+    GAME_MODE_STAFF_ROLL_RUN = 21,
+    /* on a PAL display, unless the console's menu handed back the display
+     * of a game left for it, ALERTWND's choice of the frame rate. then
+     * LOGO_WAIT */
+    GAME_MODE_PAL_CHOICE = 22,
+    GAME_MODE_PAL_CHOICE_RUN = 23,
+    GAME_MODE_LOGO_WAIT = 24, /* a frame, then LOGO_START */
+    GAME_MODE_LOGO_START = 25 /* boot_init, then the logo */
+};
+#endif
 
 /* what an overlay's start and step return. OVERLAY_EMPTY is -1 too, but
  * only the summary's start returns it */
@@ -86,7 +125,11 @@ enum menu_entrance {
  * name below is first declared here, even one only main.c uses */
 
 extern enum menu_entrance menu_entrance;
+#if REGION <= REGION_JAPAN
 /* the cable syCblCheckCable found at boot, which MOVIE.BIN reads too */
+#else
+/* the display syCblCheck found at boot, which MOVIE.BIN reads too */
+#endif
 extern int cable_mode;
 extern enum game_mode game_mode;
 /* Ninja's texture memory list, which display_reset_full gives it */
@@ -110,8 +153,13 @@ extern NJS_FOG_TABLE fog_table;
 void main(void);
 /* end the main loop after this frame, for LOADER.BIN */
 void game_leave(void);
+#if REGION <= REGION_JAPAN
 /* set up the system, the streams, the play history and the disc's error
  * hook, as the game boots */
+#else
+/* set up the system, the streams and the disc's error hook, as the game
+ * boots */
+#endif
 void game_init(void);
 /* run a frame of game_mode. return -1 after the stage select's reset, and
  * otherwise 0. main discards the result */
@@ -128,9 +176,18 @@ void texture_release_all(void);
  * perspective, and its view. reset its texture memory, drawing modes, fog
  * and culling too, and reseed rand() with 0xdead0cab */
 void display_reset_full(void);
+#if REGION <= REGION_JAPAN
 /* start the system for the cable syCblCheckCable finds, VGA or NTSC, and
  * pace frames at two vsyncs and two steps. set up sound, Ninja's buffers,
  * the VMU and the memory cards, and point per_info at the four ports */
+#else
+/* start the system for the display syCblCheck finds: VGA, PAL at 50 frames
+ * a second where the console's menu handed that back or, handed nothing, on
+ * a PAL console, else NTSC, and pace frames at two vsyncs and two steps. set
+ * up sound and Ninja's buffers, take the languages from the console's
+ * settings, set up the VMU and the memory cards, and point per_info at the
+ * four ports */
+#endif
 void system_boot_init(void);
 
 #endif

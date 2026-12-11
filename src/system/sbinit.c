@@ -20,11 +20,22 @@
 
 /* GD filesystem limits: open files, directory entries and init attempts */
 #define GD_FILES 8
+#if REGION <= REGION_JAPAN
 #define GD_ENTRIES 1920
+#else
+#define GD_ENTRIES 2100
+#endif
 #define GD_TRIES 8
 
 /* advance to the next 32-byte boundary, even if already aligned.
  * callers reserve 32 extra bytes for this adjustment */
+#if REGION > REGION_JAPAN
+/* the bytes of a directory of n entries in US 1.005's GD file system: 4
+ * fewer than shinobi.h's GDFS_DIRREC_SIZE (debug/host.c's storage starts
+ * there), as the loader's are */
+#define GD_DIRECTORY_SIZE(n) (GDFS_DIRREC_SIZE(n) - 4)
+
+#endif
 #define ALIGN_32(buffer) ((void *)(((Uint32)(buffer) & ~31) + 32))
 
 /* the end of the last bss section, as the linker puts it */
@@ -33,7 +44,11 @@ extern Uint8 *_BSG_END;
 static Uint8 pad_recv_buffer[PAD_BUFFER_SIZE + 32];
 static Uint8 pad_send_buffer[PAD_BUFFER_SIZE + 32];
 static Uint8 gd_work[GDFS_WORK_SIZE(GD_FILES) + 32];
+#if REGION <= REGION_JAPAN
 static Uint8 gd_directory[GDFS_DIRREC_SIZE(GD_ENTRIES) + 32];
+#else
+static Uint8 gd_directory[GD_DIRECTORY_SIZE(GD_ENTRIES) + 32];
+#endif
 
 void sbInitSystem(Int mode, Int frame, Int count)
 {

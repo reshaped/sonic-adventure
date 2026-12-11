@@ -1,3 +1,4 @@
+#if REGION <= REGION_JAPAN
 /* the movie player. it plays a list's movies one after another, each fading
  * as its entry in movies says. a list stops at its end or at the pads' quit.
  * the quit is A, B, X, Y and Start held together. a list stops early at a
@@ -10,15 +11,87 @@
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <sofdec.h>
+#else
+/* the movie player. it plays a list's movies one after another, each fading
+ * as its entry in movies says. a list stops at its end or at the pads' quit.
+ * the quit is A, B, X, Y and Start held together. a list stops early at a
+ * movie mwPlyCreateSofdec makes no player for, or whose sound ADX fails to
+ * decode. Start stops the opening too.
+ *
+ * US links Sofdec 1.12 (mwPly 1.23), whose init and create records and
+ * calls differ from the ones sdk/include declares, so they are declared
+ * here */
+#include <ninja.h>
+#include <sg_mwply.h>
+#include <sg_xpt.h>
+#include <shinobi.h>
+#include <string.h>
+#endif
 
+#if REGION <= REGION_JAPAN
 #include "draw/text.h"
+#endif
 #include "main.h"
 #include "movie/cast.h"
 #include "movie/movie.h"
+#if REGION > REGION_JAPAN
+#include "progress/movie.h"
+#endif
 #include "system/loader.h"
 #include "system/pad.h"
 #include "system/sbinit.h"
 
+#if REGION > REGION_JAPAN
+/* the records, calls and names below are Sofdec's and ADX's own */
+/* NOLINTBEGIN(readability-identifier-naming) */
+/* Sofdec 1.12's init record: the display's mode, its frame buffer format
+ * and count, and the display latency, in frames */
+typedef struct {
+    Sint32 mode;
+    Sint32 frame;
+    Sint32 count;
+    Sint32 latency;
+    Sint32 rsv[4];
+} MWS_PLY_INIT_SFD;
+/* Sofdec 1.12's create record: the stream's type, the most bits a second it
+ * reads, the largest frame it decodes, the frames it pools, the work area
+ * and its size, and how the frames are composed */
+typedef struct {
+    Sint32 ftype;
+    Sint32 max_bps;
+    Sint32 max_width;
+    Sint32 max_height;
+    Sint32 nfrm_pool_wk;
+    Sint8 *work;
+    Sint32 wksize;
+    Sint32 compo_mode;
+} MWS_PLY_CPRM_SFD;
+#define MWD_PLY_FTYPE_SFD 1
+
+void mwPlyInitSofdec(MWS_PLY_INIT_SFD *iprm);
+void mwPlyFinishSofdec(void);
+/* the bytes of work the player takes for the record's sizes */
+Sint32 mwPlyCalcWorkCprmSfd(Sint32 ftype, Sint32 max_bps, Sint32 max_width,
+                            Sint32 max_height, Sint32 nfrm_pool_wk);
+MWPLY mwPlyCreateSofdec(MWS_PLY_CPRM_SFD *cprm);
+void mwPlySetFastHalfpel(MWPLY mwply, Sint32 sw);
+void mwPlySetDispPos(MWPLY mwply, Float lx, Float ly);
+void mwPlySetDispSize(MWPLY mwply, Float sx, Float sy);
+void mwPlySetBright(MWPLY mwply, Sint32 val);
+void ADXT_ExecServer(void);
+/* NOLINTEND(readability-identifier-naming) */
+extern Sint32 adxpd_internal_error;
+
+/* 1 on a 50 Hz display */
+extern int dat_8c754c04;
+/* src/progress/movie.c's record of the display, which movie_main fills for
+ * movie_restore_display */
+extern int movie_display_mode;
+extern int movie_display_frame;
+extern int movie_display_count;
+extern int movie_game_display_mode;
+
+#endif
 /* a movie of the lists: its file and its fades */
 struct movie {
     char *file;
@@ -55,18 +128,42 @@ struct movie {
 #define LIST_OPENING 0
 #define LIST_CAST 7
 
+#if REGION <= REGION_JAPAN
 /* where the player decodes: the 3 MB from MODULE_AREA, addressed through
  * P1 */
 #define WORK ((Sint8 *)0x8c900000)
 #define WORK_SIZE 0x300000
+#else
+/* where the player decodes: from MODULE_AREA, addressed through P1 */
+#define WORK ((Sint8 *)0x8c900000)
+
+/* the largest stream the player is made for: its bits a second, its frame
+ * and the frames it pools */
+#define MAX_BPS 0x384000
+#define MAX_WIDTH 320
+#define MAX_HEIGHT 480
+#define POOL_FRAMES 6
+
+/* the cable_mode the movies take the VGA display for */
+#define CABLE_VGA 1
+/* the display mode of a 50 Hz display, interlaced */
+#define RESOLUTION_PAL 58
+
+/* a 50 Hz display shows the movie 48 lines higher, at 640 by 576 */
+#define PAL_Y (-48.0F)
+#define PAL_WIDTH 640.0F
+#define PAL_HEIGHT 576.0F
+#endif
 
 /* the brightness a fade in reaches, and a full fade out starts from */
 #define BRIGHT 192
 
+#if REGION <= REGION_JAPAN
 /* movie_display's modes: the display for the movies, and the game's */
 #define DISPLAY_MOVIES 0
 #define DISPLAY_GAME 1
 
+#endif
 /* where a movie is in its fades. movie_fade_step moves it on each frame */
 enum fade_state {
     FADE_IN, /* from dark, over FADE_IN_TIME */
@@ -79,7 +176,9 @@ enum fade_state {
 
 static void movie_fade_start(void);
 static int movie_fade_step(int list);
+#if REGION <= REGION_JAPAN
 static void movie_display(int mode, int list);
+#endif
 static void movie_vsync(void);
 
 static struct movie movies[10] = {
@@ -104,9 +203,15 @@ static Sint8 *movie_lists[9] = {movie_list0, movie_list1, movie_list2,
                                 movie_list6, movie_list7, movie_list8};
 
 static MWPLY movie_player;
+#if REGION <= REGION_JAPAN
 static MWS_PLY_CPRM_SFD movie_params;
 static MWE_PLY_STAT movie_stat;
 static Sint8 *movie_list;
+#else
+static MWS_PLY_INIT_SFD movie_init;
+static MWS_PLY_CPRM_SFD movie_params;
+static MWE_PLY_STAT movie_stat;
+#endif
 static int movie_current; /* the movie playing, as its index in movies */
 static Sint32 movie_ncount;
 static Sint32 movie_tscale;
@@ -115,10 +220,13 @@ static int movie_frame; /* frames since the movie started, one each vsync */
 static enum fade_state movie_fade_state;
 static int movie_fade_frame; /* the frame the fade out started at */
 static Bool movie_skipped; /* Start came during the fade in */
+#if REGION <= REGION_JAPAN
 /* 1 while the list plays on, and -1 after the pads' quit. 0 once a movie
  * stops the list early, or Start skips the opening */
 static int movie_result;
+#endif
 
+#if REGION <= REGION_JAPAN
 int movie_main(int list)
 {
     int i;
@@ -242,6 +350,161 @@ int movie_main(int list)
     }
     return movie_result;
 }
+#else
+/* play list. return 1 after the opening, 0 after any other list or once a
+ * movie stops the list early or Start skips the opening, and -1 after the
+ * pads' quit */
+int movie_main(int list)
+{
+    Sint8 *entries;
+    int i;
+    /* 1 while the list plays on, and -1 after the pads' quit. 0 once a
+     * movie stops the list early, or Start skips the opening */
+    int result;
+
+    i = 0;
+    result = 1;
+    if (list != LIST_CAST) {
+        movie_display_frame = NJD_FRAMEBUFFER_MODE_ARGB8888;
+    } else {
+        movie_display_frame = NJD_FRAMEBUFFER_MODE_RGB565;
+    }
+    if (cable_mode == CABLE_VGA) {
+        movie_display_mode = movie_game_display_mode = NJD_RESOLUTION_VGA;
+        movie_display_count = 2;
+    } else {
+        movie_display_count = 1;
+        if (dat_8c754c04 == 0) {
+            movie_display_mode = NJD_RESOLUTION_640x480_NTSCI;
+            movie_game_display_mode = NJD_RESOLUTION_640x480_NTSCNI;
+        } else {
+            movie_display_mode = RESOLUTION_PAL;
+            movie_game_display_mode = RESOLUTION_PAL;
+        }
+    }
+    njSetVSyncFunction(movie_vsync);
+    njWaitVSync();
+    movie_restore_display(0);
+    sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE_DMA);
+    pad_enable();
+    pad_scan();
+    if (list == LIST_CAST) {
+        cast_load();
+    }
+    memset(&movie_init, 0, sizeof(movie_init));
+    movie_init.mode = movie_display_mode;
+    movie_init.frame = movie_display_frame;
+    movie_init.count = movie_display_count;
+    movie_init.latency = 2;
+    mwPlyInitSofdec(&movie_init);
+    entries = movie_lists[list];
+    for (;;) {
+        /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+        movie_current = entries[i++];
+        if (movie_current == LIST_END) {
+            break;
+        }
+        if (movie_current == LIST_REPEAT) {
+            i = 0;
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+            movie_current = entries[i++];
+        }
+        memset(&movie_params, 0, sizeof(movie_params));
+        movie_params.ftype = MWD_PLY_FTYPE_SFD;
+        movie_params.compo_mode = 0;
+        movie_params.max_bps = MAX_BPS;
+        movie_params.max_width = MAX_WIDTH;
+        movie_params.max_height = MAX_HEIGHT;
+        movie_params.nfrm_pool_wk = POOL_FRAMES;
+        movie_params.wksize = mwPlyCalcWorkCprmSfd(
+            movie_params.ftype, movie_params.max_bps, movie_params.max_width,
+            movie_params.max_height, movie_params.nfrm_pool_wk);
+        movie_params.work = WORK;
+        if ((movie_player = mwPlyCreateSofdec(&movie_params)) == NULL) {
+            result = 0;
+            break;
+        }
+        if (list == LIST_OPENING || list == LIST_CAST) {
+            mwPlySetFastHalfpel(movie_player, 1);
+        }
+        if (cable_mode != CABLE_VGA && dat_8c754c04 == 1) {
+            mwPlySetDispPos(movie_player, 0.0F, PAL_Y);
+            mwPlySetDispSize(movie_player, PAL_WIDTH, PAL_HEIGHT);
+        }
+        movie_fade_start();
+        mwPlyStartFname(movie_player, (Sint8 *)movies[movie_current].file);
+        movie_frame = -1;
+        for (;;) {
+            njWaitVSync();
+            mwPlyStartFrame();
+            movie_frame++;
+            if (adxpd_internal_error != 0) {
+                result = 0;
+                adxpd_internal_error = 0;
+                break;
+            }
+            pad_scan();
+            if (pad_quit_pressed(0)) {
+                if (list == LIST_OPENING) {
+                    sbExitSystem();
+                    syBtExit();
+                } else {
+                    result = -1;
+                    break;
+                }
+            }
+            if (list == LIST_OPENING) {
+                if (per_info[0]->press & PDD_DGT_ST) {
+                    result = 0;
+                    if (movie_fade_state == FADE_IN) {
+                        movie_skipped = TRUE;
+                    } else {
+                        if (movie_fade_state == FADE_DONE) {
+                            break;
+                        }
+                        if (movie_fade_state == FADE_PLAY) {
+                            movie_fade_state = FADE_SKIP;
+                        }
+                    }
+                }
+            }
+            if (movie_fade_step(list)) {
+                break;
+            }
+            movie_stat = mwPlyGetStat(movie_player);
+            if (movie_stat == MWE_PLY_STAT_PLAYEND ||
+                movie_stat == MWE_PLY_STAT_ERROR) {
+                break;
+            }
+            if (list == LIST_CAST) {
+                cast_draw(movie_frame);
+            }
+            mwPlyExecServer();
+        }
+        mwPlyStop(movie_player);
+        njWaitVSync();
+        mwPlyDestroy(movie_player);
+        if (result <= 0) {
+            break;
+        }
+    }
+    mwPlyFinishSofdec();
+    if (list == LIST_CAST) {
+        cast_free();
+    }
+    njWaitVSync();
+    movie_restore_display(1);
+    njWaitVSync();
+    if (result >= 0) {
+        if (list == LIST_OPENING) {
+            result = 1;
+        } else {
+            result = 0;
+        }
+    }
+    return result;
+}
+#endif
 
 /* clear the skip and the cast's black, and start the movie's fades. a movie
  * that fades in starts dark */
@@ -256,9 +519,16 @@ static void movie_fade_start(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* step the fades a frame. returns 1 once the skip's fade out reaches dark,
  * and 0 otherwise. over the cast, a fade out raises the cast's black rather
  * than lowering the movie's brightness */
+#else
+/* step the fades a frame. returns 1 once the skip's fade out reaches dark,
+ * and 0 otherwise. over the cast, a fade out raises the cast's black rather
+ * than lowering the movie's brightness. on a 50 Hz display, the fade out
+ * starts at twice the movie's fade frame */
+#endif
 static int movie_fade_step(int list)
 {
     int level;
@@ -270,8 +540,13 @@ static int movie_fade_step(int list)
     case FADE_IN:
         level = movie_time * BRIGHT / FADE_IN_TIME;
         if (level >= BRIGHT) {
+#if REGION <= REGION_JAPAN
             movie_fade_state++;
             level = BRIGHT;
+#else
+            level = BRIGHT;
+            movie_fade_state++;
+#endif
             if (movie_skipped) {
                 movie_fade_state = FADE_SKIP;
             }
@@ -279,10 +554,22 @@ static int movie_fade_step(int list)
         mwPlySetBright(movie_player, level);
         break;
     case FADE_PLAY:
+#if REGION <= REGION_JAPAN
         if (movie_frame >= movies[movie_current].fade_frame) {
             movie_fade_frame = movie_frame;
             movie_fade_state++;
         }
+#else
+        if (cable_mode != CABLE_VGA && dat_8c754c04 == 1) {
+            if (movie_frame >= movies[movie_current].fade_frame * 2) {
+                movie_fade_frame = movie_frame;
+                movie_fade_state++;
+            }
+        } else if (movie_frame >= movies[movie_current].fade_frame) {
+            movie_fade_frame = movie_frame;
+            movie_fade_state++;
+        }
+#endif
         break;
     case FADE_OUT:
         if (list != LIST_CAST) {
@@ -343,6 +630,7 @@ static int movie_fade_step(int list)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 /* release every texture, and set the display up for mode. a VGA cable
  * takes VGA, and any other 640 by 480 NTSC, interlaced for the movies alone.
  * the movies take 32-bit color, but the cast's list takes 16-bit, as the
@@ -383,6 +671,7 @@ static void movie_display(int mode, int list)
     njPrintSize(16);
 }
 
+#endif
 /* the vsync function while the movies play */
 static void movie_vsync(void)
 {

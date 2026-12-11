@@ -10,6 +10,12 @@ SDE_ERR sdModuleRefInit(void)
 {
     Uint32 i;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of sdgWrkPtr. SHC 5.1 then deals #2
+     * in R13, #1 in R4 and temp in R14 (their profits tie), as the image
+     * does at 0x8c667240; without it, 15 of 79 words differ */
+    (void)sdgWrkPtr;
+#endif
     for (i = 0; i < SD_PORT_MAX; i++) {
         sdgWrkPtr->ports.all[i].number = 0;
         sdgWrkPtr->ports.all[i].used = false;

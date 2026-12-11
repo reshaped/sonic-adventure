@@ -1,0 +1,13 @@
+datum  knuckles_hint_pages  C  0x00000000  16
+datum  knuckles_hint_pages_english  C  0x00000010  16
+datum  knuckles_hint_pages_french  C  0x00000020  16
+datum  knuckles_hint_pages_spanish  C  0x00000030  16
+datum  knuckles_hint_pages_german  C  0x00000040  16
+datum  knuckles_hint_modes  C  0x00000050  12
+datum  knuckles_hint_languages  D  0x00000000  20
+datum  knuckles_hint_pick  D  0x00000014  12
+text  TEXT_1  C  0x0000005c  12
+text  TEXT_2  C  0x00000068  11
+text  TEXT_3  C  0x00000074  10
+text  TEXT_4  C  0x00000080  12
+text  TEXT_5  C  0x0000008c  15

@@ -1,0 +1,9 @@
+datum  buBuild  CSG  0x00000000  93
+datum  buHandlerNo  CSG  0x00000060  4
+datum  library_version  DSG  0x00000000  4
+datum  buInitializeFlag  DSG  0x00000004  4
+datum  drives_last_ready  BSG  0x00000000  4
+datum  drives_ready  BSG  0x00000004  4
+datum  drives_to_mount  BSG  0x00000008  4
+datum  drives_to_remove  BSG  0x0000000c  4
+datum  buWorkTop  BSG  0x00000010  4

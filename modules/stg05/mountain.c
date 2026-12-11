@@ -41,9 +41,15 @@
 extern NJS_TEXLIST obj_mountain_texlist;
 extern NJS_OBJECT knuckles_wall_object[1];
 extern NJS_OBJECT mountain_sky_0_object;
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT mountain_sky_1_object;
 extern NJS_OBJECT mountain_sky_2_object;
 extern NJS_OBJECT mountain_sky_3_object;
+#else
+extern NJS_OBJECT mountain_sky_1_object[];
+extern NJS_OBJECT mountain_sky_2_object[];
+extern NJS_OBJECT mountain_sky_3_object[];
+#endif
 extern NJS_OBJECT cloud_object;
 extern NJS_COLOR cloud_uvs[];
 extern NJS_OBJECT dat_0ca754a8;
@@ -756,7 +762,9 @@ static void mountain_sky_draw(struct task *task)
     NJS_POINT3 pos;
     NJS_ARGB material;
     NJS_OBJECT *object;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *part;
+#endif
 
     switch (act) {
     case 1:
@@ -803,12 +811,18 @@ static void mountain_sky_draw(struct task *task)
         object->model->center.z = center_z * SKY_BOUNDS;
         object->model->r = radius * SKY_BOUNDS;
         draw_model(object->model);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: each model through part, which puts each object in
          * the pool (0x0c913928 on); from the objects themselves, the pool holds
          * the members' addresses and 8 of 206 words differ */
         draw_model((part = &mountain_sky_1_object)->model);
         draw_model((part = &mountain_sky_2_object)->model);
         draw_model((part = &mountain_sky_3_object)->model);
+#else
+        draw_model(mountain_sky_1_object->model);
+        draw_model(mountain_sky_2_object->model);
+        draw_model(mountain_sky_3_object->model);
+#endif
         object->model->center.x = center_x;
         object->model->center.y = center_y;
         object->model->center.z = center_z;
@@ -1229,9 +1243,15 @@ static void cloud_destroy(struct task *task)
 static void mountain_updraft(void)
 {
     struct task_work *player = player_work[0];
+#if REGION <= REGION_JAPAN
     Float x = player->pos.x;
     Float y = player->pos.y + 2.5F;
     Float z = player->pos.z;
+#else
+    Float x;
+    Float y;
+    Float z;
+#endif
     struct angles slope;
     int near_floor = 0;
     Float floor;
@@ -1239,6 +1259,11 @@ static void mountain_updraft(void)
     Float lift;
     Float push;
 
+#if REGION > REGION_JAPAN
+    x = player->pos.x;
+    y = player->pos.y + 2.5F;
+    z = player->pos.z;
+#endif
     slope = mountain_no_slope;
     floor = ground_below(x, y, z, &slope);
     y -= floor;

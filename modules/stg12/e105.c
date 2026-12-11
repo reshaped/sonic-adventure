@@ -84,7 +84,11 @@ enum e105_part { HEAD, RING_1, RING_2, RING_3, PARTS };
 #define SE_E105_HIT 155
 #define SE_E105_HEAD_OFF 329
 /* played as the stage clears */
+#if REGION <= REGION_JAPAN
 #define SE_E105_DOWN 1327
+#else
+#define SE_E105_DOWN 1318
+#endif
 
 /* a part of ring 3 that bobs. offset moves it down from its place by
  * BOB_DEPTH times the size of phase's sine */
@@ -377,6 +381,7 @@ static void place_launchers(struct task *task)
     njTranslateV(0, &work->pos);
     TURN_VIA(njRotateY, -state->rotation[RING_2], angle);
 
+#if REGION <= REGION_JAPAN
     pop = njPopMatrix;
     for (i = 0; i < LAUNCHERS; i++, ++launcher) {
         njPushMatrix(0);
@@ -391,6 +396,21 @@ static void place_launchers(struct task *task)
         pop(1);
         njRotateY(0, LAUNCHER_TURN);
     }
+#else
+    for (i = 0, pop = njPopMatrix; i < LAUNCHERS; i++, ++launcher) {
+        njPushMatrix(0);
+
+        /* @hack type: z stored through its byte offset, which makes SHC load
+         * z's address from the pool for both stores (0x0c9153b0,
+         * 0x0c9153c0); as launcher_offset.z, 64 of 154 words differ */
+        *(Float *)((Uint8 *)&launcher_offset + 8) = LAUNCHER_BASE;
+        njCalcPoint(0, &launcher_offset, &launcher->origin);
+        launcher_offset.z = launcher->recoil + LAUNCHER_END;
+        njCalcPoint(0, &launcher_offset, &launcher->sensor_pos);
+        pop(1);
+        njRotateY(0, LAUNCHER_TURN);
+    }
+#endif
     pop(1);
 }
 
@@ -419,8 +439,13 @@ static int launcher_take_hit(struct launcher *launcher)
 
 static void step_launchers(struct task *task)
 {
+#if REGION <= REGION_JAPAN
     struct e105 *state = task->extra;
     struct task_work *work = task->work;
+#else
+    struct task_work *work = task->work;
+    struct e105 *state = task->extra;
+#endif
     struct launcher *launcher;
     struct task_work *sensor;
     struct task_work *player;

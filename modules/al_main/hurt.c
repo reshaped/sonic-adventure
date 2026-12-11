@@ -55,6 +55,7 @@ Bool alife_take_hit(struct task_work *work, struct alife_chao *chao)
     Angle ang;
 
     if (chao->hit_wait++ < HIT_WAIT) {
+#if REGION <= REGION_JAPAN
         /* @bug uninitialized: returns no value during the cooldown. R0 keeps
          * the 122 that MOV #122,R0 at 0x0c913f9a loads to read hit_wait, which
          * alife_interrupt takes as TRUE, so it tries nothing after this */
@@ -63,6 +64,9 @@ Bool alife_take_hit(struct task_work *work, struct alife_chao *chao)
         return TRUE;
 #else
         return; /* NOLINT(clang-diagnostic-return-mismatch) */
+#endif
+#else
+        return FALSE;
 #endif
     } else {
         if (chao->hit_wait > HIT_WAIT_MAX) {

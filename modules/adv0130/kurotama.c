@@ -107,6 +107,12 @@ static void kurotama_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#if REGION > REGION_JAPAN
+    /* US 1.005 draws the ball only while player 0's task has a step */
+    if (player_get_task(0)->step == NULL) {
+        return;
+    }
+#endif
     njSetTexture(&ec_alife_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

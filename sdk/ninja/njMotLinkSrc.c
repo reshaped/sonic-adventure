@@ -1,3 +1,4 @@
+#if REGION <= REGION_JAPAN
 /* the motion links' steps, their interpolations, the blends of the two slots
  * that njMakeMotionLink and njMakeShapeLink make, and their tables */
 #include <ninja.h>
@@ -7,13 +8,30 @@
 #include "ninja/njmotion_zam.h"
 #endif
 #endif
+#else
+/* the motion links' steps, their interpolations, the blends of the two slots
+ * that njMakeMotionLink and njMakeShapeLink make, and their tables. the March
+ * 1999 Ninja's: each interpolation divides by the span between its keys, and
+ * the steps find their key inline */
+#include <ninja.h>
+#include <sg_xpt.h>
+#endif
 
 /* an Angle's full turn, and half of it */
 enum { TURN = 65536, HALF_TURN = TURN / 2 };
 /* both slots' bits in an int flag such as _nj_pos_int_flag_, where slot 0's
  * bit is 1 and slot 1's is 2 */
 enum { BOTH_SLOTS = 3 };
+#if REGION > REGION_JAPAN
+/* where a slot's three values start in _nj_motion_link_pos_ and its fellows,
+ * and how far past them its tangent lies */
+#define LINK_VALUE(slot) ((slot) * 3)
+#define LINK_TANGENTS 6
+/* the squared length a blended normal must pass to be scaled to length 1 */
+#define MIN_LENGTH2 0.00001F
+#endif
 
+#if REGION <= REGION_JAPAN
 /* set *index to the last of count keys whose keyframe is at most the frame of
  * the current slot. the frame is truncated and compared unsigned. *index is 0
  * where no keyframe after the first is at most the frame. the keys must be in
@@ -60,7 +78,16 @@ static void link_find_shape_motion_key(NJS_MKEY_P *keys, Uint32 count,
     }
     *index = low;
 }
+#else
+/* the rotation order njRotateEx takes: 0 for x, y then z, 1 for z, x then y */
+extern Sint32 _nj_rotate_func_flag_;
+/* the current matrix's translation, rotation and scale by vectors */
+void njTranslateEx(NJS_VECTOR *v);
+void njRotateEx(Angle *ang, Sint32 lv);
+void njScaleEx(NJS_VECTOR *v);
+#endif
 
+#if REGION <= REGION_JAPAN
 /* interpolate key index's three values linearly toward the next key's, into
  * out. the key after the last is the first. the weight t is the slot's frame
  * less the key's keyframe. where span, the next keyframe less the key's, is
@@ -120,8 +147,35 @@ static void link_linear_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
     *--out = y;
     *--out = x;
 }
+#else
+/* interpolate key index's three values linearly toward the next key's, into
+ * out. the key after the last is the first. the weight t is the current slot's
+ * frame less the key's keyframe, over the span to the next keyframe where that
+ * span is above 0 */
+static void link_linear_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 nb,
+                               Float *out)
+{
+    /* @hack spelling: the divisor picked from an array of 1 and the span,
+     * where a conditional would do */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_F *key = &keys[index];
+    NJS_MKEY_F *next = &keys[(index + 1) % nb];
+    Float t;
+    Float s;
+
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_motlink_data_info_[_nj_mot_current_data_].frame -
+         (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    s = 1.0F - t;
+    out[0] = (key->key[0] * s) + (next->key[0] * t);
+    out[1] = (key->key[1] * s) + (next->key[1] * t);
+    out[2] = (key->key[2] * s) + (next->key[2] * t);
+}
+#endif
 
 /* link_linear_vector for angles, each blended as a Float and truncated */
+#if REGION <= REGION_JAPAN
 static void link_linear_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
                                Angle *out)
 {
@@ -279,7 +333,29 @@ static void weighted_sum_angles(Angle *a, Angle *b, Angle *c, Angle *d,
 #endif
 /* clang-format on */
 #endif
+#else
+static void link_linear_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 nb,
+                               Angle *out)
+{
+    /* @hack spelling: as in link_linear_vector */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_A *key = &keys[index];
+    NJS_MKEY_A *next = &keys[(index + 1) % nb];
+    Float t;
+    Float s;
 
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_motlink_data_info_[_nj_mot_current_data_].frame -
+         (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    s = 1.0F - t;
+    out[0] = (Angle)(((Float)key->key[0] * s) + ((Float)next->key[0] * t));
+    out[1] = (Angle)(((Float)key->key[1] * s) + ((Float)next->key[1] * t));
+    out[2] = (Angle)(((Float)key->key[2] * s) + ((Float)next->key[2] * t));
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* interpolate key index's three values along a Catmull-Rom spline, into out.
  * the spline runs through the key before it, the key and the two after it, and
  * t is as link_linear_vector forms it. out[6] to out[8] get the tangent
@@ -398,8 +474,60 @@ static void link_cubic_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
     *--out = y;
     *--out = x;
 }
+#else
+/* set out[0] to out[2] to the point at t of a Catmull-Rom curve from key
+ * index's three values to the next key's, and the three values LINK_TANGENTS
+ * past out to the curve's tangents at the two keys, blended by t. the tangent
+ * at a key is half the step from the key before it to the key after it. the
+ * key before the first is the last, and each key past the last is the first */
+static void link_cubic_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 nb,
+                              Float *out)
+{
+    /* @hack spelling: as in link_linear_vector */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_F *before = &keys[(index + nb - 1) % nb];
+    NJS_MKEY_F *key = &keys[index];
+    NJS_MKEY_F *next = &keys[(index + 1) % nb];
+    NJS_MKEY_F *after = &keys[(index + 2) % nb];
+    Float t;
+    Float t2;
+    Float t3;
+    /* the Catmull-Rom weights of before, key, next and after */
+    Float wa;
+    Float wb;
+    Float wc;
+    Float wd;
+    Float s;
+
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_motlink_data_info_[_nj_mot_current_data_].frame -
+         (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    t2 = t * t;
+    t3 = t2 * t;
+    wa = ((2.0F * t2) - t - t3) * 0.5F;
+    wb = (1.5F * t3) - (2.5F * t2) + 1.0F;
+    wc = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+    wd = (t3 - t2) * 0.5F;
+    out[0] = (wa * before->key[0]) + (wb * key->key[0]) + (wc * next->key[0]) +
+             (wd * after->key[0]);
+    out[1] = (wa * before->key[1]) + (wb * key->key[1]) + (wc * next->key[1]) +
+             (wd * after->key[1]);
+    out[2] = (wa * before->key[2]) + (wb * key->key[2]) + (wc * next->key[2]) +
+             (wd * after->key[2]);
+    t *= 0.5F;
+    s = 0.5F - t;
+    out[LINK_TANGENTS] = ((next->key[0] - before->key[0]) * s) +
+                         ((after->key[0] - key->key[0]) * t);
+    out[LINK_TANGENTS + 1] = ((next->key[1] - before->key[1]) * s) +
+                             ((after->key[1] - key->key[1]) * t);
+    out[LINK_TANGENTS + 2] = ((next->key[2] - before->key[2]) * s) +
+                             ((after->key[2] - key->key[2]) * t);
+}
+#endif
 
 /* link_cubic_vector for angles, each blended as a Float and truncated */
+#if REGION <= REGION_JAPAN
 static void link_cubic_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
                               Angle *out)
 {
@@ -471,9 +599,58 @@ static void link_cubic_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
     pd = after->key;
     weighted_sum_angles(pa, pb, pc, pd, wa, wb, wc, wd, out);
 }
+#else
+static void link_cubic_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 nb,
+                              Angle *out)
+{
+    /* @hack spelling: as in link_linear_vector */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_A *before = &keys[(index + nb - 1) % nb];
+    NJS_MKEY_A *key = &keys[index];
+    NJS_MKEY_A *next = &keys[(index + 1) % nb];
+    NJS_MKEY_A *after = &keys[(index + 2) % nb];
+    Float t;
+    Float t2;
+    Float t3;
+    /* the Catmull-Rom weights of before, key, next and after */
+    Float wa;
+    Float wb;
+    Float wc;
+    Float wd;
+    Float s;
+
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_motlink_data_info_[_nj_mot_current_data_].frame -
+         (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    t2 = t * t;
+    t3 = t2 * t;
+    wa = ((2.0F * t2) - t - t3) * 0.5F;
+    wb = (1.5F * t3) - (2.5F * t2) + 1.0F;
+    wc = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+    wd = (t3 - t2) * 0.5F;
+    out[0] = (Angle)((wa * (Float)before->key[0]) + (wb * (Float)key->key[0]) +
+                     (wc * (Float)next->key[0]) + (wd * (Float)after->key[0]));
+    out[1] = (Angle)((wa * (Float)before->key[1]) + (wb * (Float)key->key[1]) +
+                     (wc * (Float)next->key[1]) + (wd * (Float)after->key[1]));
+    out[2] = (Angle)((wa * (Float)before->key[2]) + (wb * (Float)key->key[2]) +
+                     (wc * (Float)next->key[2]) + (wd * (Float)after->key[2]));
+    t *= 0.5F;
+    s = 0.5F - t;
+    out[LINK_TANGENTS] = (Angle)(((Float)(next->key[0] - before->key[0]) * s) +
+                                 ((Float)(after->key[0] - key->key[0]) * t));
+    out[LINK_TANGENTS + 1] =
+        (Angle)(((Float)(next->key[1] - before->key[1]) * s) +
+                ((Float)(after->key[1] - key->key[1]) * t));
+    out[LINK_TANGENTS + 2] =
+        (Angle)(((Float)(next->key[2] - before->key[2]) * s) +
+                ((Float)(after->key[2] - key->key[2]) * t));
+}
+#endif
 
 /* blend the two slots' values into out, rate of the way to slot 1's. slot 0's
  * are values[0] to [2], and slot 1's values[3] to [5] */
+#if REGION <= REGION_JAPAN
 static void link_blend_linear_vector(Float *values, Float *out, Float rate)
 {
     Float *a;
@@ -507,6 +684,19 @@ static void link_blend_linear_vector(Float *values, Float *out, Float rate)
     *--out = y;
     *--out = x;
 }
+#else
+/* NOLINTNEXTLINE(readability-non-const-parameter) */
+static void link_blend_linear_vector(Float *values, Float *out, Float rate)
+{
+    /* @hack spelling: t, a copy of rate, where rate itself would do */
+    Float t = rate;
+    Float s = 1.0F - rate;
+
+    out[0] = (values[0] * s) + (values[LINK_VALUE(1)] * t);
+    out[1] = (values[1] * s) + (values[LINK_VALUE(1) + 1] * t);
+    out[2] = (values[2] * s) + (values[LINK_VALUE(1) + 2] * t);
+}
+#endif
 
 /* link_blend_linear_vector for angles, each blended as a Float and
  * truncated */
@@ -515,11 +705,17 @@ static void link_blend_linear_angles(Angle *values, Angle *out, Float rate)
 {
     Float weight = rate;
 
+#if REGION <= REGION_JAPAN
     /* @hack spelling: slot 1's weight held in weight, a copy of rate, and slot
      * 0's, 1 - rate, in rate itself, which SHC forms in FR4 after copying rate
      * to FR5 and FR3 (FMOV.S FR4,FR5 at 0x8c654494). with rate as slot 1's
      * weight and a local set to 1.0F - rate as slot 0's, the function runs 4
      * bytes short and 40 of 41 words differ */
+#else
+    /* @hack spelling: slot 1's weight held in weight, a copy of rate, and slot
+     * 0's, 1 - rate, in rate itself, which SHC forms in FR4 after copying rate
+     * to FR5 and FR3 */
+#endif
     rate = 1.0F - rate;
     out[0] = (Angle)(((Float)values[0] * rate) + ((Float)values[3] * weight));
     out[1] = (Angle)(((Float)values[1] * rate) + ((Float)values[4] * weight));
@@ -529,6 +725,7 @@ static void link_blend_linear_angles(Angle *values, Angle *out, Float rate)
 /* set out to the cubic Hermite curve between the slots at rate. slot 0's
  * values are values[0] to [2], with the tangent values[6] to [8]. slot 1's are
  * values[3] to [5], with the tangent values[9] to [11] */
+#if REGION <= REGION_JAPAN
 static void link_blend_cubic_vector(Float *values, Float *out, Float rate)
 {
     Float square;
@@ -547,9 +744,39 @@ static void link_blend_cubic_vector(Float *values, Float *out, Float rate)
     weighted_sum(values, values + 3, values + 6, values + 9, w0, w1, w2, w3,
                  out);
 }
+#else
+/* NOLINTNEXTLINE(readability-non-const-parameter) */
+static void link_blend_cubic_vector(Float *values, Float *out, Float rate)
+{
+    Float t2;
+    Float t3;
+    /* the Hermite weights of slot 0's value, slot 1's, and their tangents */
+    Float h0;
+    Float h1;
+    Float h2;
+    Float h3;
+
+    t2 = rate * rate;
+    t3 = t2 * rate;
+    h0 = (2.0F * t3) - (3.0F * t2) + 1.0F;
+    h1 = (3.0F * t2) - (2.0F * t3);
+    h2 = rate - (2.0F * t2) + t3;
+    h3 = t3 - t2;
+    out[0] = (h0 * values[0]) + (h1 * values[LINK_VALUE(1)]) +
+             (h2 * values[LINK_TANGENTS]) +
+             (h3 * values[LINK_VALUE(1) + LINK_TANGENTS]);
+    out[1] = (h0 * values[1]) + (h1 * values[LINK_VALUE(1) + 1]) +
+             (h2 * values[LINK_TANGENTS + 1]) +
+             (h3 * values[LINK_VALUE(1) + (LINK_TANGENTS + 1)]);
+    out[2] = (h0 * values[2]) + (h1 * values[LINK_VALUE(1) + 2]) +
+             (h2 * values[LINK_TANGENTS + 2]) +
+             (h3 * values[LINK_VALUE(1) + (LINK_TANGENTS + 2)]);
+}
+#endif
 
 /* link_blend_cubic_vector for angles, each blended as a Float and
  * truncated */
+#if REGION <= REGION_JAPAN
 static void link_blend_cubic_angles(Angle *values, Angle *out, Float rate)
 {
     Float square;
@@ -568,7 +795,40 @@ static void link_blend_cubic_angles(Angle *values, Angle *out, Float rate)
     weighted_sum_angles(values, values + 3, values + 6, values + 9, w0, w1, w2,
                         w3, out);
 }
+#else
+/* NOLINTNEXTLINE(readability-non-const-parameter) */
+static void link_blend_cubic_angles(Angle *values, Angle *out, Float rate)
+{
+    Float t2;
+    Float t3;
+    /* the Hermite weights of slot 0's value, slot 1's, and their tangents */
+    Float h0;
+    Float h1;
+    Float h2;
+    Float h3;
 
+    t2 = rate * rate;
+    t3 = t2 * rate;
+    h0 = (2.0F * t3) - (3.0F * t2) + 1.0F;
+    h1 = (3.0F * t2) - (2.0F * t3);
+    h2 = rate - (2.0F * t2) + t3;
+    h3 = t3 - t2;
+    out[0] =
+        (Angle)((h0 * (Float)values[0]) + (h1 * (Float)values[LINK_VALUE(1)]) +
+                (h2 * (Float)values[LINK_TANGENTS]) +
+                (h3 * (Float)values[LINK_VALUE(1) + LINK_TANGENTS]));
+    out[1] = (Angle)((h0 * (Float)values[1]) +
+                     (h1 * (Float)values[LINK_VALUE(1) + 1]) +
+                     (h2 * (Float)values[LINK_TANGENTS + 1]) +
+                     (h3 * (Float)values[LINK_VALUE(1) + (LINK_TANGENTS + 1)]));
+    out[2] = (Angle)((h0 * (Float)values[2]) +
+                     (h1 * (Float)values[LINK_VALUE(1) + 2]) +
+                     (h2 * (Float)values[LINK_TANGENTS + 2]) +
+                     (h3 * (Float)values[LINK_VALUE(1) + (LINK_TANGENTS + 2)]));
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njMotionIntTranslateData(NJS_OBJECT *object)
 {
     struct nj_motlink_data_info *info =
@@ -598,7 +858,53 @@ void njMotionIntTranslateData(NJS_OBJECT *object)
     }
     info->factor = factor + 1;
 }
+#else
+/* the current slot's position, scale and angle steps. each finds the last key
+ * at or before the slot's frame and interpolates the slot's values from it,
+ * marking the slot's bit in the factor's int flag. without keys the slot takes
+ * the node's own values */
+void njMotionIntTranslateData(NJS_OBJECT *object)
+{
+    NJS_MKEY_F *keys;
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 low;
+    Uint32 high;
+    Uint32 middle;
 
+    keys = _nj_motlink_data_info_[_nj_mot_current_data_]
+               .p[_nj_motlink_data_info_[_nj_mot_current_data_].factor];
+    if (keys != NULL) {
+        nb = _nj_motlink_data_info_[_nj_mot_current_data_]
+                 .nb[_nj_motlink_data_info_[_nj_mot_current_data_].factor];
+        low = 0;
+        high = nb;
+        frame = (Uint32)_nj_motlink_data_info_[_nj_mot_current_data_].frame;
+        while (high - low > 1) {
+            middle = (low + high) >> 1;
+            if (frame >= keys[middle].keyframe) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        _nj_motion_int_f_func_(
+            keys, low, nb,
+            &_nj_motion_link_pos_[LINK_VALUE(_nj_mot_current_data_)]);
+        _nj_pos_int_flag_ |= _nj_mot_current_data_ + 1;
+    } else {
+        _nj_motion_link_pos_[LINK_VALUE(_nj_mot_current_data_)] =
+            object->pos[0];
+        _nj_motion_link_pos_[LINK_VALUE(_nj_mot_current_data_) + 1] =
+            object->pos[1];
+        _nj_motion_link_pos_[LINK_VALUE(_nj_mot_current_data_) + 2] =
+            object->pos[2];
+    }
+    _nj_motlink_data_info_[_nj_mot_current_data_].factor++;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njMotionIntScaleData(NJS_OBJECT *object)
 {
     struct nj_motlink_data_info *info =
@@ -628,7 +934,49 @@ void njMotionIntScaleData(NJS_OBJECT *object)
     }
     info->factor = factor + 1;
 }
+#else
+void njMotionIntScaleData(NJS_OBJECT *object)
+{
+    NJS_MKEY_F *keys;
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 low;
+    Uint32 high;
+    Uint32 middle;
 
+    keys = _nj_motlink_data_info_[_nj_mot_current_data_]
+               .p[_nj_motlink_data_info_[_nj_mot_current_data_].factor];
+    if (keys != NULL) {
+        nb = _nj_motlink_data_info_[_nj_mot_current_data_]
+                 .nb[_nj_motlink_data_info_[_nj_mot_current_data_].factor];
+        low = 0;
+        high = nb;
+        frame = (Uint32)_nj_motlink_data_info_[_nj_mot_current_data_].frame;
+        while (high - low > 1) {
+            middle = (low + high) >> 1;
+            if (frame >= keys[middle].keyframe) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        _nj_motion_int_f_func_(
+            keys, low, nb,
+            &_nj_motion_link_scl_[LINK_VALUE(_nj_mot_current_data_)]);
+        _nj_scl_int_flag_ |= _nj_mot_current_data_ + 1;
+    } else {
+        _nj_motion_link_scl_[LINK_VALUE(_nj_mot_current_data_)] =
+            object->scl[0];
+        _nj_motion_link_scl_[LINK_VALUE(_nj_mot_current_data_) + 1] =
+            object->scl[1];
+        _nj_motion_link_scl_[LINK_VALUE(_nj_mot_current_data_) + 2] =
+            object->scl[2];
+    }
+    _nj_motlink_data_info_[_nj_mot_current_data_].factor++;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njMotionIntRotateData(NJS_OBJECT *object)
 {
     struct nj_motlink_data_info *info =
@@ -657,12 +1005,54 @@ void njMotionIntRotateData(NJS_OBJECT *object)
     }
     info->factor = factor + 1;
 }
+#else
+void njMotionIntRotateData(NJS_OBJECT *object)
+{
+    NJS_MKEY_A *keys;
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 low;
+    Uint32 high;
+    Uint32 middle;
+
+    keys = _nj_motlink_data_info_[_nj_mot_current_data_]
+               .p[_nj_motlink_data_info_[_nj_mot_current_data_].factor];
+    if (keys != NULL) {
+        nb = _nj_motlink_data_info_[_nj_mot_current_data_]
+                 .nb[_nj_motlink_data_info_[_nj_mot_current_data_].factor];
+        low = 0;
+        high = nb;
+        frame = (Uint32)_nj_motlink_data_info_[_nj_mot_current_data_].frame;
+        while (high - low > 1) {
+            middle = (low + high) >> 1;
+            if (frame >= keys[middle].keyframe) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        _nj_motion_int_a_func_(
+            keys, low, nb,
+            &_nj_motion_link_ang_[LINK_VALUE(_nj_mot_current_data_)]);
+        _nj_ang_int_flag_ |= _nj_mot_current_data_ + 1;
+    } else {
+        _nj_motion_link_ang_[LINK_VALUE(_nj_mot_current_data_)] =
+            object->ang[0];
+        _nj_motion_link_ang_[LINK_VALUE(_nj_mot_current_data_) + 1] =
+            object->ang[1];
+        _nj_motion_link_ang_[LINK_VALUE(_nj_mot_current_data_) + 2] =
+            object->ang[2];
+    }
+    _nj_motlink_data_info_[_nj_mot_current_data_].factor++;
+}
+#endif
 
 /* set data[0] to data[3] to the points or normals of four keys: the one before
  * key index, the key and the two after it. the key before the first is the
  * last, and each key past the last is the first. returns t, the weight of the
  * next key, as link_linear_vector forms it at the frame of the current slot's
  * shape motion */
+#if REGION <= REGION_JAPAN
 static Float link_sample_shape(NJS_MKEY_P *keys, Uint32 index, Uint32 count,
                                NJS_POINT3 **data)
 {
@@ -703,7 +1093,31 @@ static Float link_sample_shape(NJS_MKEY_P *keys, Uint32 index, Uint32 count,
     data[3] = keys->key;
     return t;
 }
+#else
+static Float link_sample_shape(NJS_MKEY_P *keys, Uint32 index, Uint32 nb,
+                               void **data)
+{
+    /* @hack spelling: as in link_linear_vector */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_P *before = &keys[(index + nb - 1) % nb];
+    NJS_MKEY_P *key = &keys[index];
+    NJS_MKEY_P *next = &keys[(index + 1) % nb];
+    NJS_MKEY_P *after = &keys[(index + 2) % nb];
+    Float t;
 
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_shapelink_data_info_[_nj_mot_current_data_].frame -
+         (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    data[0] = before->key;
+    data[1] = key->key;
+    data[2] = next->key;
+    data[3] = after->key;
+    return t;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* NOLINTNEXTLINE(clang-diagnostic-undefined-internal) */
 static Float squared_length(Float x, Float y, Float z, Float w);
 
@@ -776,7 +1190,39 @@ static void link_linear_normal(Float *a, Float *b, Float *out, Float t)
     *--out = y;
     *--out = x;
 }
+#else
+/* blend v1 and v2, rate of the way to v2, into out. out is scaled to unit
+ * length by FSRRA's approximate 1 / sqrt. a blend whose squared length is not
+ * above MIN_LENGTH2 becomes (0, 0, 1) */
+/* @hack type: out a Float *, where an NJS_VECTOR * would do */
+static void link_linear_normal(NJS_VECTOR *v1, NJS_VECTOR *v2, Float *out,
+                               Float rate)
+{
+    Float s = 1.0F - rate;
+    Float length2;
 
+    /* @hack spelling: s first in x's product, where v1->x * s as in y's and
+     * z's would do */
+    out[0] = (s * v1->x) + (v2->x * rate);
+    out[1] = (v1->y * s) + (v2->y * rate);
+    out[2] = (v1->z * s) + (v2->z * rate);
+    length2 = (out[0] * out[0]) + (out[1] * out[1]) + (out[2] * out[2]);
+    if (length2 > MIN_LENGTH2) {
+        /* @hack spelling: length2 reused for 1 over its square root, where a
+         * scale of its own would do */
+        length2 = _builtin_fsrra(length2);
+        out[0] *= length2;
+        out[1] *= length2;
+        out[2] *= length2;
+    } else {
+        out[0] = 0.0F;
+        out[1] = 0.0F;
+        out[2] = 1.0F;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* blend a and b, t of the way to b, into out */
 static void link_linear_point(Float *a, Float *b, Float *out, Float t)
 {
@@ -812,7 +1258,22 @@ static void link_linear_point(Float *a, Float *b, Float *out, Float t)
     *--out = y;
     *--out = x;
 }
+#else
+/* blend p1 and p2, rate of the way to p2, into out */
+static void link_linear_point(NJS_POINT3 *p1, NJS_POINT3 *p2, NJS_POINT3 *out,
+                              Float rate)
+{
+    Float s = 1.0F - rate;
 
+    /* @hack spelling: s first in x's product, where p1->x * s as in y's and
+     * z's would do */
+    out->x = (s * p1->x) + (p2->x * rate);
+    out->y = (p1->y * s) + (p2->y * rate);
+    out->z = (p1->z * s) + (p2->z * rate);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set out to the Catmull-Rom spline through a, b, c and d at t, which runs
  * from b at 0 to c at 1. out is scaled to unit length as link_linear_normal
  * scales it */
@@ -873,7 +1334,42 @@ static void link_cubic_normal(Float *a, Float *b, Float *c, Float *d,
     *--out = y;
     *--out = x;
 }
+#else
+/* set out to the Catmull-Rom spline through p0, p1, p2 and p3 at t, which runs
+ * from p1 at 0 to p2 at 1. out is scaled to unit length as link_linear_normal
+ * scales it */
+/* @hack type: out a Float *, where an NJS_VECTOR * would do */
+static void link_cubic_normal(NJS_VECTOR *p0, NJS_VECTOR *p1, NJS_VECTOR *p2,
+                              NJS_VECTOR *p3, Float t, Float *out)
+{
+    Float t2 = t * t;
+    Float t3 = t * t2;
+    /* the Catmull-Rom weights of p0, p1, p2 and p3 */
+    Float w0 = ((2.0F * t2) - t - t3) * 0.5F;
+    Float w1 = (1.5F * t3) - (2.5F * t2) + 1.0F;
+    Float w2 = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+    Float w3 = (t3 - t2) * 0.5F;
+    Float length2;
+    Float scale;
 
+    out[0] = (p0->x * w0) + (p1->x * w1) + (p2->x * w2) + (p3->x * w3);
+    out[1] = (p0->y * w0) + (p1->y * w1) + (p2->y * w2) + (p3->y * w3);
+    out[2] = (p0->z * w0) + (p1->z * w1) + (p2->z * w2) + (p3->z * w3);
+    length2 = (out[0] * out[0]) + (out[1] * out[1]) + (out[2] * out[2]);
+    if (length2 > MIN_LENGTH2) {
+        scale = _builtin_fsrra(length2);
+        out[0] *= scale;
+        out[1] *= scale;
+        out[2] *= scale;
+    } else {
+        out[0] = 0.0F;
+        out[1] = 0.0F;
+        out[2] = 1.0F;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set out to the Catmull-Rom spline through a, b, c and d at t, which runs
  * from b at 0 to c at 1 */
 static void link_cubic_point(Float *a, Float *b, Float *c, Float *d, Float *out,
@@ -894,7 +1390,27 @@ static void link_cubic_point(Float *a, Float *b, Float *c, Float *d, Float *out,
     wd = (cube - square) * 0.5F;
     weighted_sum(a, b, c, d, wa, wb, wc, wd, out);
 }
+#else
+/* set out to the Catmull-Rom spline through p0, p1, p2 and p3 at t, which runs
+ * from p1 at 0 to p2 at 1 */
+static void link_cubic_point(NJS_POINT3 *p0, NJS_POINT3 *p1, NJS_POINT3 *p2,
+                             NJS_POINT3 *p3, Float t, NJS_POINT3 *out)
+{
+    Float t2 = t * t;
+    Float t3 = t * t2;
+    /* the Catmull-Rom weights of p0, p1, p2 and p3 */
+    Float w0 = ((2.0F * t2) - t - t3) * 0.5F;
+    Float w1 = (1.5F * t3) - (2.5F * t2) + 1.0F;
+    Float w2 = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+    Float w3 = (t3 - t2) * 0.5F;
 
+    out->x = (p0->x * w0) + (p1->x * w1) + (p2->x * w2) + (p3->x * w3);
+    out->y = (p0->y * w0) + (p1->y * w1) + (p2->y * w2) + (p3->y * w3);
+    out->z = (p0->z * w0) + (p1->z * w1) + (p2->z * w2) + (p3->z * w3);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set out to the cubic Bezier curve from a to b at t. c is the control point
  * after a, and d the one before b. out is scaled to unit length as
  * link_linear_normal scales it */
@@ -1076,7 +1592,40 @@ static void link_get_cubic_both_normals(NJS_POINT3 *buffer, Uint32 *found,
         *found += SHAPE_NORMALS;
     }
 }
+#else
+/* set out to the point at t on the cubic Bezier curve from p0 to p1. p2 is the
+ * control point after p0, and p3 the one before p1. out is scaled to unit
+ * length as link_linear_normal scales it */
+/* @hack type: out a Float *, where an NJS_VECTOR * would do */
+static void link_bezier_normal(NJS_VECTOR *p0, NJS_VECTOR *p1, NJS_VECTOR *p2,
+                               NJS_VECTOR *p3, Float t, Float *out)
+{
+    Float s = 1.0F - t;
+    Float w0 = s * s * s;
+    Float w2 = 3.0F * t * s * s;
+    Float w3 = 3.0F * t * t * s;
+    Float w1 = t * t * t;
+    Float length2;
+    Float scale;
 
+    out[0] = (p0->x * w0) + (p1->x * w1) + (p2->x * w2) + (p3->x * w3);
+    out[1] = (p0->y * w0) + (p1->y * w1) + (p2->y * w2) + (p3->y * w3);
+    out[2] = (p0->z * w0) + (p1->z * w1) + (p2->z * w2) + (p3->z * w3);
+    length2 = (out[0] * out[0]) + (out[1] * out[1]) + (out[2] * out[2]);
+    if (length2 > MIN_LENGTH2) {
+        scale = _builtin_fsrra(length2);
+        out[0] *= scale;
+        out[1] *= scale;
+        out[2] *= scale;
+    } else {
+        out[0] = 0.0F;
+        out[1] = 0.0F;
+        out[2] = 1.0F;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set count points of out by link_cubic_point, each from the same point of
  * data[0] to data[3], at t. count must be at least 1 */
 static void link_cubic_morph_points(NJS_POINT3 **data, Sint32 count, Float t,
@@ -1117,7 +1666,25 @@ static void link_cubic_morph_normals(NJS_POINT3 **data, Sint32 count, Float t,
         out++;
     } while (--left != 0);
 }
+#else
+/* set out to the point at t on the cubic Bezier curve from p0 to p1. p2 is the
+ * control point after p0, and p3 the one before p1 */
+static void link_bezier_point(NJS_POINT3 *p0, NJS_POINT3 *p1, NJS_POINT3 *p2,
+                              NJS_POINT3 *p3, Float t, NJS_POINT3 *out)
+{
+    Float s = 1.0F - t;
+    Float w0 = s * s * s;
+    Float w2 = 3.0F * t * s * s;
+    Float w3 = 3.0F * t * t * s;
+    Float w1 = t * t * t;
 
+    out->x = (p0->x * w0) + (p1->x * w1) + (p2->x * w2) + (p3->x * w3);
+    out->y = (p0->y * w0) + (p1->y * w1) + (p2->y * w2) + (p3->y * w3);
+    out->z = (p0->z * w0) + (p1->z * w1) + (p2->z * w2) + (p3->z * w3);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* the current slot's cubic shape step. it points the slot at the points and
  * normals of the node's model. where the slot's shape motion has keys for the
  * points, the normals or both, it morphs them into the slot's part of
@@ -1177,7 +1744,222 @@ static void link_cubic_shape(NJS_OBJECT *object)
         }
     }
 }
+#else
+/* the current slot's cubic shape step. it points the slot at the points and
+ * normals of the node's model. where the slot's shape motion has keys for the
+ * points, the normals or both, it morphs them into the slot's part of
+ * _nj_shape_buf_ instead, and points the slot's Bezier control point for
+ * njMakeShapeLink, _nj_shape_link_point_[slot + 2] or its normal fellow, at
+ * the next key's points for slot 0 and at the key's own for slot 1. for a
+ * model of n points, the slot's part holds n points and then n normals, from
+ * slot * 6n Floats in. njMakeShapeLink writes its blend from 12n on. a null
+ * model, or one under NJD_EVAL_HIDE, is left alone */
+static void link_cubic_shape(NJS_OBJECT *object)
+{
+    Sint32 nbpoint;
+    Sint32 offset;
+    Uint32 found;
+    Float point_t;
+    Float normal_t;
+    void *point_keys[4];
+    void *normal_keys[4];
+    NJS_MKEY_P *keys;
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    /* @hack type: the buffers and the keys' vertices as floats, three to a
+     * vertex, where NJS_POINT3 and NJS_VECTOR pointers indexed by vertex
+     * would do */
+    Float *point_buf;
+    Float *normal_buf;
+    Float *p0;
+    Float *p1;
+    Float *p2;
+    Float *p3;
+    Float *n0;
+    Float *n1;
+    Float *n2;
+    Float *n3;
+    Sint32 i;
 
+    found = 0;
+    if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        nbpoint = object->model->nbPoint;
+        offset = _nj_mot_current_data_ * nbpoint * 6;
+        point_buf = &_nj_shape_buf_[offset];
+        normal_buf = &_nj_shape_buf_[(nbpoint * 3) + offset];
+        _nj_shape_link_point_[_nj_mot_current_data_] = object->model->points;
+        _nj_shape_link_normal_[_nj_mot_current_data_] = object->model->normals;
+        switch (_nj_motlink_shape_data_cnt_[_nj_mot_current_data_]) {
+        case SHAPE_POINTS:
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                point_t = link_sample_shape(keys, lower, nb, point_keys);
+                _nj_shape_link_point_[_nj_mot_current_data_] =
+                    (NJS_POINT3 *)point_buf;
+                _nj_shape_link_point_[_nj_mot_current_data_ + 2] =
+                    point_keys[2 - _nj_mot_current_data_];
+                found = _nj_motlink_shape_data_cnt_[_nj_mot_current_data_];
+                _nj_pnt_int_flag_ |= _nj_mot_current_data_ + 1;
+            }
+            break;
+        case SHAPE_NORMALS:
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                normal_t = link_sample_shape(keys, lower, nb, normal_keys);
+                _nj_shape_link_normal_[_nj_mot_current_data_] =
+                    (NJS_VECTOR *)normal_buf;
+                _nj_shape_link_normal_[_nj_mot_current_data_ + 2] =
+                    normal_keys[2 - _nj_mot_current_data_];
+                found = _nj_motlink_shape_data_cnt_[_nj_mot_current_data_];
+                _nj_nml_int_flag_ |= _nj_mot_current_data_ + 1;
+            }
+            break;
+        case SHAPE_BOTH:
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                point_t = link_sample_shape(keys, lower, nb, point_keys);
+                _nj_shape_link_point_[_nj_mot_current_data_] =
+                    (NJS_POINT3 *)point_buf;
+                _nj_shape_link_point_[_nj_mot_current_data_ + 2] =
+                    point_keys[2 - _nj_mot_current_data_];
+                _nj_pnt_int_flag_ |= _nj_mot_current_data_ + 1;
+                found += SHAPE_POINTS;
+            }
+            _nj_shapelink_data_info_[_nj_mot_current_data_].factor++;
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                normal_t = link_sample_shape(keys, lower, nb, normal_keys);
+                _nj_shape_link_normal_[_nj_mot_current_data_] =
+                    (NJS_VECTOR *)normal_buf;
+                _nj_shape_link_normal_[_nj_mot_current_data_ + 2] =
+                    normal_keys[2 - _nj_mot_current_data_];
+                _nj_nml_int_flag_ |= _nj_mot_current_data_ + 1;
+                found += SHAPE_NORMALS;
+            }
+            break;
+        }
+        switch (found) {
+        case SHAPE_POINTS:
+            p0 = point_keys[0];
+            p1 = point_keys[1];
+            p2 = point_keys[2];
+            p3 = point_keys[3];
+            for (i = 0; i < nbpoint; i++) {
+                link_cubic_point(
+                    (NJS_POINT3 *)&p0[i * 3], (NJS_POINT3 *)&p1[i * 3],
+                    (NJS_POINT3 *)&p2[i * 3], (NJS_POINT3 *)&p3[i * 3], point_t,
+                    (NJS_POINT3 *)&point_buf[i * 3]);
+            }
+            break;
+        case SHAPE_NORMALS:
+            n0 = normal_keys[0];
+            n1 = normal_keys[1];
+            n2 = normal_keys[2];
+            n3 = normal_keys[3];
+            for (i = 0; i < nbpoint; i++) {
+                link_cubic_normal(
+                    (NJS_VECTOR *)&n0[i * 3], (NJS_VECTOR *)&n1[i * 3],
+                    (NJS_VECTOR *)&n2[i * 3], (NJS_VECTOR *)&n3[i * 3],
+                    normal_t, &normal_buf[i * 3]);
+            }
+            break;
+        case SHAPE_BOTH:
+            p0 = point_keys[0];
+            p1 = point_keys[1];
+            p2 = point_keys[2];
+            p3 = point_keys[3];
+            n0 = normal_keys[0];
+            n1 = normal_keys[1];
+            n2 = normal_keys[2];
+            n3 = normal_keys[3];
+            for (i = 0; i < nbpoint; i++) {
+                link_cubic_point(
+                    (NJS_POINT3 *)&p0[i * 3], (NJS_POINT3 *)&p1[i * 3],
+                    (NJS_POINT3 *)&p2[i * 3], (NJS_POINT3 *)&p3[i * 3], point_t,
+                    (NJS_POINT3 *)&point_buf[i * 3]);
+                link_cubic_normal(
+                    (NJS_VECTOR *)&n0[i * 3], (NJS_VECTOR *)&n1[i * 3],
+                    (NJS_VECTOR *)&n2[i * 3], (NJS_VECTOR *)&n3[i * 3],
+                    normal_t, &normal_buf[i * 3]);
+            }
+            break;
+        }
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* link_get_cubic_points for a linear shape motion, which needs no control
  * point */
 static void link_get_linear_points(Uint32 *found, Float *t, NJS_POINT3 **data,
@@ -1349,7 +2131,190 @@ static void link_linear_shape(NJS_OBJECT *object)
         }
     }
 }
+#else
+/* the current slot's linear shape step: link_cubic_shape, but blending each
+ * point and normal linearly from the key's to the next key's, with no control
+ * point */
+static void link_linear_shape(NJS_OBJECT *object)
+{
+    Sint32 nbpoint;
+    Sint32 offset;
+    Uint32 found;
+    Float point_t;
+    Float normal_t;
+    void *point_keys[4];
+    void *normal_keys[4];
+    NJS_MKEY_P *keys;
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    /* @hack type: as in link_cubic_shape */
+    Float *point_buf;
+    Float *normal_buf;
+    Float *p1;
+    Float *p2;
+    Float *n1;
+    Float *n2;
+    Sint32 i;
 
+    found = 0;
+    if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        nbpoint = object->model->nbPoint;
+        offset = _nj_mot_current_data_ * nbpoint * 6;
+        point_buf = &_nj_shape_buf_[offset];
+        normal_buf = &_nj_shape_buf_[(nbpoint * 3) + offset];
+        _nj_shape_link_point_[_nj_mot_current_data_] = object->model->points;
+        _nj_shape_link_normal_[_nj_mot_current_data_] = object->model->normals;
+        switch (_nj_motlink_shape_data_cnt_[_nj_mot_current_data_]) {
+        case SHAPE_POINTS:
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                point_t = link_sample_shape(keys, lower, nb, point_keys);
+                _nj_shape_link_point_[_nj_mot_current_data_] =
+                    (NJS_POINT3 *)point_buf;
+                _nj_pnt_int_flag_ |= _nj_mot_current_data_ + 1;
+                found = _nj_motlink_shape_data_cnt_[_nj_mot_current_data_];
+            }
+            break;
+        case SHAPE_NORMALS:
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                normal_t = link_sample_shape(keys, lower, nb, normal_keys);
+                _nj_shape_link_normal_[_nj_mot_current_data_] =
+                    (NJS_VECTOR *)normal_buf;
+                _nj_nml_int_flag_ |= _nj_mot_current_data_ + 1;
+                found = _nj_motlink_shape_data_cnt_[_nj_mot_current_data_];
+            }
+            break;
+        case SHAPE_BOTH:
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                point_t = link_sample_shape(keys, lower, nb, point_keys);
+                _nj_shape_link_point_[_nj_mot_current_data_] =
+                    (NJS_POINT3 *)point_buf;
+                _nj_pnt_int_flag_ |= _nj_mot_current_data_ + 1;
+                found += SHAPE_POINTS;
+            }
+            _nj_shapelink_data_info_[_nj_mot_current_data_].factor++;
+            keys =
+                _nj_shapelink_data_info_[_nj_mot_current_data_]
+                    .p[_nj_shapelink_data_info_[_nj_mot_current_data_].factor];
+            if (keys) {
+                nb = _nj_shapelink_data_info_[_nj_mot_current_data_]
+                         .nb[_nj_shapelink_data_info_[_nj_mot_current_data_]
+                                 .factor];
+                lower = 0;
+                upper = nb;
+                frame = (Uint32)_nj_shapelink_data_info_[_nj_mot_current_data_]
+                            .frame;
+                while (upper - lower > 1) {
+                    middle = (lower + upper) >> 1;
+                    if (frame >= keys[middle].keyframe) {
+                        lower = middle;
+                    } else {
+                        upper = middle;
+                    }
+                }
+                normal_t = link_sample_shape(keys, lower, nb, normal_keys);
+                _nj_shape_link_normal_[_nj_mot_current_data_] =
+                    (NJS_VECTOR *)normal_buf;
+                _nj_nml_int_flag_ |= _nj_mot_current_data_ + 1;
+                found += SHAPE_NORMALS;
+            }
+            break;
+        }
+        switch (found) {
+        case SHAPE_POINTS:
+            p1 = point_keys[1];
+            p2 = point_keys[2];
+            for (i = 0; i < nbpoint; i++) {
+                link_linear_point((NJS_POINT3 *)&p1[i * 3],
+                                  (NJS_POINT3 *)&p2[i * 3],
+                                  (NJS_POINT3 *)&point_buf[i * 3], point_t);
+            }
+            break;
+        case SHAPE_NORMALS:
+            n1 = normal_keys[1];
+            n2 = normal_keys[2];
+            for (i = 0; i < nbpoint; i++) {
+                link_linear_normal((NJS_VECTOR *)&n1[i * 3],
+                                   (NJS_VECTOR *)&n2[i * 3], &normal_buf[i * 3],
+                                   normal_t);
+            }
+            break;
+        case SHAPE_BOTH:
+            p1 = point_keys[1];
+            p2 = point_keys[2];
+            n1 = normal_keys[1];
+            n2 = normal_keys[2];
+            for (i = 0; i < nbpoint; i++) {
+                link_linear_point((NJS_POINT3 *)&p1[i * 3],
+                                  (NJS_POINT3 *)&p2[i * 3],
+                                  (NJS_POINT3 *)&point_buf[i * 3], point_t);
+                link_linear_normal((NJS_VECTOR *)&n1[i * 3],
+                                   (NJS_VECTOR *)&n2[i * 3], &normal_buf[i * 3],
+                                   normal_t);
+            }
+            break;
+        }
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njMotionObjTranslateData(NJS_OBJECT *object)
 {
     Float *pos = &_nj_motion_link_pos_[_nj_mot_current_data_ * 3] + 3;
@@ -1365,7 +2330,18 @@ void njMotionObjTranslateData(NJS_OBJECT *object)
     *--pos = y;
     *--pos = x;
 }
+#else
+void njMotionObjTranslateData(NJS_OBJECT *object)
+{
+    _nj_motion_link_pos_[LINK_VALUE(_nj_mot_current_data_)] = object->pos[0];
+    _nj_motion_link_pos_[LINK_VALUE(_nj_mot_current_data_) + 1] =
+        object->pos[1];
+    _nj_motion_link_pos_[LINK_VALUE(_nj_mot_current_data_) + 2] =
+        object->pos[2];
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njMotionObjRotateData(NJS_OBJECT *object)
 {
     Angle *ang = &_nj_motion_link_ang_[_nj_mot_current_data_ * 3];
@@ -1381,7 +2357,18 @@ void njMotionObjRotateData(NJS_OBJECT *object)
     ang[1] = y;
     ang[2] = z;
 }
+#else
+void njMotionObjRotateData(NJS_OBJECT *object)
+{
+    _nj_motion_link_ang_[LINK_VALUE(_nj_mot_current_data_)] = object->ang[0];
+    _nj_motion_link_ang_[LINK_VALUE(_nj_mot_current_data_) + 1] =
+        object->ang[1];
+    _nj_motion_link_ang_[LINK_VALUE(_nj_mot_current_data_) + 2] =
+        object->ang[2];
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njMotionObjScaleData(NJS_OBJECT *object)
 {
     Float *scl = &_nj_motion_link_scl_[_nj_mot_current_data_ * 3] + 3;
@@ -1397,6 +2384,16 @@ void njMotionObjScaleData(NJS_OBJECT *object)
     *--scl = y;
     *--scl = x;
 }
+#else
+void njMotionObjScaleData(NJS_OBJECT *object)
+{
+    _nj_motion_link_scl_[LINK_VALUE(_nj_mot_current_data_)] = object->scl[0];
+    _nj_motion_link_scl_[LINK_VALUE(_nj_mot_current_data_) + 1] =
+        object->scl[1];
+    _nj_motion_link_scl_[LINK_VALUE(_nj_mot_current_data_) + 2] =
+        object->scl[2];
+}
+#endif
 
 /* link_motion_node_step_0 to link_motion_node_step_4, the node steps, by the
  * slot's factor count. each runs the current slot's position, angle and scale
@@ -1412,62 +2409,118 @@ static void link_motion_node_step_0(NJS_OBJECT *object)
 
 static void link_motion_node_step_1(NJS_OBJECT *object)
 {
+#if REGION <= REGION_JAPAN
     struct nj_motlink_data_info *info =
         &_nj_motlink_data_info_[_nj_mot_current_data_];
     NJS_MDATA1 *record = info->mdata;
+#else
+    NJS_MDATA1 *entry = _nj_motlink_data_info_[_nj_mot_current_data_].mdata;
+#endif
 
+#if REGION <= REGION_JAPAN
     info->p = record->p;
     info->nb = record->nb;
     info->factor = 0;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].p = entry->p;
+    _nj_motlink_data_info_[_nj_mot_current_data_].nb = entry->nb;
+    _nj_motlink_data_info_[_nj_mot_current_data_].factor = 0;
+#endif
     _nj_motion_translate_data_[_nj_mot_current_data_](object);
     _nj_motion_rotate_data_[_nj_mot_current_data_](object);
     _nj_motion_scale_data_[_nj_mot_current_data_](object);
+#if REGION <= REGION_JAPAN
     info->mdata = record + 1;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].mdata = entry + 1;
+#endif
 }
 
 static void link_motion_node_step_2(NJS_OBJECT *object)
 {
+#if REGION <= REGION_JAPAN
     struct nj_motlink_data_info *info =
         &_nj_motlink_data_info_[_nj_mot_current_data_];
     NJS_MDATA2 *record = info->mdata;
+#else
+    NJS_MDATA2 *entry = _nj_motlink_data_info_[_nj_mot_current_data_].mdata;
+#endif
 
+#if REGION <= REGION_JAPAN
     info->p = record->p;
     info->nb = record->nb;
     info->factor = 0;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].p = entry->p;
+    _nj_motlink_data_info_[_nj_mot_current_data_].nb = entry->nb;
+    _nj_motlink_data_info_[_nj_mot_current_data_].factor = 0;
+#endif
     _nj_motion_translate_data_[_nj_mot_current_data_](object);
     _nj_motion_rotate_data_[_nj_mot_current_data_](object);
     _nj_motion_scale_data_[_nj_mot_current_data_](object);
+#if REGION <= REGION_JAPAN
     info->mdata = record + 1;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].mdata = entry + 1;
+#endif
 }
 
 static void link_motion_node_step_3(NJS_OBJECT *object)
 {
+#if REGION <= REGION_JAPAN
     struct nj_motlink_data_info *info =
         &_nj_motlink_data_info_[_nj_mot_current_data_];
     NJS_MDATA3 *record = info->mdata;
+#else
+    NJS_MDATA3 *entry = _nj_motlink_data_info_[_nj_mot_current_data_].mdata;
+#endif
 
+#if REGION <= REGION_JAPAN
     info->p = record->p;
     info->nb = record->nb;
     info->factor = 0;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].p = entry->p;
+    _nj_motlink_data_info_[_nj_mot_current_data_].nb = entry->nb;
+    _nj_motlink_data_info_[_nj_mot_current_data_].factor = 0;
+#endif
     _nj_motion_translate_data_[_nj_mot_current_data_](object);
     _nj_motion_rotate_data_[_nj_mot_current_data_](object);
     _nj_motion_scale_data_[_nj_mot_current_data_](object);
+#if REGION <= REGION_JAPAN
     info->mdata = record + 1;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].mdata = entry + 1;
+#endif
 }
 
 static void link_motion_node_step_4(NJS_OBJECT *object)
 {
+#if REGION <= REGION_JAPAN
     struct nj_motlink_data_info *info =
         &_nj_motlink_data_info_[_nj_mot_current_data_];
     NJS_MDATA4 *record = info->mdata;
+#else
+    NJS_MDATA4 *entry = _nj_motlink_data_info_[_nj_mot_current_data_].mdata;
+#endif
 
+#if REGION <= REGION_JAPAN
     info->p = record->p;
     info->nb = record->nb;
     info->factor = 0;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].p = entry->p;
+    _nj_motlink_data_info_[_nj_mot_current_data_].nb = entry->nb;
+    _nj_motlink_data_info_[_nj_mot_current_data_].factor = 0;
+#endif
     _nj_motion_translate_data_[_nj_mot_current_data_](object);
     _nj_motion_rotate_data_[_nj_mot_current_data_](object);
     _nj_motion_scale_data_[_nj_mot_current_data_](object);
+#if REGION <= REGION_JAPAN
     info->mdata = record + 1;
+#else
+    _nj_motlink_data_info_[_nj_mot_current_data_].mdata = entry + 1;
+#endif
 }
 
 /* link_shape_node_step_0 to link_shape_node_step_2, the shape node steps, by
@@ -1476,6 +2529,7 @@ static void link_motion_node_step_4(NJS_OBJECT *object)
  * under NJD_EVAL_HIDE. otherwise a step points the slot at the node's record,
  * an NJS_MDATA1 for one part or an NJS_MDATA2 for both. it runs the slot's
  * shape step, then moves the slot's mdata to the next node's record */
+#if REGION <= REGION_JAPAN
 static void link_shape_node_step_0(NJS_OBJECT *object)
 {
     NJS_MODEL *model = object->model;
@@ -1485,7 +2539,17 @@ static void link_shape_node_step_0(NJS_OBJECT *object)
         _nj_shape_link_normal_[_nj_mot_current_data_] = model->normals;
     }
 }
+#else
+static void link_shape_node_step_0(NJS_OBJECT *object)
+{
+    if (object->model != NULL && !(object->evalflags & NJD_EVAL_HIDE)) {
+        _nj_shape_link_point_[_nj_mot_current_data_] = object->model->points;
+        _nj_shape_link_normal_[_nj_mot_current_data_] = object->model->normals;
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void link_shape_node_step_1(NJS_OBJECT *object)
 {
     struct nj_motlink_data_info *info =
@@ -1498,7 +2562,23 @@ static void link_shape_node_step_1(NJS_OBJECT *object)
     _nj_motion_shape_data_[_nj_mot_current_data_](object);
     info->mdata = record + 1;
 }
+#else
+static void link_shape_node_step_1(NJS_OBJECT *object)
+{
+    NJS_MDATA1 *entry = _nj_shapelink_data_info_[_nj_mot_current_data_].mdata;
 
+    _nj_shapelink_data_info_[_nj_mot_current_data_].p = entry->p;
+    _nj_shapelink_data_info_[_nj_mot_current_data_].nb = entry->nb;
+    _nj_shapelink_data_info_[_nj_mot_current_data_].factor = 0;
+    _nj_motion_shape_data_[_nj_mot_current_data_](object);
+    /* @hack spelling: entry stepped on, then stored, where a store of
+     * entry + 1 would do */
+    entry++;
+    _nj_shapelink_data_info_[_nj_mot_current_data_].mdata = entry;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void link_shape_node_step_2(NJS_OBJECT *object)
 {
     struct nj_motlink_data_info *info =
@@ -1511,7 +2591,24 @@ static void link_shape_node_step_2(NJS_OBJECT *object)
     _nj_motion_shape_data_[_nj_mot_current_data_](object);
     info->mdata = record + 1;
 }
+#else
+static void link_shape_node_step_2(NJS_OBJECT *object)
+{
+    NJS_MDATA2 *entry = _nj_shapelink_data_info_[_nj_mot_current_data_].mdata;
 
+    _nj_shapelink_data_info_[_nj_mot_current_data_].p = entry->p;
+    _nj_shapelink_data_info_[_nj_mot_current_data_].nb = entry->nb;
+    _nj_shapelink_data_info_[_nj_mot_current_data_].factor = 0;
+    _nj_motion_shape_data_[_nj_mot_current_data_](object);
+    /* @hack spelling: entry stepped on, then stored, where a store of
+     * entry + 1 would do */
+    entry++;
+    _nj_shapelink_data_info_[_nj_mot_current_data_].mdata = entry;
+}
+
+#endif
+
+#if REGION <= REGION_JAPAN
 void njMakeMotionLink(void)
 {
     Float pos[3];
@@ -1678,7 +2775,104 @@ void njMakeMotionLink(void)
     z = *src;
     njScale(NULL, x, y, z);
 }
+#else
+void njMakeMotionLink(void)
+{
+    /* BOTH_SLOTS under a spline count of 1, else 0. an int flag above 0 and
+     * below it holds one slot's bit alone. none does without a spline */
+    Sint32 spline_both;
+    Float pos[3];
+    Float scl[3];
+    Angle ang[3];
 
+    spline_both = _nj_mot_spline_cnt_ * BOTH_SLOTS;
+    if (_nj_pos_int_flag_ > 0) {
+        /* one slot alone has keys. _nj_pos_int_flag_ becomes the index of the
+         * slot without keys, whose tangent is set here */
+        if (_nj_pos_int_flag_ < spline_both) {
+            _nj_pos_int_flag_--;
+            _nj_pos_int_flag_ ^= 1;
+            _nj_motion_link_pos_[LINK_VALUE(_nj_pos_int_flag_) +
+                                 LINK_TANGENTS] =
+                (_nj_motion_link_pos_[LINK_VALUE(1)] -
+                 _nj_motion_link_pos_[0]) *
+                0.5F;
+            /* @hack spelling: the tangent's second and third places written
+             * (_nj_pos_int_flag_ * 3) + 7 and + 8, where
+             * LINK_VALUE(_nj_pos_int_flag_) + LINK_TANGENTS + 1 and + 2 would
+             * do */
+            _nj_motion_link_pos_[(_nj_pos_int_flag_ * 3) + 7] =
+                (_nj_motion_link_pos_[LINK_VALUE(1) + 1] -
+                 _nj_motion_link_pos_[1]) *
+                0.5F;
+            _nj_motion_link_pos_[(_nj_pos_int_flag_ * 3) + 8] =
+                (_nj_motion_link_pos_[LINK_VALUE(1) + 2] -
+                 _nj_motion_link_pos_[2]) *
+                0.5F;
+        }
+        _nj_int_f_func_(_nj_motion_link_pos_, pos, _nj_mot_current_frame_);
+    } else {
+        pos[0] = _nj_motion_link_pos_[0];
+        pos[1] = _nj_motion_link_pos_[1];
+        pos[2] = _nj_motion_link_pos_[2];
+    }
+    if (_nj_ang_int_flag_ > 0) {
+        if (_nj_ang_int_flag_ < spline_both) {
+            _nj_ang_int_flag_--;
+            _nj_ang_int_flag_ ^= 1;
+            _nj_motion_link_ang_[LINK_VALUE(_nj_ang_int_flag_) +
+                                 LINK_TANGENTS] =
+                (Angle)((Float)(_nj_motion_link_ang_[LINK_VALUE(1)] -
+                                _nj_motion_link_ang_[0]) *
+                        0.5F);
+            /* @hack spelling: as for the position */
+            _nj_motion_link_ang_[(_nj_ang_int_flag_ * 3) + 7] =
+                (Angle)((Float)(_nj_motion_link_ang_[LINK_VALUE(1) + 1] -
+                                _nj_motion_link_ang_[1]) *
+                        0.5F);
+            _nj_motion_link_ang_[(_nj_ang_int_flag_ * 3) + 8] =
+                (Angle)((Float)(_nj_motion_link_ang_[LINK_VALUE(1) + 2] -
+                                _nj_motion_link_ang_[2]) *
+                        0.5F);
+        }
+        _nj_int_a_func_(_nj_motion_link_ang_, ang, _nj_mot_current_frame_);
+    } else {
+        ang[0] = _nj_motion_link_ang_[0];
+        ang[1] = _nj_motion_link_ang_[1];
+        ang[2] = _nj_motion_link_ang_[2];
+    }
+    if (_nj_scl_int_flag_ > 0) {
+        if (_nj_scl_int_flag_ < spline_both) {
+            _nj_scl_int_flag_--;
+            _nj_scl_int_flag_ ^= 1;
+            _nj_motion_link_scl_[LINK_VALUE(_nj_scl_int_flag_) +
+                                 LINK_TANGENTS] =
+                (_nj_motion_link_scl_[LINK_VALUE(1)] -
+                 _nj_motion_link_scl_[0]) *
+                0.5F;
+            /* @hack spelling: as for the position */
+            _nj_motion_link_scl_[(_nj_scl_int_flag_ * 3) + 7] =
+                (_nj_motion_link_scl_[LINK_VALUE(1) + 1] -
+                 _nj_motion_link_scl_[1]) *
+                0.5F;
+            _nj_motion_link_scl_[(_nj_scl_int_flag_ * 3) + 8] =
+                (_nj_motion_link_scl_[LINK_VALUE(1) + 2] -
+                 _nj_motion_link_scl_[2]) *
+                0.5F;
+        }
+        _nj_int_f_func_(_nj_motion_link_scl_, scl, _nj_mot_current_frame_);
+    } else {
+        scl[0] = _nj_motion_link_scl_[0];
+        scl[1] = _nj_motion_link_scl_[1];
+        scl[2] = _nj_motion_link_scl_[2];
+    }
+    njTranslateEx((NJS_VECTOR *)pos);
+    njRotateEx(ang, _nj_rotate_func_flag_);
+    njScaleEx((NJS_VECTOR *)scl);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njMakeShapeLink(NJS_OBJECT *object)
 {
     NJS_MODEL *model = object->model;
@@ -1797,10 +2991,106 @@ void njMakeShapeLink(NJS_OBJECT *object)
     model->points = points;
     model->normals = normals;
 }
+#else
+void njMakeShapeLink(NJS_OBJECT *object)
+{
+    NJS_VECTOR *normals;
+    NJS_POINT3 *points;
+    Sint32 nbpoint;
+    /* BOTH_SLOTS under a spline count of 1, else 0. an int flag above 0 and
+     * below it holds one slot's bit alone. none does without a spline */
+    Sint32 spline_both;
+    /* the slot without keys */
+    Sint32 other;
+    /* @hack type: the buffers and the slots' vertices as floats, three to a
+     * vertex, where NJS_POINT3 and NJS_VECTOR pointers indexed by vertex
+     * would do */
+    Float *point_buf;
+    Float *normal_buf;
+    Float *p0;
+    Float *p1;
+    Float *p2;
+    Float *p3;
+    Float *n0;
+    Float *n1;
+    Float *n2;
+    Float *n3;
+    Sint32 i;
+
+    if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        points = object->model->points;
+        normals = object->model->normals;
+        nbpoint = object->model->nbPoint;
+        spline_both = _nj_mot_shape_spline_cnt_ * BOTH_SLOTS;
+        if (_nj_pnt_int_flag_ > 0 && _nj_nml_int_flag_ > 0) {
+            /* in a cubic link where one slot alone has keys for the points,
+             * or for the normals, the other slot's control point becomes the
+             * keyed slot's */
+            if (_nj_pnt_int_flag_ < spline_both) {
+                _nj_pnt_int_flag_--;
+                other = 1 - _nj_pnt_int_flag_;
+                _nj_shape_link_point_[other + 2] =
+                    _nj_shape_link_point_[_nj_pnt_int_flag_ + 2];
+            }
+            if (_nj_nml_int_flag_ < spline_both) {
+                _nj_nml_int_flag_--;
+                other = 1 - _nj_nml_int_flag_;
+                _nj_shape_link_normal_[other + 2] =
+                    _nj_shape_link_normal_[_nj_nml_int_flag_ + 2];
+            }
+            if (spline_both > 0) {
+                p0 = (Float *)_nj_shape_link_point_[0];
+                p1 = (Float *)_nj_shape_link_point_[1];
+                p2 = (Float *)_nj_shape_link_point_[2];
+                p3 = (Float *)_nj_shape_link_point_[3];
+                n0 = (Float *)_nj_shape_link_normal_[0];
+                n1 = (Float *)_nj_shape_link_normal_[1];
+                n2 = (Float *)_nj_shape_link_normal_[2];
+                n3 = (Float *)_nj_shape_link_normal_[3];
+                point_buf = &_nj_shape_buf_[nbpoint * 12];
+                normal_buf = &_nj_shape_buf_[nbpoint * 15];
+                for (i = 0; i < nbpoint; i++) {
+                    link_bezier_point(
+                        (NJS_POINT3 *)&p0[i * 3], (NJS_POINT3 *)&p1[i * 3],
+                        (NJS_POINT3 *)&p2[i * 3], (NJS_POINT3 *)&p3[i * 3],
+                        _nj_mot_current_frame_,
+                        (NJS_POINT3 *)&point_buf[i * 3]);
+                    link_bezier_normal(
+                        (NJS_VECTOR *)&n0[i * 3], (NJS_VECTOR *)&n1[i * 3],
+                        (NJS_VECTOR *)&n2[i * 3], (NJS_VECTOR *)&n3[i * 3],
+                        _nj_mot_current_frame_, &normal_buf[i * 3]);
+                }
+            } else {
+                p0 = (Float *)_nj_shape_link_point_[0];
+                p1 = (Float *)_nj_shape_link_point_[1];
+                n0 = (Float *)_nj_shape_link_normal_[0];
+                n1 = (Float *)_nj_shape_link_normal_[1];
+                point_buf = &_nj_shape_buf_[nbpoint * 12];
+                normal_buf = &_nj_shape_buf_[nbpoint * 15];
+                for (i = 0; i < nbpoint; i++) {
+                    link_linear_point((NJS_POINT3 *)&p0[i * 3],
+                                      (NJS_POINT3 *)&p1[i * 3],
+                                      (NJS_POINT3 *)&point_buf[i * 3],
+                                      _nj_mot_current_frame_);
+                    link_linear_normal(
+                        (NJS_VECTOR *)&n0[i * 3], (NJS_VECTOR *)&n1[i * 3],
+                        &normal_buf[i * 3], _nj_mot_current_frame_);
+                }
+            }
+            object->model->points = (NJS_POINT3 *)point_buf;
+            object->model->normals = (NJS_VECTOR *)normal_buf;
+        }
+        _nj_draw_model_sub_(object->model);
+        object->model->points = points;
+        object->model->normals = normals;
+    }
+}
+#endif
 
 /* link_linear_angles, but each angle of the next key is first moved a turn
  * toward key index's where the two are more than half a turn apart, so the
  * blend takes the short way round */
+#if REGION <= REGION_JAPAN
 static void link_linear_angles_short(NJS_MKEY_A *keys, Uint32 index,
                                      Uint32 count, Angle *out)
 {
@@ -1855,9 +3145,57 @@ static void link_linear_angles_short(NJS_MKEY_A *keys, Uint32 index,
     out[1] = (Angle)(((Float)key->key[1] * rest) + ((Float)y * t));
     out[2] = (Angle)(((Float)key->key[2] * rest) + ((Float)z * t));
 }
+#else
+static void link_linear_angles_short(NJS_MKEY_A *keys, Uint32 index, Uint32 nb,
+                                     Angle *out)
+{
+    /* @hack spelling: as in link_linear_vector */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_A *key = &keys[index];
+    NJS_MKEY_A *next = &keys[(index + 1) % nb];
+    Float t;
+    Float s;
+    /* the next key's angles. each is moved a turn toward key's where the two
+     * lie over half a turn apart */
+    Angle x;
+    Angle y;
+    Angle z;
+
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_motlink_data_info_[_nj_mot_current_data_].frame -
+         (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    s = 1.0F - t;
+    x = next->key[0] - key->key[0];
+    if (x > HALF_TURN) {
+        x -= TURN;
+    } else if (x < -HALF_TURN) {
+        x += TURN;
+    }
+    x += key->key[0];
+    y = next->key[1] - key->key[1];
+    if (y > HALF_TURN) {
+        y -= TURN;
+    } else if (y < -HALF_TURN) {
+        y += TURN;
+    }
+    y += key->key[1];
+    z = next->key[2] - key->key[2];
+    if (z > HALF_TURN) {
+        z -= TURN;
+    } else if (z < -HALF_TURN) {
+        z += TURN;
+    }
+    z += key->key[2];
+    out[0] = (Angle)(((Float)key->key[0] * s) + ((Float)x * t));
+    out[1] = (Angle)(((Float)key->key[1] * s) + ((Float)y * t));
+    out[2] = (Angle)(((Float)key->key[2] * s) + ((Float)z * t));
+}
+#endif
 
 /* link_blend_linear_angles, with slot 1's angles taken the short way round
  * from slot 0's, as link_linear_angles_short takes the next key's */
+#if REGION <= REGION_JAPAN
 /* NOLINTNEXTLINE(readability-non-const-parameter) */
 static void link_blend_linear_angles_short(Angle *values, Angle *out,
                                            Float rate)
@@ -1905,6 +3243,46 @@ static void link_blend_linear_angles_short(Angle *values, Angle *out,
         out[0] = values[1];
     }
 }
+#else
+/* NOLINTNEXTLINE(readability-non-const-parameter) */
+static void link_blend_linear_angles_short(Angle *values, Angle *out,
+                                           Float rate)
+{
+    /* @hack spelling: t, a copy of rate, where rate itself would do */
+    Float t = rate;
+    Float s = 1.0F - rate;
+    /* slot 1's angles. each is moved a turn toward slot 0's where the two lie
+     * over half a turn apart */
+    Angle x;
+    Angle y;
+    Angle z;
+
+    x = values[LINK_VALUE(1)] - values[0];
+    if (x > HALF_TURN) {
+        x -= TURN;
+    } else if (x < -HALF_TURN) {
+        x += TURN;
+    }
+    x += values[0];
+    y = values[LINK_VALUE(1) + 1] - values[1];
+    if (y > HALF_TURN) {
+        y -= TURN;
+    } else if (y < -HALF_TURN) {
+        y += TURN;
+    }
+    y += values[1];
+    z = values[LINK_VALUE(1) + 2] - values[2];
+    if (z > HALF_TURN) {
+        z -= TURN;
+    } else if (z < -HALF_TURN) {
+        z += TURN;
+    }
+    z += values[2];
+    out[0] = (Angle)(((Float)values[0] * s) + ((Float)x * t));
+    out[1] = (Angle)(((Float)values[1] * s) + ((Float)y * t));
+    out[2] = (Angle)(((Float)values[2] * s) + ((Float)z * t));
+}
+#endif
 
 void (*_nj_motlink_data_func_table_[5])(NJS_OBJECT *object) = {
     link_motion_node_step_0, link_motion_node_step_1, link_motion_node_step_2,

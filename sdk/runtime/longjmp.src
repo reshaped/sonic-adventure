@@ -5,8 +5,12 @@
 ; void longjmp(jmp_buf env, int val)
 ; load the context setjmp saved at env, and return to its PR with val in R0,
 ; or 1 for a val of 0. val waits in the static word longjmp_value while the
+        .AIF        \&REGION LE \&REGION_JAPAN
 ; registers load. FR3 and FR5 each load their own word, which setjmp fills
 ; exchanged
+        .AELSE
+; registers load
+        .AENDI
 ; @asm abi: stack-written, MOV.L @R0,R15 at 0x8c126d60 loads the stack pointer
 ; setjmp saved
 _longjmp:

@@ -490,8 +490,13 @@ static Bool stopper_turn_toward(Angle *ang, Angle target)
         step = STOPPER_TURN;
         distance = turn;
     } else {
+#if REGION <= REGION_JAPAN
         step = -STOPPER_TURN;
         distance = -turn;
+#else
+        distance = -turn;
+        step = -STOPPER_TURN;
+#endif
     }
     /* @hack redundant: a goto to the next line, which loads STOPPER_TURN into
      * R2 for the test (0x0c90c9c4) and the sum into R3 (0x0c90c9d0); without

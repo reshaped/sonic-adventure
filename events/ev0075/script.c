@@ -11,11 +11,23 @@
 #include "shared/move.h"
 #include "shared/zero.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 24
 #define TEXT_2_LENGTH 5
+#else
+#define TEXT_1_LENGTH 25
+#define TEXT_2_LENGTH 5
+#define TEXT_3_LENGTH 16
+#define TEXT_4_LENGTH 22
+#define TEXT_5_LENGTH 21
+#define TEXT_6_LENGTH 17
+#endif
 #include "ev0075/script/text.inc"
 
 extern NJS_ACTION sonic_land_action;
@@ -27,6 +39,18 @@ extern NJS_ACTION sonic_land_action;
 extern NJS_ACTION sonic_trot_action[];
 extern NJS_ACTION sonic_stand_action;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0075_japanese_messages[1] = {TEXT_1};
+static const char *ev0075_english_messages[1] = {TEXT_3};
+static const char *ev0075_french_messages[1] = {TEXT_4};
+static const char *ev0075_spanish_messages[1] = {TEXT_5};
+static const char *ev0075_german_messages[1] = {TEXT_6};
+static const char **ev0075_messages[TEXT_LANGUAGES] = {
+    ev0075_japanese_messages, ev0075_english_messages, ev0075_french_messages,
+    ev0075_spanish_messages, ev0075_german_messages};
+
+#endif
 /* the fade to black over the event's last 90 steps */
 static struct task *ev0075_fade = NULL;
 static struct task *ev0075_zero = NULL;
@@ -80,8 +104,13 @@ void ev0075_script(int phase)
         event_set_ang(ev0075_zero, 0, 0x4000, 0xef00);
         event_camera_look_at_task(EVENT_EASE_SMOOTH, 35, event_get_player(2),
                                   0.0F, 5.0F, 0.0F, 0);
+#if REGION <= REGION_JAPAN
         event_voice_play(1413);
         event_message_show(TEXT_1);
+#else
+        event_voice_play(884);
+        event_message_show(ev0075_messages[text_language][0]);
+#endif
         event_wait(15);
         event_play_action(event_get_player(2), &sonic_land_action,
                           &sonic_texlist, 1.7F, 0, 8);

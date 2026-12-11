@@ -40,6 +40,7 @@ Sint32 njTexDownloadMipMap(void *tex, NJS_TEXINFO *info)
     return 1;
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 njTexDownloadCache(void *tex, NJS_TEXINFO *info)
 {
     Uint32 size;
@@ -59,6 +60,43 @@ Sint32 njTexDownloadCache(void *tex, NJS_TEXINFO *info)
     info->texaddr = cache;
     return (Sint32)cache;
 }
+#else
+/* describe info's surface again from its own size and format, keeping its
+ * Type's bits, then copy its pixels to a new block of the texture cache. it
+ * returns the block, which info->texaddr then takes. it returns
+ * -NJD_TEXERR_HEADER where the surface can't be described, or
+ * -NJD_TEXERR_MAINMEMORY where the cache has no room, with _nj_texerr_.texerr
+ * set to the same */
+Sint32 njTexDownloadCache(void *tex, NJS_TEXINFO *info)
+{
+    Sint32 type;
+    Sint32 textype;
+    Sint32 width;
+    Sint32 height;
+    Uint32 size;
+    void *cache;
+
+    width = info->texsurface.nWidth;
+    height = info->texsurface.nHeight;
+    type = info->texsurface.Type;
+    textype = info->texsurface.Type >> 16;
+    if (njCreateTextureSurface(&info->texsurface, width, height, textype) !=
+        1) {
+        _nj_texerr_.texerr = NJD_TEXERR_HEADER;
+        return -NJD_TEXERR_HEADER;
+    }
+    info->texsurface.Type |= type;
+    size = info->texsurface.TextureSize;
+    cache = njCacheTextureMalloc(size);
+    if (cache == NULL) {
+        _nj_texerr_.texerr = NJD_TEXERR_MAINMEMORY;
+        return -NJD_TEXERR_MAINMEMORY;
+    }
+    njMemCopy(cache, info->texaddr, size);
+    info->texaddr = cache;
+    return (Sint32)cache;
+}
+#endif
 
 Sint32 njCheckFileName(char *path, char *name)
 {

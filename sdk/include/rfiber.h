@@ -8,8 +8,13 @@
 /* a fiber server, whose fibers run in turn on each call to rfExecFiberServer */
 struct rf_server;
 
+#if REGION <= REGION_JAPAN
 /* free all eight servers. arg is not read; buInit passes 0 */
 void rfInitSystem(Sint32 arg);
+#else
+/* free all eight servers. vmsfb_init calls it */
+void rfInitSystem(void);
+#endif
 void rfExitSystem(void);
 /* claim one of the eight servers, with fibers as its maximum fiber count, and
  * return it, or NULL when every server is in use. fibers must be at most 32,

@@ -42,8 +42,18 @@
 #define NORMAL_SOURCES 7
 #define EXTERNAL_SOURCES 4
 
+#if REGION <= REGION_JAPAN
 char *sygChainBuild = "\r\nsyChain Ver 1.01 Build:Oct 01 1998 16:37:03\r\n";
 const Uint16 sygChainVer[2] = {1, 1};
+#else
+#define TEXT_1_LENGTH 45
+#include "shinobi/syChain/text.inc"
+
+char *const sygChainBuild = TEXT_1;
+const Uint16 sygChainVer[2] = {
+#include "shinobi/syChain/sygChainVer.inc"
+};
+#endif
 SYS_CHAIN_ISR isrPool[ISR_MAX];
 SYS_CHAIN_ISR *keyTbl[KEY_MAX];
 
@@ -178,6 +188,7 @@ void syChainMasterHandlerPVR_H(void *arg)
 /* the system bus's interrupt handler. at level 4 it calls the handlers of
  * each normal source that is pending and unmasked. with none, it calls those
  * of each such external source. it ignores level 6 and level 2 */
+#if REGION <= REGION_JAPAN
 void syChainClx1Handler(SY_CHAIN_EVENT event)
 {
     Uint32 pending;
@@ -214,6 +225,41 @@ void syChainClx1Handler(SY_CHAIN_EVENT event)
         break;
     }
 }
+#else
+void syChainClx1Handler(SY_CHAIN_EVENT event)
+{
+    Uint32 pending;
+    int source;
+
+    switch (KEY(event)) {
+    case KEY(EVENT_IML6):
+        break;
+    case KEY(EVENT_IML4):
+        set_imask(4);
+        pending = (INT_STATUS_NORMAL & INT_LEVEL4_NORMAL) >> NORMAL_FIRST;
+        if (pending != 0) {
+            for (source = 0; (1 << source) != (1 << NORMAL_SOURCES); source++) {
+                if (pending & (1 << source)) {
+                    syChainMasterHandler(SYD_CHAIN_EVENT_IML4_NRM +
+                                         (source << 5));
+                }
+            }
+        } else {
+            pending = INT_STATUS_EXTERNAL & INT_LEVEL4_EXTERNAL;
+            for (source = 0; (1 << source) != (1 << EXTERNAL_SOURCES);
+                 source++) {
+                if (pending & (1 << source)) {
+                    syChainMasterHandler(SYD_CHAIN_EVENT_IML4_EXT +
+                                         (source << 5));
+                }
+            }
+        }
+        break;
+    case KEY(EVENT_IML2):
+        break;
+    }
+}
+#endif
 
 void syChainDeleteHandler(SYCHAIN chain)
 {

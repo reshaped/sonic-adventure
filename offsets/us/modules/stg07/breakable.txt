@@ -1,0 +1,4 @@
+datum  dust_speed  C  0x00000000  12
+datum  ruin_breakable_parts  D  0x00000000  24
+datum  ruin_breakable_shape  D  0x00000018  52
+datum  ruin_breakable_body_shape  D  0x0000004c  52

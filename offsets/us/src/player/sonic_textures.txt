@@ -1,0 +1,2 @@
+datum  sonic_textures  D  0x00000000  336
+datum  sonic_texlist  D  0x00000150  8

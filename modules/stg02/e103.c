@@ -134,7 +134,11 @@ enum e103_action {
 #define SE_E103_JUMP 783
 #define SE_E103_LAND 785
 /* played as E-103's fall clears the stage */
+#if REGION <= REGION_JAPAN
 #define SE_E103_DOWN 1329
+#else
+#define SE_E103_DOWN 1320
+#endif
 
 /* hits it takes */
 #define E103_HEALTH 5
@@ -1117,6 +1121,16 @@ static void e103_fall(struct task *task)
 static void e103_run_mode(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION > REGION_JAPAN
+    struct e103 *e103 = task->extra;
+
+    /* @hack redundant: a never-run store through e103, which keeps the load
+     * of task->extra that nothing reads, MOV.L @(44,R14),R5 at 0x0c9029ce;
+     * without it, count unmeasured */
+    if (0) {
+        e103->ticks = 0;
+    }
+#endif
     switch (work->mode) {
     case E103_INTRO:
         if (work->submode) {

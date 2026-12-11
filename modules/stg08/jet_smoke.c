@@ -83,6 +83,9 @@ static void jet_smoke_init(struct task *task, NJS_SPRITE *sprite)
     sprite->p.x = 0.0F;
     sprite->p.y = 0.0F;
     sprite->p.z = 0.0F;
+#if REGION > REGION_JAPAN
+    task->draw = jet_smoke_draw;
+#endif
 }
 
 static void jet_smoke_play(struct task *task)

@@ -430,6 +430,7 @@ static void piece_draw_action(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* clear the model and kill the task. as the destructor, the kill comes to
  * nothing, since task_destroy then frees the task */
 static void part_destroy(struct task *task)
@@ -440,6 +441,14 @@ static void part_destroy(struct task *task)
     }
     task_kill(task);
 }
+#else
+/* kill the task. as the destructor, the kill comes to nothing, since
+ * task_destroy then frees the task */
+static void part_destroy(struct task *task)
+{
+    task_kill(task);
+}
+#endif
 
 /* burst the piece and kill its task if it is farther than distance from its
  * parent. a piece without a parent never bursts */
@@ -826,6 +835,7 @@ static void hatch_update_world(struct task *task)
  * hatch is open, and LID_DOWN lids down. they slide back while it shuts. a
  * hatch steps its lids only outside the set editor, so the editor branch
  * never runs */
+#if REGION <= REGION_JAPAN
 static void hatch_lid_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -896,6 +906,78 @@ static void hatch_lid_step(struct task *task)
         }
     }
 }
+#else
+static void hatch_lid_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *owner = task->parent->work;
+
+    if (task->parent && placement_try_leave_by(task, HATCH_RANGE)) {
+        return;
+    }
+    if (edit_mode) {
+        /* @hack redundant: an empty test of the lid's model, whose load and TST
+         * the image keeps (MOV.L @(8,R14),R3 at 0x0c9094e8); without it, 100
+         * of 213 words differ */
+        if (VARS(work)->model.object) {
+        }
+        hatch_draw(task);
+    } else {
+        switch (work->mode) {
+        case PART_INIT:
+            work->mode = PART_RUN;
+            work->ang.x = work->ang.z = 0;
+            work->scl = work->pos;
+            work->tick = work->flags;
+            collision_init(task, &hatch_shapes[work->tick], COLLISION_OBJECT, 1,
+                           1);
+            task->draw = part_draw;
+            task->destructor = part_destroy;
+            break;
+        case PART_RUN:
+            switch (owner->mode) {
+            case HATCH_SHUT:
+                collision_register(work);
+                break;
+            case HATCH_OPEN:
+                switch (work->tick) {
+                case LID_UP:
+                    if (work->pos.y - work->scl.y < LID_TRAVEL) {
+                        work->pos.y += LID_SPEED;
+                    }
+                    break;
+                case LID_DOWN:
+                    if (work->pos.y - work->scl.y > -LID_TRAVEL) {
+                        work->pos.y -= LID_SPEED;
+                    }
+                    break;
+                }
+                collision_register(work);
+                break;
+            case HATCH_SHUTTING:
+                switch (work->tick) {
+                case LID_UP:
+                    if (work->pos.y - work->scl.y > 0.0F) {
+                        work->pos.y -= LID_SPEED;
+                    }
+                    break;
+                case LID_DOWN:
+                    if (work->pos.y - work->scl.y < 0.0F) {
+                        work->pos.y += LID_SPEED;
+                    }
+                    break;
+                }
+                collision_register(work);
+                break;
+            default:
+                return;
+            }
+            part_draw(task);
+            break;
+        }
+    }
+}
+#endif
 
 /* a hatch at y angle 0 releases piece 8. it opens while world_gravity.z is
  * above 0 and world_gravity.x is 0. a hatch at 0xc000 releases one of pieces 0

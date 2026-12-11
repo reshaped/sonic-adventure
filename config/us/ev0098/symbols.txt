@@ -1,0 +1,42 @@
+# EV0098.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0098_head
+0x0cb80020  ev0098_script
+0x0cb80360  event_white_start
+0x0cb803c2  event_white_start_hold
+0x0cb80428  event_white_kill
+0x0cb80444  event_white_init
+0x0cb8047e  event_white_step
+0x0cb8055e  event_white_draw
+0x0cb805f4  event_white_destroy
+0x0cb80620  event_fade_draw
+0x0cb806d4  event_fade_step
+0x0cb806f6  event_fade_destroy
+0x0cb806fa  event_fade_init
+0x0cb80708  event_fade_create
+0x0cb80762  event_fade_set_speed
+0x0cb807c0  event_fade_set_alpha
+0x0cb807c8  event_fade_set_color
+0x0cb807d8  event_fade_set_depth
+0x0cb807e0  event_sound_destroy
+0x0cb807f0  event_sound_step
+0x0cb80892  event_sound_hold
+0x0cb808f2  event_sound_move_volume
+0x0cb80918  event_sound_move_pan
+0x0cb8093e  event_sound_move_pitch
+0x0cb809c0  event_sound_init
+0x0cb809e8  event_sound_stop_all
+0x0cb80a46  event_sound_start
+0x0cb80a86  event_sound_stop
+0x0cb80ac6  event_sound_fade_volume
+0x0cb80b20  event_sound_fade_pan
+0x0cb80b4c  event_sound_fade_pitch
+0x0cb80b78  event_sound_play
+0x0cb80d3c  ev0098_fade
+0x0cb80d40  ev0098_textures
+0x0cb80d48  event_white
+0x0cb80d4c  event_fade_corners
+0x0cb80d6c  event_sound_count
+0x0cb80d70  event_sounds
+0x0cb80d74  event_sound_next

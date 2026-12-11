@@ -3,11 +3,23 @@
 #include <sofdec.h>
 
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 
+#if REGION > REGION_JAPAN
+#define TEXT_1_LENGTH 16
+#include "sound/stream/text.inc"
+
+#endif
 /* the voices' archive, the partition adx loads it as, and the most files
  * ADXF_LoadPartition reads from it */
 #define VOICE_ARCHIVE "event_adx.afs"
+#if REGION > REGION_JAPAN
+/* the archive of the English voices */
+#define VOICE_ARCHIVE_ENGLISH TEXT_1
+#endif
 #define VOICE_PARTITION 0
 #define VOICE_FILES 2148
 
@@ -101,7 +113,11 @@ static int voice_request = -1; /* the voice to start next, or -1 */
 static Sint32 voice_state = ADXT_STAT_STOP;
 static int music_request = -1; /* the music to start next, or -1 */
 static Sint32 music_state = ADXT_STAT_STOP;
+#if REGION <= REGION_JAPAN
 static int music_current = -1; /* the music asked for last, or -1 */
+#else
+int music_current = -1; /* the music asked for last, or -1 */
+#endif
 static int dat_8c612534 = -1;
 /* what stream_request_and_save_music asked for last */
 static int music_saved = -1;
@@ -124,8 +140,18 @@ void stream_init_step(struct task *task)
         stream_task = task;
         stream_work_size = MUSIC_WORK_SIZE + VOICE_WORK_SIZE;
         ADXT_EntryErrFunc(stream_ignore_error, NULL);
+#if REGION <= REGION_JAPAN
         ADXF_LoadPartition(VOICE_PARTITION, VOICE_ARCHIVE, voice_ptinfo,
                            VOICE_FILES);
+#else
+        if (voice_language == VOICE_JAPANESE) {
+            ADXF_LoadPartition(VOICE_PARTITION, VOICE_ARCHIVE, voice_ptinfo,
+                               VOICE_FILES);
+        } else {
+            ADXF_LoadPartition(VOICE_PARTITION, VOICE_ARCHIVE_ENGLISH,
+                               voice_ptinfo, VOICE_FILES);
+        }
+#endif
         music_stream = ADXT_Create(MUSIC_CHANNELS, music_work, MUSIC_WORK_SIZE);
         voice_stream = ADXT_Create(VOICE_CHANNELS, voice_work, VOICE_WORK_SIZE);
         if (music_stream != NULL) {

@@ -13,7 +13,12 @@
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT cart_dash_panel_object;
+#else
+/* an array of one object, as Ninja's exported models are */
+extern NJS_OBJECT cart_dash_panel_object[];
+#endif
 
 /* a panel pushes at scl.x, or at DASH_SPEED where scl.x is below 0.1. its
  * arrows scroll DASH_SCROLL_PER_SPEED in v a step for each unit of speed */
@@ -137,11 +142,16 @@ static void cart_dash_panel_draw(struct task *task)
     TURN_VIA(njRotateX, work->ang.x, ang);
     TURN_VIA(njRotateY, work->ang.y, ang);
     njSetTexture(&obj_shareobj_texlist);
+#if REGION <= REGION_JAPAN
     draw_tree(&cart_dash_panel_object);
+#else
+    draw_tree(cart_dash_panel_object);
+#endif
     njPopMatrix(1);
 }
 
 /* a panel's record from the heap, cleared byte by byte */
+#if REGION <= REGION_JAPAN
 static struct arrow_scroll *cart_dash_panel_alloc(void)
 {
     struct arrow_scroll *scroll;
@@ -161,9 +171,28 @@ static struct arrow_scroll *cart_dash_panel_alloc(void)
     }
     return scroll;
 }
+#else
+static struct arrow_scroll *cart_dash_panel_alloc(void)
+{
+    struct arrow_scroll *scroll;
+    Uint8 *bytes;
+    int i;
+
+    /* @hack redundant: the empty test, which writes the image's TST R0,R0
+     * after the call; without it, 3 of 23 instructions differ */
+    if ((scroll = heap_alloc(sizeof(*scroll))) == NULL) {
+    }
+    bytes = (Uint8 *)scroll;
+    for (i = 0; i < (int)sizeof(*scroll); i++) {
+        bytes[i] = 0;
+    }
+    return scroll;
+}
+#endif
 
 /* set the v of each of ARROW_MESHSET's uvs to its own plus the scroll.
  * then move the scroll on by the panel's speed */
+#if REGION <= REGION_JAPAN
 static void cart_dash_panel_scroll(struct task *task)
 {
     struct task_work *work = task->work;
@@ -197,6 +226,38 @@ static void cart_dash_panel_scroll(struct task *task)
         cart_dash_panel_arrows->offset -= SCROLL_WRAP;
     }
 }
+#else
+static void cart_dash_panel_scroll(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_COLOR *uv =
+        cart_dash_panel_object->model->meshsets[ARROW_MESHSET].vertuv;
+    Sint16 *base = cart_dash_panel_v;
+    int i;
+
+    for (i = 0; i < ARROW_UVS; i++, uv++, base++) {
+        uv->tex.v = *base + cart_dash_panel_arrows->offset;
+    }
+    if (work->scl.x < 0.1F) {
+        /* @hack redundant: a discarded read of the arrows' uvs, which loads
+         * cart_dash_panel_v into R5 and cart_dash_panel_arrows into R7
+         * (0x0c9128be, 0x0c9128c0); without it, the two trade, and 11 of 121
+         * words differ */
+        (void)cart_dash_panel_object->model->meshsets[ARROW_MESHSET].vertuv;
+        cart_dash_panel_arrows->offset += DASH_SPEED * DASH_SCROLL_PER_SPEED;
+    } else {
+        /* @hack spelling: the speed read through task->work again, not work,
+         * which keeps work in the frame (MOV.L R3,@R15) and loads task->work
+         * anew here; through work, half of the function's instructions
+         * differ */
+        cart_dash_panel_arrows->offset +=
+            task->work->scl.x * DASH_SCROLL_PER_SPEED;
+    }
+    if (cart_dash_panel_arrows->offset > SCROLL_WRAP) {
+        cart_dash_panel_arrows->offset -= SCROLL_WRAP;
+    }
+}
+#endif
 
 /* push player 0, or a cart, that hits the panel. the push is scl.x a step
  * toward the panel's -z */

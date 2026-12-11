@@ -510,8 +510,13 @@ static void sky_deck_shell_draw(struct task *task)
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     njScale(NULL, scale, scale, scale);
+#if REGION <= REGION_JAPAN
     TURN_VIA(njRotateY, work->record->yaw, ang);
     TURN_VIA(njRotateX, work->record->pitch, ang);
+#else
+    TURN(njRotateY, work->record->yaw);
+    TURN(njRotateX, work->record->pitch);
+#endif
     njPushMatrix(NULL);
     size = 1.0F;
     if (time < GLOW_STEPS) {
@@ -538,8 +543,13 @@ static void sky_deck_shell_draw(struct task *task)
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         njScale(NULL, scale, scale, scale);
+#if REGION <= REGION_JAPAN
         TURN_VIA(njRotateY, work->record->yaw, ang);
         TURN_VIA(njRotateX, work->record->pitch, ang);
+#else
+        TURN(njRotateY, work->record->yaw);
+        TURN(njRotateX, work->record->pitch);
+#endif
         scale = FLASH_FROM + (FLASH_GROW * (Float)work->timer);
         scale *= scale;
         njScale(NULL, scale, scale, scale);

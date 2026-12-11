@@ -38,14 +38,20 @@ static void container_destroy(struct task *task);
 static Bool container_for_big(void)
 {
     switch (player_get_character(0)) {
+#if REGION > REGION_JAPAN
+    case CHARACTER_BIG:
+        return TRUE;
+#endif
     case CHARACTER_SONIC:
     case CHARACTER_TAILS:
     case CHARACTER_KNUCKLES:
     case CHARACTER_AMY:
     case CHARACTER_E102:
         break;
+#if REGION <= REGION_JAPAN
     case CHARACTER_BIG:
         return TRUE;
+#endif
     }
     return FALSE;
 }

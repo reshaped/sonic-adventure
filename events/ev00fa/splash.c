@@ -925,6 +925,7 @@ static void ev00fa_splash_ripples_destroy(struct task *task)
 {
 }
 
+#if REGION <= REGION_JAPAN
 static void ev00fa_splash_column_create(Float x, Float y, Float z, Float speed,
                                         Float scale)
 {
@@ -970,6 +971,55 @@ static void ev00fa_splash_column_create(Float x, Float y, Float z, Float speed,
     column->scroll = 10;
     ev00fa_splash_column_copy = *ev00fa_splash_column_object;
 }
+#else
+static void ev00fa_splash_column_create(Float x, Float y, Float z, Float speed,
+                                        Float scale)
+{
+    struct splash_column *column;
+    Float thin;
+    struct task_work *work;
+    Float grow;
+
+    ev00fa_splash_column_task =
+        task_create(TASK_WORK, 5, ev00fa_splash_column_init);
+    column = heap_alloc(sizeof(struct splash_column));
+    /* @hack redundant: column->scale read twice and dropped, and work->mode
+     * once below. with work set inside the next statement, they tip SHC
+     * 5.1's deal so that the parameters spill to US's frame slots (y at
+     * @r15, z at @(4,r15), speed at @(8,r15): 0x0cb80f52 to 0x0cb80f58) and
+     * 0.0F takes FR5 (0x0cb80fac); without them, 9 of 138 words differ */
+    (void)column->scale;
+    (void)column->scale;
+    COUNT(work = ev00fa_splash_column_task->work)->column = column;
+    (void)work->mode;
+    work->mode = COLUMN_START;
+    work->pos.x = x;
+    work->pos.y = y;
+    work->pos.z = z;
+    work->scl.x = thin = COLUMN_THIN;
+    work->scl.y = 1.0F;
+    work->scl.z = thin;
+    COUNT(work)->speed = speed;
+    COUNT(work)->count = 0;
+    column->scale.x = scale;
+    column->scale.y = scale;
+    column->scale.z = scale;
+    grow = 1.0F / COLUMN_GROW_STEPS;
+    column->scl_step.x = (1.0F - work->scl.x) * COUNT(work)->speed * grow;
+    column->scl_step.y = 0.0F;
+    column->scl_step.z = (1.0F - work->scl.z) * COUNT(work)->speed * grow;
+    column->color_step.a = COUNT(work)->speed * grow;
+    column->color_step.r = 0.0F;
+    column->color_step.g = 0.0F;
+    column->color_step.b = 0.0F;
+    column->color.a = -1.0F;
+    column->color.r = 1.0F;
+    column->color.g = 1.0F;
+    column->color.b = 1.0F;
+    column->scroll = 10;
+    ev00fa_splash_column_copy = *ev00fa_splash_column_object;
+}
+#endif
 
 static void ev00fa_splash_column_init(struct task *task)
 {

@@ -9,6 +9,7 @@
 
 #include "player/textures.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 8
 #define TEXT_2_LENGTH 10
 #define TEXT_3_LENGTH 8
@@ -71,7 +72,9 @@
 #define TEXT_60_LENGTH 7
 #define TEXT_61_LENGTH 7
 #include "player/e102_textures/text.inc"
+#endif
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e102_textures[35] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -83,25 +86,36 @@ static NJS_TEXNAME e102_textures[35] = {
     {TEXT_29, 0, 0}, {TEXT_30, 0, 0}, {TEXT_31, 0, 0}, {TEXT_32, 0, 0},
     {TEXT_33, 0, 0}, {TEXT_34, 0, 0}, {TEXT_35, 0, 0},
 };
+#else
+static NJS_TEXNAME e102_textures[35] = {0};
+#endif
 NJS_TEXLIST e102_texlist = {
 #include "player/e102_textures/e102_texlist.inc"
 };
 
+#if REGION <= REGION_JAPAN
 NJS_TEXNAME e102beam_textures[E102BEAM_TEXTURES] = {
     {TEXT_36, 0, 0}, {TEXT_37, 0, 0}, {TEXT_38, 0, 0}, {TEXT_39, 0, 0},
     {TEXT_40, 0, 0}, {TEXT_41, 0, 0}, {TEXT_42, 0, 0}, {TEXT_43, 0, 0},
     {TEXT_44, 0, 0}, {TEXT_45, 0, 0}, {TEXT_46, 0, 0}, {TEXT_47, 0, 0},
     {TEXT_48, 0, 0}, {TEXT_49, 0, 0},
 };
+#else
+NJS_TEXNAME e102beam_textures[E102BEAM_TEXTURES] = {0};
+#endif
 NJS_TEXLIST e102beam_texlist = {
 #include "player/e102_textures/e102beam_texlist.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e102effect_textures[12] = {
     {TEXT_50, 0, 0}, {TEXT_51, 0, 0}, {TEXT_52, 0, 0}, {TEXT_53, 0, 0},
     {TEXT_54, 0, 0}, {TEXT_55, 0, 0}, {TEXT_56, 0, 0}, {TEXT_57, 0, 0},
     {TEXT_58, 0, 0}, {TEXT_59, 0, 0}, {TEXT_60, 0, 0}, {TEXT_61, 0, 0},
 };
+#else
+static NJS_TEXNAME e102effect_textures[12] = {0};
+#endif
 NJS_TEXLIST e102effect_texlist = {
 #include "player/e102_textures/e102effect_texlist.inc"
 };

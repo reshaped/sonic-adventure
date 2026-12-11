@@ -320,18 +320,24 @@ KMSTATUS kmiDMAtoTARequest(KMDWORD target, const KMDWORD *source,
 
 KMBOOLEAN kmiExecuteDMAChain(void)
 {
+#if REGION <= REGION_JAPAN
     struct dma_request *done;
+#endif
     KMDWORD queue;
     KMDWORD slot;
     KMDWORD control;
     KMBOOLEAN started;
 
+#if REGION <= REGION_JAPAN
     /* @hack spelling: done is set in the clear's own statement, before a comma.
      * that keeps ~DMA_BUSY, for this clear and the loop's, in R9 rather than
      * R1 in 1ST_READ.BIN (0x8c663ca2-0x8c663cba), and in R10 in LOADER.BIN
      * (0x8ce17e92-0x8ce17e9e); as two statements, LOADER.BIN's function changes
      * size and 108 of 124 words differ in 1ST_READ.BIN */
     done = &STARTED_REQUEST, done->state &= ~DMA_BUSY;
+#else
+    STARTED_REQUEST.state = STARTED_REQUEST.state & ~DMA_BUSY;
+#endif
     /* @hack spelling: started is set after the clear. that keeps 0 in R7 and
      * DMA_BUSY in R12 in 1ST_READ.BIN (0x8c663ca2, 0x8c663cb2), and
      * DMA_RUNNING in R14 in LOADER.BIN (0x8ce17e92); set before it, 89 of 124

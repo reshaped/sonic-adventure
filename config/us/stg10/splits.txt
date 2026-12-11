@@ -1,0 +1,262 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# STG10.PRS, Final Egg
+#
+# section  start       end
+P          0x0c900000  0x0c916b60
+C          0x0c916b60  0x0c919dcc
+D          0x0c919dcc  0x0cb2037c
+B          0x0cb2037c  0x0cb235d4
+#
+# source                              section  start       end
+# the name of the pvm act 0's land, which 1ST_READ.BIN's world_lands names, loads its textures from: the land, in D's generated range, points at it, and it is the only string of its object. it starts C. its textures' names start on 8 four bytes past where its next string would, so they are another object's. the bytes leave it to the land's object, which its entries and motions are in, to its own, or to final.c's or run_path.c's, which link before container.c and have no constants, though their code doesn't read it
+modules/stg10/finalegg1_pvm.c          C        0x0c916b60  0x0c916b6a
+# act 0's land's textures and texlist. they meet the land, which follows its motions and entries off 8, on 8 with no fill: one file or two build the same there, and the bytes leave them to their own object or the land's. the texlist meets them on 8 with no fill, as the data after it meets the texlist: one file or two build the same at each. their names repeat strings of the other lands', which SHC keeps one copy of in one file. final.c, which links first and has no constants, can't hold them: its data would run on from theirs to its own, at 0x0ca88ba0, over the later lands' textures, which are other files, and run_path.c, which has none either, links after it, consistent with final.c's rows
+modules/stg10/finalegg1_textures.c     C        0x0c916b6c  0x0c916f57
+modules/stg10/finalegg1_textures.c     D        0x0c91d12c  0x0c91d4f4
+# the name of the pvm act 1's land, which 1ST_READ.BIN's world_lands names, loads its textures from: the land, in D's generated range, points at it, and it is the only string of its object. it starts on 8 four bytes past where act 0's textures' next name would. its textures' names start on 8 four bytes past where its next string would, so they are another object's. the bytes leave it to the land's object, which its entries and motions are in, to its own, or to final.c's or run_path.c's, which link before container.c and have no constants, though their code doesn't read it
+modules/stg10/finalegg2_pvm.c          C        0x0c916f58  0x0c916f62
+# act 1's land's textures and texlist. they meet the land at 0x0c983ec4 on 8 with no fill: one file or two build the same there, and the bytes leave them to their own object or the land's. the texlist meets them on 8 with no fill, as the data after it meets the texlist: one file or two build the same at each. their names repeat strings of the other lands', which SHC keeps one copy of in one file. final.c, which links first and has no constants, can't hold them: its data would run on from theirs to its own, at 0x0ca88ba0, over the later lands' textures, which are other files, and run_path.c, which has none either, links after it, consistent with final.c's rows
+modules/stg10/finalegg2_textures.c     C        0x0c916f64  0x0c9172ee
+modules/stg10/finalegg2_textures.c     D        0x0c983cf0  0x0c984028
+# the name of the pvm act 2's land, which 1ST_READ.BIN's world_lands names, loads its textures from: the land, in D's generated range, points at it, and it is the only string of its object. it starts on 8 four bytes past where act 1's textures' next name would. its textures' names start on 8 four bytes past where its next string would, so they are another object's. the bytes leave it to the land's object, which its entries and motions are in, to its own, or to final.c's or run_path.c's, which link before container.c and have no constants, though their code doesn't read it
+modules/stg10/finalegg3_pvm.c          C        0x0c9172f0  0x0c9172fa
+# act 2's land table, which 1ST_READ.BIN's world_lands names and no code reads, as B_E101's land.c holds its table: its entries and motions stay generated, and it meets the motions on 8 with no fill, where one file or two build the same. its pointers to them are consistent with one object. the zero word after it, at 0x0c9e69ec, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, as act 2's textures start on 8, or a last word of this object nothing reads. acts 0 and 1's lands stay in generated rows, which no run beside them needs bounded. the bytes leave it to the entries' and motions' object, to finalegg3_pvm.c's, whose name it points at, to finalegg3_textures.c's, were the word an unread datum of its, or to one of its own
+modules/stg10/land2.c                  D        0x0c9e67d0  0x0c9e67f4
+# act 2's land's textures and texlist. they start on 8 four bytes past the land at 0x0c9e69c8. the texlist meets them on 8 with no fill, as the data after it meets the texlist: one file or two build the same at each. their names repeat strings of the other lands', which SHC keeps one copy of in one file. final.c, which links first and has no constants, could hold them only were its data to run on unbroken from theirs to its own, at 0x0ca88ba0, through the generated data. run_path.c, which has none either, links after it, so it can't, consistent with final.c's rows
+modules/stg10/finalegg3_textures.c     C        0x0c9172fc  0x0c917738
+modules/stg10/finalegg3_textures.c     D        0x0c9e67f4  0x0c9e6c34
+# OBJ_FINALEGG's textures, their texlist, which 1ST_READ.BIN's final_pvms names, and the materials after it, which follow it off 8, one object to 0x0ca894c8, where strips meet them on 8 with no fill. the strings decide that seam: the one-texture texnames at 0x0caedec0 and 0x0caedfd8, in the generated data, point at the copies of two names in these constants, at 0x0c918680 and 0x0c918758. a texname table that points at another's strings is in that table's file, as SHC keeps one copy of a string in one file, so this object runs on unbroken past 0x0ca894c8 to no earlier than the texname at 0x0caedfd8, and the generated rows hold the rest of it. the generated row after it names obj_finalegg_textures.c's dat_0ca8948c through symbols.txt. the textures meet the item at 0x0ca88bc0 on 8 with no fill: one file or two build the same there. their names start on 8 four bytes past where act 2's textures' next name would. the bytes leave the object to its own, to run_path.c's, which links between final.c and container.c and has no data or constants, though its code doesn't read them, or to final.c's, were the item at 0x0ca88bc0, which meets its data on 8 with no fill, its too
+modules/stg10/obj_finalegg_textures.c  C        0x0c917738  0x0c917f61
+modules/stg10/obj_finalegg_textures.c  D        0x0ca88a9c  0x0ca892cc
+# the list 1ST_READ.BIN's path_lists names for act 2, which path_create_tasks reads to its null; no code here reads it. it holds only pointers. it starts on 8 straight after act 0's list, which follows act 1's off 8, both generated, with no fill, where one file or two build the same. the zero word after its null, at 0x0cafe3f4, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, as object_list.c's data starts on 8, a second null of the list, or another last word of this object nothing reads. the bytes leave the list to an object of its own, to the generated data's before it, to object_list.c's, were the word an unread datum of its, or to run_path.c's, which links between and places no data or constants, though its code doesn't read it
+modules/stg10/act2_paths.c             D        0x0cafe1ec  0x0cafe1f8
+# the kinds the stage's object list names, which placement.c reads by a set entry's id, their names, which the kinds point at, and the list 1ST_READ.BIN's object_lists names for every act, at 0x0cafeb8c, which placement.c reads; no code here reads them. the list starts off 8 straight after the kinds, so they share an object, and a literal is its own file's, so the names are its too. the kinds start on 8 four bytes past act2_paths.c's list, past the zero word that row describes. the names start on 8, 4 bytes past where obj_finalegg_textures.c's next string would start on 4: as one file, they start there, at 0x0c918c3c, so C parts them from that object, and nothing in the image or 1ST_READ.BIN points at the word; the fill rule verifies the 7 bytes. the zero word after the list, at 0x0cafeb94, which nothing points at, is the linker's fill or a last word of this object, before the generated data at 0x0cafeb98, which starts on 8 with a material: that row declares start 8, and the splicer writes the word as the linker's fill, the likelier reading, not a proven one. the scripts start on 8 where the names' next string would start on 4, so the bytes don't part them there. but as one file, in either order, the scripts' constants come ahead of the names, so they are no object of the scripts', and the fill rule verifies the 2 bytes. the bytes leave them to an object of their own, to act2_paths.c's, were the word before the kinds an unread datum of its, and so to the generated data's before that, were act2_paths.c's list its, to the generated data's after them, or to run_path.c's, which links between and places no data or constants, though its code doesn't read them
+modules/stg10/object_list.c            D        0x0cafe1f8  0x0cafe9a8
+modules/stg10/object_list.c            C        0x0c917f64  0x0c918401
+# the table 1ST_READ.BIN's stage_scripts names at 0x0c919300, which script_pick reads for the stage, and the scripts, pages and texts its rows name; two rows share a run of pages, and no code here reads them. a literal is its own file's, so the texts are the pages' object's, and the table's pointers are consistent with one object. it starts on 8 where the kinds' names' next string would start on 4, and the kinds' row says why the bytes still part them. its last text ends where container.c's constants start on 8, which open with a string: as one file, in either order, container.c's strings come ahead of the texts, so they are no object of container.c's. the bytes leave them to an object of their own, to that of the generated data after the list, or to run_path.c's, which links between and places no data or constants, though its code doesn't read them
+modules/stg10/scripts.c                C        0x0c918404  0x0c919501
+modules/stg10/final.c                  P        0x0c900000  0x0c900780
+modules/stg10/final.c                  D        0x0ca889a4  0x0ca889c4
+modules/stg10/final.c                  B        0x0cb2037c  0x0cb206d8
+# follows final.c with no fill; as one file, the code runs 32 bytes shorter. 384 of its 2,370 bytes differ
+modules/stg10/run_path.c               P        0x0c900780  0x0c9008e0
+modules/stg10/container.c              P        0x0c9008e0  0x0c900b40
+modules/stg10/container.c              C        0x0c919504  0x0c91952d
+modules/stg10/container.c              D        0x0cb00200  0x0cb00234
+modules/stg10/set_step.c               P        0x0c900b40  0x0c900ce0
+modules/stg10/set_step.c               C        0x0c919530  0x0c919554
+modules/stg10/set_step.c               D        0x0cb00234  0x0cb00268
+# follows set_step.c with no fill; as one file, the code runs 32 bytes longer. 678 of its first 1,076 bytes differ
+modules/stg10/thorn_roller.c           P        0x0c900ce0  0x0c900f80
+modules/stg10/thorn_roller.c           C        0x0c919554  0x0c919578
+modules/stg10/thorn_roller.c           D        0x0cb00268  0x0cb00338
+modules/stg10/discharge_lamp.c         P        0x0c900f80  0x0c902520
+modules/stg10/discharge_lamp.c         C        0x0c919578  0x0c9195a8
+modules/stg10/discharge_lamp.c         D        0x0cb00338  0x0cb00448
+# follows discharge_lamp.c with no fill; as one file, the code runs 32 bytes longer. 1,325 of its first 7,000 bytes differ
+modules/stg10/conveyor_belt.c          P        0x0c902520  0x0c902aa0
+modules/stg10/conveyor_belt.c          C        0x0c9195a8  0x0c9195cf
+modules/stg10/conveyor_belt.c          D        0x0cb00448  0x0cb00454
+modules/stg10/conveyor_belt.c          B        0x0cb206d8  0x0cb207d8
+modules/stg10/conveyor_stop.c          P        0x0c902aa0  0x0c902d00
+modules/stg10/conveyor_stop.c          C        0x0c9195d0  0x0c9195f4
+modules/stg10/conveyor_stop.c          D        0x0cb00454  0x0cb00494
+modules/stg10/conveyor_stop.c          B        0x0cb207d8  0x0cb20818
+# follows conveyor_stop.c with no fill; as one file, the code runs 32 bytes longer. 4,356 of its first 5,156 bytes differ
+modules/stg10/up_arm.c                 P        0x0c902d00  0x0c903e20
+modules/stg10/up_arm.c                 C        0x0c9195f4  0x0c91960e
+modules/stg10/up_arm.c                 D        0x0cb00494  0x0cb00608
+modules/stg10/up_arm.c                 B        0x0cb20818  0x0cb20858
+modules/stg10/side_arm.c               P        0x0c903e20  0x0c9050e0
+modules/stg10/side_arm.c               C        0x0c919610  0x0c91962a
+modules/stg10/side_arm.c               D        0x0cb00608  0x0cb007c4
+modules/stg10/side_arm.c               B        0x0cb20858  0x0cb20898
+modules/stg10/up_arm_fixed.c           P        0x0c9050e0  0x0c905340
+modules/stg10/up_arm_fixed.c           C        0x0c91962c  0x0c91965b
+modules/stg10/side_arm_fixed.c         P        0x0c905340  0x0c9055a0
+modules/stg10/side_arm_fixed.c         C        0x0c91965c  0x0c91968b
+modules/stg10/spin_tube_big.c          P        0x0c9055a0  0x0c905980
+modules/stg10/spin_tube_big.c          C        0x0c91968c  0x0c9196b0
+modules/stg10/spin_tube_medium.c       P        0x0c905980  0x0c905d60
+modules/stg10/spin_tube_medium.c       C        0x0c9196b0  0x0c9196d4
+modules/stg10/spin_tube_small.c        P        0x0c905d60  0x0c906140
+modules/stg10/spin_tube_small.c        C        0x0c9196d4  0x0c9196f8
+modules/stg10/hammer.c                 P        0x0c906140  0x0c906484
+modules/stg10/hammer.c                 C        0x0c9196f8  0x0c919716
+modules/stg10/hammer.c                 D        0x0cb007c4  0x0cb00838
+modules/stg10/pursuit_camera.c         P        0x0c9064a0  0x0c906800
+modules/stg10/pursuit_camera.c         C        0x0c919718  0x0c919724
+modules/stg10/light_camera.c           P        0x0c906800  0x0c906b40
+modules/stg10/light_camera.c           C        0x0c919724  0x0c919730
+modules/stg10/blue_light.c             P        0x0c906b40  0x0c906e60
+modules/stg10/blue_light.c             C        0x0c919730  0x0c91973c
+modules/stg10/rotating_door.c          P        0x0c906e60  0x0c9071c0
+modules/stg10/rotating_door.c          C        0x0c91973c  0x0c919748
+# 16 zero bytes from 0x0cb00a40, which nothing in the image or 1ST_READ.BIN reads. the word before them, after hammer.c's data, which ends 4 bytes past 8, is the linker's fill the rule verifies, or more of hammer.c's object nothing reads. the 16 can't be fill, as an object after hammer.c's would start at 0x0cb00a40, so they are data: hammer.c's, which its C doesn't hold, pursuit_camera.c's, light_camera.c's or blue_light.c's, which link between hammer.c and rotating_door.c and have no data, though their code doesn't read them, rotating_door.c's, as they meet its data on 8 with no fill, or an object's of data alone, from 0x0cb00a40 or a later address on 8. the bytes don't say which; with no code reading them, they are placed as one of data alone, of unknown type, as STG03's 8 zero bytes are
+modules/stg10/dat_0cb00a40.c           D        0x0cb00838  0x0cb00840
+modules/stg10/rotating_door.c          D        0x0cb00840  0x0cb00874
+# follows rotating_door.c with no fill; as one file, the code runs 36 bytes longer. 1,192 of its first 2,060 bytes differ
+modules/stg10/gate_a.c                 P        0x0c9071c0  0x0c907680
+modules/stg10/gate_a.c                 C        0x0c919748  0x0c919778
+modules/stg10/gate_a.c                 D        0x0cb00874  0x0cb008dc
+modules/stg10/gate_b.c                 P        0x0c907680  0x0c907b40
+modules/stg10/gate_b.c                 C        0x0c919778  0x0c9197a8
+modules/stg10/gate_b.c                 D        0x0cb008dc  0x0cb00944
+modules/stg10/gate_c.c                 P        0x0c907b40  0x0c908000
+modules/stg10/gate_c.c                 C        0x0c9197a8  0x0c9197d8
+modules/stg10/gate_c.c                 D        0x0cb00944  0x0cb009ac
+modules/stg10/gate_d.c                 P        0x0c908000  0x0c908440
+modules/stg10/gate_d.c                 C        0x0c9197d8  0x0c919808
+modules/stg10/gate_d.c                 D        0x0cb009ac  0x0cb00a14
+modules/stg10/gate_e.c                 P        0x0c908440  0x0c908900
+modules/stg10/gate_e.c                 C        0x0c919808  0x0c919838
+modules/stg10/gate_e.c                 D        0x0cb00a14  0x0cb00a7c
+modules/stg10/gate_f.c                 P        0x0c908900  0x0c908dc0
+modules/stg10/gate_f.c                 C        0x0c919838  0x0c919868
+modules/stg10/gate_f.c                 D        0x0cb00a7c  0x0cb00ae4
+modules/stg10/gate_g.c                 P        0x0c908dc0  0x0c909280
+modules/stg10/gate_g.c                 C        0x0c919868  0x0c919898
+modules/stg10/gate_g.c                 D        0x0cb00ae4  0x0cb00b4c
+modules/stg10/double_gate.c            P        0x0c909280  0x0c909780
+modules/stg10/double_gate.c            C        0x0c919898  0x0c9198a4
+modules/stg10/double_gate.c            D        0x0cb00b4c  0x0cb00c1c
+modules/stg10/zero_appear.c            P        0x0c909780  0x0c9097e0
+modules/stg10/zero_appear.c            B        0x0cb20898  0x0cb208d8
+modules/stg10/debris.c                 P        0x0c9097e0  0x0c9099a0
+modules/stg10/debris.c                 D        0x0cb00c1c  0x0cb00c34
+modules/stg10/robo_wall.c              P        0x0c9099a0  0x0c90a4c0
+modules/stg10/robo_wall.c              C        0x0c9198a4  0x0c9198bc
+modules/stg10/robo_wall.c              D        0x0cb00c34  0x0cb00ca4
+modules/stg10/robo_shutter.c           P        0x0c90a4c0  0x0c90b1e0
+modules/stg10/robo_shutter.c           D        0x0cb00ca4  0x0cb00d14
+# follows robo_shutter.c with no fill in code and data; neither points into the other, and as one file the two build the same
+modules/stg10/drum.c                   P        0x0c90b1e0  0x0c90bee0
+modules/stg10/drum.c                   D        0x0cb00d14  0x0cb00ddc
+modules/stg10/arm_wall.c               P        0x0c90bee0  0x0c90c740
+# arm_wall_blast_color, which its code names; the strings after it are named only from 0x0cb01240, past gacha_robot.c's data
+modules/stg10/arm_wall.c               C        0x0c9198bc  0x0c9198cc
+# from arm_wall_shape, which its code names; the zero word before it, at 0x0cb00fec, is final_drum_dust_pool's pool, which drum.c's pool word at 0x0c90c300 names
+modules/stg10/arm_wall.c               D        0x0cb00ddc  0x0cb00e30
+modules/stg10/gacha_robot.c            P        0x0c90c740  0x0c90e8e0
+modules/stg10/gacha_robot.c            D        0x0cb00e30  0x0cb01024
+modules/stg10/gacha_robot.c            B        0x0cb208d8  0x0cb21448
+# GACHAPON's textures and gacha_robot_texlist, which 1ST_READ.BIN's final_pvms names, and the materials, strips and uvs after it, each of which follows the item before off 8, one object to 0x0cb013a0, where more uvs meet them on 8 with no fill. they start on 8 four bytes past gacha_robot.c's data. their names meet arm_wall.c's constants on 8 with no fill, but arm_wall.c's data lies before gacha_robot.c's, so it holds none of them, consistent with that row, and color_door.c's constants start on 8 six bytes past them. the generated row after them names their dat_0cb012cc, dat_0cb0131c, dat_0cb01332, dat_0cb0133e, dat_0cb0135e and dat_0cb0137c through symbols.txt
+modules/stg10/gacha_robot_textures.c   C        0x0c9198cc  0x0c919946
+modules/stg10/gacha_robot_textures.c   D        0x0cb01024  0x0cb01184
+# gacha_robot_walk_motion, which gacha_robot.c plays, and the action after it, which follows it off 8 and which no word names. the motion meets its mdata on 8 with no fill: one file or two build the same there, and the bytes leave it to its own object or the robot's models'. amy_drum.c's data starts on 8 four bytes past the action
+modules/stg10/gacha_robot_walk.c       D        0x0cb03654  0x0cb03668
+modules/stg10/amy_drum.c               P        0x0c90e8e0  0x0c90ea00
+modules/stg10/amy_drum.c               D        0x0cb03668  0x0cb0369c
+modules/stg10/color_door.c             P        0x0c90ea00  0x0c90f060
+modules/stg10/color_door.c             C        0x0c919948  0x0c919960
+modules/stg10/color_door.c             D        0x0cb0369c  0x0cb0375c
+modules/stg10/zero_box.c               P        0x0c90f060  0x0c90f2e0
+modules/stg10/zero_box.c               D        0x0cb0375c  0x0cb03790
+modules/stg10/puff.c                   P        0x0c90f2e0  0x0c90f420
+modules/stg10/puff.c                   D        0x0cb03790  0x0cb03890
+# follows puff.c with no fill; as one file, the code runs 68 bytes shorter. 3,347 of its 3,764 bytes differ
+modules/stg10/gacha_machine.c          P        0x0c90f420  0x0c910100
+modules/stg10/gacha_machine.c          D        0x0cb03890  0x0cb038d8
+modules/stg10/shutter.c                P        0x0c910100  0x0c9102e8
+modules/stg10/shutter.c                C        0x0c919960  0x0c919980
+modules/stg10/shutter.c                D        0x0cb038d8  0x0cb0390c
+modules/stg10/intake.c                 P        0x0c910300  0x0c91048c
+modules/stg10/intake.c                 C        0x0c919980  0x0c9199a4
+modules/stg10/intake.c                 D        0x0cb0390c  0x0cb03940
+modules/stg10/outlet.c                 P        0x0c9104a0  0x0c910640
+modules/stg10/outlet.c                 C        0x0c9199a4  0x0c9199c8
+modules/stg10/outlet.c                 D        0x0cb03940  0x0cb03974
+# follows outlet.c with no fill; as one file, 389 of 1,528 code bytes differ
+modules/stg10/floating_island.c        P        0x0c910640  0x0c910a60
+modules/stg10/floating_island.c        C        0x0c9199c8  0x0c919a0c
+modules/stg10/updraft.c                P        0x0c910a60  0x0c910ca0
+modules/stg10/updraft.c                C        0x0c919a0c  0x0c919a30
+modules/stg10/updraft.c                D        0x0cb03974  0x0cb039b0
+# follows updraft.c with no fill; as one file, the code runs 32 bytes longer. 812 of its first 1,344 bytes differ
+modules/stg10/big_light.c              P        0x0c910ca0  0x0c910fa0
+modules/stg10/big_light.c              C        0x0c919a30  0x0c919a84
+modules/stg10/big_light.c              D        0x0cb039b0  0x0cb03a04
+# follows big_light.c with no fill; its data starts on 8 at 0x0cb03c40, 4 bytes past big_light.c's
+modules/stg10/texture.c                P        0x0c910fa0  0x0c911420
+modules/stg10/texture.c                D        0x0cb03a04  0x0cb04630
+modules/stg10/texture.c                B        0x0cb21448  0x0cb23582
+modules/stg10/elevator1.c              P        0x0c911420  0x0c911ce0
+modules/stg10/elevator1.c              C        0x0c919a84  0x0c919aa8
+modules/stg10/elevator1.c              D        0x0cb04634  0x0cb04668
+modules/stg10/elevator2.c              P        0x0c911ce0  0x0c9120a0
+modules/stg10/elevator2.c              C        0x0c919aa8  0x0c919acc
+modules/stg10/ladder.c                 P        0x0c9120a0  0x0c9123a0
+modules/stg10/ladder.c                 D        0x0cb04668  0x0cb046a0
+modules/stg10/vertical_pipe.c          P        0x0c9123a0  0x0c9126a0
+modules/stg10/vertical_pipe.c          C        0x0c919acc  0x0c919b23
+modules/stg10/vertical_pipe.c          D        0x0cb046a0  0x0cb046d4
+# a collision box laid out as light2_shape, which no word in the image or in 1ST_READ.BIN names. it starts on 8 four bytes past vertical_pipe.c's data, and light2.c's data starts on 8 four bytes past it, where light1.c's data would lie in link order. light1.c's code reads no shape, so the bytes leave it to light1.c's object, unread, or to its own
+modules/stg10/unused_shape_1.c         D        0x0cb046d4  0x0cb04708
+modules/stg10/light1.c                 P        0x0c9126a0  0x0c91280c
+modules/stg10/light1.c                 C        0x0c919b24  0x0c919b48
+modules/stg10/light2.c                 P        0x0c912820  0x0c912a00
+modules/stg10/light2.c                 C        0x0c919b48  0x0c919b6c
+modules/stg10/light2.c                 D        0x0cb04708  0x0cb0473c
+# the materials hall_gate_part_model_5 draws with, which start the hall gate's models. they start on 8 four bytes past light2.c's data, and strips meet them on 8 with no fill: one file or two build the same there, and the bytes leave the models after them to this object or later ones, and the materials to their own object or to clear_trigger.c's, which links between light2.c and hall_gate.c and has no data, though its code doesn't read them. the generated row after them names their array, dat_0cb04988, through symbols.txt
+modules/stg10/hall_gate_materials.c    D        0x0cb0473c  0x0cb0478c
+# the hall gate's motion and hall_gate_action, which hall_gate.c plays and which follows it off 8. the motion meets its mdata on 8 with no fill: one file or two build the same there. hall_gate.c's data starts on 8 four bytes past the action. the bytes leave them to their own object, the mdata's, or clear_trigger.c's, which links between light2.c and hall_gate.c and has no data, though its code doesn't read them
+modules/stg10/hall_gate_motion.c       D        0x0cb0de1c  0x0cb0de30
+modules/stg10/clear_trigger.c          P        0x0c912a00  0x0c912b40
+modules/stg10/clear_trigger.c          C        0x0c919b6c  0x0c919b75
+modules/stg10/hall_gate.c              P        0x0c912b40  0x0c913260
+modules/stg10/hall_gate.c              D        0x0cb0de30  0x0cb0de7c
+modules/stg10/target.c                 P        0x0c913260  0x0c914580
+modules/stg10/target.c                 C        0x0c919b78  0x0c919c5a
+modules/stg10/target.c                 D        0x0cb0de7c  0x0cb0df28
+modules/stg10/pom.c                    P        0x0c914580  0x0c914640
+modules/stg10/pom.c                    C        0x0c919c5c  0x0c919c9a
+modules/stg10/pom.c                    D        0x0cb0df28  0x0cb1b060
+modules/stg10/stand_light.c            P        0x0c914640  0x0c914980
+modules/stg10/stand_light.c            C        0x0c919c9c  0x0c919d08
+modules/stg10/stand_light.c            D        0x0cb1b060  0x0cb1bce4
+modules/stg10/lamp.c                   P        0x0c914980  0x0c914d0c
+modules/stg10/lamp.c                   C        0x0c919d08  0x0c919d3c
+modules/stg10/lamp.c                   D        0x0cb1bce4  0x0cb1d5a4
+modules/stg10/egg_sign.c               P        0x0c914d20  0x0c915040
+modules/stg10/egg_sign.c               C        0x0c919d3c  0x0c919d44
+modules/stg10/egg_sign.c               D        0x0cb1d60c  0x0cb1e7c8
+# a collision box laid out as the objects' shapes, which no word in the image or in 1ST_READ.BIN names. it starts on 8 four bytes past egg_sign.c's data, and fan.c's data starts on 8 four bytes past it: the bytes leave it to its own object, or, unread, to egg_sign.c's, were the 4 bytes before it a word of that object, or to fan.c's, were the 4 bytes after it one of fan.c's
+modules/stg10/unused_shape_2.c         D        0x0cb1e7c8  0x0cb1e7fc
+modules/stg10/fan.c                    P        0x0c915040  0x0c9151e4
+modules/stg10/fan.c                    C        0x0c919d44  0x0c919d58
+modules/stg10/fan.c                    D        0x0cb1e7fc  0x0cb2026c
+modules/stg10/elastic_fence.c          P        0x0c915200  0x0c915dc0
+modules/stg10/elastic_fence.c          C        0x0c919d58  0x0c919dcc
+modules/stg10/elastic_fence.c          D        0x0cb2026c  0x0cb20314
+modules/stg10/elastic_fence.c          B        0x0cb23584  0x0cb235d4
+modules/stg10/path_camera.c            P        0x0c915dc0  0x0c916b60
+modules/stg10/path_camera.c            D        0x0cb20314  0x0cb2037c
+#
+# generated data ranges
+gen/stg10/d_0c919dcc.c                 D        0x0c919dcc  0x0c91d12c
+gen/stg10/d_0c91d4f4.c                 D        0x0c91d4f4  0x0c959e24
+# to the object and the action act 0's land's last entry names, at 0x0c981b38 and 0x0c981b6c, the action off 8 straight after the object: the row declares end, reading the action as the last datum of act 0's land's object, as the next row's note gives, the likelier reading, not a proven one
+gen/stg10/d_0c959e24.c                 D        0x0c959e24  0x0c981980
+# act 1's land's entries, motions and table, from 0x0c981b78. the zero word before them, at 0x0c981b74, which nothing in the image or 1ST_READ.BIN points at, follows an action that follows its object off 8, and ends 4 bytes past 8: it is the linker's fill or a last word of that object. act 0's land's last entry names that object and action, and act 1's land ends the same way, with an action, on 8 at 0x0c9e1490, where the next land's data, which 0x0c9e69d4 names, starts with no word between: act 1's land carries no word of its own after its last action, and read the same way, act 0's land's object ends with its action. so the row before declares end, this one start 8, and the splicer writes the word as the linker's fill, the likelier reading, not a proven one
+gen/stg10/d_0c981980.c                 D        0x0c981980  0x0c983cf0
+gen/stg10/d_0c984028.c                 D        0x0c984028  0x0c99a078
+gen/stg10/d_0c99a078.c                 D        0x0c99a078  0x0c9da168
+# act 2's models, its land's entries and motions, to the motions' end, which act 2's land table meets on 8 with no fill
+gen/stg10/d_0c9da168.c                 D        0x0c9da168  0x0c9e67d0
+gen/stg10/d_0c9e6c34.c                 D        0x0c9e6c34  0x0ca1aabc
+gen/stg10/d_0ca1aabc.c                 D        0x0ca1aabc  0x0ca5af9c
+gen/stg10/d_0ca5af9c.c                 D        0x0ca5af9c  0x0ca889a4
+gen/stg10/d_0ca889c4.c                 D        0x0ca889c4  0x0ca88a9c
+# obj_finalegg_textures.c's object runs on through it and the next row into d_0cadc078, to no earlier than the texname at 0x0caedfd8, as that source's row says
+gen/stg10/d_0ca892cc.c                 D        0x0ca892cc  0x0ca9b88c
+gen/stg10/d_0ca9b88c.c                 D        0x0ca9b88c  0x0cadbe7c
+# to act 2's list of paths, which act2_paths.c's row describes
+gen/stg10/d_0cadbe7c.c                 D        0x0cadbe7c  0x0cafe1ec
+# the data after the list, from 0x0cafeb98, which the item at 0x0cafec40 names, to container.c's data. it opens with a material, which the word at 0x0cafec40, in the model after it, names: the row declares start 8 by the convention that a model's data opens with its materials, which the bytes don't prove
+gen/stg10/d_0cafe9a8.c                 D        0x0cafe9a8  0x0cb00200
+gen/stg10/d_0cb01184.c                 D        0x0cb01184  0x0cb03654
+gen/stg10/d_0cb0478c.c                 D        0x0cb0478c  0x0cb0de1c
+gen/stg10/d_0cb1d5a4.c                 D        0x0cb1d5a4  0x0cb1d60c
+#
+# retarget: sources US links that no Japan row places
+modules/stg10/dat_0cb04630.c           D        0x0cb04630  0x0cb04634

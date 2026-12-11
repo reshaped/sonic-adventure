@@ -9,15 +9,40 @@
 #include "shared/sound.h"
 #include "shared/white.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 17
 #define TEXT_2_LENGTH 31
 #define TEXT_3_LENGTH 3
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 12
+#define TEXT_5_LENGTH 22
+#define TEXT_6_LENGTH 12
+#define TEXT_7_LENGTH 15
+#define TEXT_8_LENGTH 14
+#define TEXT_9_LENGTH 22
+#define TEXT_10_LENGTH 12
+#define TEXT_11_LENGTH 13
+#endif
 #include "ev008e/script/text.inc"
 
 extern NJS_ACTION knuckles_stand_action;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev008e_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev008e_english_messages[2] = {TEXT_4, TEXT_5};
+static const char *ev008e_french_messages[2] = {TEXT_6, TEXT_7};
+static const char *ev008e_spanish_messages[2] = {TEXT_8, TEXT_9};
+static const char *ev008e_german_messages[2] = {TEXT_10, TEXT_11};
+static const char **ev008e_messages[TEXT_LANGUAGES] = {
+    ev008e_japanese_messages, ev008e_english_messages, ev008e_french_messages,
+    ev008e_spanish_messages, ev008e_german_messages};
+
+#endif
 void ev008e_script(int phase)
 {
     switch (phase) {
@@ -50,15 +75,25 @@ void ev008e_script(int phase)
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_3);
         event_wait(7);
+#if REGION <= REGION_JAPAN
         event_voice_play(1612);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1109);
+        event_message_show(ev008e_messages[text_language][0]);
+#endif
         event_wait(60);
         event_camera_set_pos(EVENT_EASE_SMOOTH, 0, 7.35F, -36.92F, 1351.2F);
         event_camera_set_ang(EVENT_EASE_SMOOTH, 0, 0x0300, 0xffdc, 0);
         event_camera_set_pos(EVENT_EASE_SMOOTH, 100, 7.13F, -41.63F, 1415.03F);
         event_camera_set_ang(EVENT_EASE_SMOOTH, 100, 0x0300, 0xffdc, 0);
+#if REGION <= REGION_JAPAN
         event_voice_play(1613);
         event_message_wait(0, TEXT_2);
+#else
+        event_voice_play(0x456);
+        event_message_show(ev008e_messages[text_language][1]);
+#endif
         event_wait(100);
         event_message_close();
         break;

@@ -14,6 +14,9 @@
 #include "draw/model.h"
 #include "draw/tree.h"
 #include "event/event.h"
+#if REGION > REGION_JAPAN
+#include "hud/hud.h"
+#endif
 #include "minicart/riders.h"
 #include "object/common.h"
 #include "object/ring.h"
@@ -40,11 +43,20 @@
 #define SE_LIFT 1204
 #define SE_THROW 1206
 #define SE_PUSH_START 1207
+#if REGION <= REGION_JAPAN
 #define SE_HURT 1212
 #define SE_SNAP 803
 #define SE_CATCH 1311
 #define SE_CATCH_GOAL 1297
 #define SE_CATCH_CHAOS 1300
+#else
+#define SE_LEDGE_VOICE 1210
+#define SE_HURT 1212
+#define SE_SNAP 803
+#define SE_CATCH 1303
+#define SE_CATCH_GOAL 1292
+#define SE_CATCH_CHAOS 1295
+#endif
 
 /* how many steps the catch shows, unless a press of the action button ends
  * it */
@@ -172,9 +184,15 @@ static Bool big_try_request_holding(struct task_work *work,
                                     struct player *record);
 static Bool big_can_float(struct task_work *work, struct task_motion *motion,
                           struct player *record);
+#if REGION <= REGION_JAPAN
 static Bool big_belt_in_water(struct task_work *work,
                               struct task_motion *motion,
                               struct player *record);
+#else
+static Bool big_can_start_float(struct task_work *work,
+                                struct task_motion *motion,
+                                struct player *record);
+#endif
 static Bool big_try_float(struct task_work *work, struct task_motion *motion,
                           struct player *record);
 static Bool big_try_fall(struct task_work *work, struct task_motion *motion,
@@ -213,6 +231,10 @@ static void big_snap_line(struct task_work *work, struct task_motion *motion,
                           struct player *record);
 static void big_take_camera(void);
 static void big_give_camera(void);
+#if REGION > REGION_JAPAN
+static void big_stand(struct task_work *work, struct task_motion *motion,
+                      struct player *record);
+#endif
 
 /* his actions, which record->anim.action indexes by enum big_action */
 static struct player_action big_actions[] = {
@@ -427,6 +449,7 @@ void big_step(struct task *task)
     struct task_motion *motion = task->motion;
     struct player *record = motion->record;
 
+#if REGION <= REGION_JAPAN
     if ((work->flags & COLLISION_ON_TOP) && motion->speed.y <= 0.0F) {
         work->flags |= PLAYER_ON_TASK;
         /* his collision's owner is his own task, so these stores copy his
@@ -436,6 +459,18 @@ void big_step(struct task *task)
     } else {
         work->flags &= ~PLAYER_ON_TASK;
     }
+#else
+    if ((work->flags & COLLISION_ON_TOP) && motion->speed.y <= 0.0F &&
+        work->mode != BIG_FLOAT && work->mode != BIG_SWIM) {
+        work->flags |= PLAYER_ON_TASK;
+        /* his collision's owner is his own task, so these stores copy his
+         * own angles back unchanged */
+        work->ang.x = work->collision->owner->work->ang.x;
+        work->ang.z = work->collision->owner->work->ang.z;
+    } else {
+        work->flags &= ~PLAYER_ON_TASK;
+    }
+#endif
     if (work->mode != BIG_DOWN) {
         big_choose_mode(work, motion, record);
     }
@@ -486,7 +521,17 @@ void big_step(struct task *task)
         collision_init(task, big_shapes, COLLISION_PLAYER, 1, 2);
         work->collision->shapes->radius = record->consts.radius;
         work->mode = BIG_STAND;
+#if REGION <= REGION_JAPAN
         texture_load_character(CHARACTER_BIG);
+#else
+        record->idle_steps = 0;
+        /* the last stage has no room for his lures and his frog */
+        if (IN_STAGE(STAGE_CHAOS7)) {
+            texture_load_pvm("BIG", &big_texlist);
+        } else {
+            texture_load_character(CHARACTER_BIG);
+        }
+#endif
         big_look_create(PLAYER_VARS(work)->player, big_look_nodes);
         record->anim.welds = big_welds;
         child = task_create(TASK_WORK, 3, big_mouth_start);
@@ -902,6 +947,7 @@ void big_step(struct task *task)
     player_finish_step(work, motion, record);
 }
 
+#if REGION <= REGION_JAPAN
 /* NOLINTNEXTLINE(readability-function-size) */
 static void big_choose_mode(struct task_work *work, struct task_motion *motion,
                             struct player *record)
@@ -2238,6 +2284,1334 @@ static void big_choose_mode(struct task_work *work, struct task_motion *motion,
         break;
     }
 }
+#else
+/* NOLINTNEXTLINE(readability-function-size) */
+static void big_choose_mode(struct task_work *work, struct task_motion *motion,
+                            struct player *record)
+{
+    if (record != NULL) {
+        if (record->effects & PLAYER_INVINCIBLE) {
+            work->flags |= PLAYER_RECOILING;
+            work->timer = 0;
+        } else if (work->timer == 0) {
+            if (big_try_hurt(work, motion, record)) {
+                work->flags |= PLAYER_RECOILING;
+                if (work->flags & PLAYER_HOLDING) {
+                    big_let_go(work, motion, record);
+                }
+                work->flags &= ~(PLAYER_ON_PATH | PLAYER_REQUEST | PLAYER_BALL);
+                if (fishing_flags & FISHING_HOOKED) {
+                    fishing_flags |= FISHING_LOST;
+                }
+                if (record->effects &
+                    (PLAYER_BARRIER | PLAYER_MAGNETIC_BARRIER)) {
+                    record->effects &=
+                        ~(PLAYER_BARRIER | PLAYER_MAGNETIC_BARRIER);
+                } else {
+                    ring_lose(PLAYER_VARS(work)->player);
+                }
+            } else {
+                work->flags &= ~PLAYER_RECOILING;
+            }
+        } else {
+            work->timer--;
+            work->flags &= ~PLAYER_HURT;
+        }
+    }
+    switch (work->mode) {
+    case BIG_STAND:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (big_try_grab(work, motion, record)) {
+            break;
+        }
+        if (big_try_cast(work, motion, record)) {
+            break;
+        }
+        if (player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_WALK;
+            record->anim.action = ACTION_WALK;
+            break;
+        } else if (record->contact->normal.y < 0.77F &&
+                   njScalor(&record->speed) > record->consts.slide_speed) {
+            work->mode = BIG_SLIDE;
+            record->anim.action = ACTION_SLIDE;
+        }
+        break;
+    case BIG_WALK:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record) ||
+            big_try_fall(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_cast(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_stop(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if ((work->collision->flags & COLLISION_PUSHED) &&
+            !(work->flags & PLAYER_HURT) &&
+            !(work->collision->hit->shapes[work->collision->hit_shape].flags &
+              SHAPE_NO_PUSH) &&
+            (work->collision->flags & COLLISION_HIT_SIDE)) {
+            /* @hack spelling: a switch of one case, which keeps work in R2 and
+             * the values its arm stores in R3 (0x8c0eb184 to 0x8c0eb190). as
+             * an if, the two trade and 6 of 4304 words differ */
+            switch (player_stick_into_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                work->mode = BIG_PUSH;
+                record->anim.action = ACTION_PUSH_START;
+                work->flags &= ~PLAYER_ON_PATH;
+                break;
+            }
+        }
+        if (player_stick_back_or_end_event(work, motion) &&
+            record->speed.x >= record->consts.trot_speed) {
+            work->mode = BIG_STOP;
+            record->anim.action = ACTION_STOP;
+            sound_play(SE_SKID, 0, 0, 0);
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        break;
+    case BIG_PATH:
+        if (big_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (record->speed.x < record->consts.trot_speed) {
+            work->mode = BIG_WALK;
+            record->anim.action = ACTION_WALK;
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_stop(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        break;
+    case BIG_JUMP:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            sound_play(SE_LAND, 0, 0, 0);
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = BIG_STOP;
+                record->anim.action = ACTION_STOP;
+            } else if (big_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                record->anim.action = ACTION_LAND;
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = BIG_WALK;
+                big_set_walk_action(work, motion, record);
+            }
+            break;
+        }
+        if (motion->speed.y <= 0.0F) {
+            record->anim.action = ACTION_FALL;
+        }
+        if (player_count_jump_hold(work, record)) {
+            record->speed.y += record->consts.jump_hold_speed * 0.8F;
+        }
+        break;
+    case BIG_SPRING:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (motion->speed.y <= 0.0F) {
+            work->mode = BIG_FALL;
+            record->anim.action = ACTION_FALL_START;
+        }
+        break;
+    case BIG_LAUNCH:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (motion->speed.y <= 0.0F) {
+            work->mode = BIG_FALL;
+            record->anim.action = ACTION_FALL_START;
+        }
+        break;
+    case BIG_FLUNG:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            sound_play(SE_LAND, 0, 0, 0);
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = BIG_STOP;
+                record->anim.action = ACTION_STOP;
+            } else if (big_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                record->anim.action = ACTION_STAND;
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = BIG_WALK;
+                big_set_walk_action(work, motion, record);
+            }
+        }
+        break;
+    case BIG_FALL:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            sound_play(SE_LAND, 0, 0, 0);
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = BIG_STOP;
+                record->anim.action = ACTION_STOP;
+            } else if (big_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                record->anim.action = ACTION_LAND;
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = BIG_WALK;
+                big_set_walk_action(work, motion, record);
+            }
+        }
+        break;
+    case BIG_STOP:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (big_try_cast(work, motion, record)) {
+            break;
+        }
+        if (record->speed.x <= 0.0F &&
+            player_stick_back_or_end_event(work, motion)) {
+            work->mode = BIG_WALK;
+            record->anim.action = ACTION_TURN;
+            player_turn_to_stick(work, motion, record);
+            work->ang.y = motion->aim.y;
+            break;
+        }
+        if (record->anim.action != ACTION_STOP) {
+            big_stand(work, motion, record);
+        }
+        break;
+    case BIG_PUSH:
+        if (big_try_request(work, motion, record) ||
+            big_try_float(work, motion, record) ||
+            big_try_jump(work, motion, record) ||
+            big_try_fall(work, motion, record) ||
+            big_try_stop(work, motion, record)) {
+            sound_stop(SE_PUSH);
+            break;
+        }
+        if ((work->collision->flags & COLLISION_PUSHED) &&
+            !(work->flags & PLAYER_HURT) &&
+            !(work->collision->hit->shapes[work->collision->hit_shape].flags &
+              SHAPE_NO_PUSH) &&
+            (work->collision->flags & COLLISION_HIT_SIDE)) {
+            switch (player_stick_into_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                break;
+            case PLAYER_WALL_ASKEW:
+                if (!(work->flags & PLAYER_HOLDING)) {
+                    work->mode = BIG_WALK;
+                    record->anim.action = ACTION_WALK;
+                    sound_stop(SE_PUSH);
+                }
+                break;
+            default:
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = BIG_PULL;
+                    record->anim.action = ACTION_PULL;
+                } else {
+                    work->mode = BIG_WALK;
+                    record->anim.action = ACTION_WALK;
+                }
+                sound_stop(SE_PUSH);
+                break;
+            }
+            break;
+        }
+        big_let_go(work, motion, record);
+        work->mode = BIG_WALK;
+        record->anim.action = ACTION_WALK;
+        sound_stop(SE_PUSH);
+        break;
+    case BIG_HURT:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_HURT &&
+            record->anim.action != ACTION_HURT_LAND) {
+            if (big_try_stop(work, motion, record)) {
+                big_stand(work, motion, record);
+                break;
+            } else {
+                work->mode = BIG_WALK;
+                big_set_walk_action(work, motion, record);
+                break;
+            }
+        }
+        if (TASK_TIMER(work) == PLAYER_HURT_STEPS) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            work->ang.x = motion->aim.x;
+            work->ang.z = motion->aim.z;
+            record->anim.action = ACTION_HURT_LAND;
+        }
+        break;
+    case BIG_CRASH:
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action == ACTION_CRASH) {
+            /* @hack spelling: an empty arm, which loads work and the record
+             * into R0 for the else's stores (0x8c0ebaac, 0x8c0ebab6). tested as
+             * one with &&, they load into R2 and 7 of 4304 words differ */
+        } else if (record->anim.action != ACTION_CRASH_END) {
+            big_stand(work, motion, record);
+        }
+        break;
+    case BIG_SLIDE:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_try_float(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_WALK;
+            record->anim.action = ACTION_WALK;
+            break;
+        }
+        if (njScalor(&motion->speed) < record->consts.slide_speed ||
+            record->contact->normal.y > 0.98F) {
+            big_stand(work, motion, record);
+            break;
+        }
+        break;
+    case BIG_SWING:
+        if (big_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_GUARD;
+            break;
+        }
+        if (record->anim.action != ACTION_SWING) {
+            work->flags &= ~PLAYER_GUARD;
+            big_stand(work, motion, record);
+            /* @hack redundant: a redundant break, which puts work in R3, not
+             * R2, for BIG_POSE's test (0x8c0ebc20); without it, 3 of 4304 words
+             * differ */
+            break;
+        }
+        break;
+    case BIG_POSE:
+        if (work->flags & PLAYER_HOLDING) {
+            if (big_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (big_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        break;
+    case BIG_LEDGE: {
+        Angle ang;
+
+        if (big_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (work->flags & PLAYER_ON_PATH) {
+            if (!player_read_stick(work, &ang, NULL)) {
+                break;
+            }
+            /* the stick, as the camera sees it, moves him one way or the
+             * other along the ledge's path */
+            if (angle_distance(0xc000 - camera_work->ang.y, ang) < 0x4000) {
+                record->speed.x = 0.75F;
+                /* @hack redundant: a redundant break, which gives this arm a
+                 * store and jump of its own (JMP @R2 at 0x8c0ebd02, the store
+                 * in its slot). without it, the else's arm loads its speed and
+                 * branches to that store and jump, and 27 of 4304 words
+                 * differ */
+                break;
+            } else {
+                /* @hack redundant: an else after an arm that breaks, which puts
+                 * the record in R2, not R3, for this store and jump
+                 * (0x8c0ebd08); without it, 10 of 4304 words differ */
+                record->speed.x = -0.75F;
+                /* @hack redundant: a redundant break, which leaves the JMP's
+                 * delay slot a NOP (0x8c0ebd14). without it, the store fills
+                 * the slot and 21 of 4304 words differ */
+                break;
+            }
+            /* @hack redundant: a break after an if whose arms both break,
+             * which puts work in R1 and BIG_FALL in R2 for the fall's stores
+             * (0x8c0ebd16, 0x8c0ebd18). without it, the two trade and 6 of
+             * 4304 words differ */
+            break;
+        } else {
+            /* @hack redundant: an else after an arm that breaks, which keeps
+             * work in R1 and BIG_FALL in R2 (0x8c0ebd16, 0x8c0ebd18). without
+             * it, R2 and R3 take them, and 13 of 4304 words differ */
+            work->mode = BIG_FALL;
+            record->anim.action = ACTION_FALL;
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+    }
+    case BIG_LEDGE_GO:
+        if (big_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (work->flags & PLAYER_ON_PATH) {
+            /* @hack spelling: an empty arm, which puts work in R2 and BIG_FALL
+             * in R1 for the else's stores (0x8c0ebdcc, 0x8c0ebdce). tested as
+             * if (!...), the two trade and 6 of 4304 words differ */
+        } else {
+            work->mode = BIG_FALL;
+            record->anim.action = ACTION_FALL;
+            work->flags &= ~PLAYER_ON_PATH;
+            /* @hack redundant: a redundant break, which leaves the JMP's delay
+             * slot a NOP (0x8c0ebde8). without it, the flags' store fills the
+             * slot and 9 of 4304 words differ */
+            break;
+        }
+        break;
+    case BIG_CAST:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].release,
+                        pad_action_buttons)) {
+            BIG_FLAGS(record) |= BIG_CAST_RELEASED;
+        }
+        if (record->anim.flags & PLAYER_ACTION_DONE) {
+            if (BIG_FLAGS(record) & BIG_CAST_RELEASED) {
+                record->anim.action = ACTION_CAST_SWING;
+                work->mode = BIG_CAST_SWING;
+                work->flags |= PLAYER_GUARD;
+            } else {
+                BIG_FLAGS(record) |= BIG_START_FISHING;
+                work->mode = BIG_AIM;
+                big_take_camera();
+            }
+            BIG_FLAGS(record) &= ~BIG_CAST_RELEASED;
+        }
+        break;
+    case BIG_AIM:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (!big_eyes_above_water(work, motion, record)) {
+            big_give_camera();
+            big_stand(work, motion, record);
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].release,
+                        pad_action_buttons)) {
+            record->anim.action = ACTION_CAST;
+            work->mode = BIG_REEL;
+            BIG_FLAGS(record) |= BIG_START_CAST;
+            BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+            /* @hack redundant: a redundant break, which leaves the JMP's delay
+             * slot a NOP (0x8c0ebf64). without it, the store to BIG_FLAGS
+             * fills the slot, the code after it moves, and 2597 of 4304 words
+             * differ */
+            break;
+        }
+        break;
+    case BIG_CAST_SWING:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_CAST_SWING) {
+            work->mode = BIG_STAND;
+            work->flags &= ~PLAYER_GUARD;
+            record->idle_steps = 0;
+        }
+        break;
+    case BIG_REEL:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (!big_eyes_above_water(work, motion, record)) {
+            BIG_FLAGS(record) |= BIG_FISHING_OVER;
+            if (big_catch != NULL && (fishing_flags & FISHING_HOOKED)) {
+                fishing_flags |= FISHING_LOST;
+            }
+        }
+        if (BIG_FLAGS(record) & BIG_FISHING_OVER) {
+            if (fishing_flags & FISHING_LANDED) {
+                if (fishing_flags & FISHING_HOOKED) {
+                    struct angles ang = {0, 0, 0};
+
+                    restart_save(&work->pos, &ang);
+                    work->mode = BIG_CATCH;
+                    work->tick = CATCH_STEPS;
+                    big_land_catch(work, motion, record);
+                    break;
+                }
+            }
+            big_give_camera();
+            big_stand(work, motion, record);
+            BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+            break;
+        }
+        if (fishing_flags & FISHING_SNAPPED) {
+            big_snap_line(work, motion, record);
+            break;
+        }
+        /* the stand's motion, not the reel's, sets when he may turn the reel.
+         * its 32 frames less 3 make 29, the last of ACTION_REEL's 30 */
+        if (record->anim.frame >=
+            record->anim.actions[ACTION_STAND].action->motion->nbFrame - 3.0F) {
+            Sint16 action;
+            Angle ang;
+
+            if (player_read_stick(work, &ang, NULL)) {
+                if (camera_work != NULL) {
+                    ang = (Uint16)(ang + camera_work->ang.y + 0x4000);
+                } else {
+                    ang = 0;
+                }
+                if (ang > 0x4000) {
+                    if (ang <= 0x5800) {
+                        action = ACTION_REEL_RIGHT;
+                    } else if (ang <= 0x7000) {
+                        action = ACTION_REEL_DOWN_RIGHT;
+                    } else if (ang <= 0x9000) {
+                        action = ACTION_REEL_DOWN;
+                    } else if (ang <= 0xa800) {
+                        action = ACTION_REEL_DOWN_LEFT;
+                    } else if (ang <= 0xc000) {
+                        action = ACTION_REEL_LEFT;
+                    } else {
+                        break;
+                    }
+                    work->mode = BIG_REEL_TURN;
+                    record->anim.action = action;
+                }
+            }
+        }
+        break;
+    case BIG_REEL_TURN:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (BIG_FLAGS(record) & BIG_FISHING_OVER) {
+            if (fishing_flags & FISHING_LANDED) {
+                if (fishing_flags & FISHING_HOOKED) {
+                    struct angles ang = {0, 0, 0};
+
+                    restart_save(&work->pos, &ang);
+                    work->mode = BIG_CATCH;
+                    work->tick = CATCH_STEPS;
+                    big_land_catch(work, motion, record);
+                    break;
+                }
+            }
+            big_give_camera();
+            BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+            big_stand(work, motion, record);
+            break;
+        }
+        if (fishing_flags & FISHING_SNAPPED) {
+            big_snap_line(work, motion, record);
+            break;
+        }
+        record->anim.start_frame =
+            record->anim.actions[ACTION_REEL_HELD].action->motion->nbFrame -
+            1.0F;
+        if (record->anim.frame >= 10.0F && record->anim.frame <= 30.0F) {
+            fishing_flags |= FISHING_PULL;
+        } else {
+            fishing_flags &= ~FISHING_PULL;
+        }
+        if (record->anim.action < ACTION_REEL_DOWN ||
+            record->anim.action > ACTION_REEL_LEFT) {
+            work->mode = BIG_REEL;
+            fishing_flags &= ~FISHING_PULL;
+        }
+        break;
+    case BIG_CATCH:
+        if (big_lure != NULL) {
+            fishing_look_at_big(big_lure);
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                        pad_action_buttons) ||
+            --work->tick <= 0) {
+            work->mode = BIG_STAND;
+            big_catch = NULL;
+            camera_restore();
+            if (fishing_flags & FISHING_GOAL) {
+                stage_clear();
+            } else {
+                record->anim.action = ACTION_STAND;
+                BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+            }
+            fishing_flags = 0;
+        }
+        record->idle_steps = 0;
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        break;
+    case BIG_BREATHE:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (record->anim.flags & PLAYER_ACTION_DONE) {
+            big_stand(work, motion, record);
+            break;
+        }
+        break;
+    case BIG_SNAPPED:
+        if (record->anim.action != ACTION_SNAP) {
+            /* @hack type: the player cast to Sint8, as MOV.B loads it, which
+             * passes it on as loaded (MOV R0,R4 at 0x8c0ec512). as the Uint8
+             * it is, it takes an EXTU.B there, and 1 of 4304 words differs */
+            player_down((Sint8)PLAYER_VARS(work)->player);
+        }
+        break;
+    case BIG_FLOAT_CAST:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].release,
+                        pad_action_buttons)) {
+            BIG_FLAGS(record) |= BIG_CAST_RELEASED;
+        }
+        if (record->anim.flags & PLAYER_ACTION_DONE) {
+            if (BIG_FLAGS(record) & BIG_CAST_RELEASED) {
+                record->anim.action = ACTION_FLOAT_REEL_HELD;
+                work->mode = BIG_FLOAT_CAST_SWING;
+                work->flags |= PLAYER_GUARD;
+            } else {
+                BIG_FLAGS(record) |= BIG_START_FISHING;
+                work->mode = BIG_FLOAT_AIM;
+                big_take_camera();
+            }
+            BIG_FLAGS(record) &= ~BIG_CAST_RELEASED;
+        }
+        break;
+    case BIG_FLOAT_AIM:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].release,
+                        pad_action_buttons)) {
+            record->anim.action = ACTION_FLOAT_CAST;
+            work->mode = BIG_FLOAT_REEL;
+            BIG_FLAGS(record) |= BIG_START_CAST;
+            BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+        }
+        break;
+    case BIG_FLOAT_CAST_SWING:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        /* @bug logic: BIG_FLOAT_CAST starts the swing in
+         * ACTION_FLOAT_REEL_HELD (MOV #68 at 0x8c0ec594), but this waits for
+         * the action to leave ACTION_FLOAT_CAST (CMP/EQ #67 at 0x8c0ec678).
+         * the test holds at once, so the swing ends on its next step */
+        if (record->anim.action != ACTION_FLOAT_CAST) {
+            work->mode = BIG_STAND;
+            work->flags &= ~PLAYER_GUARD;
+            record->idle_steps = 0;
+        }
+        break;
+    case BIG_FLOAT_REEL:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (BIG_FLAGS(record) & BIG_FISHING_OVER) {
+            if (fishing_flags & FISHING_LANDED) {
+                if (fishing_flags & FISHING_HOOKED) {
+                    struct angles ang = {0, 0, 0};
+
+                    restart_save(&work->pos, &ang);
+                    work->mode = BIG_FLOAT_CATCH;
+                    work->tick = CATCH_STEPS;
+                    big_land_catch(work, motion, record);
+                    break;
+                }
+            }
+            big_give_camera();
+            work->mode = BIG_FLOAT;
+            record->anim.action = ACTION_FLOAT;
+            BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+            break;
+        }
+        if (fishing_flags & FISHING_SNAPPED) {
+            big_snap_line(work, motion, record);
+            break;
+        }
+        /* the stand's motion, not the cast's, sets when he may turn the reel,
+         * as on land */
+        if (record->anim.frame >=
+            record->anim.actions[ACTION_STAND].action->motion->nbFrame - 3.0F) {
+            Sint16 action;
+            Angle ang;
+
+            if (player_read_stick(work, &ang, NULL)) {
+                if (camera_work != NULL) {
+                    ang = (Uint16)(ang + camera_work->ang.y + 0x4000);
+                } else {
+                    ang = 0;
+                }
+                if (ang > 0x4000) {
+                    if (ang <= 0x5800) {
+                        action = ACTION_FLOAT_REEL_RIGHT;
+                    } else if (ang <= 0x7000) {
+                        action = ACTION_FLOAT_REEL_DOWN_RIGHT;
+                    } else if (ang <= 0x9000) {
+                        action = ACTION_FLOAT_REEL_DOWN;
+                    } else if (ang <= 0xa800) {
+                        action = ACTION_FLOAT_REEL_DOWN_LEFT;
+                    } else if (ang <= 0xc000) {
+                        action = ACTION_FLOAT_REEL_LEFT;
+                    } else {
+                        break;
+                    }
+                    work->mode = BIG_FLOAT_REEL_TURN;
+                    record->anim.action = action;
+                }
+            }
+        }
+        break;
+    case BIG_FLOAT_REEL_TURN:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (BIG_FLAGS(record) & BIG_FISHING_OVER) {
+            if (fishing_flags & FISHING_LANDED) {
+                if (fishing_flags & FISHING_HOOKED) {
+                    struct angles ang = {0, 0, 0};
+
+                    restart_save(&work->pos, &ang);
+                    work->mode = BIG_FLOAT_CATCH;
+                    work->tick = CATCH_STEPS;
+                    big_land_catch(work, motion, record);
+                    break;
+                }
+            }
+            big_give_camera();
+            work->mode = BIG_FLOAT;
+            record->anim.action = ACTION_FLOAT;
+            BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+            break;
+        }
+        if (fishing_flags & FISHING_SNAPPED) {
+            big_snap_line(work, motion, record);
+            break;
+        }
+        record->anim.start_frame = record->anim.actions[ACTION_FLOAT_REEL_HELD]
+                                       .action->motion->nbFrame -
+                                   1.0F;
+        if (record->anim.frame >= 10.0F && record->anim.frame <= 20.0F) {
+            fishing_flags |= FISHING_PULL;
+        } else {
+            fishing_flags &= ~FISHING_PULL;
+        }
+        if (record->anim.action < ACTION_FLOAT_REEL_DOWN ||
+            record->anim.action > ACTION_FLOAT_REEL_LEFT) {
+            work->mode = BIG_FLOAT_REEL;
+            fishing_flags &= ~FISHING_PULL;
+        }
+        break;
+    case BIG_FLOAT_CATCH:
+        if (big_lure != NULL) {
+            fishing_look_at_big(big_lure);
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                        pad_action_buttons) ||
+            --work->tick <= 0) {
+            work->mode = BIG_FLOAT;
+            big_catch = NULL;
+            camera_restore();
+            if (fishing_flags & FISHING_GOAL) {
+                stage_clear();
+            } else {
+                record->anim.action = ACTION_FLOAT;
+                BIG_FLAGS(record) &= ~BIG_FISHING_OVER;
+            }
+            fishing_flags = 0;
+        }
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        break;
+    case BIG_FLOAT:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (!big_can_float(work, motion, record)) {
+            big_stand(work, motion, record);
+            break;
+        }
+        if (big_try_float_cast(work, motion, record)) {
+            break;
+        }
+        if (work->collision->hit != NULL &&
+            work->collision->hit->owner->work->id == JUMP_BOX_ID &&
+            big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_SWIM;
+            record->anim.action = ACTION_SWIM_START;
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                        pad_jump_buttons)) {
+            work->mode = BIG_DIVE;
+            record->anim.action = ACTION_DIVE_START;
+            /* @hack redundant: a redundant break, which leaves the JMP's delay
+             * slot a NOP (0x8c0ecc72). without it, the action's store fills
+             * the slot and 32 of 4304 words differ */
+            break;
+        }
+        break;
+    case BIG_SWIM:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (!big_can_float(work, motion, record)) {
+            work->mode = BIG_WALK;
+            record->anim.action = ACTION_WALK;
+            break;
+        }
+        if (big_try_float_cast(work, motion, record)) {
+            break;
+        }
+        if (work->collision->hit != NULL &&
+            work->collision->hit->owner->work->id == JUMP_BOX_ID &&
+            big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (!player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_FLOAT;
+            record->anim.action = ACTION_FLOAT_UNDER_START;
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                        pad_jump_buttons)) {
+            work->mode = BIG_DIVE;
+            record->anim.action = ACTION_DIVE_START;
+            /* @hack redundant: a redundant break, which leaves the JMP's delay
+             * slot a NOP (0x8c0ecd78). without it, the action's store fills
+             * the slot and 5 of 4304 words differ */
+            break;
+        }
+        break;
+    case BIG_DIVE:
+        if (big_try_request(work, motion, record)) {
+            break;
+        }
+        if (big_can_float(work, motion, record)) {
+            work->mode = BIG_FLOAT;
+            record->anim.action = ACTION_FLOAT_UNDER_START;
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = BIG_STOP;
+                record->anim.action = ACTION_STOP;
+            } else if (big_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                record->anim.action = ACTION_LAND;
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = BIG_WALK;
+                big_set_walk_action(work, motion, record);
+            }
+        }
+        if (!PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                         pad_jump_buttons)) {
+            work->mode = BIG_FLOAT;
+            record->anim.action = ACTION_FLOAT_UNDER_START;
+            break;
+        }
+        if (player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_SWIM;
+            record->anim.action = ACTION_SWIM_START;
+            /* @hack redundant: a redundant break, which puts work in R3, not
+             * R1, for BIG_LIFT's test (0x8c0eced6); without it, 3 of 4304 words
+             * differ */
+            break;
+        }
+        break;
+    case BIG_LIFT:
+        if (work->flags & PLAYER_HOLDING) {
+            if (big_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (big_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (big_try_take_lifted(work, motion, record)) {
+            break;
+        }
+        break;
+    case BIG_GRIP:
+        if (big_try_grip(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        break;
+    case BIG_HOLD_STAND:
+        if (big_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                        pad_grab_buttons) &&
+            player_read_stick(work, NULL, NULL) &&
+            record->held->work->id == CARRY_KIND_SMALL) {
+            work->mode = BIG_HOLD_SHAKE;
+            record->anim.action = ACTION_HOLD_SHAKE_START;
+            break;
+        }
+        if (big_try_throw(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_HOLD_WALK;
+            record->anim.action = ACTION_HOLD_WALK;
+        }
+        break;
+    case BIG_HOLD_WALK:
+        if (big_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_throw(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_stop(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (big_try_throw(work, motion, record)) {
+            break;
+        }
+        if (player_stick_back_or_end_event(work, motion) &&
+            record->speed.x >= record->consts.trot_speed) {
+            work->mode = BIG_HOLD_STOP;
+            record->anim.action = ACTION_HOLD_STOP;
+            sound_play(SE_SKID, 0, 0, 0);
+            work->flags &= ~PLAYER_ON_PATH;
+            /* @hack redundant: a redundant break, which puts work in R3, not
+             * R1, for BIG_PUT_DOWN's test (0x8c0ed1ba); without it, 3 of 4304
+             * words differ */
+            break;
+        }
+        break;
+    case BIG_PUT_DOWN:
+    case BIG_THROW:
+        if (work->flags & PLAYER_HOLDING) {
+            if (big_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (big_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        if (big_try_release(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_THROW_AT &&
+            record->anim.action != ACTION_THROW &&
+            record->anim.action != ACTION_PUT_DOWN &&
+            record->anim.action != ACTION_PUT_DOWN_SMALL) {
+            big_stand(work, motion, record);
+        }
+        break;
+    case BIG_HOLD_STOP:
+        if (big_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (record->speed.x <= 0.0F &&
+            player_stick_back_or_end_event(work, motion)) {
+            work->mode = BIG_HOLD_WALK;
+            record->anim.action = ACTION_HOLD_TURN;
+            player_turn_to_stick(work, motion, record);
+            work->ang.y = motion->aim.y;
+            break;
+        }
+        if (record->anim.action != ACTION_HOLD_STOP) {
+            work->mode = BIG_HOLD_STAND;
+            big_set_stand_action(work, motion, record);
+        }
+        break;
+    case BIG_HOLD_FALL:
+        if (big_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            sound_play(SE_LAND, 0, 0, 0);
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = BIG_HOLD_STOP;
+                record->anim.action = ACTION_HOLD_STOP;
+            } else if (big_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (motion->speed.y > -5.0F) {
+                    big_set_stand_action(work, motion, record);
+                } else {
+                    record->anim.action = ACTION_HOLD_LAND;
+                }
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = BIG_HOLD_WALK;
+                big_set_walk_action(work, motion, record);
+            }
+            break;
+        }
+        if (big_try_throw(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        break;
+    case BIG_HOLD_JUMP:
+        if (big_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            sound_play(SE_LAND, 0, 0, 0);
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = BIG_HOLD_STOP;
+                record->anim.action = ACTION_HOLD_STOP;
+            } else if (big_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (motion->speed.y > -5.0F) {
+                    big_set_stand_action(work, motion, record);
+                } else {
+                    record->anim.action = ACTION_HOLD_LAND;
+                }
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = BIG_HOLD_WALK;
+                big_set_walk_action(work, motion, record);
+            }
+            break;
+        }
+        if (player_count_jump_hold(work, record)) {
+            record->speed.y += record->consts.jump_hold_speed * 0.8F;
+        }
+        if (big_try_throw(work, motion, record)) {
+            break;
+        }
+        if (motion->speed.y <= 0.0F) {
+            work->mode = BIG_HOLD_FALL;
+            record->anim.action = ACTION_HOLD_FALL_START;
+        }
+        break;
+    case BIG_HOLD_SPRING:
+        if (motion->speed.y <= 0.0F) {
+            work->mode = BIG_HOLD_FALL;
+            record->anim.action = ACTION_HOLD_FALL_START;
+        }
+        break;
+    case BIG_HOLD_LAUNCH:
+        if (motion->speed.y <= 0.0F) {
+            work->mode = BIG_HOLD_FALL;
+            record->anim.action = ACTION_HOLD_FALL_START;
+        }
+        break;
+    case BIG_PULL:
+        if (big_try_request(work, motion, record) ||
+            big_try_jump(work, motion, record) ||
+            big_try_fall(work, motion, record)) {
+            sound_stop(SE_PUSH);
+            break;
+        }
+        if (!PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                         pad_grab_buttons)) {
+            big_stand(work, motion, record);
+            big_let_go(work, motion, record);
+            sound_stop(SE_PUSH);
+        }
+        if ((work->collision->flags & COLLISION_PUSHED) &&
+            !(work->flags & PLAYER_HURT) &&
+            !(work->collision->hit->shapes[work->collision->hit_shape].flags &
+              SHAPE_NO_PUSH) &&
+            (work->collision->flags & COLLISION_HIT_SIDE)) {
+            switch (player_stick_into_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                work->mode = BIG_PUSH;
+                record->anim.action = ACTION_PUSH_START;
+                sound_stop(SE_PUSH);
+                break;
+            case PLAYER_WALL_NO_STICK:
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = BIG_GRIP;
+                    record->anim.action = ACTION_GRIP;
+                    sound_stop(SE_PUSH);
+                }
+                break;
+            default:
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = BIG_PULL;
+                    record->anim.action = ACTION_PULL;
+                } else {
+                    work->mode = BIG_WALK;
+                    record->anim.action = ACTION_WALK;
+                }
+                sound_stop(SE_PUSH);
+                break;
+            }
+            break;
+        } else {
+            big_let_go(work, motion, record);
+            work->mode = BIG_WALK;
+            record->anim.action = ACTION_WALK;
+            sound_stop(SE_PUSH);
+            /* @hack redundant: a redundant break, which makes this arm's
+             * sound_stop the one that BIG_PUSH's let-go and the first tests
+             * of BIG_PUSH and BIG_PULL jump to (0x8c0ed7d2). without it,
+             * BIG_PULL's first test holds that call, the code after it moves,
+             * and 610 of 4304 words differ */
+            break;
+        }
+        /* @hack redundant: a break after an if whose arms both break, which
+         * puts work in R2, not R3, for BIG_AIR_THROW's first test
+         * (0x8c0ed800); without it, 3 of 4304 words differ */
+        break;
+    case BIG_AIR_THROW:
+        if (work->flags & PLAYER_HOLDING) {
+            if (big_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (big_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            sound_play(SE_LAND, 0, 0, 0);
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = BIG_HOLD_STOP;
+                record->anim.action = ACTION_HOLD_STOP;
+            } else if (big_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (work->flags & PLAYER_HOLDING) {
+                    if (motion->speed.y > -5.0F) {
+                        big_set_stand_action(work, motion, record);
+                    } else {
+                        record->anim.action = ACTION_HOLD_LAND;
+                    }
+                } else {
+                    if (motion->speed.y > -5.0F) {
+                        record->anim.action = ACTION_STAND;
+                    } else {
+                        record->anim.action = ACTION_LAND;
+                    }
+                }
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = BIG_HOLD_WALK;
+                } else {
+                    work->mode = BIG_WALK;
+                }
+                big_set_walk_action(work, motion, record);
+            }
+            break;
+        }
+        if (big_try_release(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_AIR_THROW_AT &&
+            record->anim.action != ACTION_AIR_THROW) {
+            work->mode = BIG_FALL;
+            record->anim.action = ACTION_FALL;
+        }
+        break;
+    case BIG_SHAKE:
+        if (big_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (!player_touches_shakable(work, motion, record)) {
+            big_stand(work, motion, record);
+            big_let_go(work, motion, record);
+            break;
+        }
+        if (!player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_GRIP;
+            record->anim.action = ACTION_GRIP;
+        }
+        break;
+    case BIG_HOLD_SHAKE:
+        if (big_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (big_try_fall(work, motion, record)) {
+            break;
+        }
+        if (big_try_jump(work, motion, record)) {
+            break;
+        }
+        if (record->held == NULL ||
+            record->held->work->id != CARRY_KIND_SMALL) {
+            big_stand(work, motion, record);
+            big_let_go(work, motion, record);
+            break;
+        }
+        if (!player_read_stick(work, NULL, NULL)) {
+            work->mode = BIG_HOLD_STAND;
+            record->anim.action = ACTION_HOLD_SHAKE_END;
+            /* @hack redundant: a redundant break, which puts work in R3, not
+             * R1, for BIG_MODULE_POSE's test (0x8c0edb40); without it, 3 of
+             * 4304 words differ */
+            break;
+        }
+        break;
+    case BIG_MODULE_POSE:
+        if ((work->flags & PLAYER_REQUEST) &&
+            work->submode == PLAYER_MODE_RIDE_OFF) {
+            work->mode = BIG_SPRING;
+            record->anim.action = ACTION_SPRING;
+            work->flags &= ~PLAYER_GUARD;
+            work->flags &= ~PLAYER_ON_PATH;
+            /* @hack redundant: a redundant break, which puts work in R3 and its
+             * event in R2 for BIG_EVENT's test (0x8c0edb78, 0x8c0edb7c).
+             * without it, the two trade and 3 of 4304 words differ */
+            break;
+        }
+        break;
+    case BIG_EVENT:
+        if (work->event->paths == NULL) {
+            work->ang.x = motion->aim.x;
+            work->ang.z = motion->aim.z;
+            big_stand(work, motion, record);
+        }
+        break;
+    }
+}
+#endif
 
 static void big_destroy(struct task *task)
 {
@@ -2245,7 +3619,15 @@ static void big_destroy(struct task *task)
 
     player_free(PLAYER_VARS(work)->player);
     sound_stop_id((int)work);
+#if REGION <= REGION_JAPAN
     texture_release_character(CHARACTER_BIG);
+#else
+    if (IN_STAGE(STAGE_CHAOS7)) {
+        njReleaseTexture(&big_texlist);
+    } else {
+        texture_release_character(CHARACTER_BIG);
+    }
+#endif
 }
 
 /* place his shapes, turned with him: his body's center_y up from his
@@ -2314,6 +3696,12 @@ static void big_draw(struct task *task)
     }
     draw_attr_restore();
     draw_set_palette(0);
+#if REGION > REGION_JAPAN
+    /* his step draws his shadow, and a paused game runs no step */
+    if (stage_paused()) {
+        shadow_draw_found(work, &record->shadow);
+    }
+#endif
 }
 
 static void big_set_stand_action(struct task_work *work,
@@ -2346,6 +3734,9 @@ static void big_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > 1800) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#if REGION > REGION_JAPAN
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -2405,9 +3796,16 @@ static void big_set_walk_action(struct task_work *work,
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* he hangs record->consts.height below the ledge's path. while he moves,
  * his action runs two frames a step, forward or back with him, round its
  * 32 frames. once the stick is let go, he stops at frame 16 or 30 */
+#else
+/* he hangs record->consts.height below the ledge's path. while he moves,
+ * his action runs two frames a step, forward or back with him, round its
+ * 32 frames. once the stick is let go, he stops at frame 16 or 30. passing
+ * 16 forward or 30 back, he grunts about one time in four */
+#endif
 static void big_ledge_move(struct task_work *work, struct task_motion *motion,
                            struct player *record)
 {
@@ -2427,11 +3825,23 @@ static void big_ledge_move(struct task_work *work, struct task_motion *motion,
     } else if (record->speed.x > 0.0F) {
         if (record->anim.frame >= 0.0F && record->anim.frame < 16.0F) {
             record->anim.frame += 2.0F;
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == 16.0F &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = BIG_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == 16.0F &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = BIG_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == 16.0F) {
+                if (((Uint32)play_time_get() & 0x7f) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += 2.0F;
             if (record->anim.frame >= 32.0F) {
@@ -2456,11 +3866,23 @@ static void big_ledge_move(struct task_work *work, struct task_motion *motion,
             if (record->anim.frame < 0.0F) {
                 record->anim.frame = 30.0F;
             }
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == 30.0F &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = BIG_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == 30.0F &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = BIG_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == 30.0F) {
+                if (((Uint32)play_time_get() & 0x7f) < 31) {
+                    sound_play(SE_LEDGE_VOICE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -2603,10 +4025,15 @@ static Bool big_follow_event(struct task_work *work, struct task_motion *motion,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#if REGION <= REGION_JAPAN
     case EVENT_ACTION_DONE:
+#endif
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#if REGION > REGION_JAPAN
+    case EVENT_ACTION_DONE:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -2735,8 +4162,12 @@ static Bool big_try_request(struct task_work *work, struct task_motion *motion,
         work->flags &= ~PLAYER_ON_PATH;
         break;
     case PLAYER_MODE_RESET:
+#if REGION <= REGION_JAPAN
         work->mode = BIG_STAND;
         record->anim.action = ACTION_STAND;
+#else
+        big_stand(work, motion, record);
+#endif
         if (work->flags & PLAYER_BALL) {
             work->flags &= ~PLAYER_GUARD;
         }
@@ -2763,9 +4194,20 @@ static Bool big_try_request(struct task_work *work, struct task_motion *motion,
         work->flags |= PLAYER_ON_PATH;
         break;
     case PLAYER_MODE_BREATHE:
+#if REGION <= REGION_JAPAN
         work->mode = BIG_BREATHE;
         record->anim.action = ACTION_BREATHE;
         record->underwater_steps = 0;
+#else
+        record->underwater_steps = 0;
+        /* a bubble's air doesn't take him from his catch */
+        if (big_reeling_or_catching(work)) {
+            work->submode = 0;
+            break;
+        }
+        work->mode = BIG_BREATHE;
+        record->anim.action = ACTION_BREATHE;
+#endif
         work->flags &= ~PLAYER_GUARD;
         work->flags &= ~PLAYER_ON_PATH;
         break;
@@ -2956,6 +4398,7 @@ static Bool big_try_request_holding(struct task_work *work,
     return TRUE;
 }
 
+#if REGION <= REGION_JAPAN
 static Bool big_can_float(struct task_work *work, struct task_motion *motion,
                           struct player *record)
 {
@@ -2969,7 +4412,25 @@ static Bool big_can_float(struct task_work *work, struct task_motion *motion,
     }
     return FALSE;
 }
+#else
+static Bool big_can_float(struct task_work *work, struct task_motion *motion,
+                          struct player *record)
+{
+    if ((record->upgrades & PLAYER_BIG_LIFE_BELT) &&
+        (!PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                      pad_jump_buttons) ||
+         PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                     pad_jump_buttons)) &&
+        (record->shadow.above_flags & WORLD_WATER) &&
+        (record->shadow.above > work->collision->shapes->center.y + 2.0F ||
+         !(work->flags & PLAYER_ON_GROUND))) {
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static Bool big_belt_in_water(struct task_work *work,
                               struct task_motion *motion, struct player *record)
 {
@@ -2979,18 +4440,45 @@ static Bool big_belt_in_water(struct task_work *work,
     }
     return FALSE;
 }
+#else
+/* as big_can_float, for a start from the ground: the water must be deeper
+ * over him, and a jump just pressed does not count */
+static Bool big_can_start_float(struct task_work *work,
+                                struct task_motion *motion,
+                                struct player *record)
+{
+    if ((record->upgrades & PLAYER_BIG_LIFE_BELT) &&
+        !PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                     pad_jump_buttons) &&
+        (record->shadow.above_flags & WORLD_WATER) &&
+        (record->shadow.above > work->collision->shapes->center.y + 5.0F ||
+         !(work->flags & PLAYER_ON_GROUND))) {
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 static Bool big_try_float(struct task_work *work, struct task_motion *motion,
                           struct player *record)
 {
+#if REGION <= REGION_JAPAN
     if (big_can_float(work, motion, record)) {
         work->mode = BIG_FLOAT;
         record->anim.action = ACTION_FLOAT;
         return TRUE;
     }
+#else
+    if (big_can_start_float(work, motion, record)) {
+        work->mode = BIG_FLOAT;
+        record->anim.action = ACTION_FLOAT;
+        return TRUE;
+    }
+#endif
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 static Bool big_try_fall(struct task_work *work, struct task_motion *motion,
                          struct player *record)
 {
@@ -3013,6 +4501,30 @@ static Bool big_try_fall(struct task_work *work, struct task_motion *motion,
     }
     return FALSE;
 }
+#else
+static Bool big_try_fall(struct task_work *work, struct task_motion *motion,
+                         struct player *record)
+{
+    /* @hack spelling: the fall nested in the test of PLAYER_ON_GROUND, which
+     * leaves return FALSE at the function's end (MOV #0,R0 at 0x8c0ef20a,
+     * where BF/S at 0x8c0ef1d0 branches). as an early return on the ground,
+     * return FALSE follows the test, and 33 of 43 words differ */
+    if (!((work->flags | record->last_flags) & PLAYER_ON_GROUND)) {
+        if (work->flags & PLAYER_HOLDING) {
+            if (player_carry_flags(work) & PLAYER_CAN_CARRY) {
+                work->mode = BIG_HOLD_FALL;
+                record->anim.action = ACTION_HOLD_FALL;
+                return TRUE;
+            }
+            big_let_go(work, motion, record);
+        }
+        work->mode = BIG_FALL;
+        record->anim.action = ACTION_FALL;
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 static Bool big_try_stop(struct task_work *work, struct task_motion *motion,
                          struct player *record)
@@ -3028,8 +4540,12 @@ static Bool big_try_stop(struct task_work *work, struct task_motion *motion,
                 big_set_stand_action(work, motion, record);
             }
         } else {
+#if REGION <= REGION_JAPAN
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#else
+            big_stand(work, motion, record);
+#endif
         }
         return TRUE;
     }
@@ -3039,6 +4555,7 @@ static Bool big_try_stop(struct task_work *work, struct task_motion *motion,
 /* at a press of the grab button, he grips what he touches to push, pull or
  * shake it. he starts to lift instead a task he can carry but not push. it
  * returns TRUE once he grips or lifts, and FALSE otherwise */
+#if REGION <= REGION_JAPAN
 static Bool big_try_grab(struct task_work *work, struct task_motion *motion,
                          struct player *record)
 {
@@ -3081,10 +4598,52 @@ static Bool big_try_grab(struct task_work *work, struct task_motion *motion,
     }
     return FALSE;
 }
+#else
+static Bool big_try_grab(struct task_work *work, struct task_motion *motion,
+                         struct player *record)
+{
+    int flags;
+
+    if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                    pad_grab_buttons)) {
+        if ((flags = player_carry_flags(work)) != 0) {
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = BIG_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = BIG_LIFT;
+                    if (work->collision->hit->owner->work->id ==
+                        CARRY_KIND_SMALL) {
+                        record->anim.action = ACTION_LIFT_SMALL;
+                    } else {
+                        record->anim.action = ACTION_LIFT;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = BIG_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+                break;
+            }
+        }
+    }
+    return FALSE;
+}
+#endif
 
 /* he steps toward what he touches. from frame 8 of the lift, he takes it
  * up if he faces it head on and can carry it, or else stands. TRUE once he
  * holds it */
+#if REGION <= REGION_JAPAN
 static Bool big_try_take_lifted(struct task_work *work,
                                 struct task_motion *motion,
                                 struct player *record)
@@ -3119,6 +4678,48 @@ static Bool big_try_take_lifted(struct task_work *work,
     record->anim.action = ACTION_STAND;
     return FALSE;
 }
+#else
+static Bool big_try_take_lifted(struct task_work *work,
+                                struct task_motion *motion,
+                                struct player *record)
+{
+    int flags;
+    /* @hack redundant: 12 bytes of frame that no code reads, of a type unknown,
+     * declared as a vector. the image's ADD #-20,R15 reserves them
+     * (0x8c0ef406); without them, it reserves 8 and 2 of 72 words differ */
+    NJS_VECTOR unused;
+
+    if (!player_approach_touched(work, motion)) {
+        big_stand(work, motion, record);
+        record->held = NULL;
+        work->flags &= ~PLAYER_HOLDING;
+        return FALSE;
+    }
+    if (record->anim.frame < 8.0F) {
+        return FALSE;
+    }
+    if ((flags = player_carry_flags(work)) != 0 &&
+        player_face_wall(work, motion) == PLAYER_WALL_HEAD_ON) {
+        if (flags & PLAYER_CAN_CARRY) {
+            work->mode = BIG_HOLD_STAND;
+            sound_play(SE_LIFT, 0, 0, 0);
+            record->held = work->collision->hit->owner;
+            record->held->work->flags |= CARRY_HELD;
+            work->flags |= PLAYER_HOLDING;
+            work->flags &= ~COLLISION_TOUCHING;
+            return TRUE;
+        }
+    } else {
+        /* @hack redundant: an empty else, which loads big_stand's address into
+         * R2 and the null into R3 below. without it, the two trade and 3 of
+         * 106 instructions differ */
+    }
+    big_stand(work, motion, record);
+    record->held = NULL;
+    work->flags &= ~PLAYER_HOLDING;
+    return FALSE;
+}
+#endif
 
 static Bool big_try_throw(struct task_work *work, struct task_motion *motion,
                           struct player *record)
@@ -3150,8 +4751,12 @@ static Bool big_try_throw(struct task_work *work, struct task_motion *motion,
         return TRUE;
     } else if (!(work->flags & PLAYER_HOLDING)) {
         if (work->flags & PLAYER_ON_GROUND) {
+#if REGION <= REGION_JAPAN
             work->mode = BIG_STAND;
             record->anim.action = ACTION_STAND;
+#else
+            big_stand(work, motion, record);
+#endif
         } else {
             work->mode = BIG_FALL;
             record->anim.action = ACTION_FALL;
@@ -3323,8 +4928,12 @@ static Bool big_try_grip(struct task_work *work, struct task_motion *motion,
         return TRUE;
     } else {
         big_let_go(work, motion, record);
+#if REGION <= REGION_JAPAN
         work->mode = BIG_STAND;
         record->anim.action = ACTION_STAND;
+#else
+        big_stand(work, motion, record);
+#endif
         return TRUE;
     }
     /* @hack redundant: a return no path reaches, which the NO_STICK test's
@@ -3390,8 +4999,12 @@ static void big_carry(struct task_work *work, struct task_motion *motion,
             big_let_go(work, motion, record);
             if (record->held == NULL) {
                 if (work->flags & PLAYER_ON_GROUND) {
+#if REGION <= REGION_JAPAN
                     work->mode = BIG_STAND;
                     record->anim.action = ACTION_STAND;
+#else
+                    big_stand(work, motion, record);
+#endif
                 } else {
                     work->mode = BIG_FALL;
                     record->anim.action = ACTION_FALL;
@@ -3912,6 +5525,14 @@ static void big_snap_line(struct task_work *work, struct task_motion *motion,
                           struct player *record)
 {
     camera_restore_high();
+#if REGION > REGION_JAPAN
+    /* the camera drops in close over him */
+    camera_work->pos.y = player_work[0]->pos.y + 10.0F;
+    camera_work->pos.x = player_work[0]->pos.x +
+                         ((camera_work->pos.x - player_work[0]->pos.x) * 0.01F);
+    camera_work->pos.z = player_work[0]->pos.z +
+                         ((camera_work->pos.z - player_work[0]->pos.z) * 0.01F);
+#endif
     record->anim.action = ACTION_SNAP;
     work->mode = BIG_SNAPPED;
     sound_play(SE_SNAP, 0, 0, 0);
@@ -3938,3 +5559,15 @@ static void big_give_camera(void)
         camera_restore();
     }
 }
+
+#if REGION > REGION_JAPAN
+/* stand still, his idle steps counted from the start */
+static void big_stand(struct task_work *work, struct task_motion *motion,
+                      struct player *record)
+{
+    work->mode = BIG_STAND;
+    record->anim.action = ACTION_STAND;
+    record->idle_steps = 0;
+}
+
+#endif

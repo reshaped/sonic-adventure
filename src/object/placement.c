@@ -101,7 +101,9 @@ static Bool change_asked = FALSE;
 /* TRUE once the manager has placed objects since MANAGER_INIT. until then,
  * a KIND_FIRST kind is placed at any distance */
 static Bool placed_once = FALSE;
+#if REGION <= REGION_JAPAN
 static int dat_8c1d722c = 0;
+#endif
 
 /* STG05's rubble.c takes it by name, and declares it itself: placement.h
  * can't, since its bounds are stage.h's. stage.h in placement.h would stop
@@ -769,6 +771,7 @@ static void change_act(struct task_work *work)
     work->submode++;
 }
 
+#if REGION <= REGION_JAPAN
 static void clear_placements(void)
 {
     Sint16 i = PLACEMENT_COUNT - 1;
@@ -783,7 +786,25 @@ static void clear_placements(void)
         i--;
     }
 }
+#else
+static void clear_placements(void)
+{
+    struct placement *placement;
+    Sint16 i;
 
+    placement_count = 0;
+    placement = &placements[PLACEMENT_COUNT - 1];
+    for (i = PLACEMENT_COUNT - 1; i >= 0; i--, placement--) {
+        placement->tasks = 0;
+        placement->state = 0;
+        placement->flags = 0;
+        placement->entry = NULL;
+        placement->leave.pose = NULL;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* give each entry of the set file an active placement, and set
  * placement_count to their count, up to PLACEMENT_COUNT. i counts from
  * placement_count, but placement from placements[0]. the two agree only
@@ -837,9 +858,62 @@ static void add_placements(void)
     placement_forget_reaches();
 #endif
 }
+#else
+/* give each entry of the set file an active placement, from
+ * placements[placement_count] on, and set placement_count to their count,
+ * up to PLACEMENT_COUNT */
+static void add_placements(void)
+{
+    struct set_entry *entry;
+    struct placement *placement;
+    Uint32 count;
+    int last;
+    int i;
+
+    if (placement_entries == NULL) {
+        return;
+    }
+    entry = placement_entries;
+    count = *placement_file_count;
+    if (placement_count + count > PLACEMENT_COUNT) {
+        last = PLACEMENT_COUNT;
+    } else {
+        last = placement_count + (int)count;
+    }
+    /* @bug memory: the loop runs through last, one placement past the
+     * entries (CMP/GT R7,R6 at 0x8c09172a). at the cap, last is
+     * PLACEMENT_COUNT, and the stores land past placements, on placed_stage,
+     * placed_act and the bytes after them */
+#ifdef NONMATCHING
+    /* repairs the stores the tag names. this side's loop stops at last, so a
+     * full set stores nothing past placements. no set on the disc is full:
+     * SET1202E.BIN's 1021 entries are the most. short of the cap, this side
+     * skips the placement past the entries. that placement lies past
+     * placement_count, where the scans stop. placement_reset reads only its
+     * PLACEMENT_KEEP, which the image's loop never sets. set_add writes each
+     * field of it that the image's loop writes. a task that outlives the act
+     * reads only its placement's flags and leave range */
+    for (i = placement_count, placement = &placements[placement_count];
+         i < last; i++, entry++, placement++) {
+#else
+    placement = &placements[placement_count];
+    for (i = placement_count; i <= last; i++, entry++, placement++) {
+#endif
+        placement->flags |= PLACEMENT_ACTIVE;
+        placement->tasks = 0;
+        placement->state = 0;
+        placement->entry = entry;
+    }
+    placement_count = last;
+#ifdef NONMATCHING
+    placement_forget_reaches();
+#endif
+}
+#endif
 
 /* stop placing every placement but the held ones, and destroy their live
  * tasks. it clears PLACEMENT_SAVED without freeing the saved pose */
+#if REGION <= REGION_JAPAN
 static void release_placements(void)
 {
     int kept;
@@ -863,7 +937,24 @@ static void release_placements(void)
     }
     placement_count = kept;
 }
+#else
+static void release_placements(void)
+{
+    int i;
 
+    for (i = 0; i < placement_count; i++) {
+        if (!(placements[i].flags & PLACEMENT_HELD)) {
+            placements[i].flags &= ~(PLACEMENT_ACTIVE | PLACEMENT_KEEP |
+                                     PLACEMENT_USED | PLACEMENT_SAVED);
+            if (placements[i].flags & PLACEMENT_LIVE) {
+                placements[i].task->step = task_destroy;
+            }
+        }
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* move the held placements to the front, and clear the rest */
 static void compact_placements(void)
 {
@@ -886,6 +977,36 @@ static void compact_placements(void)
     }
     placement_count = kept;
 }
+#else
+/* move the held placements to the front, pointing their tasks at their new
+ * places, and clear each placement it moves from or doesn't keep */
+static void compact_placements(void)
+{
+    struct placement *moved;
+    int kept;
+    int i;
+
+    for (kept = i = 0; i < placement_count; i++) {
+        if (placements[i].flags & PLACEMENT_HELD) {
+            placements[i].flags &= ~PLACEMENT_HELD;
+            moved = &placements[kept];
+            *moved = placements[i];
+            moved->task->placement = moved;
+            kept++;
+        }
+        if (!(placements[i].flags & PLACEMENT_SAVED)) {
+            placements[i].flags = 0;
+            placements[i].entry = NULL;
+        } else {
+            placements[i].flags = 0;
+            placements[i].entry = NULL;
+            heap_free(placements[i].leave.pose);
+            placements[i].leave.pose = NULL;
+        }
+    }
+    placement_count = kept;
+}
+#endif
 
 void placement_reset(void)
 {
@@ -912,12 +1033,23 @@ void placement_reset(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void placement_change_act(Sint16 change)
 {
     act_ready = FALSE;
     change_asked = TRUE;
     placed_act += change;
 }
+#else
+void placement_change_act(Sint16 change)
+{
+    if (stage_playing()) {
+        act_ready = FALSE;
+        change_asked = TRUE;
+        placed_act += change;
+    }
+}
+#endif
 
 Bool placement_far_from_camera(struct task *task)
 {

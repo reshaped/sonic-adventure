@@ -14,7 +14,13 @@
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT cart_dash_panel_object;
+#else
+/* as an array, as Ninja exports its objects, so the model is read at 4 past
+ * the object's address */
+extern NJS_OBJECT cart_dash_panel_object[];
+#endif
 
 /* a panel pushes at scl.x, or at DASH_SPEED where scl.x is below 0.1. its
  * arrows scroll DASH_SCROLL_PER_SPEED in v a step for each unit of speed */
@@ -137,7 +143,11 @@ static void cart_dash_panel_draw(struct task *task)
     TURN_VIA(njRotateX, work->ang.x, ang);
     TURN_VIA(njRotateY, work->ang.y, ang);
     njSetTexture(&obj_shareobj_texlist);
+#if REGION <= REGION_JAPAN
     draw_tree(&cart_dash_panel_object);
+#else
+    draw_tree(cart_dash_panel_object);
+#endif
     njPopMatrix(1);
 }
 
@@ -145,25 +155,37 @@ static void cart_dash_panel_draw(struct task *task)
 static struct arrow_scroll *cart_dash_panel_alloc(void)
 {
     struct arrow_scroll *scroll;
+#if REGION <= REGION_JAPAN
     /* @hack type: i, an int against sizeof's unsigned, which the NOLINT
      * below admits. the loop's cursor then starts as 0 plus the record, in R4
      * (0x0c9144d2, 0x0c9144d6); as a Uint32, R4 takes the record itself and
      * 16 of 23 words differ */
+#else
+    Uint8 *bytes;
+#endif
     int i;
 
     /* @hack redundant: the empty test, which writes the image's TST R0,R0
      * (0x0c9144da); without it, 17 of 23 words differ */
     if ((scroll = heap_alloc(sizeof(*scroll))) == NULL) {
     }
+#if REGION <= REGION_JAPAN
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*scroll); i++) {
         ((Uint8 *)scroll)[i] = 0;
     }
+#else
+    bytes = (Uint8 *)scroll;
+    for (i = 0; i < (int)sizeof(*scroll); i++) {
+        bytes[i] = 0;
+    }
+#endif
     return scroll;
 }
 
 /* set the v of each of ARROW_MESHSET's uvs to its own plus the scroll.
  * then move the scroll on by the panel's speed */
+#if REGION <= REGION_JAPAN
 static void cart_dash_panel_scroll(struct task *task)
 {
     struct task_work *work = task->work;
@@ -197,6 +219,39 @@ static void cart_dash_panel_scroll(struct task *task)
         cart_dash_panel_arrows->offset -= SCROLL_WRAP;
     }
 }
+#else
+static void cart_dash_panel_scroll(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_COLOR *uv =
+        cart_dash_panel_object->model->meshsets[ARROW_MESHSET].vertuv;
+    Sint16 *base_v = cart_dash_panel_v;
+    int i;
+
+    for (i = 0; i < ARROW_UVS; i++, uv++, base_v++) {
+        uv->tex.v = *base_v + cart_dash_panel_arrows->offset;
+    }
+    if (work->scl.x < 0.1F) {
+        /* @hack redundant: a discarded read of the uvs' address, which
+         * has SHC 5.1 load cart_dash_panel_v's address into R5 and
+         * cart_dash_panel_arrows' into R7 (MOV.L at 0x0c9145de), as the
+         * image does; without it, the two trade and 11 of 121 words
+         * differ */
+        (void)cart_dash_panel_object->model->meshsets[ARROW_MESHSET].vertuv;
+        cart_dash_panel_arrows->offset += DASH_SPEED * DASH_SCROLL_PER_SPEED;
+    } else {
+        /* @hack spelling: the speed read through task->work again, not work,
+         * which keeps work in the frame (MOV.L R3,@R15 at 0x0c9145e2) and
+         * loads task->work anew here (0x0c91463e); through work, the code
+         * runs 32 bytes short and 95 of 121 words differ */
+        cart_dash_panel_arrows->offset +=
+            task->work->scl.x * DASH_SCROLL_PER_SPEED;
+    }
+    if (cart_dash_panel_arrows->offset > SCROLL_WRAP) {
+        cart_dash_panel_arrows->offset -= SCROLL_WRAP;
+    }
+}
+#endif
 
 /* push player 0, or a cart, that hits the panel. the push is scl.x a step
  * toward the panel's -z */

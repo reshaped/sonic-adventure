@@ -454,7 +454,11 @@ void text_print_hex(Int loc, Uint32 value, Int digits)
     x = (Sint16)(loc >> 16) * text_size;
     y = (Sint16)loc * text_size;
     for (i = digits - 1; i >= 0; i--) {
+#if REGION <= REGION_JAPAN
         digit = (value >> (i * 4)) & 0xf;
+#else
+        digit = (value >> (i * 4U)) & 0xf;
+#endif
         text_draw_char(x, y, text_hex_digits[digit]);
         x += text_size;
     }

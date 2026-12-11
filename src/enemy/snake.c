@@ -25,6 +25,7 @@
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 3
 #define TEXT_2_LENGTH 8
 #define TEXT_3_LENGTH 6
@@ -36,6 +37,7 @@
 #define TEXT_9_LENGTH 8
 #include "enemy/snake/text.inc"
 
+#endif
 enum snake_mode {
     SNAKE_INIT,
     SNAKE_CIRCLE,
@@ -191,11 +193,17 @@ static struct snake_part snake_parts[SEGMENT_COUNT] = {
     {&snake_tail_object, &e_snake_texlist, 7.8F},
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e_snake_textures[9] = {
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0}, {TEXT_3, 0, 0},
     {TEXT_4, 0, 0}, {TEXT_5, 0, 0}, {TEXT_6, 0, 0},
     {TEXT_7, 0, 0}, {TEXT_8, 0, 0}, {TEXT_9, 0, 0},
 };
+#else
+static NJS_TEXNAME e_snake_textures[9] = {
+#include "enemy/snake/e_snake_textures.inc"
+};
+#endif
 NJS_TEXLIST e_snake_texlist = {
 #include "enemy/snake/e_snake_texlist.inc"
 };
@@ -616,6 +624,9 @@ static void snake_segment_take_hit(struct task *task)
             } else {
                 enemy_bounce_player(1);
             }
+#if REGION > REGION_JAPAN
+            placement_stop(snake);
+#endif
         }
         work->mode = SEGMENT_WAIT;
         snake->work->flags |= SNAKE_HIT;
@@ -917,6 +928,9 @@ static void snake_take_hit(struct task *task)
             child = child->next;
         }
         work->mode = SNAKE_BREAK_UP;
+#if REGION > REGION_JAPAN
+        placement_stop(task);
+#endif
     }
 }
 

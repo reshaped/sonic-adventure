@@ -252,7 +252,18 @@ void alife_breed(struct task_work *work, struct alife_chao *chao)
         entry->held = NULL;
         work->mode = MODE_IDLE;
         work->submode = 0;
+#if REGION <= REGION_JAPAN
         work->timer = 0;
+#else
+        /* @hack redundant: an empty block before the timer's store, which
+         * leaves only that store to join the one at the end, where the
+         * image branches (0x0c914c86 to 0x0c914daa); without it, SHC joins
+         * all three stores and 155 of 222 words differ */
+        if (0) {
+        }
+        work->timer = 0;
+        return;
+#endif
     }
     if (alife_get_chao_count() < ALIFE_CHAO_FULL) {
         if (other->charm * 0.005F > rand() * RAND_SCALE) {

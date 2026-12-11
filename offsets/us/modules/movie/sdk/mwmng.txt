@@ -1,0 +1,9 @@
+datum  mwg_mng_build  DSG  0x00000000  4
+datum  mwg_mng_chain  DSG  0x00000004  4
+datum  mwg_mng_init_level  DSG  0x00000008  4
+datum  server_funcs  BSG  0x00000000  128
+datum  vsync_funcs  BSG  0x00000080  128
+datum  frame_funcs  BSG  0x00000100  128
+datum  err_func  BSG  0x00000180  8
+datum  err_msg  BSG  0x00000188  256
+text  TEXT_1  CSG  0x00000018  44

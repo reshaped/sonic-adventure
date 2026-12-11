@@ -12,6 +12,9 @@
  * uOffsetRGB unwritten. p->col and p->tex must not be null */
 void njtri_filled_with_tex(Int n, NJS_POINT3COL *p, Float **vertex)
 {
+#if REGION > REGION_JAPAN
+    Float tex_scale = 1.0F / 256.0F;
+#endif
     Int first = 0;
     Int last = n;
     Float scale_x;
@@ -21,7 +24,9 @@ void njtri_filled_with_tex(Int n, NJS_POINT3COL *p, Float **vertex)
      * R14, the float registers rotate, and 42 of 201 words differ */
     register Float scale_y;
     Float inv_z;
+#if REGION <= REGION_JAPAN
     Float tex_scale = 1.0F / 256.0F;
+#endif
     Float *sq;
 
     /* @hack spelling: last decremented here, not in its initializer, which

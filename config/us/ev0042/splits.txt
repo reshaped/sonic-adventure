@@ -1,0 +1,37 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0042.PRS, Tails' story: Tails finds the red emerald, but Froggy takes it, and Tails gives chase
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb81fc0
+C          0x0cb81fc0  0x0cb82194
+D          0x0cb82194  0x0cb99fac
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0042/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0042/script.c                 P        0x0cb80020  0x0cb80940
+events/ev0042/script.c                 C        0x0cb81fc0  0x0cb82141
+events/ev0042/script.c                 D        0x0cb82194  0x0cb82204
+events/shared/move.c                   P        0x0cb80940  0x0cb81ba0
+events/shared/move.c                   D        0x0cb99f78  0x0cb99fa0
+# retarget: not placed: events/shared/mover.c                 P        0x0cb813ac  0x0cb81b44
+events/shared/sound.c                  P        0x0cb81ba0  0x0cb81fc0
+events/shared/sound.c                  D        0x0cb99fa0  0x0cb99fac
+# ev0042_emerald_action and its motion, the last items of an object: the action ends 4 past 8, and the 4 bytes of 0xff after it, to move.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of the object. it meets motion data at 0x0cb99cd8 on 8 with no fill, so the bytes don't say whether the generated row before it is its object's. the same two items, but for the words that point into the image, end the data before move.c's in EV008A, where each event's own source holds them: consistent with one object that each event links. script.c reads the action, and places its data elsewhere
+events/ev0042/emerald_action.c         D        0x0cb99f64  0x0cb99f78
+# the names of the textures that the texture name table at 0x0cb92d64 in this object's data names: the table at 0x0cb92d64 starts off 8, straight after an action at 0x0cb92d5c, so it shares that item's object. after the table at 0x0cb92d64, each item to a material at 0x0cb92dcc starts off 8, so they share its object. the names and the data from 0x0cb92d50 to 0x0cb92de0 in D are the least those joins make one object's, and this source holds no more. script.c's code reads ev0042_frog_texlist, which names the table at 0x0cb92d64. they start on 8 after script.c's constants, 4 bytes past where script.c's next string would start on 4, and end straight before emerald_textures.c's names. nothing ties them to the names of emerald_textures.c, which lie beside them in C with their tables elsewhere in D, so they may be one object's with them, were the data between the tables in D its too; the build makes each an object of its own. they are script.c's, whose code reads ev0042_frog_texlist, were the 7 bytes before them and the data from its own data to the table its too; emerald_action.c's, which has no constants row and can link between them, were the data from the table to its own data its too; head.c's, whose object holds the event's head, were that object to hold them too; or an object's of data alone, as built here. the 7 bytes of 0xff before them are script.c's padding or data, or the linker's fill. nothing points into the 7 bytes before them, and the fill rule takes them as the linker's fill
+events/ev0042/frog_textures.c          C        0x0cb82144  0x0cb82184
+# its data, from 0x0cb92d50 to 0x0cb92de0: the table that names its constants and the items the note on them joins, typed as the generated rows had them, with bodies. the generator had left pointer words at 0x0cb92d5c (an action). the source types them as consistent with the words they hold, and nothing reads the action at 0x0cb92d5c: no word in this event or 1ST_READ.BIN points at it. it starts on 8 straight after the generated data. it ends on 8 straight before the generated data, so the bytes don't say whether its object runs on into the generated data before it and the generated data after it. the generated data after it names this source's dat_0cb92dcc through symbols.txt
+events/ev0042/frog_textures.c          D        0x0cb92f64  0x0cb92ff4
+# the names of the textures that the texture name table at 0x0cb98d90 in this object's data names: after the table at 0x0cb98d90, each item to a material at 0x0cb98da4 starts off 8, so they share its object. the names and the data from 0x0cb98d90 to 0x0cb98db8 in D are the least those joins make one object's, and this source holds no more. script.c's code reads ev0042_emerald_texlist, which names the table at 0x0cb98d90. they start on 8 straight after frog_textures.c's names, and end 1 byte short of D on 8. nothing ties them to the names of frog_textures.c, which lie beside them in C with their tables elsewhere in D, so they may be one object's with them, were the data between the tables in D its too; the build makes each an object of its own. they are script.c's, whose code reads ev0042_emerald_texlist, were frog_textures.c's names and the data their tables join, the 7 bytes before them and the data from its own data to the table its too; emerald_action.c's, which has no constants row and can link between them, were the data from the table to its own data its too; head.c's, whose object holds the event's head, were that object to hold them too; or an object's of data alone, as built here. the byte of 0xff after them is this object's padding or data, or the linker's fill. nothing points into the byte after them, to D, and the fill rule takes it as the linker's fill
+events/ev0042/emerald_textures.c       C        0x0cb82184  0x0cb82193
+# its data, from 0x0cb98d90 to 0x0cb98db8: the table that names its constants and the items the note on them joins, typed as the generated rows had them, with bodies. it starts on 8 straight after the generated data. it ends on 8 straight before the generated data, so the bytes don't say whether its object runs on into the generated data before it and the generated data after it. the generated data after it names this source's dat_0cb98da4 through symbols.txt. EV0046, EV009B and EV00F7 hold the same bytes, but for the words that point into the image. equal bytes don't make one object linked twice, and nothing here shows more, so the build keeps it the event's own
+events/ev0042/emerald_textures.c       D        0x0cb98fa4  0x0cb98fcc
+#
+# generated data ranges
+gen/ev0042/d_0cb82204.c                D        0x0cb82204  0x0cb92f64
+gen/ev0042/d_0cb92ff4.c                D        0x0cb92ff4  0x0cb98fa4
+gen/ev0042/d_0cb98fcc.c                D        0x0cb98fcc  0x0cb99f64

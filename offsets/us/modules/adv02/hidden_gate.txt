@@ -1,0 +1,3 @@
+datum  hidden_gate_shapes  D  0x00000000  364
+datum  hidden_gate_start_on  D  0x0000016c  6
+datum  hidden_gate_on  B  0x00000000  6

@@ -12,10 +12,22 @@
 #include "chao/chao.h"
 #include "save/card.h"
 #include "sound/sound.h"
+#if REGION <= REGION_JAPAN
 #include "system/loader.h"
+#else
+#include "sound/stream.h"
+#include "system/language.h"
+#include "system/loader.h"
+#include "stage/stage.h"
+#endif
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 13
 #define TEXT_2_LENGTH 30
+#else
+#define TEXT_1_LENGTH 14
+#define TEXT_2_LENGTH 32
+#endif
 #define TEXT_3_LENGTH 16
 #include "al_main/card/text.inc"
 
@@ -50,6 +62,11 @@
 
 /* the mark's bytes: CHAO ACCEPT and its NUL */
 #define MARK_SIZE 12
+#if REGION > REGION_JAPAN
+/* the byte of an executable file's first block that holds its region's
+ * letter, J or U, just before the mark */
+#define REGION_LETTER 0x1df
+#endif
 
 /* the mark an executable file's first block holds 0x1e0 bytes in */
 struct exec_mark {
@@ -59,7 +76,11 @@ struct exec_mark {
 
 /* the first block of a card's executable file */
 struct exec_block {
+#if REGION <= REGION_JAPAN
     Uint8 unk_000[0x1e0];
+#else
+    char unk_000[0x1e0];
+#endif
     struct exec_mark mark;
     Uint8 unk_1ee[0x12];
 };
@@ -70,10 +91,19 @@ struct card_menu_drive card_menu_drives[CARD_DRIVES];
 /* the drives ready at card_drives_refresh's last count. no other code reads it
  */
 static Sint16 card_count;
+#if REGION <= REGION_JAPAN
 static Uint8 dat_0ca865fa[0x200a];
 /* the backup library's work, sized for a 1 MB card in each drive */
 static Uint8 card_work[BUM_WORK_SIZE(BUD_CAPACITY_1MB, CARD_DRIVES)];
 static Uint8 dat_0cb02704[4];
+#else
+/* set by a write that found no room for the executable file and
+ * defragmented the card instead. the caller then writes again */
+Bool card_defragged;
+static Uint8 dat_0ca865fa[0x2008];
+/* the backup library's work, sized for a 1 MB card in each drive */
+static Uint8 card_work[BUM_WORK_SIZE(BUD_CAPACITY_1MB, CARD_DRIVES)];
+#endif
 /* the first block of the executable file read_mark last read */
 #ifdef NONMATCHING
 /* buLoadFileEx reads the block in by vmsfs_memcpyl's longword stores, which
@@ -96,7 +126,14 @@ static Uint8 dat_0cb05f10[0x1420];
 /* the backup file image the saves build, and the data they build it of */
 static Uint8 alife_image[0x4000];
 static Uint8 alife_data[ALIFE_DATA_SIZE];
+#if REGION <= REGION_JAPAN
 static Uint8 dat_0cb0e4b0[0x10008];
+#else
+static Uint8 dat_0cb0e4b0[0x10004];
+/* the work buDefragDisk takes, a block. US 1.005's B runs on from it to the
+ * next object's on 8 at 0x0cb1d854, a block past its start */
+static Uint8 card_defrag_work[BLOCK];
+#endif
 
 /* the a-life file's icon: 16 colors in ARGB4444, and three frames of 32 by
  * 32 4-bit pixels */
@@ -112,6 +149,9 @@ static const char alife_file_name[] = "SONICADV_ALF";
 static const char exec_file_name[] = "SONICADV__VM";
 
 static void drive_init_done(void);
+#if REGION > REGION_JAPAN
+static void card_keep_exec_record(int record, Sint32 drive, const char *name);
+#endif
 
 int card_drives_start(void)
 {
@@ -203,6 +243,7 @@ int card_get_save_drive(void)
 /* 0 for a status that ends a wait on the drive as a failure, and 1 for any
  * other, BUD_STAT_BUSY among them. a wait stops at BUD_STAT_READY before it
  * asks */
+#if REGION <= REGION_JAPAN
 static int keep_waiting(Sint32 status)
 {
     switch (status) {
@@ -220,6 +261,25 @@ static int keep_waiting(Sint32 status)
     }
     return 1;
 }
+#else
+int keep_waiting(Sint32 status)
+{
+    switch (status) {
+    case (Sint32)BUD_ERR_INVALID_PARAM:
+    case (Sint32)BUD_ERR_ILLEGAL_DISK:
+    case (Sint32)BUD_ERR_UNKNOWN_DISK:
+    case (Sint32)BUD_ERR_NO_DISK:
+    case (Sint32)BUD_ERR_UNFORMAT:
+    case (Sint32)BUD_ERR_DISK_FULL:
+    case (Sint32)BUD_ERR_FILE_NOT_FOUND:
+    case (Sint32)BUD_ERR_CANNOT_OPEN:
+    case (Sint32)BUD_ERR_ACCESS_DENIED:
+    case (Sint32)BUD_ERR_VERIFY:
+        return 0;
+    }
+    return 1;
+}
+#endif
 
 int alife_load(void)
 {
@@ -442,6 +502,7 @@ done:
  * when the block has the mark, and keeps the offset after it in
  * exec_chao_offset. it returns 0 without the mark, or when the wait ends on
  * a failure */
+#if REGION <= REGION_JAPAN
 static int read_mark(Sint32 drive, const char *name)
 {
     char expected[MARK_SIZE] = "CHAO ACCEPT";
@@ -478,6 +539,58 @@ static int read_mark(Sint32 drive, const char *name)
     exec_chao_offset = *(Uint16 *)cursor;
     return 1;
 }
+#else
+static int read_mark(Sint32 drive, const char *name)
+{
+    char expected[MARK_SIZE] = "CHAO ACCEPT";
+    char *cursor;
+    Sint32 status;
+    int i;
+    int other;
+    int result;
+    struct exec_block *block;
+
+    buLoadFileEx(drive, name, &exec_block, 0, 1);
+    for (;;) {
+        status = buStat(drive);
+        if (status == BUD_STAT_READY) {
+            break;
+        }
+        if (!keep_waiting(status)) {
+            return 0;
+        }
+    }
+    block = &exec_block;
+    cursor = (char *)&block->mark;
+    for (i = 0; i < MARK_SIZE - 1; i++, cursor++) {
+        if (*cursor != expected[i]) {
+            return 0;
+        }
+    }
+    /* @hack redundant: the 2 kept in a local, which US sets in R7 in the
+     * branch's delay slot (0x0c90213a) and copies in each arm; as a literal,
+     * the Japanese arm loads it with MOV #2 */
+    other = 2;
+    if (text_language == TEXT_JAPANESE) {
+        result = block->unk_000[REGION_LETTER] == 'J' ? 1 : other;
+        /* @hack redundant: a never-run store of 2, which keeps R7 for other
+         * and R5 for the letter's offset; without it 4 words differ and the
+         * function is 2 bytes longer */
+        if (0) {
+            result = 2;
+        }
+    } else {
+        if (block->unk_000[REGION_LETTER] == 'U') {
+            result = 1;
+        } else {
+            result = other;
+        }
+    }
+    cursor++;
+    exec_chao_offset = *(Uint16 *)cursor;
+    return result;
+}
+#endif
 
 int card_read_chao(Sint32 drive, struct chao *chao)
 {
@@ -556,6 +669,7 @@ int fun_0c9023ac(Sint32 drive, struct chao *egg)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 int card_write_chao(Sint32 drive, const struct chao *chao)
 {
     char name[16];
@@ -581,6 +695,71 @@ int card_write_chao(Sint32 drive, const struct chao *chao)
     }
     return 0;
 }
+#else
+int card_write_chao(Sint32 drive, const struct chao *chao)
+{
+    char name[16];
+    BUS_TIME time;
+    Sint32 block;
+    Sint32 status;
+    int mark;
+
+    card_defragged = FALSE;
+    status = buFindExecFile(drive, name);
+    if (status == (Sint32)BUD_ERR_FILE_NOT_FOUND) {
+        if (buGetDiskFree(drive, BUD_FILETYPE_EXECUTABLE) >= EXEC_BLOCKS) {
+            card_get_time(&time);
+            njMemCopy(EXEC_CHAO, chao, sizeof(struct chao));
+            buSaveExecFile(drive, exec_file_name, SET_AREA_1, EXEC_BLOCKS,
+                           &time, SAVE_FLAGS);
+            return 1;
+        } else if (buGetDiskFree(drive, BUD_FILETYPE_NORMAL) >= EXEC_BLOCKS) {
+            status = buDefragDisk(drive, card_defrag_work);
+            if (status == BUD_ERR_OK) {
+                /* @hack redundant: two empty blocks that never run, which
+                 * put the store in a block of its own: the one after it lets
+                 * the return join the shared return 1 (bra after
+                 * mov.l r3,@r2, 0x0c90239e), the one before it gives the
+                 * address R2 and the 1 R3 (0x0c90239a). without both, 82 of
+                 * 185 words differ; without the first, 3 */
+                if (0) {
+                }
+                card_defragged = TRUE;
+                if (0) {
+                }
+                return 1;
+            }
+        }
+    } else if (status == BUD_ERR_OK) {
+        mark = read_mark(drive, name);
+        if (mark == 1 || IN_STAGE(STAGE_ALIFE_RACE)) {
+            block = exec_chao_offset >> BLOCK_BITS;
+            /* @hack redundant: a rewrite of the whole file that never runs,
+             * here and in the next arm, which counts SET_AREA_1 and
+             * buRewriteExecFile a third time, so SHC keeps them in R11 and
+             * R10, as card_clear_chao */
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            buRewriteExecFile(drive, name, chao, block, 1);
+            return 1;
+        } else if (mark == 2) {
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            card_keep_exec_record(1, drive, name);
+            njMemCopy(EXEC_CHAO, chao, sizeof(struct chao));
+            /* US tests the rewrite's result, and returns 1 either way */
+            if (buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS) ==
+                BUD_ERR_OK) {
+                return 1;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
 
 int card_clear_chao(Sint32 drive)
 {
@@ -588,6 +767,9 @@ int card_clear_chao(Sint32 drive)
     BUS_TIME time;
     Sint32 block;
     Sint32 status;
+#if REGION > REGION_JAPAN
+    int mark;
+#endif
 
     dummy_chao.type = CHAO_NOTHING;
     dummy_chao.skills.swim = 160;
@@ -615,15 +797,45 @@ int card_clear_chao(Sint32 drive)
             return 1;
         }
     } else if (status == BUD_ERR_OK) {
+#if REGION <= REGION_JAPAN
         if (read_mark(drive, name)) {
             block = exec_chao_offset >> BLOCK_BITS;
             buRewriteExecFile(drive, name, &dummy_chao, block, 1);
             return 1;
         }
+#else
+        mark = read_mark(drive, name);
+        if (mark == 1) {
+            /* @hack redundant: a rewrite of the whole file that never runs,
+             * here and in the next arm, which counts SET_AREA_1 and
+             * buRewriteExecFile a third time, so SHC keeps them in R11 and
+             * R10 (0x0c9024aa, 0x0c90254a). without them, 139 of 196 words
+             * differ; without one, 7 */
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            block = exec_chao_offset >> BLOCK_BITS;
+            buRewriteExecFile(drive, name, &dummy_chao, block, 1);
+            return 1;
+        } else if (mark == 2) {
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            card_keep_exec_record(1, drive, name);
+            njMemCopy(EXEC_CHAO, &dummy_chao, sizeof(struct chao));
+            /* US tests the rewrite's result, and returns 1 either way */
+            if (buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS) ==
+                BUD_ERR_OK) {
+                return 1;
+            }
+            return 1;
+        }
+#endif
     }
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 int card_write_egg(Sint32 drive, const struct chao *egg)
 {
     char name[16];
@@ -661,6 +873,93 @@ int card_write_egg(Sint32 drive, const struct chao *egg)
     }
     return 0;
 }
+#else
+int card_write_egg(Sint32 drive, const struct chao *egg)
+{
+    char name[16];
+    BUS_TIME time;
+    struct chao empty;
+    Sint32 block;
+    Sint32 status;
+    int mark;
+
+    card_defragged = FALSE;
+    status = buFindExecFile(drive, name);
+    if (status == (Sint32)BUD_ERR_FILE_NOT_FOUND) {
+        if (buGetDiskFree(drive, BUD_FILETYPE_EXECUTABLE) >= EXEC_BLOCKS) {
+#ifdef NONMATCHING
+            /* repairs the unset bytes the tag below names, so no stack bytes
+             * reach the card */
+            memset(&empty, 0, sizeof(empty));
+#endif
+            empty.type = CHAO_NOTHING;
+            card_get_time(&time);
+            /* @bug uninitialized: only empty's type is set (0x0c902680). the
+             * copy reads all 512 of its bytes into the executable's Chao
+             * block (0x0c90268e), and buSaveExecFile writes them to the
+             * card */
+            njMemCopy(EXEC_CHAO, &empty, sizeof(struct chao));
+            njMemCopy(EXEC_EGG, egg, sizeof(struct chao));
+            buSaveExecFile(drive, exec_file_name, SET_AREA_1, EXEC_BLOCKS,
+                           &time, SAVE_FLAGS);
+            return 1;
+        } else if (buGetDiskFree(drive, BUD_FILETYPE_NORMAL) >= EXEC_BLOCKS) {
+            status = buDefragDisk(drive, card_defrag_work);
+            if (status == BUD_ERR_OK) {
+                /* @hack redundant: two empty blocks that never run, which
+                 * put the store in a block of its own: the one after it lets
+                 * the return join the shared return 1 (bra after
+                 * mov.l r3,@r2, 0x0c90267c), the one before it gives the
+                 * address R2 and the 1 R3 (0x0c902678) */
+                if (0) {
+                }
+                card_defragged = TRUE;
+                if (0) {
+                }
+                return 1;
+            }
+        }
+    } else if (status == BUD_ERR_OK) {
+        mark = read_mark(drive, name);
+        if (mark == 1) {
+            block = (exec_chao_offset >> BLOCK_BITS) + 1;
+            buRewriteExecFile(drive, name, egg, block, 1);
+            /* @hack redundant: a rewrite of the whole file that never runs,
+             * here and in the next arm, which counts SET_AREA_1 and
+             * buRewriteExecFile a third time, so SHC keeps them in R11 and
+             * R10, as card_clear_chao. this one passes EXEC_BLOCKS as the
+             * block too, one more use that deals 128 R13 before name R12 as
+             * US (0x0c9025fa); with 0 there, the function is 394 bytes and 54
+             * of 164 instructions differ */
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, EXEC_BLOCKS,
+                                  EXEC_BLOCKS);
+            }
+            return 1;
+        } else if (mark == 2) {
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            card_keep_exec_record(0, drive, name);
+            njMemCopy(EXEC_EGG, egg, sizeof(struct chao));
+            /* US tests the rewrite's result, and returns 1 either way */
+            if (buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS) ==
+                BUD_ERR_OK) {
+                return 1;
+            }
+            return 1;
+        }
+    }
+    /* @hack redundant: a never-run store of TRUE to card_defragged, which
+     * with the rewrite ahead of the never-run one above gives US's
+     * registers in the mark == 1 arm and the return (MOV #1 into R1 at
+     * 0x0c9026ee); without it, 6 of 164 instructions differ */
+    if (0) {
+        card_defragged = TRUE;
+    }
+    return 0;
+}
+#endif
 
 int fun_0c902760(Sint32 drive)
 {
@@ -668,6 +967,9 @@ int fun_0c902760(Sint32 drive)
     BUS_TIME time;
     Sint32 block;
     Sint32 status;
+#if REGION > REGION_JAPAN
+    int mark;
+#endif
 
     dummy_chao.type = CHAO_NOTHING;
     dummy_chao.skills.swim = 160;
@@ -695,11 +997,39 @@ int fun_0c902760(Sint32 drive)
             return 1;
         }
     } else if (status == BUD_ERR_OK) {
+#if REGION <= REGION_JAPAN
         if (read_mark(drive, name)) {
             block = exec_chao_offset >> BLOCK_BITS;
             buRewriteExecFile(drive, name, &dummy_chao, block + 1, 1);
             return 1;
         }
+#else
+        mark = read_mark(drive, name);
+        if (mark == 1) {
+            /* @hack redundant: a rewrite of the whole file that never runs,
+             * here and in the next arm, which counts SET_AREA_1 and
+             * buRewriteExecFile a third time, so SHC keeps them in R11 and
+             * R10 (0x0c9027ba, 0x0c90280e). without either, 6 of 197 words
+             * differ */
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            block = exec_chao_offset >> BLOCK_BITS;
+            buRewriteExecFile(drive, name, &dummy_chao, block + 1, 1);
+            return 1;
+        } else if (mark == 2) {
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            card_keep_exec_record(0, drive, name);
+            /* US tests the rewrite's result, and returns 1 either way */
+            if (buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS) ==
+                BUD_ERR_OK) {
+                return 1;
+            }
+            return 1;
+        }
+#endif
     }
     return 0;
 }
@@ -769,6 +1099,13 @@ void card_drives_take_changes(void)
     Sint32 status;
     Sint32 block;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a read of the first drive's arrived that is dropped,
+     * which counts card_menu_drives once more, so SHC keeps buStat's address
+     * in R9 and the 1 in R8 (0x0c902a20, 0x0c902a2c). without it, 8 of 273
+     * words differ */
+    (void)card_menu_drives->arrived;
+#endif
     for (i = 0; i < CARD_DRIVES; i++) {
         struct card_menu_drive *drive = &card_menu_drives[i];
 
@@ -859,3 +1196,57 @@ void card_drives_take_changes(void)
         }
     }
 }
+
+#if REGION > REGION_JAPAN
+/* stop the streams, read record 0, the Chao, or record 1, the egg, of
+ * drive's executable file name into its place in SET_AREA_1, and wait on
+ * the read. then start the streams again, with the music that played */
+static void card_keep_exec_record(int record, Sint32 drive, const char *name)
+{
+    Sint32 block = exec_chao_offset >> BLOCK_BITS;
+    int music = music_current;
+    Sint32 status;
+
+    stream_destroy();
+    switch (record) {
+    case 0:
+        buLoadFileEx(drive, name, EXEC_CHAO, block, 1);
+        break;
+    case 1:
+        buLoadFileEx(drive, name, EXEC_EGG, block + 1, 1);
+        break;
+    }
+    for (;;) {
+        status = buStat(drive);
+        if (status == BUD_STAT_READY) {
+            break;
+        }
+    }
+    stream_reset();
+    if (music != -1) {
+        stream_request_music(music);
+    }
+}
+
+/* wait while drive is busy. 1 once its last command ends without error,
+ * and 0 when it ends on one, or when the wait ends on a failure */
+int card_wait(Sint32 drive)
+{
+    Sint32 status;
+
+    for (;;) {
+        status = buStat(drive);
+        if (status == BUD_STAT_READY) {
+            break;
+        }
+        if (!keep_waiting(status)) {
+            return 0;
+        }
+    }
+    if (buGetLastError(drive) == BUD_ERR_OK) {
+        return 1;
+    }
+    return 0;
+}
+
+#endif

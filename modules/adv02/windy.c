@@ -302,6 +302,7 @@ static void windy_entrance_draw(struct task *task)
 
 /* TRUE while the Wind Stone sits in the current character's lock, else FALSE.
  * only Sonic, Tails and E-102 have a lock */
+#if REGION <= REGION_JAPAN
 static Bool windy_stone_set(void)
 {
     switch (get_character()) {
@@ -323,6 +324,29 @@ static Bool windy_stone_set(void)
     }
     return FALSE;
 }
+#else
+static Bool windy_stone_set(void)
+{
+    switch (get_character()) {
+    case CHARACTER_SONIC:
+        return event_flags[FLAG_SONIC_MR_WINDY_STONE];
+    case CHARACTER_TAILS:
+        return event_flags[FLAG_TAILS_MR_WINDY_STONE];
+    /* @hack redundant: the empty cases for Knuckles, Amy and Big, which keep
+     * the image's CMP/EQ #3, #5 and #7 (0x0c910194 to 0x0c9101a2); without
+     * them, 34 of 36 words differ */
+    case CHARACTER_E102:
+        return event_flags[FLAG_E102_MR_WINDY_STONE];
+    case CHARACTER_KNUCKLES:
+        break;
+    case CHARACTER_AMY:
+        break;
+    case CHARACTER_BIG:
+        break;
+    }
+    return FALSE;
+}
+#endif
 
 /* the updraft up from the cave. it lifts player 0 within BLOWING_HEIGHT, and
  * sends player 0 up to the island act. while the set editor holds the task, the

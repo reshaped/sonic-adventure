@@ -48,6 +48,12 @@
 typedef struct adxf_obj {
     Sint8 used;
     Sint8 stat;
+#if REGION > REGION_JAPAN
+    /* 1 when the last request read into its caller's joint, which the file
+     * never destroys */
+    Sint8 sjflag;
+    Sint8 rsv;
+#endif
     ADXSTM stm; /* the request's stream */
     SJ sj; /* the joint ADXF_ReadNw32 made for the request, or NULL */
     Sint32 fad; /* the frame address of the file's first sector */
@@ -84,12 +90,28 @@ typedef struct adxf_ptinfo {
 #define ADXF_PT_LOADED 0
 #define ADXF_PT_ADDED 1
 
+#if REGION <= REGION_JAPAN
 const char adxf_copyright[32] = "Copyright (c) 1998 CRI";
 const char adxf_version[32] = "ADXF Version 5.30";
 char *adxf_build = "\nADXF Ver.5.30 Build:Nov 10 1998 18:25:25\n";
+#else
+/* every file, open or free, and each partition's table, or NULL. adx_fini.c
+ * holds them */
+extern ADXF_OBJ adxf_obj[ADXF_OBJ_MAX];
+extern ADXF_PTINFO *adxf_ptinfo[ADXF_PART_MAX];
 
+/* US 1.005's banner, from the disc. its member has no copyright or version
+ * array, and the banner's pointer is const, so SHC writes it in C ahead of
+ * the banner (0x8c160130) */
+#define TEXT_1_LENGTH 42
+#include "sofdec/adx_fs/text.inc"
+char *const adxf_build = TEXT_1;
+#endif
+
+#if REGION <= REGION_JAPAN
 ADXF_OBJ adxf_obj[ADXF_OBJ_MAX];
 ADXF_PTINFO *adxf_ptinfo[ADXF_PART_MAX];
+#endif
 /* the sector buffers of ADXF_LoadPartition and ADXF_AddPartition, each used
  * from its first 32-byte boundary past its start */
 static Sint32 adxf_load_buf[0x820];
@@ -117,6 +139,7 @@ void adxf_wait_1ms(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void ADXF_Init(void)
 {
     memset(adxf_obj, 0, sizeof(adxf_obj));
@@ -129,6 +152,7 @@ void ADXF_Finish(void)
     memset(adxf_obj, 0, sizeof(adxf_obj));
 }
 
+#endif
 Sint32 adxf_ChkPrmPt(Sint32 ptid, void *ptinfo)
 {
     if (ptid < 0 || ptid >= ADXF_PART_MAX || ptinfo == NULL) {
@@ -171,6 +195,7 @@ Sint32 adxf_LoadData(ADXF adxf, Sint32 nsct, void *buf)
     return ADXF_GetNumReadSct(adxf);
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 ADXF_LoadPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
 {
     Sint32 ret;
@@ -251,6 +276,89 @@ done:
     ADXF_Close(adxf);
     return ret;
 }
+#else
+Sint32 ADXF_LoadPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
+{
+    Sint32 ret;
+    Sint32 fad;
+    ADXF adxf;
+    Sint32 atr;
+    ADXF_PTINFO *pt;
+    Uint16 *first;
+    Uint16 *fsize;
+    Sint32 *buf;
+    Sint32 *aligned;
+    Sint32 file;
+    Sint32 retry;
+    Sint32 i;
+    Sint32 nword;
+
+    ret = adxf_ChkPrmPt(ptid, ptinfo);
+    if (ret < 0) {
+        return ret;
+    }
+    if (ADXSTM_GetFad(fname, &fad) < 0) {
+        return ADXF_ERR_FATAL;
+    }
+    if ((adxf = ADXF_Open(fname, &atr)) == NULL) {
+        return ADXF_ERR_FATAL;
+    }
+    ret = ADXF_ERR_FATAL;
+    pt = adxf_ptinfo[ptid] = ptinfo;
+    pt->next = NULL;
+    pt->top = fad;
+    pt->type = ADXF_PT_LOADED;
+    first = (Uint16 *)((char *)pt + sizeof *pt);
+    fsize = first + 1;
+    /* @hack spelling: the aligned buffer held in a local before buf takes
+     * it, which deals buf R10, file R8 and retry R9 (0x8c10c21e, 0x8c10c218,
+     * 0x8c10c228); as buf assigned directly, 14 of 176 words differ */
+    aligned = (Sint32 *)(((Uint32)adxf_load_buf + 32) & ~31);
+    buf = aligned;
+    file = 0;
+    pt->nfile = 0;
+    for (retry = 0; retry < ADXF_LOAD_RETRY;) {
+        if (adxf_LoadData(adxf, 1, buf) > 0) {
+            if (pt->nfile == 0) {
+                if (buf[AFS_NFILE] > ADXF_AFS_FILE_MAX) {
+                    buf[AFS_NFILE] = ADXF_AFS_FILE_MAX;
+                    ret = ADXF_ERR_AFS_FILE;
+                    goto done;
+                }
+                pt->nfile = pt->nentry =
+                    (nmax < buf[AFS_NFILE]) ? nmax : buf[AFS_NFILE];
+                /* the header and its nfile + 1 Uint16s, rounded up to a
+                 * multiple of 4. the sum is even, so adding 2 before the
+                 * division rounds it up */
+                pt->size = (sizeof(ADXF_PTINFO) +
+                            ((pt->nfile + 1) * sizeof(Uint16)) + 2) /
+                           4 * 4;
+                *first = buf[AFS_FILES] / ADXF_SCT_SIZE;
+                i = AFS_FILES + 1;
+            } else {
+                i = 1;
+            }
+            /* the header's table pairs each file's offset word with its size
+             * word, and a sector holds whole pairs, so the sizes are its odd
+             * words */
+            nword = ADXF_SCT_SIZE / 4;
+            for (; i < nword; i += 2) {
+                fsize[file++] = (buf[i] + ADXF_SCT_SIZE - 1) / ADXF_SCT_SIZE;
+                if (file >= pt->nfile) {
+                    ret = 0;
+                    goto done;
+                }
+            }
+            retry = 0;
+        } else {
+            retry++;
+        }
+    }
+done:
+    ADXF_Close(adxf);
+    return ret;
+}
+#endif
 
 /* add the AFS archive fname to partition ptid, which must hold one already.
  * ptinfo must hold an ADXF_PTINFO, then an ADXF_ENTRY for each of the
@@ -258,6 +366,7 @@ done:
  * there before the archives ptid held. ptinfo stays in use as
  * ADXF_LoadPartition's does. returns what ADXF_LoadPartition does. once fname
  * opens, ptid keeps ptinfo even on failure */
+#if REGION <= REGION_JAPAN
 Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
 {
     ADXF_PTINFO *pt = ptinfo;
@@ -343,6 +452,87 @@ done:
     ADXF_Close(adxf);
     return ret;
 }
+#else
+Sint32 ADXF_AddPartition(Sint32 ptid, char *fname, void *ptinfo, Sint32 nmax)
+{
+    ADXF_PTINFO *pt = ptinfo;
+    Sint32 ret;
+    Sint32 fad;
+    ADXF adxf;
+    Sint32 atr;
+    ADXF_ENTRY *files;
+    ADXF_ENTRY *entry;
+    Sint32 *buf;
+    Sint32 *aligned;
+    Sint32 file;
+    Sint32 nentry;
+    Sint32 retry;
+    Sint32 i;
+    Sint32 nword;
+
+    ret = adxf_ChkPrmPt(ptid, ptinfo);
+    if (ret < 0) {
+        return ret;
+    }
+    if (ADXSTM_GetFad(fname, &fad) < 0) {
+        return ADXF_ERR_FATAL;
+    }
+    if ((adxf = ADXF_Open(fname, &atr)) == NULL) {
+        return ADXF_ERR_FATAL;
+    }
+    pt->next = adxf_ptinfo[ptid];
+    ret = ADXF_ERR_FATAL;
+    adxf_ptinfo[ptid] = ptinfo;
+    pt->top = fad;
+    pt->type = ADXF_PT_ADDED;
+    files = (ADXF_ENTRY *)((char *)pt + sizeof *pt);
+    buf = (Sint32 *)(((Uint32)adxf_add_buf + 32) & ~31);
+    file = 0;
+    nentry = 0;
+    pt->nfile = 0;
+    for (retry = 0; retry < ADXF_LOAD_RETRY;) {
+        if (adxf_LoadData(adxf, 1, buf) > 0) {
+            i = 0;
+            if (pt->nfile == 0) {
+                if (buf[AFS_NFILE] > ADXF_AFS_FILE_MAX) {
+                    buf[AFS_NFILE] = ADXF_AFS_FILE_MAX;
+                    ret = ADXF_ERR_AFS_FILE;
+                    goto done;
+                }
+                pt->nfile = (nmax < buf[AFS_NFILE]) ? nmax : buf[AFS_NFILE];
+                i = AFS_FILES;
+            }
+            nword = ADXF_SCT_SIZE / 4;
+            while (i < nword) {
+                if (buf[i] == 0) {
+                    i += 2;
+                } else {
+                    entry = &files[nentry++];
+                    entry->fno = file;
+                    entry->ofst =
+                        (buf[i++] + ADXF_SCT_SIZE - 1) / ADXF_SCT_SIZE;
+                    entry->fsize =
+                        (buf[i++] + ADXF_SCT_SIZE - 1) / ADXF_SCT_SIZE;
+                }
+                file++;
+                if (file >= pt->nfile) {
+                    ret = 0;
+                    goto done;
+                }
+            }
+            retry = 0;
+        } else {
+            retry++;
+        }
+    }
+done:
+    pt->nentry = nentry;
+    pt->size = pt->next->size + (pt->nentry * sizeof(ADXF_ENTRY)) +
+               sizeof(ADXF_PTINFO);
+    ADXF_Close(adxf);
+    return ret;
+}
+#endif
 
 /* the bytes of partition ptid and of each partition it adds to. ptid must hold
  * a partition */
@@ -382,6 +572,10 @@ ADXF adxf_CreateAdxFs(void)
     adxf->rdstpos = 0;
     adxf->rqnsct = 0;
     adxf->rdnsct = 0;
+#if REGION > REGION_JAPAN
+    adxf->sjflag = 0;
+    adxf->sj = NULL;
+#endif
     adxf->used = 1;
     return adxf;
 }
@@ -480,10 +674,17 @@ void adxf_CloseSjStm(ADXF adxf)
         ADXSTM_Close(adxf->stm);
         adxf->stm = NULL;
     }
+#if REGION <= REGION_JAPAN
     if (adxf->sj != NULL) {
         SJ_Destroy(adxf->sj);
         adxf->sj = NULL;
     }
+#else
+    if (adxf->sj != NULL && adxf->sjflag == 0) {
+        SJ_Destroy(adxf->sj);
+        adxf->sj = NULL;
+    }
+#endif
 }
 
 void ADXF_Close(ADXF adxf)
@@ -504,6 +705,7 @@ void ADXF_Close(ADXF adxf)
  * request reads. it returns ADXF_ERR_PRM for a NULL adxf or sj or a negative
  * nsct. it returns ADXF_ERR_FATAL while a request's stream stays open, or
  * when this one's can't open */
+#if REGION <= REGION_JAPAN
 Sint32 ADXF_ReadSj32(ADXF adxf, Sint32 nsct, SJ sj)
 {
     ADXSTM stm;
@@ -546,7 +748,66 @@ Sint32 ADXF_ReadSj32(ADXF adxf, Sint32 nsct, SJ sj)
     ADXCRS_Unlock();
     return nsct;
 }
+#else
+Sint32 adxf_read_sj32(ADXF adxf, Sint32 nsct, SJ sj)
+{
+    ADXSTM stm;
+    Sint32 rest;
 
+    if (adxf == NULL) {
+        return ADXF_ERR_PRM;
+    }
+    if (nsct < 0) {
+        return ADXF_ERR_PRM;
+    }
+    if (sj == NULL) {
+        return ADXF_ERR_PRM;
+    }
+    if (adxf->stat == ADXF_STAT_READING) {
+        return 0;
+    }
+    if (adxf->stm != NULL) {
+        return ADXF_ERR_FATAL;
+    }
+    ADXCRS_Lock();
+    adxf->rdstpos = (Sint32)((Uint32)adxf->fad + (Uint32)adxf->skpos);
+    /* @hack spelling: rest set in the test, which puts the minimum in R3
+     * (0x8c65c810); set before it, 8 of 71 words differ */
+    adxf->rqnsct =
+        (nsct <
+         (rest = (Sint32)((Uint32)adxf->fsize_sct - (Uint32)adxf->skpos)))
+            ? nsct
+            : rest;
+    adxf->rdnsct = 0;
+    stm = ADXSTM_OpenRange(adxf->rdstpos, adxf->rqnsct, sj);
+    if (stm == NULL) {
+        nsct = ADXF_ERR_FATAL;
+    } else {
+        adxf->stm = stm;
+        adxf->stat = ADXF_STAT_READING;
+        ADXSTM_Start(adxf->stm);
+        nsct = adxf->rqnsct;
+    }
+    ADXCRS_Unlock();
+    return nsct;
+}
+#endif
+
+#if REGION > REGION_JAPAN
+/* as adxf_read_sj32, into the caller's joint, which the file then never
+ * destroys */
+Sint32 ADXF_ReadSj32(ADXF adxf, Sint32 nsct, SJ sj)
+{
+    Sint32 n;
+
+    ADXCRS_Lock();
+    n = adxf_read_sj32(adxf, nsct, sj);
+    adxf->sjflag = 1;
+    ADXCRS_Unlock();
+    return n;
+}
+
+#endif
 /* as ADXF_ReadSj32, into the nsct sectors at buf through a joint of its own.
  * it returns ADXF_ERR_PRM for a NULL buf too, ADXF_ERR_FATAL while its last
  * joint stays, and ADXF_ERR_INTERNAL when SJRBF_Create fails */
@@ -575,11 +836,20 @@ Sint32 ADXF_ReadNw32(ADXF adxf, Sint32 nsct, void *buf)
         return ADXF_ERR_INTERNAL;
     }
     ADXCRS_Lock();
+#if REGION <= REGION_JAPAN
     if ((n = ADXF_ReadSj32(adxf, nsct, sj)) <= 0) {
         SJ_Destroy(sj);
     } else {
         adxf->sj = sj;
     }
+#else
+    if ((n = adxf_read_sj32(adxf, nsct, sj)) <= 0) {
+        SJ_Destroy(sj);
+    } else {
+        adxf->sj = sj;
+    }
+    adxf->sjflag = 0;
+#endif
     ADXCRS_Unlock();
     return n;
 }
@@ -634,12 +904,22 @@ void adxf_ExecOne(ADXF adxf)
 void ADXF_ExecServer(void)
 {
     Sint32 i;
+#if REGION > REGION_JAPAN
+    ADXF adxf;
+#endif
 
     ADXCRS_Lock();
     for (i = 0; i < ADXF_OBJ_MAX; i++) {
+#if REGION <= REGION_JAPAN
         if (adxf_obj[i].used == 1) {
             adxf_ExecOne(&adxf_obj[i]);
         }
+#else
+        adxf = &adxf_obj[i];
+        if (adxf->used == 1) {
+            adxf_ExecOne(adxf);
+        }
+#endif
     }
     ADXCRS_Unlock();
 }

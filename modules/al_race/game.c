@@ -82,9 +82,15 @@ int fun_0cb8b566(void)
         return 0;
     }
     switch (game->camera.mode) {
+#if REGION <= REGION_JAPAN
     case RACE_CAMERA_AHEAD:
     case RACE_CAMERA_COURSE_FIXED:
     case RACE_CAMERA_WATCH:
+#else
+    case RACE_CAMERA_WATCH:
+    case RACE_CAMERA_AHEAD:
+    case RACE_CAMERA_COURSE_FIXED:
+#endif
     case RACE_CAMERA_FINISH:
         return 1;
     }
@@ -231,6 +237,7 @@ int fun_0cb8b860(int place, int what)
     return -1;
 }
 
+#if REGION <= REGION_JAPAN
 void race_request_voice(int group, int later)
 {
     int voice;
@@ -245,6 +252,23 @@ void race_request_voice(int group, int later)
         stream_request_voice(race_voice_groups[group].voices[voice]);
     }
 }
+#else
+void race_request_voice(int group, int later)
+{
+    int voice;
+
+    if (group > 5) {
+        return;
+    }
+    if (later == 0) {
+        voice = RANDOM(0, race_voice_groups[group].first);
+    } else {
+        voice = RANDOM(race_voice_groups[group].first,
+                       race_voice_groups[group].count);
+    }
+    stream_request_voice(race_voice_groups[group].voices[voice]);
+}
+#endif
 
 int race_cracker_kind(void)
 {

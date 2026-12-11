@@ -87,6 +87,9 @@ void cargo_train_start(struct task *task)
     struct task *part;
     struct task_work *part_work;
     Float steps;
+#if REGION > REGION_JAPAN
+    Float exact;
+#endif
     Float z;
     int i;
 
@@ -101,7 +104,15 @@ void cargo_train_start(struct task *task)
     VARS(work)->speed = TOP_SPEED;
     cargo_train_speed = TOP_SPEED;
     work->mode = TRAIN_RUN;
+#if REGION <= REGION_JAPAN
     steps = ceilf(TOP_SPEED / ACCEL);
+#else
+    /* @hack spelling: the exact steps to full speed in a local of their
+     * own, which keeps part_work->scl.x's 1.0 in FR13 (0x0c9117a0); as
+     * ceilf(TOP_SPEED / ACCEL), 18 of 216 words differ */
+    exact = TOP_SPEED / ACCEL;
+    steps = ceilf(exact);
+#endif
     BRAKE_DISTANCE(work) = (steps * TOP_SPEED) - (steps * steps * (ACCEL / 2));
     BRAKE_Z(work) = STOP_NEAR - BRAKE_DISTANCE(work);
     z = work->pos.z;

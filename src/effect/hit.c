@@ -13,8 +13,10 @@
 
 /* the frames each plays, and lightning's size at a size of 1 */
 #define HIT_FRAMES 8
+#if REGION <= REGION_JAPAN
 #define LIGHTNING_FRAMES 8
 #define LIGHTNING_SIZE 0.15F
+#endif
 
 /* EFF_REGULAR's hit_l01 to 08 */
 NJS_TEXLIST hit_texlist = {
@@ -41,6 +43,7 @@ static struct dust_params hit_defaults = {
 
 struct particle_pool_spec hit_pool = {&hit_anim, 0, NULL, NULL};
 
+#if REGION <= REGION_JAPAN
 /* EFF_REGULAR's mlightning01 to 08, its frames flipped top to bottom */
 NJS_TEXLIST lightning_texlist = {
 #include "effect/hit/lightning_texlist.inc"
@@ -54,6 +57,7 @@ static struct particle_anim lightning_anim = {
 
 struct particle_pool_spec lightning_pool = {&lightning_anim, 0, NULL, NULL};
 
+#endif
 static void hit_step(struct particle *particle, struct particle_pool *pool)
 {
     struct dust_params *params = DUST(particle)->params;
@@ -124,6 +128,7 @@ void hit_create(NJS_POINT3 *pos, Float scale)
          * from past pos, FMOV.S FRm,@-R4; through the members, each takes
          * MOV #n,R0 and @(R0,R14), the function runs 4 bytes long and 57 of
          * 71 words differ */
+#if REGION <= REGION_JAPAN
         walk = (char *)&particle->pos + sizeof(NJS_POINT3);
         /* @hack redundant: the unset x, y and z stored and then zeroed,
          * which stores FR15, as the caller left it, to the flash's z, y and x
@@ -139,6 +144,10 @@ void hit_create(NJS_POINT3 *pos, Float scale)
         /* NOLINTEND(clang-diagnostic-uninitialized) */
         x = y = z = 0.0F;
         walk += 3 * sizeof(Float);
+#else
+        x = y = z = 0.0F;
+        walk = (char *)&particle->pos + sizeof(NJS_POINT3);
+#endif
         walk -= sizeof(Float);
         *(Float *)walk = z;
         walk -= sizeof(Float);
@@ -174,6 +183,7 @@ void hit_create_from(struct dust_params *params)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void lightning_step(struct particle *particle,
                            struct particle_pool *pool)
 {
@@ -202,3 +212,5 @@ void lightning_create(NJS_POINT3 *pos, Float size)
         particle->color.b = 1.0F;
     }
 }
+
+#endif

@@ -30,6 +30,10 @@ struct rotary_vars {
 
 enum rotary_mode { ROTARY_INIT, ROTARY_WAIT, ROTARY_TURNING };
 
+#if REGION > REGION_JAPAN
+static void rotary_task_draw(struct task *task);
+static void rotary_destroy(struct task *task);
+#endif
 static void rotary_draw(struct task_work *work);
 
 void egg_carrier_rotary_step(struct task *task)
@@ -40,6 +44,10 @@ void egg_carrier_rotary_step(struct task *task)
     case ROTARY_INIT:
         event_flags[FLAG_ROTARY] = 0;
         work->mode = ROTARY_WAIT;
+#if REGION > REGION_JAPAN
+        task->draw = rotary_task_draw;
+        task->destructor = rotary_destroy;
+#endif
         break;
     case ROTARY_WAIT:
         if (event_flags[FLAG_ROTARY] & ROTARY_TURN) {
@@ -62,6 +70,18 @@ void egg_carrier_rotary_step(struct task *task)
     rotary_draw(work);
 }
 
+#if REGION > REGION_JAPAN
+/* the wheel's draw, which draws it while the game is paused */
+static void rotary_task_draw(struct task *task)
+{
+    rotary_draw(task->work);
+}
+
+static void rotary_destroy(struct task *task)
+{
+}
+
+#endif
 static void rotary_draw(struct task_work *work)
 {
     Angle ang;

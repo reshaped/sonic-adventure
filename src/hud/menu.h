@@ -9,7 +9,13 @@ struct task;
 
 /* left and right move a row's cursor, and up and down a column's. the kind
  * also sets the textures and colors of the cursor and the items */
+#if REGION <= REGION_JAPAN
 enum menu_kind { MENU_ROW, MENU_COLUMN };
+#else
+/* a grid's items are chosen by direction: up, down, left or right takes
+ * the nearest item that way */
+enum menu_kind { MENU_ROW, MENU_COLUMN, MENU_GRID };
+#endif
 
 /* the sounds a menu plays, as sound_play numbers them */
 struct menu_sounds {
@@ -114,6 +120,15 @@ void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled);
 /* show menu as menu_show does, but grow it open with the open sound before
  * it waits for a choice */
 void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled);
+#if REGION > REGION_JAPAN
+/* menu_show and menu_popup with a locked item, or -1 for none. the cursor
+ * rests on a locked item, which is drawn as a disabled one is, but no button
+ * chooses it. menu_show and menu_popup lock none */
+void menu_show_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,
+                      Sint8 locked);
+void menu_popup_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,
+                       Sint8 locked);
+#endif
 /* menu_popup with the cursor on item 0, and no item disabled */
 void menu_popup_default(const struct menu *menu);
 /* the item chosen once the menu has closed, or -1 */

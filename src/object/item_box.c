@@ -131,7 +131,9 @@ Uint32 item_1up_textures[CHARACTER_COUNT] = {
 /* the kind of the box whose step or draw ran last. item_box_wait reads it
  * as its box's kind */
 static Uint32 item_box_kind;
+#if REGION <= REGION_JAPAN
 static Sint32 dat_8c794ee4;
+#endif
 
 void item_box_create(NJS_POINT3 *pos, enum item_kind kind)
 {
@@ -155,6 +157,14 @@ void item_box_step(struct task *task)
     if (placement_try_leave(task)) {
         return;
     }
+#if REGION > REGION_JAPAN
+    if (work->mode == ITEM_BOX_INIT || work->mode == ITEM_BOX_WAIT ||
+        work->mode == ITEM_BOX_GROW) {
+        task->draw = item_box_draw;
+    } else if (work->mode == ITEM_BOX_OPEN || work->mode == ITEM_BOX_OPENED) {
+        task->draw = item_box_draw_open;
+    }
+#endif
     if ((int)KIND(work) < 0) {
         KIND(work) = ITEM_COUNT - 1;
     } else if ((int)KIND(work) >= ITEM_COUNT) {
@@ -223,11 +233,20 @@ static void item_box_grow(struct task_work *work)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* a player's or an attack's touch opens the box when it is on the box's
  * top, or when it damages the box. a player that touched the top bounces
  * up, while off the ground. the item is given when player 0 opened the box.
  * in E-102's game, or with Tails as player 0 and player 1 not Sonic, it is
  * given whoever opened it */
+#else
+/* a player's or an attack's touch opens the box when it is on the box's
+ * top, or when it damages the box. a player that touched the top bounces
+ * up, while off the ground. the item is given when player 0 opened the box.
+ * in E-102's, Big's or Sonic's game, with Sonic as player 0 and Tails as
+ * player 1, or with Tails as player 0 and player 1 not Sonic, it is given
+ * whoever opened it */
+#endif
 static void item_box_wait(struct task *task)
 {
     struct task_work *work = task->work;
@@ -263,6 +282,7 @@ static void item_box_wait(struct task *task)
                 work->mode = ITEM_BOX_OPEN;
             }
             if (work->mode == ITEM_BOX_OPEN) {
+#if REGION <= REGION_JAPAN
                 if (item_kinds[item_box_kind].give != NULL &&
                     (work->collision->hit->owner == get_task(0) ||
                      get_character() == CHARACTER_E102 ||
@@ -271,6 +291,20 @@ static void item_box_wait(struct task *task)
                     item_kinds[item_box_kind].give(work);
                     item_show(item_box_kind);
                 }
+#else
+                if (item_kinds[item_box_kind].give != NULL &&
+                    (work->collision->hit->owner == get_task(0) ||
+                     get_character() == CHARACTER_E102 ||
+                     get_character() == CHARACTER_BIG ||
+                     get_character() == CHARACTER_SONIC ||
+                     (player_get_character(1) == CHARACTER_TAILS &&
+                      player_get_character(0) == CHARACTER_SONIC) ||
+                     (player_get_character(0) == CHARACTER_TAILS &&
+                      player_get_character(1) != CHARACTER_SONIC))) {
+                    item_kinds[item_box_kind].give(work);
+                    item_show(item_box_kind);
+                }
+#endif
             }
         }
     }

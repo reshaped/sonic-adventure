@@ -17,6 +17,9 @@
 #include "sound/stream.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/math.h"
 #include "system/pad.h"
 #include "system/task.h"
@@ -90,6 +93,50 @@ struct npc_vars {
 
 #define NPC(work) ((struct npc_vars *)&(work)->vars)
 
+#if REGION > REGION_JAPAN
+#define TEXT_1_LENGTH 11
+#define TEXT_2_LENGTH 11
+#define TEXT_3_LENGTH 11
+#define TEXT_4_LENGTH 11
+#define TEXT_5_LENGTH 11
+#define TEXT_6_LENGTH 11
+#define TEXT_7_LENGTH 11
+#define TEXT_8_LENGTH 11
+#define TEXT_9_LENGTH 11
+#define TEXT_10_LENGTH 11
+#define TEXT_11_LENGTH 11
+#define TEXT_12_LENGTH 11
+#define TEXT_13_LENGTH 11
+#define TEXT_14_LENGTH 11
+#define TEXT_15_LENGTH 11
+#define TEXT_16_LENGTH 11
+#define TEXT_17_LENGTH 11
+#define TEXT_18_LENGTH 11
+#define TEXT_19_LENGTH 11
+#define TEXT_20_LENGTH 11
+#define TEXT_21_LENGTH 11
+#define TEXT_22_LENGTH 11
+#define TEXT_23_LENGTH 11
+#define TEXT_24_LENGTH 11
+#define TEXT_25_LENGTH 11
+#define TEXT_26_LENGTH 11
+#define TEXT_27_LENGTH 11
+#define TEXT_28_LENGTH 11
+#define TEXT_29_LENGTH 11
+#define TEXT_30_LENGTH 11
+#define TEXT_31_LENGTH 11
+#define TEXT_32_LENGTH 11
+#define TEXT_33_LENGTH 17
+#define TEXT_34_LENGTH 14
+#define TEXT_35_LENGTH 14
+#define TEXT_36_LENGTH 12
+#define TEXT_37_LENGTH 12
+#define TEXT_38_LENGTH 12
+#define TEXT_39_LENGTH 12
+#define TEXT_40_LENGTH 12
+#include "player/npc/text.inc"
+
+#endif
 struct title_card_name {
     Uint8 stage;
     char *name; /* the texture's file name */
@@ -156,10 +203,12 @@ static struct title_card_name e102_names[] = {
     {STAGE_WINDY, "e_stage03"},   {STAGE_MOUNTAIN, "e_stage04"},
     {STAGE_SHELTER, "e_stage05"},
 };
+#if REGION <= REGION_JAPAN
 static struct title_card_list story_lists[] = {
     LIST(sonic_names), LIST(tails_names), LIST(knuckles_names),
     LIST(amy_names),   LIST(big_names),   LIST(e102_names),
 };
+#endif
 static struct title_card_name field_names[] = {
     {STAGE_STATION_SQUARE, "t_stationsquare"},
     {STAGE_STATION_SQUARE_2, "t_stationsquare"},
@@ -171,13 +220,80 @@ static struct title_card_name field_names[] = {
     {STAGE_MYSTIC_RUINS, "t_misticruin"},
     {STAGE_PAST, "t_misticruin"},
 };
+#if REGION <= REGION_JAPAN
 static struct title_card_list field_list = LIST(field_names);
+#endif
 static struct title_card_name other_names[] = {
     {STAGE_CART, "st_stage03"},      {STAGE_SHOOTING1, "st_stage01"},
     {STAGE_SHOOTING2, "st_stage02"}, {STAGE_SUNABOARD, "st_stage04"},
     {STAGE_PRACTICE, "st_stage05"},
 };
+#if REGION <= REGION_JAPAN
 static struct title_card_list other_list = LIST(other_names);
+#else
+/* the cards for English text: each name its texture file's, from the disc.
+ * in US 1.005 every list of names precedes the lists */
+static struct title_card_name sonic_names_english[] = {
+    {STAGE_BEACH, TEXT_1},    {STAGE_WINDY, TEXT_2},    {STAGE_CASINO, TEXT_3},
+    {STAGE_ICECAP, TEXT_4},   {STAGE_TWINKLE, TEXT_5},  {STAGE_HIGHWAY, TEXT_6},
+    {STAGE_MOUNTAIN, TEXT_7}, {STAGE_SKY_DECK, TEXT_8}, {STAGE_RUIN, TEXT_9},
+    {STAGE_FINAL, TEXT_10},
+};
+static struct title_card_name tails_names_english[] = {
+    {STAGE_WINDY, TEXT_11},   {STAGE_CASINO, TEXT_12},
+    {STAGE_ICECAP, TEXT_13},  {STAGE_SKY_DECK, TEXT_14},
+    {STAGE_HIGHWAY, TEXT_15},
+};
+static struct title_card_name knuckles_names_english[] = {
+    {STAGE_HIGHWAY, TEXT_16},  {STAGE_CASINO, TEXT_17},
+    {STAGE_MOUNTAIN, TEXT_18}, {STAGE_RUIN, TEXT_19},
+    {STAGE_SKY_DECK, TEXT_20},
+};
+static struct title_card_name amy_names_english[] = {
+    {STAGE_TWINKLE, TEXT_21},
+    {STAGE_SHELTER, TEXT_22},
+    {STAGE_FINAL, TEXT_23},
+};
+static struct title_card_name big_names_english[] = {
+    {STAGE_TWINKLE, TEXT_24},
+    {STAGE_ICECAP, TEXT_25},
+    {STAGE_BEACH, TEXT_26},
+    {STAGE_SHELTER, TEXT_27},
+};
+static struct title_card_name e102_names_english[] = {
+    {STAGE_FINAL, TEXT_28},    {STAGE_BEACH, TEXT_29},   {STAGE_WINDY, TEXT_30},
+    {STAGE_MOUNTAIN, TEXT_31}, {STAGE_SHELTER, TEXT_32},
+};
+static struct title_card_name field_names_english[] = {
+    {STAGE_STATION_SQUARE, TEXT_33},
+    {STAGE_STATION_SQUARE_2, TEXT_33},
+    {STAGE_STATION_SQUARE_3, TEXT_33},
+    {STAGE_EGG_CARRIER, TEXT_34},
+    {STAGE_EGG_CARRIER_2, TEXT_34},
+    {STAGE_EGG_CARRIER_3, TEXT_34},
+    {STAGE_EGG_CARRIER_INSIDE, TEXT_34},
+    {STAGE_MYSTIC_RUINS, TEXT_35},
+    {STAGE_PAST, TEXT_35},
+};
+static struct title_card_name other_names_english[] = {
+    {STAGE_CART, TEXT_36},      {STAGE_SHOOTING1, TEXT_37},
+    {STAGE_SHOOTING2, TEXT_38}, {STAGE_SUNABOARD, TEXT_39},
+    {STAGE_PRACTICE, TEXT_40},
+};
+static struct title_card_list story_lists[] = {
+    LIST(sonic_names), LIST(tails_names), LIST(knuckles_names),
+    LIST(amy_names),   LIST(big_names),   LIST(e102_names),
+};
+static struct title_card_list field_list = LIST(field_names);
+static struct title_card_list other_list = LIST(other_names);
+static struct title_card_list story_lists_english[] = {
+    LIST(sonic_names_english),    LIST(tails_names_english),
+    LIST(knuckles_names_english), LIST(amy_names_english),
+    LIST(big_names_english),      LIST(e102_names_english),
+};
+static struct title_card_list field_list_english = LIST(field_names_english);
+static struct title_card_list other_list_english = LIST(other_names_english);
+#endif
 static NJS_TEXNAME title_card_texture[1] = {{NULL, 0, 0}};
 static NJS_TEXLIST title_card_texlist = {
 #include "player/npc/title_card_texlist.inc"
@@ -278,14 +394,28 @@ Bool npc_drop_in(void)
 Bool npc_remove_tails(void)
 {
     struct task *tails;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: work, a local nothing reads, whose address is taken
+     * so that it lives in the frame: Tails's work is stored there on its way
+     * to his variables (MOV.L R5,@R15 at 0x8c081c80) and the frame is 4
+     * bytes; without it, 35 of 35 words differ */
+    struct task_work *work;
+#endif
     struct player_vars *vars;
 
+#if REGION > REGION_JAPAN
+    (void)&work;
+#endif
     if (npc_task == NULL) {
         return TRUE;
     }
     tails = player_get_task(1);
     if (tails != NULL) {
+#if REGION <= REGION_JAPAN
         vars = PLAYER_VARS(tails->work);
+#else
+        vars = PLAYER_VARS(work = tails->work);
+#endif
         if (vars->character == CHARACTER_TAILS && vars->player == 1) {
             task_kill(tails);
             return TRUE;
@@ -935,6 +1065,7 @@ static char *title_card_find(struct title_card_list *list, int stage)
     return NULL;
 }
 
+#if REGION <= REGION_JAPAN
 Sint16 title_card_begin(int frames)
 {
     struct title_card *card = &title_card;
@@ -996,6 +1127,99 @@ Sint16 title_card_begin(int frames)
     }
     return 0;
 }
+#else
+Sint16 title_card_begin(int frames)
+{
+    struct title_card *card = &title_card;
+    char *name;
+    int index;
+    Uint16 stage_act;
+    Sint32 result;
+    struct title_card_list *list;
+    struct title_card_list *list_english;
+    int *language;
+
+    stream_destroy();
+    draw_off = FALSE;
+    screen_quad_init();
+    frame_pacing_init(2, 2);
+    screen_blend_alpha();
+    njFogDisable();
+    njSetBackColor(0xff000000, 0xff000000, 0xff000000);
+    card->unk_00 = 2;
+    card->frame = 0;
+    if (frames == 0) {
+        card->frames = 180;
+    } else {
+        card->frames = frames;
+    }
+    /* @hack redundant: a never-run store of 0, which gives 0 R12 and 2 R11
+     * (MOV #0,R12 at 0x8c082aa4); without it, 12 of 231 words differ */
+    if (0) {
+        card->frame = 0;
+    }
+    card->texlist = &title_card_texlist;
+    stage_act = stage_get_stage_act();
+    card->stage = STAGE_OF(stage_act);
+    /* @hack spelling: the language read through a pointer taken here, which
+     * puts text_language first in the pool (0x8c082b94) and its address
+     * load ahead of the lists' (MOV.L at 0x8c082af8); as text_language at
+     * each test, 3 of 231 words differ and the pool is out of order */
+    language = &text_language;
+    /* @hack spelling: other_list's and other_list_english's addresses
+     * through list and list_english, which SHC loads once before the first
+     * test (MOV.L into R10 at 0x8c082afc); as &other_list and
+     * &other_list_english at each use, the function runs 14 bytes long and
+     * 191 of 231 words differ */
+    list = &other_list;
+    list_english = &other_list_english;
+    if (card->stage == STAGE_PRACTICE) {
+        if (*language == TEXT_JAPANESE) {
+            name = title_card_find(list, card->stage);
+        } else {
+            name = title_card_find(list_english, card->stage);
+        }
+        card->kind = TITLE_CARD_OTHER;
+    } else if (card->stage > STAGE_PRACTICE && card->stage <= STAGE_SHELTER) {
+        index = (int)story_list_of[get_character()];
+        if (index == -1) {
+            return -1;
+        }
+        if (*language == TEXT_JAPANESE) {
+            name = title_card_find(&story_lists[index], card->stage);
+        } else {
+            name = title_card_find(&story_lists_english[index], card->stage);
+        }
+        card->kind = TITLE_CARD_STAGE;
+    } else if (card->stage >= STAGE_STATION_SQUARE &&
+               card->stage <= STAGE_PAST) {
+        if (*language == TEXT_JAPANESE) {
+            name = title_card_find(&field_list, card->stage);
+        } else {
+            name = title_card_find(&field_list_english, card->stage);
+        }
+        card->kind = TITLE_CARD_FIELD;
+    } else if (card->stage >= STAGE_CART && card->stage <= STAGE_SUNABOARD) {
+        if (*language == TEXT_JAPANESE) {
+            name = title_card_find(list, card->stage);
+        } else {
+            name = title_card_find(list_english, card->stage);
+        }
+        card->kind = TITLE_CARD_OTHER;
+    } else {
+        return -1;
+    }
+    if (name == NULL) {
+        return -1;
+    }
+    card->texlist->textures->filename = name;
+    result = njLoadTexture(card->texlist);
+    if (result == -1) {
+        return -1;
+    }
+    return 0;
+}
+#endif
 
 Sint16 title_card_step(void)
 {

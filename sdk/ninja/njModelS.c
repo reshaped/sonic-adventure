@@ -796,18 +796,33 @@ Sint32 _njSimpleCalcModel(NJS_MODEL *model)
         sphere_reciprocal = 1.0F / (view_center.z + radius);
 #endif
 
+#if REGION <= REGION_JAPAN
         /* @hack spelling: screen_center_x set inside the first sum with a
          * comma, which loads projection_x into FR9 and the view center's x into
          * FR8 (0x8c62c002, 0x8c62c006); with screen->cx read in each sum, the
          * two trade registers and 8 of 301 words differ */
+#else
+        /* @hack spelling: screen_center_x set inside the first sum with a
+         * comma, which loads the view center's x into FR9 and projection_x into
+         * FR8 for right (0x8c611524, 0x8c611538); with screen->cx read in each
+         * sum, or screen_center_x set by a statement of its own, the two trade
+         * registers. right and bottom take the projection first */
+#endif
         left = (projection_x * (view_center.x - radius) * sphere_reciprocal) +
                (screen_center_x = screen->cx, screen_center_x);
         top = (projection_y * (view_center.y - radius) * sphere_reciprocal) +
               screen->cy;
+#if REGION <= REGION_JAPAN
         right = ((view_center.x + radius) * projection_x * sphere_reciprocal) +
                 screen_center_x;
         bottom = ((view_center.y + radius) * projection_y * sphere_reciprocal) +
                  screen->cy;
+#else
+        right = (projection_x * (view_center.x + radius) * sphere_reciprocal) +
+                screen_center_x;
+        bottom = (projection_y * (view_center.y + radius) * sphere_reciprocal) +
+                 screen->cy;
+#endif
         if (_nj_2d_clip_[0].x > right || left > _nj_2d_clip_[1].x ||
             _nj_2d_clip_[0].y > bottom || top > _nj_2d_clip_[1].y) {
             return -1;
@@ -2345,8 +2360,13 @@ static void simple_draw_smooth_strips_cull(NJS_MESHSET *meshset)
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[(Uint16)*mesh_cursor++];
+#if REGION <= REGION_JAPAN
         x0 = v0->sx;
         v1 = &vertices[(Uint16)*mesh_cursor++];
+#else
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+#endif
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
@@ -2539,8 +2559,13 @@ static void simple_draw_smooth_env_strips_cull(NJS_MESHSET *meshset)
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[(Uint16)*mesh_cursor++];
+#if REGION <= REGION_JAPAN
         x0 = v0->sx;
         v1 = &vertices[(Uint16)*mesh_cursor++];
+#else
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+#endif
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
@@ -2631,8 +2656,13 @@ static void simple_draw_flat_path_strips_cull(NJS_MESHSET *meshset)
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[(Uint16)*mesh_cursor++];
+#if REGION <= REGION_JAPAN
         x0 = v0->sx;
         v1 = &vertices[(Uint16)*mesh_cursor++];
+#else
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+#endif
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
@@ -2921,8 +2951,13 @@ static void simple_draw_flat_path_env_strips_cull(NJS_MESHSET *meshset)
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[(Uint16)*mesh_cursor++];
+#if REGION <= REGION_JAPAN
         x0 = v0->sx;
         v1 = &vertices[(Uint16)*mesh_cursor++];
+#else
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+#endif
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
@@ -3009,8 +3044,13 @@ static void simple_draw_unlit_env_strips_cull(NJS_MESHSET *meshset)
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[(Uint16)*mesh_cursor++];
+#if REGION <= REGION_JAPAN
         x0 = v0->sx;
         v1 = &vertices[(Uint16)*mesh_cursor++];
+#else
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+#endif
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
@@ -3097,8 +3137,13 @@ static void simple_draw_unlit_strips_cull(NJS_MESHSET *meshset)
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[(Uint16)*mesh_cursor++];
+#if REGION <= REGION_JAPAN
         x0 = v0->sx;
         v1 = &vertices[(Uint16)*mesh_cursor++];
+#else
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+#endif
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
@@ -3184,7 +3229,9 @@ static void simple_draw_smooth_strips_near(NJS_MESHSET *meshset)
             winding = -1.0F;
             remaining &= STRIP_COUNT;
         }
+#if REGION <= REGION_JAPAN
         run_start = sq_cursor;
+#endif
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[*mesh_cursor++];
@@ -3193,6 +3240,9 @@ static void simple_draw_smooth_strips_near(NJS_MESHSET *meshset)
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
+#if REGION > REGION_JAPAN
+        run_start = sq_cursor;
+#endif
         do {
             v2 = &vertices[*mesh_cursor++];
             prefetch(&vertices[*mesh_cursor]);
@@ -3217,6 +3267,7 @@ static void simple_draw_smooth_strips_near(NJS_MESHSET *meshset)
                     DECODE_VIEW_POINT(triangle[corner], view_points[corner],
                                       view_z);
                 }
+#if REGION <= REGION_JAPAN
                 facing = (view_points[2].x *
                           ((view_points[0].z * view_points[1].y) -
                            (view_points[0].y * view_points[1].z))) +
@@ -3226,6 +3277,17 @@ static void simple_draw_smooth_strips_near(NJS_MESHSET *meshset)
                          (view_points[2].z *
                           ((view_points[1].x * view_points[0].y) -
                            (view_points[0].x * view_points[1].y)));
+#else
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+#endif
                 facing *= -winding;
                 if (!(facing > 0.0F)) {
                     needs_clip = 1;
@@ -3270,6 +3332,7 @@ static void simple_draw_smooth_strips_near(NJS_MESHSET *meshset)
     _nj_draw_polygon_ += input_corners;
 }
 
+#if REGION <= REGION_JAPAN
 static void simple_draw_smooth_tex_strips_near(NJS_MESHSET *meshset)
 {
     register Sint16 *mesh_cursor;
@@ -3425,6 +3488,163 @@ static void simple_draw_smooth_tex_strips_near(NJS_MESHSET *meshset)
     _nj_calc_polygon_ += input_corners;
     _nj_draw_polygon_ += input_corners;
 }
+#else
+static void simple_draw_smooth_tex_strips_near(NJS_MESHSET *meshset)
+{
+    register Sint16 *mesh_cursor;
+    register NJS_COLOR *corner_uv;
+    register struct calc_vertex *v0;
+    register struct calc_vertex *v1;
+    register struct calc_vertex *v2;
+    register Uint8 *run_start;
+    struct calc_vertex *vertices;
+    Sint32 remaining;
+    Sint32 input_corners;
+    Sint32 strips_left;
+    Sint32 needs_clip;
+    Uint32 outside_all;
+    Uint32 crosses_near;
+    register Float winding;
+    register Float x0;
+    register Float y0;
+    register Float x1;
+    register Float y1;
+    register Float facing;
+
+    DRAW_NOOP();
+    corner_uv = meshset->vertuv;
+    mesh_cursor = meshset->meshes;
+    strips_left = meshset->nbMesh;
+    vertices = (struct calc_vertex *)_nj_vertex_buf_;
+    input_corners = 0;
+/* @hack redundant: a #pragma asm block holding only an empty assembler comment,
+ * at which SHC flushes the pending literal pool behind a BRA (the BRA at
+ * 0x8c62fb1c, the pool at 0x8c62fb20). without it, SHC writes
+ * simple_draw_smooth_strips_near's literals behind that function's RTS, making
+ * it 24 bytes longer, and this function's in a later pool: 496 of 525 words
+ * differ and the function is 28 bytes shorter */
+#pragma asm
+    ;
+#pragma endasm
+    do {
+        remaining = (Uint16)*mesh_cursor++;
+        winding = 1.0F;
+        if (remaining & NJD_TRIMESH_END) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+        input_corners += remaining;
+        remaining -= 2;
+        v0 = &vertices[(Uint16)*mesh_cursor++];
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+        x1 = v1->sx;
+        y0 = v0->sy;
+        y1 = v1->sy;
+        run_start = (Uint8 *)sq_cursor;
+        do {
+            v2 = &vertices[(Uint16)*mesh_cursor++];
+            prefetch(&vertices[(Uint16)*mesh_cursor]);
+            needs_clip = 0;
+            facing = 1.0F;
+            outside_all = v0->clip & v1->clip & v2->clip & CLIP_ALL;
+            if (outside_all) {
+                goto submit_run;
+            }
+            crosses_near = (v0->clip | v1->clip | v2->clip) & CLIP_NEAR;
+            if (crosses_near) {
+                struct calc_vertex *triangle[3];
+                NJS_POINT3 view_points[3];
+                Float view_z;
+                int corner;
+
+                triangle[0] = v0;
+                triangle[1] = v1;
+                triangle[2] = v2;
+                for (corner = 0; corner < 3; corner++) {
+                    DECODE_VIEW_POINT(triangle[corner], view_points[corner],
+                                      view_z);
+                }
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+                facing *= -winding;
+                if (!(facing > 0.0F)) {
+                    needs_clip = 1;
+                    facing = 1.0F;
+                }
+            } else {
+                facing = (((x1 - x0) * (v2->sy - y1)) -
+                          ((y1 - y0) * (v2->sx - x1))) *
+                         winding;
+            }
+        submit_run:
+            if ((Uint32)run_start < (Uint32)sq_cursor) {
+                if (facing < 0.0F) {
+                    _NJM_SET_TEX_STRIP(v1, KM_VERTEXPARAM_NORMAL,
+                                       (NJS_TEX *)(corner_uv++));
+                } else {
+                    _NJM_SET_TEX_STRIP(v1, KM_VERTEXPARAM_ENDOFSTRIP,
+                                       (NJS_TEX *)(corner_uv++));
+                    corner_uv--;
+                    run_start = (Uint8 *)sq_cursor;
+                }
+            } else {
+                corner_uv++;
+                if (facing < 0.0F) {
+                    corner_uv--;
+                    _NJM_SET_TEX_STRIP(v0, KM_VERTEXPARAM_NORMAL,
+                                       (NJS_TEX *)(corner_uv++));
+                    _NJM_SET_TEX_STRIP(v1, KM_VERTEXPARAM_NORMAL,
+                                       (NJS_TEX *)(corner_uv++));
+                }
+            }
+
+            if (needs_clip) {
+                corner_uv--;
+                clip_cull_requested = 0;
+                /* @hack type: each coordinate makes a round trip through
+                 * Float, which changes no value but has SHC convert it with
+                 * FLOAT and FTRC (0x8c62fe2e to 0x8c62fe84). without the
+                 * casts, the section runs 52 bytes short and 143 of 525 words
+                 * differ */
+                corner_uv_window[0].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[0].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[1].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[1].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[2].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[2].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                simple_clip_smooth_tex_triangle(v0, v1, v2, corner_uv_window);
+                corner_uv--;
+                run_start = (Uint8 *)sq_cursor;
+            }
+            v0 = v1;
+            v1 = v2;
+            x0 = x1;
+            y0 = y1;
+            x1 = v2->sx;
+            winding = -winding;
+            y1 = v2->sy;
+        } while (--remaining != 0);
+        corner_uv += 2;
+        if ((Uint32)run_start < (Uint32)sq_cursor) {
+            corner_uv -= 2;
+            _NJM_SET_TEX_STRIP(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                               (NJS_TEX *)(corner_uv++));
+        }
+    } while (--strips_left);
+    _nj_calc_polygon_ += input_corners;
+    _nj_draw_polygon_ += input_corners;
+}
+#endif
 
 static void simple_draw_smooth_env_strips_near(NJS_MESHSET *meshset)
 {
@@ -3468,7 +3688,9 @@ static void simple_draw_smooth_env_strips_near(NJS_MESHSET *meshset)
             winding = -1.0F;
             remaining &= STRIP_COUNT;
         }
+#if REGION <= REGION_JAPAN
         run_start = sq_cursor;
+#endif
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[*mesh_cursor++];
@@ -3477,6 +3699,9 @@ static void simple_draw_smooth_env_strips_near(NJS_MESHSET *meshset)
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
+#if REGION > REGION_JAPAN
+        run_start = sq_cursor;
+#endif
         do {
             v2 = &vertices[*mesh_cursor++];
             prefetch(&vertices[*mesh_cursor]);
@@ -3500,6 +3725,7 @@ static void simple_draw_smooth_env_strips_near(NJS_MESHSET *meshset)
                     DECODE_VIEW_POINT(triangle[corner], view_points[corner],
                                       view_z);
                 }
+#if REGION <= REGION_JAPAN
                 facing = (view_points[2].x *
                           ((view_points[0].z * view_points[1].y) -
                            (view_points[0].y * view_points[1].z))) +
@@ -3509,6 +3735,17 @@ static void simple_draw_smooth_env_strips_near(NJS_MESHSET *meshset)
                          (view_points[2].z *
                           ((view_points[1].x * view_points[0].y) -
                            (view_points[0].x * view_points[1].y)));
+#else
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+#endif
                 facing *= -winding;
                 if (!(facing > 0.0F)) {
                     needs_clip = 1;
@@ -3614,7 +3851,9 @@ static void simple_draw_flat_path_strips_near(NJS_MESHSET *meshset)
             winding = -1.0F;
             remaining &= STRIP_COUNT;
         }
+#if REGION <= REGION_JAPAN
         run_start = sq_cursor;
+#endif
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[*mesh_cursor++];
@@ -3623,6 +3862,9 @@ static void simple_draw_flat_path_strips_near(NJS_MESHSET *meshset)
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
+#if REGION > REGION_JAPAN
+        run_start = sq_cursor;
+#endif
         do {
             v2 = &vertices[*mesh_cursor++];
             prefetch(&vertices[*mesh_cursor]);
@@ -3646,6 +3888,7 @@ static void simple_draw_flat_path_strips_near(NJS_MESHSET *meshset)
                     DECODE_VIEW_POINT(triangle[corner], view_points[corner],
                                       view_z);
                 }
+#if REGION <= REGION_JAPAN
                 facing = (view_points[2].x *
                           ((view_points[0].z * view_points[1].y) -
                            (view_points[0].y * view_points[1].z))) +
@@ -3655,6 +3898,17 @@ static void simple_draw_flat_path_strips_near(NJS_MESHSET *meshset)
                          (view_points[2].z *
                           ((view_points[1].x * view_points[0].y) -
                            (view_points[0].x * view_points[1].y)));
+#else
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+#endif
                 facing *= -winding;
                 if (!(facing > 0.0F)) {
                     needs_clip = 1;
@@ -3711,6 +3965,7 @@ static void simple_draw_flat_path_strips_near(NJS_MESHSET *meshset)
     _nj_draw_polygon_ += input_corners;
 }
 
+#if REGION <= REGION_JAPAN
 static void simple_draw_flat_path_tex_strips_near(NJS_MESHSET *meshset)
 {
     register Sint16 *mesh_cursor;
@@ -3873,7 +4128,172 @@ static void simple_draw_flat_path_tex_strips_near(NJS_MESHSET *meshset)
     _nj_calc_polygon_ += input_corners;
     _nj_draw_polygon_ += input_corners;
 }
+#else
+static void simple_draw_flat_path_tex_strips_near(NJS_MESHSET *meshset)
+{
+    register Sint16 *mesh_cursor;
+    register NJS_COLOR *corner_uv;
+    register struct calc_vertex *v0;
+    register struct calc_vertex *v1;
+    register struct calc_vertex *v2;
+    register Uint8 *run_start;
+    struct calc_vertex *vertices;
+    Sint32 remaining;
+    Sint32 input_corners;
+    Sint32 strips_left;
+    Sint32 needs_clip;
+    Uint32 outside_all;
+    Uint32 crosses_near;
+    register Float winding;
+    register Float x0;
+    register Float y0;
+    register Float x1;
+    register Float y1;
+    register Float facing;
 
+    DRAW_NOOP();
+    corner_uv = meshset->vertuv;
+    mesh_cursor = meshset->meshes;
+    strips_left = meshset->nbMesh;
+    vertices = (struct calc_vertex *)_nj_vertex_buf_;
+    input_corners = 0;
+/* @hack redundant: a #pragma asm block holding only an empty assembler comment,
+ * at which SHC flushes the pending literal pool behind a BRA (the BRA at
+ * 0x8c630748, the pool at 0x8c63074c). without it, SHC writes
+ * simple_draw_flat_path_strips_near's literals behind that function's RTS,
+ * making it 40 bytes longer, and this function's in a later pool: 547 of 573
+ * words differ and the function is 44 bytes shorter */
+#pragma asm
+    ;
+#pragma endasm
+    do {
+        remaining = (Uint16)*mesh_cursor++;
+        winding = 1.0F;
+        if (remaining & NJD_TRIMESH_END) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+        input_corners += remaining;
+        remaining -= 2;
+        v0 = &vertices[(Uint16)*mesh_cursor++];
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+        x1 = v1->sx;
+        y0 = v0->sy;
+        y1 = v1->sy;
+        run_start = (Uint8 *)sq_cursor;
+        do {
+            v2 = &vertices[(Uint16)*mesh_cursor++];
+            prefetch(&vertices[(Uint16)*mesh_cursor]);
+            needs_clip = 0;
+            facing = 1.0F;
+            outside_all = v0->clip & v1->clip & v2->clip & CLIP_ALL;
+            if (outside_all) {
+                goto submit_run;
+            }
+            crosses_near = (v0->clip | v1->clip | v2->clip) & CLIP_NEAR;
+            if (crosses_near) {
+                struct calc_vertex *triangle[3];
+                NJS_POINT3 view_points[3];
+                Float view_z;
+                int corner;
+
+                triangle[0] = v0;
+                triangle[1] = v1;
+                triangle[2] = v2;
+                for (corner = 0; corner < 3; corner++) {
+                    DECODE_VIEW_POINT(triangle[corner], view_points[corner],
+                                      view_z);
+                }
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+                facing *= -winding;
+                if (!(facing > 0.0F)) {
+                    needs_clip = 1;
+                    facing = 1.0F;
+                }
+            } else {
+                facing = (((x1 - x0) * (v2->sy - y1)) -
+                          ((y1 - y0) * (v2->sx - x1))) *
+                         winding;
+            }
+        submit_run:
+            if ((Uint32)run_start < (Uint32)sq_cursor) {
+                if (facing < 0.0F) {
+                    _NJM_SET_TEX_STRIP(v1, KM_VERTEXPARAM_NORMAL,
+                                       (NJS_TEX *)(corner_uv++));
+                } else {
+                    _NJM_SET_TEX_STRIP(v1, KM_VERTEXPARAM_ENDOFSTRIP,
+                                       (NJS_TEX *)(corner_uv++));
+                    corner_uv--;
+                    run_start = (Uint8 *)sq_cursor;
+                }
+            } else {
+                corner_uv++;
+                if (facing < 0.0F) {
+                    corner_uv--;
+                    _NJM_SET_TEX_STRIP(v0, KM_VERTEXPARAM_NORMAL,
+                                       (NJS_TEX *)(corner_uv++));
+                    _NJM_SET_TEX_STRIP(v1, KM_VERTEXPARAM_NORMAL,
+                                       (NJS_TEX *)(corner_uv++));
+                }
+            }
+            if (needs_clip) {
+                NJS_VECTOR flat_normal;
+                Float flat_intensity;
+
+                corner_uv--;
+                clip_cull_requested = 0;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                /* @hack type: each coordinate makes a round trip through Float,
+                 * which changes no value but has SHC convert it with FLOAT and
+                 * FTRC (0x8c630aca to 0x8c630b1a). without the casts, the
+                 * section runs 52 bytes short and 146 of 573 words differ */
+                corner_uv_window[0].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[0].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[1].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[1].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[2].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[2].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                simple_clip_flat_tex_triangle(v0, v1, v2, corner_uv_window,
+                                              flat_intensity);
+                run_start = (Uint8 *)sq_cursor;
+                corner_uv--;
+            }
+            v0 = v1;
+            v1 = v2;
+            x0 = x1;
+            y0 = y1;
+            x1 = v2->sx;
+            winding = -winding;
+            y1 = v2->sy;
+        } while (--remaining != 0);
+        corner_uv += 2;
+        if ((Uint32)run_start < (Uint32)sq_cursor) {
+            corner_uv -= 2;
+            _NJM_SET_TEX_STRIP(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                               (NJS_TEX *)(corner_uv++));
+        }
+    } while (--strips_left);
+    _nj_calc_polygon_ += input_corners;
+    _nj_draw_polygon_ += input_corners;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void simple_draw_unlit_tex_strips_near(NJS_MESHSET *meshset)
 {
     register Sint16 *mesh_cursor;
@@ -4025,6 +4445,159 @@ static void simple_draw_unlit_tex_strips_near(NJS_MESHSET *meshset)
     _nj_calc_polygon_ += input_corners;
     _nj_draw_polygon_ += input_corners;
 }
+#else
+static void simple_draw_unlit_tex_strips_near(NJS_MESHSET *meshset)
+{
+    register Sint16 *mesh_cursor;
+    register NJS_COLOR *corner_uv;
+    register struct calc_vertex *v0;
+    register struct calc_vertex *v1;
+    register struct calc_vertex *v2;
+    register Uint8 *run_start;
+    struct calc_vertex *vertices;
+    Sint32 remaining;
+    Sint32 input_corners;
+    Sint32 strips_left;
+    Sint32 needs_clip;
+    Uint32 outside_all;
+    Uint32 crosses_near;
+    register Float winding;
+    register Float x0;
+    register Float y0;
+    register Float x1;
+    register Float y1;
+    register Float facing;
+
+    DRAW_NOOP();
+    corner_uv = meshset->vertuv;
+    mesh_cursor = meshset->meshes;
+    strips_left = meshset->nbMesh;
+    vertices = (struct calc_vertex *)_nj_vertex_buf_;
+    input_corners = 0;
+/* @hack redundant: a #pragma asm block holding only an empty assembler comment,
+ * at which SHC flushes the pending literal pool behind a BRA (the BRA at
+ * 0x8c630c34, the pool at 0x8c630c38). without it, those literals join later
+ * pools: 481 of 505 words differ and the function is 4 bytes shorter */
+#pragma asm
+    ;
+#pragma endasm
+    do {
+        remaining = (Uint16)*mesh_cursor++;
+        winding = 1.0F;
+        if (remaining & NJD_TRIMESH_END) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+        input_corners += remaining;
+        remaining -= 2;
+        v0 = &vertices[(Uint16)*mesh_cursor++];
+        v1 = &vertices[(Uint16)*mesh_cursor++];
+        x0 = v0->sx;
+        x1 = v1->sx;
+        y0 = v0->sy;
+        y1 = v1->sy;
+        run_start = (Uint8 *)sq_cursor;
+        do {
+            v2 = &vertices[(Uint16)*mesh_cursor++];
+            prefetch(&vertices[(Uint16)*mesh_cursor]);
+            needs_clip = 0;
+            facing = 1.0F;
+            outside_all = v0->clip & v1->clip & v2->clip & CLIP_ALL;
+            if (outside_all) {
+                goto submit_run;
+            }
+            crosses_near = (v0->clip | v1->clip | v2->clip) & CLIP_NEAR;
+            if (crosses_near) {
+                struct calc_vertex *triangle[3];
+                NJS_POINT3 view_points[3];
+                Float view_z;
+                int corner;
+
+                triangle[0] = v0;
+                triangle[1] = v1;
+                triangle[2] = v2;
+                for (corner = 0; corner < 3; corner++) {
+                    DECODE_VIEW_POINT(triangle[corner], view_points[corner],
+                                      view_z);
+                }
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+                facing *= -winding;
+                if (!(facing > 0.0F)) {
+                    needs_clip = 1;
+                    facing = 1.0F;
+                }
+            } else {
+                facing = (((x1 - x0) * (v2->sy - y1)) -
+                          ((y1 - y0) * (v2->sx - x1))) *
+                         winding;
+            }
+        submit_run:
+            if ((Uint32)run_start < (Uint32)sq_cursor) {
+                if (facing < 0.0F) {
+                    _NJM_SET_TEX_X_STRIP(v1, KM_VERTEXPARAM_NORMAL,
+                                         (NJS_TEX *)(corner_uv++));
+                } else {
+                    _NJM_SET_TEX_X_STRIP(v1, KM_VERTEXPARAM_ENDOFSTRIP,
+                                         (NJS_TEX *)(corner_uv++));
+                    corner_uv--;
+                    run_start = (Uint8 *)sq_cursor;
+                }
+            } else {
+                corner_uv++;
+                if (facing < 0.0F) {
+                    corner_uv--;
+                    _NJM_SET_TEX_X_STRIP(v0, KM_VERTEXPARAM_NORMAL,
+                                         (NJS_TEX *)(corner_uv++));
+                    _NJM_SET_TEX_X_STRIP(v1, KM_VERTEXPARAM_NORMAL,
+                                         (NJS_TEX *)(corner_uv++));
+                }
+            }
+            if (needs_clip) {
+                corner_uv--;
+                clip_cull_requested = 0;
+                /* @hack type: each coordinate makes a round trip through Float,
+                 * which changes no value but has SHC convert it with FLOAT and
+                 * FTRC (0x8c630f10 to 0x8c630f66). without the casts, the
+                 * section runs 52 bytes short and 138 of 505 words differ */
+                corner_uv_window[0].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[0].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[1].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[1].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[2].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[2].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                simple_clip_unlit_tex_triangle(v0, v1, v2, corner_uv_window);
+                corner_uv--;
+                run_start = (Uint8 *)sq_cursor;
+            }
+            v0 = v1;
+            v1 = v2;
+            x0 = x1;
+            y0 = y1;
+            x1 = v2->sx;
+            winding = -winding;
+            y1 = v2->sy;
+        } while (--remaining != 0);
+        corner_uv += 2;
+        if ((Uint32)run_start < (Uint32)sq_cursor) {
+            corner_uv -= 2;
+            _NJM_SET_TEX_X_STRIP(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                 (NJS_TEX *)(corner_uv++));
+        }
+    } while (--strips_left);
+    _nj_calc_polygon_ += input_corners;
+    _nj_draw_polygon_ += input_corners;
+}
+#endif
 
 static void simple_draw_flat_path_env_strips_near(NJS_MESHSET *meshset)
 {
@@ -4068,7 +4641,9 @@ static void simple_draw_flat_path_env_strips_near(NJS_MESHSET *meshset)
             winding = -1.0F;
             remaining &= STRIP_COUNT;
         }
+#if REGION <= REGION_JAPAN
         run_start = sq_cursor;
+#endif
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[*mesh_cursor++];
@@ -4077,6 +4652,9 @@ static void simple_draw_flat_path_env_strips_near(NJS_MESHSET *meshset)
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
+#if REGION > REGION_JAPAN
+        run_start = sq_cursor;
+#endif
         do {
             v2 = &vertices[*mesh_cursor++];
             prefetch(&vertices[*mesh_cursor]);
@@ -4100,6 +4678,7 @@ static void simple_draw_flat_path_env_strips_near(NJS_MESHSET *meshset)
                     DECODE_VIEW_POINT(triangle[corner], view_points[corner],
                                       view_z);
                 }
+#if REGION <= REGION_JAPAN
                 facing = (view_points[2].x *
                           ((view_points[0].z * view_points[1].y) -
                            (view_points[0].y * view_points[1].z))) +
@@ -4109,6 +4688,17 @@ static void simple_draw_flat_path_env_strips_near(NJS_MESHSET *meshset)
                          (view_points[2].z *
                           ((view_points[1].x * view_points[0].y) -
                            (view_points[0].x * view_points[1].y)));
+#else
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+#endif
                 facing *= -winding;
                 if (!(facing > 0.0F)) {
                     needs_clip = 1;
@@ -4202,7 +4792,9 @@ static void simple_draw_unlit_env_strips_near(NJS_MESHSET *meshset)
             winding = -1.0F;
             remaining &= STRIP_COUNT;
         }
+#if REGION <= REGION_JAPAN
         run_start = sq_cursor;
+#endif
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[*mesh_cursor++];
@@ -4211,6 +4803,9 @@ static void simple_draw_unlit_env_strips_near(NJS_MESHSET *meshset)
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
+#if REGION > REGION_JAPAN
+        run_start = sq_cursor;
+#endif
         do {
             v2 = &vertices[*mesh_cursor++];
             prefetch(&vertices[*mesh_cursor]);
@@ -4234,6 +4829,7 @@ static void simple_draw_unlit_env_strips_near(NJS_MESHSET *meshset)
                     DECODE_VIEW_POINT(triangle[corner], view_points[corner],
                                       view_z);
                 }
+#if REGION <= REGION_JAPAN
                 facing = (view_points[2].x *
                           ((view_points[0].z * view_points[1].y) -
                            (view_points[0].y * view_points[1].z))) +
@@ -4243,6 +4839,17 @@ static void simple_draw_unlit_env_strips_near(NJS_MESHSET *meshset)
                          (view_points[2].z *
                           ((view_points[1].x * view_points[0].y) -
                            (view_points[0].x * view_points[1].y)));
+#else
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+#endif
                 facing *= -winding;
                 if (!(facing > 0.0F)) {
                     needs_clip = 1;
@@ -4328,7 +4935,9 @@ static void simple_draw_unlit_strips_near(NJS_MESHSET *meshset)
             winding = -1.0F;
             remaining &= STRIP_COUNT;
         }
+#if REGION <= REGION_JAPAN
         run_start = sq_cursor;
+#endif
         input_corners += remaining;
         remaining -= 2;
         v0 = &vertices[*mesh_cursor++];
@@ -4337,6 +4946,9 @@ static void simple_draw_unlit_strips_near(NJS_MESHSET *meshset)
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
+#if REGION > REGION_JAPAN
+        run_start = sq_cursor;
+#endif
         do {
             v2 = &vertices[*mesh_cursor++];
             prefetch(&vertices[*mesh_cursor]);
@@ -4360,6 +4972,7 @@ static void simple_draw_unlit_strips_near(NJS_MESHSET *meshset)
                     DECODE_VIEW_POINT(triangle[corner], view_points[corner],
                                       view_z);
                 }
+#if REGION <= REGION_JAPAN
                 facing = (view_points[2].x *
                           ((view_points[0].z * view_points[1].y) -
                            (view_points[0].y * view_points[1].z))) +
@@ -4369,6 +4982,17 @@ static void simple_draw_unlit_strips_near(NJS_MESHSET *meshset)
                          (view_points[2].z *
                           ((view_points[1].x * view_points[0].y) -
                            (view_points[0].x * view_points[1].y)));
+#else
+                facing = (view_points[2].x *
+                          ((view_points[0].z * view_points[1].y) -
+                           (view_points[0].y * view_points[1].z))) +
+                         (view_points[2].y *
+                          ((view_points[0].x * view_points[1].z) -
+                           (view_points[0].z * view_points[1].x))) +
+                         (view_points[2].z *
+                          ((view_points[0].y * view_points[1].x) -
+                           (view_points[0].x * view_points[1].y)));
+#endif
                 facing *= -winding;
                 if (!(facing > 0.0F)) {
                     needs_clip = 1;
@@ -5705,6 +6329,7 @@ static void simple_draw_flat_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void simple_draw_flat_polygons_clip(NJS_MESHSET *meshset,
                                            NJS_MATERIAL *material)
 {
@@ -5940,6 +6565,242 @@ static void simple_draw_flat_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void simple_draw_flat_polygons_clip(NJS_MESHSET *meshset,
+                                           NJS_MATERIAL *material)
+{
+    register Sint16 *mesh_cursor;
+    register struct calc_vertex *v0;
+    register struct calc_vertex *v1;
+    register struct calc_vertex *v2;
+    register struct calc_vertex *v3;
+    Sint32 polygon;
+    Sint32 corner;
+    Sint32 corner_count;
+    Uint32 clip_and;
+    Uint32 clip_or;
+    Float facing;
+    register Float v1_y;
+    NJS_VECTOR flat_normal;
+    NJS_ARGB flat_color;
+    register Float flat_intensity;
+
+    mesh_cursor = meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_and = v0->clip & v1->clip & v2->clip;
+            if (clip_and & CLIP_ALL) {
+                continue;
+            }
+            clip_or = v0->clip | v1->clip | v2->clip;
+            if (!(clip_or & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    continue;
+                }
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                flat_color.a = _nj_light_material_.diffuse.a;
+                flat_color.r = _nj_light_material_.diffuse.r * flat_intensity;
+                flat_color.g = _nj_light_material_.diffuse.g * flat_intensity;
+                flat_color.b = _nj_light_material_.diffuse.b * flat_intensity;
+                EMIT_FLAT_POSITION(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_POSITION(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_COLOR(v2, KM_VERTEXPARAM_ENDOFSTRIP, flat_color);
+                _nj_draw_polygon_ += 3;
+            } else {
+                clip_cull_requested = 1;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                flat_color.a = _nj_light_material_.diffuse.a;
+                flat_color.r = _nj_light_material_.diffuse.r * flat_intensity;
+                flat_color.g = _nj_light_material_.diffuse.g * flat_intensity;
+                flat_color.b = _nj_light_material_.diffuse.b * flat_intensity;
+                /* @hack redundant: two calls that never run, which keep the
+                 * triangle's facing temps in FR5 and FR4 (0x8c61b54a to
+                 * 0x8c61b566); without them, the two trade and 6 of 1246
+                 * words differ */
+                if (0) {
+                    simple_clip_constant_color_triangle(v0, v1, v2,
+                                                        &flat_color);
+                    simple_clip_constant_color_triangle(v0, v1, v2,
+                                                        &flat_color);
+                }
+                simple_clip_constant_color_triangle(v0, v1, v2, &flat_color);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_and = v0->clip & v1->clip & v2->clip & v3->clip;
+            if (clip_and & CLIP_ALL) {
+                continue;
+            }
+            clip_or = v0->clip | v1->clip | v2->clip | v3->clip;
+            if (!(clip_or & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    continue;
+                }
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                flat_color.a = _nj_light_material_.diffuse.a;
+                flat_color.r = _nj_light_material_.diffuse.r * flat_intensity;
+                flat_color.g = _nj_light_material_.diffuse.g * flat_intensity;
+                flat_color.b = _nj_light_material_.diffuse.b * flat_intensity;
+                EMIT_FLAT_POSITION(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_POSITION(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_COLOR(v2, KM_VERTEXPARAM_NORMAL, flat_color);
+                EMIT_FLAT_COLOR(v3, KM_VERTEXPARAM_ENDOFSTRIP, flat_color);
+                _nj_draw_polygon_ += 4;
+            } else {
+                clip_cull_requested = 1;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                flat_color.a = _nj_light_material_.diffuse.a;
+                flat_color.r = _nj_light_material_.diffuse.r * flat_intensity;
+                flat_color.g = _nj_light_material_.diffuse.g * flat_intensity;
+                flat_color.b = _nj_light_material_.diffuse.b * flat_intensity;
+                clip_and = v0->clip & v1->clip & v2->clip;
+                if (!(clip_and & CLIP_NEAR)) {
+                    simple_clip_constant_color_triangle(v0, v1, v2,
+                                                        &flat_color);
+                }
+                clip_and = v1->clip & v2->clip & v3->clip;
+                if (!(clip_and & CLIP_NEAR)) {
+                    simple_clip_constant_color_triangle(v1, v2, v3,
+                                                        &flat_color);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            corner_count = (Uint16)*mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            clip_and = (Uint32)-1;
+            clip_or = 0;
+
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_and &= WORK_VERTEX(mesh_cursor[corner])->clip;
+                clip_or |= WORK_VERTEX(mesh_cursor[corner])->clip;
+            }
+            if (clip_and & CLIP_ALL) {
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_or & CLIP_NEAR)) {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                /* @hack spelling: v1->sy kept in v1_y where the facing test
+                 * first reads it, which loads it into FR4 after v1->sx in FR5
+                 * (0x8c61baa8, 0x8c61babc); set in a statement before the test,
+                 * the load moves ahead, the function is 4 bytes short
+                 * and 421 of 1246 words differ */
+                /* NOLINTNEXTLINE(clang-diagnostic-unsequenced) */
+                facing = ((v1->sx - v0->sx) * (v2->sy - (v1_y = v1->sy))) -
+                         ((v1_y - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    mesh_cursor += corner_count;
+                    continue;
+                }
+                _nj_draw_polygon_ += corner_count;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                flat_color.a = _nj_light_material_.diffuse.a;
+                flat_color.r = _nj_light_material_.diffuse.r * flat_intensity;
+                flat_color.g = _nj_light_material_.diffuse.g * flat_intensity;
+                flat_color.b = _nj_light_material_.diffuse.b * flat_intensity;
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_POSITION(v3, KM_VERTEXPARAM_NORMAL);
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_POSITION(v3, KM_VERTEXPARAM_NORMAL);
+                for (corner = 2; corner < corner_count - 1; corner++) {
+                    v3 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_FLAT_COLOR(v3, KM_VERTEXPARAM_NORMAL, flat_color);
+                }
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_COLOR(v3, KM_VERTEXPARAM_ENDOFSTRIP, flat_color);
+            } else {
+                clip_cull_requested = 0;
+
+                /* @bug uninitialized: this branch lights an N-gon that crosses
+                 * the near plane from v0, v1 and v2 before it sets them,
+                 * reading their normals at 0x8c63676e, 0x8c636770 and
+                 * 0x8c636774. they hold corners of the meshset's last earlier
+                 * N-gon whose corners share no clip flag. with none, they are
+                 * R12, R14 and R13 as _njSimpleDrawModelSub left them: the
+                 * meshset, _nj_light_material_'s address and the material */
+#ifdef NONMATCHING
+                /* repairs the unset corners the tag names. this side lights the
+                 * N-gon from its own first three corners, as the branch above
+                 * does. so its shade holds as it crosses the near plane */
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+#endif
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                flat_color.a = _nj_light_material_.diffuse.a;
+                flat_color.r = _nj_light_material_.diffuse.r * flat_intensity;
+                flat_color.g = _nj_light_material_.diffuse.g * flat_intensity;
+                flat_color.b = _nj_light_material_.diffuse.b * flat_intensity;
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                corner_count -= 2;
+                for (corner = 0; corner < corner_count; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    clip_and = v0->clip & v1->clip & v2->clip;
+                    if (!(clip_and & CLIP_NEAR)) {
+                        simple_clip_constant_color_triangle(v0, v1, v2,
+                                                            &flat_color);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        _njm_mesh = meshset;
+        NJM_SET_POLY_STRIP_START();
+        simple_draw_flat_path_strips_near(_njm_mesh);
+        NJM_SET_POLY_STRIP_END();
+        break;
+    }
+}
+#endif
 
 static void simple_draw_flat_tex_polygons(NJS_MESHSET *meshset,
                                           NJS_MATERIAL *material)
@@ -6054,6 +6915,7 @@ static void simple_draw_flat_tex_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void simple_draw_flat_tex_polygons_clip(NJS_MESHSET *meshset,
                                                NJS_MATERIAL *material)
 {
@@ -6363,6 +7225,313 @@ static void simple_draw_flat_tex_polygons_clip(NJS_MESHSET *meshset,
         meshset->nbMesh;
     }
 }
+#else
+static void simple_draw_flat_tex_polygons_clip(NJS_MESHSET *meshset,
+                                               NJS_MATERIAL *material)
+{
+    register Sint16 *mesh_cursor;
+    register struct calc_vertex *v0;
+    register struct calc_vertex *v1;
+    register struct calc_vertex *v2;
+    register struct calc_vertex *v3;
+    Sint32 polygon;
+    Sint32 corner;
+    Sint32 corner_count;
+    Uint32 clip_and;
+    Uint32 clip_or;
+    Float facing;
+    NJS_VECTOR flat_normal;
+    register NJS_COLOR *corner_uv;
+    Float flat_intensity;
+
+    corner_uv = meshset->vertuv;
+    mesh_cursor = meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_and = v0->clip & v1->clip & v2->clip;
+            if (clip_and & CLIP_ALL) {
+                /* @hack spelling: corner_uv = corner_uv + 3, which steers the
+                 * deal of meshset's frame slot and of the triangle's corner
+                 * registers (0x8c61c4ce, 0x8c61c524); as corner_uv += 3, 104 of
+                 * 1396 words differ */
+                corner_uv = corner_uv + 3;
+                continue;
+            }
+            clip_or = v0->clip | v1->clip | v2->clip;
+            if (!(clip_or & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    corner_uv += 3;
+                    continue;
+                }
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                EMIT_FLAT_TEX_POSITION_NEXT(v0, corner_uv,
+                                            KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_TEX_POSITION_NEXT(v1, corner_uv,
+                                            KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_TEX_INTENSITY_NEXT(
+                    v2, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP, flat_intensity);
+                _nj_draw_polygon_ += 3;
+            } else {
+                NJS_VECTOR *unit;
+                clip_cull_requested = 1;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                /* @hack redundant: the normal's address through a local, which
+                 * steers the deal of the window's temps below; as
+                 * njUnitVector(&flat_normal), 406 of 1396 words differ */
+                unit = &flat_normal;
+                njUnitVector(unit);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                /* @hack type: each coordinate makes a round trip through Float,
+                 * here and in the function's two copies below, which changes no
+                 * value but has SHC convert it with FLOAT and FTRC (0x8c61c72c
+                 * to 0x8c61c788). without the casts, the function runs 212
+                 * bytes short and 1022 of 1396 words differ */
+                corner_uv_window[0].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[0].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[1].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[1].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[2].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[2].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                simple_clip_flat_tex_triangle(v0, v1, v2, corner_uv_window,
+                                              flat_intensity);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_and = v0->clip & v1->clip & v2->clip & v3->clip;
+            if (clip_and & CLIP_ALL) {
+                corner_uv += 4;
+                continue;
+            }
+            clip_or = v0->clip | v1->clip | v2->clip | v3->clip;
+            if (!(clip_or & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    corner_uv += 4;
+                    continue;
+                }
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                /* @hack redundant: an emit of v3 that never runs, which loads
+                 * the facing tests' v1->sx and v1->sy into FR4 and FR5, above
+                 * and in the N-gon branch (0x8c61c830, 0x8c61cbce); without it,
+                 * the two trade and 13 of 1396 words differ */
+                if (0) {
+                    EMIT_FLAT_TEX_INTENSITY_NEXT(v3, corner_uv,
+                                                 KM_VERTEXPARAM_NORMAL, 0.0F);
+                }
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                EMIT_FLAT_TEX_POSITION_NEXT(v0, corner_uv,
+                                            KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_TEX_POSITION_NEXT(v1, corner_uv,
+                                            KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_TEX_INTENSITY_NEXT(
+                    v2, corner_uv, KM_VERTEXPARAM_NORMAL, flat_intensity);
+                EMIT_FLAT_TEX_INTENSITY_NEXT(
+                    v3, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP, flat_intensity);
+                _nj_draw_polygon_ += 4;
+            } else {
+                clip_cull_requested = 1;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                corner_uv_window[0].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[0].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[1].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[1].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[2].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[2].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[3].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[3].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                clip_and = v0->clip & v1->clip & v2->clip;
+                if (!(clip_and & CLIP_NEAR)) {
+                    simple_clip_flat_tex_triangle(
+                        v0, v1, v2, &corner_uv_window[0], flat_intensity);
+                }
+                clip_and = v1->clip & v2->clip & v3->clip;
+                if (!(clip_and & CLIP_NEAR)) {
+                    simple_clip_flat_tex_triangle(
+                        v1, v2, v3, corner_uv_window + 1, flat_intensity);
+                }
+
+                /* @hack redundant: a copy within the window that never runs,
+                 * which gives the triangles' &corner_uv_window[1] and
+                 * &corner_uv_window[0] the frame slots at 4 and 0 (0x8c61c51a,
+                 * 0x8c61c51e); without it, the two trade and 6 of 1396 words
+                 * differ */
+                if (0) {
+                    corner_uv_window[1].tex.u = corner_uv_window[0].tex.u;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            /* @hack redundant: clip_and declared again, as a register, in the
+             * N-gon loop's body, which deals the N-gon's clip_and, clip_or,
+             * loop pointer and corner R4 to R7; declared as Japan's source
+             * does (clip_or again, as a register), 1237 of 1396 words differ */
+            register Uint32 clip_and;
+            corner_count = (Uint16)*mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            clip_and = (Uint32)-1;
+            clip_or = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_and &= WORK_VERTEX(mesh_cursor[corner])->clip;
+                /* @hack spelling: clip_or = clip_or | ..., which steers the
+                 * deal of the N-gon's registers; as clip_or |= ..., 415 of 1396
+                 * words differ */
+                clip_or = clip_or | WORK_VERTEX(mesh_cursor[corner])->clip;
+            }
+            /* @hack redundant: a step of mesh_cursor that never runs, which
+             * gives the triangles' window addresses their frame slots and the
+             * triangle's facing test v1->sx in FR4 and v1->sy in FR5
+             * (0x8c61c51a, 0x8c61c572); without it, 27 of 1396 words differ */
+            if (0U) {
+                mesh_cursor += corner_count;
+            }
+            if (clip_and & CLIP_ALL) {
+                corner_uv += corner_count;
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_or & CLIP_NEAR)) {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    mesh_cursor += corner_count;
+                    corner_uv += corner_count;
+                    continue;
+                }
+                _nj_draw_polygon_ += corner_count;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_TEX_POSITION_NEXT(v3, corner_uv,
+                                            KM_VERTEXPARAM_NORMAL);
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_TEX_POSITION_NEXT(v3, corner_uv,
+                                            KM_VERTEXPARAM_NORMAL);
+                for (corner = 2; corner < corner_count - 1; corner++) {
+                    v3 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_FLAT_TEX_INTENSITY_NEXT(
+                        v3, corner_uv, KM_VERTEXPARAM_NORMAL, flat_intensity);
+                }
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_TEX_INTENSITY_NEXT(
+                    v3, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP, flat_intensity);
+            } else {
+                clip_cull_requested = 0;
+
+                /* @bug uninitialized: this branch lights an N-gon that crosses
+                 * the near plane from v0, v1 and v2 before it sets them,
+                 * reading their normals at 0x8c61cdc6, 0x8c61cdc8 and
+                 * 0x8c61cdce. they hold corners of the meshset's last earlier
+                 * N-gon whose corners share no clip flag. with none, they are
+                 * R12, R14 and R13 as _njSimpleDrawModelSub left them: the
+                 * meshset, _nj_light_material_'s address and the material */
+#ifdef NONMATCHING
+                /* repairs the unset corners the tag names. this side lights the
+                 * N-gon from its own first three corners, as the branch above
+                 * does. so its shade holds as it crosses the near plane */
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+#endif
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                corner_uv_window[0].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[0].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+                corner_uv_window[1].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                corner_uv_window[1].tex.v = (Sint16)(Float)corner_uv->tex.v;
+                corner_uv++;
+
+                corner = 0;
+                corner_count -= 2;
+                for (; corner < corner_count; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    corner_uv_window[2].tex.u = (Sint16)(Float)corner_uv->tex.u;
+                    /* @hack redundant: the rest of the body in a block that
+                     * always runs: it splits the body for the allocator as a
+                     * statement boundary would, but SHC forgets the scratch
+                     * registers' values only at its end, so the window's v and
+                     * v2->clip take R1 (0x8c61ceac, 0x8c61cebc); without it,
+                     * 1238 of 1396 words differ */
+                    if (1) {
+                        corner_uv_window[2].tex.v =
+                            (Sint16)(Float)corner_uv->tex.v;
+                        corner_uv++;
+                        clip_and = v0->clip & v1->clip & v2->clip;
+                        if (!(clip_and & CLIP_NEAR)) {
+                            simple_clip_flat_tex_triangle(
+                                v0, v1, v2, corner_uv_window, flat_intensity);
+                        }
+                    }
+                    corner_uv_window[0] = corner_uv_window[1];
+                    corner_uv_window[1] = corner_uv_window[2];
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        _njm_mesh = meshset;
+        NJM_SET_TEX_STRIP_START();
+        simple_draw_flat_path_tex_strips_near(_njm_mesh);
+        NJM_SET_TEX_STRIP_END();
+        break;
+    }
+
+    /* @hack redundant: a read of meshset->nbMesh that never runs, which keeps
+     * meshset in the frame slot at 12 and the N-gon branch's corner at 16
+     * (0x8c636f96, 0x8c637290); without it, the two slots trade and 15 of 1277
+     * words differ */
+}
+#endif
 
 static void simple_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
                                            NJS_MATERIAL *material)
@@ -6389,6 +7558,7 @@ static void simple_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
             v2 = WORK_VERTEX(*mesh_cursor++);
             facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
                      ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+#if REGION <= REGION_JAPAN
             if (facing > 0.0F) {
                 corner_uv += 3;
             } else {
@@ -6397,6 +7567,16 @@ static void simple_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
                 EMIT_UNLIT_TEX_NEXT(v2, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP);
                 _nj_draw_polygon_ += 3;
             }
+#else
+            if (facing > 0.0F) {
+                corner_uv += 3;
+                continue;
+            }
+            EMIT_UNLIT_TEX_NEXT(v0, corner_uv, KM_VERTEXPARAM_NORMAL);
+            EMIT_UNLIT_TEX_NEXT(v1, corner_uv, KM_VERTEXPARAM_NORMAL);
+            EMIT_UNLIT_TEX_NEXT(v2, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP);
+            _nj_draw_polygon_ += 3;
+#endif
         }
         break;
     case NJD_MESHSET_4:
@@ -6408,6 +7588,7 @@ static void simple_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
             v3 = WORK_VERTEX(*mesh_cursor++);
             facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
                      ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+#if REGION <= REGION_JAPAN
             if (facing > 0.0F) {
                 corner_uv += 4;
             } else {
@@ -6417,6 +7598,17 @@ static void simple_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
                 EMIT_UNLIT_TEX_NEXT(v3, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP);
                 _nj_draw_polygon_ += 4;
             }
+#else
+            if (facing > 0.0F) {
+                corner_uv += 4;
+                continue;
+            }
+            EMIT_UNLIT_TEX_NEXT(v0, corner_uv, KM_VERTEXPARAM_NORMAL);
+            EMIT_UNLIT_TEX_NEXT(v1, corner_uv, KM_VERTEXPARAM_NORMAL);
+            EMIT_UNLIT_TEX_NEXT(v2, corner_uv, KM_VERTEXPARAM_NORMAL);
+            EMIT_UNLIT_TEX_NEXT(v3, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP);
+            _nj_draw_polygon_ += 4;
+#endif
         }
         break;
     case NJD_MESHSET_N:
@@ -6428,6 +7620,7 @@ static void simple_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
             v2 = WORK_VERTEX(mesh_cursor[2]);
             facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
                      ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+#if REGION <= REGION_JAPAN
             if (facing > 0.0F) {
                 mesh_cursor += corner_count;
                 corner_uv += corner_count;
@@ -6440,6 +7633,20 @@ static void simple_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
                 v0 = WORK_VERTEX(*mesh_cursor++);
                 EMIT_UNLIT_TEX_NEXT(v0, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP);
             }
+#else
+            if (facing > 0.0F) {
+                mesh_cursor += corner_count;
+                corner_uv += corner_count;
+                continue;
+            }
+            _nj_draw_polygon_ += corner_count;
+            for (corner = 0; corner < corner_count - 1; corner++) {
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_UNLIT_TEX_NEXT(v0, corner_uv, KM_VERTEXPARAM_NORMAL);
+            }
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            EMIT_UNLIT_TEX_NEXT(v0, corner_uv, KM_VERTEXPARAM_ENDOFSTRIP);
+#endif
         }
         break;
     case NJD_MESHSET_TRIMESH:
@@ -6769,6 +7976,7 @@ static void simple_draw_flat_env_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void simple_draw_flat_env_polygons_clip(NJS_MESHSET *meshset,
                                                NJS_MATERIAL *material)
 {
@@ -6971,6 +8179,215 @@ static void simple_draw_flat_env_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void simple_draw_flat_env_polygons_clip(NJS_MESHSET *meshset,
+                                               NJS_MATERIAL *material)
+{
+    register Sint16 *mesh_cursor;
+    register struct calc_vertex *v0;
+    register struct calc_vertex *v1;
+    register struct calc_vertex *v2;
+    register struct calc_vertex *v3;
+    Sint32 polygon;
+    Sint32 corner;
+    Sint32 corner_count;
+    Uint32 clip_and;
+    Uint32 clip_or;
+    Float facing;
+    NJS_VECTOR flat_normal;
+    Float flat_intensity;
+
+    mesh_cursor = meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        /* @hack redundant: a read of nbMesh that is dropped, which gives v0 R14
+         * and v1 R13 at 0x8c61e570 and 0x8c61e57c; without it, 71 of 1546
+         * words differ */
+        (void)meshset->nbMesh;
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_and = v0->clip & v1->clip & v2->clip;
+            if (clip_and & CLIP_ALL) {
+                continue;
+            }
+            clip_or = v0->clip | v1->clip | v2->clip;
+            if (!(clip_or & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    continue;
+                }
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                EMIT_FLAT_ENV_POSITION(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_ENV_POSITION(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_ENV_INTENSITY(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                        flat_intensity);
+                _nj_draw_polygon_ += 3;
+            } else {
+                clip_cull_requested = 1;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                simple_clip_flat_env_triangle(v0, v1, v2, flat_intensity);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_and = v0->clip & v1->clip & v2->clip & v3->clip;
+            if (clip_and & CLIP_ALL) {
+                continue;
+            }
+            clip_or = v0->clip | v1->clip | v2->clip | v3->clip;
+            if (!(clip_or & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    continue;
+                }
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                EMIT_FLAT_ENV_POSITION(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_ENV_POSITION(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_FLAT_ENV_INTENSITY(v2, KM_VERTEXPARAM_NORMAL,
+                                        flat_intensity);
+                EMIT_FLAT_ENV_INTENSITY(v3, KM_VERTEXPARAM_ENDOFSTRIP,
+                                        flat_intensity);
+                _nj_draw_polygon_ += 4;
+            } else {
+                clip_cull_requested = 1;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                clip_and = v0->clip & v1->clip & v2->clip;
+                if (!(clip_and & CLIP_NEAR)) {
+                    simple_clip_flat_env_triangle(v0, v1, v2, flat_intensity);
+                }
+                clip_and = v1->clip & v2->clip & v3->clip;
+                if (!(clip_and & CLIP_NEAR)) {
+                    simple_clip_flat_env_triangle(v1, v2, v3, flat_intensity);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon = 0; polygon < meshset->nbMesh; polygon++) {
+            corner_count = (Uint16)*mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            clip_and = ~(Uint32)0;
+            clip_or = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_and &= WORK_VERTEX(mesh_cursor[corner])->clip;
+                clip_or |= WORK_VERTEX(mesh_cursor[corner])->clip;
+            }
+            if (clip_and & CLIP_ALL) {
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_or & CLIP_NEAR)) {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                if (facing > 0.0F) {
+                    mesh_cursor += corner_count;
+                    continue;
+                }
+                _nj_draw_polygon_ += corner_count;
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_ENV_POSITION(v3, KM_VERTEXPARAM_NORMAL);
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_ENV_POSITION(v3, KM_VERTEXPARAM_NORMAL);
+                /* @hack redundant: two emits that never run, which give
+                 * clip_and R6 and clip_or R7 in the near-clipped branch from
+                 * 0x8c61ec10; without them, 7 of 1546 words differ */
+                if (0) {
+                    EMIT_FLAT_ENV_INTENSITY(v3, KM_VERTEXPARAM_ENDOFSTRIP,
+                                            flat_intensity);
+                    EMIT_FLAT_ENV_INTENSITY(v3, KM_VERTEXPARAM_ENDOFSTRIP,
+                                            flat_intensity);
+                }
+                for (corner = 2; corner < corner_count - 1; corner++) {
+                    v3 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_FLAT_ENV_INTENSITY(v3, KM_VERTEXPARAM_NORMAL,
+                                            flat_intensity);
+                }
+                v3 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_ENV_INTENSITY(v3, KM_VERTEXPARAM_ENDOFSTRIP,
+                                        flat_intensity);
+            } else {
+                clip_cull_requested = 0;
+
+                /* @bug uninitialized: this branch lights an N-gon that crosses
+                 * the near plane from v0, v1 and v2 before it sets them,
+                 * reading their normals at 0x8c63998a, 0x8c63998c and
+                 * 0x8c639990. they hold corners of the meshset's last earlier
+                 * N-gon whose corners share no clip flag. with none, they are
+                 * R12, R14 and R13 as _njSimpleDrawModelSub left them: the
+                 * meshset, _nj_light_material_'s address and the material */
+#ifdef NONMATCHING
+                /* repairs the unset corners the tag names. this side lights the
+                 * N-gon from its own first three corners, as the branch above
+                 * does. so its shade holds as it crosses the near plane */
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+#endif
+                flat_normal.x = v0->normal.x + v1->normal.x + v2->normal.x;
+                flat_normal.y = v0->normal.y + v1->normal.y + v2->normal.y;
+                flat_normal.z = v0->normal.z + v1->normal.z + v2->normal.z;
+                njUnitVector(&flat_normal);
+                flat_intensity = SIMPLE_INTENSITY(flat_normal);
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                corner_count -= 2;
+                for (corner = 0; corner < corner_count; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    clip_and = v0->clip & v1->clip & v2->clip;
+                    if (!(clip_and & CLIP_NEAR)) {
+                        simple_clip_flat_env_triangle(v0, v1, v2,
+                                                      flat_intensity);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        _njm_mesh = meshset;
+        NJM_SET_ENV_STRIP_START();
+        simple_draw_flat_path_env_strips_near(_njm_mesh);
+        NJM_SET_ENV_STRIP_END();
+        break;
+    }
+}
+#endif
 
 static void simple_draw_unlit_env_polygons(NJS_MESHSET *meshset,
                                            NJS_MATERIAL *material)
@@ -7466,8 +8883,15 @@ void _njSimpleDrawModelSub(NJS_MODEL *model)
 
                 if (_nj_control_3d_flag_ &
                     NJD_CONTROL_3D_CONSTANT_TEXTURE_MATERIAL) {
+#if REGION <= REGION_JAPAN
                     _nj_light_material_.diffuse.a =
                         (Float)material->diffuse.argb.a * COLOR_SCALE;
+#else
+                    Float channel_scale = COLOR_SCALE;
+
+                    _nj_light_material_.diffuse.a =
+                        (Float)material->diffuse.argb.a * channel_scale;
+#endif
                     _nj_light_material_.diffuse.r = 1.0F;
                     _nj_light_material_.diffuse.g = 1.0F;
                     _nj_light_material_.diffuse.b = 1.0F;

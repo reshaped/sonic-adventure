@@ -111,6 +111,9 @@ void beach_seagull_step(struct task *task)
         VARS(work)->steer_x = (motion->target.x - extra->from.x) * 0.5F;
         VARS(work)->steer_y = (motion->target.y - extra->from.y) * 0.5F;
         VARS(work)->steer_z = (motion->target.z - extra->from.z) * 0.5F;
+#if REGION > REGION_JAPAN
+        task->draw = seagull_draw;
+#endif
         break;
     case SEAGULL_FLY:
         if (!placement_editing(task)) {
@@ -146,8 +149,13 @@ static void seagull_draw(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* TASK_TIMER(work) counts these draws, and the wings beat once every 360 of
  * them */
+#else
+/* TASK_TIMER(work) counts the flying steps, and the wings beat once every
+ * 360 of them */
+#endif
 static void seagull_l_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -155,7 +163,9 @@ static void seagull_l_draw(struct task *task)
     Float swing;
     Angle ang;
 
+#if REGION <= REGION_JAPAN
     TASK_TIMER(work)++;
+#endif
     swing = motion->pace * njSin((Angle)(TASK_TIMER(work) * ANGLE_PER_DEGREE)) *
             WING_SWING;
     texture_set_stage();
@@ -330,12 +340,18 @@ void beach_seagull_l_step(struct task *task)
         VARS(work)->steer_x = (motion->target.x - extra->from.x) * 0.5F;
         VARS(work)->steer_y = (motion->target.y - extra->from.y) * 0.5F;
         VARS(work)->steer_z = (motion->target.z - extra->from.z) * 0.5F;
+#if REGION > REGION_JAPAN
+        task->draw = seagull_l_draw;
+#endif
         break;
     case SEAGULL_FLY:
         if (!placement_editing(task)) {
             seagull_fly(task, motion->unk_04);
             seagull_steer(task);
         }
+#if REGION > REGION_JAPAN
+        TASK_TIMER(work)++;
+#endif
         seagull_l_draw(task);
         break;
     case SEAGULL_IDLE:

@@ -92,6 +92,7 @@ void ball_create(void)
     const NJS_POINT3 *pos;
 
     for (i = 0, pos = ball_places; i < RACE_LANES; i++, pos++) {
+#if REGION <= REGION_JAPAN
         /* @hack type: lane stored through &ball_kind, and pos, its last
          * member, through a byte offset from its start. each store then
          * loads its own address from the pool, as the image's do
@@ -99,6 +100,18 @@ void ball_create(void)
          * SHC keeps ball_kind's address in R14 instead. the function runs 2
          * bytes short, and 32 of 35 words differ */
         (&ball_kind)->lane = i;
+#else
+        /* @hack type: lane stored through ball_kind seen as an array of
+         * one, and pos, its last member, through a byte offset from its
+         * start. pos's address then comes from the pool, and the record's
+         * address is loaded once per ball, takes the lane and is copied
+         * into the argument, as the image does (0x0cb96f52, 0x0cb96f58,
+         * 0x0cb96f5e). with pos stored first and the lane and the argument
+         * through a local kind, 13 of 35 words differ; as ball_kind.lane
+         * and ball_kind.pos, SHC keeps ball_kind's address in R14 and the
+         * function runs 2 bytes short */
+        (*(struct ball_start(*)[1]) & ball_kind)->lane = i;
+#endif
         *(const NJS_POINT3 **)((char *)&ball_kind + sizeof ball_kind -
                                sizeof(NJS_POINT3 *)) = pos;
         scenery_add(&ball_desc, &ball_kind);

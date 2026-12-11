@@ -337,6 +337,14 @@ static void cannon_s1_run(struct task *task)
         center.x = 0.0F;
         center.y = 0.0F;
         center.z = reach;
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a never-run copy of the store, which puts the
+         * break's 4.0 in FR15 and 5.0 in FR14 (0x0c90dc14 to 0x0c90dd20);
+         * without it, 6 of 884 words differ */
+        if (0) {
+            center.z = reach;
+        }
+#endif
         left_at.x = -SHOT_SIDE;
         left_at.y = 0.0F;
         left_at.z = reach;

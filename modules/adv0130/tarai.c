@@ -424,6 +424,10 @@ static void tarai_step(struct task *task)
             }
             work->mode = TARAI_FALLING;
         } break;
+#if REGION > REGION_JAPAN
+        case TARAI_FALLING:
+            break;
+#endif
         case TARAI_LANDED:
             player_set_mode(0, PLAYER_MODE_RESET);
             work->timer++;
@@ -457,7 +461,9 @@ static void tarai_step(struct task *task)
                 work->mode = TARAI_DONE;
             }
             break;
+#if REGION <= REGION_JAPAN
         case TARAI_FALLING:
+#endif
         case TARAI_DONE:
             break;
         }
@@ -570,6 +576,10 @@ static void tile_step(struct task *task)
             work->mode = TILE_DOWN_AWAY;
         }
         break;
+#if REGION > REGION_JAPAN
+    case TILE_DOWN_AWAY:
+        break;
+#endif
     case TILE_RISING:
         work->pos.y += TILE_SPEED(work);
         if (work->pos.y >= TILE_TOP(work)) {
@@ -587,8 +597,10 @@ static void tile_step(struct task *task)
         } else {
             work->mode = TILE_UP;
         }
+#if REGION <= REGION_JAPAN
         break;
     case TILE_DOWN_AWAY:
+#endif
         break;
     }
     tile_draw(task);

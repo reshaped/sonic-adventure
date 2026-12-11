@@ -1,0 +1,35 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV00F8.PRS, Tikal speaks through the Master Emerald
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb817a0
+C          0x0cb817a0  0x0cb81d54
+D          0x0cb81d54  0x0cb94d00
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev00f8/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev00f8/script.c                 P        0x0cb80020  0x0cb807fa
+events/ev00f8/script.c                 C        0x0cb817a0  0x0cb81cd2
+events/ev00f8/script.c                 D        0x0cb81d54  0x0cb81df4
+events/shared/rays.c                   P        0x0cb80800  0x0cb80960
+events/shared/rays.c                   D        0x0cb94a30  0x0cb94a34
+events/ev00f8/sprite.c                 P        0x0cb80960  0x0cb80ea0
+events/ev00f8/sprite.c                 C        0x0cb81cd4  0x0cb81d53
+events/ev00f8/sprite.c                 D        0x0cb94a34  0x0cb94cac
+events/shared/prop.c                   P        0x0cb80ea0  0x0cb811c0
+events/shared/prop.c                   D        0x0cb94cac  0x0cb94cd4
+events/shared/fade.c                   P        0x0cb811c0  0x0cb81380
+events/shared/fade.c                   D        0x0cb94cd4  0x0cb94cf4
+events/shared/sound.c                  P        0x0cb81380  0x0cb817a0
+events/shared/sound.c                  D        0x0cb94cf4  0x0cb94d00
+# position keys of a node of ev00f8_sonic_action's motion: it starts on 8, past the 4 bytes of 0xff after script.c's data, where that object's next item would start on 4, as another object's would: those 4 bytes are the linker's fill, as the fill rule takes them, or a last word of script.c's object. nothing with code links between script.c and rays.c, so its object holds data alone, or is script.c's, were that word its. angle keys meet it on 8 with no fill at 0x0cb81878, so the bytes don't say how far its object runs: the generated row from there may be its. that row's motion data names it through symbols.txt
+events/ev00f8/dat_0cb81788.c           D        0x0cb81df4  0x0cb81ee4
+# ev00f8_tikal_action_4 and its motion, the last items of an object: the action ends 4 past 8, and the 4 bytes of 0xff after it, to rays.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of the object. it meets motion data at 0x0cb93d40 on 8 with no fill, so the bytes don't say whether the generated row before it is its object's. script.c reads the action, and places its data elsewhere
+events/ev00f8/tikal_action_4.c         D        0x0cb94a1c  0x0cb94a30
+#
+# generated data ranges
+gen/ev00f8/d_0cb81ee4.c                D        0x0cb81ee4  0x0cb94a1c

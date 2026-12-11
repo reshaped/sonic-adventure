@@ -102,8 +102,33 @@ def _first(c, psg, csg, game, file_end, end, d, csg32, dsg32, b_end, b32_start, 
     }
 
 
+# Linker section alignment overrides for SHC 5.1 R03 builds (US 1.005 and
+# Europe 1.003), where the linked image aligns a section more strictly than
+# the compiled object declares:
+# - Event shared helpers and three stage/field sources start B on 8.
+# - palette.src starts P on 32 (source declares ALIGN=16).
+# - action.c and action_link.c start D on 32; text.c, hud.c, sai_textures.c
+#   and card.c start D on 8 (matching Japan's R32 8-byte data alignment).
+# - strt2.c opens D on 8 in US 1.005 and on 16 in Europe 1.003.
+_US_SECTION_ALIGNMENTS = {
+    ('events/shared/motion.c', 'B'): 8,
+    ('events/shared/weld.c', 'B'): 8,
+    ('events/shared/e101.c', 'B'): 8,
+    ('modules/adv02/monkey_cage.c', 'B'): 8,
+    ('modules/stg12/dat_0caa58d8.c', 'B'): 8,
+    ('modules/stg03/buyon.c', 'B'): 8,
+    ('src/draw/palette.src', 'P'): 32,
+    ('sdk/shinobi/strt2.c', 'D'): 8,
+    ('src/draw/action.c', 'D'): 32,
+    ('src/draw/action_link.c', 'D'): 32,
+    ('src/draw/text.c', 'D'): 8,
+    ('src/hud/hud.c', 'D'): 8,
+    ('src/enemy/sai_textures.c', 'D'): 8,
+    ('src/save/card.c', 'D'): 8,
+}
+
 # Per-region image layout constants. Regions inherit from their parent in
-# config/regions.txt.
+# config/regions.txt (so eu overrides only what differs from us).
 _JP = {
     **_first(
         c=0x8C1283CC, psg=0x8C6143E0, csg=0x8C6785EC,
@@ -129,7 +154,35 @@ _JP = {
     'DISC_DIR': 'SONICADV',
 }
 
-LAYOUTS = {'jp': _JP}
+_US = {
+    **_first(
+        c=0x8C111194, psg=0x8C5FBB20, csg=0x8C66C2C0,
+        game=(0x8C010180, 0x8C10B9A0), file_end=0x8C67C680, end=0x8C8EC040,
+        d=0x8C160600, csg32=0x8C673400, dsg32=0x8C67C600,
+        b_end=0x8C7AC8C8, b32_start=0x8C7AC8E0, b32_end=0x8C88E920,
+        bsg_end=0x8C8E9EEC, bsg32_start=0x8C8E9F00,
+        # In US/EU, C's last placement (_power.c) stops short of D's aligned start.
+        tails=(('C', 'D'), ('D', 'D32'), ('CSG', 'CSG32'), ('DSG', 'DSG32')),
+    ),
+    # mpvasec's table at 0x8CEDC3C0
+    'MOVIE_EXTENTS': (
+        ('PSGSFD00', 0x8CEB0B80, 0x8CEB255E), ('PSGSFD01', 0x8CEB2560, 0x8CEB2B82),
+        ('PSGSFD02', 0x8CEB2B84, 0x8CEB8B84), ('PSGSFD03', 0x8CEB8B84, 0x8CEB8B84),
+    ),
+    'B_ROBO_EXTENTS': (('D', 0x0C908EF8, 0x0C930268), ('R', 0x0C930268, 0x0C930268), ('B', 0x0C930268, 0x0C931760)),
+    'B_E101_R_EXTENTS': (('D', 0x0C907778, 0x0C92E208), ('B', 0x0C92E208, 0x0C92F840), ('R', 0x0C92F840, 0x0C92F840)),
+    'ADVERTISE_EXTENTS': (('B', 0x8C9610BC, 0x8C9E4C1C), ('DEND', 0x8C9E4C1C, 0x8C9E4C30)),
+    # EV0054 and EV0111 are distinct images in US/EU.
+    'EVENT_ALIASES': {'EV0177': 'EV0176', 'EV017B': 'EV017A'},
+    'SECTION_ALIGNMENTS': _US_SECTION_ALIGNMENTS,
+    # SHC 5.1 R03 starts data on 4 bytes and zero-pads code section tails to 32.
+    'GEN_START': 4,
+    'ZERO_TAILS': True,
+    'PROGRAMS': 248,
+    'DISC_DIR': 'SONICADV',
+}
+
+LAYOUTS = {'jp': _JP, 'us': _US}
 
 
 def layout(region=None):

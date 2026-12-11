@@ -6,15 +6,23 @@
 #include <sg_xpt.h>
 #include <sj.h>
 
+#if REGION <= REGION_JAPAN
 /* the records mwPlyInitSofdec and mwPlyCreateSofdec take, and the options in
  * the second. mwPlyInitSofdec reads none of MWS_PLY_INIT_SFD's fields. of
  * MWS_PLY_CPRM_SFD's fields, only ftype, dtype, work and wksize take effect */
+#else
+/* the records mwPlyInitSofdec and mwPlyCreateSofdec take. mwPlyInitSofdec
+ * reads none of MWS_PLY_INIT_SFD's fields. MWS_PLY_CPRM_SFD is the March 1999
+ * Sofdec's: mwPlyCreateSofdec sizes the handle by max_bps, max_width,
+ * max_height and nfrm_pool_wk, and lays it out in work */
+#endif
 typedef struct {
     Sint32 ftype;
     Sint32 hnmax;
     Sint32 vsync_mhz;
     Sint32 disp_latency;
 } MWS_PLY_INIT_SFD;
+#if REGION <= REGION_JAPAN
 typedef struct {
     Bool first_hpel;
 } MWS_PLY_OPT_SFD;
@@ -29,6 +37,18 @@ typedef struct {
     Sint8 *work;
     Sint32 wksize;
 } MWS_PLY_CPRM_SFD;
+#else
+typedef struct {
+    Sint32 ftype;
+    Sint32 max_bps;
+    Sint32 max_width;
+    Sint32 max_height;
+    Sint32 nfrm_pool_wk;
+    Sint8 *work;
+    Sint32 wksize;
+    Sint32 dtype;
+} MWS_PLY_CPRM_SFD;
+#endif
 /* the ftype of a system stream, its video and audio multiplexed, and the dtype
  * that has the renderer place the movie by its size */
 #define MWD_PLY_FTYPE_SFD 1
@@ -139,6 +159,9 @@ typedef struct _adx_talk {
     Sint8 execflag;
     Sint8 pstwait_flag;
     Sint8 pstready_flag;
+#if REGION > REGION_JAPAN
+    Sint8 pause_flag;
+#endif
 } ADX_TALK;
 typedef ADX_TALK *ADXT;
 extern ADX_TALK adxt_obj[ADXT_MAX_OBJ];
@@ -221,6 +244,14 @@ void ADXT_SetReloadSct(ADXT adxt, Sint32 minsct);
 Sint32 ADXT_GetNumSctIbuf(ADXT adxt);
 Sint32 ADXT_IsIbufSafety(ADXT adxt);
 Sint32 ADXT_IsCompleted(ADXT adxt);
+#if REGION > REGION_JAPAN
+/* sw 1 pauses a playing stream's sound output, sw 0 resumes it.
+ * ADXT_DiscardSmpl drops up to nsmpl samples from a paused stream's output and
+ * returns the count dropped. ADXT_SetPauseBuf sets nothing */
+void ADXT_Pause(ADXT adxt, Sint32 sw);
+Sint32 ADXT_DiscardSmpl(ADXT adxt, Sint32 nsmpl);
+Sint32 ADXT_SetPauseBuf(void);
+#endif
 Sint32 ADXT_GetErrCode(ADXT adxt);
 void ADXT_ClearErrCode(ADXT adxt);
 Sint32 ADXT_GetLpCnt(ADXT adxt);
@@ -527,6 +558,11 @@ void ADXRNA_Init(void);
 void ADXRNA_Finish(void);
 void ADXRNA_SetTransSw(ADXRNA rna, Sint32 sw);
 void ADXRNA_SetPlaySw(ADXRNA rna, Sint32 sw);
+#if REGION > REGION_JAPAN
+/* drops up to nsmpl samples the sound output holds, and returns the count
+ * dropped */
+Sint32 ADXRNA_DiscardData(ADXRNA rna, Sint32 nsmpl);
+#endif
 Sint32 ADXRNA_GetNumData(ADXRNA rna);
 /* returns 0, whatever the output holds */
 Sint32 ADXRNA_GetNumRoom(ADXRNA rna);

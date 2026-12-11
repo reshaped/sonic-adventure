@@ -167,6 +167,10 @@ static struct texture_pvm *preview_character_pvms[] = {
 };
 
 static struct task *preview_task;
+#if REGION > REGION_JAPAN
+/* set to 0 as the preview starts, and read nowhere */
+static Float dat_8c96134c;
+#endif
 /* preview_places, as preview_create copies them */
 static NJS_POINT3 preview_spots[STORIES];
 
@@ -445,6 +449,9 @@ struct task *preview_create(void)
         task->step = preview_step;
         task->draw = preview_draw;
         task->destructor = preview_destroy;
+#if REGION > REGION_JAPAN
+        dat_8c96134c = 0.0F;
+#endif
     }
     return task;
 }
@@ -454,6 +461,9 @@ void preview_kill(void)
     if (preview_task != NULL) {
         task_destroy(preview_task);
     }
+#if REGION > REGION_JAPAN
+    preview_task = NULL;
+#endif
 }
 
 void preview_set_chosen(int chosen)

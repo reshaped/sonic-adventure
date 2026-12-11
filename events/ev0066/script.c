@@ -99,7 +99,11 @@ void ev0066_script(int phase)
                    event_get_player(0)->work->pos.y + 180.0F,
                    event_get_player(0)->work->pos.z + 0.32F, 230);
         event_wait(1);
+#if REGION <= REGION_JAPAN
         event_voice_play(1450);
+#else
+        event_voice_play(916);
+#endif
         event_wait(1);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_1);

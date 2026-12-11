@@ -35,8 +35,13 @@ void draw_object(NJS_OBJECT *object, const struct draw_override *overrides);
 void point_toward(NJS_POINT3 *start, NJS_POINT3 *target, Float distance,
                   NJS_POINT3 *out);
 /* TRUE when spheres of these radii at these centers overlap, else FALSE */
+#if REGION <= REGION_JAPAN
 Bool spheres_overlap(NJS_POINT3 *center1, NJS_POINT3 *center2, Float radius1,
                      Float radius2);
+#else
+Bool spheres_overlap(NJS_POINT3 *center1, Float radius1, NJS_POINT3 *center2,
+                     Float radius2);
+#endif
 /* how far target lies ahead of angle, counting up: 0 to just under a full
  * turn, 0x10000 */
 Angle angle_forward_distance(Angle angle, Angle target);

@@ -1,0 +1,8 @@
+datum  monorail_transform_flags  D  0x00000000  32
+datum  monorail_car_shape  D  0x00000020  208
+datum  monorail_pose  D  0x000000f0  12
+datum  monorail_aboard  D  0x000000fc  4
+datum  monorail_run_flags  D  0x00000100  32
+datum  monorail_pose_pos  B  0x00000000  72
+datum  monorail_pose_ang  B  0x00000048  72
+datum  monorail_pose_scl  B  0x00000090  72

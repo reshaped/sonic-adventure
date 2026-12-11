@@ -22,6 +22,11 @@ enum screen {
     SCREEN_OPTIONS,
     SCREEN_GAME_BUG,
     SCREEN_TRIAL_MINI_GAME,
+#if REGION > REGION_JAPAN
+    SCREEN_EMBLEM_VIEW,
+    SCREEN_INTERNET_DEMO,
+    SCREEN_TV_SETTING,
+#endif
     /* the menus' task's own states as it closes the menus. SCREEN_CLOSE
      * waits for the last screen to fade out. SCREEN_CLOSED sets the menus'
      * result, and SCREEN_DONE then holds */
@@ -30,11 +35,21 @@ enum screen {
     SCREEN_DONE
 };
 
+#if REGION <= REGION_JAPAN
 /* the screens a screen goes back to and goes on to, as enum screen numbers
  * them */
+#else
+/* the screens a screen goes back to and goes on to, as enum screen numbers
+ * them. other is a second screen to go on to: the drive screen goes there
+ * without a card, and mode select from the trial menu's third item. the
+ * other screens leave it unread */
+#endif
 struct screen_links {
     int back;
     int next;
+#if REGION > REGION_JAPAN
+    int other;
+#endif
 };
 
 /* a screen of an entrance's list, with its links. a list ends at an entry

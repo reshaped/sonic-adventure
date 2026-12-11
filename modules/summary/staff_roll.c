@@ -18,6 +18,9 @@
 #include "summary/staff_roll.h"
 #include "system/bitmap.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/math.h"
 #include "system/pad.h"
 #include "system/task.h"
@@ -25,7 +28,11 @@
 #include "system/texture.h"
 #include "system/timer.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 7
+#else
+#define TEXT_1_LENGTH 13
+#endif
 #define TEXT_2_LENGTH 7
 #define TEXT_3_LENGTH 7
 #define TEXT_4_LENGTH 7
@@ -175,7 +182,11 @@
 #define TEXT_148_LENGTH 7
 #define TEXT_149_LENGTH 7
 #define TEXT_150_LENGTH 7
+#if REGION <= REGION_JAPAN
 #define TEXT_151_LENGTH 8
+#else
+#define TEXT_151_LENGTH 7
+#endif
 #define TEXT_152_LENGTH 8
 #define TEXT_153_LENGTH 8
 #define TEXT_154_LENGTH 8
@@ -250,7 +261,11 @@
 #define TEXT_223_LENGTH 8
 #define TEXT_224_LENGTH 8
 #define TEXT_225_LENGTH 8
+#if REGION <= REGION_JAPAN
 #define TEXT_226_LENGTH 9
+#else
+#define TEXT_226_LENGTH 8
+#endif
 #define TEXT_227_LENGTH 9
 #define TEXT_228_LENGTH 9
 #define TEXT_229_LENGTH 9
@@ -258,6 +273,7 @@
 #define TEXT_231_LENGTH 9
 #define TEXT_232_LENGTH 9
 #define TEXT_233_LENGTH 9
+#if REGION <= REGION_JAPAN
 #define TEXT_234_LENGTH 8
 #define TEXT_235_LENGTH 12
 #define TEXT_236_LENGTH 9
@@ -359,6 +375,109 @@
 #define TEXT_332_LENGTH 14
 #define TEXT_333_LENGTH 21
 #define TEXT_334_LENGTH 16
+#else
+#define TEXT_234_LENGTH 9
+#define TEXT_235_LENGTH 8
+#define TEXT_236_LENGTH 12
+#define TEXT_237_LENGTH 9
+#define TEXT_238_LENGTH 11
+#define TEXT_239_LENGTH 21
+#define TEXT_240_LENGTH 19
+#define TEXT_241_LENGTH 14
+#define TEXT_242_LENGTH 19
+#define TEXT_243_LENGTH 18
+#define TEXT_244_LENGTH 12
+#define TEXT_245_LENGTH 11
+#define TEXT_246_LENGTH 4
+#define TEXT_247_LENGTH 8
+#define TEXT_248_LENGTH 9
+#define TEXT_249_LENGTH 8
+#define TEXT_250_LENGTH 14
+#define TEXT_251_LENGTH 12
+#define TEXT_252_LENGTH 16
+#define TEXT_253_LENGTH 15
+#define TEXT_254_LENGTH 12
+#define TEXT_255_LENGTH 14
+#define TEXT_256_LENGTH 10
+#define TEXT_257_LENGTH 18
+#define TEXT_258_LENGTH 11
+#define TEXT_259_LENGTH 24
+#define TEXT_260_LENGTH 13
+#define TEXT_261_LENGTH 12
+#define TEXT_262_LENGTH 28
+#define TEXT_263_LENGTH 17
+#define TEXT_264_LENGTH 12
+#define TEXT_265_LENGTH 18
+#define TEXT_266_LENGTH 16
+#define TEXT_267_LENGTH 26
+#define TEXT_268_LENGTH 14
+#define TEXT_269_LENGTH 11
+#define TEXT_270_LENGTH 15
+#define TEXT_271_LENGTH 13
+#define TEXT_272_LENGTH 15
+#define TEXT_273_LENGTH 13
+#define TEXT_274_LENGTH 22
+#define TEXT_275_LENGTH 17
+#define TEXT_276_LENGTH 16
+#define TEXT_277_LENGTH 14
+#define TEXT_278_LENGTH 17
+#define TEXT_279_LENGTH 18
+#define TEXT_280_LENGTH 18
+#define TEXT_281_LENGTH 14
+#define TEXT_282_LENGTH 16
+#define TEXT_283_LENGTH 11
+#define TEXT_284_LENGTH 14
+#define TEXT_285_LENGTH 18
+#define TEXT_286_LENGTH 14
+#define TEXT_287_LENGTH 14
+#define TEXT_288_LENGTH 18
+#define TEXT_289_LENGTH 16
+#define TEXT_290_LENGTH 13
+#define TEXT_291_LENGTH 17
+#define TEXT_292_LENGTH 13
+#define TEXT_293_LENGTH 12
+#define TEXT_294_LENGTH 12
+#define TEXT_295_LENGTH 13
+#define TEXT_296_LENGTH 12
+#define TEXT_297_LENGTH 16
+#define TEXT_298_LENGTH 8
+#define TEXT_299_LENGTH 14
+#define TEXT_300_LENGTH 17
+#define TEXT_301_LENGTH 15
+#define TEXT_302_LENGTH 10
+#define TEXT_303_LENGTH 14
+#define TEXT_304_LENGTH 17
+#define TEXT_305_LENGTH 17
+#define TEXT_306_LENGTH 23
+#define TEXT_307_LENGTH 16
+#define TEXT_308_LENGTH 21
+#define TEXT_309_LENGTH 16
+#define TEXT_310_LENGTH 16
+#define TEXT_311_LENGTH 17
+#define TEXT_312_LENGTH 15
+#define TEXT_313_LENGTH 19
+#define TEXT_314_LENGTH 15
+#define TEXT_315_LENGTH 15
+#define TEXT_316_LENGTH 14
+#define TEXT_317_LENGTH 15
+#define TEXT_318_LENGTH 10
+#define TEXT_319_LENGTH 11
+#define TEXT_320_LENGTH 22
+#define TEXT_321_LENGTH 12
+#define TEXT_322_LENGTH 11
+#define TEXT_323_LENGTH 22
+#define TEXT_324_LENGTH 13
+#define TEXT_325_LENGTH 18
+#define TEXT_326_LENGTH 26
+#define TEXT_327_LENGTH 20
+#define TEXT_328_LENGTH 12
+#define TEXT_329_LENGTH 16
+#define TEXT_330_LENGTH 16
+#define TEXT_331_LENGTH 19
+#define TEXT_332_LENGTH 25
+#define TEXT_333_LENGTH 14
+#define TEXT_334_LENGTH 21
+#endif
 #define TEXT_335_LENGTH 15
 #define TEXT_336_LENGTH 10
 #define TEXT_337_LENGTH 17
@@ -376,6 +495,7 @@
 #define TEXT_349_LENGTH 18
 #define TEXT_350_LENGTH 7
 #define TEXT_351_LENGTH 17
+#if REGION <= REGION_JAPAN
 #define TEXT_352_LENGTH 22
 #define TEXT_353_LENGTH 12
 #define TEXT_354_LENGTH 20
@@ -585,9 +705,221 @@
 #define TEXT_558_LENGTH 15
 #define TEXT_559_LENGTH 10
 #define TEXT_560_LENGTH 14
+#else
+#define TEXT_352_LENGTH 20
+#define TEXT_353_LENGTH 15
+#define TEXT_354_LENGTH 14
+#define TEXT_355_LENGTH 27
+#define TEXT_356_LENGTH 24
+#define TEXT_357_LENGTH 13
+#define TEXT_358_LENGTH 17
+#define TEXT_359_LENGTH 20
+#define TEXT_360_LENGTH 17
+#define TEXT_361_LENGTH 23
+#define TEXT_362_LENGTH 13
+#define TEXT_363_LENGTH 15
+#define TEXT_364_LENGTH 19
+#define TEXT_365_LENGTH 13
+#define TEXT_366_LENGTH 16
+#define TEXT_367_LENGTH 13
+#define TEXT_368_LENGTH 25
+#define TEXT_369_LENGTH 23
+#define TEXT_370_LENGTH 13
+#define TEXT_371_LENGTH 15
+#define TEXT_372_LENGTH 22
+#define TEXT_373_LENGTH 16
+#define TEXT_374_LENGTH 24
+#define TEXT_375_LENGTH 12
+#define TEXT_376_LENGTH 21
+#define TEXT_377_LENGTH 10
+#define TEXT_378_LENGTH 13
+#define TEXT_379_LENGTH 19
+#define TEXT_380_LENGTH 16
+#define TEXT_381_LENGTH 12
+#define TEXT_382_LENGTH 13
+#define TEXT_383_LENGTH 19
+#define TEXT_384_LENGTH 14
+#define TEXT_385_LENGTH 14
+#define TEXT_386_LENGTH 17
+#define TEXT_387_LENGTH 17
+#define TEXT_388_LENGTH 15
+#define TEXT_389_LENGTH 20
+#define TEXT_390_LENGTH 18
+#define TEXT_391_LENGTH 16
+#define TEXT_392_LENGTH 15
+#define TEXT_393_LENGTH 14
+#define TEXT_394_LENGTH 17
+#define TEXT_395_LENGTH 15
+#define TEXT_396_LENGTH 10
+#define TEXT_397_LENGTH 12
+#define TEXT_398_LENGTH 11
+#define TEXT_399_LENGTH 17
+#define TEXT_400_LENGTH 14
+#define TEXT_401_LENGTH 20
+#define TEXT_402_LENGTH 9
+#define TEXT_403_LENGTH 27
+#define TEXT_404_LENGTH 11
+#define TEXT_405_LENGTH 24
+#define TEXT_406_LENGTH 12
+#define TEXT_407_LENGTH 19
+#define TEXT_408_LENGTH 15
+#define TEXT_409_LENGTH 24
+#define TEXT_410_LENGTH 20
+#define TEXT_411_LENGTH 28
+#define TEXT_412_LENGTH 10
+#define TEXT_413_LENGTH 22
+#define TEXT_414_LENGTH 15
+#define TEXT_415_LENGTH 15
+#define TEXT_416_LENGTH 12
+#define TEXT_417_LENGTH 11
+#define TEXT_418_LENGTH 27
+#define TEXT_419_LENGTH 15
+#define TEXT_420_LENGTH 19
+#define TEXT_421_LENGTH 15
+#define TEXT_422_LENGTH 13
+#define TEXT_423_LENGTH 14
+#define TEXT_424_LENGTH 13
+#define TEXT_425_LENGTH 16
+#define TEXT_426_LENGTH 15
+#define TEXT_427_LENGTH 13
+#define TEXT_428_LENGTH 24
+#define TEXT_429_LENGTH 17
+#define TEXT_430_LENGTH 42
+#define TEXT_431_LENGTH 17
+#define TEXT_432_LENGTH 26
+#define TEXT_433_LENGTH 30
+#define TEXT_434_LENGTH 24
+#define TEXT_435_LENGTH 30
+#define TEXT_436_LENGTH 32
+#define TEXT_437_LENGTH 17
+#define TEXT_438_LENGTH 20
+#define TEXT_439_LENGTH 19
+#define TEXT_440_LENGTH 19
+#define TEXT_441_LENGTH 13
+#define TEXT_442_LENGTH 15
+#define TEXT_443_LENGTH 14
+#define TEXT_444_LENGTH 31
+#define TEXT_445_LENGTH 38
+#define TEXT_446_LENGTH 37
+#define TEXT_447_LENGTH 22
+#define TEXT_448_LENGTH 39
+#define TEXT_449_LENGTH 25
+#define TEXT_450_LENGTH 16
+#define TEXT_451_LENGTH 29
+#define TEXT_452_LENGTH 25
+#define TEXT_453_LENGTH 19
+#define TEXT_454_LENGTH 31
+#define TEXT_455_LENGTH 33
+#define TEXT_456_LENGTH 9
+#define TEXT_457_LENGTH 6
+#define TEXT_458_LENGTH 13
+#define TEXT_459_LENGTH 12
+#define TEXT_460_LENGTH 9
+#define TEXT_461_LENGTH 15
+#define TEXT_462_LENGTH 9
+#define TEXT_463_LENGTH 15
+#define TEXT_464_LENGTH 11
+#define TEXT_465_LENGTH 11
+#define TEXT_466_LENGTH 13
+#define TEXT_467_LENGTH 7
+#define TEXT_468_LENGTH 13
+#define TEXT_469_LENGTH 9
+#define TEXT_470_LENGTH 13
+#define TEXT_471_LENGTH 4
+#define TEXT_472_LENGTH 13
+#define TEXT_473_LENGTH 8
+#define TEXT_474_LENGTH 14
+#define TEXT_475_LENGTH 8
+#define TEXT_476_LENGTH 5
+#define TEXT_477_LENGTH 10
+#define TEXT_478_LENGTH 13
+#define TEXT_479_LENGTH 9
+#define TEXT_480_LENGTH 15
+#define TEXT_481_LENGTH 10
+#define TEXT_482_LENGTH 15
+#define TEXT_483_LENGTH 12
+#define TEXT_484_LENGTH 14
+#define TEXT_485_LENGTH 21
+#define TEXT_486_LENGTH 10
+#define TEXT_487_LENGTH 23
+#define TEXT_488_LENGTH 15
+#define TEXT_489_LENGTH 18
+#define TEXT_490_LENGTH 15
+#define TEXT_491_LENGTH 14
+#define TEXT_492_LENGTH 25
+#define TEXT_493_LENGTH 16
+#define TEXT_494_LENGTH 14
+#define TEXT_495_LENGTH 17
+#define TEXT_496_LENGTH 12
+#define TEXT_497_LENGTH 12
+#define TEXT_498_LENGTH 12
+#define TEXT_499_LENGTH 9
+#define TEXT_500_LENGTH 10
+#define TEXT_501_LENGTH 10
+#define TEXT_502_LENGTH 13
+#define TEXT_503_LENGTH 22
+#define TEXT_504_LENGTH 14
+#define TEXT_505_LENGTH 15
+#define TEXT_506_LENGTH 22
+#define TEXT_507_LENGTH 12
+#define TEXT_508_LENGTH 9
+#define TEXT_509_LENGTH 13
+#define TEXT_510_LENGTH 13
+#define TEXT_511_LENGTH 24
+#define TEXT_512_LENGTH 13
+#define TEXT_513_LENGTH 13
+#define TEXT_514_LENGTH 16
+#define TEXT_515_LENGTH 18
+#define TEXT_516_LENGTH 12
+#define TEXT_517_LENGTH 13
+#define TEXT_518_LENGTH 12
+#define TEXT_519_LENGTH 12
+#define TEXT_520_LENGTH 12
+#define TEXT_521_LENGTH 11
+#define TEXT_522_LENGTH 16
+#define TEXT_523_LENGTH 25
+#define TEXT_524_LENGTH 30
+#define TEXT_525_LENGTH 12
+#define TEXT_526_LENGTH 18
+#define TEXT_527_LENGTH 18
+#define TEXT_528_LENGTH 21
+#define TEXT_529_LENGTH 20
+#define TEXT_530_LENGTH 20
+#define TEXT_531_LENGTH 16
+#define TEXT_532_LENGTH 16
+#define TEXT_533_LENGTH 20
+#define TEXT_534_LENGTH 15
+#define TEXT_535_LENGTH 15
+#define TEXT_536_LENGTH 11
+#define TEXT_537_LENGTH 14
+#define TEXT_538_LENGTH 12
+#define TEXT_539_LENGTH 14
+#define TEXT_540_LENGTH 14
+#define TEXT_541_LENGTH 16
+#define TEXT_542_LENGTH 22
+#define TEXT_543_LENGTH 14
+#define TEXT_544_LENGTH 14
+#define TEXT_545_LENGTH 14
+#define TEXT_546_LENGTH 13
+#define TEXT_547_LENGTH 15
+#define TEXT_548_LENGTH 13
+#define TEXT_549_LENGTH 18
+#define TEXT_550_LENGTH 13
+#define TEXT_551_LENGTH 20
+#define TEXT_552_LENGTH 13
+#define TEXT_553_LENGTH 12
+#define TEXT_554_LENGTH 15
+#define TEXT_555_LENGTH 14
+#define TEXT_556_LENGTH 19
+#define TEXT_557_LENGTH 10
+#define TEXT_558_LENGTH 14
+#define TEXT_559_LENGTH 16
+#define TEXT_560_LENGTH 16
+#endif
 #define TEXT_561_LENGTH 14
 #define TEXT_562_LENGTH 15
 #define TEXT_563_LENGTH 16
+#if REGION <= REGION_JAPAN
 #define TEXT_564_LENGTH 10
 #define TEXT_565_LENGTH 14
 #define TEXT_566_LENGTH 13
@@ -630,6 +962,82 @@
 #define TEXT_603_LENGTH 12
 #define TEXT_604_LENGTH 21
 #include "summary/staff_roll/text.inc"
+#else
+#define TEXT_564_LENGTH 15
+#define TEXT_565_LENGTH 12
+#define TEXT_566_LENGTH 13
+#define TEXT_567_LENGTH 15
+#define TEXT_568_LENGTH 13
+#define TEXT_569_LENGTH 12
+#define TEXT_570_LENGTH 14
+#define TEXT_571_LENGTH 11
+#define TEXT_572_LENGTH 9
+#define TEXT_573_LENGTH 7
+#define TEXT_574_LENGTH 23
+#define TEXT_575_LENGTH 18
+#define TEXT_576_LENGTH 22
+#define TEXT_577_LENGTH 13
+#define TEXT_578_LENGTH 16
+#define TEXT_579_LENGTH 15
+#define TEXT_580_LENGTH 10
+#define TEXT_581_LENGTH 14
+#define TEXT_582_LENGTH 14
+#define TEXT_583_LENGTH 15
+#define TEXT_584_LENGTH 16
+#define TEXT_585_LENGTH 10
+#define TEXT_586_LENGTH 14
+#define TEXT_587_LENGTH 13
+#define TEXT_588_LENGTH 12
+#define TEXT_589_LENGTH 15
+#define TEXT_590_LENGTH 24
+#define TEXT_591_LENGTH 23
+#define TEXT_592_LENGTH 12
+#define TEXT_593_LENGTH 13
+#define TEXT_594_LENGTH 13
+#define TEXT_595_LENGTH 17
+#define TEXT_596_LENGTH 16
+#define TEXT_597_LENGTH 17
+#define TEXT_598_LENGTH 15
+#define TEXT_599_LENGTH 14
+#define TEXT_600_LENGTH 14
+#define TEXT_601_LENGTH 18
+#define TEXT_602_LENGTH 12
+#define TEXT_603_LENGTH 19
+#define TEXT_604_LENGTH 11
+#define TEXT_605_LENGTH 11
+#define TEXT_606_LENGTH 15
+#define TEXT_607_LENGTH 14
+#define TEXT_608_LENGTH 16
+#define TEXT_609_LENGTH 23
+#define TEXT_610_LENGTH 16
+#define TEXT_611_LENGTH 15
+#define TEXT_612_LENGTH 15
+#define TEXT_613_LENGTH 15
+#define TEXT_614_LENGTH 12
+#define TEXT_615_LENGTH 19
+#define TEXT_616_LENGTH 18
+#define TEXT_617_LENGTH 14
+#define TEXT_618_LENGTH 13
+#define TEXT_619_LENGTH 14
+#define TEXT_620_LENGTH 13
+#define TEXT_621_LENGTH 16
+#define TEXT_622_LENGTH 27
+#define TEXT_623_LENGTH 28
+#define TEXT_624_LENGTH 14
+#define TEXT_625_LENGTH 12
+#define TEXT_626_LENGTH 14
+#define TEXT_627_LENGTH 13
+#define TEXT_628_LENGTH 20
+#define TEXT_629_LENGTH 10
+#define TEXT_630_LENGTH 9
+#define TEXT_631_LENGTH 8
+#define TEXT_632_LENGTH 24
+#define TEXT_633_LENGTH 15
+#define TEXT_634_LENGTH 12
+#define TEXT_635_LENGTH 21
+#include "summary/staff_roll/text.inc"
+#include "summary/staff_roll/values.inc"
+#endif
 
 /* the stories, as menu_get_story numbers them: the six characters', then
  * Super Sonic's */
@@ -784,236 +1192,437 @@ struct stills {
     struct staff_stills *stills;
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME sonic_stills_0_textures[9] = {
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0}, {TEXT_3, 0, 0},
     {TEXT_4, 0, 0}, {TEXT_5, 0, 0}, {TEXT_6, 0, 0},
     {TEXT_7, 0, 0}, {TEXT_8, 0, 0}, {TEXT_9, 0, 0},
 };
+#else
+static NJS_TEXNAME sonic_stills_0_textures[9] = {
+    {TEXT_2, 0, 0}, {TEXT_3, 0, 0}, {TEXT_4, 0, 0},
+    {TEXT_5, 0, 0}, {TEXT_6, 0, 0}, {TEXT_7, 0, 0},
+    {TEXT_8, 0, 0}, {TEXT_9, 0, 0}, {TEXT_10, 0, 0},
+};
+#endif
 static NJS_TEXLIST sonic_stills_0_texlist = {
 #include "summary/staff_roll/sonic_stills_0_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME sonic_stills_1_textures[10] = {
     {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0}, {TEXT_13, 0, 0},
     {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0}, {TEXT_17, 0, 0},
     {TEXT_18, 0, 0}, {TEXT_19, 0, 0},
 };
+#else
+static NJS_TEXNAME sonic_stills_1_textures[10] = {
+    {TEXT_11, 0, 0}, {TEXT_12, 0, 0}, {TEXT_13, 0, 0}, {TEXT_14, 0, 0},
+    {TEXT_15, 0, 0}, {TEXT_16, 0, 0}, {TEXT_17, 0, 0}, {TEXT_18, 0, 0},
+    {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
+};
+#endif
 static NJS_TEXLIST sonic_stills_1_texlist = {
 #include "summary/staff_roll/sonic_stills_1_texlist.inc"
 };
 static NJS_TEXNAME sonic_stills_2_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_20, 0, 0}, {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0},
     {TEXT_24, 0, 0}, {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0},
+#else
+    {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0}, {TEXT_24, 0, 0},
+    {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0}, {TEXT_28, 0, 0},
+#endif
 };
 static NJS_TEXLIST sonic_stills_2_texlist = {
 #include "summary/staff_roll/sonic_stills_2_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tails_stills_0_textures[9] = {
     {TEXT_28, 0, 0}, {TEXT_29, 0, 0}, {TEXT_30, 0, 0},
     {TEXT_31, 0, 0}, {TEXT_32, 0, 0}, {TEXT_33, 0, 0},
     {TEXT_34, 0, 0}, {TEXT_35, 0, 0}, {TEXT_36, 0, 0},
 };
+#else
+static NJS_TEXNAME tails_stills_0_textures[9] = {
+    {TEXT_29, 0, 0}, {TEXT_30, 0, 0}, {TEXT_31, 0, 0},
+    {TEXT_32, 0, 0}, {TEXT_33, 0, 0}, {TEXT_34, 0, 0},
+    {TEXT_35, 0, 0}, {TEXT_36, 0, 0}, {TEXT_37, 0, 0},
+};
+#endif
 static NJS_TEXLIST tails_stills_0_texlist = {
 #include "summary/staff_roll/tails_stills_0_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tails_stills_1_textures[10] = {
     {TEXT_37, 0, 0}, {TEXT_38, 0, 0}, {TEXT_39, 0, 0}, {TEXT_40, 0, 0},
     {TEXT_41, 0, 0}, {TEXT_42, 0, 0}, {TEXT_43, 0, 0}, {TEXT_44, 0, 0},
     {TEXT_45, 0, 0}, {TEXT_46, 0, 0},
 };
+#else
+static NJS_TEXNAME tails_stills_1_textures[10] = {
+    {TEXT_38, 0, 0}, {TEXT_39, 0, 0}, {TEXT_40, 0, 0}, {TEXT_41, 0, 0},
+    {TEXT_42, 0, 0}, {TEXT_43, 0, 0}, {TEXT_44, 0, 0}, {TEXT_45, 0, 0},
+    {TEXT_46, 0, 0}, {TEXT_47, 0, 0},
+};
+#endif
 static NJS_TEXLIST tails_stills_1_texlist = {
 #include "summary/staff_roll/tails_stills_1_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tails_stills_2_textures[4] = {
     {TEXT_47, 0, 0},
     {TEXT_48, 0, 0},
     {TEXT_49, 0, 0},
     {TEXT_50, 0, 0},
 };
+#else
+static NJS_TEXNAME tails_stills_2_textures[4] = {
+    {TEXT_48, 0, 0},
+    {TEXT_49, 0, 0},
+    {TEXT_50, 0, 0},
+    {TEXT_51, 0, 0},
+};
+#endif
 static NJS_TEXLIST tails_stills_2_texlist = {
 #include "summary/staff_roll/tails_stills_2_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME knuckles_stills_0_textures[9] = {
     {TEXT_51, 0, 0}, {TEXT_52, 0, 0}, {TEXT_53, 0, 0},
     {TEXT_54, 0, 0}, {TEXT_55, 0, 0}, {TEXT_56, 0, 0},
     {TEXT_57, 0, 0}, {TEXT_58, 0, 0}, {TEXT_59, 0, 0},
 };
+#else
+static NJS_TEXNAME knuckles_stills_0_textures[9] = {
+    {TEXT_52, 0, 0}, {TEXT_53, 0, 0}, {TEXT_54, 0, 0},
+    {TEXT_55, 0, 0}, {TEXT_56, 0, 0}, {TEXT_57, 0, 0},
+    {TEXT_58, 0, 0}, {TEXT_59, 0, 0}, {TEXT_60, 0, 0},
+};
+#endif
 static NJS_TEXLIST knuckles_stills_0_texlist = {
 #include "summary/staff_roll/knuckles_stills_0_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME knuckles_stills_1_textures[10] = {
     {TEXT_60, 0, 0}, {TEXT_61, 0, 0}, {TEXT_62, 0, 0}, {TEXT_63, 0, 0},
     {TEXT_64, 0, 0}, {TEXT_65, 0, 0}, {TEXT_66, 0, 0}, {TEXT_67, 0, 0},
     {TEXT_68, 0, 0}, {TEXT_69, 0, 0},
 };
+#else
+static NJS_TEXNAME knuckles_stills_1_textures[10] = {
+    {TEXT_61, 0, 0}, {TEXT_62, 0, 0}, {TEXT_63, 0, 0}, {TEXT_64, 0, 0},
+    {TEXT_65, 0, 0}, {TEXT_66, 0, 0}, {TEXT_67, 0, 0}, {TEXT_68, 0, 0},
+    {TEXT_69, 0, 0}, {TEXT_70, 0, 0},
+};
+#endif
 static NJS_TEXLIST knuckles_stills_1_texlist = {
 #include "summary/staff_roll/knuckles_stills_1_texlist.inc"
 };
 static NJS_TEXNAME knuckles_stills_2_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_70, 0, 0}, {TEXT_71, 0, 0}, {TEXT_72, 0, 0}, {TEXT_73, 0, 0},
     {TEXT_74, 0, 0}, {TEXT_75, 0, 0}, {TEXT_76, 0, 0}, {TEXT_77, 0, 0},
+#else
+    {TEXT_71, 0, 0}, {TEXT_72, 0, 0}, {TEXT_73, 0, 0}, {TEXT_74, 0, 0},
+    {TEXT_75, 0, 0}, {TEXT_76, 0, 0}, {TEXT_77, 0, 0}, {TEXT_78, 0, 0},
+#endif
 };
 static NJS_TEXLIST knuckles_stills_2_texlist = {
 #include "summary/staff_roll/knuckles_stills_2_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME amy_stills_0_textures[9] = {
     {TEXT_78, 0, 0}, {TEXT_79, 0, 0}, {TEXT_80, 0, 0},
     {TEXT_81, 0, 0}, {TEXT_82, 0, 0}, {TEXT_83, 0, 0},
     {TEXT_84, 0, 0}, {TEXT_85, 0, 0}, {TEXT_86, 0, 0},
 };
+#else
+static NJS_TEXNAME amy_stills_0_textures[9] = {
+    {TEXT_79, 0, 0}, {TEXT_80, 0, 0}, {TEXT_81, 0, 0},
+    {TEXT_82, 0, 0}, {TEXT_83, 0, 0}, {TEXT_84, 0, 0},
+    {TEXT_85, 0, 0}, {TEXT_86, 0, 0}, {TEXT_87, 0, 0},
+};
+#endif
 static NJS_TEXLIST amy_stills_0_texlist = {
 #include "summary/staff_roll/amy_stills_0_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME amy_stills_1_textures[9] = {
     {TEXT_87, 0, 0}, {TEXT_88, 0, 0}, {TEXT_89, 0, 0},
     {TEXT_90, 0, 0}, {TEXT_91, 0, 0}, {TEXT_92, 0, 0},
     {TEXT_93, 0, 0}, {TEXT_94, 0, 0}, {TEXT_95, 0, 0},
 };
+#else
+static NJS_TEXNAME amy_stills_1_textures[9] = {
+    {TEXT_88, 0, 0}, {TEXT_89, 0, 0}, {TEXT_90, 0, 0},
+    {TEXT_91, 0, 0}, {TEXT_92, 0, 0}, {TEXT_93, 0, 0},
+    {TEXT_94, 0, 0}, {TEXT_95, 0, 0}, {TEXT_96, 0, 0},
+};
+#endif
 static NJS_TEXLIST amy_stills_1_texlist = {
 #include "summary/staff_roll/amy_stills_1_texlist.inc"
 };
 static NJS_TEXNAME amy_stills_2_textures[5] = {
+#if REGION <= REGION_JAPAN
     {TEXT_96, 0, 0}, {TEXT_97, 0, 0},  {TEXT_98, 0, 0},
     {TEXT_99, 0, 0}, {TEXT_100, 0, 0},
+#else
+    {TEXT_97, 0, 0},  {TEXT_98, 0, 0},  {TEXT_99, 0, 0},
+    {TEXT_100, 0, 0}, {TEXT_101, 0, 0},
+#endif
 };
 static NJS_TEXLIST amy_stills_2_texlist = {
 #include "summary/staff_roll/amy_stills_2_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME big_stills_0_textures[9] = {
     {TEXT_101, 0, 0}, {TEXT_102, 0, 0}, {TEXT_103, 0, 0},
     {TEXT_104, 0, 0}, {TEXT_105, 0, 0}, {TEXT_106, 0, 0},
     {TEXT_107, 0, 0}, {TEXT_108, 0, 0}, {TEXT_109, 0, 0},
 };
+#else
+static NJS_TEXNAME big_stills_0_textures[9] = {
+    {TEXT_102, 0, 0}, {TEXT_103, 0, 0}, {TEXT_104, 0, 0},
+    {TEXT_105, 0, 0}, {TEXT_106, 0, 0}, {TEXT_107, 0, 0},
+    {TEXT_108, 0, 0}, {TEXT_109, 0, 0}, {TEXT_110, 0, 0},
+};
+#endif
 static NJS_TEXLIST big_stills_0_texlist = {
 #include "summary/staff_roll/big_stills_0_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME big_stills_1_textures[10] = {
     {TEXT_110, 0, 0}, {TEXT_111, 0, 0}, {TEXT_112, 0, 0}, {TEXT_113, 0, 0},
     {TEXT_114, 0, 0}, {TEXT_115, 0, 0}, {TEXT_116, 0, 0}, {TEXT_117, 0, 0},
     {TEXT_118, 0, 0}, {TEXT_119, 0, 0},
 };
+#else
+static NJS_TEXNAME big_stills_1_textures[10] = {
+    {TEXT_111, 0, 0}, {TEXT_112, 0, 0}, {TEXT_113, 0, 0}, {TEXT_114, 0, 0},
+    {TEXT_115, 0, 0}, {TEXT_116, 0, 0}, {TEXT_117, 0, 0}, {TEXT_118, 0, 0},
+    {TEXT_119, 0, 0}, {TEXT_120, 0, 0},
+};
+#endif
 static NJS_TEXLIST big_stills_1_texlist = {
 #include "summary/staff_roll/big_stills_1_texlist.inc"
 };
 static NJS_TEXNAME big_stills_2_textures[5] = {
+#if REGION <= REGION_JAPAN
     {TEXT_120, 0, 0}, {TEXT_121, 0, 0}, {TEXT_122, 0, 0},
     {TEXT_123, 0, 0}, {TEXT_124, 0, 0},
+#else
+    {TEXT_121, 0, 0}, {TEXT_122, 0, 0}, {TEXT_123, 0, 0},
+    {TEXT_124, 0, 0}, {TEXT_125, 0, 0},
+#endif
 };
 static NJS_TEXLIST big_stills_2_texlist = {
 #include "summary/staff_roll/big_stills_2_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e102_stills_0_textures[9] = {
     {TEXT_125, 0, 0}, {TEXT_126, 0, 0}, {TEXT_127, 0, 0},
     {TEXT_128, 0, 0}, {TEXT_129, 0, 0}, {TEXT_130, 0, 0},
     {TEXT_131, 0, 0}, {TEXT_132, 0, 0}, {TEXT_133, 0, 0},
 };
+#else
+static NJS_TEXNAME e102_stills_0_textures[9] = {
+    {TEXT_126, 0, 0}, {TEXT_127, 0, 0}, {TEXT_128, 0, 0},
+    {TEXT_129, 0, 0}, {TEXT_130, 0, 0}, {TEXT_131, 0, 0},
+    {TEXT_132, 0, 0}, {TEXT_133, 0, 0}, {TEXT_134, 0, 0},
+};
+#endif
 static NJS_TEXLIST e102_stills_0_texlist = {
 #include "summary/staff_roll/e102_stills_0_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e102_stills_1_textures[10] = {
     {TEXT_134, 0, 0}, {TEXT_135, 0, 0}, {TEXT_136, 0, 0}, {TEXT_137, 0, 0},
     {TEXT_138, 0, 0}, {TEXT_139, 0, 0}, {TEXT_140, 0, 0}, {TEXT_141, 0, 0},
     {TEXT_142, 0, 0}, {TEXT_143, 0, 0},
 };
+#else
+static NJS_TEXNAME e102_stills_1_textures[10] = {
+    {TEXT_135, 0, 0}, {TEXT_136, 0, 0}, {TEXT_137, 0, 0}, {TEXT_138, 0, 0},
+    {TEXT_139, 0, 0}, {TEXT_140, 0, 0}, {TEXT_141, 0, 0}, {TEXT_142, 0, 0},
+    {TEXT_143, 0, 0}, {TEXT_144, 0, 0},
+};
+#endif
 static NJS_TEXLIST e102_stills_1_texlist = {
 #include "summary/staff_roll/e102_stills_1_texlist.inc"
 };
 static NJS_TEXNAME e102_stills_2_textures[7] = {
+#if REGION <= REGION_JAPAN
     {TEXT_144, 0, 0}, {TEXT_145, 0, 0}, {TEXT_146, 0, 0}, {TEXT_147, 0, 0},
     {TEXT_148, 0, 0}, {TEXT_149, 0, 0}, {TEXT_150, 0, 0},
+#else
+    {TEXT_145, 0, 0}, {TEXT_146, 0, 0}, {TEXT_147, 0, 0}, {TEXT_148, 0, 0},
+    {TEXT_149, 0, 0}, {TEXT_150, 0, 0}, {TEXT_151, 0, 0},
+#endif
 };
 static NJS_TEXLIST e102_stills_2_texlist = {
 #include "summary/staff_roll/e102_stills_2_texlist.inc"
 };
 static NJS_TEXNAME supersonic_stills_0_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_151, 0, 0}, {TEXT_152, 0, 0}, {TEXT_153, 0, 0}, {TEXT_154, 0, 0},
     {TEXT_155, 0, 0}, {TEXT_156, 0, 0}, {TEXT_157, 0, 0}, {TEXT_158, 0, 0},
+#else
+    {TEXT_152, 0, 0}, {TEXT_153, 0, 0}, {TEXT_154, 0, 0}, {TEXT_155, 0, 0},
+    {TEXT_156, 0, 0}, {TEXT_157, 0, 0}, {TEXT_158, 0, 0}, {TEXT_159, 0, 0},
+#endif
 };
 static NJS_TEXLIST supersonic_stills_0_texlist = {
 #include "summary/staff_roll/supersonic_stills_0_texlist.inc"
 };
 static NJS_TEXNAME supersonic_stills_1_textures[6] = {
+#if REGION <= REGION_JAPAN
     {TEXT_159, 0, 0}, {TEXT_160, 0, 0}, {TEXT_161, 0, 0},
     {TEXT_162, 0, 0}, {TEXT_163, 0, 0}, {TEXT_164, 0, 0},
+#else
+    {TEXT_160, 0, 0}, {TEXT_161, 0, 0}, {TEXT_162, 0, 0},
+    {TEXT_163, 0, 0}, {TEXT_164, 0, 0}, {TEXT_165, 0, 0},
+#endif
 };
 static NJS_TEXLIST supersonic_stills_1_texlist = {
 #include "summary/staff_roll/supersonic_stills_1_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME supersonic_stills_2_textures[10] = {
     {TEXT_165, 0, 0}, {TEXT_166, 0, 0}, {TEXT_167, 0, 0}, {TEXT_168, 0, 0},
     {TEXT_169, 0, 0}, {TEXT_170, 0, 0}, {TEXT_171, 0, 0}, {TEXT_172, 0, 0},
     {TEXT_173, 0, 0}, {TEXT_174, 0, 0},
 };
+#else
+static NJS_TEXNAME supersonic_stills_2_textures[10] = {
+    {TEXT_166, 0, 0}, {TEXT_167, 0, 0}, {TEXT_168, 0, 0}, {TEXT_169, 0, 0},
+    {TEXT_170, 0, 0}, {TEXT_171, 0, 0}, {TEXT_172, 0, 0}, {TEXT_173, 0, 0},
+    {TEXT_174, 0, 0}, {TEXT_175, 0, 0},
+};
+#endif
 static NJS_TEXLIST supersonic_stills_2_texlist = {
 #include "summary/staff_roll/supersonic_stills_2_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME supersonic_stills_3_textures[3] = {
     {TEXT_175, 0, 0},
     {TEXT_176, 0, 0},
     {TEXT_177, 0, 0},
 };
+#else
+static NJS_TEXNAME supersonic_stills_3_textures[3] = {
+    {TEXT_176, 0, 0},
+    {TEXT_177, 0, 0},
+    {TEXT_178, 0, 0},
+};
+#endif
 static NJS_TEXLIST supersonic_stills_3_texlist = {
 #include "summary/staff_roll/supersonic_stills_3_texlist.inc"
 };
 static NJS_TEXNAME sonic_last_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_178, 0, 0}, {TEXT_179, 0, 0}, {TEXT_180, 0, 0}, {TEXT_181, 0, 0},
     {TEXT_182, 0, 0}, {TEXT_183, 0, 0}, {TEXT_184, 0, 0}, {TEXT_185, 0, 0},
+#else
+    {TEXT_179, 0, 0}, {TEXT_180, 0, 0}, {TEXT_181, 0, 0}, {TEXT_182, 0, 0},
+    {TEXT_183, 0, 0}, {TEXT_184, 0, 0}, {TEXT_185, 0, 0}, {TEXT_186, 0, 0},
+#endif
 };
 static NJS_TEXLIST sonic_last_texlist = {
 #include "summary/staff_roll/sonic_last_texlist.inc"
 };
 static NJS_TEXNAME tails_last_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_186, 0, 0}, {TEXT_187, 0, 0}, {TEXT_188, 0, 0}, {TEXT_189, 0, 0},
     {TEXT_190, 0, 0}, {TEXT_191, 0, 0}, {TEXT_192, 0, 0}, {TEXT_193, 0, 0},
+#else
+    {TEXT_187, 0, 0}, {TEXT_188, 0, 0}, {TEXT_189, 0, 0}, {TEXT_190, 0, 0},
+    {TEXT_191, 0, 0}, {TEXT_192, 0, 0}, {TEXT_193, 0, 0}, {TEXT_194, 0, 0},
+#endif
 };
 static NJS_TEXLIST tails_last_texlist = {
 #include "summary/staff_roll/tails_last_texlist.inc"
 };
 static NJS_TEXNAME knuckles_last_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_194, 0, 0}, {TEXT_195, 0, 0}, {TEXT_196, 0, 0}, {TEXT_197, 0, 0},
     {TEXT_198, 0, 0}, {TEXT_199, 0, 0}, {TEXT_200, 0, 0}, {TEXT_201, 0, 0},
+#else
+    {TEXT_195, 0, 0}, {TEXT_196, 0, 0}, {TEXT_197, 0, 0}, {TEXT_198, 0, 0},
+    {TEXT_199, 0, 0}, {TEXT_200, 0, 0}, {TEXT_201, 0, 0}, {TEXT_202, 0, 0},
+#endif
 };
 static NJS_TEXLIST knuckles_last_texlist = {
 #include "summary/staff_roll/knuckles_last_texlist.inc"
 };
 static NJS_TEXNAME amy_last_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_202, 0, 0}, {TEXT_203, 0, 0}, {TEXT_204, 0, 0}, {TEXT_205, 0, 0},
     {TEXT_206, 0, 0}, {TEXT_207, 0, 0}, {TEXT_208, 0, 0}, {TEXT_209, 0, 0},
+#else
+    {TEXT_203, 0, 0}, {TEXT_204, 0, 0}, {TEXT_205, 0, 0}, {TEXT_206, 0, 0},
+    {TEXT_207, 0, 0}, {TEXT_208, 0, 0}, {TEXT_209, 0, 0}, {TEXT_210, 0, 0},
+#endif
 };
 static NJS_TEXLIST amy_last_texlist = {
 #include "summary/staff_roll/amy_last_texlist.inc"
 };
 static NJS_TEXNAME big_last_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_210, 0, 0}, {TEXT_211, 0, 0}, {TEXT_212, 0, 0}, {TEXT_213, 0, 0},
     {TEXT_214, 0, 0}, {TEXT_215, 0, 0}, {TEXT_216, 0, 0}, {TEXT_217, 0, 0},
+#else
+    {TEXT_211, 0, 0}, {TEXT_212, 0, 0}, {TEXT_213, 0, 0}, {TEXT_214, 0, 0},
+    {TEXT_215, 0, 0}, {TEXT_216, 0, 0}, {TEXT_217, 0, 0}, {TEXT_218, 0, 0},
+#endif
 };
 static NJS_TEXLIST big_last_texlist = {
 #include "summary/staff_roll/big_last_texlist.inc"
 };
 static NJS_TEXNAME e102_last_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_218, 0, 0}, {TEXT_219, 0, 0}, {TEXT_220, 0, 0}, {TEXT_221, 0, 0},
     {TEXT_222, 0, 0}, {TEXT_223, 0, 0}, {TEXT_224, 0, 0}, {TEXT_225, 0, 0},
+#else
+    {TEXT_219, 0, 0}, {TEXT_220, 0, 0}, {TEXT_221, 0, 0}, {TEXT_222, 0, 0},
+    {TEXT_223, 0, 0}, {TEXT_224, 0, 0}, {TEXT_225, 0, 0}, {TEXT_226, 0, 0},
+#endif
 };
 static NJS_TEXLIST e102_last_texlist = {
 #include "summary/staff_roll/e102_last_texlist.inc"
 };
 static NJS_TEXNAME supersonic_last_textures[8] = {
+#if REGION <= REGION_JAPAN
     {TEXT_226, 0, 0}, {TEXT_227, 0, 0}, {TEXT_228, 0, 0}, {TEXT_229, 0, 0},
     {TEXT_230, 0, 0}, {TEXT_231, 0, 0}, {TEXT_232, 0, 0}, {TEXT_233, 0, 0},
+#else
+    {TEXT_227, 0, 0}, {TEXT_228, 0, 0}, {TEXT_229, 0, 0}, {TEXT_230, 0, 0},
+    {TEXT_231, 0, 0}, {TEXT_232, 0, 0}, {TEXT_233, 0, 0}, {TEXT_234, 0, 0},
+#endif
 };
 static NJS_TEXLIST supersonic_last_texlist = {
 #include "summary/staff_roll/supersonic_last_texlist.inc"
 };
 /* endbg_logo's textures */
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME staff_roll_logo_textures[4] = {
     {TEXT_234, 0, 0},
     {TEXT_235, 0, 0},
     {TEXT_236, 0, 0},
     {TEXT_237, 0, 0},
 };
+#else
+static NJS_TEXNAME staff_roll_logo_textures[4] = {
+    {TEXT_235, 0, 0},
+    {TEXT_236, 0, 0},
+    {TEXT_237, 0, 0},
+    {TEXT_238, 0, 0},
+};
+#endif
 static NJS_TEXLIST staff_roll_logo_texlist = {
 #include "summary/staff_roll/staff_roll_logo_texlist.inc"
 };
 /* clang-format off */
+#if REGION <= REGION_JAPAN
 static struct staff_line staff_roll_lines[414] = {
     {LINE_TITLE, 0, TEXT_238},
     {LINE_BLANK, 255, ""},
@@ -1432,6 +2041,238 @@ static struct staff_line staff_roll_lines[414] = {
 };
 /* clang-format on */
 static struct staff_script staff_roll_script = {staff_roll_lines, 414};
+#else
+static struct staff_line staff_roll_lines[449] = {
+    {VALUE_1, VALUE_2, TEXT_239},     {VALUE_3, VALUE_4, ""},
+    {VALUE_5, VALUE_6, TEXT_240},     {VALUE_7, VALUE_8, TEXT_241},
+    {VALUE_9, VALUE_10, TEXT_242},    {VALUE_11, VALUE_12, TEXT_243},
+    {VALUE_13, VALUE_14, TEXT_244},   {VALUE_15, VALUE_16, TEXT_245},
+    {VALUE_17, VALUE_18, TEXT_246},   {VALUE_19, VALUE_20, TEXT_247},
+    {VALUE_21, VALUE_22, TEXT_248},   {VALUE_23, VALUE_24, TEXT_249},
+    {VALUE_25, VALUE_26, TEXT_250},   {VALUE_27, VALUE_28, TEXT_251},
+    {VALUE_29, VALUE_30, TEXT_252},   {VALUE_31, VALUE_32, TEXT_253},
+    {VALUE_33, VALUE_34, TEXT_254},   {VALUE_35, VALUE_36, TEXT_255},
+    {VALUE_37, VALUE_38, TEXT_256},   {VALUE_39, VALUE_40, ""},
+    {VALUE_41, VALUE_42, TEXT_257},   {VALUE_43, VALUE_44, TEXT_258},
+    {VALUE_45, VALUE_46, TEXT_259},   {VALUE_47, VALUE_48, TEXT_250},
+    {VALUE_49, VALUE_50, TEXT_260},   {VALUE_51, VALUE_52, TEXT_261},
+    {VALUE_53, VALUE_54, TEXT_262},   {VALUE_55, VALUE_56, TEXT_254},
+    {VALUE_57, VALUE_58, TEXT_263},   {VALUE_59, VALUE_60, TEXT_264},
+    {VALUE_61, VALUE_62, TEXT_265},   {VALUE_63, VALUE_64, TEXT_266},
+    {VALUE_65, VALUE_66, TEXT_267},   {VALUE_67, VALUE_68, TEXT_258},
+    {VALUE_69, VALUE_70, TEXT_268},   {VALUE_71, VALUE_72, TEXT_269},
+    {VALUE_73, VALUE_74, TEXT_270},   {VALUE_75, VALUE_76, TEXT_260},
+    {VALUE_77, VALUE_78, TEXT_271},   {VALUE_79, VALUE_80, TEXT_261},
+    {VALUE_81, VALUE_82, TEXT_272},   {VALUE_83, VALUE_84, TEXT_273},
+    {VALUE_85, VALUE_86, TEXT_250},   {VALUE_87, VALUE_88, TEXT_274},
+    {VALUE_89, VALUE_90, TEXT_275},   {VALUE_91, VALUE_92, TEXT_276},
+    {VALUE_93, VALUE_94, TEXT_254},   {VALUE_95, VALUE_96, TEXT_277},
+    {VALUE_97, VALUE_98, TEXT_278},   {VALUE_99, VALUE_100, TEXT_279},
+    {VALUE_101, VALUE_102, TEXT_280}, {VALUE_103, VALUE_104, TEXT_281},
+    {VALUE_105, VALUE_106, TEXT_282}, {VALUE_107, VALUE_108, TEXT_283},
+    {VALUE_109, VALUE_110, TEXT_284}, {VALUE_111, VALUE_112, TEXT_285},
+    {VALUE_113, VALUE_114, TEXT_252}, {VALUE_115, VALUE_116, TEXT_286},
+    {VALUE_117, VALUE_118, TEXT_287}, {VALUE_119, VALUE_120, TEXT_288},
+    {VALUE_121, VALUE_122, TEXT_289}, {VALUE_123, VALUE_124, TEXT_290},
+    {VALUE_125, VALUE_126, TEXT_291}, {VALUE_127, VALUE_128, TEXT_292},
+    {VALUE_129, VALUE_130, TEXT_293}, {VALUE_131, VALUE_132, TEXT_294},
+    {VALUE_133, VALUE_134, TEXT_295}, {VALUE_135, VALUE_136, TEXT_296},
+    {VALUE_137, VALUE_138, TEXT_297}, {VALUE_139, VALUE_140, TEXT_298},
+    {VALUE_141, VALUE_142, TEXT_299}, {VALUE_143, VALUE_144, TEXT_300},
+    {VALUE_145, VALUE_146, TEXT_301}, {VALUE_147, VALUE_148, TEXT_302},
+    {VALUE_149, VALUE_150, TEXT_303}, {VALUE_151, VALUE_152, TEXT_304},
+    {VALUE_153, VALUE_154, TEXT_305}, {VALUE_155, VALUE_156, TEXT_306},
+    {VALUE_157, VALUE_158, TEXT_307}, {VALUE_159, VALUE_160, TEXT_308},
+    {VALUE_161, VALUE_162, TEXT_309}, {VALUE_163, VALUE_164, TEXT_310},
+    {VALUE_165, VALUE_166, TEXT_311}, {VALUE_167, VALUE_168, TEXT_312},
+    {VALUE_169, VALUE_170, TEXT_313}, {VALUE_171, VALUE_172, TEXT_314},
+    {VALUE_173, VALUE_174, TEXT_315}, {VALUE_175, VALUE_176, TEXT_316},
+    {VALUE_177, VALUE_178, TEXT_317}, {VALUE_179, VALUE_180, TEXT_318},
+    {VALUE_181, VALUE_182, TEXT_319}, {VALUE_183, VALUE_184, TEXT_320},
+    {VALUE_185, VALUE_186, TEXT_321}, {VALUE_187, VALUE_188, TEXT_322},
+    {VALUE_189, VALUE_190, TEXT_323}, {VALUE_191, VALUE_192, TEXT_250},
+    {VALUE_193, VALUE_194, TEXT_324}, {VALUE_195, VALUE_196, TEXT_325},
+    {VALUE_197, VALUE_198, TEXT_264}, {VALUE_199, VALUE_200, TEXT_326},
+    {VALUE_201, VALUE_202, TEXT_258}, {VALUE_203, VALUE_204, TEXT_327},
+    {VALUE_205, VALUE_206, TEXT_260}, {VALUE_207, VALUE_208, TEXT_328},
+    {VALUE_209, VALUE_210, TEXT_329}, {VALUE_211, VALUE_212, TEXT_330},
+    {VALUE_213, VALUE_214, TEXT_331}, {VALUE_215, VALUE_216, TEXT_332},
+    {VALUE_217, VALUE_218, TEXT_252}, {VALUE_219, VALUE_220, TEXT_333},
+    {VALUE_221, VALUE_222, TEXT_290}, {VALUE_223, VALUE_224, TEXT_334},
+    {VALUE_225, VALUE_226, TEXT_335}, {VALUE_227, VALUE_228, TEXT_336},
+    {VALUE_229, VALUE_230, TEXT_337}, {VALUE_231, VALUE_232, TEXT_338},
+    {VALUE_233, VALUE_234, TEXT_339}, {VALUE_235, VALUE_236, TEXT_340},
+    {VALUE_237, VALUE_238, TEXT_341}, {VALUE_239, VALUE_240, TEXT_342},
+    {VALUE_241, VALUE_242, TEXT_343}, {VALUE_243, VALUE_244, TEXT_344},
+    {VALUE_245, VALUE_246, TEXT_345}, {VALUE_247, VALUE_248, TEXT_346},
+    {VALUE_249, VALUE_250, TEXT_271}, {VALUE_251, VALUE_252, TEXT_328},
+    {VALUE_253, VALUE_254, TEXT_347}, {VALUE_255, VALUE_256, TEXT_331},
+    {VALUE_257, VALUE_258, TEXT_348}, {VALUE_259, VALUE_260, TEXT_265},
+    {VALUE_261, VALUE_262, TEXT_349}, {VALUE_263, VALUE_264, TEXT_333},
+    {VALUE_265, VALUE_266, TEXT_350}, {VALUE_267, VALUE_268, TEXT_307},
+    {VALUE_269, VALUE_270, TEXT_351}, {VALUE_271, VALUE_272, TEXT_352},
+    {VALUE_273, VALUE_274, TEXT_353}, {VALUE_275, VALUE_276, TEXT_354},
+    {VALUE_277, VALUE_278, TEXT_355}, {VALUE_279, VALUE_280, TEXT_271},
+    {VALUE_281, VALUE_282, TEXT_356}, {VALUE_283, VALUE_284, TEXT_357},
+    {VALUE_285, VALUE_286, TEXT_358}, {VALUE_287, VALUE_288, TEXT_359},
+    {VALUE_289, VALUE_290, TEXT_360}, {VALUE_291, VALUE_292, TEXT_361},
+    {VALUE_293, VALUE_294, TEXT_362}, {VALUE_295, VALUE_296, TEXT_363},
+    {VALUE_297, VALUE_298, TEXT_360}, {VALUE_299, VALUE_300, TEXT_364},
+    {VALUE_301, VALUE_302, TEXT_365}, {VALUE_303, VALUE_304, TEXT_366},
+    {VALUE_305, VALUE_306, TEXT_367}, {VALUE_307, VALUE_308, TEXT_368},
+    {VALUE_309, VALUE_310, TEXT_280}, {VALUE_311, VALUE_312, TEXT_369},
+    {VALUE_313, VALUE_314, TEXT_370}, {VALUE_315, VALUE_316, TEXT_371},
+    {VALUE_317, VALUE_318, TEXT_372}, {VALUE_319, VALUE_320, TEXT_362},
+    {VALUE_321, VALUE_322, TEXT_373}, {VALUE_323, VALUE_324, TEXT_374},
+    {VALUE_325, VALUE_326, TEXT_375}, {VALUE_327, VALUE_328, TEXT_376},
+    {VALUE_329, VALUE_330, TEXT_377}, {VALUE_331, VALUE_332, TEXT_378},
+    {VALUE_333, VALUE_334, TEXT_352}, {VALUE_335, VALUE_336, TEXT_379},
+    {VALUE_337, VALUE_338, TEXT_380}, {VALUE_339, VALUE_340, TEXT_381},
+    {VALUE_341, VALUE_342, TEXT_382}, {VALUE_343, VALUE_344, TEXT_383},
+    {VALUE_345, VALUE_346, TEXT_384}, {VALUE_347, VALUE_348, TEXT_385},
+    {VALUE_349, VALUE_350, TEXT_386}, {VALUE_351, VALUE_352, TEXT_362},
+    {VALUE_353, VALUE_354, TEXT_387}, {VALUE_355, VALUE_356, TEXT_388},
+    {VALUE_357, VALUE_358, TEXT_389}, {VALUE_359, VALUE_360, TEXT_390},
+    {VALUE_361, VALUE_362, TEXT_391}, {VALUE_363, VALUE_364, TEXT_392},
+    {VALUE_365, VALUE_366, TEXT_393}, {VALUE_367, VALUE_368, TEXT_394},
+    {VALUE_369, VALUE_370, TEXT_395}, {VALUE_371, VALUE_372, TEXT_396},
+    {VALUE_373, VALUE_374, TEXT_397}, {VALUE_375, VALUE_376, TEXT_398},
+    {VALUE_377, VALUE_378, TEXT_399}, {VALUE_379, VALUE_380, TEXT_400},
+    {VALUE_381, VALUE_382, TEXT_401}, {VALUE_383, VALUE_384, TEXT_362},
+    {VALUE_385, VALUE_386, TEXT_402}, {VALUE_387, VALUE_388, TEXT_403},
+    {VALUE_389, VALUE_390, TEXT_404}, {VALUE_391, VALUE_392, TEXT_405},
+    {VALUE_393, VALUE_394, TEXT_406}, {VALUE_395, VALUE_396, TEXT_407},
+    {VALUE_397, VALUE_398, TEXT_408}, {VALUE_399, VALUE_400, TEXT_409},
+    {VALUE_401, VALUE_402, TEXT_279}, {VALUE_403, VALUE_404, TEXT_410},
+    {VALUE_405, VALUE_406, TEXT_276}, {VALUE_407, VALUE_408, TEXT_411},
+    {VALUE_409, VALUE_410, TEXT_263}, {VALUE_411, VALUE_412, TEXT_412},
+    {VALUE_413, VALUE_414, TEXT_266}, {VALUE_415, VALUE_416, TEXT_413},
+    {VALUE_417, VALUE_418, TEXT_414}, {VALUE_419, VALUE_420, TEXT_415},
+    {VALUE_421, VALUE_422, TEXT_416}, {VALUE_423, VALUE_424, TEXT_417},
+    {VALUE_425, VALUE_426, TEXT_418}, {VALUE_427, VALUE_428, TEXT_419},
+    {VALUE_429, VALUE_430, TEXT_420}, {VALUE_431, VALUE_432, TEXT_256},
+    {VALUE_433, VALUE_434, TEXT_421}, {VALUE_435, VALUE_436, TEXT_422},
+    {VALUE_437, VALUE_438, TEXT_423}, {VALUE_439, VALUE_440, TEXT_424},
+    {VALUE_441, VALUE_442, TEXT_425}, {VALUE_443, VALUE_444, TEXT_426},
+    {VALUE_445, VALUE_446, TEXT_427}, {VALUE_447, VALUE_448, TEXT_428},
+    {VALUE_449, VALUE_450, TEXT_429}, {VALUE_451, VALUE_452, TEXT_256},
+    {VALUE_453, VALUE_454, TEXT_430}, {VALUE_455, VALUE_456, TEXT_431},
+    {VALUE_457, VALUE_458, TEXT_432}, {VALUE_459, VALUE_460, TEXT_433},
+    {VALUE_461, VALUE_462, TEXT_434}, {VALUE_463, VALUE_464, TEXT_435},
+    {VALUE_465, VALUE_466, TEXT_436}, {VALUE_467, VALUE_468, TEXT_437},
+    {VALUE_469, VALUE_470, TEXT_438}, {VALUE_471, VALUE_472, TEXT_439},
+    {VALUE_473, VALUE_474, TEXT_440}, {VALUE_475, VALUE_476, TEXT_441},
+    {VALUE_477, VALUE_478, TEXT_442}, {VALUE_479, VALUE_480, TEXT_443},
+    {VALUE_481, VALUE_482, TEXT_444}, {VALUE_483, VALUE_484, TEXT_445},
+    {VALUE_485, VALUE_486, TEXT_446}, {VALUE_487, VALUE_488, TEXT_447},
+    {VALUE_489, VALUE_490, TEXT_430}, {VALUE_491, VALUE_492, TEXT_448},
+    {VALUE_493, VALUE_494, TEXT_449}, {VALUE_495, VALUE_496, TEXT_450},
+    {VALUE_497, VALUE_498, TEXT_451}, {VALUE_499, VALUE_500, TEXT_452},
+    {VALUE_501, VALUE_502, TEXT_453}, {VALUE_503, VALUE_504, TEXT_454},
+    {VALUE_505, VALUE_506, TEXT_455}, {VALUE_507, VALUE_508, TEXT_456},
+    {VALUE_509, VALUE_510, TEXT_457}, {VALUE_511, VALUE_512, TEXT_458},
+    {VALUE_513, VALUE_514, TEXT_459}, {VALUE_515, VALUE_516, TEXT_460},
+    {VALUE_517, VALUE_518, TEXT_461}, {VALUE_519, VALUE_520, TEXT_462},
+    {VALUE_521, VALUE_522, TEXT_463}, {VALUE_523, VALUE_524, TEXT_464},
+    {VALUE_525, VALUE_526, TEXT_465}, {VALUE_527, VALUE_528, TEXT_466},
+    {VALUE_529, VALUE_530, TEXT_467}, {VALUE_531, VALUE_532, TEXT_256},
+    {VALUE_533, VALUE_534, TEXT_468}, {VALUE_535, VALUE_536, TEXT_469},
+    {VALUE_537, VALUE_538, TEXT_470}, {VALUE_539, VALUE_540, TEXT_422},
+    {VALUE_541, VALUE_542, TEXT_471}, {VALUE_543, VALUE_544, TEXT_472},
+    {VALUE_545, VALUE_546, TEXT_473}, {VALUE_547, VALUE_548, TEXT_474},
+    {VALUE_549, VALUE_550, TEXT_475}, {VALUE_551, VALUE_552, TEXT_256},
+    {VALUE_553, VALUE_554, TEXT_422}, {VALUE_555, VALUE_556, TEXT_476},
+    {VALUE_557, VALUE_558, TEXT_477}, {VALUE_559, VALUE_560, TEXT_478},
+    {VALUE_561, VALUE_562, TEXT_479}, {VALUE_563, VALUE_564, TEXT_480},
+    {VALUE_565, VALUE_566, TEXT_427}, {VALUE_567, VALUE_568, TEXT_256},
+    {VALUE_569, VALUE_570, TEXT_481}, {VALUE_571, VALUE_572, TEXT_482},
+    {VALUE_573, VALUE_574, TEXT_483}, {VALUE_575, VALUE_576, TEXT_484},
+    {VALUE_577, VALUE_578, TEXT_485}, {VALUE_579, VALUE_580, TEXT_486},
+    {VALUE_581, VALUE_582, TEXT_487}, {VALUE_583, VALUE_584, TEXT_488},
+    {VALUE_585, VALUE_586, TEXT_489}, {VALUE_587, VALUE_588, TEXT_490},
+    {VALUE_589, VALUE_590, TEXT_491}, {VALUE_591, VALUE_592, TEXT_492},
+    {VALUE_593, VALUE_594, TEXT_493}, {VALUE_595, VALUE_596, TEXT_494},
+    {VALUE_597, VALUE_598, TEXT_495}, {VALUE_599, VALUE_600, TEXT_496},
+    {VALUE_601, VALUE_602, TEXT_497}, {VALUE_603, VALUE_604, TEXT_498},
+    {VALUE_605, VALUE_606, TEXT_499}, {VALUE_607, VALUE_608, TEXT_500},
+    {VALUE_609, VALUE_610, TEXT_501}, {VALUE_611, VALUE_612, TEXT_502},
+    {VALUE_613, VALUE_614, TEXT_503}, {VALUE_615, VALUE_616, TEXT_504},
+    {VALUE_617, VALUE_618, TEXT_505}, {VALUE_619, VALUE_620, TEXT_506},
+    {VALUE_621, VALUE_622, TEXT_507}, {VALUE_623, VALUE_624, TEXT_505},
+    {VALUE_625, VALUE_626, TEXT_508}, {VALUE_627, VALUE_628, TEXT_509},
+    {VALUE_629, VALUE_630, TEXT_510}, {VALUE_631, VALUE_632, TEXT_511},
+    {VALUE_633, VALUE_634, TEXT_512}, {VALUE_635, VALUE_636, TEXT_513},
+    {VALUE_637, VALUE_638, TEXT_514}, {VALUE_639, VALUE_640, TEXT_515},
+    {VALUE_641, VALUE_642, TEXT_516}, {VALUE_643, VALUE_644, TEXT_517},
+    {VALUE_645, VALUE_646, TEXT_518}, {VALUE_647, VALUE_648, TEXT_519},
+    {VALUE_649, VALUE_650, TEXT_506}, {VALUE_651, VALUE_652, TEXT_520},
+    {VALUE_653, VALUE_654, TEXT_521}, {VALUE_655, VALUE_656, TEXT_522},
+    {VALUE_657, VALUE_658, TEXT_523}, {VALUE_659, VALUE_660, TEXT_524},
+    {VALUE_661, VALUE_662, TEXT_525}, {VALUE_663, VALUE_664, TEXT_526},
+    {VALUE_665, VALUE_666, TEXT_527}, {VALUE_667, VALUE_668, TEXT_528},
+    {VALUE_669, VALUE_670, TEXT_529}, {VALUE_671, VALUE_672, TEXT_530},
+    {VALUE_673, VALUE_674, TEXT_531}, {VALUE_675, VALUE_676, TEXT_532},
+    {VALUE_677, VALUE_678, ""},       {VALUE_679, VALUE_680, TEXT_533},
+    {VALUE_681, VALUE_682, TEXT_534}, {VALUE_683, VALUE_684, TEXT_535},
+    {VALUE_685, VALUE_686, TEXT_536}, {VALUE_687, VALUE_688, TEXT_537},
+    {VALUE_689, VALUE_690, TEXT_538}, {VALUE_691, VALUE_692, ""},
+    {VALUE_693, VALUE_694, TEXT_539}, {VALUE_695, VALUE_696, TEXT_540},
+    {VALUE_697, VALUE_698, TEXT_541}, {VALUE_699, VALUE_700, TEXT_542},
+    {VALUE_701, VALUE_702, TEXT_543}, {VALUE_703, VALUE_704, TEXT_544},
+    {VALUE_705, VALUE_706, TEXT_545}, {VALUE_707, VALUE_708, TEXT_546},
+    {VALUE_709, VALUE_710, TEXT_547}, {VALUE_711, VALUE_712, TEXT_548},
+    {VALUE_713, VALUE_714, TEXT_549}, {VALUE_715, VALUE_716, TEXT_550},
+    {VALUE_717, VALUE_718, TEXT_551}, {VALUE_719, VALUE_720, TEXT_552},
+    {VALUE_721, VALUE_722, TEXT_553}, {VALUE_723, VALUE_724, TEXT_554},
+    {VALUE_725, VALUE_726, TEXT_555}, {VALUE_727, VALUE_728, TEXT_556},
+    {VALUE_729, VALUE_730, TEXT_337}, {VALUE_731, VALUE_732, TEXT_557},
+    {VALUE_733, VALUE_734, TEXT_558}, {VALUE_735, VALUE_736, TEXT_559},
+    {VALUE_737, VALUE_738, TEXT_560}, {VALUE_739, VALUE_740, TEXT_561},
+    {VALUE_741, VALUE_742, TEXT_562}, {VALUE_743, VALUE_744, TEXT_563},
+    {VALUE_745, VALUE_746, TEXT_564}, {VALUE_747, VALUE_748, TEXT_565},
+    {VALUE_749, VALUE_750, TEXT_566}, {VALUE_751, VALUE_752, TEXT_567},
+    {VALUE_753, VALUE_754, TEXT_568}, {VALUE_755, VALUE_756, TEXT_569},
+    {VALUE_757, VALUE_758, TEXT_570}, {VALUE_759, VALUE_760, TEXT_571},
+    {VALUE_761, VALUE_762, TEXT_572}, {VALUE_763, VALUE_764, TEXT_573},
+    {VALUE_765, VALUE_766, TEXT_574}, {VALUE_767, VALUE_768, TEXT_575},
+    {VALUE_769, VALUE_770, TEXT_576}, {VALUE_771, VALUE_772, TEXT_577},
+    {VALUE_773, VALUE_774, TEXT_578}, {VALUE_775, VALUE_776, TEXT_579},
+    {VALUE_777, VALUE_778, TEXT_580}, {VALUE_779, VALUE_780, TEXT_581},
+    {VALUE_781, VALUE_782, TEXT_582}, {VALUE_783, VALUE_784, TEXT_583},
+    {VALUE_785, VALUE_786, TEXT_584}, {VALUE_787, VALUE_788, TEXT_585},
+    {VALUE_789, VALUE_790, TEXT_586}, {VALUE_791, VALUE_792, TEXT_587},
+    {VALUE_793, VALUE_794, TEXT_588}, {VALUE_795, VALUE_796, TEXT_589},
+    {VALUE_797, VALUE_798, TEXT_573}, {VALUE_799, VALUE_800, TEXT_590},
+    {VALUE_801, VALUE_802, TEXT_591}, {VALUE_803, VALUE_804, TEXT_592},
+    {VALUE_805, VALUE_806, TEXT_593}, {VALUE_807, VALUE_808, TEXT_594},
+    {VALUE_809, VALUE_810, TEXT_595}, {VALUE_811, VALUE_812, TEXT_596},
+    {VALUE_813, VALUE_814, TEXT_597}, {VALUE_815, VALUE_816, TEXT_598},
+    {VALUE_817, VALUE_818, TEXT_599}, {VALUE_819, VALUE_820, TEXT_600},
+    {VALUE_821, VALUE_822, TEXT_601}, {VALUE_823, VALUE_824, TEXT_602},
+    {VALUE_825, VALUE_826, TEXT_603}, {VALUE_827, VALUE_828, TEXT_604},
+    {VALUE_829, VALUE_830, TEXT_605}, {VALUE_831, VALUE_832, TEXT_606},
+    {VALUE_833, VALUE_834, TEXT_607}, {VALUE_835, VALUE_836, TEXT_608},
+    {VALUE_837, VALUE_838, TEXT_609}, {VALUE_839, VALUE_840, TEXT_610},
+    {VALUE_841, VALUE_842, TEXT_611}, {VALUE_843, VALUE_844, TEXT_612},
+    {VALUE_845, VALUE_846, TEXT_613}, {VALUE_847, VALUE_848, TEXT_614},
+    {VALUE_849, VALUE_850, TEXT_615}, {VALUE_851, VALUE_852, TEXT_616},
+    {VALUE_853, VALUE_854, TEXT_617}, {VALUE_855, VALUE_856, TEXT_618},
+    {VALUE_857, VALUE_858, TEXT_619}, {VALUE_859, VALUE_860, TEXT_620},
+    {VALUE_861, VALUE_862, TEXT_621}, {VALUE_863, VALUE_864, TEXT_622},
+    {VALUE_865, VALUE_866, TEXT_623}, {VALUE_867, VALUE_868, TEXT_624},
+    {VALUE_869, VALUE_870, ""},       {VALUE_871, VALUE_872, TEXT_625},
+    {VALUE_873, VALUE_874, TEXT_626}, {VALUE_875, VALUE_876, TEXT_627},
+    {VALUE_877, VALUE_878, TEXT_628}, {VALUE_879, VALUE_880, TEXT_629},
+    {VALUE_881, VALUE_882, ""},       {VALUE_883, VALUE_884, TEXT_630},
+    {VALUE_885, VALUE_886, TEXT_631}, {VALUE_887, VALUE_888, TEXT_632},
+    {VALUE_889, VALUE_890, ""},       {VALUE_891, VALUE_892, TEXT_633},
+    {VALUE_893, VALUE_894, ""},       {VALUE_895, VALUE_896, TEXT_634},
+    {VALUE_897, VALUE_898, TEXT_635},
+};
+/* clang-format on */
+static struct staff_script staff_roll_script = {
+    staff_roll_lines, sizeof(staff_roll_lines) / sizeof(staff_roll_lines[0])};
+#endif
 static char *sonic_stills_files[3] = {
     "endbg_sonic_0",
     "endbg_sonic_1",
@@ -1546,6 +2387,10 @@ static Uint8 staff_roll_tunes[STORIES] = {
     MUSIC_BIG,   MUSIC_E102,  MUSIC_MAINTHEM,
 };
 /* the steps each story's credits take to scroll the roll's height */
+#if REGION > REGION_JAPAN
+/* set where the game runs at 50 steps a second. main.c holds it */
+extern int dat_8c754c04;
+#endif
 static int staff_roll_steps[STORIES] = {
     15300, 13200, 15300, 17400, 13860, 16020, 15840,
 };
@@ -1571,6 +2416,9 @@ static Uint32 credits_stills_height(struct staff_script *script);
 static struct task *stills_create(int level, struct staff_stills *stills,
                                   int story, struct staff_script *script);
 static void stills_show_last(struct task *task);
+#if REGION > REGION_JAPAN
+static int credits_steps(int story);
+#endif
 static int stills_count(struct staff_stills *stills);
 static void stills_load(struct staff_stills *stills);
 static void stills_release(struct staff_stills *stills);
@@ -1599,7 +2447,9 @@ int staff_roll_start(void *unused)
     advertise_font_use(&staffroll_font);
     texture_load_pvm("endbg_logo", &staff_roll_logo_texlist);
     stills_load(&staff_roll_stills[story]);
+#if REGION <= REGION_JAPAN
     texture_load_pvm("con_regular", &con_regular_texlist);
+#endif
     stream_reset();
     task_create(0, 4, staff_roll_music_step);
     staff_roll_mode = ROLL_START;
@@ -1613,6 +2463,7 @@ int staff_roll_start(void *unused)
     return 1;
 }
 
+#if REGION <= REGION_JAPAN
 void staff_roll_end(void *unused)
 {
     int story;
@@ -1636,6 +2487,31 @@ void staff_roll_end(void *unused)
     njTextureFilterMode(NJD_TEXTUREFILTER_BILINEAR);
     draw_off = FALSE;
 }
+#else
+int staff_roll_end(void *unused)
+{
+    int story;
+
+    draw_off = TRUE;
+    story = menu_get_story(get_character());
+    bitmap_clear_queue();
+    stream_destroy();
+    if (staff_roll_credits_task) {
+        task_kill(staff_roll_credits_task);
+        staff_roll_credits_task = NULL;
+    }
+    task_destroy_all();
+    task_step_all();
+    stills_release(&staff_roll_stills[story]);
+    if (!staff_roll_emblem_task) {
+        njReleaseTexture(&staff_roll_logo_texlist);
+    }
+    advertise_font_release(&staffroll_font);
+    njReleaseTextureAll();
+    njTextureFilterMode(NJD_TEXTUREFILTER_BILINEAR);
+    return draw_off = FALSE;
+}
+#endif
 
 /* @hack spelling: credits_done as a function, which SHC inlines into
  * staff_roll_step with its result copied to R5 (MOV R0,R5 at 0x8c901dfc).
@@ -1711,6 +2587,15 @@ int staff_roll_step(void *unused)
                 emblem_set_story(&saves[save_slot], character);
                 njReleaseTexture(&staff_roll_logo_texlist);
                 staff_roll_emblem_task = emblem_start_count_display();
+#if REGION > REGION_JAPAN
+                if (text_language == TEXT_JAPANESE) {
+                    texture_load_pvm("con_regular", &con_regular_texlist);
+                } else {
+                    /* the English file. placeholder text of its length
+                     * until the disc's data is imported */
+                    texture_load_pvm(TEXT_1, &con_regular_texlist);
+                }
+#endif
                 staff_roll_mode = ROLL_EMBLEM_COUNT;
             } else {
                 staff_roll_mode = ROLL_END;
@@ -1794,6 +2679,7 @@ static void credits_step(struct task *task)
     task_step_children(task);
 }
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: credits_steps as a function, which SHC inlines into
  * credits_create and stills_create with story copied as its argument (MOV
  * R5,R4 at 0x8c9020ec, MOV R4,R5 at 0x8c9029f4). read in place, 125 of
@@ -1803,6 +2689,7 @@ static int credits_steps(int story)
     return staff_roll_steps[story];
 }
 
+#endif
 /* create the credits task in level 1. it scrolls the roll's height, to
  * its last line, over the story's staff_roll_steps. return the task, or
  * null when task_create fails */
@@ -2255,10 +3142,17 @@ static struct task *stills_create(int level, struct staff_stills *stills,
     struct task *task = task_create(TASK_WORK, level, stills_step);
     struct stills *work;
     struct staff_stills *own;
+#if REGION <= REGION_JAPAN
     /* @hack type: the two heights as an NJS_POINT2, which keeps them in the
      * frame through R12 (FMOV.S FR3,@R12 at 0x8c9029ce); as two Float
      * locals, 166 of 173 words differ */
     NJS_POINT2 heights;
+#else
+    /* @hack type: the two heights as an array, which keeps them in the frame
+     * through R8 (FMOV.S FR3,@R8 at 0x8c902a94); as an NJS_POINT2, 37 of
+     * 179 words differ */
+    Float heights[2];
+#endif
     Float steps;
     Float per_still;
     int count;
@@ -2271,10 +3165,15 @@ static struct task *stills_create(int level, struct staff_stills *stills,
         return task;
     }
     work = task->extra = heap_calloc(1, sizeof(struct stills));
+#if REGION <= REGION_JAPAN
     work->stills = &stills[story];
+#else
+    work->stills = own = &stills[story];
+#endif
     work->pos.x = 352.0F;
     work->pos.y = 32.0F;
     work->pos.z = 20000.0F;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: own set inside the load of its first texlist, which
      * keeps own in level's frame slot (MOV.L R2,@R15 at 0x8c902988); set
      * apart, own takes R11 and 163 of 173 words differ */
@@ -2284,6 +3183,14 @@ static struct task *stills_create(int level, struct staff_stills *stills,
     heights.y = credits_stills_height(script);
     steps = credits_steps(story);
     steps *= heights.y / heights.x;
+#else
+    work->texlist = own->texlists[0];
+    work->texture = 0;
+    heights[0] = credits_height(script);
+    heights[1] = credits_stills_height(script);
+    steps = credits_steps(story);
+    steps *= heights[1] / heights[0];
+#endif
     count = stills_count(own);
     per_still = steps / count;
     work->hold_steps = per_still * 0.8F;
@@ -2329,6 +3236,18 @@ static void stills_show_last(struct task *task)
     return; /* NOLINT(readability-redundant-control-flow) */
 }
 
+#if REGION > REGION_JAPAN
+/* the story's staff_roll_steps, or five sixths of them where
+ * dat_8c754c04 is 1 */
+static int credits_steps(int story)
+{
+    if (dat_8c754c04 == 1) {
+        return staff_roll_steps[story] * 50 / 60;
+    }
+    return staff_roll_steps[story];
+}
+
+#endif
 /* the number of stills in the story's pvms, one to a texture */
 static int stills_count(struct staff_stills *stills)
 {

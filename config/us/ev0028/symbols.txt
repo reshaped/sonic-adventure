@@ -1,0 +1,37 @@
+# EV0028.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0028_head
+0x0cb80020  ev0028_script
+0x0cb80c00  find_slot
+0x0cb80c20  event_move
+0x0cb80d40  event_move_turn_degrees
+0x0cb80edc  event_move_turn
+0x0cb81040  event_follow
+0x0cb810fc  event_follow_turn
+0x0cb81202  event_follow_angles
+0x0cb81300  event_follow_facing
+0x0cb81428  event_follow_weld0
+0x0cb814d2  event_follow_weld1
+0x0cb815a0  event_move_stop
+0x0cb815fe  event_move_stop_all
+0x0cb81648  event_mover_init
+0x0cb81680  event_mover_step
+0x0cb81e22  event_mover_draw
+0x0cb81e26  event_mover_destroy
+0x0cb81e60  event_shapes_set_firm
+0x0cb81e8c  event_shapes_clear_firm_players
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0028/script.c:C at +0x0: 0x0cb81df0  ev0028_punch_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0028/script.c:C at +0x94: 0x0cb81e84  ev0028_punch
+0x0cb82324  ev0028_textures
+0x0cb87988  ev0028_sonic_action_0
+0x0cb8938c  ev0028_sonic_action_1
+0x0cb8a4e0  ev0028_sonic_action_2
+0x0cb8c294  ev0028_sonic_action_3
+0x0cb8dfa8  ev0028_sonic_action_4
+0x0cb8ff5c  ev0028_sonic_action_5
+0x0cb923c0  ev0028_knuckles_action_0
+0x0cb95324  ev0028_knuckles_action_1
+0x0cb973c8  ev0028_knuckles_action_2
+0x0cb9964c  ev0028_tails_action
+0x0cb99654  event_movers

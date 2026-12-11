@@ -22,6 +22,7 @@
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 12
 #define TEXT_2_LENGTH 11
 #define TEXT_3_LENGTH 11
@@ -47,6 +48,7 @@
 #define TEXT_23_LENGTH 12
 #include "enemy/amenbo/text.inc"
 
+#endif
 enum amenbo_mode {
     AMENBO_ROW,
     AMENBO_REST,
@@ -100,6 +102,7 @@ static void amenbo_draw(struct task *task);
 static void amenbo_destroy(struct task *task);
 static void amenbo_step(struct task *task);
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e_amenbo_textures[23] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -108,6 +111,11 @@ static NJS_TEXNAME e_amenbo_textures[23] = {
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0},
 };
+#else
+static NJS_TEXNAME e_amenbo_textures[23] = {
+#include "enemy/amenbo/e_amenbo_textures.inc"
+};
+#endif
 
 NJS_TEXLIST e_amenbo_texlist = {
 #include "enemy/amenbo/e_amenbo_texlist.inc"
@@ -1198,6 +1206,10 @@ void amenbo_start(struct task *task)
     record->friction = 1.0F;
     record->unk_c4 = 1.0F;
     record->wall_bounce = 1.0F;
+#if REGION > REGION_JAPAN
+    record->action = &amenbo_row_action;
+    record->frame = 0.0F;
+#endif
     task->motion = &record->motion;
     enemy_set_home(work, record);
     task->destructor = amenbo_destroy;
@@ -1277,9 +1289,15 @@ static void amenbo_turn(struct task_work *work, struct lockon_target *record)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* when one of its shapes is hurt, the amenbo starts AMENBO_HIT with its
  * scale springing. if the hitting collision record is a player's, not an
  * attack's, player 0's speed becomes 2 straight up, whichever player it was */
+#else
+/* when enemy_take_hit finds a hit, the amenbo starts AMENBO_HIT with its
+ * scale springing. if the hitting collision record is a player's, not an
+ * attack's, player 0's speed becomes 2 straight up, whichever player it was */
+#endif
 static void amenbo_take_hit(struct task_work *work,
                             struct lockon_target *record)
 {
@@ -1293,6 +1311,7 @@ static void amenbo_take_hit(struct task_work *work,
      * the test, 19 of 31 */
     collision = work->collision;
     hit = collision->hit;
+#if REGION <= REGION_JAPAN
     if (work->flags & COLLISION_DAMAGED) {
         work->mode = AMENBO_HIT;
         ENEMY_MARK_BEATEN(work);
@@ -1302,6 +1321,17 @@ static void amenbo_take_hit(struct task_work *work,
             player_set_speed(0, 0.0F, 2.0F, 0.0F);
         }
     }
+#else
+    if (enemy_take_hit(work, record)) {
+        work->mode = AMENBO_HIT;
+        ENEMY_MARK_BEATEN(work);
+        work->timer = 0;
+        work->scl.z = 0.35F;
+        if (hit->kind == COLLISION_PLAYER) {
+            player_set_speed(0, 0.0F, 2.0F, 0.0F);
+        }
+    }
+#endif
 }
 
 /* spring scl.y back toward 1 at speed scl.z. each call damps scl.z by 0.12
@@ -1471,12 +1501,21 @@ static void amenbo_animate(struct task_work *work, struct lockon_target *record)
         record->frame += 0.8F;
         if (record->frame > frames) {
             record->frame = 0.0F;
+#if REGION <= REGION_JAPAN
             /* @bug logic: the test reads AMENBO_SEES in the record's
              * flags, not the work's (MOV.W @(R0,R5),R3 at 0x8c100bc8). there
              * the bit is ENEMY_UNK_400, which enemy_alloc_record sets. only
              * enemy_take_hit clears it, and amenbo.c never calls
              * enemy_take_hit. so the test at 0x8c100bce always holds, and
              * every rest ends in AMENBO_CHASE */
+#else
+            /* @bug logic: the test reads AMENBO_SEES in the record's
+             * flags, not the work's (MOV.W @(R0,R5),R3 at 0x8c100bc8). there
+             * the bit is ENEMY_UNK_400, which enemy_alloc_record sets. only
+             * enemy_take_hit clears it, on a hit that starts AMENBO_HIT,
+             * and a hit amenbo never rests again. so the test at 0x8c100bce
+             * always holds, and every rest ends in AMENBO_CHASE */
+#endif
             if (record->flags & AMENBO_SEES) {
                 work->mode = AMENBO_CHASE;
             } else {
@@ -1515,6 +1554,11 @@ static void amenbo_draw(struct task *task)
     struct task_work *work = task->work;
     struct lockon_target *record = LOCKON_TARGET(task);
 
+#if REGION > REGION_JAPAN
+    if (record == NULL) {
+        return;
+    }
+#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 20.0F)) {
         return;
     }
@@ -1573,7 +1617,9 @@ static void amenbo_row(struct task_work *work, struct lockon_target *record)
 {
     record->action = &amenbo_row_action;
     record->sight_angle = NJM_DEG_ANG(80);
+#if REGION <= REGION_JAPAN
     amenbo_take_hit(work, record);
+#endif
     amenbo_look(work, record);
     amenbo_turn(work, record);
     amenbo_stroke(work, record);
@@ -1581,13 +1627,18 @@ static void amenbo_row(struct task_work *work, struct lockon_target *record)
     amenbo_keep_on_water(work, record);
     amenbo_animate(work, record);
     amenbo_draw_body(work, record);
+#if REGION > REGION_JAPAN
+    amenbo_take_hit(work, record);
+#endif
 }
 
 static void amenbo_chase(struct task_work *work, struct lockon_target *record)
 {
     record->sight_angle = NJM_DEG_ANG(180);
     record->action = &amenbo_chase_action;
+#if REGION <= REGION_JAPAN
     amenbo_take_hit(work, record);
+#endif
     amenbo_look(work, record);
     amenbo_turn(work, record);
     amenbo_stroke(work, record);
@@ -1595,6 +1646,9 @@ static void amenbo_chase(struct task_work *work, struct lockon_target *record)
     amenbo_keep_on_water(work, record);
     amenbo_animate(work, record);
     amenbo_draw_body(work, record);
+#if REGION > REGION_JAPAN
+    amenbo_take_hit(work, record);
+#endif
 }
 
 static void amenbo_rest(struct task_work *work, struct lockon_target *record)
@@ -1602,11 +1656,16 @@ static void amenbo_rest(struct task_work *work, struct lockon_target *record)
     enemy_target_distance2(work, record);
     record->action = &amenbo_rest_action;
     record->sight_angle = NJM_DEG_ANG(180);
+#if REGION <= REGION_JAPAN
     amenbo_take_hit(work, record);
+#endif
     amenbo_look(work, record);
     amenbo_keep_on_water(work, record);
     amenbo_animate(work, record);
     amenbo_draw_body(work, record);
+#if REGION > REGION_JAPAN
+    amenbo_take_hit(work, record);
+#endif
 }
 
 static void amenbo_hit(struct task_work *work, struct lockon_target *record)

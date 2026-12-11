@@ -1,0 +1,14 @@
+datum  ev00bc_walk_keys  C  0x00000000  498
+datum  ev00bc_walk  C  0x000001f4  8
+datum  ev00bc_japanese_messages  D  0x00000000  4
+datum  ev00bc_english_messages  D  0x00000004  4
+datum  ev00bc_french_messages  D  0x00000008  4
+datum  ev00bc_spanish_messages  D  0x0000000c  4
+datum  ev00bc_german_messages  D  0x00000010  4
+datum  ev00bc_messages  D  0x00000014  20
+datum  ev00bc_textures  D  0x00000028  8
+text  TEXT_1  C  0x00000208  12
+text  TEXT_2  C  0x00000214  18
+text  TEXT_3  C  0x00000228  11
+text  TEXT_4  C  0x00000234  10
+text  TEXT_5  C  0x00000240  13

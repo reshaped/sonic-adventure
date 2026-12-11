@@ -9,11 +9,24 @@
 #include "shared/light.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 29
 #define TEXT_2_LENGTH 50
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 28
+#define TEXT_4_LENGTH 36
+#define TEXT_5_LENGTH 31
+#define TEXT_6_LENGTH 42
+#define TEXT_7_LENGTH 25
+#define TEXT_8_LENGTH 53
+#define TEXT_9_LENGTH 29
+#define TEXT_10_LENGTH 29
+#endif
 #include "ev0168/script/text.inc"
 
 /* @hack type: ev0168_tails_action_0 declared as an array, which script.c passes
@@ -30,6 +43,18 @@ static struct event_path_point ev0168_light_points[472] = {
 
 static struct event_path ev0168_light_path = {472, ev0168_light_points};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0168_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev0168_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev0168_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev0168_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev0168_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev0168_messages[TEXT_LANGUAGES] = {
+    ev0168_japanese_messages, ev0168_english_messages, ev0168_french_messages,
+    ev0168_spanish_messages, ev0168_german_messages};
+
+#endif
 static struct task *ev0168_light = NULL;
 
 void ev0168_script(int phase)
@@ -58,8 +83,13 @@ void ev0168_script(int phase)
         event_play_action(event_get_player(0), ev0168_tails_action_0,
                           &tails_texlist, 0.1F, 0, 16);
         event_wait(35);
+#if REGION <= REGION_JAPAN
         event_voice_play(752);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1866);
+        event_message_wait(0, ev0168_messages[text_language][0]);
+#endif
         ev0168_light =
             event_light_create(event_get_player(0)->work->pos.x - 11.764F,
                                event_get_player(0)->work->pos.y + 23.0F,
@@ -71,8 +101,13 @@ void ev0168_script(int phase)
                         EVENT_FROM_HERE);
         event_play_action(event_get_player(0), &ev0168_tails_action_1,
                           &tails_texlist, 1.0F, EVENT_REPEAT, 16);
+#if REGION <= REGION_JAPAN
         event_wait(10);
         event_message_wait(0, TEXT_2);
+#else
+        event_wait(25);
+        event_message_wait(0, ev0168_messages[text_language][1]);
+#endif
         event_sound_start(0, SE_TIKAL_CHIME, 1800);
         event_wait(30);
         event_play_action(event_get_player(0), &ev0168_tails_action_2,

@@ -2185,6 +2185,13 @@ static void aircraft_draw(struct task_work *work, struct lockon_target *record)
     NJS_VECTOR speed;
     NJS_VECTOR dir;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of draw_tree, which SHC 5.1 counts when
+     * it deals registers: 4.3956776F then goes to FR4 and FR12 is passed in FR5
+     * (FMOV.S @R0,FR4 at 0x0c907404), as in the image; without it, 8 of 412
+     * words differ */
+    (void)draw_tree;
+#endif
     enemy_spring_scale(work, record);
 #ifdef NONMATCHING
     /* the aircraft has no callback, so a split frame's pass replays step
@@ -2213,10 +2220,17 @@ static void aircraft_draw(struct task_work *work, struct lockon_target *record)
             njPushMatrix(NULL);
             njRotateY(NULL, ang);
             njTranslate(NULL, MOUNT_X, MOUNT_Y, -MOUNT_Z);
+#if REGION <= REGION_JAPAN
             /* @hack redundant: three calls of draw_tree that never run.
              * they keep njPushMatrix's address in R11 (0x0c907a3a). they keep
              * njPopMatrix's, 0x8000 and draw_tree's in R12, R8 and R9
              * (0x0c907a9c to 0x0c907aa2); without it, 24 of 344 words differ */
+#else
+            /* @hack redundant: three calls of draw_tree that never run, which
+             * keep njPushMatrix's address in R11 (MOV.L at 0x0c90737c) and
+             * 0x8000 in R8 (0x0c9073e2), as the image does; without them, 57 of
+             * 412 words differ */
+#endif
             if (0) {
                 draw_tree(&missile_object);
                 draw_tree(&missile_object);

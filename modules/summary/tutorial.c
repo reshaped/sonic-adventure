@@ -8,6 +8,9 @@
 #include "draw/screen.h"
 #include "progress/progress.h"
 #include "summary/tutorial.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
@@ -42,7 +45,11 @@
 #define TEXT_29_LENGTH 7
 #define TEXT_30_LENGTH 7
 #define TEXT_31_LENGTH 7
+#if REGION <= REGION_JAPAN
 #define TEXT_32_LENGTH 7
+#else
+#define TEXT_32_LENGTH 8
+#endif
 #define TEXT_33_LENGTH 7
 #define TEXT_34_LENGTH 7
 #define TEXT_35_LENGTH 7
@@ -59,7 +66,11 @@
 #define TEXT_46_LENGTH 7
 #define TEXT_47_LENGTH 7
 #define TEXT_48_LENGTH 7
+#if REGION <= REGION_JAPAN
 #define TEXT_49_LENGTH 9
+#else
+#define TEXT_49_LENGTH 7
+#endif
 #define TEXT_50_LENGTH 7
 #define TEXT_51_LENGTH 7
 #define TEXT_52_LENGTH 7
@@ -106,11 +117,19 @@
 #define TEXT_93_LENGTH 7
 #define TEXT_94_LENGTH 7
 #define TEXT_95_LENGTH 7
+#if REGION <= REGION_JAPAN
 #define TEXT_96_LENGTH 6
 #define TEXT_97_LENGTH 8
 #define TEXT_98_LENGTH 7
 #define TEXT_99_LENGTH 7
 #define TEXT_100_LENGTH 7
+#else
+#define TEXT_96_LENGTH 7
+#define TEXT_97_LENGTH 7
+#define TEXT_98_LENGTH 7
+#define TEXT_99_LENGTH 6
+#define TEXT_100_LENGTH 8
+#endif
 #define TEXT_101_LENGTH 7
 #define TEXT_102_LENGTH 7
 #define TEXT_103_LENGTH 7
@@ -131,11 +150,19 @@
 #define TEXT_118_LENGTH 7
 #define TEXT_119_LENGTH 7
 #define TEXT_120_LENGTH 7
+#if REGION <= REGION_JAPAN
 #define TEXT_121_LENGTH 12
 #define TEXT_122_LENGTH 12
 #define TEXT_123_LENGTH 7
 #define TEXT_124_LENGTH 7
 #define TEXT_125_LENGTH 7
+#else
+#define TEXT_121_LENGTH 7
+#define TEXT_122_LENGTH 7
+#define TEXT_123_LENGTH 7
+#define TEXT_124_LENGTH 12
+#define TEXT_125_LENGTH 12
+#endif
 #define TEXT_126_LENGTH 7
 #define TEXT_127_LENGTH 7
 #define TEXT_128_LENGTH 7
@@ -164,12 +191,54 @@
 #define TEXT_151_LENGTH 7
 #define TEXT_152_LENGTH 7
 #define TEXT_153_LENGTH 7
+#if REGION <= REGION_JAPAN
 #include "summary/tutorial/text.inc"
+#else
+#define TEXT_154_LENGTH 7
+#define TEXT_155_LENGTH 7
+#define TEXT_156_LENGTH 7
+#define TEXT_157_LENGTH 8
+#define TEXT_158_LENGTH 15
+#define TEXT_159_LENGTH 15
+#define TEXT_160_LENGTH 18
+#define TEXT_161_LENGTH 13
+#define TEXT_162_LENGTH 13
+#define TEXT_163_LENGTH 14
+#define TEXT_164_LENGTH 13
+#define TEXT_165_LENGTH 13
+#define TEXT_166_LENGTH 16
+#define TEXT_167_LENGTH 11
+#define TEXT_168_LENGTH 11
+#define TEXT_169_LENGTH 12
+#define TEXT_170_LENGTH 15
+#define TEXT_171_LENGTH 15
+#define TEXT_172_LENGTH 18
+#define TEXT_173_LENGTH 13
+#define TEXT_174_LENGTH 13
+#define TEXT_175_LENGTH 14
+#define TEXT_176_LENGTH 15
+#define TEXT_177_LENGTH 15
+#define TEXT_178_LENGTH 18
+#define TEXT_179_LENGTH 13
+#define TEXT_180_LENGTH 13
+#define TEXT_181_LENGTH 14
+#define TEXT_182_LENGTH 15
+#define TEXT_183_LENGTH 15
+#define TEXT_184_LENGTH 18
+#define TEXT_185_LENGTH 13
+#define TEXT_186_LENGTH 13
+#define TEXT_187_LENGTH 14
+#include "summary/tutorial/text.inc"
+#include "summary/tutorial/values.inc"
+#endif
 
 /* a page's flag when it always shows */
 #define PAGE_ALWAYS 0xffff
 
 struct tutorial_page {
+#if REGION > REGION_JAPAN
+    Uint16 x, y; /* the page's top left on the screen */
+#endif
     Uint16 flag; /* the event flag that shows the page, or PAGE_ALWAYS */
     /* the page's size in dots, unscaled. its box reaches 16 dots past each
      * edge */
@@ -216,6 +285,7 @@ static const NJS_POINT3 tutorial_pos = {200.0F, 96.0F, 10000.0F};
  * vars.p[2] as well as in the pager */
 #define TUTORIAL(work) ((struct tutorial *)(work)->vars.p[2])
 
+#if REGION <= REGION_JAPAN
 /* each character's own PVM, by story. nothing reads them */
 static char *tutorial_files[TUTORIALS] = {
     "tutomsg_sonic", "tutomsg_tails", "tutomsg_knuckles",
@@ -231,9 +301,22 @@ static NJS_TEXNAME tutomsg_sonic_textures[31] = {
     {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0}, {TEXT_28, 0, 0},
     {TEXT_29, 0, 0}, {TEXT_30, 0, 0}, {TEXT_31, 0, 0},
 };
+#else
+static NJS_TEXNAME tutomsg_sonic_textures[32] = {
+    {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
+    {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
+    {TEXT_9, 0, 0},  {TEXT_10, 0, 0}, {TEXT_11, 0, 0}, {TEXT_12, 0, 0},
+    {TEXT_13, 0, 0}, {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0},
+    {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
+    {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0}, {TEXT_24, 0, 0},
+    {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0}, {TEXT_28, 0, 0},
+    {TEXT_29, 0, 0}, {TEXT_30, 0, 0}, {TEXT_31, 0, 0}, {TEXT_32, 0, 0},
+};
+#endif
 static NJS_TEXLIST tutomsg_sonic_texlist = {
 #include "summary/tutorial/tutomsg_sonic_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tutomsg_tails_textures[17] = {
     {TEXT_32, 0, 0}, {TEXT_33, 0, 0}, {TEXT_34, 0, 0}, {TEXT_35, 0, 0},
     {TEXT_36, 0, 0}, {TEXT_37, 0, 0}, {TEXT_38, 0, 0}, {TEXT_39, 0, 0},
@@ -241,9 +324,19 @@ static NJS_TEXNAME tutomsg_tails_textures[17] = {
     {TEXT_44, 0, 0}, {TEXT_45, 0, 0}, {TEXT_46, 0, 0}, {TEXT_47, 0, 0},
     {TEXT_48, 0, 0},
 };
+#else
+static NJS_TEXNAME tutomsg_tails_textures[19] = {
+    {TEXT_33, 0, 0}, {TEXT_34, 0, 0}, {TEXT_35, 0, 0}, {TEXT_36, 0, 0},
+    {TEXT_37, 0, 0}, {TEXT_38, 0, 0}, {TEXT_39, 0, 0}, {TEXT_40, 0, 0},
+    {TEXT_41, 0, 0}, {TEXT_42, 0, 0}, {TEXT_43, 0, 0}, {TEXT_44, 0, 0},
+    {TEXT_45, 0, 0}, {TEXT_46, 0, 0}, {TEXT_47, 0, 0}, {TEXT_48, 0, 0},
+    {TEXT_49, 0, 0}, {TEXT_50, 0, 0}, {TEXT_51, 0, 0},
+};
+#endif
 static NJS_TEXLIST tutomsg_tails_texlist = {
 #include "summary/tutorial/tutomsg_tails_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tutomsg_knuckles_textures[27] = {
     {TEXT_49, 0, 0}, {TEXT_50, 0, 0}, {TEXT_51, 0, 0}, {TEXT_52, 0, 0},
     {TEXT_53, 0, 0}, {TEXT_54, 0, 0}, {TEXT_55, 0, 0}, {TEXT_56, 0, 0},
@@ -253,9 +346,21 @@ static NJS_TEXNAME tutomsg_knuckles_textures[27] = {
     {TEXT_69, 0, 0}, {TEXT_70, 0, 0}, {TEXT_71, 0, 0}, {TEXT_72, 0, 0},
     {TEXT_73, 0, 0}, {TEXT_74, 0, 0}, {TEXT_75, 0, 0},
 };
+#else
+static NJS_TEXNAME tutomsg_knuckles_textures[27] = {
+    {TEXT_52, 0, 0}, {TEXT_53, 0, 0}, {TEXT_54, 0, 0}, {TEXT_55, 0, 0},
+    {TEXT_56, 0, 0}, {TEXT_57, 0, 0}, {TEXT_58, 0, 0}, {TEXT_59, 0, 0},
+    {TEXT_60, 0, 0}, {TEXT_61, 0, 0}, {TEXT_62, 0, 0}, {TEXT_63, 0, 0},
+    {TEXT_64, 0, 0}, {TEXT_65, 0, 0}, {TEXT_66, 0, 0}, {TEXT_67, 0, 0},
+    {TEXT_68, 0, 0}, {TEXT_69, 0, 0}, {TEXT_70, 0, 0}, {TEXT_71, 0, 0},
+    {TEXT_72, 0, 0}, {TEXT_73, 0, 0}, {TEXT_74, 0, 0}, {TEXT_75, 0, 0},
+    {TEXT_76, 0, 0}, {TEXT_77, 0, 0}, {TEXT_78, 0, 0},
+};
+#endif
 static NJS_TEXLIST tutomsg_knuckles_texlist = {
 #include "summary/tutorial/tutomsg_knuckles_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tutomsg_amy_textures[20] = {
     {TEXT_76, 0, 0}, {TEXT_77, 0, 0}, {TEXT_78, 0, 0}, {TEXT_79, 0, 0},
     {TEXT_80, 0, 0}, {TEXT_81, 0, 0}, {TEXT_82, 0, 0}, {TEXT_83, 0, 0},
@@ -263,9 +368,19 @@ static NJS_TEXNAME tutomsg_amy_textures[20] = {
     {TEXT_88, 0, 0}, {TEXT_89, 0, 0}, {TEXT_90, 0, 0}, {TEXT_91, 0, 0},
     {TEXT_92, 0, 0}, {TEXT_93, 0, 0}, {TEXT_94, 0, 0}, {TEXT_95, 0, 0},
 };
+#else
+static NJS_TEXNAME tutomsg_amy_textures[20] = {
+    {TEXT_79, 0, 0}, {TEXT_80, 0, 0}, {TEXT_81, 0, 0}, {TEXT_82, 0, 0},
+    {TEXT_83, 0, 0}, {TEXT_84, 0, 0}, {TEXT_85, 0, 0}, {TEXT_86, 0, 0},
+    {TEXT_87, 0, 0}, {TEXT_88, 0, 0}, {TEXT_89, 0, 0}, {TEXT_90, 0, 0},
+    {TEXT_91, 0, 0}, {TEXT_92, 0, 0}, {TEXT_93, 0, 0}, {TEXT_94, 0, 0},
+    {TEXT_95, 0, 0}, {TEXT_96, 0, 0}, {TEXT_97, 0, 0}, {TEXT_98, 0, 0},
+};
+#endif
 static NJS_TEXLIST tutomsg_amy_texlist = {
 #include "summary/tutorial/tutomsg_amy_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tutomsg_e102_textures[25] = {
     {TEXT_96, 0, 0},  {TEXT_97, 0, 0},  {TEXT_98, 0, 0},  {TEXT_99, 0, 0},
     {TEXT_100, 0, 0}, {TEXT_101, 0, 0}, {TEXT_102, 0, 0}, {TEXT_103, 0, 0},
@@ -275,9 +390,21 @@ static NJS_TEXNAME tutomsg_e102_textures[25] = {
     {TEXT_116, 0, 0}, {TEXT_117, 0, 0}, {TEXT_118, 0, 0}, {TEXT_119, 0, 0},
     {TEXT_120, 0, 0},
 };
+#else
+static NJS_TEXNAME tutomsg_e102_textures[25] = {
+    {TEXT_99, 0, 0},  {TEXT_100, 0, 0}, {TEXT_101, 0, 0}, {TEXT_102, 0, 0},
+    {TEXT_103, 0, 0}, {TEXT_104, 0, 0}, {TEXT_105, 0, 0}, {TEXT_106, 0, 0},
+    {TEXT_107, 0, 0}, {TEXT_108, 0, 0}, {TEXT_109, 0, 0}, {TEXT_110, 0, 0},
+    {TEXT_111, 0, 0}, {TEXT_112, 0, 0}, {TEXT_113, 0, 0}, {TEXT_114, 0, 0},
+    {TEXT_115, 0, 0}, {TEXT_116, 0, 0}, {TEXT_117, 0, 0}, {TEXT_118, 0, 0},
+    {TEXT_119, 0, 0}, {TEXT_120, 0, 0}, {TEXT_121, 0, 0}, {TEXT_122, 0, 0},
+    {TEXT_123, 0, 0},
+};
+#endif
 static NJS_TEXLIST tutomsg_e102_texlist = {
 #include "summary/tutorial/tutomsg_e102_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tutomsg_big_textures[33] = {
     {TEXT_121, 0, 0}, {TEXT_122, 0, 0}, {TEXT_123, 0, 0}, {TEXT_124, 0, 0},
     {TEXT_125, 0, 0}, {TEXT_126, 0, 0}, {TEXT_127, 0, 0}, {TEXT_128, 0, 0},
@@ -289,9 +416,23 @@ static NJS_TEXNAME tutomsg_big_textures[33] = {
     {TEXT_149, 0, 0}, {TEXT_150, 0, 0}, {TEXT_151, 0, 0}, {TEXT_152, 0, 0},
     {TEXT_153, 0, 0},
 };
+#else
+static NJS_TEXNAME tutomsg_big_textures[34] = {
+    {TEXT_124, 0, 0}, {TEXT_125, 0, 0}, {TEXT_126, 0, 0}, {TEXT_127, 0, 0},
+    {TEXT_128, 0, 0}, {TEXT_129, 0, 0}, {TEXT_130, 0, 0}, {TEXT_131, 0, 0},
+    {TEXT_132, 0, 0}, {TEXT_133, 0, 0}, {TEXT_134, 0, 0}, {TEXT_135, 0, 0},
+    {TEXT_136, 0, 0}, {TEXT_137, 0, 0}, {TEXT_138, 0, 0}, {TEXT_139, 0, 0},
+    {TEXT_140, 0, 0}, {TEXT_141, 0, 0}, {TEXT_142, 0, 0}, {TEXT_143, 0, 0},
+    {TEXT_144, 0, 0}, {TEXT_145, 0, 0}, {TEXT_146, 0, 0}, {TEXT_147, 0, 0},
+    {TEXT_148, 0, 0}, {TEXT_149, 0, 0}, {TEXT_150, 0, 0}, {TEXT_151, 0, 0},
+    {TEXT_152, 0, 0}, {TEXT_153, 0, 0}, {TEXT_154, 0, 0}, {TEXT_155, 0, 0},
+    {TEXT_156, 0, 0}, {TEXT_157, 0, 0},
+};
+#endif
 static NJS_TEXLIST tutomsg_big_texlist = {
 #include "summary/tutorial/tutomsg_big_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 /* each character's own texlist, by story. nothing reads them */
 static NJS_TEXLIST *tutorial_texlists[TUTORIALS] = {
     &tutomsg_sonic_texlist, &tutomsg_tails_texlist, &tutomsg_knuckles_texlist,
@@ -839,6 +980,476 @@ static struct tutorial tutorials[TUTORIALS] = {
      {&tutomsg_sonic_texlist, &tutomsg_e102_texlist},
      {"tutomsg_sonic", "tutomsg_e102"}},
 };
+#else
+/* Sonic's pictures, each a count of parts and the parts, as
+ * struct screen_parts lays them out */
+static Sint16 sonic_layout_0[16] = {
+#include "summary/tutorial/sonic_layout_0.inc"
+};
+static Sint16 sonic_layout_1[13] = {
+#include "summary/tutorial/sonic_layout_1.inc"
+};
+static Sint16 sonic_layout_2[16] = {
+#include "summary/tutorial/sonic_layout_2.inc"
+};
+static Sint16 sonic_layout_3[16] = {
+#include "summary/tutorial/sonic_layout_3.inc"
+};
+static Sint16 sonic_layout_4[19] = {
+#include "summary/tutorial/sonic_layout_4.inc"
+};
+static Sint16 sonic_layout_5[10] = {
+#include "summary/tutorial/sonic_layout_5.inc"
+};
+static Sint16 sonic_layout_6[7] = {
+#include "summary/tutorial/sonic_layout_6.inc"
+};
+static struct tutorial_page japanese_sonic_pages[7] = {
+#include "summary/tutorial/japanese_sonic_pages.inc"
+};
+static struct tutorial_page english_sonic_pages[7] = {
+#include "summary/tutorial/english_sonic_pages.inc"
+};
+static struct tutorial_page french_sonic_pages[7] = {
+#include "summary/tutorial/french_sonic_pages.inc"
+};
+static struct tutorial_page spanish_sonic_pages[7] = {
+#include "summary/tutorial/spanish_sonic_pages.inc"
+};
+static struct tutorial_page german_sonic_pages[7] = {
+#include "summary/tutorial/german_sonic_pages.inc"
+};
+/* Tails's pictures, each a count of parts and the parts, as
+ * struct screen_parts lays them out */
+static Sint16 tails_layout_0[13] = {
+#include "summary/tutorial/tails_layout_0.inc"
+};
+static Sint16 tails_layout_1[4] = {
+#include "summary/tutorial/tails_layout_1.inc"
+};
+static Sint16 tails_layout_2[7] = {
+#include "summary/tutorial/tails_layout_2.inc"
+};
+static Sint16 tails_layout_3[13] = {
+#include "summary/tutorial/tails_layout_3.inc"
+};
+static Sint16 tails_layout_4[19] = {
+#include "summary/tutorial/tails_layout_4.inc"
+};
+static Sint16 tails_layout_5[7] = {
+#include "summary/tutorial/tails_layout_5.inc"
+};
+static Sint16 tails_layout_6[4] = {
+#include "summary/tutorial/tails_layout_6.inc"
+};
+static Sint16 tails_layout_7[10] = {
+#include "summary/tutorial/tails_layout_7.inc"
+};
+static Sint16 tails_layout_8[10] = {
+#include "summary/tutorial/tails_layout_8.inc"
+};
+static Sint16 tails_layout_9[4] = {
+#include "summary/tutorial/tails_layout_9.inc"
+};
+static Sint16 tails_layout_10[7] = {
+#include "summary/tutorial/tails_layout_10.inc"
+};
+static Sint16 tails_layout_11[7] = {
+#include "summary/tutorial/tails_layout_11.inc"
+};
+static struct tutorial_page japanese_tails_pages[8] = {
+#include "summary/tutorial/japanese_tails_pages.inc"
+};
+static struct tutorial_page english_tails_pages[7] = {
+#include "summary/tutorial/english_tails_pages.inc"
+};
+static struct tutorial_page french_tails_pages[7] = {
+#include "summary/tutorial/french_tails_pages.inc"
+};
+static struct tutorial_page spanish_tails_pages[7] = {
+#include "summary/tutorial/spanish_tails_pages.inc"
+};
+static struct tutorial_page german_tails_pages[7] = {
+#include "summary/tutorial/german_tails_pages.inc"
+};
+/* Knuckles's pictures, each a count of parts and the parts, as
+ * struct screen_parts lays them out */
+static Sint16 knuckles_layout_0[4] = {
+#include "summary/tutorial/knuckles_layout_0.inc"
+};
+static Sint16 knuckles_layout_1[7] = {
+#include "summary/tutorial/knuckles_layout_1.inc"
+};
+static Sint16 knuckles_layout_2[10] = {
+#include "summary/tutorial/knuckles_layout_2.inc"
+};
+static Sint16 knuckles_layout_3[16] = {
+#include "summary/tutorial/knuckles_layout_3.inc"
+};
+static Sint16 knuckles_layout_4[13] = {
+#include "summary/tutorial/knuckles_layout_4.inc"
+};
+static Sint16 knuckles_layout_5[13] = {
+#include "summary/tutorial/knuckles_layout_5.inc"
+};
+static Sint16 knuckles_layout_6[4] = {
+#include "summary/tutorial/knuckles_layout_6.inc"
+};
+static Sint16 knuckles_layout_7[10] = {
+#include "summary/tutorial/knuckles_layout_7.inc"
+};
+static Sint16 knuckles_layout_8[4] = {
+#include "summary/tutorial/knuckles_layout_8.inc"
+};
+static Sint16 knuckles_layout_9[7] = {
+#include "summary/tutorial/knuckles_layout_9.inc"
+};
+static Sint16 knuckles_layout_10[19] = {
+#include "summary/tutorial/knuckles_layout_10.inc"
+};
+static Sint16 knuckles_layout_11[7] = {
+#include "summary/tutorial/knuckles_layout_11.inc"
+};
+static struct tutorial_page japanese_knuckles_pages[9] = {
+#include "summary/tutorial/japanese_knuckles_pages.inc"
+};
+static struct tutorial_page english_knuckles_pages[8] = {
+#include "summary/tutorial/english_knuckles_pages.inc"
+};
+static struct tutorial_page french_knuckles_pages[8] = {
+#include "summary/tutorial/french_knuckles_pages.inc"
+};
+static struct tutorial_page spanish_knuckles_pages[8] = {
+#include "summary/tutorial/spanish_knuckles_pages.inc"
+};
+static struct tutorial_page german_knuckles_pages[8] = {
+#include "summary/tutorial/german_knuckles_pages.inc"
+};
+/* Amy's pictures, each a count of parts and the parts, as
+ * struct screen_parts lays them out */
+static Sint16 amy_layout_0[10] = {
+#include "summary/tutorial/amy_layout_0.inc"
+};
+static Sint16 amy_layout_1[7] = {
+#include "summary/tutorial/amy_layout_1.inc"
+};
+static Sint16 amy_layout_2[13] = {
+#include "summary/tutorial/amy_layout_2.inc"
+};
+static Sint16 amy_layout_3[13] = {
+#include "summary/tutorial/amy_layout_3.inc"
+};
+static Sint16 amy_layout_4[13] = {
+#include "summary/tutorial/amy_layout_4.inc"
+};
+static Sint16 amy_layout_5[4] = {
+#include "summary/tutorial/amy_layout_5.inc"
+};
+static Sint16 amy_layout_6[7] = {
+#include "summary/tutorial/amy_layout_6.inc"
+};
+static Sint16 amy_layout_7[10] = {
+#include "summary/tutorial/amy_layout_7.inc"
+};
+static struct tutorial_page japanese_amy_pages[7] = {
+#include "summary/tutorial/japanese_amy_pages.inc"
+};
+static struct tutorial_page english_amy_pages[7] = {
+#include "summary/tutorial/english_amy_pages.inc"
+};
+static struct tutorial_page french_amy_pages[7] = {
+#include "summary/tutorial/french_amy_pages.inc"
+};
+static struct tutorial_page spanish_amy_pages[7] = {
+#include "summary/tutorial/spanish_amy_pages.inc"
+};
+static struct tutorial_page german_amy_pages[7] = {
+#include "summary/tutorial/german_amy_pages.inc"
+};
+/* Gamma's pictures, each a count of parts and the parts, as
+ * struct screen_parts lays them out */
+static Sint16 e102_layout_0[7] = {
+#include "summary/tutorial/e102_layout_0.inc"
+};
+static Sint16 e102_layout_1[4] = {
+#include "summary/tutorial/e102_layout_1.inc"
+};
+static Sint16 e102_layout_2[19] = {
+#include "summary/tutorial/e102_layout_2.inc"
+};
+static Sint16 e102_layout_3[13] = {
+#include "summary/tutorial/e102_layout_3.inc"
+};
+static Sint16 e102_layout_4[16] = {
+#include "summary/tutorial/e102_layout_4.inc"
+};
+static Sint16 e102_layout_5[4] = {
+#include "summary/tutorial/e102_layout_5.inc"
+};
+static Sint16 e102_layout_6[7] = {
+#include "summary/tutorial/e102_layout_6.inc"
+};
+static Sint16 e102_layout_7[10] = {
+#include "summary/tutorial/e102_layout_7.inc"
+};
+static Sint16 e102_layout_8[10] = {
+#include "summary/tutorial/e102_layout_8.inc"
+};
+static struct tutorial_page japanese_e102_pages[8] = {
+#include "summary/tutorial/japanese_e102_pages.inc"
+};
+static struct tutorial_page english_e102_pages[8] = {
+#include "summary/tutorial/english_e102_pages.inc"
+};
+static struct tutorial_page french_e102_pages[8] = {
+#include "summary/tutorial/french_e102_pages.inc"
+};
+static struct tutorial_page spanish_e102_pages[8] = {
+#include "summary/tutorial/spanish_e102_pages.inc"
+};
+static struct tutorial_page german_e102_pages[8] = {
+#include "summary/tutorial/german_e102_pages.inc"
+};
+/* Big's pictures, each a count of parts and the parts, as
+ * struct screen_parts lays them out */
+static Sint16 big_layout_0[10] = {
+#include "summary/tutorial/big_layout_0.inc"
+};
+static Sint16 big_layout_1[4] = {
+#include "summary/tutorial/big_layout_1.inc"
+};
+static Sint16 big_layout_2[7] = {
+#include "summary/tutorial/big_layout_2.inc"
+};
+static Sint16 big_layout_3[4] = {
+#include "summary/tutorial/big_layout_3.inc"
+};
+static Sint16 big_layout_4[16] = {
+#include "summary/tutorial/big_layout_4.inc"
+};
+static Sint16 big_layout_5[4] = {
+#include "summary/tutorial/big_layout_5.inc"
+};
+static Sint16 big_layout_6[10] = {
+#include "summary/tutorial/big_layout_6.inc"
+};
+static Sint16 big_layout_7[13] = {
+#include "summary/tutorial/big_layout_7.inc"
+};
+static Sint16 big_layout_8[16] = {
+#include "summary/tutorial/big_layout_8.inc"
+};
+static Sint16 big_layout_9[16] = {
+#include "summary/tutorial/big_layout_9.inc"
+};
+static Sint16 big_layout_10[4] = {
+#include "summary/tutorial/big_layout_10.inc"
+};
+static Sint16 big_layout_11[7] = {
+#include "summary/tutorial/big_layout_11.inc"
+};
+static Sint16 big_layout_12[7] = {
+#include "summary/tutorial/big_layout_12.inc"
+};
+static Sint16 big_layout_13[10] = {
+#include "summary/tutorial/big_layout_13.inc"
+};
+static Sint16 big_layout_14[19] = {
+#include "summary/tutorial/big_layout_14.inc"
+};
+static Sint16 big_layout_15[19] = {
+#include "summary/tutorial/big_layout_15.inc"
+};
+static Sint16 big_layout_16[19] = {
+#include "summary/tutorial/big_layout_16.inc"
+};
+static Sint16 big_layout_17[19] = {
+#include "summary/tutorial/big_layout_17.inc"
+};
+static Sint16 big_layout_18[19] = {
+#include "summary/tutorial/big_layout_18.inc"
+};
+static struct tutorial_page japanese_big_pages[10] = {
+#include "summary/tutorial/japanese_big_pages.inc"
+};
+static struct tutorial_page english_big_pages[9] = {
+#include "summary/tutorial/english_big_pages.inc"
+};
+static struct tutorial_page french_big_pages[9] = {
+#include "summary/tutorial/french_big_pages.inc"
+};
+static struct tutorial_page spanish_big_pages[9] = {
+#include "summary/tutorial/spanish_big_pages.inc"
+};
+static struct tutorial_page german_big_pages[9] = {
+#include "summary/tutorial/german_big_pages.inc"
+};
+static struct tutorial english_tutorials[TUTORIALS] = {
+    {VALUE_1,
+     VALUE_2,
+     english_sonic_pages,
+     {NULL, &tutomsg_sonic_texlist},
+     {NULL, TEXT_158}},
+    {VALUE_3,
+     VALUE_4,
+     english_tails_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_tails_texlist},
+     {TEXT_158, TEXT_159}},
+    {VALUE_5,
+     VALUE_6,
+     english_knuckles_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_knuckles_texlist},
+     {TEXT_158, TEXT_160}},
+    {VALUE_7,
+     VALUE_8,
+     english_amy_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_amy_texlist},
+     {TEXT_158, TEXT_161}},
+    {VALUE_9,
+     VALUE_10,
+     english_big_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_big_texlist},
+     {TEXT_158, TEXT_162}},
+    {VALUE_11,
+     VALUE_12,
+     english_e102_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_e102_texlist},
+     {TEXT_158, TEXT_163}},
+};
+static struct tutorial japanese_tutorials[TUTORIALS] = {
+    {VALUE_13,
+     VALUE_14,
+     japanese_sonic_pages,
+     {NULL, &tutomsg_sonic_texlist},
+     {NULL, TEXT_164}},
+    {VALUE_15,
+     VALUE_16,
+     japanese_tails_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_tails_texlist},
+     {TEXT_164, TEXT_165}},
+    {VALUE_17,
+     VALUE_18,
+     japanese_knuckles_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_knuckles_texlist},
+     {TEXT_164, TEXT_166}},
+    {VALUE_19,
+     VALUE_20,
+     japanese_amy_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_amy_texlist},
+     {TEXT_164, TEXT_167}},
+    {VALUE_21,
+     VALUE_22,
+     japanese_big_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_big_texlist},
+     {TEXT_164, TEXT_168}},
+    {VALUE_23,
+     VALUE_24,
+     japanese_e102_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_e102_texlist},
+     {TEXT_164, TEXT_169}},
+};
+static struct tutorial french_tutorials[TUTORIALS] = {
+    {VALUE_25,
+     VALUE_26,
+     french_sonic_pages,
+     {NULL, &tutomsg_sonic_texlist},
+     {NULL, TEXT_170}},
+    {VALUE_27,
+     VALUE_28,
+     french_tails_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_tails_texlist},
+     {TEXT_170, TEXT_171}},
+    {VALUE_29,
+     VALUE_30,
+     french_knuckles_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_knuckles_texlist},
+     {TEXT_170, TEXT_172}},
+    {VALUE_31,
+     VALUE_32,
+     french_amy_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_amy_texlist},
+     {TEXT_170, TEXT_173}},
+    {VALUE_33,
+     VALUE_34,
+     french_big_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_big_texlist},
+     {TEXT_170, TEXT_174}},
+    {VALUE_35,
+     VALUE_36,
+     french_e102_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_e102_texlist},
+     {TEXT_170, TEXT_175}},
+};
+static struct tutorial german_tutorials[TUTORIALS] = {
+    {VALUE_37,
+     VALUE_38,
+     german_sonic_pages,
+     {NULL, &tutomsg_sonic_texlist},
+     {NULL, TEXT_176}},
+    {VALUE_39,
+     VALUE_40,
+     german_tails_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_tails_texlist},
+     {TEXT_176, TEXT_177}},
+    {VALUE_41,
+     VALUE_42,
+     german_knuckles_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_knuckles_texlist},
+     {TEXT_176, TEXT_178}},
+    {VALUE_43,
+     VALUE_44,
+     german_amy_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_amy_texlist},
+     {TEXT_176, TEXT_179}},
+    {VALUE_45,
+     VALUE_46,
+     german_big_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_big_texlist},
+     {TEXT_176, TEXT_180}},
+    {VALUE_47,
+     VALUE_48,
+     german_e102_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_e102_texlist},
+     {TEXT_176, TEXT_181}},
+};
+static struct tutorial spanish_tutorials[TUTORIALS] = {
+    {VALUE_49,
+     VALUE_50,
+     spanish_sonic_pages,
+     {NULL, &tutomsg_sonic_texlist},
+     {NULL, TEXT_182}},
+    {VALUE_51,
+     VALUE_52,
+     spanish_tails_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_tails_texlist},
+     {TEXT_182, TEXT_183}},
+    {VALUE_53,
+     VALUE_54,
+     spanish_knuckles_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_knuckles_texlist},
+     {TEXT_182, TEXT_184}},
+    {VALUE_55,
+     VALUE_56,
+     spanish_amy_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_amy_texlist},
+     {TEXT_182, TEXT_185}},
+    {VALUE_57,
+     VALUE_58,
+     spanish_big_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_big_texlist},
+     {TEXT_182, TEXT_186}},
+    {VALUE_59,
+     VALUE_60,
+     spanish_e102_pages,
+     {&tutomsg_sonic_texlist, &tutomsg_e102_texlist},
+     {TEXT_182, TEXT_187}},
+};
+/* each text_language's tutorials, by story */
+static struct tutorial *tutorial_languages[TEXT_LANGUAGES] = {
+    japanese_tutorials, english_tutorials, french_tutorials,
+    spanish_tutorials,  german_tutorials,
+};
+#endif
 
 static void tutorial_draw(struct task *task);
 static void tutorial_step(struct task *task);
@@ -853,8 +1464,14 @@ void tutorial_load_textures(int story)
     char *files[2];
     NJS_TEXLIST *texlists[2];
     int i;
+#if REGION > REGION_JAPAN
+    struct tutorial *tutorials;
+#endif
 
     for (i = 0; i < 2; i++) {
+#if REGION > REGION_JAPAN
+        tutorials = tutorial_languages[text_language];
+#endif
         files[i] = tutorials[story].files[i];
         texlists[i] = tutorials[story].texlists[i];
         if (files[i] && texlists[i]) {
@@ -868,8 +1485,14 @@ void tutorial_release_textures(int story)
     char *files[2];
     NJS_TEXLIST *texlists[2];
     int i;
+#if REGION > REGION_JAPAN
+    struct tutorial *tutorials;
+#endif
 
     for (i = 0; i < 2; i++) {
+#if REGION > REGION_JAPAN
+        tutorials = tutorial_languages[text_language];
+#endif
         files[i] = tutorials[story].files[i];
         texlists[i] = tutorials[story].texlists[i];
         if (files[i] && texlists[i]) {
@@ -895,6 +1518,7 @@ void tutorial_parts_draw(struct screen_parts *picture, int unused, Float x,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void tutorial_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -924,6 +1548,42 @@ static void tutorial_draw(struct task *task)
                     (page->width * work->scl.x) + 32.0F,
                     (page->height * work->scl.y) + 32.0F);
 }
+#else
+static void tutorial_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct tutorial_pager *pager = task->extra;
+    struct tutorial *tutorial = TUTORIAL(work);
+    struct tutorial_page *page;
+    NJS_TEXLIST *texlist;
+    struct screen_parts *parts;
+    int i;
+    NJS_POINT3 pos;
+
+    njTextureFilterMode(NJD_TEXTUREFILTER_BILINEAR);
+    /* @hack spelling: the page chosen inside the first read, index first;
+     * gives US SUMMARY 0x8c901800's registers for pages and the texlists;
+     * without it, 24 of 126 words differ */
+    pos.x = (page = pager->page + tutorial->pages)->x;
+    pos.y = page->y;
+    pos.z = work->pos.z;
+    for (i = 0; i < 2; i++) {
+        texlist = tutorial->texlists[i];
+        if (texlist) {
+            njSetTexture(texlist);
+            parts = page->parts[i];
+            if (parts) {
+                tutorial_parts_draw(parts, 0, pos.x, pos.y, pos.z - 10.0F,
+                                    work->scl.x, work->scl.y);
+            }
+        }
+    }
+    screen_quad_colors(BOX_TOP, BOX_BOTTOM, BOX_TOP, BOX_BOTTOM);
+    screen_box_draw(pos.x - 16.0F, pos.y - 16.0F, pos.z,
+                    (page->width * work->scl.x) + 32.0F,
+                    (page->height * work->scl.y) + 32.0F);
+}
+#endif
 
 static void tutorial_step(struct task *task)
 {
@@ -969,6 +1629,13 @@ struct task *tutorial_create(int level, int story, NJS_POINT3 *pos)
     NJS_POINT3 at;
     struct task *task;
     struct tutorial_pager *pager;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: temp, set to the language's tutorials and never
+     * read. without it, tutorial.c's object no longer matches; count
+     * unmeasured */
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    struct tutorial *temp;
+#endif
 
     at = tutorial_pos;
     task = task_create(TASK_WORK, level, tutorial_step);
@@ -981,7 +1648,13 @@ struct task *tutorial_create(int level, int story, NJS_POINT3 *pos)
             task->work->pos = at;
         }
         task->work->scl.x = task->work->scl.y = 1.0F;
+#if REGION <= REGION_JAPAN
         pager->tutorial = task->work->vars.p[2] = &tutorials[story];
+#else
+        temp = tutorial_languages[text_language];
+        pager->tutorial = task->work->vars.p[2] =
+            &tutorial_languages[text_language][story];
+#endif
         pager->speed = 0.1F;
         pager->past_controls = pager->unk_19 = 0;
         task->draw = tutorial_draw;

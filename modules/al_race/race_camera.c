@@ -291,6 +291,7 @@ void fun_0cb88d2a(struct race_camera *camera)
  * racer's segment isn't the one last followed. the lookout is race_course's
  * target 18 while racer_path_index gives 0, and target 19 while it gives 1.
  * otherwise it is the camera point race_course gives the racer's segment */
+#if REGION <= REGION_JAPAN
 static void race_camera_follow(struct race_camera *camera,
                                struct race_game *game, Angle heading)
 {
@@ -399,6 +400,102 @@ static void race_camera_follow(struct race_camera *camera,
     /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
     state->follow.lane = game->lane;
 }
+#else
+static void race_camera_follow(struct race_camera *camera,
+                               struct race_game *game, Angle heading)
+{
+    struct racer *racer = &game->racers[game->lane];
+    const struct race_course *course = &race_course;
+    union race_camera_state *state = &camera->state;
+    NJS_POINT3 aim;
+    NJS_VECTOR delta;
+    Angle angle;
+    Float across;
+    NJS_POINT3 *jump_to;
+
+    if (camera->flags & RACE_CAMERA_HEADING) {
+        heading = camera->heading;
+    }
+    /* @hack redundant: three calls of racer_has_chao that never run, which
+     * SHC deletes. they weigh racer up, so racer takes R13 and the address
+     * of camera_place R12 (0x0cb8823c, 0x0cb88260). without it, the two
+     * trade and 57 of 579 words differ */
+    if (0) {
+        racer_has_chao(racer);
+        racer_has_chao(racer);
+        racer_has_chao(racer);
+    }
+    switch (camera->phase) {
+    case 0:
+        camera_override(race_camera_look_at, 0, CAMERA_LOOK_AT);
+        camera->flags |= RACE_CAMERA_OVERRIDE;
+        camera->angle = NJM_DEG_ANG(28);
+        VECTOR_CLEAR(&camera->speed);
+        state->follow.heading = heading;
+        state->follow.segment = 0;
+        /* the lane holds 0 to 7, and widening it keeps the value */
+        /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+        state->follow.lane = game->lane;
+        if (racer_has_chao(racer)) {
+            if (camera->previous != RACE_CAMERA_WATCH) {
+                angle = racer->work->ang.y + state->follow.heading;
+                aim.y = RACER_DISTANCE * njSin(camera->angle);
+                across = RACER_DISTANCE * njCos(camera->angle);
+                aim.x = across * njCos(angle);
+                aim.z = -(across * njSin(angle));
+                VECTOR_SUM(&camera_place.pos, &racer->work->pos, &aim);
+            }
+        } else {
+            VECTOR_CLEAR(&camera_place.pos);
+        }
+        camera->phase++;
+        /* fall through */
+    case 1:
+        if (racer_has_chao(racer)) {
+            if (camera->flags & RACE_CAMERA_WALLED) {
+                heading = NJM_DEG_ANG(180);
+            }
+            angle = state->follow.heading - heading;
+            if (njAbs(angle) < NJM_DEG_ANG(1)) {
+                state->follow.heading = heading;
+            } else if (angle > 0) {
+                state->follow.heading -= NJM_DEG_ANG(1);
+            } else {
+                state->follow.heading += NJM_DEG_ANG(1);
+            }
+            camera_place.target = racer->work->pos;
+            camera_place.target.y += LOOK_HEIGHT;
+            heading = racer->work->ang.y + state->follow.heading;
+            aim.y = RACER_DISTANCE * njSin(camera->angle);
+            across = RACER_DISTANCE * njCos(camera->angle);
+            aim.x = across * njCos(heading);
+            aim.z = -(across * njSin(heading));
+            VECTOR_SUM(&aim, &racer->work->pos, &aim);
+            race_camera_avoid_walls(camera, &aim, &camera_place.target);
+            EASE(&camera_place.pos, &camera->speed, &aim, &delta);
+        }
+        if (state->follow.lane != game->lane) {
+            VECTOR_DIFF(&delta, &camera_place.pos, &racer->work->pos);
+            if (VECTOR_SQUARED(&delta) > 80.0F * 80.0F ||
+                state->follow.segment != racer->segment) {
+                if (racer_path_index(racer) == 0) {
+                    jump_to = &course->targets[18];
+                } else if (racer_path_index(racer) == 1) {
+                    jump_to = &course->targets[19];
+                } else {
+                    jump_to = &course->segments[racer->segment].camera;
+                }
+                VECTOR_COPY(&camera_place.pos, jump_to);
+            }
+        }
+        break;
+    }
+    state->follow.segment = racer->segment;
+    /* the lane holds 0 to 7, and widening it keeps the value */
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    state->follow.lane = game->lane;
+}
+#endif
 
 /* put the camera where orbit says, and look at the racer. with no Chao, look at
  * the racer's distance along race_paths[2], the course's path, or at the origin
@@ -490,6 +587,7 @@ void fun_0cb89620(NJS_POINT3 *pos)
  * aim outside the hall's bounds goes back onto the ellipse inside them, and
  * sets hall.at_edge. the turn is then the change the move back makes in the
  * aim's direction from the camera, negated */
+#if REGION <= REGION_JAPAN
 static void race_camera_hall(struct race_camera *camera)
 {
     NJS_POINT3 *pos = &camera_place.pos;
@@ -673,6 +771,202 @@ player_test:
         VECTOR_CLEAR(push);
     }
 }
+#else
+static void race_camera_hall(struct race_camera *camera)
+{
+    NJS_POINT3 *pos = &camera_place.pos;
+    NJS_POINT3 *target = &camera_place.target;
+    NJS_VECTOR *speed = &camera->speed;
+    struct task_work **players;
+    union race_camera_state *state = &camera->state;
+    NJS_VECTOR *push = &camera->push;
+    /* @hack redundant: unused, which takes players' address, so players keeps a
+     * frame word at @R15. the image stores it there (0x0cb8968c) and reloads
+     * it at each read of player 0 (0x0cb89698); without it, SHC keeps
+     * players in R5, and 157 of 740 words differ */
+    struct task_work ***unused = &players;
+    NJS_POINT3 aim;
+    NJS_VECTOR delta;
+    NJS_VECTOR *from;
+    Float before_x;
+    Float before_z;
+    Float edge_z;
+    Float edge_x;
+    int near;
+    Float cosine;
+    Angle turn = 0;
+    Angle heading;
+    Angle arg2;
+    Float sine;
+    Float temp;
+
+    near = 0;
+    state = &camera->state;
+    if (camera->phase == 0) {
+        state->hall.at_edge = 0;
+    }
+    /* @hack redundant: an assignment of player_work to players that never
+     * runs, the first of two SHC deletes. the two weigh players up, so
+     * player 0's test loads into R2 (0x0cb8967a), and edge_x and edge_z
+     * keep the image's frame slots (0x0cb89ba0, 0x0cb89bae). without both,
+     * 5 of 740 words differ; without it, the two slots trade and 3 of 740
+     * words differ */
+    if (0) {
+        players = player_work;
+    }
+    /* @hack redundant: the second assignment of player_work to players that
+     * never runs, which does as the first does; without it, edge_x's and
+     * edge_z's slots trade (0x0cb89b9a to 0x0cb89bb0) and 3 of 740 words
+     * differ */
+    if (0) {
+        players = player_work;
+    }
+    /* @hack redundant: a jump to the next statement, which moves SHC's choice
+     * of a scratch register, so player 0's test loads into R2 as well
+     * (0x0cb8967a, 0x0cb8967c); without it, R3, and 2 of 740 words differ */
+    goto player_test;
+player_test:
+    if (player_work[0]) {
+        if (camera->phase == 0) {
+            camera->angle = 0;
+        }
+        /* @hack spelling: players set in the first read, which spills it after
+         * 7.0F's load (0x0cb8968a, 0x0cb8968c); set before the read, SHC
+         * first copies it to R3, and 53 of 740 words differ */
+        target->x = (players = player_work)[0]->pos.x;
+        target->y = players[0]->pos.y;
+        target->z = players[0]->pos.z;
+        target->y += HALL_LOOK_HEIGHT;
+        VECTOR_COPY(&aim, &players[0]->pos);
+    } else {
+        race_camera_release(camera);
+        camera->mode = RACE_CAMERA_NONE;
+        camera->phase = 0;
+        return;
+    }
+    /* @hack spelling: the two tests nested, which put the first button
+     * test in R1 and R0 (0x0cb89730, 0x0cb89738); joined with &&, it takes
+     * R2 and R1, and 3 of 740 words differ */
+    if (!state->hall.at_edge) {
+        if (!edit_mode) {
+            if (per_info[0]->on & PDD_DGT_TR) {
+                turn = NJM_DEG_ANG(2);
+            }
+            if (per_info[0]->on & PDD_DGT_TL) {
+                turn -= NJM_DEG_ANG(2);
+            }
+        }
+    }
+    aim.y += HALL_HEIGHT;
+    aim.x += HALL_DISTANCE * njCos(camera->angle);
+    arg2 = camera->angle;
+    aim.z += -(HALL_DISTANCE * njSin(camera->angle));
+    switch (camera->phase) {
+    case 0:
+        camera_override(race_camera_look_at, 0, CAMERA_LOOK_AT);
+        camera->flags |= RACE_CAMERA_OVERRIDE;
+        VECTOR_CLEAR(speed);
+        VECTOR_COPY(pos, &aim);
+        state->hall.unk_01 = 0;
+        camera->phase++;
+        break;
+    case 1:
+        VECTOR_DIFF(&delta, target, pos);
+        if (VECTOR_SQUARED(&delta) < HALL_NEAR * HALL_NEAR) {
+            near = 1;
+            delta.x = target->x - HALL_X;
+            delta.z = target->z - HALL_Z;
+            if ((delta.x * delta.x) + (delta.z * delta.z) <
+                HALL_MIDDLE * HALL_MIDDLE) {
+                aim.x = HALL_MIDDLE_AIM_X;
+                aim.y = HALL_Y;
+                aim.z = HALL_Z;
+                camera->angle = 0;
+            } else {
+                aim.x = HALL_X;
+                aim.y = HALL_Y;
+                aim.z = HALL_Z;
+                temp = -delta.x;
+                camera->angle = atan2f(delta.z, -delta.x) * +ANGLE_PER_RADIAN;
+            }
+        }
+        VECTOR_DIFF(&delta, &aim, pos);
+        VECTOR_SCALE(&delta, &delta, EASE_PULL);
+        VECTOR_ADD(push, &delta);
+        if (near) {
+            VECTOR_ADD(speed, push);
+            VECTOR_SCALE(&delta, speed, EASE_DRAG);
+            VECTOR_SUB(speed, &delta);
+            VECTOR_ADD(pos, speed);
+            VECTOR_CLEAR(push);
+            break;
+        }
+        /* @hack spelling: delta's members through from, which keeps delta's
+         * address in R10 (0x0cb89aa2); by name, each access forms the
+         * address again, and 281 of 740 words differ */
+        from = &delta;
+        from->x = aim.x - HALL_X;
+        from->z = aim.z - HALL_Z;
+        from->y = pos->y - HALL_Y;
+        /* @hack spelling: a unary plus, as at camera->angle above */
+        arg2 = atan2f(-from->z, from->x) * +ANGLE_PER_RADIAN;
+        if (from->y > (HALL_HIGH_Y - HALL_Y)) {
+            speed->y = 0.0F;
+            push->y = 0.0F;
+            pos->y = HALL_HIGH_Y;
+        }
+        if (from->y < (HALL_LOW_Y - HALL_Y)) {
+            speed->y = 0.0F;
+            push->y = 0.0F;
+            pos->y = HALL_LOW_Y;
+        }
+        cosine = njCos(arg2);
+        sine = njSin(arg2);
+        state->hall.at_edge = 0;
+        if ((cosine * cosine * (HALL_BOUND_X * HALL_BOUND_X)) +
+                (sine * sine * (HALL_BOUND_Z * HALL_BOUND_Z)) <
+            ACROSS_SQUARED(from)) {
+            state->hall.at_edge = 1;
+            VECTOR_CLEAR(push);
+            VECTOR_CLEAR(speed);
+            before_x = aim.x - pos->x;
+            before_z = aim.z - pos->z;
+            aim.x = HALL_X + (HALL_EDGE_X * cosine);
+            aim.z = HALL_Z - (HALL_EDGE_Z * sine);
+            cosine = aim.x - pos->x;
+            temp = aim.z - pos->z;
+            /* @hack redundant: temp copied to itself in a block that never
+             * runs (race_camera_hall, 0x0cb88996); without it, the US build
+             * no longer matches, count unmeasured */
+            if (0) {
+                /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                temp = temp;
+            }
+            arg2 = (Angle)(atan2f(-temp, cosine) * +ANGLE_PER_RADIAN) -
+                   (Angle)(atan2f(-before_z, before_x) * +ANGLE_PER_RADIAN);
+            /* the change the short way round: heading's low 16 bits, sign
+             * extended */
+            /* @hack spelling: the sign extension written out, which tests bit
+             * 15 (0x0cb89bdc); as a (Sint16) cast, SHC writes EXTS.W, and 122
+             * of 740 words differ */
+            turn = -((arg2 & 0x8000) ? (arg2 | 0xffff0000) : (arg2 & 0xffff));
+        }
+        camera->angle += turn * HALL_TURN;
+        VECTOR_ADD(speed, push);
+        VECTOR_SCALE(&delta, speed, EASE_DRAG);
+        VECTOR_SUB(speed, &delta);
+        VECTOR_ADD(pos, speed);
+        VECTOR_CLEAR(push);
+    }
+    /* @hack redundant: two calls of njSqrt that never run; without them, the
+     * US build no longer matches (race_camera_hall, 0x0cb88996), count
+     * unmeasured */
+    if (0U) {
+        njSqrt(0x8000);
+        njSqrt(0x8000);
+    }
+}
+#endif
 
 /* the first step puts the camera at race_camera_views[view], and the steps
  * after leave it there */

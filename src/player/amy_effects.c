@@ -52,10 +52,21 @@ struct effect_vars {
 
 extern NJS_OBJECT amy_shock_object;
 
+#if REGION <= REGION_JAPAN
 static void heart_fall_step(struct task *task);
 static void heart_drift_step(struct task *task);
 static void chicks_draw(struct task_work *work);
 static void chicks_shrink_step(struct task *task);
+#else
+static void heart_fall_draw(struct task *task);
+static void heart_fall_step(struct task *task);
+static void heart_drift_draw(struct task *task);
+static void heart_drift_step(struct task *task);
+static void chicks_draw(struct task *task);
+static void chicks_shrink_step(struct task *task);
+static void shock_ring_draw(struct task *task);
+static void shock_wave_draw(struct task *task);
+#endif
 
 /* the heart's sprite, which shows a_heart2 */
 static NJS_TEXANIM heart_texanim = {
@@ -92,8 +103,32 @@ static NJS_POINT3COL shock_ring_quad[1] = {
 #include "player/amy_effects/shock_ring_quad.inc"
 };
 
+#if REGION > REGION_JAPAN
+/* each effect's drawing is its task's draw function, which also draws it
+ * while the stage is paused and its step doesn't run */
+static void heart_fall_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step == 0) {
+        njSetTexture(&amy_eff_texlist);
+        draw_set_material(1.0F - VARS(work)->life, 1.0F, 1.0F, 1.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, work->ang.y);
+        TURN(njRotateZ, work->ang.z);
+        njDrawSprite3D(&heart_sprite, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    }
+}
+
+#endif
 /* the step of a heart from amy_heart_burst. it falls and turns about y as
  * it fades, and swings about z. it lasts FALL_STEPS steps */
+#if REGION <= REGION_JAPAN
 static void heart_fall_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -143,6 +178,31 @@ static void heart_fall_step(struct task *task)
 #endif
     }
 }
+#else
+static void heart_fall_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if ((VARS(work)->life += 1.0F / FALL_STEPS) >= 1.0F) {
+        task_kill(task);
+        return;
+    }
+    /* @hack spelling: -0.05F added, which keeps the image's FADD and its
+     * -0.05F (0x8c0e8fba); as -= 0.05F, SHC writes an FSUB and 1 of 144
+     * words differ */
+    work->scl.y += -0.05F;
+    VECTOR_ADD(&work->pos, &work->scl);
+    work->ang.y += 0x400;
+    if ((Uint16)work->ang.z > NJM_DEG_ANG(180)) {
+        work->ang.x -= 0x100;
+    } else {
+        work->ang.x += 0x200;
+    }
+    work->ang.z += work->ang.x;
+    /* amy_heart_burst set it already */
+    task->draw = heart_fall_draw;
+}
+#endif
 
 void amy_heart_burst(NJS_POINT3 *pos, Angle ang_x, Angle ang_z)
 {
@@ -170,11 +230,15 @@ void amy_heart_burst(NJS_POINT3 *pos, Angle ang_x, Angle ang_z)
             work->scl = out;
             work->ang.y = ang;
             work->ang.z = 0x7000;
+#if REGION > REGION_JAPAN
+            task->draw = heart_fall_draw;
+#endif
         }
     }
     njPopMatrix(1);
 }
 
+#if REGION <= REGION_JAPAN
 /* the step of a heart from amy_heart_create. it drifts, slowing by a tenth
  * each step, and fades in and then out. it lasts DRIFT_STEPS steps */
 static void heart_drift_step(struct task *task)
@@ -216,7 +280,48 @@ static void heart_drift_step(struct task *task)
 #endif
     }
 }
+#else
+static void heart_drift_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float alpha;
 
+    if (frame_step == 0) {
+        njSetTexture(&amy_eff_texlist);
+        alpha = VARS(work)->life - 0.5F;
+        alpha = (0.25F - (alpha * alpha)) * 2.0F;
+        draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        njDrawSprite3D(&heart_sprite, 0,
+                       NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    }
+}
+#endif
+
+#if REGION > REGION_JAPAN
+/* the step of a heart from amy_heart_create. it drifts, slowing by a tenth
+ * each step, and fades in and then out. it lasts DRIFT_STEPS steps */
+static void heart_drift_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if ((VARS(work)->life += 1.0F / DRIFT_STEPS) >= 1.0F) {
+        task_kill(task);
+        return;
+    }
+    work->scl.x *= 0.9F;
+    work->scl.y *= 0.9F;
+    work->scl.z *= 0.9F;
+    VECTOR_ADD(&work->pos, &work->scl);
+    heart_drift_draw(task);
+}
+
+#endif
 void amy_heart_create(NJS_POINT3 *pos)
 {
     struct task *task;
@@ -239,6 +344,9 @@ void amy_heart_create(NJS_POINT3 *pos)
         task->work->scl.x = way.x * 0.25F;
         task->work->scl.y = way.y * 0.25F;
         task->work->scl.z = way.z * 0.25F;
+#if REGION > REGION_JAPAN
+        task->draw = heart_drift_draw;
+#endif
         task->work->pos = *pos;
     }
 }
@@ -247,6 +355,7 @@ void amy_heart_create(NJS_POINT3 *pos)
  * work->ang.y, on a frame's first step. each faces the camera and spins.
  * a_piyo02 flashes over each chick, its alpha the chick's distance from her
  * along x divided by CHICK_RADIUS */
+#if REGION <= REGION_JAPAN
 static void chicks_draw(struct task_work *work)
 {
     struct task_work *player = player_work[0];
@@ -308,6 +417,58 @@ static void chicks_draw(struct task_work *work)
 #endif
     }
 }
+#else
+static void chicks_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *player = player_work[0];
+    NJS_POINT3 pos;
+    Angle ang;
+    Float alpha;
+
+    if (frame_step == 0) {
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njSetTexture(&amy_eff_texlist);
+        /* @bug arithmetic: a third of 0x10000 truncates to 0x5555 (MOV.W at
+         * 0x8c0e9758). three steps make 0xffff, one angle unit short of a
+         * turn, so the loop draws a fourth chick, over the first */
+        for (ang = work->ang.y; ang < work->ang.y + 0x10000;
+             ang += 0x10000 / 3) {
+            njPushMatrix(NULL);
+            pos = player->pos;
+            pos.x += njSin(ang) * CHICK_RADIUS;
+            pos.z += njCos(ang) * CHICK_RADIUS;
+            pos.y += CHICK_HEIGHT;
+            njTranslateV(NULL, &pos);
+            njPushMatrix(NULL);
+            TURN(njRotateY, camera_work->ang.y);
+            TURN(njRotateX, camera_work->ang.x);
+            /* @hack spelling: -ang shifted left by 2, which SHC negates into
+             * R3 and then shifts (NEG R14,R3 at 0x8c0e9706); as -ang * 4, it
+             * copies, shifts and then negates, and 61 of 175 words differ */
+            TURN(njRotateZ, (Angle)(-ang << 2));
+            njDrawSprite3D(&chick_sprite, 0,
+                           NJD_SPRITE_ALPHA | NJD_SPRITE_VFLIP);
+            njPopMatrix(1);
+            /* @hack spelling: the alpha in a statement of its own, which keeps
+             * draw_set_material's address in R8 and njSin's in R11
+             * (0x8c0e9680, 0x8c0e9682); as the call's argument, the two trade
+             * and 6 of 175 words differ */
+            alpha = _builtin_fabsf(njSin(ang));
+            draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
+            njColorBlendingMode(NJD_SOURCE_COLOR,
+                                NJD_COLOR_BLENDING_BOTHSRCALPHA);
+            njDrawSprite3D(&chick_sprite, 1,
+                           NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE |
+                               NJD_SPRITE_COLOR);
+            draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+            njPopMatrix(1);
+        }
+    }
+}
+#endif
 
 /* the step of the chicks once she's no longer dizzy. they grow a little
  * and then shrink away, and the task ends once their y scale is under
@@ -329,10 +490,15 @@ static void chicks_shrink_step(struct task *task)
     if ((chick_sprite.sy += work->scl.x) < 0.1F) {
         task_kill(task);
     } else {
+#if REGION <= REGION_JAPAN
         chicks_draw(work);
+#else
+        chicks_draw(task);
+#endif
     }
 }
 
+#if REGION <= REGION_JAPAN
 void amy_chicks_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -354,9 +520,57 @@ void amy_chicks_step(struct task *task)
         chicks_draw(work);
     }
 }
+#else
+void amy_chicks_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float scale;
+
+    if (player_work[0] == NULL) {
+        task_kill(task);
+        return;
+    }
+    task->draw = chicks_draw;
+    if (amy_get_action(0) != AMY_DIZZY) {
+        work->scl.x = 0.2F;
+        chicks_shrink_step(task);
+        task->step = chicks_shrink_step;
+    } else {
+        work->ang.y += 0x200;
+        scale = (njSin(work->ang.y * 4) * 0.3F) + 1.0F;
+        chick_sprite.sx = scale;
+        chick_sprite.sy = scale;
+        chicks_draw(task);
+    }
+}
+
+static void shock_ring_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Angle ang;
+
+    if (frame_step == 0) {
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
+        njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        for (ang = 0; ang < RING_QUADS * RING_TURN; ang += RING_TURN) {
+            njPushMatrix(NULL);
+            TURN(njRotateY, ang);
+            njScaleV(NULL, &work->scl);
+            njDrawPolygon3D(shock_ring_quad, 4, NJD_FILL | NJD_TRANSPARENT);
+            njPopMatrix(1);
+        }
+        njPopMatrix(1);
+    }
+}
+#endif
 
 /* the ring spreads from SHOCK_RADIUS as it fades, and its height swells to
  * SHOCK_SWELL and sinks back. it lasts SHOCK_STEPS steps */
+#if REGION <= REGION_JAPAN
 void amy_shock_ring_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -409,6 +623,64 @@ void amy_shock_ring_step(struct task *task)
     njPopMatrix(1);
     placement_try_leave(task);
 }
+#else
+void amy_shock_ring_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    /* @hack type: i a Uint16, which keeps the EXTU.W of the loop's test
+     * (EXTU.W R5,R2 at 0x8c0e9a26); as an int, the function runs 32 bytes
+     * longer and 140 of 279 words differ */
+    Uint16 i;
+
+    if (work->mode == SHOCK_START) {
+        work->scl.x = SHOCK_RADIUS;
+        VARS(work)->life = 1.0F;
+        work->mode = SHOCK_SPREAD;
+        task->draw = shock_ring_draw;
+    }
+    /* @hack spelling: -1.0F / SHOCK_STEPS added, which keeps the image's FADD
+     * and its negative constant (0x8c0e9912); as -= 1.0F / SHOCK_STEPS, SHC
+     * writes an FSUB and 1 of 279 words differ */
+    /* @hack spelling: the life tested where it's stored, which tests the sum
+     * still in FR2 (FCMP/GT FR2,FR1 at 0x8c0e9914); stored in a statement of
+     * its own, SHC loads it again, njPushMatrix's address and RING_TURN trade
+     * R11 and R12, and 27 of 279 words differ */
+    if ((VARS(work)->life += -1.0F / SHOCK_STEPS) < 0.0F) {
+        task_kill(task);
+        return;
+    }
+    work->scl.x += SHOCK_GROWTH;
+    work->scl.y = njSin((Angle)(VARS(work)->life * 32768.0F)) * SHOCK_SWELL;
+    work->scl.z = work->scl.x;
+    for (i = 0; i < 4; i++) {
+        shock_ring_fade_colors[i].argb.r =
+            VARS(work)->life * shock_ring_colors[i].argb.r * RING_COLOR_SCALE;
+        shock_ring_fade_colors[i].argb.g =
+            VARS(work)->life * shock_ring_colors[i].argb.g * RING_COLOR_SCALE;
+        shock_ring_fade_colors[i].argb.b =
+            VARS(work)->life * shock_ring_colors[i].argb.b * RING_COLOR_SCALE;
+    }
+    shock_ring_draw(task);
+    placement_try_leave(task);
+}
+
+static void shock_wave_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step == 0) {
+        njSetTexture(&amy_eff_texlist);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        njScaleV(NULL, &work->scl);
+        draw_tree(&amy_shock_object);
+        njPopMatrix(1);
+    }
+}
+#endif
 
 /* the wave, a model, spreads and swells as the ring does, and lasts as long */
 void amy_shock_wave_step(struct task *task)
@@ -419,6 +691,9 @@ void amy_shock_wave_step(struct task *task)
         work->scl.x = SHOCK_RADIUS;
         VARS(work)->life = 1.0F;
         work->mode = SHOCK_SPREAD;
+#if REGION > REGION_JAPAN
+        task->draw = shock_wave_draw;
+#endif
     }
     /* @hack spelling: -1.0F / SHOCK_STEPS added, which keeps the image's FADD
      * and its negative constant (0x8c0e9bc4); as -= 1.0F / SHOCK_STEPS, SHC
@@ -434,6 +709,7 @@ void amy_shock_wave_step(struct task *task)
     work->scl.x += SHOCK_GROWTH;
     work->scl.y = njSin((Angle)(VARS(work)->life * 32768.0F)) * SHOCK_SWELL;
     work->scl.z = work->scl.x;
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
     /* the wave has no callback, so a split frame's pass replays step 0's draw
      * of it for the second picture. step 1 draws the wave for that picture
@@ -457,5 +733,8 @@ void amy_shock_wave_step(struct task *task)
         present_untimed(FALSE);
 #endif
     }
+#else
+    shock_wave_draw(task);
+#endif
     placement_try_leave(task);
 }

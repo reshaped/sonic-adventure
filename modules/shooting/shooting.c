@@ -30,6 +30,9 @@
 #include "shooting/zako.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 
 /* each act's course, and its count of points */
@@ -133,19 +136,34 @@ static struct shooting_scene **shooting_scene_file =
  * VOICE_SWUNG plays at SWUNG_POINT, and VOICE_EVENT1 as the event starts */
 #define SWING_POINT 8440
 #define SWUNG_POINT 8500
+#if REGION <= REGION_JAPAN
 #define VOICE_SWING 0x405
 #define VOICE_SWUNG 0x406
 #define VOICE_EVENT1 0xbd
+#else
+/* where VOICE_SWUNG plays when the text is not Japanese */
+#define SWUNG_POINT_ENGLISH 8520
+#define VOICE_SWING 0x1eb
+#define VOICE_SWUNG 0x1ec
+#define VOICE_EVENT1 0xbb
+#endif
 /* act 2's voices at points of its course. VOICE_EVENT2 also plays as a
  * request starts the event in SHOOTING_FLY */
 #define VOICE_1_POINT 5000
 #define VOICE_2_POINT 5190
 #define VOICE_3_POINT 5300
 #define VOICE_EVENT2_POINT 5480
+#if REGION <= REGION_JAPAN
 #define VOICE_ACT2_1 0x430
 #define VOICE_ACT2_2 0x431
 #define VOICE_ACT2_3 0x432
 #define VOICE_EVENT2 0x390
+#else
+#define VOICE_ACT2_1 0x2fd
+#define VOICE_ACT2_2 0x2fe
+#define VOICE_ACT2_3 0x2ff
+#define VOICE_EVENT2 0x7e9
+#endif
 
 static void set_view(void);
 static void create_actors(void);
@@ -186,9 +204,18 @@ void shooting_act1_step(struct task *task)
             camera_set_mode(CAMERA_MODE_BACK, CAMERA_ADJUST_NONE);
             stream_request_voice(VOICE_SWING);
         }
+#if REGION <= REGION_JAPAN
         if (shooting_path_index == SWUNG_POINT) {
             stream_request_voice(VOICE_SWUNG);
         }
+#else
+        if ((text_language == TEXT_JAPANESE &&
+             shooting_path_index == SWUNG_POINT) ||
+            (text_language != TEXT_JAPANESE &&
+             shooting_path_index == SWUNG_POINT_ENGLISH)) {
+            stream_request_voice(VOICE_SWUNG);
+        }
+#endif
         if (shooting_path_running) {
             if (++shooting_path_index >=
                 shooting_path_count - ACT1_EVENT_EARLY) {
@@ -236,6 +263,13 @@ void shooting_act1_step(struct task *task)
             }
         }
         break;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: case SHOOTING_DOWN, which only breaks as the default
+     * does, keeps the image's CMP/EQ #2 at 0x0c900b1e; without it, 235 of 265
+     * words differ */
+    case SHOOTING_DOWN:
+        break;
+#endif
     case SHOOTING_CLEAR:
         if (shooting_lives <= 0.0F) {
             work->mode = SHOOTING_FALL;
@@ -247,6 +281,7 @@ void shooting_act1_step(struct task *task)
     case SHOOTING_END:
         task_destroy(task);
         break;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: case SHOOTING_DOWN, which only breaks as the default
      * does, keeps the image's CMP/EQ #2 at 0x0c900b0a; without it, 235 of 265
      * words differ */
@@ -257,6 +292,7 @@ void shooting_act1_step(struct task *task)
      * without it, the two trade and 3 of 265 words differ */
     default:
         break;
+#endif
     }
     /* work->mode holds a mode, not a character */
     /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
@@ -479,9 +515,15 @@ static void shooting_destroy(struct task *task)
 Bool shooting_event_playing(void)
 {
     switch (shooting_stage_mode) {
+#if REGION <= REGION_JAPAN
     case SHOOTING_SCORE:
     case SHOOTING_EVENT1:
     case SHOOTING_EVENT2:
+#else
+    case SHOOTING_EVENT1:
+    case SHOOTING_EVENT2:
+    case SHOOTING_SCORE:
+#endif
         return TRUE;
     }
     return FALSE;

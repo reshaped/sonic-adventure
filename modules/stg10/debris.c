@@ -62,6 +62,7 @@ void debris_fall(struct task_work *work, struct debris_motion *motion)
     motion->accel.y += -0.08F;
 }
 
+#if REGION <= REGION_JAPAN
 void debris_drag(struct task_work *work, struct debris_motion *motion)
 {
     Float drag;
@@ -100,6 +101,7 @@ void debris_drag(struct task_work *work, struct debris_motion *motion)
     *--accel = ax;
 }
 
+#endif
 void debris_move(struct task_work *work, struct debris_motion *motion)
 {
     struct debris_body *body = motion->body;

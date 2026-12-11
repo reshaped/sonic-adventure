@@ -33,12 +33,19 @@
 #include "player/player.h"
 #include "sound/sound.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/math.h"
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 26
+#else
+#define TEXT_1_LENGTH 27
+#endif
 #include "b_e101_r/e101_mk2/text.inc"
 
 #define E101_MK2(task) ((struct e101_mk2 *)(task)->extra)
@@ -139,7 +146,11 @@ enum e101_mk2_action {
 #define SE_EXPLOSION 26
 
 /* Tikal's voice for the hint */
+#if REGION <= REGION_JAPAN
 #define HINT_VOICE 0x336
+#else
+#define HINT_VOICE 0x790
+#endif
 /* the timer's reading as one count. a minute counts 6000, and a second 100.
  * its frames, from 0 to 59, count 1 each */
 #define TIMER_COUNT(minutes, seconds, frames)                                  \
@@ -269,6 +280,19 @@ static struct motion_entry e101_mk2_actions[] = {
      0.5F},
 };
 
+#if REGION > REGION_JAPAN
+/* the hint's pages in each text language (defined with the boss's name, in
+ * C). in US the table lies in D between the actions and the attack rows */
+static const struct script_page hint_pages[TEXT_LANGUAGES][2];
+static struct script_page *hint_language_pages[TEXT_LANGUAGES] = {
+    (struct script_page *)hint_pages[TEXT_JAPANESE],
+    (struct script_page *)hint_pages[TEXT_ENGLISH],
+    (struct script_page *)hint_pages[TEXT_FRENCH],
+    (struct script_page *)hint_pages[TEXT_SPANISH],
+    (struct script_page *)hint_pages[TEXT_GERMAN],
+};
+
+#endif
 /* the attacks the boss makes in turn, from a row for each health.
  * e101_mk2_next_attack sets attack_index back to 0 as it picks
  * E101_MK2_HOVER, so the row starts again */
@@ -326,14 +350,33 @@ static struct e101_mk2 *e101_mk2_record;
 static int start_time;
 
 /* E-101 mkII's name: E101 and a {, which the boss name's font draws as mkII */
+#if REGION <= REGION_JAPAN
 static const char boss_name[6] = {
 #include "b_e101_r/e101_mk2/boss_name.inc"
 };
+#else
+static const char boss_name[8] = {
+#include "b_e101_r/e101_mk2/boss_name.inc"
+};
+/* the name the other text languages show */
+static const char boss_name_latin[8] = {
+#include "b_e101_r/e101_mk2/boss_name_latin.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages[2] = {
     {TEXT_1, 100},
     {NULL, 0},
 };
+#else
+/* in US every language shows the one text */
+static const struct script_page hint_pages[TEXT_LANGUAGES][2] = {
+    {{TEXT_1, 100}, {NULL, 0}}, {{TEXT_1, 100}, {NULL, 0}},
+    {{TEXT_1, 100}, {NULL, 0}}, {{TEXT_1, 100}, {NULL, 0}},
+    {{TEXT_1, 100}, {NULL, 0}},
+};
+#endif
 
 /* where the flames start off each jet's node, the same for both. jet_dir is
  * the way they go */
@@ -366,7 +409,15 @@ void e101_mk2_create(void)
         /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
         boss->last_mode = boss->next_mode = work->mode = E101_MK2_INTRO;
         motion_step(work, &boss->motion);
+#if REGION <= REGION_JAPAN
         boss_name_create(boss_name, -1, 240, 120);
+#else
+        if (text_language == TEXT_JAPANESE) {
+            boss_name_create(boss_name, -1, 240, 120);
+        } else {
+            boss_name_create(boss_name_latin, -1, 240, 120);
+        }
+#endif
         task->step = e101_mk2_step;
         task->draw = e101_mk2_draw;
         task->destructor = e101_mk2_destroy;
@@ -455,7 +506,12 @@ static void e101_mk2_hint(struct e101_mk2 *boss)
             time = TIMER_COUNT(minutes, seconds, frames);
             if ((time - start_time < 0 ? start_time - time
                                        : time - start_time) > HINT_TIME) {
+#if REGION <= REGION_JAPAN
                 tikal_hint_create((struct script_page *)hint_pages, HINT_VOICE);
+#else
+                tikal_hint_create(hint_language_pages[text_language],
+                                  HINT_VOICE);
+#endif
                 hint_done = TRUE;
             }
         }
@@ -606,6 +662,7 @@ static void shapes_harmless(struct task_work *work)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void shapes_push(struct task_work *work)
 {
     unsigned int i;
@@ -615,7 +672,23 @@ static void shapes_push(struct task_work *work)
         work->collision->shapes[i].push &= ~PUSH_FIRM(PUSH_PLAYERS);
     }
 }
+#else
+static void shapes_push(struct task_work *work)
+{
+    int i;
 
+    /* i is signed: as an unsigned int, as Japan has it, the object no longer
+     * matches */
+    for (i = SHAPE_ON_BODY;
+         /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
+         i < sizeof(e101_mk2_shapes) / sizeof(e101_mk2_shapes[0]); ++i) {
+        work->collision->shapes[i].push |= PUSH_PLAYERS;
+        work->collision->shapes[i].push &= ~PUSH_FIRM(PUSH_PLAYERS);
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void shapes_firm(struct task_work *work)
 {
     unsigned int i;
@@ -625,6 +698,21 @@ static void shapes_firm(struct task_work *work)
         work->collision->shapes[i].push |= PUSH_FIRM(PUSH_PLAYERS);
     }
 }
+#else
+static void shapes_firm(struct task_work *work)
+{
+    int i;
+
+    /* i is signed: as an unsigned int, as Japan has it, the object no longer
+     * matches */
+    for (i = SHAPE_ON_BODY;
+         /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
+         i < sizeof(e101_mk2_shapes) / sizeof(e101_mk2_shapes[0]); ++i) {
+        work->collision->shapes[i].push &= ~PUSH_PLAYERS;
+        work->collision->shapes[i].push |= PUSH_FIRM(PUSH_PLAYERS);
+    }
+}
+#endif
 
 /* the shot flying at the boss's lock-on, or NULL for none */
 static struct task *incoming_shot(struct task *task)
@@ -1152,8 +1240,12 @@ static void e101_mk2_intro(struct task *task)
     pad_disable();
     switch (work->submode) {
     case 0:
+#if REGION <= REGION_JAPAN
         boss->health = E101_MK2_HEALTH;
         boss->health_units = E101_MK2_HEALTH;
+#else
+        boss->health_units = boss->health = E101_MK2_HEALTH;
+#endif
         boss->flags = 0;
         boss->steps = 0;
         boss->hover_steps = 0;

@@ -321,13 +321,19 @@ static void station_door_step(struct task *task)
             work->mode = shut;
         }
         break;
+#if REGION > REGION_JAPAN
+    case DOOR_STUCK:
+        break;
+#endif
     case DOOR_LOCKED:
         if (!station_door_unlocked()) {
             break;
         }
         work->mode = shut;
+#if REGION <= REGION_JAPAN
         break;
     case DOOR_STUCK:
+#endif
         break;
     }
     if (!placement_editing(task)) {

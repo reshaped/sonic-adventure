@@ -17,6 +17,7 @@
 /* the CRC-16-CCITT polynomial, reflected for a CRC taken low bit first */
 #define CRC_POLYNOMIAL 0x8408
 
+#if REGION <= REGION_JAPAN
 /* a character's action stages, as STAGE_ACTs in the order a save keeps
  * their records */
 struct save_stage_list {
@@ -24,6 +25,7 @@ struct save_stage_list {
     int count;
 };
 
+#endif
 static Uint16 save_checksum(struct save *save);
 static void pack_event_flags(struct save *save);
 static void pack_events_played(struct save *save);
@@ -88,12 +90,21 @@ static Uint16 big_stages[] = {
  * Sonic's */
 static int lives_index[CHARACTER_COUNT] = {0, 0, 1, 2, 0, 3, 4, 5};
 
+#if REGION <= REGION_JAPAN
 /* each character's list, by its index among a save's records. nothing
  * reads the table */
 static struct save_stage_list save_stage_lists[SAVE_CHARACTERS] = {
     {sonic_stages, 10}, {tails_stages, 5}, {knuckles_stages, 5},
     {amy_stages, 3},    {e102_stages, 5},  {big_stages, 4},
 };
+#else
+/* each character's list, by its index among a save's records. the menus'
+ * records read it */
+struct save_stage_list save_stage_lists[SAVE_CHARACTERS] = {
+    {sonic_stages, 10}, {tails_stages, 5}, {knuckles_stages, 5},
+    {amy_stages, 3},    {e102_stages, 5},  {big_stages, 4},
+};
+#endif
 
 int stage_last_cleared;
 struct save saves[SAVE_COUNT];
@@ -286,8 +297,12 @@ void save_load(void)
 
     save = saves[save_slot];
     play_time = save.play_time;
+#if REGION <= REGION_JAPAN
     lives = save.lives[lives_index[save.character]];
     set_character_number(save.character);
+#else
+    lives = save.lives[lives_index[get_character()]];
+#endif
     stage_last_cleared = save.stage;
     unpack_event_flags(&save);
     unpack_events_played(&save);

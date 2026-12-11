@@ -447,12 +447,21 @@ static void sai_look(struct task_work *work, struct lockon_target *record,
     if (njAbs(work->pos.y - player->pos.y) < record->sight_distance) {
         if (enemy_sees_player(work, record)) {
             work->mode = SAI_REV;
+#if REGION <= REGION_JAPAN
             if (enemy_on_screen(&work->pos)) {
                 record->target = player_work[0]->pos;
                 return;
             }
             enemy_target_near_player(work, record, 0,
                                      (int)(rand() * (4.0F * RAND_SCALE)));
+#else
+            if (enemy_on_screen(&work->pos)) {
+                record->target = player_work[0]->pos;
+            } else {
+                enemy_target_near_player(work, record, 0,
+                                         (int)(rand() * (4.0F * RAND_SCALE)));
+            }
+#endif
         }
     }
 }
@@ -767,10 +776,17 @@ static void sai_draw_body(struct task_work *work, struct lockon_target *record)
 }
 #endif
 
+#if REGION <= REGION_JAPAN
 /* spring the sai's scale, and draw its jet. on a step draw_in_view passes,
  * also draw the sai, advance its action, and point the tread models back at
  * their own uvs. the frame wraps at the drive action's count of frames,
  * which the rev action shares */
+#else
+/* spring the sai's scale. on a step draw_in_view passes, draw its jet and
+ * the sai, advance its action, and point the tread models back at their own
+ * uvs. the frame wraps at the drive action's count of frames,
+ * which the rev action shares */
+#endif
 static void sai_animate(struct task_work *work, struct lockon_target *record)
 {
     sai_spring_scale(work);
@@ -779,7 +795,9 @@ static void sai_animate(struct task_work *work, struct lockon_target *record)
         record->phase = 0;
     }
     sai_animate_jet(work, record);
+#if REGION <= REGION_JAPAN
     sai_draw_jet(work, record);
+#endif
     if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
 #ifdef NONMATCHING
         /* step 1's draw of the jet keeps the second picture's pass from
@@ -796,6 +814,9 @@ static void sai_animate(struct task_work *work, struct lockon_target *record)
 #endif
         return;
     }
+#if REGION > REGION_JAPAN
+    sai_draw_jet(work, record);
+#endif
     njSetTexture(&e_sai_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -857,6 +878,12 @@ static void sai_draw(struct task *task)
         sai_tread_minus_z_model->meshsets->vertuv =
             VARS(work)->tread_minus_z_uvs;
     }
+#endif
+#if REGION > REGION_JAPAN
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
+        return;
+    }
+    sai_draw_jet(work, record);
 #endif
     njSetTexture(&e_sai_texlist);
     njPushMatrix(NULL);

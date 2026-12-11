@@ -221,6 +221,12 @@ static void egg_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#if REGION > REGION_JAPAN
+    /* nothing draws once player 0's task has stopped */
+    if (player_get_task(0)->step == NULL) {
+        return;
+    }
+#endif
     njSetTexture(&egg_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

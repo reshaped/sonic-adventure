@@ -25,9 +25,11 @@
  * pool word differ */
 extern NJS_OBJECT egg_stand_object[];
 
+#if REGION <= REGION_JAPAN
 /* placement_try_leave_by ends the task once the camera and player 0 are
  * both beyond 500 */
 #define RANGE (500.0F * 500.0F)
+#endif
 
 #define RADIUS 250.0F /* the collision record's radius */
 #define LID_OPEN 27.0F /* how far the lid slides open */
@@ -134,9 +136,15 @@ void egg_stand_step(struct task *task)
 {
     struct task_work *work = task->work;
 
+#if REGION <= REGION_JAPAN
     if (placement_try_leave_by(task, RANGE)) {
         return;
     }
+#else
+    if (placement_try_leave(task)) {
+        return;
+    }
+#endif
     if (!placement_editing(task)) {
         switch (work->mode) {
         case EGG_STAND_INIT:

@@ -1,0 +1,8 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# S_SBMOT.PRS, Sonic's board motions, and his board
+#
+# section  start       end
+D          0x0cb08000  0x0cb47e38
+#
+# source                  section  start       end
+gen/s_sbmot/d_0cb08000.c               D        0x0cb08000  0x0cb47e38

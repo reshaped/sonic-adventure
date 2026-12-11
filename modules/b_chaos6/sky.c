@@ -10,7 +10,11 @@
 #include "camera/camera.h"
 #include "draw/draw.h"
 #include "stage/stage.h"
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
+#include "system/frame.h"
+#endif
+#else
 #include "system/frame.h"
 #endif
 #include "system/task.h"
@@ -326,6 +330,11 @@ static void chaos6_sky_draw(struct task *task)
  * off */
 static void chaos6_sky_draw_dome(struct task_work *work)
 {
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     njClipZ(CLIP_NEAR, SKY_CLIP_FAR);
     draw_control_save();
     draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);
@@ -349,6 +358,11 @@ static void chaos6_sky_draw_cloud_sheet(struct task_work *work)
     NJS_COLOR *uv;
     int scroll;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     njClipZ(CLIP_NEAR, SKY_CLIP_FAR);
     object = &cloud_sheet_object;
     uv = object->model->meshsets->vertuv;
@@ -624,6 +638,11 @@ static void chaos6_cloud_draw(struct cloud_volume *volume)
     struct cloud *cloud;
     Float alpha;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     if (volume->alpha < FAINTEST) {
         return;
     }

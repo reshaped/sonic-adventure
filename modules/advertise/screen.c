@@ -4,8 +4,15 @@
 #include "advertise/card_screen.h"
 #include "advertise/character_select.h"
 #include "advertise/drive_select.h"
+#if REGION <= REGION_JAPAN
 #include "advertise/file_select.h"
 #include "advertise/game_bug.h"
+#else
+#include "advertise/emblem_view.h"
+#include "advertise/file_select.h"
+#include "advertise/game_bug.h"
+#include "advertise/internet_demo.h"
+#endif
 #include "advertise/mini_game_select.h"
 #include "advertise/mode_select.h"
 #include "advertise/options.h"
@@ -14,6 +21,9 @@
 #include "advertise/textures.h"
 #include "advertise/trial.h"
 #include "advertise/trial_stage_select.h"
+#if REGION > REGION_JAPAN
+#include "advertise/tv_setting.h"
+#endif
 #include "hud/menu.h"
 #include "main.h"
 #include "stage/stage.h"
@@ -32,6 +42,7 @@ struct open_work {
     int timer;
 };
 
+#if REGION <= REGION_JAPAN
 /* each entrance's screens, with their links. the menus start at the first:
  * the card screen from the top, and the wheel on a return */
 static const struct screen_entry top_screens[] = {
@@ -60,6 +71,18 @@ static const struct screen_entry return_screens[] = {
     {SCREEN_TRIAL_MINI_GAME, {SCREEN_CHARACTER, SCREEN_NONE}},
     {SCREEN_NONE, {SCREEN_NONE, SCREEN_NONE}},
 };
+#else
+/* each entrance's screens, with their links. the menus start at the first:
+ * the card screen from the top, and the wheel on a return. each list holds
+ * the 13 screens and the entry that ends it. the rows come from the disc */
+#define LIST_ENTRIES 14
+static const struct screen_entry top_screens[LIST_ENTRIES] = {
+#include "advertise/screen/top_screens.inc"
+};
+static const struct screen_entry return_screens[LIST_ENTRIES] = {
+#include "advertise/screen/return_screens.inc"
+};
+#endif
 
 /* each menu_entrance's list, indexed by the entrance */
 static const struct screen_entry *screen_lists[] = {
@@ -81,6 +104,11 @@ static struct task *(*screen_creates[])(struct screen_links *links) = {
     options_create,
     game_bug_create,
     mini_game_select_create,
+#if REGION > REGION_JAPAN
+    emblem_view_create,
+    internet_demo_create,
+    tv_setting_create,
+#endif
 };
 static void (*screen_destroys[])(void) = {
     NULL,
@@ -94,6 +122,11 @@ static void (*screen_destroys[])(void) = {
     options_destroy,
     game_bug_destroy,
     mini_game_select_destroy,
+#if REGION > REGION_JAPAN
+    emblem_view_destroy,
+    internet_demo_destroy,
+    tv_setting_destroy,
+#endif
 };
 
 struct task *advertise_task;
@@ -136,6 +169,9 @@ static void screens_create(const struct screen_entry *entry)
     while (entry->screen) {
         links.back = entry->links.back;
         links.next = entry->links.next;
+#if REGION > REGION_JAPAN
+        links.other = entry->links.other;
+#endif
         screen_creates[entry->screen](&links);
         entry++;
     }

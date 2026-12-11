@@ -24,14 +24,30 @@
 #define TEXT_3_LENGTH 7
 #include "ev0026/script/text.inc"
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: each motion as (&action)->motion. SHC then pools the
  * action's address and reads the motion 4 bytes past it (MOV.L @(4,R1),R3
  * at 0x0cb80474). as action.motion, SHC pools the address of the motion
  * field, and 1208 of ev0026_script's 1737 words differ */
 #define MOTION_OF(action) ((&(action))->motion)
+#else
+/* @hack spelling: each motion read from its action taken as an array of one.
+ * SHC then pools the action's own address and reads 4 past it (MOV.L
+ * @(4,R1),R3 at 0x0cb804a0), before it calls event_get_player, as the image
+ * does. as (&action)->motion, it pools the motion field's address, reads the
+ * motion after the call, and ev0026_script runs 32 bytes short */
+#define MOTION_OF(action) ((*(NJS_ACTION(*)[1]) & (action))->motion)
+#endif
 
+#if REGION <= REGION_JAPAN
 /* the node of Sonic's model whose sibling is his -z fingers */
 extern NJS_OBJECT dat_8c1e0958;
+#else
+/* the node of Sonic's model whose sibling is his -z fingers, as an array of
+ * one: the image pools the node's address and stores 48 bytes past it (MOV.L
+ * R3,@(48,R2) at 0x0cb811a8) */
+extern NJS_OBJECT dat_8c1e0958[];
+#endif
 extern NJS_OBJECT sonic_fingers_minus_z;
 extern NJS_ACTION sonic_sprint_action;
 extern NJS_ACTION sonic_jump_land_action;
@@ -50,12 +66,16 @@ extern struct task_work *player_work_2;
 
 extern NJS_TEXLIST event_eggmobile_texlist;
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: the sibling as (&dat_8c1e0958)->sibling. SHC then pools the
  * node's address for each of the two stores and stores 48 bytes past it,
  * as MOV.L R3,@(48,R2) at 0x0cb81156 does. as dat_8c1e0958.sibling, the
  * pool words hold the address of the node's sibling field, and 2 of
  * ev0026_script's 1737 words differ */
 #define SET_SONIC_FINGERS(fingers) ((&dat_8c1e0958)->sibling = &(fingers))
+#else
+#define SET_SONIC_FINGERS(fingers) (dat_8c1e0958->sibling = &(fingers))
+#endif
 
 /* Sonic's run and two jumps, a key a step. A is held for the 4 keys from key 23
  * and the 4 from key 44. the stick's direction runs from -26 to -116, in 256ths
@@ -415,7 +435,9 @@ void ev0026_script(int phase)
         TAILS_FLAGS(*tails_slot) &= ~TAILS_TAIL_STILL;
         TAILS_FLAGS(*tails_slot) &= ~TAILS_FLYING_HEAD;
         event_camera_release();
+#if REGION <= REGION_JAPAN
         event_pads_on();
+#endif
         event_move_stop_all();
         event_clear_paths(event_get_player(0));
         event_clear_paths(event_get_player(2));

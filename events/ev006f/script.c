@@ -7,15 +7,27 @@
 #include "event/event.h"
 #include "event/play.h"
 #include "player/textures.h"
+#if REGION > REGION_JAPAN
+#include "shared/bird.h"
+#endif
 #include "shared/move.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 21
 #define TEXT_2_LENGTH 19
 #define TEXT_3_LENGTH 5
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 15
+#define TEXT_5_LENGTH 12
+#define TEXT_6_LENGTH 14
+#define TEXT_7_LENGTH 23
+#endif
 #include "ev006f/script/text.inc"
 
 /* @hack type: amy_stand_action declared as an array, which script.c passes by
@@ -33,6 +45,18 @@ extern NJS_ACTION ev006f_amy_action_3;
 extern NJS_TEXLIST ev006f_bird_texlist;
 extern NJS_ACTION ev006f_bird_action;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev006f_japanese_messages[1] = {TEXT_1};
+static const char *ev006f_english_messages[1] = {TEXT_4};
+static const char *ev006f_french_messages[1] = {TEXT_5};
+static const char *ev006f_spanish_messages[1] = {TEXT_6};
+static const char *ev006f_german_messages[1] = {TEXT_7};
+static const char **ev006f_messages[TEXT_LANGUAGES] = {
+    ev006f_japanese_messages, ev006f_english_messages, ev006f_french_messages,
+    ev006f_spanish_messages, ev006f_german_messages};
+
+#endif
 static struct task *ev006f_bird = NULL;
 
 void ev006f_script(int phase)
@@ -47,8 +71,14 @@ void ev006f_script(int phase)
         event_pads_off();
         event_take_control();
         event_reset_player(0);
+#if REGION <= REGION_JAPAN
         event_place_actor(&ev006f_bird, 174.92F, -160.97F, 522.31F, 0, 0x8000,
                           0);
+#else
+        ev006f_bird = event_bird_create();
+        event_set_pos(ev006f_bird, 174.92F, -160.97F, 522.31F);
+        event_set_ang(ev006f_bird, 0, 0x8000, 0);
+#endif
         event_wait(1);
         event_set_pos(ev006f_bird, 174.92F, -155.97F, 522.31F);
         event_set_ang(ev006f_bird, 0, 0x8000, 0);
@@ -105,8 +135,13 @@ void ev006f_script(int phase)
                           &amy_texlist, 1.0F, 0, 0);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_3);
+#if REGION <= REGION_JAPAN
         event_voice_play(1504);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(980);
+        event_message_wait(0, ev006f_messages[text_language][0]);
+#endif
         event_wait_motions(event_get_player(0));
         event_move(ev006f_bird, 174.92F, -155.97F, 522.31F, 175.95F, -155.97F,
                    492.08F, 60);

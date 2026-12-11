@@ -53,17 +53,30 @@ extern struct weld chaos2_welds[];
 /* nodes of his figure. his setup gives the first materials of dat_0c908664
  * and dat_0c90c388 MATERIAL_BLINKS, so they blink as he is hit. it hands
  * chaos2_pulse_node to chaos_effect_pulse */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT dat_0c908664;
 extern NJS_OBJECT chaos2_pulse_node;
 extern NJS_OBJECT dat_0c90c388;
 /* the arm node of his figure whose x scale the stretch grows */
 extern NJS_OBJECT chaos2_arm_node;
+#else
+extern NJS_OBJECT dat_0c908664[];
+extern NJS_OBJECT chaos2_pulse_node;
+extern NJS_OBJECT dat_0c90c388[];
+/* the arm node of his figure whose x scale the stretch grows */
+extern NJS_OBJECT chaos2_arm_node[];
+#endif
 extern NJS_OBJECT chaos2_body_object;
 extern NJS_OBJECT chaos2_ball_object;
 /* the stretched arm's figure, and the arm and hand nodes in it that the
  * stretch scales */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos2_stretch_hand;
 extern NJS_OBJECT chaos2_stretch_arm;
+#else
+extern NJS_OBJECT chaos2_stretch_hand[];
+extern NJS_OBJECT chaos2_stretch_arm[];
+#endif
 extern NJS_OBJECT chaos2_stretch_object;
 /* the stretch shows chaos2_arm_nodes again as it ends, and hides
  * chaos2_stretch_hides while the stretched arm shows. chaos2_setup_nodes
@@ -323,9 +336,15 @@ static Sint8 punch_actions[2] = {ACTION_PUNCH_6, ACTION_PUNCH_10};
 static NJS_ARGB ball_color = {0.0F, 0.0F, 0.0F, 0.0F};
 /* the figures beside his own nodes that chaos2_setup_nodes gives his form's
  * alpha. the list ends at a null */
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT *alpha_objects[] = {&chaos_puddle,       &chaos_blob,
                                       &chaos2_drop_object, &chaos2_ball_object,
                                       chaos2_round_object, NULL};
+#else
+static NJS_OBJECT *alpha_objects[] = {chaos_puddle,        chaos_blob,
+                                      &chaos2_drop_object, &chaos2_ball_object,
+                                      chaos2_round_object, NULL};
+#endif
 /* the push that throws player 0 off his body, back and up in the frame
  * player 0 faces */
 static NJS_VECTOR body_push = {-1.2F, 1.2F, 0.0F};
@@ -602,6 +621,7 @@ static void chaos2_stretch(struct task_work *work, struct chaos *chaos,
     switch (work->submode) {
     case 0:
         chaos->figures = FIGURE_BODY;
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the three nodes through their addresses, here, in the
          * scale stores below and in MODE_DONE's block. SHC pools the
          * addresses, and stores scl through offset 32 in R0 (MOV #32,R0 at
@@ -610,6 +630,11 @@ static void chaos2_stretch(struct task_work *work, struct chaos *chaos,
         (&chaos2_arm_node)->evalflags &= ~NJD_EVAL_UNIT_SCL;
         (&chaos2_stretch_arm)->evalflags &= ~NJD_EVAL_UNIT_SCL;
         (&chaos2_stretch_hand)->evalflags &= ~NJD_EVAL_UNIT_SCL;
+#else
+        chaos2_arm_node->evalflags &= ~NJD_EVAL_UNIT_SCL;
+        chaos2_stretch_arm->evalflags &= ~NJD_EVAL_UNIT_SCL;
+        chaos2_stretch_hand->evalflags &= ~NJD_EVAL_UNIT_SCL;
+#endif
         chaos2_set_shapes(work, SHAPES_BODY);
     case 1:
         if (njDistanceP2P(&work->pos, &player->pos) < PUNCH_REACH) {
@@ -747,19 +772,34 @@ static void chaos2_stretch(struct task_work *work, struct chaos *chaos,
     if (work->submode >= 4 && work->submode <= 5) {
         chaos_effect_trail(&boss_points[8].pos, &boss_points[8].last, 2);
     }
+#if REGION <= REGION_JAPAN
     (&chaos2_arm_node)->scl[0] = arm_scale;
     (&chaos2_stretch_arm)->scl[0] = reach_scale;
     (&chaos2_stretch_hand)->scl[0] = hand_scale;
+#else
+    chaos2_arm_node->scl[0] = arm_scale;
+    chaos2_stretch_arm->scl[0] = reach_scale;
+    chaos2_stretch_hand->scl[0] = hand_scale;
+#endif
     if (work->submode == MODE_DONE) {
         motion_flags &= ~MOTION_HOLDING;
         evalflags_clear_all(chaos2_arm_nodes, NJD_EVAL_HIDE);
         chaos->figures &= ~FIGURE_STRETCH;
+#if REGION <= REGION_JAPAN
         (&chaos2_arm_node)->evalflags |= NJD_EVAL_UNIT_SCL;
         (&chaos2_stretch_arm)->evalflags |= NJD_EVAL_UNIT_SCL;
         (&chaos2_stretch_hand)->evalflags |= NJD_EVAL_UNIT_SCL;
         (&chaos2_arm_node)->scl[0] = 1.0F;
         (&chaos2_stretch_arm)->scl[0] = 1.0F;
         (&chaos2_stretch_hand)->scl[0] = 1.0F;
+#else
+        chaos2_arm_node->evalflags |= NJD_EVAL_UNIT_SCL;
+        chaos2_stretch_arm->evalflags |= NJD_EVAL_UNIT_SCL;
+        chaos2_stretch_hand->evalflags |= NJD_EVAL_UNIT_SCL;
+        chaos2_arm_node->scl[0] = 1.0F;
+        chaos2_stretch_arm->scl[0] = 1.0F;
+        chaos2_stretch_hand->scl[0] = 1.0F;
+#endif
     }
 }
 
@@ -780,17 +820,35 @@ static void chaos2_punch(struct task_work *work, struct chaos *chaos,
     Angle ang;
     struct collision_shape *hit;
 
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run store of 0 to boss_repeats, which sends
      * fist's address to R10 ahead of boss_repeats' to R4 (0x0c9011e0,
      * 0x0c9011e8), and puts boss_repeats' pool word first; without it, the two
      * loads swap and 2 of 320 words differ */
+#else
+    /* @hack redundant: a never-run store of 0 to boss_repeats, which sends
+     * fist's address to R10 ahead of boss_repeats' to R4 (0x0c9011e0,
+     * 0x0c9011e8), and puts boss_repeats' pool word first; without it, the two
+     * loads swap and 2 of 429 words differ */
+#endif
     if (0) {
         boss_repeats = 0;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: fist through a pointer, which keeps fist's address in R10
      * and 1 in R9 (0x0c9011e0, 0x0c9011ee); with fist itself, 9 of 320 words
      * differ */
     which = &fist;
+#else
+    /* @hack spelling: fist through a pointer, which keeps fist's address in R10
+     * and 1 in R9 (0x0c9011e0, 0x0c9011ee); with fist itself, 9 of 429 words
+     * differ */
+    which = &fist;
+    /* @hack redundant: a discarded read of chaos->flags, which keeps chaos in
+     * R12 and extra in R11, and fist's address in R10 and 1 in R9 (0x0c9011de
+     * to 0x0c9011ee); without it, both pairs swap and 26 of 429 words differ */
+    (void)chaos->flags;
+#endif
     switch (work->submode) {
     case 0:
         chaos->flags |= CHAOS2_BUSY;
@@ -829,11 +887,15 @@ static void chaos2_punch(struct task_work *work, struct chaos *chaos,
         work->submode = 3;
         sound_play_at(SE_WIND_UP, 0, 0, 0, work->pos.x, work->pos.y,
                       work->pos.z);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the clear written out as a store, for which SHC
          * keeps chaos in R12 and extra in R11, and fist's address in R10 and
          * 1 in R9 (0x0c9011de to 0x0c9011ee); with &=, both pairs swap and 26
          * of 320 words differ */
         chaos->flags = chaos->flags & ~CHAOS2_PUNCH_HEARD;
+#else
+        chaos->flags &= ~CHAOS2_PUNCH_HEARD;
+#endif
         break;
     case 3:
         chaos_face_player(work, extra);
@@ -1304,10 +1366,14 @@ static void chaos2_spread(struct task *task, struct task_motion *motion,
             extra->motion.pace * chaos_params->full_scale * PUDDLE_RADIUS;
         break;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the puddle through its address, which SHC pools to read
      * the model at offset 4 (MOV.L @(4,R1),R3 at 0x0c9024d8); through
      * chaos_puddle.model, 3 of 481 words and a pool word differ */
     (&chaos_puddle)->model->r = chaos->scale.x * PUDDLE_RADIUS;
+#else
+    chaos_puddle->model->r = chaos->scale.x * PUDDLE_RADIUS;
+#endif
     if ((work->submode == 3 || work->submode == 4) &&
         --spread_blight_wait < 0) {
         spread_blight_wait = BLIGHT_WAIT;
@@ -1516,6 +1582,9 @@ static void chaos2_run_mode(struct task *task)
             boss_return_mode = BOSS_BOUNCE;
             time_start();
             pad_enable_player(0);
+#if REGION > REGION_JAPAN
+            pad_enable();
+#endif
             hint_task = task_create(TASK_WORK, 2, chaos2_hint_step);
         }
         break;
@@ -1707,8 +1776,13 @@ static void chaos2_choose_attack(struct task_work *work,
             boss_return_mode = BOSS_LEAP;
         }
         break;
+#if REGION <= REGION_JAPAN
     case 1:
     case 2:
+#else
+    case 2:
+    case 1:
+#endif
         if (choice > 0.8F) {
             if (work->mode != BOSS_SPREAD) {
                 boss_next_mode = BOSS_SPREAD;
@@ -1854,11 +1928,16 @@ static void chaos2_boss_step(struct task *task)
         motion_step(work, &record->motion);
         record->attack_timer = chaos_params->attack_wait;
         record->texlist = &chaos2_texlist;
+#if REGION <= REGION_JAPAN
         /* @hack spelling: each node through its address, which SHC pools to
          * read the model at offset 4 (MOV.L @(4,R3),R2 at 0x0c903376); through
          * the nodes, 23 of 336 words differ */
         (&dat_0c908664)->model->mats->attrflags |= MATERIAL_BLINKS;
         (&dat_0c90c388)->model->mats->attrflags |= MATERIAL_BLINKS;
+#else
+        dat_0c908664->model->mats->attrflags |= MATERIAL_BLINKS;
+        dat_0c90c388->model->mats->attrflags |= MATERIAL_BLINKS;
+#endif
         motion_weld(work, &record->motion);
         body_deform = deform_create(&chaos2_body_object, work);
         chaos_effect_pulse(&chaos2_pulse_node, task);
@@ -2029,7 +2108,11 @@ static void chaos2_draw(struct task *task)
         if (chaos->health > 0.0F) {
             njPushMatrix(NULL);
             njScaleV(NULL, &chaos->scale);
+#if REGION <= REGION_JAPAN
             draw_tree(&chaos_puddle);
+#else
+            draw_tree(chaos_puddle);
+#endif
             njPopMatrix(1);
         } else {
             blob_draw_spread(work, chaos, chaos->motion.pace);

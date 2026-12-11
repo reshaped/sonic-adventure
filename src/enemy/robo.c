@@ -25,6 +25,7 @@
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 9
 #define TEXT_2_LENGTH 7
 #define TEXT_3_LENGTH 5
@@ -49,6 +50,7 @@
 #define TEXT_22_LENGTH 6
 #include "enemy/robo/text.inc"
 
+#endif
 /* the robo's work->mode */
 enum robo_mode {
     ROBO_HOVER, /* it sways in place until robo_notices finds player 0 */
@@ -251,6 +253,7 @@ static void robo_draw_edit(struct task_work *work);
 static void robo_destroy(struct task *task);
 static void robo_step(struct task *task);
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e_robo_textures[22] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -259,6 +262,11 @@ static NJS_TEXNAME e_robo_textures[22] = {
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0},
 };
+#else
+static NJS_TEXNAME e_robo_textures[22] = {
+#include "enemy/robo/e_robo_textures.inc"
+};
+#endif
 NJS_TEXLIST e_robo_texlist = {
 #include "enemy/robo/e_robo_texlist.inc"
 };
@@ -1677,6 +1685,7 @@ static void robo_knock_away(struct task_work *work,
     player->pos.y += 1.0F;
 }
 
+#if REGION <= REGION_JAPAN
 /* start ROBO_BEATEN when enemy_take_hit returns TRUE on a step the robo's
  * collision record touched another */
 static void robo_take_hit(struct task_work *work, struct lockon_target *record)
@@ -1700,6 +1709,26 @@ static void robo_take_hit(struct task_work *work, struct lockon_target *record)
     ENEMY_MARK_BEATEN(work);
     work->scl.z = 0.35F;
 }
+#else
+/* start ROBO_BEATEN when enemy_take_hit returns TRUE */
+static void robo_take_hit(struct task_work *work, struct lockon_target *record)
+{
+    enemy_ignore((void *)player_work);
+    /* @hack redundant: hit_shape and hit read and dropped. the image makes
+     * the first read and never uses it (MOV.W @R3,R3 at 0x8c0f9c2c).
+     * the second makes no code, but with it SHC 5.1 loads enemy_take_hit's
+     * address into R2 ahead of the first. with hit handed to enemy_ignore
+     * instead, R3 takes the address after it */
+    (void)work->collision->hit_shape;
+    (void)work->collision->hit;
+    if (!enemy_take_hit(work, record)) {
+        return;
+    }
+    work->mode = ROBO_BEATEN;
+    ENEMY_MARK_BEATEN(work);
+    work->scl.z = 0.35F;
+}
+#endif
 
 static void robo_lift(struct task_work *work, struct lockon_target *record)
 {
@@ -2448,7 +2477,9 @@ static void robo_step(struct task *task)
     if (placement_try_leave_by(task, ROBO_LEAVE_RANGE)) {
         return;
     }
+#if REGION <= REGION_JAPAN
     robo_take_hit(work, record);
+#endif
     switch (work->mode) {
     case ROBO_HOVER:
         robo_hover(task, record);
@@ -2491,6 +2522,9 @@ static void robo_step(struct task *task)
         robo_finish(task, work, record);
         return;
     }
+#if REGION > REGION_JAPAN
+    robo_take_hit(work, record);
+#endif
     enemy_save_pos(work, record);
     work->timer++;
     if (work->flags & ROBO_SOLID) {

@@ -1,0 +1,15 @@
+datum  telepot_spin  D  0x00000000  4
+datum  telepot_pull_speed  D  0x00000004  4
+datum  telepot_fade_steps  D  0x00000008  4
+datum  telepot_child_fade_steps  D  0x0000000c  4
+datum  telepot_turn  D  0x00000010  4
+datum  telepot_child_turn  D  0x00000014  4
+datum  telepot_shrink  D  0x00000018  4
+datum  telepot_child_shrink  D  0x0000001c  4
+datum  telepot_child_scale  D  0x00000020  4
+datum  dat_0cb14154  D  0x00000024  4
+datum  dat_0cb14158  D  0x00000028  4
+datum  telepot_scroll_rate  D  0x0000002c  2
+datum  telepot_scrolls  D  0x00000030  32
+datum  telepot_shape  D  0x00000050  52
+datum  telepot_holder  D  0x00000084  4

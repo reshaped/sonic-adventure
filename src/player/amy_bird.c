@@ -3,6 +3,9 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
+#if REGION > REGION_JAPAN
+#include "collision/ground.h"
+#endif
 #include "draw/draw.h"
 #include "event/play.h"
 #include "main.h"
@@ -454,22 +457,56 @@ static NJS_ACTION bird_flap_action[1] = {
 #include "player/amy_bird/bird_flap_action.inc"
 };
 
+#if REGION > REGION_JAPAN
+/* the points of the bird's wings that model_weld joins */
+static Sint16 bird_weld_pairs[4] = {
+#include "player/amy_bird/bird_weld_pairs.inc"
+};
+
+static struct model_weld bird_welds[3] = {
+#include "player/amy_bird/bird_welds.inc"
+};
+
+/* draw the bird, and while the stage is paused, when no step draws it, its
+ * shadow too */
+#endif
 static void bird_draw(struct task *task)
 {
     struct task_work *work;
+#if REGION > REGION_JAPAN
+    NJS_ACTION *action;
+#endif
 
     if (frame_step != 0) {
         return;
     }
     work = task->work;
+#if REGION > REGION_JAPAN
+    action = bird_flap_action;
+    model_weld(action->object, action->motion, VARS(work)->frame, bird_welds);
+#endif
     njSetTexture(&amy_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
+#if REGION <= REGION_JAPAN
     draw_action(bird_flap_action, VARS(work)->frame);
     njPopMatrix(1);
+#else
+    draw_action(action, VARS(work)->frame);
+    njPopMatrix(1);
+    if (stage_paused()) {
+        struct task_work shadow;
+
+        shadow.pos = work->pos;
+        shadow.ang = work->ang;
+        shadow.ang.y *= -1;
+        shadow_draw(&shadow, 0.4F);
+    }
+#endif
 }
 
+#if REGION <= REGION_JAPAN
 /* move the bird and draw it, unless an event has control. while player 0
  * takes a drum, the bird eases toward its perch over her. while she carries
  * the drum, it keeps to her position, and its step doesn't draw it.
@@ -554,6 +591,109 @@ static void bird_step(struct task *task)
     bird_draw(task);
     task_step_children(task);
 }
+#else
+/* move the bird and draw it and its shadow, unless an event has control.
+ * while player 0 takes a drum, the bird eases toward its perch over her.
+ * while she carries the drum, it keeps to her position, and its step doesn't
+ * draw it. otherwise it circles her, bobbing and facing her way. it flaps
+ * half a frame a step, and half a frame more for each unit it moves. the
+ * bird ends once player 0's task has no step */
+static void bird_step(struct task *task)
+{
+    struct task_work *player = player_work[0];
+    struct task_work *work = task->work;
+    Float dx;
+    Float dz;
+    Float moved;
+
+    /* @bug memory: with no task for player 0, the step kills the bird's task
+     * but goes on. unless an event has control, it then reads player->ang.y
+     * through the null pointer */
+    if (player == NULL || player_get_task(0)->step == NULL) {
+        task_kill(task);
+    }
+    if (event_in_control() == TRUE) {
+        return;
+    }
+    /* @hack redundant: the three vectors in a block of their own, which lets
+     * SHC lay the shadow's work over them in a 68-byte frame; declared with
+     * the function's other locals, the frame is 104 bytes and 27 of 370
+     * instructions differ */
+    {
+        NJS_POINT3 last;
+        NJS_POINT3 to;
+        NJS_VECTOR up;
+
+        last = work->pos;
+        if (amy_get_action(0) == AMY_TAKING_DRUM) {
+            /* @hack spelling: up.x and up.z in one chained store, which loads
+             * 0.0F into FR3 for both (FLDI0 FR3 at 0x8c0e87ee); as two stores,
+             * SHC keeps 0.0F in FR15 and saves it, the stack frame grows from
+             * 72 bytes to 76, and 178 of 340 words differ */
+            up.x = up.z = 0.0F;
+            up.y = PERCH_HEIGHT;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(player->ang.x, -player->ang.y, player->ang.z, &up,
+                              &to);
+#else
+            njPushMatrix(&_unit_matrix_);
+            TURN(njRotateZ, player->ang.z);
+            TURN(njRotateX, player->ang.x);
+            TURN(njRotateY, -player->ang.y);
+            njCalcVector(NULL, &up, &to);
+            njPopMatrix(1);
+#endif
+            to.x += player->pos.x;
+            to.y += player->pos.y;
+            to.z += player->pos.z;
+            dx = to.x - work->pos.x;
+            dz = to.z - work->pos.z;
+            work->ang.y = angle_approach(
+                work->ang.y, (Angle)(atan2f(dz, -dx) * ANGLE_PER_RADIAN),
+                0x400);
+            work->pos.x += (to.x - work->pos.x) * 0.1F;
+            work->pos.y += (to.y - work->pos.y) * 0.1F;
+            work->pos.z += (to.z - work->pos.z) * 0.1F;
+        } else {
+            if (amy_carries_drum(0) == TRUE) {
+                work->pos = player->pos;
+                return;
+            }
+            work->ang.y = angle_approach(
+                work->ang.y, NJM_DEG_ANG(180) - player->ang.y, 0x400);
+            work->ang.x += 16;
+            to.x = player->pos.x + (njCos(work->ang.x) * BIRD_RADIUS);
+            to.z = player->pos.z + (njSin(work->ang.x) * BIRD_RADIUS);
+            to.y = player->pos.y + njSin(work->ang.z += 0x400) + BIRD_HEIGHT;
+            if (njDistanceP2P(&work->pos, &to) < BIRD_JUMP_DISTANCE) {
+                work->pos.x += (to.x - work->pos.x) * 0.25F;
+                work->pos.y += (to.y - work->pos.y) * 0.25F;
+                work->pos.z += (to.z - work->pos.z) * 0.25F;
+            } else {
+                work->pos = to;
+            }
+        }
+        moved = njDistanceP2P(&last, &work->pos);
+    }
+    /* @hack spelling: the frame tested where it's stored, which tests the sum
+     * still in FR2 (FCMP/GT FR2,FR3 at 0x8c0e8a8e); stored in a statement of
+     * its own, SHC loads it again for the test, and 26 of 340 words differ */
+    if ((VARS(work)->frame += (moved * 0.5F) + 0.5F) >=
+        (Float)bird_flap_action[0].motion->nbFrame) {
+        VARS(work)->frame = 0.0F;
+    }
+    bird_draw(task);
+    {
+        struct task_work shadow;
+
+        shadow.pos = work->pos;
+        shadow.ang = work->ang;
+        shadow.ang.y *= -1;
+        shadow_draw(&shadow, 0.4F);
+    }
+    task_step_children(task);
+}
+#endif
 
 /* start the bird BIRD_HEIGHT over player 0, facing her way. in any act of
  * STAGE_TWINKLE, a child of its task also draws it in the mirrors */

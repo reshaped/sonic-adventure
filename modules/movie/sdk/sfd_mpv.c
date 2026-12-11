@@ -1,7 +1,9 @@
 /* the Sofdec video decoder stage. it decodes the MPEG video in its input ring
  * into pictures, in the frames SFD_SetMpvPara set. it hands the pictures to
  * the video output in time code order */
+#if REGION <= REGION_JAPAN
 #include <machine.h>
+#endif
 #include <sg_xpt.h>
 #include <sofdec.h>
 
@@ -21,9 +23,22 @@
     (MPV_DELIM_PICTURE | MPV_DELIM_GOP | MPV_DELIM_SEQUENCE |                  \
      MPV_DELIM_SEQUENCE_END)
 
+#if REGION <= REGION_JAPAN
 #define SFMPV_ERR_INIT ((Sint32)0xff000f01)
 #define SFMPV_ERR_FLAP ((Sint32)0xff000f02)
 #define SFMPV_ERR_NODLM ((Sint32)0xff000f03)
+#else
+/* the bytes of a start code, and the bytes before a copy or search that it
+ * takes in again, so that it finds a code that runs into it */
+#define SFMPV_DLM_SIZE 4
+#define SFMPV_BEHIND (SFMPV_DLM_SIZE - 1)
+
+/* SFD_SetMpvCond's error for a handle that is not valid */
+#define SFMPV_ERR_SETCOND ((Sint32)0xff000181)
+
+#define SFMPV_ERR_INIT ((Sint32)0xff000f01)
+#define SFMPV_ERR_FLAP ((Sint32)0xff000f02)
+#endif
 #define SFMPV_ERR_HEADER ((Sint32)0xff000f04)
 #define SFMPV_ERR_PICATR ((Sint32)0xff000f05)
 #define SFMPV_ERR_DECODE ((Sint32)0xff000f06)
@@ -48,8 +63,14 @@ static Sint32 sfmpv_RingGetRead(struct sfd_handle *hn, char **data,
                                 Sint32 *len);
 static Sint32 sfmpv_CopyFlap(struct sfbuf_ring_inf *inf, Sint32 flapsize,
                              Sint32 *flapped, char **end);
+#if REGION <= REGION_JAPAN
 static Sint32 sfmpv_SearchEndDlm(struct sfd_handle *hn,
                                  struct sfbuf_ring_inf *inf, char **end);
+#else
+static Sint32 sfmpv_SearchSafeDlm(struct sfd_handle *hn,
+                                  struct sfbuf_ring_inf *inf, char **dlm,
+                                  char **scan, Sint32 flapped);
+#endif
 static Sint32 sfmpv_RingAddRead(struct sfd_handle *hn, Sint32 len);
 static Sint32 sfmpv_DecodeOneUnit(struct sfd_handle *hn, char *data, Sint32 len,
                                   Sint32 *used, Bool *more);
@@ -87,7 +108,11 @@ static Sint32 sfmpv_GetNumFrm(struct sfd_handle *hn);
 static struct sfmpv_frm *sfmpv_AllocFrm(struct sfd_handle *hn);
 static void sfmpv_FreeFrm(struct sfmpv_frm *frm);
 static void sfmpv_StbyFrm(struct sfmpv_frm *frm);
+#if REGION <= REGION_JAPAN
 static struct sfmpv_frm *sfmpv_HoldFrm(struct sfd_handle *hn);
+#else
+static struct sfmpv_frm *sfmpv_HoldFrm(struct sfd_handle *hn, Bool *last);
+#endif
 static Bool sfmpv_IsChkFirst(struct sfmpv_frm *first, struct sfmpv_frm *frm);
 static Bool sfmpv_IsBigTime(struct mpv_picture *a, struct mpv_picture *b);
 
@@ -155,9 +180,16 @@ Sint32 SFMPV_ExecServer(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
 {
     Sint32 err;
 
+#if REGION <= REGION_JAPAN
     if (sfmpv_GetTermDst(hn) == TRUE) {
         return 0;
     }
+#else
+    if (SFSET_GetCond(hn, SFD_COND_VIDEO) == 0 ||
+        sfmpv_GetTermDst(hn) == TRUE) {
+        return 0;
+    }
+#endif
     err = sfmpv_DecodeSomePic(hn);
     sfmpv_ChkPrepFlg(hn);
     return err;
@@ -198,6 +230,7 @@ static Sint32 sfmpv_DecodeSomePic(struct sfd_handle *hn)
     return err;
 }
 
+#if REGION <= REGION_JAPAN
 /* TRUE once the decoded pictures number SFD_COND_PREP_PICS, or the handle's
  * prm.unk_2c[0] if that is fewer */
 static Bool sfmpv_IsPrepEnd(struct sfd_handle *hn)
@@ -220,7 +253,40 @@ static Bool sfmpv_IsPrepEnd(struct sfd_handle *hn)
     }
     return FALSE;
 }
+#else
+/* TRUE once the decoded pictures number SFD_COND_PREP_PICS, or the handle's
+ * prm.unk_2c[0] if that is fewer or the condition is -1, or once the count
+ * can't be had */
+static Bool sfmpv_IsPrepEnd(struct sfd_handle *hn)
+{
+    struct sfd_trn *trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+    struct sfmpv *mpv = &trn->u.mpv;
+    /* @hack redundant: dec, set and never read, which has SHC add mpv's offset
+     * (ADD #8,R5 at 0x8ced266e) to a register it then overwrites */
+    struct mpv_obj *dec = mpv->dec;
+    struct sfd_create_param *prm = &hn->prm;
+    Sint32 *cond = hn->cond;
+    Sint32 pics = cond[SFD_COND_PREP_PICS];
+    Sint32 limit = prm->unk_2c[0];
+    Sint32 need;
+    Sint32 n;
 
+    if (pics == -1) {
+        pics = limit;
+    }
+    need = (limit < pics) ? limit : pics;
+    n = sfmpv_GetNumFrm(hn);
+    if (n == -1) {
+        return TRUE;
+    }
+    if (n >= need) {
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set *data and *len to the run to decode next. the run is the data up to the
  * ring's end once that holds SFMPV_RUN_SIZE bytes. short of that, the run ends
  * past a start code that ends a picture, and is empty until one is found. the
@@ -276,7 +342,63 @@ static Sint32 sfmpv_RingGetRead(struct sfd_handle *hn, char **data, Sint32 *len)
     SFBUF_RingSetDlm(hn, ibuf, dlm, flapped, end);
     return 0;
 }
+#else
+/* set *data and *len to the run to decode next. the run is the data up to the
+ * ring's end once that holds SFMPV_RUN_SIZE bytes. short of that, the run ends
+ * past a start code that ends a picture, and is empty until one is found. the
+ * flap is the data at the ring's start that sfmpv_CopyFlap copies on past its
+ * end, so that a run can cross the end. sfmpv_CopyFlap looks for that code in
+ * the flap, and sfmpv_SearchSafeDlm in the data up to the ring's end. the ring
+ * keeps the ends they find, where the last search started and the flap's
+ * length between calls, through SFBUF_RingGetDlm and SFBUF_RingSetDlm.
+ * returns 0 or an error code */
+static Sint32 sfmpv_RingGetRead(struct sfd_handle *hn, char **data, Sint32 *len)
+{
+    struct sfd_trn *trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+    struct sfbuf_ring_inf inf;
+    char *dlm;
+    char *end;
+    char *scan;
+    char *area;
+    Sint32 flapped;
+    Sint32 flapsize;
+    Sint32 arealen;
+    Sint32 err;
+    Sint32 ibuf = trn->ibuf;
 
+    err = SFBUF_RingGetRead(hn, ibuf, &inf);
+    if (err != 0) {
+        return err;
+    }
+    SFBUF_RingGetDlm(hn, ibuf, &dlm, &scan, &flapped, &end, &flapsize);
+    err = sfmpv_CopyFlap(&inf, flapsize, &flapped, &end);
+    if (err != 0) {
+        return SFLIB_SetErr(hn, err);
+    }
+    area = inf.area;
+    arealen = inf.len;
+    if (arealen >= SFMPV_RUN_SIZE) {
+        *len = arealen;
+    } else if (end != NULL) {
+        *len = end - area;
+    } else {
+        err = sfmpv_SearchSafeDlm(hn, &inf, &dlm, &scan, flapped);
+        if (err != 0) {
+            return err;
+        }
+        if (dlm != NULL) {
+            *len = dlm - area;
+        } else {
+            *len = 0;
+        }
+    }
+    *data = area;
+    SFBUF_RingSetDlm(hn, ibuf, dlm, scan, flapped, end);
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* extend the flap from its *flapped bytes up to flapsize at most. the copy
  * stops after a start code in SFMPV_DLM_MASK, and *end is set past that code
  * when it ends a picture. a sequence header or a sequence end always ends a
@@ -341,7 +463,84 @@ static Sint32 sfmpv_CopyFlap(struct sfbuf_ring_inf *inf, Sint32 flapsize,
     }
     return 0;
 }
+#else
+/* extend the flap from its *flapped bytes up to flapsize at most. the copy
+ * stops after a start code in SFMPV_DLM_MASK, and *end is set past that code
+ * when it ends a picture. a sequence header or a sequence end always ends a
+ * picture. a picture or group start ends a picture when the nearest code in
+ * SFMPV_DLM_MASK before it is a picture start. each copy takes in up to
+ * SFMPV_BEHIND bytes before it again, so that it finds a code that runs across
+ * the ring's end. nothing is copied once *end is set, or once the flap holds
+ * all the wrapped data. returns 0, or SFMPV_ERR_FLAP once flapsize bytes hold
+ * no start code */
+static Sint32 sfmpv_CopyFlap(struct sfbuf_ring_inf *inf, Sint32 flapsize,
+                             Sint32 *flapped, char **end)
+{
+    Sint32 len;
+    Sint32 arealen;
+    Sint32 wraplen;
+    Sint32 n;
+    Sint32 copied;
+    Sint32 dlm;
+    Sint32 overlap;
+    Sint32 missing;
+    char *area;
+    char *wrap;
+    char *dst;
+    char *src;
+    char *stop;
+    char *prev;
 
+    if (*end != NULL) {
+        return 0;
+    }
+    area = inf->area;
+    arealen = inf->len;
+    wrap = inf->wrap;
+    wraplen = inf->wraplen;
+    if (wraplen <= *flapped) {
+        return 0;
+    }
+    overlap = *flapped > SFMPV_BEHIND ? SFMPV_BEHIND : *flapped;
+    missing = SFMPV_BEHIND - *flapped < 0 ? 0 : SFMPV_BEHIND - *flapped;
+    n = wraplen - *flapped < flapsize - *flapped ? wraplen - *flapped
+                                                 : flapsize - *flapped;
+    src = wrap + *flapped;
+    dst = arealen + *flapped + area;
+    stop =
+        (char *)MPV_CopyStm((Uint8 *)(dst - overlap), (Uint8 *)(src - overlap),
+                            n + overlap, SFMPV_DLM_MASK);
+    copied = stop - src;
+    *flapped += copied;
+    dlm = MPV_CheckDelim((Uint8 *)(stop - SFMPV_DLM_SIZE));
+    switch (dlm) {
+    case MPV_DELIM_SEQUENCE:
+    case MPV_DELIM_SEQUENCE_END:
+        *end = copied + dst;
+        break;
+    case MPV_DELIM_PICTURE:
+    case MPV_DELIM_GOP:
+        /* the search back starts where this copy does, or SFMPV_BEHIND bytes
+         * past the ring's end if later, so that it takes in a code that runs
+         * across the end and not the one just found */
+        len = dst - area;
+        prev = (char *)MPV_BsearchDelim((Uint8 *)(missing + dst), missing + len,
+                                        SFMPV_DLM_MASK);
+        if (prev != NULL &&
+            MPV_CheckDelim((Uint8 *)prev) == MPV_DELIM_PICTURE) {
+            *end = copied + dst;
+        }
+        break;
+    default:
+        if (*flapped >= flapsize) {
+            return SFMPV_ERR_FLAP;
+        }
+    }
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* once the input has ended and nothing wraps, set *end, unless it is set
  * already. *end points past the first sequence end, or else past the last
  * start code that ends a picture. of the codes in SFMPV_DLM_MASK, a sequence
@@ -419,6 +618,75 @@ static Sint32 sfmpv_SearchEndDlm(struct sfd_handle *hn,
     *end = last + 4;
     return 0;
 }
+#else
+/* set *dlm past the last start code in the data up to the ring's end that
+ * would end a picture, searching back from its end and up to SFMPV_BEHIND
+ * bytes of the flap. a sequence header or end code ends a picture, and so does
+ * a picture start whose next code is a group or picture start. short of one,
+ * *dlm goes past a group or picture start that opens the data. a *dlm more
+ * than SFMPV_DLM_SIZE bytes into the data is kept. *scan is where the last
+ * search started, and no search runs again until that moves. returns 0 */
+static Sint32 sfmpv_SearchSafeDlm(struct sfd_handle *hn,
+                                  struct sfbuf_ring_inf *inf, char **dlm,
+                                  char **scan, Sint32 flapped)
+{
+    char *area = inf->area;
+    Sint32 arealen = inf->len;
+    char *stop;
+    char *p;
+    char *found;
+    char *last;
+    Sint32 rest;
+    Sint32 kind;
+    Sint32 step;
+
+    if (*dlm != NULL && *dlm - area > SFMPV_DLM_SIZE) {
+        return 0;
+    }
+    stop = (flapped > SFMPV_BEHIND ? SFMPV_BEHIND : flapped) + arealen + area;
+    if (stop == *scan) {
+        return 0;
+    }
+    *scan = stop;
+    last = NULL;
+    rest = stop - area;
+    p = stop;
+    while (rest >= SFMPV_DLM_SIZE) {
+        found = (char *)MPV_BsearchDelim((Uint8 *)p, rest, SFMPV_DLM_MASK);
+        if (found == NULL) {
+            break;
+        }
+        kind = MPV_CheckDelim((Uint8 *)found);
+        switch (kind) {
+        case MPV_DELIM_SEQUENCE:
+        case MPV_DELIM_SEQUENCE_END:
+            *dlm = found + SFMPV_DLM_SIZE;
+            return 0;
+        case MPV_DELIM_GOP:
+            last = found + SFMPV_DLM_SIZE;
+            break;
+        case MPV_DELIM_PICTURE:
+            if (last != NULL) {
+                goto accept;
+            }
+            last = found + SFMPV_DLM_SIZE;
+            break;
+        }
+        /* @bug logic: rest grows by the distance each search steps back, where
+         * it should shrink by it. a later search can then reach before the
+         * data's start */
+        /* @hack spelling: the assignment inside the expression, where a
+         * statement of its own would do */
+        rest -= (step = found - p);
+        p += step;
+    }
+    if (last == area + SFMPV_DLM_SIZE) {
+    accept:
+        *dlm = last;
+    }
+    return 0;
+}
+#endif
 
 static Sint32 sfmpv_RingAddRead(struct sfd_handle *hn, Sint32 len)
 {
@@ -438,6 +706,7 @@ static Sint32 sfmpv_RingAddRead(struct sfd_handle *hn, Sint32 len)
  * bytes taken. *more gets TRUE after headers, a skipped picture or skipped
  * bytes, so that the caller decodes the next unit at once. it stays FALSE
  * otherwise, as after a decoded picture. returns 0 or an error code */
+#if REGION <= REGION_JAPAN
 static Sint32 sfmpv_DecodeOneUnit(struct sfd_handle *hn, char *data, Sint32 len,
                                   Sint32 *used, Bool *more)
 {
@@ -538,6 +807,100 @@ static Sint32 sfmpv_DecodeOneUnit(struct sfd_handle *hn, char *data, Sint32 len,
 done:
     return err;
 }
+#else
+static Sint32 sfmpv_DecodeOneUnit(struct sfd_handle *hn, char *data, Sint32 len,
+                                  Sint32 *used, Bool *more)
+{
+    struct sfd_trn *trn;
+    struct sfmpv *mpv;
+    struct mpv_obj *dec;
+    struct mpv_picture picture;
+    struct mpv_stream stm;
+    struct mpv_request request;
+    struct sfmpv_frm *frm;
+    struct sfd_plyinf *plyinf;
+    Sint32 err = 0;
+    Sint32 dlm;
+    Sint32 result;
+    char *next;
+
+    *used = 0;
+    *more = FALSE;
+    trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+    mpv = &trn->u.mpv;
+    dec = mpv->dec;
+    /* @hack spelling: dlm set in an if and its else, which keeps dlm in R9
+     * (MOV R10,R9 at 0x8ced29f8, MOV R0,R9 at 0x8ced2a00); set by a ?:, 21 of
+     * 250 words differ */
+    if (len < 4) {
+        dlm = 0;
+    } else {
+        dlm = MPV_CheckDelim((Uint8 *)data);
+    }
+    stm.data = (Uint8 *)data;
+    stm.size = len;
+    if (sfmpv_IsTerm(hn, len, dlm)) {
+        sfmpv_TermDec(hn);
+    } else if (len <= 4) {
+        /* no more than a start code: wait for the bytes after it */
+    } else if (dlm & (MPV_DELIM_PICTURE | MPV_DELIM_GOP | MPV_DELIM_SEQUENCE)) {
+        if (MPV_DecodePicAtr(dec, &stm, used) != 0) {
+            err = SFLIB_SetErr(hn, SFMPV_ERR_HEADER);
+        } else {
+            *more = TRUE;
+        }
+    } else if (dlm & MPV_DELIM_FIRST_SLICE) {
+        /* MPV_GetPicAtr's failure is recorded, not returned, and the picture
+         * is used as it is */
+        if (MPV_GetPicAtr(dec, &picture) != 0) {
+            SFLIB_SetErr(hn, SFMPV_ERR_PICATR);
+        }
+        err = sfmpv_SetMvInf(hn, dec, &picture);
+        if (err != 0) {
+            goto done;
+        }
+        if (sfmpv_IsSkip(hn, &picture)) {
+            if (MPV_SkipFrm(dec, &stm, used) != 0) {
+                err = SFLIB_SetErr(hn, SFMPV_ERR_SKIP);
+            } else {
+                *more = TRUE;
+                SFPLY_AddSkipPic(hn, 1, picture.type);
+            }
+        } else {
+            if (sfmpv_SetFrmPara(hn, &picture, &request, &frm) == 0) {
+                /* @hack spelling: MPV_DecodeFrm's result through result,
+                 * which SHC copies into R4 (MOV R0,R4 at 0x8ced2af0); tested
+                 * in place, 53 of 250 words differ */
+                result = MPV_DecodeFrm(dec, &stm, used, &request);
+                if (result != 0) {
+                    sfmpv_FreeFrm(frm);
+                    err = SFLIB_SetErr(hn, SFMPV_ERR_DECODE);
+                } else if (*used > 0) {
+                    sfmpv_StbyFrm(frm);
+                    plyinf = &hn->plyinf;
+                    MPV_GetDctCnt(dec, &plyinf->dctcnt0, &plyinf->dctcnt1);
+                    SFPLY_AddDecPic(hn, 1, picture.type);
+                    mpv->late = 0;
+                } else {
+                    sfmpv_FreeFrm(frm);
+                }
+            }
+        }
+    } else if (dlm == 0) {
+        next = (char *)MPV_SearchDelim((Uint8 *)data, len, SFMPV_DLM_MASK);
+        if (next) {
+            *used = next - data;
+            *more = TRUE;
+        } else {
+            /* no start code: all but the last bytes, which may begin one */
+            *used = len - 4;
+            *more = FALSE;
+        }
+    }
+done:
+    return err;
+}
+#endif
 
 /* TRUE at a sequence end, or once the input has ended with 4 bytes or fewer
  * left */
@@ -567,6 +930,9 @@ static Sint32 sfmpv_SetMvInf(struct sfd_handle *hn, struct mpv_obj *dec,
     mvinf->height = picture->height;
     mvinf->mb_width = picture->mb_width;
     mvinf->mb_height = picture->mb_height;
+#if REGION > REGION_JAPAN
+    mvinf->pic_rate = picture->rate;
+#endif
     if (MPV_GetBitRate(dec, &bitrate)) {
         return SFLIB_SetErr(hn, SFMPV_ERR_BITRATE);
     }
@@ -694,6 +1060,7 @@ static Bool sfmpv_IsPtypeSkip(struct sfd_handle *hn, Sint32 type)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 /* TRUE when a picture is too late to decode. a function set with
  * SFD_SetUsrIsSkipFn decides in its place. otherwise an I picture's time
  * first updates the interval between I pictures. a picture's deadline is its
@@ -702,6 +1069,16 @@ static Bool sfmpv_IsPtypeSkip(struct sfd_handle *hn, Sint32 type)
  * handle's time is past its deadline, and a late picture sets mpv->late. no
  * picture is late while mpv->late is TRUE, while SFD_COND_SKIP_LATE is 0, or
  * while the handle's time is negative */
+#else
+/* TRUE when a picture is too late to decode. a function set with
+ * SFD_SetUsrIsSkipFn decides in its place. otherwise an I picture's time
+ * first updates the interval between I pictures. a picture's deadline is its
+ * time less SFD_COND_DEC_TIME. an I or P picture's deadline counts from the
+ * time expected for the next I picture instead. the picture is late when the
+ * handle's time is past its deadline, and a late picture counts in
+ * mpv->late. no picture is late once SFD_COND_SKIP_LATE pictures in a row
+ * were, or while the handle's time is negative */
+#endif
 static Bool sfmpv_IsLate(struct sfd_handle *hn, struct mpv_picture *picture,
                          Sint32 type)
 {
@@ -724,6 +1101,7 @@ static Bool sfmpv_IsLate(struct sfd_handle *hn, struct mpv_picture *picture,
     if (type == MPV_PTYPE_I) {
         SFTIM_UpdateItime(tim, time);
     }
+#if REGION <= REGION_JAPAN
     if (type == MPV_PTYPE_I || type == MPV_PTYPE_P) {
         time = SFTIM_GetNextItime(tim);
     }
@@ -733,6 +1111,14 @@ static Bool sfmpv_IsLate(struct sfd_handle *hn, struct mpv_picture *picture,
     if (hn->cond[SFD_COND_SKIP_LATE] == 0) {
         return FALSE;
     }
+#else
+    if (type == MPV_PTYPE_I || type == MPV_PTYPE_P) {
+        time = SFTIM_GetNextItime(tim, time);
+    }
+    if (mpv->late >= hn->cond[SFD_COND_SKIP_LATE]) {
+        return FALSE;
+    }
+#endif
     SFTIM_GetTime(hn, &now, &now_tunit);
     if (now < 0) {
         return FALSE;
@@ -742,6 +1128,7 @@ static Bool sfmpv_IsLate(struct sfd_handle *hn, struct mpv_picture *picture,
     if (UTY_CmpTime(now, now_tunit, time, tunit) != FALSE) {
         return FALSE;
     }
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a switch on type that does nothing, which puts tim in
      * R11 and mpv in R12 (0x8ced38c8, 0x8ced38d2); without it, the two trade
      * and 37 of 110 words differ */
@@ -752,6 +1139,9 @@ static Bool sfmpv_IsLate(struct sfd_handle *hn, struct mpv_picture *picture,
         break;
     }
     mpv->late = TRUE;
+#else
+    mpv->late++;
+#endif
     return TRUE;
 }
 
@@ -772,6 +1162,7 @@ static void sfmpv_GetDtime(struct sfd_handle *hn, Sint32 type, Sint32 *time,
     *time = dtime;
 }
 
+#if REGION <= REGION_JAPAN
 /* set condition no of the handle's decoder to val, as MPV_SetCond does. hn
  * must be a valid handle. returns 0 or SFMPV_ERR_COND */
 Sint32 SFD_SetMpvCond(struct sfd_handle *hn, Sint32 no, Sint32 val)
@@ -786,17 +1177,60 @@ Sint32 SFD_SetMpvCond(struct sfd_handle *hn, Sint32 no, Sint32 val)
     }
     return 0;
 }
+#else
+/* set condition no of the handle's decoder to val, as MPV_SetCond does, or of
+ * every decoder with hn NULL. returns 0, SFMPV_ERR_SETCOND for a handle that is
+ * not valid, or SFMPV_ERR_COND */
+Sint32 SFD_SetMpvCond(struct sfd_handle *hn, Sint32 no, Sint32 val)
+{
+    struct sfd_trn *trn;
+    struct sfmpv *mpv;
+    struct mpv_obj *dec;
+    Sint32 err;
+
+    if (hn == NULL) {
+        dec = NULL;
+    } else {
+        if (SFLIB_CheckHn(hn) != 0) {
+            return SFLIB_SetErr(NULL, SFMPV_ERR_SETCOND);
+        }
+        trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+        mpv = &trn->u.mpv;
+        dec = mpv->dec;
+    }
+    err = MPV_SetCond(dec, no, val);
+    if (err) {
+        return SFLIB_SetErr(hn, SFMPV_ERR_COND);
+    }
+    return 0;
+}
+#endif
 
 /* give the handle's stage a decoder over the frames SFD_SetMpvPara set.
  * returns 0 or an error code */
 Sint32 SFMPV_Create(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
                     Sint32 arg3)
 {
+#if REGION <= REGION_JAPAN
     struct sfd_trn *trn = &hn->trntbl.trn[SFD_TR_VIDEO];
     struct sfmpv *mpv = &trn->u.mpv;
     struct mpv_obj *dec;
     Sint32 err = sfmpv_InitInf(hn, mpv);
+#else
+    struct sfd_trn *trn;
+    struct sfmpv *mpv;
+    struct mpv_obj *dec;
+    Sint32 err;
+#endif
 
+#if REGION > REGION_JAPAN
+    if (SFSET_GetCond(hn, SFD_COND_VIDEO) == 0) {
+        return 0;
+    }
+    trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+    mpv = &trn->u.mpv;
+    err = sfmpv_InitInf(hn, mpv);
+#endif
     if (err) {
         return err;
     }
@@ -831,7 +1265,11 @@ static Sint32 sfmpv_InitInf(struct sfd_handle *hn, struct sfmpv *mpv)
     mpv->held = NULL;
     mpv->defect = SFMPV_DEFECT_NONE;
     sfmpv_InitRfb(hn);
+#if REGION <= REGION_JAPAN
     mpv->late = FALSE;
+#else
+    mpv->late = 0;
+#endif
     return 0;
 }
 
@@ -847,11 +1285,25 @@ Sint32 SFMPV_Destroy(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
     struct sfd_trn *trn = &hn->trntbl.trn[SFD_TR_VIDEO];
     struct sfmpv *mpv = &trn->u.mpv;
     struct mpv_obj *dec = mpv->dec;
+#if REGION <= REGION_JAPAN
     Sint32 err = sfmpv_DestroySub(dec);
+#else
+    Sint32 err;
+#endif
 
+#if REGION <= REGION_JAPAN
     if (err) {
         return SFLIB_SetErr(hn, SFMPV_ERR_DESTROY);
     }
+#else
+    if (dec != NULL) {
+        err = sfmpv_DestroySub(dec);
+        if (err != 0) {
+            return SFLIB_SetErr(hn, SFMPV_ERR_DESTROY);
+        }
+        mpv->dec = NULL;
+    }
+#endif
     return 0;
 }
 
@@ -899,6 +1351,7 @@ Sint32 SFMPV_AddWrite(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
  * are decoded, or one after the stream's end. it stays decoded until
  * SFMPV_AddRead frees it. once the stream has ended and every picture is
  * free, the output ends */
+#if REGION <= REGION_JAPAN
 Sint32 SFMPV_GetRead(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
                      Sint32 arg3)
 {
@@ -922,6 +1375,39 @@ Sint32 SFMPV_GetRead(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
     }
     return 0;
 }
+#else
+Sint32 SFMPV_GetRead(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
+                     Sint32 arg3)
+{
+    struct sfd_trn *trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+    struct sfmpv *mpv = &trn->u.mpv;
+    /* @hack redundant: dec, set and never read, which has SHC add mpv's offset
+     * (ADD #8,R4 at 0x8ced30d2) to a register the call then overwrites */
+    struct mpv_obj *dec = mpv->dec;
+    struct sfmpv_frm *frm;
+    struct sfd_frm **out = (struct sfd_frm **)arg1;
+    struct sftim *tim;
+    Sint32 n;
+    Bool last;
+
+    n = sfmpv_GetNumFrm(hn);
+    if (n == -1) {
+        sfmpv_SetTermDst(hn, TRUE);
+        *out = NULL;
+    } else if ((frm = sfmpv_HoldFrm(hn, &last)) == NULL) {
+        *out = NULL;
+    } else {
+        sfmpv_SetFrmInf(hn, frm, out);
+        /* the last picture's time ends the video */
+        if (last) {
+            tim = &hn->tim;
+            tim->end_time = (*out)->time;
+            tim->end_tunit = (*out)->tunit;
+        }
+    }
+    return 0;
+}
+#endif
 
 static Bool sfmpv_GetTermSrc(struct sfd_handle *hn)
 {
@@ -947,6 +1433,7 @@ static void sfmpv_SetTermDst(struct sfd_handle *hn, Bool flag)
     SFBUF_SetTermFlg(hn, obuf, flag);
 }
 
+#if REGION <= REGION_JAPAN
 /* mark the output ready once the input is ready and sfmpv_IsPrepEnd holds */
 static void sfmpv_ChkPrepFlg(struct sfd_handle *hn)
 {
@@ -960,6 +1447,27 @@ static void sfmpv_ChkPrepFlg(struct sfd_handle *hn)
         }
     }
 }
+#else
+/* mark the output ready, unless it is already, once the input is ready and
+ * sfmpv_IsPrepEnd holds */
+static void sfmpv_ChkPrepFlg(struct sfd_handle *hn)
+{
+    struct sfd_trn *trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+    Sint32 ibuf = trn->ibuf;
+    Sint32 obuf = trn->obuf[0];
+
+    if (SFBUF_GetPrepFlg(hn, obuf) == TRUE) {
+        return;
+    }
+    if (SFBUF_GetPrepFlg(hn, ibuf) != TRUE) {
+        return;
+    }
+    if (!sfmpv_IsPrepEnd(hn)) {
+        return;
+    }
+    SFBUF_SetPrepFlg(hn, obuf, TRUE);
+}
+#endif
 
 /* hand frm out through the first slot of the output's picture queue. the
  * slot's sfd_frm describes it, and *out points there. frm stays in mpv->held
@@ -999,6 +1507,7 @@ static void sfmpv_SetFrmInf(struct sfd_handle *hn, struct sfmpv_frm *frm,
 
 /* free the picture handed out, whose sfd_frm arg1 must be. returns 0,
  * SFMPV_ERR_NOTOUT with none out, or SFMPV_ERR_FRM for another sfd_frm */
+#if REGION <= REGION_JAPAN
 Sint32 SFMPV_AddRead(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
                      Sint32 arg3)
 {
@@ -1034,6 +1543,46 @@ Sint32 SFMPV_AddRead(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
     set_imask(imask);
     return 0;
 }
+#else
+Sint32 SFMPV_AddRead(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
+                     Sint32 arg3)
+{
+    Sint32 imask;
+    struct sfmpv *mpv;
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    struct sfmpv_para *para;
+    struct sfbuf *buf;
+    Sint32 obuf;
+    struct sfbuf_vfrm_que *slot;
+
+    SFLIB_LockCs(&imask);
+    mpv = &hn->trntbl.trn[SFD_TR_VIDEO].u.mpv;
+    /* @hack redundant: para, set and never read, which keeps mpv in R13, a
+     * register the function saves (MOV.L R13,@-R15 at 0x8ced328a, ADD #8,R13
+     * at 0x8ced32c0); without it, mpv goes to the frame and 37 of 76 words
+     * differ */
+    para = &mpv->para;
+    obuf = hn->trntbl.trn[SFD_TR_VIDEO].obuf[0];
+    /* @hack spelling: buf stepped on to obuf, where indexing the buffers by
+     * obuf would do, which gives mpv R13 (MOV R4,R13 at 0x8ced32aa); indexed,
+     * 17 of 76 words differ */
+    buf = hn->buftbl.buf;
+    buf += obuf;
+    slot = &buf->u.vfrm.que[0];
+    if (slot->stat != TRUE) {
+        SFLIB_UnlockCs(&imask);
+        return SFLIB_SetErr(hn, SFMPV_ERR_NOTOUT);
+    }
+    if (&slot->frm != (struct sfd_frm *)arg1) {
+        SFLIB_UnlockCs(&imask);
+        return SFLIB_SetErr(hn, SFMPV_ERR_FRM);
+    }
+    slot->stat = FALSE;
+    sfmpv_FreeFrm(mpv->held);
+    SFLIB_UnlockCs(&imask);
+    return 0;
+}
+#endif
 
 /* set *time and *tunit to the picture's time code, less the earliest time
  * code the handle has seen. a time code no later than that becomes the
@@ -1075,7 +1624,11 @@ static void sfmpv_PicAtr2Time(struct sfd_handle *hn,
  * FALSE */
 static void sfmpv_InitRfb(struct sfd_handle *hn)
 {
+#if REGION <= REGION_JAPAN
     Sint32 imask = get_imask();
+#else
+    Sint32 imask;
+#endif
     struct sfd_trn *trn;
     struct sfmpv *mpv;
     struct sfmpv_para *para;
@@ -1095,7 +1648,11 @@ static void sfmpv_InitRfb(struct sfd_handle *hn)
     struct mpv_frame *rfb;
     Uint8 *area;
 
+#if REGION <= REGION_JAPAN
     set_imask(IMASK_ALL);
+#else
+    SFLIB_LockCs(&imask);
+#endif
     trn = &hn->trntbl.trn[SFD_TR_VIDEO];
     mpv = &trn->u.mpv;
     para = &mpv->para;
@@ -1132,7 +1689,11 @@ static void sfmpv_InitRfb(struct sfd_handle *hn)
     mpv->first = 0;
     mpv->second = 1;
     mpv->term = FALSE;
+#if REGION <= REGION_JAPAN
     set_imask(imask);
+#else
+    SFLIB_UnlockCs(&imask);
+#endif
 }
 
 /* take a free picture for the decoder to write into *frm. fill the request
@@ -1184,7 +1745,11 @@ static void sfmpv_TermDec(struct sfd_handle *hn)
  * every picture is free */
 static Sint32 sfmpv_GetNumFrm(struct sfd_handle *hn)
 {
+#if REGION <= REGION_JAPAN
     Sint32 imask = get_imask();
+#else
+    Sint32 imask;
+#endif
     struct sfd_trn *trn;
     struct sfmpv *mpv;
     struct sfmpv_para *para;
@@ -1192,7 +1757,11 @@ static Sint32 sfmpv_GetNumFrm(struct sfd_handle *hn)
     Sint32 nready;
     Sint32 i;
 
+#if REGION <= REGION_JAPAN
     set_imask(IMASK_ALL);
+#else
+    SFLIB_LockCs(&imask);
+#endif
     trn = &hn->trntbl.trn[SFD_TR_VIDEO];
     mpv = &trn->u.mpv;
     para = &mpv->para;
@@ -1209,20 +1778,32 @@ static Sint32 sfmpv_GetNumFrm(struct sfd_handle *hn)
     if (mpv->term == TRUE && nfree == para->nfrm) {
         nready = -1;
     }
+#if REGION <= REGION_JAPAN
     set_imask(imask);
+#else
+    SFLIB_UnlockCs(&imask);
+#endif
     return nready;
 }
 
 static struct sfmpv_frm *sfmpv_AllocFrm(struct sfd_handle *hn)
 {
+#if REGION <= REGION_JAPAN
     Sint32 imask = get_imask();
+#else
+    Sint32 imask;
+#endif
     struct sfd_trn *trn;
     struct sfmpv *mpv;
     struct sfmpv_para *para;
     struct sfmpv_frm *frm;
     Sint32 i;
 
+#if REGION <= REGION_JAPAN
     set_imask(IMASK_ALL);
+#else
+    SFLIB_LockCs(&imask);
+#endif
     trn = &hn->trntbl.trn[SFD_TR_VIDEO];
     mpv = &trn->u.mpv;
     para = &mpv->para;
@@ -1234,7 +1815,11 @@ static struct sfmpv_frm *sfmpv_AllocFrm(struct sfd_handle *hn)
             break;
         }
     }
+#if REGION <= REGION_JAPAN
     set_imask(imask);
+#else
+    SFLIB_UnlockCs(&imask);
+#endif
     return frm;
 }
 
@@ -1248,6 +1833,7 @@ static void sfmpv_StbyFrm(struct sfmpv_frm *frm)
     frm->stat = SFMPV_FRM_READY;
 }
 
+#if REGION <= REGION_JAPAN
 /* the decoded picture first in time code order, or NULL. it waits for a
  * second decoded picture, unless the stream has ended */
 static struct sfmpv_frm *sfmpv_HoldFrm(struct sfd_handle *hn)
@@ -1288,6 +1874,53 @@ static struct sfmpv_frm *sfmpv_HoldFrm(struct sfd_handle *hn)
     set_imask(imask);
     return first;
 }
+#else
+/* the decoded picture first in time code order, or NULL. it waits for a
+ * second decoded picture, unless the stream has ended. *last gets TRUE when
+ * it is the only decoded picture */
+static struct sfmpv_frm *sfmpv_HoldFrm(struct sfd_handle *hn, Bool *last)
+{
+    Sint32 imask;
+    struct sfd_trn *trn;
+    struct sfmpv *mpv;
+    struct sfmpv_para *para;
+    struct sfmpv_frm *first;
+    Sint32 n;
+    Sint32 i;
+    Sint32 stat;
+
+    SFLIB_LockCs(&imask);
+    trn = &hn->trntbl.trn[SFD_TR_VIDEO];
+    mpv = &trn->u.mpv;
+    para = &mpv->para;
+    *last = FALSE;
+    first = NULL;
+    n = 0;
+    for (i = 0; i < para->nfrm; i++) {
+        stat = mpv->frm[i].stat;
+        if (stat == SFMPV_FRM_READY) {
+            n++;
+            if (sfmpv_IsChkFirst(first, &mpv->frm[i])) {
+                /* @hack redundant: a dead copy of the store, which puts
+                 * para in R3 and para->nfrm in R2 for the loop's test
+                 * (0x8ced36ae); without it, 3 of 96 words differ */
+                if (0) {
+                    first = &mpv->frm[i];
+                }
+                first = &mpv->frm[i];
+            }
+        }
+    }
+    if (n < 2 && (n != 1 || mpv->term != TRUE)) {
+        first = NULL;
+    }
+    if (n == 1) {
+        *last = TRUE;
+    }
+    SFLIB_UnlockCs(&imask);
+    return first;
+}
+#endif
 
 /* TRUE when there is no first yet, or frm's time code comes before first's */
 static Bool sfmpv_IsChkFirst(struct sfmpv_frm *first, struct sfmpv_frm *frm)

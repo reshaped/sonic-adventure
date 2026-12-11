@@ -822,9 +822,15 @@ static NJS_ACTION bomb_unplayed_action = {
 
 /* the glow drawn on a bomb until it's struck. the bomb's draw sets its
  * frame's texid to GLOW_TEXTURE */
+#if REGION <= REGION_JAPAN
 static NJS_TEXANIM bomb_glow_frame = {
 #include "b_chaos6/bomb/bomb_glow_frame.inc"
 };
+#else
+static NJS_TEXANIM bomb_glow_frame[1] = {
+#include "b_chaos6/bomb/bomb_glow_frame.inc"
+};
+#endif
 static NJS_SPRITE bomb_glow = {
 #include "b_chaos6/bomb/bomb_glow.inc"
 };
@@ -984,10 +990,14 @@ static void chaos6_bomb_draw(struct task *task)
     TURN_VIA(njRotateY, camera_work->ang.y, ang);
     TURN_VIA(njRotateX, camera_work->ang.x, ang);
     njTranslate(NULL, 0.0F, 3.75F, 5.0F);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the frame through its address, which pools
      * &bomb_glow_frame and stores texid through it at offset 16
      * (MOV.W R0,@(16,R2) at 0x0c904404); without it, 9 of 143 words differ */
     (&bomb_glow_frame)->texid = GLOW_TEXTURE;
+#else
+    bomb_glow_frame->texid = GLOW_TEXTURE;
+#endif
     njDrawSprite3D(&bomb_glow, 0,
                    NJD_SPRITE_COLOR | NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     njPopMatrix(1);
@@ -1193,6 +1203,12 @@ static void chaos6_bomb_run(struct task *task)
         break;
     }
     switch (work->mode) {
+#if REGION > REGION_JAPAN
+    case BOMB_DROP:
+    case BOMB_WAIT:
+        collision_register(work);
+        break;
+#endif
     case BOMB_STILL:
     case BOMB_WALK:
         if (work->pos.y <= DECK_Y) {
@@ -1254,10 +1270,12 @@ static void chaos6_bomb_run(struct task *task)
         }
         collision_register(work);
         break;
+#if REGION <= REGION_JAPAN
     case BOMB_DROP:
     case BOMB_WAIT:
         collision_register(work);
         break;
+#endif
     case BOMB_STRUCK:
         ++bomb->age;
         carry_step_small(task);
@@ -1472,6 +1490,7 @@ void chaos6_bomb_ring_step(struct task *task)
         break;
     }
     work->ang.y += ring_turn;
+#if REGION <= REGION_JAPAN
     ang = work->ang.y;
     for (i = 0; i < RING_SLOTS; ++i) {
         bomb_ring_points[i].x = boss_work->pos.x + (RING_RADIUS * njCos(ang));
@@ -1494,6 +1513,29 @@ void chaos6_bomb_ring_step(struct task *task)
         }
         ang += SLOT_TURN;
     }
+#else
+    for (i = 0, ang = work->ang.y; i < RING_SLOTS; ++i) {
+        bomb_ring_points[i].x = boss_work->pos.x + (RING_RADIUS * njCos(ang));
+        bomb_ring_points[i].y = 0.0F;
+        bomb_ring_points[i].z = boss_work->pos.z + (RING_RADIUS * njSin(ang));
+        if (!chaos6_bombs_paused()) {
+            bomb = bomb_ring_slots[i];
+            if (bomb == NULL) {
+                bomb = task_create_child(TASK_WORK | TASK_MOTION,
+                                         chaos6_bomb_step, task);
+                if (bomb != NULL) {
+                    bomb_work = bomb->work;
+                    BOMB_VARS(bomb_work)->slot[0] = i;
+                    bomb_work->pos.x = bomb_ring_points[i].x;
+                    bomb_work->pos.y = SKY_Y;
+                    bomb_work->pos.z = bomb_ring_points[i].z;
+                    bomb_ring_slots[i] = bomb;
+                }
+            }
+        }
+        ang += SLOT_TURN;
+    }
+#endif
     task_step_children(task);
 }
 

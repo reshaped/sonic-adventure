@@ -45,10 +45,19 @@
  * player 0 */
 #define FACE_REACH 10.0F
 
+#if REGION <= REGION_JAPAN
 /* goal_height moves HEIGHT_STEP a step: up to HEIGHT_MAX near the boss,
  * and down to 1 away from it. while look_past is set, it moves down to 0 */
 #define HEIGHT_STEP 0.3F
 #define HEIGHT_MAX 30.0F
+#else
+/* goal_height moves HEIGHT_STEP a step: up to HEIGHT_MAX near the boss,
+ * and down to 1 away from it. while look_past is set, it moves down to
+ * HEIGHT_MIN */
+#define HEIGHT_STEP 0.3F
+#define HEIGHT_MIN 20.0F
+#define HEIGHT_MAX 60.0F
+#endif
 
 /* while look_past is set, orbit_yaw turns half the way to its aim a step,
  * at most LOOK_TURN */
@@ -69,6 +78,7 @@
  * (FMOV.S FR4,@(R0,R2) with R0 8 at 0x0c902134); as util.h's VECTOR_CLEAR,
  * 35 of 77 words differ */
 #define VECTOR_ZERO(v) ((v)->x = (v)->y = (v)->z = 0.0F)
+#if REGION <= REGION_JAPAN
 /* @hack spelling: one statement per component, under which SHC loads
  * player_last's z with R2 as the index and R0 as the base (FMOV.S
  * @(R0,R2),FR3 at 0x0c90231c); as util.h's VECTOR_DIFF, a comma
@@ -79,6 +89,7 @@
         (out)->y = (a)->y - (b)->y;                                            \
         (out)->z = (a)->z - (b)->z;                                            \
     } while (0)
+#endif
 /* @hack spelling: one statement per component, under which SHC picks the
  * image's registers (in follow_goals from 0x0c902ad2); as util.h's
  * VECTOR_SCALE, a comma expression, summed over follow_goals and
@@ -214,7 +225,11 @@ static NJS_VECTOR pos_speed; /* the anchor's velocity */
  * it */
 static NJS_VECTOR target_speed;
 /* the index of the street_ends point beyond the boss as seen from player 0 */
+#if REGION <= REGION_JAPAN
 static Sint8 street_end;
+#else
+static Uint8 street_end;
+#endif
 /* TRUE until the end of the camera's first step. unread */
 static Bool first_step;
 static Bool near_boss;
@@ -290,7 +305,11 @@ static void egg_walker_camera_step(struct camera_view *view)
 
 static void watch_player(void)
 {
+#if REGION <= REGION_JAPAN
     VECTOR_DIFF_EACH(&player_move, &player_work[0]->pos, &player_last);
+#else
+    VECTOR_DIFF(&player_move, &player_work[0]->pos, &player_last);
+#endif
     if (player_work[0]->pos.y > 0.0F ||
         njSqrt(SQUARE_DIFF(&player_work[0]->pos, &player_last, x) +
                SQUARE_DIFF(&player_work[0]->pos, &player_last, y) +
@@ -375,9 +394,15 @@ static void place_by_boss(void)
     goal_pos.x -= dist * njSin(orbit_yaw);
     goal_pos.z += dist * njCos(orbit_yaw);
     if (look_past) {
+#if REGION <= REGION_JAPAN
         if ((goal_height -= HEIGHT_STEP) < 0.0F) {
             goal_height = 0.0F;
         }
+#else
+        if ((goal_height -= HEIGHT_STEP) < HEIGHT_MIN) {
+            goal_height = HEIGHT_MIN;
+        }
+#endif
     } else {
         if ((goal_height += HEIGHT_STEP) > HEIGHT_MAX) {
             goal_height = HEIGHT_MAX;

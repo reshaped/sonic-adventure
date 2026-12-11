@@ -15,6 +15,9 @@
 #include "sound/stream.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/loader.h"
 #include "system/pad.h"
 #include "system/task.h"
@@ -90,7 +93,49 @@
 /* the last effect in the banks. effect SE_LAST + 1 + n is the disc's voice
  * VOICE_FIRST + n, which plays as a stream */
 #define SE_LAST 1274
+#if REGION <= REGION_JAPAN
 #define VOICE_FIRST 594
+#else
+#define VOICE_FIRST 1730
+
+/* where the voices aren't Japanese, the character's voices come from other
+ * files. their names are disc data */
+#define TEXT_1_LENGTH 18
+#define TEXT_2_LENGTH 16
+#define TEXT_3_LENGTH 11
+#define TEXT_4_LENGTH 12
+#define TEXT_5_LENGTH 11
+#define TEXT_6_LENGTH 20
+#define TEXT_7_LENGTH 18
+#define TEXT_8_LENGTH 14
+#define TEXT_9_LENGTH 13
+#define TEXT_10_LENGTH 28
+#define TEXT_11_LENGTH 26
+#define TEXT_12_LENGTH 17
+#define TEXT_13_LENGTH 17
+#define TEXT_14_LENGTH 20
+#define TEXT_15_LENGTH 15
+#define TEXT_16_LENGTH 16
+#define TEXT_17_LENGTH 15
+#include "sound/sound/text.inc"
+#define VOICES_SONIC_TAILS_ENGLISH TEXT_1
+#define VOICES_KNUCKLES_ENGLISH TEXT_2
+#define VOICES_AMY_ENGLISH TEXT_3
+#define VOICES_E102_ENGLISH TEXT_4
+#define VOICES_BIG_ENGLISH TEXT_5
+#define ALT_VOICES_SONIC_TAILS_ENGLISH TEXT_6
+#define ALT_VOICES_KNUCKLES_ENGLISH TEXT_7
+#define ALT_VOICES_E102_ENGLISH TEXT_8
+#define SKY_DECK_ENGLISH TEXT_9
+#define CASINO_SONIC_TAILS_VOICES_ENGLISH TEXT_10
+#define CASINO_KNUCKLES_VOICES_ENGLISH TEXT_11
+#define ALIFE_SONIC_ENGLISH TEXT_12
+#define ALIFE_TAILS_ENGLISH TEXT_13
+#define ALIFE_KNUCKLES_ENGLISH TEXT_14
+#define ALIFE_AMY_ENGLISH TEXT_15
+#define ALIFE_E102_ENGLISH TEXT_16
+#define ALIFE_BIG_ENGLISH TEXT_17
+#endif
 
 /* the debug page that lists the queue, and the row it lists slot 0 on, below
  * its heading */
@@ -415,6 +460,7 @@ static void midi_note_off(int channel)
 /* the casino and the Chao gardens load files of their own for each
  * character, in place of its v_ and p_ files. a stage with no file of its
  * own loads drymountain.mlt */
+#if REGION <= REGION_JAPAN
 void sound_load_stage(void)
 {
     Uint16 stage;
@@ -628,7 +674,303 @@ done:
     sound_reset();
     midi_reset_all();
 }
+#else
+void sound_load_stage(void)
+{
+    Uint16 stage;
+    int character;
+    const char *name;
 
+    sound_muted = 0;
+    stage = stage_get_stage_act() >> 8;
+    switch (stage) {
+    case STAGE_PRACTICE:
+        sound_load_file("eggcarrier.mlt");
+        break;
+    case STAGE_BEACH:
+        sound_load_file("emeraldcoast.mlt");
+        break;
+    case STAGE_WINDY:
+        sound_load_file("windyvalley.mlt");
+        break;
+    case STAGE_TWINKLE:
+        sound_load_file("twinklepark.mlt");
+        break;
+    case STAGE_HIGHWAY:
+        sound_load_file("highway.mlt");
+        break;
+    case STAGE_MOUNTAIN:
+        sound_load_file("drymountain.mlt");
+        break;
+    case STAGE_SKY_DECK:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("skydeck.mlt");
+        } else {
+            sound_load_file(SKY_DECK_ENGLISH);
+        }
+        break;
+    case STAGE_RUIN:
+        sound_load_file("lostworld.mlt");
+        break;
+    case STAGE_ICECAP:
+        sound_load_file("icecap.mlt");
+        break;
+    case STAGE_CASINO:
+        sound_load_file("casinopolis.mlt");
+        character = get_character();
+        /* @hack spelling: Sonic and Tails, who load the same files, in cases of
+         * their own, which keep the names in R13 and R14 (0x8c098812,
+         * 0x8c098816) and give each a call (0x8c098834, 0x8c098880); as one
+         * case, 224 of 279 words differ */
+        switch (character) {
+        case CHARACTER_SONIC:
+            sound_load_file("casino_sonictails.mlt");
+            if (voice_language == VOICE_JAPANESE) {
+                sound_load_file("casino_sonictailsvoice.mlt");
+            } else {
+                sound_load_file(CASINO_SONIC_TAILS_VOICES_ENGLISH);
+            }
+            break;
+        case CHARACTER_TAILS:
+            sound_load_file("casino_sonictails.mlt");
+            if (voice_language == VOICE_JAPANESE) {
+                sound_load_file("casino_sonictailsvoice.mlt");
+            } else {
+                sound_load_file(CASINO_SONIC_TAILS_VOICES_ENGLISH);
+            }
+            break;
+        case CHARACTER_KNUCKLES:
+            sound_load_file("casino_knuckles.mlt");
+            if (voice_language == VOICE_JAPANESE) {
+                sound_load_file("casino_knucklesvoice.mlt");
+            } else {
+                sound_load_file(CASINO_KNUCKLES_VOICES_ENGLISH);
+            }
+            break;
+        case CHARACTER_AMY:
+            sound_load_file("casino_amy.mlt");
+            /* @hack redundant: a load never made, which deals the casino
+             * names' addresses to R13 and R12 as US does (MOV R13,R4 at
+             * 0x8c0935b4); without it, 13 of 722 words differ */
+            if (0) {
+                sound_load_file("casino_amyvoice.mlt");
+            }
+            sound_load_file("casino_amyvoice.mlt");
+            break;
+        case CHARACTER_E102:
+            sound_load_file("casino_e102.mlt");
+            sound_load_file("casino_e102voice.mlt");
+            break;
+        case CHARACTER_BIG:
+            sound_load_file("casino_big.mlt");
+            sound_load_file("casino_bigvoice.mlt");
+            break;
+        default:
+            sound_load_file("casino_sonictails.mlt");
+            if (voice_language == VOICE_JAPANESE) {
+                sound_load_file("casino_sonictailsvoice.mlt");
+            } else {
+                sound_load_file(CASINO_SONIC_TAILS_VOICES_ENGLISH);
+            }
+            break;
+        }
+        goto done;
+    case STAGE_FINAL:
+        sound_load_file("finalegg.mlt");
+        break;
+    case STAGE_SHELTER:
+        sound_load_file("hotshelter.mlt");
+        break;
+    case STAGE_CHAOS0:
+        sound_load_file("chaos0.mlt");
+        break;
+    case STAGE_CHAOS2:
+        sound_load_file("chaos2.mlt");
+        break;
+    case STAGE_CHAOS4:
+        sound_load_file("chaos4.mlt");
+        break;
+    case STAGE_CHAOS6:
+        sound_load_file("chaos6.mlt");
+        break;
+    case STAGE_CHAOS7:
+        sound_load_file("chaos7b.mlt");
+        break;
+    case STAGE_EGGMOBILE1:
+        sound_load_file("mobile1.mlt");
+        break;
+    case STAGE_EGGMOBILE2:
+        sound_load_file("mobile2.mlt");
+        break;
+    case STAGE_EGGMOBILE3:
+        sound_load_file("mobile3.mlt");
+        break;
+    case STAGE_E101:
+        sound_load_file("e101.mlt");
+        break;
+    case STAGE_E101_R:
+        sound_load_file("e101r.mlt");
+        break;
+    case STAGE_STATION_SQUARE:
+    case STAGE_STATION_SQUARE_2:
+    case STAGE_STATION_SQUARE_3:
+        sound_load_file("stationsquare.mlt");
+        break;
+    case STAGE_EGG_CARRIER:
+    case STAGE_EGG_CARRIER_2:
+    case STAGE_EGG_CARRIER_3:
+    case STAGE_EGG_CARRIER_INSIDE:
+        sound_load_file("eggcarrier.mlt");
+        break;
+    case STAGE_MYSTIC_RUINS:
+    case STAGE_PAST:
+        sound_load_file("mysticruin.mlt");
+        break;
+    case STAGE_ALIFE_SS:
+    case STAGE_ALIFE_EG:
+    case STAGE_ALIFE_MR:
+    case STAGE_ALIFE_RACE:
+        sound_load_file("alife.mlt");
+        character = get_character();
+        if (voice_language == VOICE_JAPANESE) {
+            switch (character) {
+            case CHARACTER_SONIC:
+                sound_load_file("alife_sonic.mlt");
+                break;
+            case CHARACTER_TAILS:
+                sound_load_file("alife_tails.mlt");
+                break;
+            case CHARACTER_KNUCKLES:
+                sound_load_file("alife_knuckles.mlt");
+                break;
+            case CHARACTER_AMY:
+                sound_load_file("alife_amy.mlt");
+                break;
+            case CHARACTER_E102:
+                sound_load_file("alife_e102.mlt");
+                break;
+            case CHARACTER_BIG:
+                sound_load_file("alife_big.mlt");
+                break;
+            default:
+                sound_load_file("alife_sonic.mlt");
+                break;
+            }
+        } else {
+            switch (character) {
+            case CHARACTER_SONIC:
+                sound_load_file(ALIFE_SONIC_ENGLISH);
+                break;
+            case CHARACTER_TAILS:
+                sound_load_file(ALIFE_TAILS_ENGLISH);
+                break;
+            case CHARACTER_KNUCKLES:
+                sound_load_file(ALIFE_KNUCKLES_ENGLISH);
+                break;
+            case CHARACTER_AMY:
+                sound_load_file(ALIFE_AMY_ENGLISH);
+                break;
+            case CHARACTER_E102:
+                sound_load_file(ALIFE_E102_ENGLISH);
+                break;
+            case CHARACTER_BIG:
+                sound_load_file(ALIFE_BIG_ENGLISH);
+                break;
+            default:
+                sound_load_file(ALIFE_SONIC_ENGLISH);
+                break;
+            }
+        }
+        goto done;
+    /* @hack spelling: the minigames set name and share the call at load, which
+     * SHC merges with the default's and other stages' calls (BSR at
+     * 0x8c098a40); with a call in each case, 95 of 279 words differ */
+    case STAGE_CART:
+        name = "cart.mlt";
+        goto load;
+    case STAGE_SHOOTING1:
+    case STAGE_SHOOTING2:
+        name = "shooting.mlt";
+        goto load;
+    case STAGE_SUNABOARD:
+        name = "sandhill.mlt";
+        goto load;
+    default:
+        sound_load_file("drymountain.mlt");
+        break;
+    load:
+        sound_load_file(name);
+        break;
+    }
+    character = get_character();
+    /* @hack spelling: Sonic and Tails, who load the same files, in cases of
+     * their own, which keep the names in R13 and R14 (0x8c098a48,
+     * 0x8c098a4c); with one case, 93 of 279 words differ */
+    switch (character) {
+    case CHARACTER_SONIC:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file(VOICES_SONIC_TAILS_ENGLISH);
+        }
+        sound_load_file("p_sonictails.mlt");
+        break;
+    case CHARACTER_TAILS:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file(VOICES_SONIC_TAILS_ENGLISH);
+        }
+        sound_load_file("p_sonictails.mlt");
+        break;
+    case CHARACTER_KNUCKLES:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_knuckles.mlt");
+        } else {
+            sound_load_file(VOICES_KNUCKLES_ENGLISH);
+        }
+        sound_load_file("p_knuckles.mlt");
+        break;
+    case CHARACTER_AMY:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_amy.mlt");
+        } else {
+            sound_load_file(VOICES_AMY_ENGLISH);
+        }
+        sound_load_file("p_amy.mlt");
+        break;
+    case CHARACTER_E102:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_e102.mlt");
+        } else {
+            sound_load_file(VOICES_E102_ENGLISH);
+        }
+        sound_load_file("p_e102.mlt");
+        break;
+    case CHARACTER_BIG:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_big.mlt");
+        } else {
+            sound_load_file(VOICES_BIG_ENGLISH);
+        }
+        sound_load_file("p_big.mlt");
+        break;
+    default:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file(VOICES_SONIC_TAILS_ENGLISH);
+        }
+        sound_load_file("p_sonictails.mlt");
+        break;
+    }
+done:
+    sound_reset();
+    midi_reset_all();
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_load_file(const char *name)
 {
     Sint32 size;
@@ -642,7 +984,24 @@ void sound_load_file(const char *name)
     gdFsClose(file);
     sound_send_multi_unit(WORK_AREA);
 }
+#else
+int sound_load_file(const char *name)
+{
+    Sint32 size;
+    GDFS file;
+    Sint32 sectors;
 
+    file = gdFsOpen(name, NULL);
+    gdFsGetFileSize(file, &size);
+    sectors = SECTORS(size);
+    LOADER_MUST_READ(file, name, sectors, WORK_AREA);
+    gdFsClose(file);
+    sound_send_multi_unit(WORK_AREA);
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_load_shot_bank(int bank, const char *name)
 {
     Sint32 size;
@@ -656,7 +1015,24 @@ void sound_load_shot_bank(int bank, const char *name)
     gdFsClose(file);
     sound_send_shot_bank(WORK_AREA, bank, size);
 }
+#else
+int sound_load_shot_bank(int bank, const char *name)
+{
+    Sint32 size;
+    GDFS file;
+    Sint32 sectors;
 
+    file = gdFsOpen(name, NULL);
+    gdFsGetFileSize(file, &size);
+    sectors = SECTORS(size);
+    LOADER_MUST_READ(file, name, sectors, WORK_AREA);
+    gdFsClose(file);
+    sound_send_shot_bank(WORK_AREA, bank, size);
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_load_sequence_bank(int bank, const char *name)
 {
     Sint32 size;
@@ -670,7 +1046,24 @@ void sound_load_sequence_bank(int bank, const char *name)
     gdFsClose(file);
     sound_send_sequence_bank(WORK_AREA, bank, size);
 }
+#else
+int sound_load_sequence_bank(int bank, const char *name)
+{
+    Sint32 size;
+    GDFS file;
+    Sint32 sectors;
 
+    file = gdFsOpen(name, NULL);
+    gdFsGetFileSize(file, &size);
+    sectors = SECTORS(size);
+    LOADER_MUST_READ(file, name, sectors, WORK_AREA);
+    gdFsClose(file);
+    sound_send_sequence_bank(WORK_AREA, bank, size);
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_load_program_bank(int bank, const char *name)
 {
     Sint32 size;
@@ -684,11 +1077,35 @@ void sound_load_program_bank(int bank, const char *name)
     gdFsClose(file);
     sound_send_program_bank(WORK_AREA, bank, size);
 }
+#else
+int sound_load_program_bank(int bank, const char *name)
+{
+    Sint32 size;
+    GDFS file;
+    Sint32 sectors;
 
+    file = gdFsOpen(name, NULL);
+    gdFsGetFileSize(file, &size);
+    sectors = SECTORS(size);
+    LOADER_MUST_READ(file, name, sectors, WORK_AREA);
+    gdFsClose(file);
+    sound_send_program_bank(WORK_AREA, bank, size);
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_download(void *data)
 {
     sound_send_multi_unit(data);
 }
+#else
+int sound_download(void *data)
+{
+    sound_send_multi_unit(data);
+    return 0;
+}
+#endif
 
 /* a sequence slot plays sequence number of bank at priority. a channel
  * takes number of bank as its program, and plays midi_key at full
@@ -968,16 +1385,29 @@ static int sound_slot_alloc(int priority, int se)
                 slot = SLOT_CHANNELS;
             }
         }
+#if REGION <= REGION_JAPAN
         /* @bug logic: a search that finds no slot sets sound_next_sequence to
          * 0, found + 1 (ADD #1,R1 at 0x8c0991fa, MOV.L R1,@R11 at 0x8c099202).
          * the next sequence search then looks at channels 0 to 4, and can give
          * a sequence effect a channel */
+#else
+        /* @bug logic: a search that finds no slot sets sound_next_sequence to
+         * 0, found + 1 (ADD #1,R1 at 0x8c09401c, MOV.L R1,@R10 at 0x8c094024).
+         * the next sequence search then looks at channels 0 to 4, and can give
+         * a sequence effect a channel */
+#endif
         sound_next_sequence = found + 1;
         if (sound_next_sequence >= SLOT_TEST) {
             sound_next_sequence = SLOT_CHANNELS;
         }
     } else {
         slot = sound_next_channel;
+#if REGION > REGION_JAPAN
+        /* @hack redundant: the slot's time read and dropped, which keeps
+         * found in R7 (MOV #-1,R7 at 0x8c093f0c) and the slot size in R6.
+         * without it, the two trade registers and 15 of 236 words differ */
+        (void)sound_slots[slot].time;
+#endif
         for (i = SLOT_CHANNELS; found < 0 && i > 0; i--) {
             if (sound_slots[slot].time == 0) {
                 found = slot;
@@ -1302,6 +1732,7 @@ void sound_stop_id(int id)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void sound_set_volume(int id, int volume)
 {
     int slot;
@@ -1314,7 +1745,23 @@ void sound_set_volume(int id, int volume)
         }
     }
 }
+#else
+int sound_set_volume(int id, int volume)
+{
+    int slot;
 
+    for (slot = 0; slot < QUEUE_SLOTS; slot++) {
+        if (sound_slots[slot].id == id) {
+            sound_slots[slot].volume = volume;
+            sound_slots[slot].flags &= ~SLOT_DISTANCE;
+            sound_slots[slot].flags |= SLOT_VOLUME;
+        }
+    }
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_set_pan(int id, int pan)
 {
     int slot;
@@ -1327,7 +1774,23 @@ void sound_set_pan(int id, int pan)
         }
     }
 }
+#else
+int sound_set_pan(int id, int pan)
+{
+    int slot;
 
+    for (slot = 0; slot < QUEUE_SLOTS; slot++) {
+        if (sound_slots[slot].id == id) {
+            sound_slots[slot].pan = pan;
+            sound_slots[slot].flags &= ~SLOT_UNK_400;
+            sound_slots[slot].flags |= SLOT_PAN;
+        }
+    }
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_set_pitch(int id, int pitch)
 {
     int slot;
@@ -1339,7 +1802,22 @@ void sound_set_pitch(int id, int pitch)
         }
     }
 }
+#else
+int sound_set_pitch(int id, int pitch)
+{
+    int slot;
 
+    for (slot = 0; slot < QUEUE_SLOTS; slot++) {
+        if (sound_slots[slot].id == id) {
+            sound_slots[slot].pitch = pitch;
+            sound_slots[slot].flags |= SLOT_PITCH;
+        }
+    }
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_mute(void)
 {
     int slot;
@@ -1350,7 +1828,21 @@ void sound_mute(void)
     }
     stream_mute();
 }
+#else
+int sound_mute(void)
+{
+    int slot;
 
+    sound_muted = -1;
+    for (slot = 0; slot < QUEUE_SLOTS; slot++) {
+        sound_slot_set_volume(VOLUME_LEAST, slot);
+    }
+    stream_mute();
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_unmute(void)
 {
     int slot;
@@ -1361,7 +1853,21 @@ void sound_unmute(void)
     }
     stream_unmute();
 }
+#else
+int sound_unmute(void)
+{
+    int slot;
 
+    sound_muted = 0;
+    for (slot = 0; slot < QUEUE_SLOTS; slot++) {
+        sound_slot_set_volume(sound_volumes[slot], slot);
+    }
+    stream_unmute();
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void sound_kill_all(void)
 {
     int slot;
@@ -1372,6 +1878,19 @@ void sound_kill_all(void)
         sound_slot_stop(slot);
     }
 }
+#else
+int sound_kill_all(void)
+{
+    int slot;
+
+    for (slot = 0; slot < QUEUE_SLOTS; slot++) {
+        sound_slots[slot].time = 0;
+        sound_slots[slot].flags |= SLOT_STOP;
+        sound_slot_stop(slot);
+    }
+    return 0;
+}
+#endif
 
 /* the slot's volume less the falloff by its distance from the camera, from
  * VOLUME_LEAST to loudest. without a camera there is no falloff */
@@ -1603,21 +2122,49 @@ void sound_send_queue(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void fun_8c09a47e(void)
 {
 }
+#else
+int fun_8c09a47e(void)
+{
+    return 0;
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void sound_end_act(void)
 {
 }
+#else
+int sound_end_act(void)
+{
+    return 0;
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void sound_pause(void)
 {
 }
+#else
+int sound_pause(void)
+{
+    return 0;
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void sound_resume(int unused)
 {
 }
+#else
+int sound_resume(int unused)
+{
+    return 0;
+}
+#endif
 
 /* set fx outputs 0 and 1 to level */
 static void sound_set_fx_01(int level)
@@ -1699,6 +2246,7 @@ void sound_test(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void sound_load_voice(void)
 {
     int character;
@@ -1731,6 +2279,53 @@ void sound_load_voice(void)
         break;
     }
 }
+#else
+void sound_load_voice(void)
+{
+    int character;
+
+    character = get_character();
+    switch (character) {
+    case CHARACTER_KNUCKLES:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_knuckles.mlt");
+        } else {
+            sound_load_file(VOICES_KNUCKLES_ENGLISH);
+        }
+        break;
+    case CHARACTER_AMY:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_amy.mlt");
+        } else {
+            sound_load_file(VOICES_AMY_ENGLISH);
+        }
+        break;
+    case CHARACTER_E102:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_e102.mlt");
+        } else {
+            sound_load_file(VOICES_E102_ENGLISH);
+        }
+        break;
+    case CHARACTER_BIG:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_big.mlt");
+        } else {
+            sound_load_file(VOICES_BIG_ENGLISH);
+        }
+        break;
+    case CHARACTER_SONIC:
+    case CHARACTER_TAILS:
+    default:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("v_sonictails.mlt");
+        } else {
+            sound_load_file(VOICES_SONIC_TAILS_ENGLISH);
+        }
+        break;
+    }
+}
+#endif
 
 void sound_fx_zone_step(struct task *task)
 {
@@ -1749,7 +2344,12 @@ void sound_fx_zone_step(struct task *task)
     if (placement_editing(task)) {
         njPushMatrix(NULL);
         njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+#if REGION <= REGION_JAPAN
         scale = work->scl.x * 0.1F;
+#else
+        scale = work->scl.x;
+        scale *= 0.1F;
+#endif
         njScale(NULL, scale, scale, scale);
         draw_tree(&marker_object);
         njPopMatrix(1);
@@ -1759,7 +2359,12 @@ void sound_fx_zone_step(struct task *task)
         njSetConstantMaterial(&color);
         njPushMatrix(NULL);
         njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+#if REGION <= REGION_JAPAN
         scale = work->scl.x * 0.1F;
+#else
+        scale = work->scl.x;
+        scale *= 0.1F;
+#endif
         njScale(NULL, scale, scale, scale);
         draw_tree(&marker_object);
         njPopMatrix(1);
@@ -1986,6 +2591,7 @@ static Bool se_is_alt(int se)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 void sound_load_alt_voice(void)
 {
     switch (battle_rival) {
@@ -2000,6 +2606,54 @@ void sound_load_alt_voice(void)
         break;
     }
 }
+#else
+void sound_load_alt_voice(void)
+{
+    switch (battle_rival) {
+    case CHARACTER_SONIC:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("alt_sonictails.mlt");
+        } else {
+            sound_load_file(ALT_VOICES_SONIC_TAILS_ENGLISH);
+        }
+        break;
+    case CHARACTER_KNUCKLES:
+        if (voice_language == VOICE_JAPANESE) {
+            sound_load_file("alt_knuckles.mlt");
+            /* @hack redundant: a break where the else ends the case
+             * anyway. Its jump takes R3 and the else's R2, so the English
+             * call goes through R1 (0x8c095720) and the Japanese one
+             * shares E-102's tail (0x8c09571c); without it, 6 of 66 words
+             * differ */
+            break;
+        } else {
+            sound_load_file(ALT_VOICES_KNUCKLES_ENGLISH);
+        }
+        break;
+    case CHARACTER_E102:
+        /* @hack spelling: the Japanese voices break out of the case, and the
+         * English ones follow the if. the break's jump takes R2, which
+         * keeps the English call in R2 (0x8c095738); as an if and an
+         * else, 26 of 66 words differ */
+        if (voice_language == VOICE_JAPANESE) {
+            /* @hack redundant: an empty if. Its label forgets the address
+             * that R3 holds, so the Japanese call goes through R3
+             * (0x8c09572e); without it, 7 of 66 words differ */
+            if (1) {
+            }
+            sound_load_file("alt_e102.mlt");
+            break;
+        }
+        /* @hack redundant: an empty loop that never runs, which takes a
+         * scratch register number, so the English call goes through R2
+         * (0x8c095738); without it, 16 of 66 words differ */
+        while (0) {
+        }
+        sound_load_file(ALT_VOICES_E102_ENGLISH);
+        break;
+    }
+}
+#endif
 
 void sound_load_alt_field(void)
 {

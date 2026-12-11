@@ -103,6 +103,9 @@ static void icecap_bridge_run(struct task *task)
                 if (work->collision->hit->kind == COLLISION_ENEMY) {
                     work->submode++;
                     sound_play(SE_BRIDGE_BREAK, 0, 0, 0);
+#if REGION > REGION_JAPAN
+                    task->draw = bridge_broken_draw;
+#endif
                 }
             }
             collision_register(work);

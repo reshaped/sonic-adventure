@@ -44,7 +44,14 @@
 
 typedef void (*timer_func)(void *arg);
 
+#if REGION <= REGION_JAPAN
 const char *sygTmrBuild = "\nsyTmr Ver 1.00 Build:Sep 25 1998 12:34:18\n";
+#else
+#define TEXT_1_LENGTH 43
+#include "shinobi/sh4tmr/text.inc"
+
+const char *const sygTmrBuild = TEXT_1;
+#endif
 
 static timer_func one_shot_func;
 static void *one_shot_arg;

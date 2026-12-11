@@ -26,6 +26,9 @@
 #include "stg12/scripts.h"
 #include "system/bitmap.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/thread.h"
@@ -59,6 +62,9 @@ static void *script_next_run(void *run, enum script_runs kind);
 static void run_pages(struct script_page *pages);
 static void run_lines(char **lines);
 static void run_timed(char **lines);
+#if REGION > REGION_JAPAN
+static void run_timed_for(char **lines);
+#endif
 static void message_start(void *run, void *arg, Bool voice);
 static void message_end(void);
 static void message_runner_step(struct task *task);
@@ -87,6 +93,7 @@ static void message_runner_step(struct task *task);
         }                                                                      \
     } while (0)
 
+#if REGION <= REGION_JAPAN
 /* each stage's script table, or null where script_pick runs the field's */
 static const struct script_row *stage_scripts[STAGE_ROWS] = {
     NULL, /* STAGE_PRACTICE */
@@ -134,6 +141,60 @@ static const struct script_row *stage_scripts[STAGE_ROWS] = {
     NULL, /* STAGE_ALIFE_RACE */
     NULL, /* STAGE_NONE */
 };
+#else
+/* a stage's script tables, one per text language */
+#define STAGE_SCRIPTS(tables)                                                  \
+    {(tables)[TEXT_JAPANESE], (tables)[TEXT_ENGLISH], (tables)[TEXT_FRENCH],   \
+     (tables)[TEXT_SPANISH], (tables)[TEXT_GERMAN]}
+
+/* each stage's script table in each text language, or null where
+ * script_pick runs the field's. US 1.005's has no row for STAGE_NONE */
+static const struct script_row *stage_scripts[STAGE_COUNT][TEXT_LANGUAGES] = {
+    {NULL}, /* STAGE_PRACTICE */
+    STAGE_SCRIPTS(beach_script_table), /* STAGE_BEACH */
+    STAGE_SCRIPTS(windy_script_table), /* STAGE_WINDY */
+    STAGE_SCRIPTS(twinkle_script_table), /* STAGE_TWINKLE */
+    STAGE_SCRIPTS(highway_script_table), /* STAGE_HIGHWAY */
+    STAGE_SCRIPTS(mountain_script_table), /* STAGE_MOUNTAIN */
+    STAGE_SCRIPTS(sky_deck_script_table), /* STAGE_SKY_DECK */
+    STAGE_SCRIPTS(ruin_script_table), /* STAGE_RUIN */
+    STAGE_SCRIPTS(icecap_script_table), /* STAGE_ICECAP */
+    STAGE_SCRIPTS(casino_script_table), /* STAGE_CASINO */
+    STAGE_SCRIPTS(final_script_table), /* STAGE_FINAL */
+    {NULL}, /* 11, unnamed */
+    STAGE_SCRIPTS(shelter_script_table), /* STAGE_SHELTER */
+    {NULL}, /* 13, unnamed */
+    {NULL}, /* 14, unnamed */
+    {NULL}, /* STAGE_CHAOS0 */
+    {NULL}, /* STAGE_CHAOS2 */
+    {NULL}, /* STAGE_CHAOS4 */
+    {NULL}, /* STAGE_CHAOS6 */
+    {NULL}, /* STAGE_CHAOS7 */
+    {NULL}, /* STAGE_EGGMOBILE1 */
+    {NULL}, /* STAGE_EGGMOBILE2 */
+    {NULL}, /* STAGE_EGGMOBILE3 */
+    {NULL}, /* STAGE_EGGMANROBO */
+    {NULL}, /* STAGE_E101 */
+    {NULL}, /* STAGE_E101_R */
+    {NULL}, /* STAGE_STATION_SQUARE */
+    {NULL}, /* STAGE_STATION_SQUARE_2 */
+    {NULL}, /* STAGE_STATION_SQUARE_3 */
+    {NULL}, /* STAGE_EGG_CARRIER */
+    {NULL}, /* STAGE_EGG_CARRIER_2 */
+    {NULL}, /* STAGE_EGG_CARRIER_3 */
+    {NULL}, /* STAGE_EGG_CARRIER_INSIDE */
+    {NULL}, /* STAGE_MYSTIC_RUINS */
+    {NULL}, /* STAGE_PAST */
+    {NULL}, /* STAGE_CART */
+    {NULL}, /* STAGE_SHOOTING1 */
+    {NULL}, /* STAGE_SHOOTING2 */
+    {NULL}, /* STAGE_SUNABOARD */
+    STAGE_SCRIPTS(station_square_garden_script_table), /* STAGE_ALIFE_SS */
+    STAGE_SCRIPTS(egg_carrier_garden_script_table), /* STAGE_ALIFE_EG */
+    STAGE_SCRIPTS(mystic_ruins_garden_script_table), /* STAGE_ALIFE_MR */
+    {NULL}, /* STAGE_ALIFE_RACE */
+};
+#endif
 /* the tables script_set_table and script_set_lines_table set */
 static struct script_row *field_scripts = NULL;
 static struct script_row *lines_scripts = NULL;
@@ -152,12 +213,24 @@ static Uint8 *message_shown_next;
 /* the flag of the message holding the window, or null */
 static Uint8 *message_shown;
 static struct bitmap message_window;
+#if REGION > REGION_JAPAN
+/* the steps run_timed_for shows each line */
+static int message_timed_steps;
+#endif
 
 void message_show_timed(char **lines)
 {
     message_start((void *)run_timed, (void *)lines, FALSE);
 }
 
+#if REGION > REGION_JAPAN
+void message_show_timed_for(char **lines, int steps)
+{
+    message_timed_steps = steps;
+    message_start((void *)run_timed_for, (void *)lines, FALSE);
+}
+
+#endif
 void message_set_shown(Uint8 *shown)
 {
     message_shown_next = shown;
@@ -186,11 +259,18 @@ Bool script_pick(int row, struct script_pages *pick)
     void *runs;
     void *run;
 
+#if REGION <= REGION_JAPAN
     if (stage_scripts[STAGE_OF(stage_get_stage_act())] != NULL) {
         table = stage_scripts[STAGE_OF(stage_get_stage_act())];
     } else {
         table = field_scripts;
     }
+#else
+    table =
+        stage_scripts[STAGE_OF(stage_get_stage_act())][text_language] != NULL
+            ? stage_scripts[STAGE_OF(stage_get_stage_act())][text_language]
+            : field_scripts;
+#endif
     if (table != NULL) {
         script = table[row].script;
         runs = table[row].runs;
@@ -216,6 +296,7 @@ Bool script_pick_lines(int row, struct script_lines *lines)
     if (table != NULL) {
         script = table[row].script;
         runs = table[row].runs;
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
         /* repairs the unset flag the tag below names: pick.flag starts at
          * -1, as in script_pick. -1 names no flag */
@@ -226,6 +307,12 @@ Bool script_pick_lines(int row, struct script_lines *lines)
          * SCRIPT_FLAG, so without one the flag is a stack word no path wrote
          * (0x8c062484), and script_show_lines sets or clears the flag that
          * word names where it isn't below 0 */
+#else
+        pick.voice = -1;
+        pick.flag = -1;
+        pick.pages = NULL;
+        lines->lines = (char **)script_run(&pick, script, runs, RUNS_LINES);
+#endif
         lines->flag = pick.flag;
         if (lines->lines) {
             if ((void *)lines->lines == NO_RUNS) {
@@ -645,6 +732,28 @@ static void run_timed(char **lines)
     message_finish(&message_window);
 }
 
+#if REGION > REGION_JAPAN
+/* a message thread's run, as run_timed but for message_timed_steps a line */
+static void run_timed_for(char **lines)
+{
+    char *text;
+
+    /* @hack redundant: a step of lines never made, which keeps lines in R8
+     * for the MOV.L @R8+ at 0x8c05fad6; without it, SHC keeps lines in the
+     * frame, the function runs 222 bytes long and 68 of 107 words differ */
+    if (0) {
+        lines++;
+    }
+    message_holding = TRUE;
+    pause_disable();
+    while ((text = *lines++) != NULL && !message_cut_short) {
+        message_show(&message_window, text);
+        WAIT_STEPS(&message_window, message_timed_steps);
+    }
+    message_finish(&message_window);
+}
+
+#endif
 /* start a message: a runner task that waits for the window, then runs run
  * on arg on a thread of its own. voice is TRUE for a voiced message. the
  * message showing is cut short and the voice playing stops. a task or

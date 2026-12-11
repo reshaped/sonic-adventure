@@ -6,6 +6,9 @@
 #include "adv02/mystic_ruins.h"
 #include "adv02/texlists.h"
 #include "adv02/truck.h"
+#if REGION > REGION_JAPAN
+#include "collision/collision.h"
+#endif
 #include "collision/world.h"
 #include "debug/editor.h"
 #include "debug/print.h"
@@ -37,7 +40,9 @@ extern NJS_OBJECT truck_front_wheel_object[];
  * for all four draws (MOV.L at 0x0c908462). declared as one and passed as its
  * address, 112 of truck_draw's 132 words differ */
 extern NJS_MODEL truck_wheel_model[];
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT truck_world_object;
+#endif
 extern NJS_ACTION truck_waterfall_track;
 extern NJS_ACTION truck_cave_track;
 extern NJS_ACTION truck_jungle_track;
@@ -55,7 +60,16 @@ extern NJS_ACTION truck_jungle_track;
 #define SEAT_X (-1.25203F)
 #define SEAT_Z (-0.14892F)
 #define SEAT_REACH (6.0F * 6.0F)
+#if REGION <= REGION_JAPAN
 #define SEAT_STEPS 2
+#else
+#define SEAT_STEPS 1
+
+/* the truck's shapes: its floor, then its four sides, which are off while
+ * player 0 is within the seat's reach */
+#define TRUCK_SHAPES 5
+#define SHAPE_FLOOR 0
+#endif
 
 /* the action frames a step while the truck shuts and while it runs its track,
  * and the wheels' turn a step */
@@ -72,9 +86,11 @@ extern NJS_ACTION truck_jungle_track;
  * truck's x axis, and a quarter turn */
 #define QUARTER_TURN 0x4000
 
+#if REGION <= REGION_JAPAN
 /* the truck's flags in the collision world */
 #define TRUCK_WORLD_FLAGS (WORLD_MEDIUM | WORLD_MOVES)
 
+#endif
 /* the sound the truck makes as it shuts, and the one it makes while it runs */
 #define SE_CLOSE 589
 #define SE_RUN 590
@@ -101,10 +117,15 @@ struct truck_vars {
 
 static void truck_init(struct task *task);
 static void truck_reset(struct task *task);
+#if REGION <= REGION_JAPAN
 static void truck_add_to_world(struct task *task);
+#endif
 static void truck_update(struct task *task);
 static void truck_draw(struct task *task);
 static void truck_destroy(struct task *task);
+#if REGION > REGION_JAPAN
+static void truck_remove_from_world(struct task *task);
+#endif
 static Bool truck_open(struct task_work *work);
 
 /* the tracks, by the set entry's scale x, and their names as the set editor
@@ -137,6 +158,26 @@ static int truck_flags[CHARACTER_COUNT] = {
  * the run keeps player 0 there */
 static NJS_POINT3 truck_seat = {0.0F, 0.0F, 0.0F};
 Bool truck_ridden = FALSE;
+#if REGION > REGION_JAPAN
+#include "adv02/truck/values.inc"
+
+/* the five shapes: their kinds, pushes, centres, sizes and angles come from
+ * the disc, through values.inc */
+/* clang-format off */
+static struct collision_shape truck_shapes[TRUCK_SHAPES] = {
+    {VALUE_1, 0, VALUE_2, {VALUE_3, VALUE_4, VALUE_5}, VALUE_6, VALUE_7,
+     VALUE_8, {VALUE_9, VALUE_10, VALUE_11}, 0, NULL},
+    {VALUE_12, 0, VALUE_13, {VALUE_14, VALUE_15, VALUE_16}, VALUE_17, VALUE_18,
+     VALUE_19, {VALUE_20, VALUE_21, VALUE_22}, 0, NULL},
+    {VALUE_23, 0, VALUE_24, {VALUE_25, VALUE_26, VALUE_27}, VALUE_28, VALUE_29,
+     VALUE_30, {VALUE_31, VALUE_32, VALUE_33}, 0, NULL},
+    {VALUE_34, 0, VALUE_35, {VALUE_36, VALUE_37, VALUE_38}, VALUE_39, VALUE_40,
+     VALUE_41, {VALUE_42, VALUE_43, VALUE_44}, 0, NULL},
+    {VALUE_45, 0, VALUE_46, {VALUE_47, VALUE_48, VALUE_49}, VALUE_50, VALUE_51,
+     VALUE_52, {VALUE_53, VALUE_54, VALUE_55}, 0, NULL},
+};
+/* clang-format on */
+#endif
 /* the truck's x axis, whose direction on the track sets player 0's heading
  * during the run */
 static NJS_VECTOR truck_ahead = {1.0F, 0.0F, 0.0F};
@@ -157,7 +198,11 @@ void truck_step(struct task *task)
             truck_init(task);
             break;
         case TRUCK_ACTIVE:
+#if REGION <= REGION_JAPAN
             truck_destroy(task);
+#else
+            truck_remove_from_world(task);
+#endif
             truck_reset(task);
             truck_draw(task);
             truck_update(task);
@@ -174,14 +219,28 @@ void truck_step(struct task *task)
     } else {
         switch (work->mode) {
         case TRUCK_INIT:
+#if REGION > REGION_JAPAN
+            collision_init(task, truck_shapes, COLLISION_OBJECT, 1,
+                           TRUCK_SHAPES);
+#endif
             truck_init(task);
             break;
         case TRUCK_ACTIVE:
             if (!truck_open(work)) {
                 work->flags &= ~WORLD_TESTED;
             } else {
+#if REGION <= REGION_JAPAN
                 truck_draw(task);
                 truck_update(task);
+#else
+                Sint8 state = work->submode;
+
+                truck_draw(task);
+                truck_update(task);
+                if (state == TRUCK_WAITING) {
+                    collision_register(work);
+                }
+#endif
             }
             break;
         }
@@ -215,7 +274,9 @@ static void truck_reset(struct task *task)
      * function runs 16 bytes long and 39 of 64 words differ */
     work->pos = *(NJS_POINT3 *)((NJS_MKEY_F *)data->p[0])->key;
     work->ang.y = ((NJS_MKEY_A *)data->p[1])->key[1];
+#if REGION <= REGION_JAPAN
     truck_add_to_world(task);
+#endif
     VARS(work)->wheels = 0;
     VARS(work)->frame = truck_action->motion->nbFrame - 1.0F;
     RIDING(work) = FALSE;
@@ -223,6 +284,7 @@ static void truck_reset(struct task *task)
     work->submode = TRUCK_WAITING;
 }
 
+#if REGION <= REGION_JAPAN
 static void truck_add_to_world(struct task *task)
 {
     NJS_OBJECT *from;
@@ -254,6 +316,7 @@ static void truck_add_to_world(struct task *task)
     world_add(TRUCK_WORLD_FLAGS, task, object);
 }
 
+#endif
 /* the truck holds player 0 still once player 0 sits in it, shuts, and then runs
  * its track with player 0 aboard. RIDE_STEPS into the run, story_go_to takes
  * player 0 where the track leads */
@@ -267,7 +330,12 @@ static void truck_update(struct task *task)
     switch (work->submode) {
     case TRUCK_WAITING: {
         struct task_work *player = player_get_task(0)->work;
+#if REGION > REGION_JAPAN
+        struct collision_shape *shapes;
+        Bool by_seat;
+#endif
 
+#if REGION <= REGION_JAPAN
         if (player_stands_on(0, task)) {
             njPushMatrix(&_unit_matrix_);
             njTranslateV(NULL, &work->pos);
@@ -294,6 +362,51 @@ static void truck_update(struct task *task)
         } else {
             RIDING(work) = FALSE;
         }
+#else
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, work->ang.y);
+        njInvertMatrix(NULL);
+        njCalcPoint(NULL, &player->pos, &local);
+        njPopMatrix(1);
+        x = local.x - SEAT_X;
+        z = local.z - SEAT_Z;
+        shapes = work->collision->shapes;
+        if ((x * x) + (z * z) < SEAT_REACH) {
+            shapes[1].flags |= SHAPE_OFF;
+            shapes[2].flags |= SHAPE_OFF;
+            shapes[3].flags |= SHAPE_OFF;
+            shapes[4].flags |= SHAPE_OFF;
+            by_seat = TRUE;
+        } else {
+            shapes[1].flags &= ~SHAPE_OFF;
+            shapes[2].flags &= ~SHAPE_OFF;
+            shapes[3].flags &= ~SHAPE_OFF;
+            shapes[4].flags &= ~SHAPE_OFF;
+            by_seat = FALSE;
+        }
+        if ((work->collision->flags & COLLISION_HIT_TOP) &&
+            work->collision->hit->owner == player_get_task(0) &&
+            work->collision->own_shape == SHAPE_FLOOR &&
+            work->collision->hit_shape == 0) {
+            if (by_seat == TRUE) {
+                if (!RIDING(work)) {
+                    TASK_TIMER(work)++;
+                    if (TASK_TIMER(work) > SEAT_STEPS) {
+                        player_set_mode(0, PLAYER_MODE_STILL);
+                        player_set_heading(0, work->ang.y + QUARTER_TURN);
+                        RIDING(work) = TRUE;
+                        work->submode = TRUCK_CLOSING;
+                        TASK_TIMER(work) = 0;
+                    }
+                } else {
+                    TASK_TIMER(work) = 0;
+                }
+            }
+        } else {
+            RIDING(work) = FALSE;
+        }
+#endif
         break;
     }
     case TRUCK_CLOSING: {
@@ -397,6 +510,7 @@ static void truck_draw(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void truck_destroy(struct task *task)
 {
     struct task_work *work = task->work;
@@ -404,6 +518,21 @@ static void truck_destroy(struct task *task)
     world_remove(task, VARS(work)->object);
     world_object_free(VARS(work)->object);
 }
+#else
+static void truck_destroy(struct task *task)
+{
+}
+
+/* the truck no longer puts an object in the collision world, and the set
+ * editor's rebuild still takes one out */
+static void truck_remove_from_world(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    world_remove(task, VARS(work)->object);
+    world_object_free(VARS(work)->object);
+}
+#endif
 
 /* TRUE if the truck's track is open: the cave track always, and the others once
  * player 0's character has its truck flag set */

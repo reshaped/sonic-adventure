@@ -15,13 +15,21 @@
 struct summary {
     int (*start)(void *unused);
     int (*step)(void *unused);
+#if REGION <= REGION_JAPAN
     void (*end)(void *unused);
+#else
+    int (*end)(void *unused);
+#endif
     int (*tutorial_start)(void *unused);
     int (*tutorial_step)(void *unused);
     int (*tutorial_end)(void *unused);
     int (*staff_roll_start)(void *unused);
     int (*staff_roll_step)(void *unused);
+#if REGION <= REGION_JAPAN
     void (*staff_roll_end)(void *unused);
+#else
+    int (*staff_roll_end)(void *unused);
+#endif
 };
 
 extern struct summary summary_entries;
@@ -69,9 +77,16 @@ int summary_start(void *unused);
  * pads' quit. it ends the screen itself before it returns OVERLAY_DONE or
  * OVERLAY_RESET. it never returns OVERLAY_BACK */
 int summary_step(void *unused);
+#if REGION <= REGION_JAPAN
 /* end the screen: empty the bitmap queue, destroy the streams and every
  * task, and set the texture filter back to bilinear */
 void summary_end(void *unused);
+#else
+/* end the screen: empty the bitmap queue, destroy the streams and every
+ * task, and set the texture filter back to bilinear. returns FALSE, the
+ * draw_off it leaves */
+int summary_end(void *unused);
+#endif
 /* the page of story's script to show: the last whose flag holds. returns
  * -1 when none holds, and once the story's clear flag is set. story must be
  * from 0 to 6, unchecked */

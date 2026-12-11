@@ -33,10 +33,18 @@ extern NJS_OBJECT elevator_object;
 
 #define DOOR_WAIT 60.0F /* steps the doors stay open, as work->timer counts */
 
+#if REGION <= REGION_JAPAN
 /* the doors open once player 0 is within DOOR_RADIUS across and DOOR_HEIGHT
  * above or below the elevator's origin. once they shut, player 0 leaves if
  * it is within the same bounds of a point DOOR_RADIUS into the elevator
  * from its origin */
+#else
+/* the doors open once player 0 is within its own radius plus DOOR_REACH
+ * across and DOOR_HEIGHT above or below the elevator's origin. once they
+ * shut, player 0 leaves if it is within DOOR_RADIUS across and DOOR_HEIGHT
+ * up or down of a point DOOR_RADIUS into the elevator from its origin */
+#define DOOR_REACH 6.0F
+#endif
 #define DOOR_RADIUS 10.0F
 #define DOOR_HEIGHT 20.0F
 
@@ -128,9 +136,17 @@ static void elevator_step(struct task *task)
     }
     switch (work->mode) {
     case ELEVATOR_SHUT:
+#if REGION <= REGION_JAPAN
         if (player_in_cylinder(&work->pos, DOOR_RADIUS, DOOR_HEIGHT) == 1) {
             work->mode = ELEVATOR_OPENING;
         }
+#else
+        if (player_in_cylinder(&work->pos,
+                               player_get(0)->consts.radius + DOOR_REACH,
+                               DOOR_HEIGHT) == 1) {
+            work->mode = ELEVATOR_OPENING;
+        }
+#endif
         break;
     case ELEVATOR_OPENING:
         door = DOOR(work);

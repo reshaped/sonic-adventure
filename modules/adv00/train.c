@@ -11,10 +11,16 @@
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "draw/model.h"
+#if REGION > REGION_JAPAN
+#include "event/play.h"
+#endif
 #include "object/placement.h"
 #include "player/player.h"
 #include "progress/progress.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "sound/stream.h"
+#endif
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/util.h"
@@ -44,6 +50,17 @@ extern NJS_OBJECT train_floor_object;
 
 #define SE_DOORS 523 /* the doors shutting */
 
+#if REGION > REGION_JAPAN
+/* once player 0 has stayed out of VOICE_RANGE of the train, outside an event,
+ * for more than VOICE_DELAY steps, a voice speaks of the train: VOICE_OPEN
+ * when it runs, VOICE_SHUT when it does not. it speaks once while the act
+ * stays the casino act */
+#define VOICE_RANGE 100.0F
+#define VOICE_DELAY 60
+#define VOICE_OPEN 1570
+#define VOICE_SHUT 1574
+
+#endif
 enum train_mode {
     TRAIN_OPEN = 0, /* waiting with its doors open */
     TRAIN_CLOSING = 1, /* shutting its doors on player 0 aboard */
@@ -73,6 +90,11 @@ struct train_vars {
 
 static void train_car_step(struct task *task);
 static void train_car_destroy(struct task *task);
+#if REGION > REGION_JAPAN
+static void train_voice_destroy(struct task *task);
+static void train_voice_stay(struct task *task);
+static void train_voice_wait(struct task *task);
+#endif
 
 /* a car's door shapes: the pair sliding apart in each of its two doorways,
  * each shut doorway, and the jambs */
@@ -101,6 +123,11 @@ static struct collision_shape train_car_shapes[] = {
 };
 /* clang-format on */
 
+#if REGION > REGION_JAPAN
+/* TRUE once the train's voice has spoken */
+static Bool train_voice_spoken = FALSE;
+
+#endif
 /* TRUE once the story of player 0's character has opened the line */
 static Bool train_open(void)
 {
@@ -312,6 +339,41 @@ static void train_destroy(struct task *task)
     task_destroy_children(task);
 }
 
+#if REGION > REGION_JAPAN
+static void train_voice_destroy(struct task *task)
+{
+    train_voice_spoken = FALSE;
+}
+
+/* once the voice has spoken, the task stays until the act changes */
+static void train_voice_stay(struct task *task)
+{
+    if (stage_get_stage_act() !=
+        STAGE_ACT(STAGE_STATION_SQUARE, STATION_SQUARE_CASINO)) {
+        task_destroy(task);
+    }
+}
+
+static void train_voice_wait(struct task *task)
+{
+    if (train_voice_spoken == TRUE ||
+        player_in_range(&task->work->pos, VOICE_RANGE) || event_in_control()) {
+        task_destroy(task);
+        return;
+    }
+    if (TASK_TIMER(task->work)++ > VOICE_DELAY) {
+        if (train_open()) {
+            stream_request_voice(VOICE_OPEN);
+        } else {
+            stream_request_voice(VOICE_SHUT);
+        }
+        train_voice_spoken = TRUE;
+        task->step = train_voice_stay;
+        task->destructor = train_voice_destroy;
+    }
+}
+
+#endif
 static void train_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -426,6 +488,9 @@ void station_square_train_init(struct task *task)
         njPopMatrix(1);
     } else {
         int car;
+#if REGION > REGION_JAPAN
+        struct task *voice;
+#endif
 
         for (car = CAR_FIRST; car < CAR_FIRST + CARS; car++) {
             struct task *child =
@@ -443,6 +508,10 @@ void station_square_train_init(struct task *task)
             work->mode = TRAIN_SHUT;
             VARS(work)->frame = 0.0F;
         }
+#if REGION > REGION_JAPAN
+        voice = task_create(TASK_WORK, 0, train_voice_wait);
+        voice->work->pos = task->work->pos;
+#endif
         task->step = train_step;
         task->destructor = train_destroy;
     }

@@ -1,0 +1,31 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0048.PRS, Tails' story: Tails picks up Sonic in the Tornado 2, and they chase the Egg Carrier
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb82ae0
+C          0x0cb82ae0  0x0cb8334c
+D          0x0cb8334c  0x0cbaa32c
+B          0x0cbaa32c  0x0cbaa360
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0048/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0048/script.c                 P        0x0cb80020  0x0cb80f80
+events/ev0048/script.c                 C        0x0cb82ae0  0x0cb8334c
+events/ev0048/script.c                 D        0x0cb8334c  0x0cba7448
+events/ev0048/script.c                 B        0x0cbaa32c  0x0cbaa360
+events/shared/prop.c                   P        0x0cb80f80  0x0cb812a0
+events/shared/prop.c                   D        0x0cbaa2b0  0x0cbaa2d8
+events/shared/move.c                   P        0x0cb812a0  0x0cb82500
+events/shared/move.c                   D        0x0cbaa2d8  0x0cbaa300
+# retarget: not placed: events/shared/mover.c                 P        0x0cb81ca8  0x0cb82440
+events/shared/fade.c                   P        0x0cb82500  0x0cb826c0
+events/shared/fade.c                   D        0x0cbaa300  0x0cbaa320
+events/shared/sound.c                  P        0x0cb826c0  0x0cb82ae0
+events/shared/sound.c                  D        0x0cbaa320  0x0cbaa32c
+#
+# generated data ranges
+gen/ev0048/d_0cba7448.c                D        0x0cba7448  0x0cbaa2b0

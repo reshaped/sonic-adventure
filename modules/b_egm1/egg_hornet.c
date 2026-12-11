@@ -29,11 +29,22 @@
 #include "sound/sound.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 52
+#else
+#define TEXT_1_LENGTH 54
+#define TEXT_2_LENGTH 68
+#define TEXT_3_LENGTH 67
+#define TEXT_4_LENGTH 63
+#define TEXT_5_LENGTH 45
+#endif
 #include "b_egm1/egg_hornet/text.inc"
 
 /* the Egg Mobile's model, which the boss draws once it has burst */
@@ -41,9 +52,15 @@ extern NJS_OBJECT eggmobile_object;
 
 #define SE_HUM 457
 #define SE_HIT 463
+#if REGION <= REGION_JAPAN
 #define VOICE_HURT 174
 #define VOICE_ONE_LEFT 178
 #define VOICE_HINT 434
+#else
+#define VOICE_HURT 172
+#define VOICE_ONE_LEFT 176
+#define VOICE_HINT 0x629
+#endif
 
 #define HEALTH 3
 /* the steps after a hit in which another hit costs no health. the boss
@@ -63,10 +80,19 @@ extern NJS_OBJECT eggmobile_object;
 /* the steps left of the boss's hurt, from HURT_STEPS down to 0 */
 #define HURT_LEFT(work) ((work)->vars.l[1])
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages[2] = {
     {TEXT_1, 250},
     {NULL, 0},
 };
+#else
+/* the hint's pages in each text language */
+static const struct script_page hint_pages[TEXT_LANGUAGES][2] = {
+    {{TEXT_1, 250}, {NULL, 0}}, {{TEXT_2, 250}, {NULL, 0}},
+    {{TEXT_3, 250}, {NULL, 0}}, {{TEXT_4, 250}, {NULL, 0}},
+    {{TEXT_5, 250}, {NULL, 0}},
+};
+#endif
 /* player 0's speed as a hit knocks it back, along player 0's own axes.
  * player_turn_to_world turns it to the world's */
 static const NJS_VECTOR recoil = {-2.0F, 2.0F, 0.0F};
@@ -88,6 +114,17 @@ static Sint32 hint_showing = 0;
 /* set once the hint has shown or the boss has been hit. init leaves it as it
  * is */
 static Sint32 hint_spent = 0;
+#if REGION > REGION_JAPAN
+/* the hint's pages by text_language. in US the table follows the hint's
+ * flags in D */
+static struct script_page *hint_language_pages[TEXT_LANGUAGES] = {
+    (struct script_page *)hint_pages[TEXT_JAPANESE],
+    (struct script_page *)hint_pages[TEXT_ENGLISH],
+    (struct script_page *)hint_pages[TEXT_FRENCH],
+    (struct script_page *)hint_pages[TEXT_SPANISH],
+    (struct script_page *)hint_pages[TEXT_GERMAN],
+};
+#endif
 
 void egg_hornet_voice(int voice)
 {
@@ -116,9 +153,15 @@ static void hint_show(void)
 
     if ((task = task_create(TASK_WORK, 1, hint_wait_step)) != NULL) {
         task->destructor = hint_wait_destroy;
+#if REGION <= REGION_JAPAN
         HINT_WAIT(task->work) = hint_pages[0].steps;
         hint_showing = 1;
         tikal_hint_create((struct script_page *)hint_pages, VOICE_HINT);
+#else
+        HINT_WAIT(task->work) = hint_language_pages[text_language]->steps;
+        hint_showing = 1;
+        tikal_hint_create(hint_language_pages[text_language], VOICE_HINT);
+#endif
     }
 }
 

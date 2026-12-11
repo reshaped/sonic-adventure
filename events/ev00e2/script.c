@@ -326,7 +326,9 @@ void ev00e2_script(int phase)
         break;
     case EVENT_END:
         event_camera_release();
+#if REGION <= REGION_JAPAN
         event_pads_on();
+#endif
         event_move_stop_all();
         event_clear_paths(event_get_player(0));
         event_clear_paths(ev00e2_frog);

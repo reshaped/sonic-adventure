@@ -1,0 +1,6 @@
+datum  top_screens  C  0x00000000  224
+datum  return_screens  C  0x000000e0  224
+datum  screen_lists  D  0x00000000  12
+datum  screen_creates  D  0x0000000c  56
+datum  screen_destroys  D  0x00000044  56
+datum  advertise_task  B  0x00000000  4

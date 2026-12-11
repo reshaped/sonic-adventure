@@ -1,0 +1,38 @@
+# EV00D4.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00d4_head
+0x0cb80020  ev00d4_script
+0x0cb808a0  find_slot
+0x0cb808c0  event_move
+0x0cb809e0  event_move_turn_degrees
+0x0cb80b7c  event_move_turn
+0x0cb80ce0  event_follow
+0x0cb80d9c  event_follow_turn
+0x0cb80ea2  event_follow_angles
+0x0cb80fa0  event_follow_facing
+0x0cb810c8  event_follow_weld0
+0x0cb81172  event_follow_weld1
+0x0cb81240  event_move_stop
+0x0cb8129e  event_move_stop_all
+0x0cb812e8  event_mover_init
+0x0cb81320  event_mover_step
+0x0cb81ac2  event_mover_draw
+0x0cb81ac6  event_mover_destroy
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00d4/script.c:C at +0x0: 0x0cb81b08  ev00d4_e102_walk_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00d4/script.c:C at +0xdc: 0x0cb81be4  ev00d4_e102_walk
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00d4/script.c:C at +0xe4: 0x0cb81bec  ev00d4_e102_leave_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00d4/script.c:C at +0x294: 0x0cb81d9c  ev00d4_e102_leave
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00d4/script.c:C at +0x29c: 0x0cb81da4  ev00d4_big_run_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00d4/script.c:C at +0x510: 0x0cb82018  ev00d4_big_run
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00d4/script.c:D at +0x0: 0x0cb820a0  ev00d4_frog
+0x0cb8229c  ev00d4_textures
+0x0cb822ac  dat_0cb820b8
+0x0cb83fd8  ev00d4_big_action_0
+0x0cb85c3c  ev00d4_big_action_1
+0x0cb87ed0  ev00d4_big_action_2
+0x0cb8b524  ev00d4_big_action_3
+0x0cb8c36c  dat_0cb8c178
+0x0cb8c45c  ev00d4_frog_motion
+0x0cb8c468  ev00d4_frog_action
+0x0cb8c470  event_movers

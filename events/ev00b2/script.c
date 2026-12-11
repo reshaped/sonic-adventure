@@ -9,15 +9,40 @@
 #include "player/eggman.h"
 #include "player/textures.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 21
 #define TEXT_2_LENGTH 23
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 17
+#define TEXT_4_LENGTH 39
+#define TEXT_5_LENGTH 20
+#define TEXT_6_LENGTH 33
+#define TEXT_7_LENGTH 22
+#define TEXT_8_LENGTH 43
+#define TEXT_9_LENGTH 20
+#define TEXT_10_LENGTH 40
+#endif
 #include "ev00b2/script/text.inc"
 
 extern NJS_ACTION e102_stand_action;
 extern NJS_ACTION eggman_walk_action;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00b2_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev00b2_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev00b2_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev00b2_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev00b2_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev00b2_messages[TEXT_LANGUAGES] = {
+    ev00b2_japanese_messages, ev00b2_english_messages, ev00b2_french_messages,
+    ev00b2_spanish_messages, ev00b2_german_messages};
+
+#endif
 void ev00b2_script(int phase)
 {
     switch (phase) {
@@ -45,8 +70,13 @@ void ev00b2_script(int phase)
         event_clear_motions(event_get_player(2));
         event_play_action(event_get_player(2), &dat_8c5a644c, &eggman_texlist,
                           1.0F, 0, 0);
+#if REGION <= REGION_JAPAN
         event_voice_play(1682);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1181);
+        event_message_wait(0, ev00b2_messages[text_language][0]);
+#endif
         event_wait(1);
         event_play_action(event_get_player(0), &e102_stand_action,
                           &e102_texlist, 1.0F, EVENT_REPEAT, 30);
@@ -60,8 +90,13 @@ void ev00b2_script(int phase)
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0, 0x80f2, 0);
         event_run_to_speed(event_get_player(2), -0.74F, 0.42F, 4.72F, 0.3F,
                            0.06F);
+#if REGION <= REGION_JAPAN
         event_voice_play(1683);
         event_message_wait(0, TEXT_2);
+#else
+        event_voice_play(1182);
+        event_message_wait(0, ev00b2_messages[text_language][1]);
+#endif
         event_wait(30);
         event_play_action(event_get_player(0), &ev00b2_e102_action_0,
                           &e102_texlist, 1.0F, 0, 16);

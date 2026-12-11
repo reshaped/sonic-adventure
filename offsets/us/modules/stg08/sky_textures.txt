@@ -1,0 +1,2 @@
+datum  icecap_sky_textures  D  0x00000000  48
+datum  icecap_sky_texlist  D  0x00000030  8

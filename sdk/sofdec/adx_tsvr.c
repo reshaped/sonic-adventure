@@ -1,12 +1,26 @@
 /* the ADX talk server's work on one stream: a step for each state, the loop's
  * two callbacks, and the error check after each step */
 #include <sg_xpt.h>
+#if REGION > REGION_JAPAN
+#include <shinobi.h>
+#endif
 #include <sj.h>
 #include <sofdec.h>
 
 #define ADXT_SCT_SIZE 2048
 /* an end sector no disc stream reaches */
 #define ADXT_NO_EOS 0x7fffffff
+#if REGION > REGION_JAPAN
+/* the bytes an output joint holds below which the decoded stream counts as
+ * played out */
+#define ADXT_TRANSFER_BYTES 32
+/* ADXT_ExecErrChk's period, in tenths of a server period; the seconds of
+ * checks after which a stuck or starved stream is in error; and how many
+ * times as long a stream not yet playing may starve */
+#define ADXT_CHECK_TENTHS 8
+#define ADXT_STALL_SECONDS 5
+#define ADXT_EWAIT_PREP 4
+#endif
 
 /* the decoder's trap, which runs once decoding reaches the loop's end. it drops
  * the lp_skiplen bytes that follow the loop's end in the input. it then sets
@@ -183,7 +197,13 @@ void adxt_stat_prep(ADXT adxt)
      * 0x8c66e95e) */
     if (ndata >= adxt->maxdecsmpl || nroom <= ADXSJD_GetBlkSmpl(sjd)) {
         if (adxt->pstwait_flag == 0) {
+#if REGION <= REGION_JAPAN
             ADXRNA_SetPlaySw(rna, 1);
+#else
+            if (adxt->pause_flag == 0) {
+                ADXRNA_SetPlaySw(rna, 1);
+            }
+#endif
             adxt->stat = ADXT_STAT_PLAYING;
         }
         adxt->pstready_flag = 1;
@@ -200,9 +220,16 @@ void adxt_stat_playing(ADXT adxt)
     if (ADXSJD_GetStat(adxt->sjd) == ADXSJD_STAT_DECEND) {
         nch = ADXSJD_GetNumChan(adxt->sjd);
         for (i = 0; i < nch; i++) {
+#if REGION <= REGION_JAPAN
             if (adxt->sjo[i]->vtbl->GetNumData(adxt->sjo[i], SJ_LIN_DATA) > 0) {
                 break;
             }
+#else
+            if (adxt->sjo[i]->vtbl->GetNumData(adxt->sjo[i], SJ_LIN_DATA) >=
+                ADXT_TRANSFER_BYTES) {
+                break;
+            }
+#endif
         }
         if (i == nch) {
             ADXRNA_SetTransSw(adxt->rna, 0);
@@ -249,6 +276,7 @@ void adxt_RcvrReplay(ADXT adxt)
     ADXCRS_Unlock();
 }
 
+#if REGION <= REGION_JAPAN
 /* check the stream after a step, and recover from an error as autorcvr says.
  * after the recovery, any mode but ADXT_RMODE_NOACT clears the error */
 void ADXT_ExecErrChk(ADXT adxt)
@@ -341,6 +369,114 @@ void ADXT_ExecErrChk(ADXT adxt)
         }
     }
 }
+#else
+/* check the stream after a step, and recover from an error as autorcvr says.
+ * after the recovery, any mode but ADXT_RMODE_NOACT clears the error. the
+ * checks run at most once in ADXT_CHECK_TENTHS tenths of a server period, a
+ * time every stream shares, and skip a paused stream */
+void ADXT_ExecErrChk(ADXT adxt)
+{
+    static Uint32 last_count = 0;
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    Sint32 stat = adxt->stat;
+    /* @hack redundant: register on count, where a plain local would do. it
+     * keeps adxt in R13 and count in R14 (MOV R4,R13 at 0x8c65c830) */
+    register Uint32 count;
+    Sint32 elapsed;
+    Sint32 pos;
+    Sint32 ndata;
+
+    count = syTmrGetCount();
+    elapsed = syTmrCountToMicro(syTmrDiffCount(last_count, count));
+    if (elapsed < 1000000 / adxt->svrfreq * ADXT_CHECK_TENTHS / 10) {
+        return;
+    }
+    last_count = count;
+    /* while the stream plays, a decoded count that stays the same for more
+     * than ADXT_STALL_SECONDS seconds of checks is ADXT_ERR_SNDBLK */
+    if (stat == ADXT_STAT_PLAYING && adxt->pause_flag == 0 &&
+        ADXSJD_GetStat(adxt->sjd) != ADXSJD_STAT_DECEND) {
+        pos = ADXSJD_GetDecNumSmpl(adxt->sjd);
+        if (adxt->edecpos == pos) {
+            adxt->edeccnt++;
+            if (adxt->edeccnt > adxt->svrfreq * ADXT_STALL_SECONDS) {
+                adxt->ercode = ADXT_ERR_SNDBLK;
+            }
+        } else {
+            adxt->edeccnt = 0;
+        }
+        adxt->edecpos = pos;
+        if (adxt->ercode != ADXT_ERR_OK) {
+            /* ADXT_RMODE_REPLAY stops a stuck stream too, and doesn't replay
+             * it */
+            if (adxt->autorcvr == ADXT_RMODE_STOP ||
+                adxt->autorcvr == ADXT_RMODE_REPLAY) {
+                ADXT_Stop(adxt);
+            }
+            if (adxt->autorcvr != ADXT_RMODE_NOACT) {
+                adxt->ercode = ADXT_ERR_OK;
+                adxt->edeccnt = 0;
+            }
+        }
+    } else {
+        adxt->edeccnt = 0;
+    }
+    /* from the header's read through play, input under ADXT_MIN_BUFDATA bytes
+     * for more than ADXT_STALL_SECONDS seconds of checks is ADXT_ERR_SHRTBUF.
+     * before play, it takes ADXT_EWAIT_PREP times as long */
+    if (stat >= ADXT_STAT_DECINFO && stat <= ADXT_STAT_PLAYING &&
+        adxt->pause_flag == 0 &&
+        ADXSJD_GetStat(adxt->sjd) != ADXSJD_STAT_DECEND) {
+        if (adxt->sji != NULL) {
+            ndata = adxt->sji->vtbl->GetNumData(adxt->sji, SJ_LIN_DATA);
+        } else {
+            ndata = 0;
+        }
+        if (ndata < ADXT_MIN_BUFDATA) {
+            adxt->eshrtcnt++;
+            if (stat == ADXT_STAT_PLAYING) {
+                if (adxt->eshrtcnt > adxt->svrfreq * ADXT_STALL_SECONDS) {
+                    adxt->ercode = ADXT_ERR_SHRTBUF;
+                }
+            } else {
+                if (adxt->eshrtcnt >
+                    adxt->svrfreq * ADXT_STALL_SECONDS * ADXT_EWAIT_PREP) {
+                    adxt->ercode = ADXT_ERR_SHRTBUF;
+                }
+            }
+            if (adxt->ercode != ADXT_ERR_OK) {
+                if (adxt->autorcvr == ADXT_RMODE_STOP) {
+                    ADXT_Stop(adxt);
+                } else if (adxt->autorcvr == ADXT_RMODE_REPLAY) {
+                    adxt_RcvrReplay(adxt);
+                }
+                if (adxt->autorcvr != ADXT_RMODE_NOACT) {
+                    adxt->ercode = ADXT_ERR_OK;
+                    adxt->eshrtcnt = 0;
+                }
+            }
+        } else {
+            adxt->eshrtcnt = 0;
+        }
+    } else {
+        adxt->eshrtcnt = 0;
+    }
+    /* a disc stream's read error takes the recovery autorcvr sets too */
+    if (adxt->stm != NULL) {
+        if (ADXSTM_GetStat(adxt->stm) == ADXSTM_STAT_ERROR) {
+            if (adxt->autorcvr == ADXT_RMODE_STOP) {
+                ADXT_Stop(adxt);
+            } else if (adxt->autorcvr == ADXT_RMODE_REPLAY) {
+                adxt_RcvrReplay(adxt);
+            }
+            if (adxt->autorcvr != ADXT_RMODE_NOACT) {
+                adxt->ercode = ADXT_ERR_OK;
+                adxt->eshrtcnt = 0;
+            }
+        }
+    }
+}
+#endif
 
 void ADXT_ExecHndl(ADXT adxt)
 {

@@ -1,0 +1,14 @@
+datum  voice_files  D  0x00000000  32
+datum  all_voices_file  D  0x00000020  4
+datum  advertise_card_drives  B  0x00000000  608
+datum  card_ready  B  0x00000260  4
+text  TEXT_1  C  0x00000010  13
+text  TEXT_2  C  0x00000020  13
+text  TEXT_3  C  0x00000030  13
+text  TEXT_4  C  0x00000040  13
+text  TEXT_5  C  0x00000050  13
+text  TEXT_6  C  0x00000060  13
+text  TEXT_7  C  0x00000070  13
+text  TEXT_8  C  0x00000080  13
+text  TEXT_9  C  0x00000090  13
+text  TEXT_10  C  0x00000000  13

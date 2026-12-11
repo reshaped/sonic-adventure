@@ -25,6 +25,13 @@
 #include "system/util.h"
 #include "system/vector.h"
 
+#if REGION > REGION_JAPAN
+/* sonic.c's search for the light attack's target, which US 1.005's
+ * camera_step_eyes calls (0x8c0af5a0). sonic.h does not declare it yet */
+struct task_work *sonic_restart_attack(struct task_work *work,
+                                       struct player *record);
+
+#endif
 /* whether a trigger is pulled: a trigger let go reads 0 */
 /* @hack spelling: the trigger shifted up a byte and offset by 32768, which
  * SHC tests as SHLL8 and TST (0x8c01ecfa, 0x8c01ecfc). a trigger is a
@@ -34,6 +41,21 @@
 /* how far LR's and POINT's orbits turn a step, per unit of L less R, each
  * shifted up a byte */
 #define ORBIT_TURN 0.0056875F
+#if REGION > REGION_JAPAN
+/* the pad buttons that ease a swept move that hits: L and R */
+#define SWEEP_EASE (PDD_DGT_TL | PDD_DGT_TR)
+/* how much of its way an eased move goes a step */
+#define SWEEP_EASE_SHARE 0.1F
+/* how many steps RETRACE runs at most, and how near player 0's eyes ends it */
+#define RETRACE_STEPS 90
+#define RETRACE_NEAR 20.0F
+/* EYES looks at what player 0's light attack would fly at. its target takes
+ * the aim's place once within NEAR of it, and otherwise moves toward it by
+ * SHARE of the way, or of REACH where the way is longer */
+#define EYES_AIM_NEAR 0.4F
+#define EYES_AIM_REACH 2.0F
+#define EYES_AIM_SHARE 0.25F
+#endif
 /* how far FOLLOW's and FOLLOW_G's target rises above player 0's eyes, per
  * unit of camera_state's distance */
 #define RISE 0.06F
@@ -192,6 +214,7 @@ static void camera_roll_with_gravity(struct camera_view *view)
     TURN(njRotateX, world_gravity_ang_x);
     njCalcVector(NULL, &up, &up);
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     /* @hack implicit: x and z set inside their own squares, unsequenced and
      * undefined in C89 (3.3), which SHC evaluates as the image does: x stored
      * at sp+4 (0x8c01e9c6) and read back (0x8c01e9d4), z stored at sp+0
@@ -210,15 +233,27 @@ static void camera_roll_with_gravity(struct camera_view *view)
                     ANGLE_PER_RADIAN);
 #endif
     up.y = look.y = 0.0F;
+#else
+    x = up.x;
+    z = up.z;
+    angle = (Angle)(asinf(njSqrt((x * x) + (z * z))) * ANGLE_PER_RADIAN);
+    look.y = 0.0F;
+    up.y = 0.0F;
+#endif
     njUnitVector(&look);
     njUnitVector(&up);
     cross = (look.z * up.x) - (look.x * up.z);
+#if REGION <= REGION_JAPAN
     dot = (up.x * look.x) + (up.z * look.z);
     scale = 1.0F - (dot * dot);
     /* @hack redundant: wide set from dot and then overwritten: SHC deletes
      * the store, but its test of dot keeps look.z in FR7 and cross in FR6
      * (0x8c01ea08, 0x8c01ea28); without it, 6 of 177 words differ */
     wide = dot ? camera_state->ang_x : 0;
+#else
+    dot = (look.x * up.x) + (look.z * up.z);
+    scale = 1.0F - (dot * dot);
+#endif
     wide = (angle & 0x8000) ? (angle | 0xffff0000) : (angle & 0xffff);
     if (cross >= 0.0F) {
         camera_state->ang_z = (Angle)((float)wide * scale);
@@ -326,6 +361,7 @@ static int camera_trigger_orbit(void)
 /* sweep a mode's move of the camera from last to pos as camera_sweep_move
  * does. while camera_adjust_is_c, the adjust mode's step sweeps the move
  * instead, and last takes pos */
+#if REGION <= REGION_JAPAN
 static void camera_sweep_unless_c(NJS_POINT3 *last, NJS_POINT3 *pos)
 {
     NJS_VECTOR move;
@@ -360,7 +396,58 @@ static void camera_sweep_unless_c(NJS_POINT3 *last, NJS_POINT3 *pos)
         pos->z = last->z + move.z;
     }
 }
+#else
+static void camera_sweep_unless_c(NJS_POINT3 *last, NJS_POINT3 *pos)
+{
+    NJS_VECTOR move;
+    /* @hack type: the ways from last and from pos to player 0 as one array,
+     * whose address SHC keeps in R12 and its second vector's in R11
+     * (0x8c01eed8, 0x8c01ef1c); as two vectors, 154 of 158 words differ and
+     * the function runs 32 bytes short */
+    NJS_VECTOR to_player[2];
+    Bool eased = FALSE;
 
+    if (camera_adjust_is_c()) {
+        *last = *pos;
+        return;
+    }
+    move.x = pos->x - last->x;
+    move.y = pos->y - last->y;
+    move.z = pos->z - last->z;
+    to_player[0].x = player_work[0]->pos.x - last->x;
+    to_player[0].y = player_work[0]->pos.y - last->y;
+    to_player[0].z = player_work[0]->pos.z - last->z;
+    to_player[1].x = player_work[0]->pos.x - pos->x;
+    to_player[1].y = player_work[0]->pos.y - pos->y;
+    to_player[1].z = player_work[0]->pos.z - pos->z;
+    if (njScalor(&to_player[0]) < njScalor(&to_player[1])) {
+        if (camera_sweep_hits(last, &move, NULL, 8.0F)) {
+            if (pad_records[0].on & SWEEP_EASE) {
+                eased = TRUE;
+            } else {
+                pos->x = last->x + move.x;
+                pos->y = last->y + move.y;
+                pos->z = last->z + move.z;
+            }
+        }
+    } else if (camera_sweep_hits(last, &move, NULL, 4.0F)) {
+        if (pad_records[0].on & SWEEP_EASE) {
+            eased = TRUE;
+        } else {
+            pos->x = last->x + move.x;
+            pos->y = last->y + move.y;
+            pos->z = last->z + move.z;
+        }
+    }
+    if (eased) {
+        pos->x = last->x + ((pos->x - last->x) * SWEEP_EASE_SHARE);
+        pos->y = last->y + ((pos->y - last->y) * SWEEP_EASE_SHARE);
+        pos->z = last->z + ((pos->z - last->z) * SWEEP_EASE_SHARE);
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* stop the camera's move from last to pos where a sweep hits. the sweep's
  * radius is 8 while last is nearer player 0 than pos is, and 4 otherwise */
 static void camera_sweep_move(NJS_POINT3 *last, NJS_POINT3 *pos)
@@ -393,6 +480,56 @@ static void camera_sweep_move(NJS_POINT3 *last, NJS_POINT3 *pos)
         pos->z = last->z + ray.z;
     }
 }
+#else
+/* stop the camera's move from last to pos where a sweep hits. the sweep's
+ * radius is 8 while last is nearer player 0 than pos is, and 4 otherwise.
+ * while pad 0 holds L or R, a move whose sweep hits goes SWEEP_EASE_SHARE of
+ * its way instead */
+static void camera_sweep_move(NJS_POINT3 *last, NJS_POINT3 *pos)
+{
+    NJS_VECTOR ray;
+    /* @hack type: the ways from last and from pos to player 0 as one array,
+     * whose address SHC keeps in R12 and its second vector's in R11
+     * (0x8c01f05c, 0x8c01f094); as two vectors, 142 of 147 words differ and
+     * the function runs 32 bytes short */
+    NJS_VECTOR to_player[2];
+    Bool eased = FALSE;
+
+    ray.x = pos->x - last->x;
+    ray.y = pos->y - last->y;
+    ray.z = pos->z - last->z;
+    to_player[0].x = player_work[0]->pos.x - last->x;
+    to_player[0].y = player_work[0]->pos.y - last->y;
+    to_player[0].z = player_work[0]->pos.z - last->z;
+    to_player[1].x = player_work[0]->pos.x - pos->x;
+    to_player[1].y = player_work[0]->pos.y - pos->y;
+    to_player[1].z = player_work[0]->pos.z - pos->z;
+    if (njScalor(&to_player[0]) < njScalor(&to_player[1])) {
+        if (camera_sweep_hits(last, &ray, NULL, 8.0F)) {
+            if (pad_records[0].on & SWEEP_EASE) {
+                eased = TRUE;
+            } else {
+                pos->x = last->x + ray.x;
+                pos->y = last->y + ray.y;
+                pos->z = last->z + ray.z;
+            }
+        }
+    } else if (camera_sweep_hits(last, &ray, NULL, 4.0F)) {
+        if (pad_records[0].on & SWEEP_EASE) {
+            eased = TRUE;
+        } else {
+            pos->x = last->x + ray.x;
+            pos->y = last->y + ray.y;
+            pos->z = last->z + ray.z;
+        }
+    }
+    if (eased) {
+        pos->x = last->x + ((pos->x - last->x) * SWEEP_EASE_SHARE);
+        pos->y = last->y + ((pos->y - last->y) * SWEEP_EASE_SHARE);
+        pos->z = last->z + ((pos->z - last->z) * SWEEP_EASE_SHARE);
+    }
+}
+#endif
 
 /* FOLLOW's step. the camera sits manual_distance from its target, at
  * MANUAL_PITCH. the target is above player 0's eyes by RISE times the
@@ -646,14 +783,22 @@ static void camera_step_magonote(struct camera_view *view)
     {
         NJS_MATRIX matrix;
         NJS_VECTOR unit;
+#if REGION <= REGION_JAPAN
         Angle angle;
+#endif
 
         unit.x = 1.0F;
         unit.y = unit.z = 0.0F;
         njUnitMatrix(&matrix);
+#if REGION <= REGION_JAPAN
         TURN_MATRIX_VIA(njRotateZ, &matrix, player_work[0]->ang.z, angle);
         TURN_MATRIX_VIA(njRotateX, &matrix, player_work[0]->ang.x, angle);
         TURN_MATRIX_VIA(njRotateY, &matrix, -player_work[0]->ang.y, angle);
+#else
+        TURN_MATRIX(njRotateZ, &matrix, player_work[0]->ang.z);
+        TURN_MATRIX(njRotateX, &matrix, player_work[0]->ang.x);
+        TURN_MATRIX(njRotateY, &matrix, -player_work[0]->ang.y);
+#endif
         njCalcVector(&matrix, &unit, hp);
     }
     hp->z = njSqrt((hp->x * hp->x) + (hp->z * hp->z));
@@ -919,12 +1064,25 @@ void camera_step_board(struct camera_view *view)
         board_fixed_view(view);
     } else {
         camera_work->submode = 0;
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a store across a call that never runs, which
          * makes the prologue save R8 (0x8c0200aa), which no instruction
          * uses; without it, 138 of 457 words differ */
         if (0) {
             camera_work->ang.x += matrix_push_unit();
         }
+#else
+        /* @hack redundant: a store across a call that never runs, which
+         * makes the prologue save R8, which no instruction uses, and a read
+         * of previous that never runs, which keeps previous's address in R11
+         * and pos's in R10 (US 0x8c01f526, 0x8c01f52c); without the store the
+         * function runs 32 bytes short, and without the read 19 of 504
+         * instructions differ */
+        if (0) {
+            camera_work->ang.x += matrix_push_unit();
+            camera_work->pos.x = previous.x;
+        }
+#endif
         previous = camera_work->pos;
         pos = player_work[0]->pos;
         sp = &speed;
@@ -957,6 +1115,7 @@ void camera_step_board(struct camera_view *view)
         camera_state->pos.x += dir.x * (length - distance);
         camera_state->pos.y += dir.y * (length - distance);
         camera_state->pos.z += dir.z * (length - distance);
+#if REGION <= REGION_JAPAN
         slowness = (-njScalor(&player_motion[0]->speed) + 3.0F) * 0.33333333F;
         if (slowness < 0.0F) {
             slowness = 0.0F;
@@ -968,6 +1127,28 @@ void camera_step_board(struct camera_view *view)
         camera_state->pos.x += dir.x;
         camera_state->pos.y += dir.y;
         camera_state->pos.z += dir.z;
+#else
+        if (player_work[0]->flags & PLAYER_ON_LAND) {
+            dir = player_motion[0]->speed;
+            dir.y = 0.0F;
+            slowness = (-njScalor(&dir) + 1.0F) * 1.0F;
+            if (slowness < 0.0F) {
+                slowness = 0.0F;
+            }
+            dir.x = 0.0F;
+            dir.y = slowness * 3.0F;
+            dir.z = -(slowness * 60.0F);
+            njPushMatrix(&_unit_matrix_);
+            TURN_VIA(njRotateX, -camera_work->ang.x, angle);
+            TURN_VIA(njRotateY, -camera_work->ang.y - 0x4000, angle);
+            njCalcVector(NULL, &dir, &dir);
+            njPopMatrix(1);
+            camera_state->pos.x += dir.x;
+            camera_state->pos.y += dir.y;
+            camera_state->pos.z += dir.z;
+        }
+        camera_push_out(&camera_state->pos);
+#endif
         dir = previous;
         normal = player_get(0)->ground_normal;
         normal.x *= 4.0F;
@@ -1020,6 +1201,9 @@ static void board_fixed_view(struct camera_view *view)
     camera_state->target.x = player_work[0]->pos.x - (dir.x * distance);
     camera_state->target.y = player_work[0]->pos.y - (dir.y * distance);
     camera_state->target.z = player_work[0]->pos.z - (dir.z * distance);
+#if REGION > REGION_JAPAN
+    camera_push_out(&camera_state->pos);
+#endif
     origin = previous;
     normal = player_get(0)->ground_normal;
     normal.x *= 4.0F;
@@ -1191,6 +1375,9 @@ static void camera_step_point(struct camera_view *view)
             camera_state->target.z + (view->distance * direction.z);
     }
     camera_push_out(&camera_state->pos);
+#if REGION > REGION_JAPAN
+    camera_block_move(&camera, &camera_state->pos);
+#endif
     camera_ease(&camera, &camera_state->pos);
     if (!(Uint16)view->ang_x) {
         camera_sweep_unless_c(&camera, &camera_state->pos);
@@ -1523,6 +1710,31 @@ void camera_start_swing(struct task_work *work, Float height, Float distance,
     pad_disable();
 }
 
+#if REGION > REGION_JAPAN
+void camera_start_near_swing(struct task_work *work, Float height,
+                             Float distance, int swing_steps)
+{
+    camera_swing_done = 0;
+    camera_swing_work = work;
+    camera_swing_height = height;
+    camera_swing_near = distance;
+    camera_swing_distance = distance * 2.0F;
+    camera_swing_close_step =
+        (camera_swing_near - camera_swing_distance) * (1.0F / 60.0F);
+    camera_swing_target.x = camera_state->target.x = camera_swing_work->pos.x;
+    camera_swing_target.y = camera_state->target.y =
+        camera_swing_work->pos.y + height;
+    camera_swing_target.z = camera_state->target.z = camera_swing_work->pos.z;
+    camera_swing_turn = (Angle)(90.0F / swing_steps * ANGLE_PER_DEGREE);
+    camera_state->ang_x = camera_state->ang_z = 0;
+    camera_swing_heading = camera_state->ang_y = work->ang.y + 0xa000;
+    camera_swing_turned = 0;
+    point_on_heading(camera_swing_distance, &camera_state->pos);
+    camera_swing_phase = SWING_CLOSING;
+    pad_disable();
+}
+
+#endif
 /* LINE's step. the camera sits 40 across from player 0, beyond him from
  * the view's target, and 20 above him. it looks at the view's target,
  * lowered to player 0's height less 0.3 * 1.25 of their distance across */
@@ -1619,6 +1831,9 @@ static void camera_step_klamath(struct camera_view *view)
     camera_state->target.y +=
         camera_klamath_height * (length - view->distance) / length;
     camera_push_out(&camera_state->pos);
+#if REGION > REGION_JAPAN
+    camera_block_move(&camera, &camera_state->pos);
+#endif
     camera_ease(&camera, &camera_state->pos);
     camera_sweep_unless_c(&camera, &camera_state->pos);
     camera_roll_with_gravity(view);
@@ -1854,6 +2069,7 @@ static void camera_step_along_path(struct camera_view *view)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void camera_step_eyes(struct camera_view *view)
 {
     camera_state->target.x = player_work[0]->pos.x;
@@ -1862,6 +2078,44 @@ void camera_step_eyes(struct camera_view *view)
     camera_state->target.z = player_work[0]->pos.z;
     camera_place_look_at(camera_work);
 }
+#else
+void camera_step_eyes(struct camera_view *view)
+{
+    struct player *player = player_get(0);
+    struct task_work *aim;
+    NJS_POINT3 point;
+    Float length;
+
+    if (!(player->effects & PLAYER_FALLING) &&
+        (aim = sonic_restart_attack(player_work[0], player)) != NULL) {
+        point = aim->pos;
+        point.x -= camera_state->target.x;
+        point.y -= camera_state->target.y;
+        point.z -= camera_state->target.z;
+        length = njScalor(&point);
+        if (length >= EYES_AIM_NEAR) {
+            if (length >= EYES_AIM_REACH) {
+                length = EYES_AIM_REACH;
+            }
+            length *= EYES_AIM_SHARE;
+            point.x = camera_state->target.x + (point.x * length);
+            point.y = camera_state->target.y + (point.y * length);
+            point.z = camera_state->target.z + (point.z * length);
+        } else {
+            point = aim->pos;
+        }
+        camera_state->target.x = point.x;
+        camera_state->target.y = point.y;
+        camera_state->target.z = point.z;
+    } else {
+        camera_state->target.x = player_work[0]->pos.x;
+        camera_state->target.y =
+            player_work[0]->pos.y + player_get(0)->consts.eye_height;
+        camera_state->target.z = player_work[0]->pos.z;
+    }
+    camera_place_look_at(camera_work);
+}
+#endif
 
 /* the squared distance between two points */
 static float vec3_distance_squared(const NJS_POINT3 *from, const NJS_POINT3 *to)
@@ -1953,6 +2207,7 @@ static int path_track_point(int *index, NJS_POINT3 *out, NJS_POINT3 *point,
     }
     *index = i;
     *out = cp;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: each end returns 0 from an else, which keeps p1's and
      * p0's addresses in R1 and i - 1 in R2 (0x8c022410, 0x8c022426,
      * 0x8c022436); as early returns, 16 of 239 words differ */
@@ -1977,6 +2232,27 @@ static int path_track_point(int *index, NJS_POINT3 *out, NJS_POINT3 *point,
         }
         return 1;
     }
+#else
+    if (d1 + d2 > d0) {
+        if (d1 > d2) {
+            /* @hack spelling: i + 1, not next, which SHC reads from next's
+             * frame slot; written next, next takes R9 and 66 of 238
+             * instructions differ */
+            *index = i + 1;
+            if (*index < last) {
+                *out = p1;
+                return 1;
+            }
+            return 0;
+        }
+        *index = i > 0 ? i - 1 : 0;
+        if (*index > 0) {
+            *out = p0;
+            return 1;
+        }
+        return 0;
+    }
+#endif
     return 0;
 }
 
@@ -2107,9 +2383,15 @@ void camera_step_path(struct camera_view *view)
         way.z = 0.0F;
         njPushMatrix(&_unit_matrix_);
         njTranslateV(NULL, &player_work[0]->pos);
+#if REGION <= REGION_JAPAN
         TURN_VIA(njRotateZ, player_work[0]->ang.z, angle);
         TURN_VIA(njRotateX, player_work[0]->ang.x, angle);
         TURN_VIA(njRotateY, player_work[0]->ang.y, angle);
+#else
+        TURN(njRotateZ, player_work[0]->ang.z);
+        TURN(njRotateX, player_work[0]->ang.x);
+        TURN(njRotateY, player_work[0]->ang.y);
+#endif
         njCalcPoint(NULL, &way, &followed);
         njPopMatrix(1);
         if (reset) {
@@ -2310,6 +2592,7 @@ void camera_step_path(struct camera_view *view)
     fy = *low_y;
     fz = *low_z;
     rate = stretch->turn;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: fx scaled in a statement of its own, which keeps fx, fy
      * and fz in FR5 to FR7 (0x8c022e32 to 0x8c022e3e) and the squared-length
      * test's floats in theirs; as *low_x = (Sint16)(Sint32)(fx * rate), 27 of
@@ -2318,6 +2601,14 @@ void camera_step_path(struct camera_view *view)
     *low_x = (Sint16)(Sint32)fx;
     *low_y = (Sint16)(Sint32)(fy * rate);
     *low_z = (Sint16)(Sint32)(fz * rate);
+#else
+    fx *= rate;
+    fy *= rate;
+    fz *= rate;
+    *low_x = (Sint16)(Sint32)fx;
+    *low_y = (Sint16)(Sint32)fy;
+    *low_z = (Sint16)(Sint32)fz;
+#endif
     angles.x = (Uint16)(dx + camera_state->ang_x);
     angles.y = (Uint16)(dy + camera_state->ang_y);
     angles.z = (Uint16)(dz + camera_state->ang_z);
@@ -2435,11 +2726,20 @@ static void camera_step_taiho(struct camera_view *view)
         /* NOLINTEND(clang-diagnostic-self-assign) */
         /* NOLINTEND(readability-redundant-casting) */
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: taiho_turn's x through its address, which reaches it
      * through the R3 the copy above leaves (0x8c023086, 0x8c023096); as
      * offset->x, through R14, 14 of 178 words differ */
     (&taiho_turn)->x -= (Angle)((float)(pad_records[0].y1 << 8) *
                                 (ANGLE_PER_DEGREE * (1.0F / 16000.0F)));
+#else
+    /* @hack spelling: taiho_turn's x through a cast of its address, which
+     * SHC loads again as a constant, so the load and the store reuse the R3
+     * the copy above leaves (0x8c0226e6, 0x8c0226f6); written (&taiho_turn)->x
+     * the address becomes a register of its own, and 28 of 225 words differ */
+    *(Angle *)&taiho_turn -= (Angle)((float)(pad_records[0].y1 << 8) *
+                                     (ANGLE_PER_DEGREE * (1.0F / 16000.0F)));
+#endif
     offset->y -= (Angle)((float)(pad_records[0].x1 << 8) *
                          (ANGLE_PER_DEGREE * (1.0F / 16000.0F)));
     if (offset->x > TAIHO_TURN_MAX) {
@@ -2483,6 +2783,7 @@ static void turn_vector(struct angles *ang, NJS_VECTOR *vector)
  * moved by an entry of survey_eye_offsets turned the way he faces. the
  * d-pad turns it SURVEY_TURN a step from looking the way he faces. its
  * pitch stays within SURVEY_PITCH_MAX of level */
+#if REGION <= REGION_JAPAN
 static void camera_step_survey(struct camera_view *view)
 {
     static struct angles survey_turn;
@@ -2551,6 +2852,69 @@ static void camera_step_survey(struct camera_view *view)
     (*cam)->ang_z = offset->z;
     camera_place_at_angles(camera_work);
 }
+#else
+static void camera_step_survey(struct camera_view *view)
+{
+    static struct angles survey_turn;
+    static struct angles survey_eye_ang;
+    static int survey_hit;
+    NJS_VECTOR from_eyes;
+    NJS_POINT3 previous;
+    Angle angle;
+
+    previous = camera_work->pos;
+    if (!view->steps) {
+        survey_turn.x = 0;
+        survey_turn.y = 0;
+        survey_turn.z = 0;
+        survey_hit = 0;
+        camera_state->pos.x = player_work[0]->pos.x;
+        camera_state->pos.y =
+            player_work[0]->pos.y + player_get(0)->consts.eye_height;
+        camera_state->pos.z = player_work[0]->pos.z;
+        survey_eye_ang.x = player_work[0]->ang.x;
+        survey_eye_ang.y = 0x4000 - player_work[0]->ang.y;
+        survey_eye_ang.z = player_work[0]->ang.z;
+        from_eyes = survey_eye_offsets[0];
+        turn_vector(&survey_eye_ang, &from_eyes);
+        if (camera_sweep_hits(&camera_state->pos, &from_eyes, NULL, 4.0F)) {
+            survey_hit = 1;
+        }
+    }
+    camera_state->pos.x = player_work[0]->pos.x;
+    camera_state->pos.y =
+        player_work[0]->pos.y + player_get(0)->consts.eye_height;
+    camera_state->pos.z = player_work[0]->pos.z;
+    survey_eye_ang.x = player_work[0]->ang.x;
+    survey_eye_ang.y = 0x4000 - player_work[0]->ang.y;
+    survey_eye_ang.z = player_work[0]->ang.z;
+    from_eyes = survey_eye_offsets[survey_hit];
+    turn_vector(&survey_eye_ang, &from_eyes);
+    camera_state->pos.x += from_eyes.x;
+    camera_state->pos.y += from_eyes.y;
+    camera_state->pos.z += from_eyes.z;
+    if (per_info[0]->on & PDD_DGT_KU) {
+        survey_turn.x += SURVEY_TURN;
+    } else if (per_info[0]->on & PDD_DGT_KD) {
+        survey_turn.x -= SURVEY_TURN;
+    }
+    if (per_info[0]->on & PDD_DGT_KL) {
+        survey_turn.y += SURVEY_TURN;
+    } else if (per_info[0]->on & PDD_DGT_KR) {
+        survey_turn.y -= SURVEY_TURN;
+    }
+    if ((angle = survey_turn.x) > SURVEY_PITCH_MAX) {
+        survey_turn.x = SURVEY_PITCH_MAX;
+    } else if (angle < -SURVEY_PITCH_MAX) {
+        survey_turn.x = -SURVEY_PITCH_MAX;
+    }
+    camera_state->ang_x = survey_turn.x;
+    camera_state->ang_y = survey_turn.y + survey_eye_ang.y + 0x8000;
+    camera_state->ang_z = survey_turn.z;
+    camera_sweep_unless_c(&previous, &camera_state->pos);
+    camera_place_at_angles(camera_work);
+}
+#endif
 
 /* where CART's camera and its target were last step, for the ease */
 static NJS_POINT3 cart_last_pos;
@@ -2586,6 +2950,11 @@ static int sonic_slide_steps;
 /* the work and the line camera_set_e103 gave E103's step */
 static struct task_work *e103_target;
 static NJS_POINT3 *e103_line;
+#if REGION > REGION_JAPAN
+/* RETRACE's state, a retrace_state, and the steps it has run */
+static int retrace_state;
+static int retrace_steps;
+#endif
 /* how far last's x and y angles lay off ease_aim as the ease began */
 static struct angles ease_off_aim;
 /* the angles from where the camera was to player 0, set each step */
@@ -2632,6 +3001,9 @@ static void camera_step_cart(struct camera_view *view)
         cart_last_pos = player_work[0]->pos;
         cart_last_target = player_work[0]->pos;
         cart_last_pos.y += player_get(0)->consts.eye_height;
+#if REGION > REGION_JAPAN
+        cart_rise = 0.0F;
+#endif
     }
     if (camera_cart_action == CAMERA_CART_PLAY) {
         camera_set_adjust(CAMERA_ADJUST_NONE);
@@ -2710,13 +3082,28 @@ static void cart_view_above(Float height)
     camera_state->target.z = camera_place.pos.z;
 }
 
+#if REGION <= REGION_JAPAN
 /* move the camera by its view's pos in cart_views, turned by
  * camera_place's ang */
+#else
+/* move the camera by its view's pos in cart_views, turned by
+ * camera_place's ang. Big's view 0 sits 20 above and 15 ahead instead */
+#endif
 static void cart_offset_pos(void)
 {
     NJS_VECTOR offset;
 
+#if REGION <= REGION_JAPAN
     offset = cart_views[camera_state->view].pos;
+#else
+    if (camera_state->view == 0 && get_character() == CHARACTER_BIG) {
+        offset.x = 0.0F;
+        offset.y = 20.0F;
+        offset.z = 15.0F;
+    } else {
+        offset = cart_views[camera_state->view].pos;
+    }
+#endif
     turn_vector(&camera_place.ang, &offset);
     camera_state->pos.x += offset.x;
     camera_state->pos.y += offset.y;
@@ -2918,6 +3305,7 @@ static const NJS_VECTOR trail_offset = {0.0F, 0.0F, -47.5F};
  * toward KNUCKLES_PITCH and keeps its distance from him. it is then pushed
  * out of the act's spheres and blocks, swept from where it was, and
  * rolled */
+#if REGION <= REGION_JAPAN
 void camera_step_follow(struct camera_view *view)
 {
     NJS_POINT3 previous;
@@ -3044,6 +3432,157 @@ void camera_step_follow(struct camera_view *view)
     camera_sweep_unless_c(&previous, &camera_state->pos);
     camera_roll_with_gravity(view);
 }
+#else
+void camera_step_follow(struct camera_view *view)
+{
+    NJS_POINT3 previous;
+    NJS_VECTOR vector;
+    /* @hack spelling: vector and camera_work's x angle through eye and pitch,
+     * which keep their addresses in R11 and R9 (0x8c023d72, 0x8c023fd6); by
+     * name, 214 and 148 of 570 words differ */
+    NJS_POINT3 *eye;
+    Angle *pitch;
+    Float distance;
+    Sint16 turn;
+
+    if (!view->steps) {
+        camera_state->target.x = player_work[0]->pos.x;
+        camera_state->target.y = player_work[0]->pos.y;
+        camera_state->target.z = player_work[0]->pos.z;
+    }
+    previous = camera_work->pos;
+    /* the target eases a tenth of the way a step to 8 steps of player 0's
+     * speed ahead of his eyes */
+    eye = &vector;
+    *eye = player_work[0]->pos;
+    eye->y += player_get(0)->consts.eye_height;
+    eye->x += player_motion[0]->speed.x * 8.0F;
+    eye->y += player_motion[0]->speed.y * 8.0F;
+    eye->z += player_motion[0]->speed.z * 8.0F;
+    camera_state->target.x += (eye->x - camera_state->target.x) * 0.1F;
+    camera_state->target.y += (eye->y - camera_state->target.y) * 0.1F;
+    camera_state->target.z += (eye->z - camera_state->target.z) * 0.1F;
+    /* in the KNUCKLES2 modes, while camera_get_steps is below 5, the camera
+     * sits where trail_offset puts it. after that, it drifts 0.2 a step
+     * sideways toward behind player 0, -0x4000 less his y angle */
+    if (camera_get_mode() >= CAMERA_MODE_KNUCKLES2 &&
+        camera_get_mode() <= CAMERA_MODE_COL_KNUCKLES2) {
+        if (camera_get_steps() < 5) {
+            struct angles ang;
+
+            vector = trail_offset;
+            ang.x = KNUCKLES_PITCH;
+            ang.y = 0x4000 - player_work[0]->ang.y;
+            ang.z = 0;
+            turn_vector(&ang, &vector);
+            camera_state->pos.x = player_work[0]->pos.x + vector.x;
+            camera_state->pos.y = player_work[0]->pos.y - vector.y;
+            camera_state->pos.z = player_work[0]->pos.z + vector.z;
+        } else if ((Sint16)angle_difference(-0x4000 - player_work[0]->ang.y,
+                                            camera_work->ang.y) > 0) {
+            camera_state->pos.x -= njCos(camera_work->ang.y) * 0.2F;
+            camera_state->pos.z += njSin(camera_work->ang.y) * 0.2F;
+        } else {
+            camera_state->pos.x += njCos(camera_work->ang.y) * 0.2F;
+            camera_state->pos.z -= njSin(camera_work->ang.y) * 0.2F;
+        }
+    }
+    /* while camera_work's pitch is more than PITCH_SLACK off
+     * KNUCKLES_PITCH, it turns PITCH_EASE toward KNUCKLES_PITCH. the camera
+     * then rises or falls by the sine of how far the turned pitch lies from
+     * KNUCKLES_PITCH. the rise or fall brings its pitch toward
+     * KNUCKLES_PITCH. the turned pitch itself is lost when
+     * camera_place_look_at places the camera */
+    pitch = &camera_work->ang.x;
+    turn = angle_difference(KNUCKLES_PITCH, *pitch);
+    if (turn < 0) {
+        turn = -turn;
+    }
+    if (turn > PITCH_SLACK) {
+        *pitch = angle_approach(*pitch, KNUCKLES_PITCH, PITCH_EASE);
+        /* @hack redundant: the sine times 1, as FLDI1 and FMAC at 0x8c024012
+         * multiply it; as the sine alone, 264 of 570 words differ */
+        camera_state->pos.y += njSin(*pitch - KNUCKLES_PITCH) * 1.0F;
+    }
+    /* R and L each move the camera 2 sideways, and call take_short_ease */
+    if (pad_records[0].on & PDD_DGT_TR) {
+        camera_state->pos.x += njCos(camera_work->ang.y) * 2.0F;
+        camera_state->pos.z -= njSin(camera_work->ang.y) * 2.0F;
+        take_short_ease();
+    }
+    if (pad_records[0].on & PDD_DGT_TL) {
+        camera_state->pos.x -= njCos(camera_work->ang.y) * 2.0F;
+        camera_state->pos.z += njSin(camera_work->ang.y) * 2.0F;
+        take_short_ease();
+    }
+    /* past 60 from player 0 the camera closes in, to no more than 90, and
+     * under 35 it backs off, to no nearer than 20. above player 0 it comes no
+     * nearer than 30 across */
+    vector.x = player_work[0]->pos.x - camera_state->pos.x;
+    vector.y = player_work[0]->pos.y - camera_state->pos.y;
+    vector.z = player_work[0]->pos.z - camera_state->pos.z;
+    distance = njScalor(&vector);
+    njUnitVector(&vector);
+    if (distance > 60.0F) {
+        distance = 60.0F + ((distance - 60.0F) * 0.9F);
+        if (distance > 90.0F) {
+            NJS_VECTOR ray;
+            NJS_POINT3 from;
+
+            /* where something stands between the camera's last place and
+             * player 0, within 3 of it, the camera comes in to 20 */
+            from = previous;
+            ray.x = player_work[0]->pos.x - previous.x;
+            ray.y = player_work[0]->pos.y - previous.y;
+            ray.z = player_work[0]->pos.z - previous.z;
+            njUnitVector(&ray);
+            ray.x *= 10.0F;
+            ray.y *= 20.0F;
+            ray.z *= 10.0F;
+            if (camera_sweep_hits(&from, &ray, NULL, 4.0F)) {
+                if (njScalor(&ray) < 3.0F) {
+                    distance = 20.0F;
+                } else {
+                    distance = 90.0F;
+                }
+            } else {
+                distance = 90.0F;
+            }
+        }
+    } else if (distance < 35.0F) {
+        distance *= 1.06F;
+        if (distance < 20.0F) {
+            distance = 20.0F;
+        }
+    }
+    camera_state->pos.x = player_work[0]->pos.x - (vector.x * distance);
+    camera_state->pos.y = player_work[0]->pos.y - (vector.y * distance);
+    camera_state->pos.z = player_work[0]->pos.z - (vector.z * distance);
+    if (camera_state->pos.y > player_work[0]->pos.y) {
+        vector.x = camera_state->pos.x - player_work[0]->pos.x;
+        vector.z = camera_state->pos.z - player_work[0]->pos.z;
+#ifdef NONMATCHING
+        /* repairs the camera straight above player 0, where vector.x and
+         * vector.z are 0. the image's njUnitVector of that vector (JSR @R3 at
+         * 0x8c0241fc) writes NaN into the camera's x and z. this side skips
+         * the move across, which has no direction there */
+        if ((vector.x * vector.x) + (vector.z * vector.z) < 900.0F &&
+            (vector.x != 0.0F || vector.z != 0.0F)) {
+#else
+        if ((vector.x * vector.x) + (vector.z * vector.z) < 900.0F) {
+#endif
+            vector.y = 0.0F;
+            njUnitVector(&vector);
+            camera_state->pos.x = (vector.x * 30.0F) + player_work[0]->pos.x;
+            camera_state->pos.z = (vector.z * 30.0F) + player_work[0]->pos.z;
+        }
+    }
+    camera_push_out(&camera_state->pos);
+    camera_block_move(&previous, &camera_state->pos);
+    camera_sweep_unless_c(&previous, &camera_state->pos);
+    camera_roll_with_gravity(view);
+}
+#endif
 
 /* give the camera adjust mode RELATIVE1C, a 60-step ease. NONE stays, as
  * do the adjust modes that ease over 60 steps already: THREE1, THREE1C,
@@ -3329,7 +3868,28 @@ static void sonic_keep_distance(void)
     if (distance > sonic_far) {
         distance = sonic_far + ((distance - sonic_far) * 0.9F);
         if (distance > sonic_far_limit) {
+#if REGION <= REGION_JAPAN
             distance = sonic_far_limit;
+#else
+            NJS_VECTOR ray;
+            NJS_POINT3 from;
+
+            /* where something stands between the camera's last place and
+             * player 0, the camera comes in to sonic_near_limit */
+            from = sonic_last_pos;
+            ray.x = player_work[0]->pos.x - sonic_last_pos.x;
+            ray.y = player_work[0]->pos.y - sonic_last_pos.y;
+            ray.z = player_work[0]->pos.z - sonic_last_pos.z;
+            njUnitVector(&ray);
+            ray.x *= 10.0F;
+            ray.y *= 20.0F;
+            ray.z *= 10.0F;
+            if (camera_sweep_hits(&from, &ray, NULL, 4.0F)) {
+                distance = sonic_near_limit;
+            } else {
+                distance = sonic_far_limit;
+            }
+#endif
         }
     } else if (distance < sonic_near) {
         distance *= 1.06F;
@@ -3394,6 +3954,9 @@ static void sonic_slide_if_blocked(void)
 static void sonic_push_and_sweep(void)
 {
     camera_push_out(&camera_state->pos);
+#if REGION > REGION_JAPAN
+    camera_block_move(&sonic_last_pos, &camera_state->pos);
+#endif
     camera_sweep_unless_c(&sonic_last_pos, &camera_state->pos);
 }
 
@@ -3595,6 +4158,89 @@ static void camera_step_e103(struct camera_view *view)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* RETRACE's states */
+enum retrace_state {
+    RETRACE_START, /* the mode's first step */
+    RETRACE_RUN, /* the camera goes back along player 0's trail */
+    RETRACE_DONE /* the camera is near him, or RETRACE_STEPS have run */
+};
+
+/* RETRACE's step. over RETRACE_STEPS steps the camera closes on player 0's
+ * trail, from its oldest point toward its newest, by a growing share of the
+ * way a step, and looks at his eyes. once it is within RETRACE_NEAR of his
+ * eyes, or the steps have run, the mode hands over to KNUCKLES at the same
+ * level, and from the first RETRACE mode takes adjust mode RELATIVE4C */
+static void camera_step_retrace(struct camera_view *view)
+{
+    NJS_VECTOR vector;
+
+    /* @hack redundant: a read of player 0's x that nothing uses. it counts
+     * one more use of player_work's address, which keeps index and from
+     * apart in R11 and R14 (US 0x8c024b5c); without it, 22 of 279 words
+     * differ */
+    (void)player_work[0]->pos.x;
+    if (!view->steps) {
+        retrace_state = RETRACE_START;
+    }
+    switch (retrace_state) {
+    case RETRACE_START:
+        retrace_steps = 0;
+        retrace_state = RETRACE_RUN;
+        /* fall through */
+    case RETRACE_RUN: {
+        Float part = (Float)retrace_steps * (1.0F / RETRACE_STEPS);
+        Float back =
+            (PLAYER_TRAIL_POINTS - 1) - (part * (PLAYER_TRAIL_POINTS - 1));
+        int index = (int)(floorf(back) + 1.0F);
+        NJS_POINT3 *from = camera_player_trail(index);
+        NJS_POINT3 *to = camera_player_trail(index + 1);
+        NJS_POINT3 *point = &vector;
+
+        point->x = from->x + ((to->x - from->x) * (back - (Float)index));
+        point->y = from->y + ((to->y - from->y) * (back - (Float)index));
+        point->z = from->z + ((to->z - from->z) * (back - (Float)index));
+        camera_state->pos.x += (point->x - camera_state->pos.x) * part;
+        camera_state->pos.y += (point->y - camera_state->pos.y) * part;
+        camera_state->pos.z += (point->z - camera_state->pos.z) * part;
+        camera_state->target.x = player_work[0]->pos.x;
+        camera_state->target.y =
+            player_work[0]->pos.y + player_get(0)->consts.eye_height;
+        camera_state->target.z = player_work[0]->pos.z;
+        vector.x = camera_state->pos.x - player_work[0]->pos.x;
+        vector.y = camera_state->pos.y - player_work[0]->pos.y -
+                   player_get(0)->consts.eye_height;
+        vector.z = camera_state->pos.z - player_work[0]->pos.z;
+        if (njScalor(&vector) < RETRACE_NEAR) {
+            retrace_state = RETRACE_DONE;
+        }
+        retrace_steps++;
+        if (retrace_steps >= RETRACE_STEPS) {
+            retrace_state = RETRACE_DONE;
+        }
+        break;
+    }
+    case RETRACE_DONE:
+        switch (camera_get_mode()) {
+        case CAMERA_MODE_A_RETRACE:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES + 1);
+            break;
+        case CAMERA_MODE_C_RETRACE:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES + 2);
+            break;
+        case CAMERA_MODE_COL_RETRACE:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES + 3);
+            break;
+        default:
+            camera_switch_mode(CAMERA_MODE_KNUCKLES);
+            camera_set_adjust(CAMERA_ADJUST_RELATIVE4C);
+            break;
+        }
+        break;
+    }
+}
+
+#endif
 /* an empty function no code calls. it isn't static, since SHC would leave
  * a static out */
 /* NOLINTNEXTLINE(misc-use-internal-linkage) */
@@ -3691,6 +4337,7 @@ void camera_adjust_normal(struct task_work *work, struct task_work *last,
                 } else {
                     diff = limit;
                 }
+#if REGION <= REGION_JAPAN
                 if (diff <= -0x100) {
                     diff = -0x100;
                 } else {
@@ -3699,6 +4346,11 @@ void camera_adjust_normal(struct task_work *work, struct task_work *last,
                      * in R2 and camera_state's address in R3 (0x8c0255e2,
                      * 0x8c0255e4); without them, 12 of 223 words differ */
                 }
+#else
+                if (diff <= -0x100) {
+                    diff = -0x100;
+                }
+#endif
                 adjust->turn_y = diff;
                 camera_state->ang_y = diff + last->ang.y;
             } else {
@@ -3716,10 +4368,16 @@ void camera_adjust_normal(struct task_work *work, struct task_work *last,
                 } else {
                     diff = limit;
                 }
+#if REGION <= REGION_JAPAN
                 if (diff >= 0x100) {
                     diff = 0x100;
                 } else {
                 }
+#else
+                if (diff >= 0x100) {
+                    diff = 0x100;
+                }
+#endif
                 adjust->turn_y = diff;
                 camera_state->ang_y = diff + last->ang.y;
             }
@@ -3751,10 +4409,16 @@ void camera_adjust_normal(struct task_work *work, struct task_work *last,
             } else {
                 diff = limit;
             }
+#if REGION <= REGION_JAPAN
             if (diff <= -0x200) {
                 diff = -0x200;
             } else {
             }
+#else
+            if (diff <= -0x200) {
+                diff = -0x200;
+            }
+#endif
             adjust->turn_x = diff;
             camera_state->ang_x = diff + last->ang.x;
         } else {
@@ -3856,13 +4520,27 @@ void camera_adjust_slow(struct task_work *work, struct task_work *last,
             } else {
                 diff = limit;
             }
+#if REGION <= REGION_JAPAN
             /* @hack redundant: a test of diff that never runs, which keeps
              * change in FR5 and step in FR7 (0x8c02590c, 0x8c025986); without
              * it, the two trade and 11 of 280 words differ */
+#else
+            /* @hack redundant: a test of diff that never runs, which keeps
+             * change in FR5 and step in FR7 (0x8c02519a, 0x8c0251de); without
+             * it, the two trade and 11 of 329 words differ */
+#endif
             if (0) {
                 if (diff) {
                 }
             }
+#if REGION > REGION_JAPAN
+            /* @hack redundant: an empty block that never runs, which ends the
+             * block so that last->ang.x is read into R3 and camera_state into
+             * R2 (0x8c025140, 0x8c025142); without it, the two trade at both
+             * stores of ang_x and 4 of 329 words differ */
+            if (0) {
+            }
+#endif
             if (diff <= -0x200) {
                 diff = -0x200;
             }
@@ -4025,6 +4703,7 @@ static void adjust_ease_start(struct task_work *work, struct task_work *last,
     ease_off_aim.x = angle_distance(last->ang.x, ease_aim.x);
     ease_off_aim.y = angle_distance(last->ang.y, ease_aim.y);
     ease_start_move = camera_moved;
+#if REGION <= REGION_JAPAN
     ease_sweeps =
         eases[(unsigned char)(camera_get_adjust() - CAMERA_ADJUST_THREE1)]
             .sweeps;
@@ -4034,6 +4713,11 @@ static void adjust_ease_start(struct task_work *work, struct task_work *last,
     ease_blend =
         eases[(unsigned char)(camera_get_adjust() - CAMERA_ADJUST_THREE1)]
             .blend;
+#else
+    ease_sweeps = eases[camera_get_adjust() - CAMERA_ADJUST_THREE1].sweeps;
+    ease_steps = eases[camera_get_adjust() - CAMERA_ADJUST_THREE1].steps;
+    ease_blend = eases[camera_get_adjust() - CAMERA_ADJUST_THREE1].blend;
+#endif
     dat_8c6c0e68 = 0;
 }
 
@@ -4315,6 +4999,17 @@ struct camera_mode camera_mode_list[CAMERA_MODES] = {
     /* LEAVE */
     {camera_step_leave, CAMERA_LEVEL_NORMAL, CAMERA_LOOK_AT, {0, 0},
      FALSE, NULL},
+#if REGION > REGION_JAPAN
+    /* RETRACE, A_RETRACE, C_RETRACE, COL_RETRACE */
+    {camera_step_retrace, CAMERA_LEVEL_NORMAL, CAMERA_LOOK_AT, {0, 0},
+     TRUE, NULL},
+    {camera_step_retrace, CAMERA_LEVEL_AREA, CAMERA_LOOK_AT, {0, 0},
+     FALSE, NULL},
+    {camera_step_retrace, CAMERA_LEVEL_COMP, CAMERA_LOOK_AT, {0, 0},
+     FALSE, NULL},
+    {camera_step_retrace, CAMERA_LEVEL_COLI, CAMERA_LOOK_AT, {0, 0},
+     FALSE, NULL},
+#endif
     /* EDITOR */
     {camera_orbit, CAMERA_LEVEL_DEBUG, CAMERA_FROM_TARGET, {0, 0},
      FALSE, NULL},

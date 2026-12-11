@@ -1,0 +1,44 @@
+# EV0006.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0006_head
+0x0cb80020  ev0006_script
+0x0cb81080  event_fade_draw
+0x0cb81134  event_fade_step
+0x0cb81156  event_fade_destroy
+0x0cb8115a  event_fade_init
+0x0cb81168  event_fade_create
+0x0cb811c2  event_fade_set_speed
+0x0cb81220  event_fade_set_alpha
+0x0cb81228  event_fade_set_color
+0x0cb81238  event_fade_set_depth
+0x0cb81240  event_sound_destroy
+0x0cb81250  event_sound_step
+0x0cb812f2  event_sound_hold
+0x0cb81352  event_sound_move_volume
+0x0cb81378  event_sound_move_pan
+0x0cb8139e  event_sound_move_pitch
+0x0cb81420  event_sound_init
+0x0cb81448  event_sound_stop_all
+0x0cb814a6  event_sound_start
+0x0cb814e6  event_sound_stop
+0x0cb81526  event_sound_fade_volume
+0x0cb81580  event_sound_fade_pan
+0x0cb815ac  event_sound_fade_pitch
+0x0cb815d8  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0006/script.c:D at +0x0: 0x0cb81618  ev0006_fade
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0006/script.c:D at +0x4: 0x0cb8161c  ev0006_emerald
+0x0cb826c0  ev0006_textures
+0x0cb838a4  ev0006_sonic_action
+0x0cb86798  ev0006_tails_action
+0x0cb867a0  ev0006_emerald_textures
+0x0cb867ac  ev0006_emerald_texlist
+0x0cb867b4  dat_0cb85714
+0x0cb87594  dat_0cb864f4
+0x0cb87b08  dat_0cb86a68
+0x0cb87b58  ev0006_emerald_motion
+0x0cb87b64  ev0006_emerald_action
+0x0cb87b6c  event_fade_corners
+0x0cb87b8c  event_sound_count
+0x0cb87b90  event_sounds
+0x0cb87b94  event_sound_next

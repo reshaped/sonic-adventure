@@ -87,7 +87,11 @@ static void road_destroy(struct task *task)
 static void road_step(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     Sint8 kind = ROAD_KIND(work);
+#else
+    Uint8 kind = ROAD_KIND(work);
+#endif
     NJS_OBJECT *world;
     NJS_OBJECT *ground;
 

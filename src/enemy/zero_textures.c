@@ -5,6 +5,7 @@
 #include "enemy/zero.h"
 #include "enemy/zero_textures.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 11
 #define TEXT_2_LENGTH 7
 #define TEXT_3_LENGTH 9
@@ -35,7 +36,9 @@
 #define TEXT_28_LENGTH 10
 #define TEXT_29_LENGTH 10
 #include "enemy/zero_textures/text.inc"
+#endif
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME zero_textures[29] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -46,6 +49,9 @@ static NJS_TEXNAME zero_textures[29] = {
     {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0}, {TEXT_28, 0, 0},
     {TEXT_29, 0, 0},
 };
+#else
+static NJS_TEXNAME zero_textures[29] = {0};
+#endif
 NJS_TEXLIST zero_texlist = {
 #include "enemy/zero_textures/zero_texlist.inc"
 };

@@ -201,6 +201,7 @@ void platform_sink_step(struct task *task)
                 }
                 work->scl.y = work->pos.y;
                 work->scl.z = work->scl.x;
+#if REGION <= REGION_JAPAN
                 /* @hack redundant: 1s selected by a constant condition, which
                  * SHC loads into R3 where it passes them (0x0c909f60). as 1,
                  * SHC keeps a 1 in a register through the whole step, and 249
@@ -209,6 +210,19 @@ void platform_sink_step(struct task *task)
                 collision_init(task, &platform_sink_shape, COLLISION_OBJECT,
                                1.0F ? 1 : 1, 1.0F ? 1 : 1);
                 /* NOLINTEND(misc-redundant-expression) */
+#else
+                /* @hack spelling: the count of one shape as a difference of
+                 * two addresses, which SHC folds only after it has hoisted
+                 * its constants, so the image loads the 1 afresh where it
+                 * passes it (MOV #1,R3 at 0x0c909a2e). as a plain 1, SHC
+                 * keeps a 1 in R11 through the whole step, and 202 of 379
+                 * words differ */
+                /* NOLINTBEGIN(misc-redundant-expression) */
+                collision_init(task, &platform_sink_shape, COLLISION_OBJECT,
+                               &platform_sink_shape + 1 - &platform_sink_shape,
+                               &platform_sink_shape + 1 - &platform_sink_shape);
+                /* NOLINTEND(misc-redundant-expression) */
+#endif
                 work->collision->radius = SINK_TARGET;
             }
             work->ang.x = work->ang.z = 0;
@@ -300,6 +314,7 @@ static void platform_fly_animate(struct task *task)
  * scl.y, picks the way it starts. MOVEMENT RATE, scl.z, is the platform's
  * speed less 1. once the platform starts, scl holds the place it was put
  * at */
+#if REGION <= REGION_JAPAN
 void platform_fly_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -481,3 +496,192 @@ void platform_fly_step(struct task *task)
         }
     }
 }
+#else
+void platform_fly_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_force *force = task->force;
+    struct fly_travel *travel = task->extra;
+    Float speed;
+    Angle ang;
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    if (edit_mode) {
+        FLY(work)->action = &platform_fly_action;
+        platform_fly_draw(task);
+        if (placement_editing(task)) {
+            njPrintC(EDITOR_LABEL(EDITOR_ROW_ANG_X), "> NOT USE");
+            njPrintC(EDITOR_LABEL(EDITOR_ROW_ANG_Y), "> ROTATION");
+            njPrintC(EDITOR_LABEL(EDITOR_ROW_ANG_Z), "> NOT USE");
+            njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_X), "> TYPE:");
+            if (work->scl.x > TYPE_Y) {
+                njPrintC(NJM_LOCATION(25, EDITOR_ROW_SCL_X), "MOVE Y: U - D");
+            } else if (work->scl.x > 0.0F) {
+                njPrintC(NJM_LOCATION(25, EDITOR_ROW_SCL_X), "MOVE Z: F - B");
+            } else {
+                njPrintC(NJM_LOCATION(25, EDITOR_ROW_SCL_X), "MOVE X: L - R");
+            }
+            njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Y), "> MOVEMENT RANGE");
+            njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Z), "> MOVEMENT RATE + 1.0F");
+        }
+    } else {
+        switch (work->mode) {
+        case FLY_INIT:
+            work->mode = FLY_MOVE;
+            work->ang.x = work->ang.z = 0;
+            travel->range = njAbs(work->scl.y);
+            travel->speed = work->scl.z + 1.0F;
+            force[0].speed.x = force[0].speed.y = force[0].speed.z = 0.0F;
+            if (work->scl.y == 0.0F) {
+                work->mode = FLY_STILL;
+            } else if (work->scl.x > TYPE_Y) {
+                if (work->scl.y > 0.0F) {
+                    work->submode = FLY_UP;
+                    force[0].speed.y = travel->speed;
+                } else {
+                    work->submode = FLY_DOWN;
+                    force[0].speed.y = -travel->speed;
+                }
+            } else {
+                /* @hack spelling: njSin's address copied to sine, which keeps
+                 * it in R9 across both axes (0x0c90a410). called by name, 32
+                 * of 504 words differ */
+                Float (*sine)(Angle) = njSin;
+
+                if (work->scl.x > 0.0F) {
+                    speed = travel->speed;
+                    ang = -work->ang.y + NJM_DEG_ANG(90);
+                    if (work->scl.y > 0.0F) {
+                        work->submode = FLY_Z_FORTH;
+                        force[0].speed.x = speed * njCos(ang);
+                        force[0].speed.z = speed * sine(ang);
+                    } else {
+                        work->submode = FLY_Z_BACK;
+                        force[0].speed.x = -(speed * njCos(ang));
+                        force[0].speed.z = -(speed * sine(ang));
+                    }
+                } else {
+                    speed = travel->speed;
+                    ang = -work->ang.y;
+                    if (work->scl.y > 0.0F) {
+                        /* @hack redundant: FLY_X_BACK selected by a constant
+                         * condition. as FLY_X_BACK, its 1 takes R8, where the
+                         * image keeps 0 (0x0c90a306), and 9 of 504 words
+                         * differ */
+                        /* clang-format off */
+                        /* NOLINTNEXTLINE(*-redundant-expression,*-literal-conversion) */
+                        work->submode = 2.0F ? FLY_X_BACK : FLY_X_BACK;
+                        /* clang-format on */
+                        force[0].speed.x = -(speed * njCos(ang));
+                        force[0].speed.z = -(speed * sine(ang));
+                    } else {
+                        work->submode = FLY_X_FORTH;
+                        force[0].speed.x = speed * njCos(ang);
+                        force[0].speed.z = speed * sine(ang);
+                    }
+                }
+            }
+            if (travel->speed == 0.0F) {
+                work->mode = FLY_STILL;
+            }
+            work->scl = work->pos;
+            FLY(work)->action = &platform_fly_action;
+            platform_add_world(task, &platform_fly_object);
+            task->destructor = platform_destroy;
+            task->draw = platform_fly_draw;
+            break;
+        case FLY_MOVE:
+            work->pos.x += force[0].speed.x;
+            work->pos.y += force[0].speed.y;
+            work->pos.z += force[0].speed.z;
+            switch (work->submode) {
+            case FLY_X_FORTH:
+                if (njDistanceP2P(&work->pos, &work->scl) > travel->range) {
+                    work->submode = FLY_X_BACK;
+                    force[0].speed.x *= -1.0F;
+                    force[0].speed.z *= -1.0F;
+                }
+                break;
+            case FLY_X_BACK:
+                if (njDistanceP2P(&work->pos, &work->scl) > travel->range) {
+                    work->submode = FLY_X_FORTH;
+                    force[0].speed.x *= -1.0F;
+                    force[0].speed.z *= -1.0F;
+                }
+                break;
+            case FLY_Z_FORTH:
+                if (njDistanceP2P(&work->pos, &work->scl) > travel->range) {
+                    work->submode = FLY_Z_BACK;
+                    force[0].speed.x *= -1.0F;
+                    force[0].speed.z *= -1.0F;
+                }
+                break;
+            case FLY_Z_BACK:
+                if (njDistanceP2P(&work->pos, &work->scl) > travel->range) {
+                    work->submode = FLY_Z_FORTH;
+                    force[0].speed.x *= -1.0F;
+                    force[0].speed.z *= -1.0F;
+                }
+                break;
+            case FLY_UP:
+                if (work->pos.y > work->scl.y + travel->range) {
+                    /* @hack redundant: a store of FLY_DOWN that never runs,
+                     * which gives FLY_UP R5, FLY_DOWN R4 and 0 R8 (0x0c909e32
+                     * to 0x0c909e38); without it, 28 of 599 words differ */
+                    if (0) {
+                        work->submode = FLY_DOWN;
+                    }
+                    work->submode = FLY_DOWN;
+                    force[0].speed.y *= -1.0F;
+                }
+                break;
+            case FLY_DOWN:
+                if (work->pos.y < work->scl.y - travel->range) {
+                    work->submode = FLY_UP;
+                    force[0].speed.y *= -1.0F;
+                }
+                break;
+            /* @hack redundant: case FLY_WAY_6, which does nothing, keeps the
+             * image's CMP/EQ #6 at 0x0c90a06a; without it, 144 of 599 words
+             * differ */
+            case FLY_WAY_6:
+                break;
+            }
+            platform_follow(task, FLY_NEAR);
+            /* @hack redundant: a call of njDistanceP2P that never runs. SHC
+             * weighs the distance tests' operands by it, and gives 0 R8 and
+             * njSin's address R9, as the image does (0x0c909e38, 0x0c909f2c);
+             * without it, the two trade, and 23 of 599 words differ */
+            if (0) {
+                njDistanceP2P(&work->pos, &work->scl);
+            }
+            /* @hack redundant: a copy of the next call that never runs,
+             * which loads FLY_TARGET before FLY_NEAR and deals FLY_NEAR FR13
+             * (0x0c909e24, 0x0c90a144); without it, 6 of 599 words differ */
+            if (0) {
+                player_add_target(work->pos.x, work->pos.y, work->pos.z,
+                                  FLY_TARGET);
+            }
+            player_add_target(work->pos.x, work->pos.y, work->pos.z,
+                              FLY_TARGET);
+            force[1] = force[0];
+            platform_fly_animate(task);
+            break;
+        case FLY_STILL:
+            platform_follow(task, FLY_NEAR);
+            player_add_target(work->pos.x, work->pos.y, work->pos.z,
+                              FLY_TARGET);
+            force[1] = force[0];
+            platform_fly_animate(task);
+            break;
+        /* @hack redundant: case FLY_STOPPED, which does nothing, keeps the
+         * image's CMP/EQ #3 at 0x0c90a324; without it, 426 of 504 words differ
+         */
+        case FLY_STOPPED:
+            break;
+        }
+    }
+}
+#endif

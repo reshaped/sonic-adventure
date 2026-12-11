@@ -96,7 +96,14 @@ struct flash_work {
 /* the open partition, or NULL */
 static struct flash_work *active = NULL;
 static struct flash_work storage;
+#if REGION <= REGION_JAPAN
 const char *const fmgBuild = "\nfmMng Ver 1.01 Build:Oct 12 1998 19:03:00\n";
+#else
+#define TEXT_1_LENGTH 43
+#include "shinobi/fm/text.inc"
+
+const char *const fmgBuild = TEXT_1;
+#endif
 
 static Sint32 bytes_equal(const char *left, const char *right, Sint32 count)
 {
@@ -287,8 +294,13 @@ static Sint32 load_cache(struct flash_work *work)
     if (result == -1) {
         return FMD_READ_FAILED;
     }
+#if REGION <= REGION_JAPAN
     remaining = work->used =
         count_used((Sint8 *)(cache + map_offset), work->map_packets);
+#else
+    work->used = remaining =
+        count_used((Sint8 *)(cache + map_offset), work->map_packets);
+#endif
     scan = address + PACKET_BYTES;
     if (work->type == FMD_WRITABLE) {
         packet = &work->io.packet;

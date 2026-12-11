@@ -1,0 +1,23 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0083.PRS, Tikal's light finds Knuckles
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb80ba0
+D          0x0cb80ba0  0x0cb8825c
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0083/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0083/script.c                 P        0x0cb80020  0x0cb80460
+events/ev0083/script.c                 D        0x0cb80ba0  0x0cb816d8
+events/shared/fade.c                   P        0x0cb80460  0x0cb80620
+events/shared/fade.c                   D        0x0cb88230  0x0cb88250
+events/shared/light.c                  P        0x0cb80620  0x0cb80780
+events/shared/sound.c                  P        0x0cb80780  0x0cb80ba0
+events/shared/sound.c                  D        0x0cb88250  0x0cb8825c
+#
+# generated data ranges
+gen/ev0083/d_0cb816d8.c                D        0x0cb816d8  0x0cb88230

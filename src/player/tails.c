@@ -40,10 +40,17 @@
 #include "system/util.h"
 #include "vmu/vibration.h"
 
+#if REGION <= REGION_JAPAN
 /* work->mode. tails_mode_names, which nothing reads, names most of these
  * modes. it skips some, the first TAILS_ROLL, so past TAILS_PATH a mode's
  * value doesn't index its name. an MD_ name in a mode's comment is its
  * name there */
+#else
+/* work->mode. tails_mode_names, in Japan's image, names most of these
+ * modes. it skips some, the first TAILS_ROLL, so past TAILS_PATH a mode's
+ * value doesn't index its name. an MD_ name in a mode's comment is its
+ * name there */
+#endif
 enum tails_mode {
     TAILS_INIT,
     TAILS_STAND,
@@ -254,11 +261,16 @@ enum tails_action_index {
 };
 
 #define SE_TAIL_ATTACK 734
+#if REGION <= REGION_JAPAN
 #define SE_CRASH 1128
+#else
+#define SE_CRASH 1129
+#endif
 #define SE_LIFT 1130
 #define SE_THROW 1131
 #define SE_PUSH_START 1132
 #define SE_FLY 1133
+#if REGION <= REGION_JAPAN
 #define SE_HURT 1139
 #define SE_TIRED 1384
 /* his board's tricks */
@@ -266,12 +278,28 @@ enum tails_action_index {
 #define SE_TRICK_2 1360
 #define SE_TRICK_3 1378
 #define SE_TRICK_4 1379
+#else
+#define SE_LEDGE_MOVE 1138
+#define SE_HURT 1139
+#define SE_TIRED 1366
+/* his board's tricks */
+#define SE_TRICK_1 1346
+#define SE_TRICK_2 1347
+#define SE_TRICK_3 1360
+#define SE_TRICK_4 1361
+#endif
 
 /* his clear's sound, and his voice when he loses a race: VOICE_HIGHWAY_LOST
  * on Speed Highway, and VOICE_LOST in his other races */
+#if REGION <= REGION_JAPAN
 #define SE_CLEAR 1362
 #define VOICE_HIGHWAY_LOST 229
 #define VOICE_LOST 218
+#else
+#define SE_CLEAR 1348
+#define VOICE_HIGHWAY_LOST 225
+#define VOICE_LOST 214
+#endif
 
 /* the steps he can climb, the jump button held, before his flight is
  * spent */
@@ -554,7 +582,11 @@ extern NJS_ACTION tails_circle_right_action;
 extern NJS_ACTION tails_circle_down_action;
 extern NJS_ACTION tails_circle_land_action;
 
+#if REGION <= REGION_JAPAN
 static void tails_board_score(int points);
+#else
+static Bool tails_board_score(int points);
+#endif
 static void tails_stand(struct task_work *work, struct player *record);
 static void tails_choose_mode(struct task_work *work,
                               struct task_motion *motion,
@@ -639,6 +671,7 @@ static void tails_push_sound_stop(struct task_work *work);
 static void tails_voice_later(int voice);
 static void tails_voice_step(struct task *task);
 
+#if REGION <= REGION_JAPAN
 /* the names of his modes, which nothing reads. they open this object's
  * data */
 static char tails_mode_names[][8] = {
@@ -650,10 +683,19 @@ static char tails_mode_names[][8] = {
     "MD_PNWT", "EVENT",   "MD_KILL", "MD_SLID", "MD_FSLD", "MD_BRAK", "MD_SFAL",
     "MD_SJMP", "MD_SPEC", "MD_CRSH", "MD_EDIT",
 };
+#else
+/* Japan opens this object's data with tails_mode_names, the modes' names,
+ * which nothing reads. US 1.005 has no such table: its data opens with
+ * tails_actions */
+
+/* the hold-stand row's last number is another in US 1.005: VALUE_1 */
+#include "player/tails/values.inc"
+#endif
 
 /* his actions, indexed by enum tails_action_index. as he attacks,
  * tails_attack_next rewrites the next field of each tail attack blow's
  * row */
+#if REGION <= REGION_JAPAN
 static struct player_action tails_actions[] = {
     {&tails_stand_action, 68, 3, 0, 0.0625F, 0.5F},
     {&tails_stand_action, 68, 4, 2, 0.25F, 2.0F},
@@ -788,6 +830,142 @@ static struct player_action tails_actions[] = {
     {&tails_stand_action, 68, 3, 130, 0.25F, 0.25F},
     {&tails_stand_action, 68, 4, 0, 0.25F, 0.25F},
 };
+#else
+static struct player_action tails_actions[132] = {
+    {&tails_stand_action, 68, 3, 0, 0.0625F, 0.5F},
+    {&tails_stand_action, 68, 4, 2, 0.25F, 2.0F},
+    {&tails_stand_action, 68, 3, 2, 0.25F, 1.0F},
+    {&tails_stand_action, 68, 4, 0, 0.25F, 1.0F},
+    {&tails_fidget_start_action, 68, 4, 5, 0.25F, 0.25F},
+    {&tails_fidget_action, 68, 4, 6, 0.25F, 0.25F},
+    {&tails_fidget_start_action, 68, 6, 0, 0.25F, 0.25F},
+    {&tails_stand_uphill_action, 68, 3, 7, 0.25F, 1.0F},
+    {&tails_stand_downhill_action, 68, 3, 8, 0.25F, 1.0F},
+    {&tails_walk_action, 68, 9, 9, 0.25F, 3.4F},
+    {&tails_run_action, 68, 9, 10, 0.25F, 1.4F},
+    {&tails_run_action, 68, 9, 11, 0.25F, 1.0F},
+    {&tails_sprint_action, 68, 9, 12, 0.25F, 1.0F},
+    {&tails_sprint_action, 68, 9, 13, 0.25F, 1.0F},
+    {&tails_spin_action, 68, 10, 14, 0.25F, 0.4F},
+    {&tails_spin_action, 68, 9, 15, 0.25F, 0.7F},
+    {&tails_ball_action, 1, 3, 16, 0.5F, 1.0F},
+    {&tails_spring_action, 68, 3, 17, 0.25F, 1.0F},
+    {&tails_fall_start_action, 68, 4, 19, 0.125F, 1.0F},
+    {&tails_fall_action, 68, 3, 19, 0.25F, 1.0F},
+    {&tails_hard_landing_action, 68, 4, 0, 1.0F, 1.0F},
+    {&tails_skid_action, 68, 4, 0, 0.25F, 1.0F},
+    {&tails_turn_action, 68, 4, 0, 1.0F, 1.0F},
+    {&tails_walk_action, 68, 3, 23, 0.0625F, 1.0F},
+    {&tails_grip_action, 68, 4, 25, 0.125F, 3.0F},
+    {&tails_push_action, 68, 3, 25, 0.25F, 1.0F},
+    {&tails_hurt_action, 68, 5, 26, 1.0F, 1.0F},
+    {&tails_hurt_land_action, 68, 4, 1, 0.125F, 1.0F},
+    {&tails_down_action, 68, 5, 28, 0.125F, 1.0F},
+    {&tails_down_land_action, 68, 3, 29, 0.125F, 1.0F},
+    {&tails_breathe_action, 68, 4, 19, 1.0F, 0.25F},
+    {&tails_breathe_action, 68, 5, 31, 1.0F, 0.5F},
+    {&tails_skid_action, 68, 3, 32, 0.25F, 1.0F},
+    {&tails_updraft_action, 68, 3, 33, 0.0625F, 1.0F},
+    {&tails_crash_action, 68, 4, 35, 0.25F, 1.0F},
+    {&tails_crash_land_action, 68, 4, 0, 0.0625F, 1.0F},
+    {&tails_uncurl_action, 68, 4, 0, 0.0625F, 1.0F},
+    {&tails_fly_action, 68, 3, 37, 0.0625F, 0.3F},
+    {&tails_fly_tire_action, 68, 4, 39, 1.0F, 0.4F},
+    {&tails_fly_tired_action, 68, 3, 39, 0.0625F, 0.5F},
+    {&tails_fly_fast_action, 68, 3, 40, 0.0625F, 0.3F},
+    {&tails_fly_fast_action, 68, 3, 41, 0.0625F, 0.3F},
+    {&tails_fly_tired_action, 68, 3, 42, 0.0625F, 0.5F},
+    {&tails_attack_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_still_a_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_still_b_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_right_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_down_right_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_down_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_down_left_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_left_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_up_left_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_up_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_attack_up_right_action, 68, 4, 0, 0.125F, 1.0F},
+    {&tails_clear_action, 68, 5, 54, 0.5F, 1.0F},
+    {&tails_clear_end_action, 68, 4, 0, 0.5F, 1.0F},
+    {&tails_lost_action, 68, 4, 57, 0.5F, 1.0F},
+    {&tails_lost_loop_action, 68, 3, 57, 0.5F, 1.0F},
+    {&tails_lift_action, 68, 4, 62, 0.5F, 1.0F},
+    {&tails_hold_run_action, 68, 3, 59, 0.5F, 1.0F},
+    {&tails_hold_skid_action, 68, 4, 62, 0.5F, 1.0F},
+    {&tails_hold_turn_action, 68, 4, 62, 0.5F, 1.0F},
+    {&tails_hold_stand_action, 68, 3, 62, 0.5F, VALUE_1},
+    {&tails_hold_walk_action, 68, 3, 63, 0.5F, 1.0F},
+    {&tails_spring_action, 68, 3, 17, 0.25F, 1.0F},
+    {&tails_fall_start_action, 68, 4, 19, 0.5F, 1.0F},
+    {&tails_spring_action, 68, 3, 17, 0.25F, 1.0F},
+    {&tails_fall_start_action, 68, 4, 19, 0.5F, 1.0F},
+    {&tails_fall_action, 68, 3, 17, 0.25F, 1.0F},
+    {&tails_spring_action, 68, 4, 17, 0.5F, 1.0F},
+    {&tails_hard_landing_action, 68, 4, 17, 0.5F, 1.0F},
+    {&tails_stand_action, 68, 4, 9, 0.5F, 0.5F},
+    {&tails_stand_action, 68, 3, 72, 0.5F, 0.5F},
+    {&tails_pull_action, 68, 3, 73, 0.5F, 1.0F},
+    {&tails_shake_action, 68, 3, 74, 0.5F, 0.5F},
+    {&tails_hold_shake_start_action, 68, 4, 76, 0.5F, 0.5F},
+    {&tails_hold_shake_action, 68, 3, 76, 0.5F, 0.5F},
+    {&tails_hold_shake_end_action, 68, 4, 62, 0.5F, 0.5F},
+    {&tails_grip_action, 68, 4, 79, 0.5F, 1.0F},
+    {&tails_grip_hold_action, 68, 3, 79, 0.5F, 1.0F},
+    {&tails_lift_action, 68, 3, 80, 0.5F, 1.0F},
+    {&tails_lift_action, 68, 4, 82, 0.5F, 1.0F},
+    {&tails_lift_action, 68, 3, 82, 0.5F, 1.0F},
+    {&tails_lift_action, 68, 4, 62, 0.5F, 1.0F},
+    {&tails_throw_at_target_action, 68, 4, 0, 0.5F, 1.0F},
+    {&tails_throw_action, 68, 4, 0, 0.5F, 1.0F},
+    {&tails_throw_at_target_action, 68, 4, 19, 0.5F, 1.0F},
+    {&tails_throw_action, 68, 4, 19, 0.5F, 1.0F},
+    {&tails_lift_action, 68, 6, 0, 1.0F, 1.0F},
+    {&tails_cart_action, 68, 5, 89, 1.0F, 0.3F},
+    {&tails_hang_go_action, 68, 12, 90, 1.0F, 0.3F},
+    {&tails_hang_action, 68, 3, 91, 0.25F, 0.25F},
+    {&tails_hang_swapped_action, 68, 3, 92, 0.25F, 0.25F},
+    {&tails_ledge_action, 68, 12, 93, 1.0F, 0.5F},
+    {&tails_flung_action, 68, 3, 94, 1.0F, 0.5F},
+    {&tails_spring_action, 68, 3, 95, 0.25F, 1.0F},
+    {&tails_stand_action, 68, 3, 96, 0.25F, 1.0F},
+    {&tails_grip_action, 68, 4, 98, 0.125F, 1.0F},
+    {&tails_grip_hold_action, 68, 3, 98, 0.125F, 1.0F},
+    {&tails_rocket_along_action, 68, 3, 99, 0.125F, 1.0F},
+    {&tails_rocket_up_action, 68, 3, 100, 0.125F, 1.0F},
+    {&tails_hurt_action, 68, 5, 101, 1.0F, 15.0F},
+    {&tails_circle_action, 68, 3, 102, 0.25F, 0.5F},
+    {&tails_circle_left_action, 68, 3, 103, 0.25F, 2.0F},
+    {&tails_circle_right_action, 68, 3, 104, 0.25F, 2.0F},
+    {&tails_circle_down_action, 68, 5, 105, 0.25F, 0.5F},
+    {&tails_circle_land_action, 68, 4, 102, 0.25F, 0.5F},
+    {&dat_0cae1c44, 68, 3, 107, 0.0625F, 1.0F},
+    {&dat_0cae1c44, 68, 5, 108, 0.125F, 1.0F},
+    {&dat_0cae1c44, 68, 5, 109, 0.125F, 1.0F},
+    {&dat_0cae63e0, 68, 4, 116, 0.0625F, 1.0F},
+    {&dat_0cae4a2c, 68, 4, 110, 0.25F, 1.0F},
+    {&dat_0caec15c, 68, 12, 112, 1.0F, 1.0F},
+    {&dat_0caea6b8, 68, 12, 113, 1.0F, 1.0F},
+    {&dat_0caeec50, 68, 4, 119, 1.0F, 1.0F},
+    {&dat_0cae8c14, 68, 4, 119, 1.0F, 1.0F},
+    {&dat_0cadd73c, 68, 3, 117, 0.5F, 0.3F},
+    {&dat_0cadd73c, 68, 3, 117, 0.5F, 0.3F},
+    {&dat_0cae0210, 68, 4, 107, 0.5F, 1.0F},
+    {&dat_0cae1c44, 68, 3, 119, 0.0625F, 1.0F},
+    {&dat_0cae1c44, 68, 4, 107, 0.0625F, 1.0F},
+    {&dat_0caf883c, 68, 4, 117, 0.0625F, 0.8F},
+    {&dat_0cb02590, 68, 4, 117, 0.0625F, 1.1F},
+    {&dat_0caf25a4, 68, 4, 124, 1.0F, 1.5F},
+    {&dat_0caf25a4, 68, 4, 125, 1.0F, 1.5F},
+    {&dat_0caf25a4, 68, 4, 117, 0.25F, 1.5F},
+    {&dat_0caf5dc8, 68, 4, 117, 0.25F, 1.5F},
+    {&dat_0cae3658, 68, 3, 127, 0.25F, 1.5F},
+    {&tails_spin_action, 68, 10, 128, 0.25F, 0.2F},
+    {&tails_stand_action, 68, 4, 130, 0.25F, 0.25F},
+    {&tails_stand_action, 68, 3, 130, 0.25F, 0.25F},
+    {&tails_stand_action, 68, 4, 0, 0.25F, 0.25F},
+};
+#endif
 
 /* his shapes: his body, then the end of each tail, then the disc his tails
  * spin in above him as he flies. the tails' ends strike in his tail
@@ -922,6 +1100,7 @@ static NJS_MATRIX tails_matrix1;
 static NJS_MATRIX tails_matrix2;
 static NJS_MATRIX tails_matrix3;
 
+#if REGION <= REGION_JAPAN
 /* add a board trick's points to the score, but only when the trial menu
  * picked a mini game */
 static void tails_board_score(int points)
@@ -931,6 +1110,19 @@ static void tails_board_score(int points)
         score_add(points);
     }
 }
+#else
+/* add a board trick's points to the score, but only when the trial menu
+ * picked a mini game. TRUE when it adds them */
+static Bool tails_board_score(int points)
+{
+    if (game_mode == GAME_MODE_TRIAL &&
+        menu_state.trial[0] == MENU_TRIAL_MINI_GAME) {
+        score_add(points);
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 void tails_step(struct task *task)
 {
@@ -1328,6 +1520,9 @@ void tails_step(struct task *task)
             player_take_speed(work, motion, record);
             tails_set_board_action(work, motion, record);
         }
+#if REGION > REGION_JAPAN
+        player_board_spray(work, motion, record);
+#endif
         break;
     case TAILS_BOARD_BRAKE:
         player_accel_board_brake(work, motion, record);
@@ -1365,6 +1560,11 @@ void tails_step(struct task *task)
         player_collide(work, motion, record);
         player_take_speed(work, motion, record);
         player_board_spray(work, motion, record);
+#if REGION > REGION_JAPAN
+        /* @bug logic: the board sprays twice in a step of his crash: a second
+         * call follows the first (JSR at 0x8c0b6dd0 and at 0x8c0b6dda) */
+        player_board_spray(work, motion, record);
+#endif
         break;
     case TAILS_SLOPE_ROLL:
         player_accel_slope(work, motion, record);
@@ -1471,6 +1671,7 @@ static void tails_stand(struct task_work *work, struct player *record)
     tails_set_stand_action(work, record);
 }
 
+#if REGION <= REGION_JAPAN
 /* he starts to fly. as player 0, where stage_before_bosses holds, he hands the
  * camera to camera_step_follow and sets TAILS_FLIGHT_CAMERA */
 #define START_FLIGHT(work)                                                     \
@@ -1482,6 +1683,21 @@ static void tails_stand(struct task_work *work, struct player *record)
             camera_override(camera_step_follow, 20, CAMERA_LOOK_AT);           \
         }                                                                      \
     } while (0)
+#else
+/* he starts to fly. as player 0, where stage_before_bosses holds and
+ * outside STAGE_CASINO, he hands the camera to camera_step_follow and sets
+ * TAILS_FLIGHT_CAMERA */
+#define START_FLIGHT(work)                                                     \
+    do {                                                                       \
+        TAILS_STATE(work) |= TAILS_FLYING;                                     \
+        TAILS_FLAGS(work) &= ~TAILS_STOP_FLYING;                               \
+        if (PLAYER_VARS(work)->player == 0 && stage_before_bosses() &&         \
+            !IN_STAGE(STAGE_CASINO)) {                                         \
+            TAILS_FLAGS(work) |= TAILS_FLIGHT_CAMERA;                          \
+            camera_override(camera_step_follow, 20, CAMERA_LOOK_AT);           \
+        }                                                                      \
+    } while (0)
+#endif
 
 /* what Tails does next, from the pads, what he touches and what's asked
  * of him */
@@ -2310,6 +2526,7 @@ static void tails_choose_mode(struct task_work *work,
         }
         break;
     case TAILS_TAIL_ATTACK:
+#if REGION <= REGION_JAPAN
         if (tails_try_request(work, motion, record) ||
             record->anim.action == ACTION_STAND) {
             work->mode = TAILS_STAND;
@@ -2317,6 +2534,18 @@ static void tails_choose_mode(struct task_work *work,
             TAILS_STATE(work) &= ~TAILS_ATTACKING;
             break;
         }
+#else
+        if (tails_try_request(work, motion, record)) {
+            TAILS_STATE(work) &= ~TAILS_ATTACKING;
+            break;
+        }
+        if (record->anim.action == ACTION_STAND) {
+            work->mode = TAILS_STAND;
+            record->anim.action = ACTION_STAND;
+            TAILS_STATE(work) &= ~TAILS_ATTACKING;
+            break;
+        }
+#endif
         tails_attack_next(work, record);
         tails_attack_trails(work, motion, record);
         break;
@@ -3269,9 +3498,18 @@ static void tails_draw(struct task *task)
         } else {
             if (record->anim.state != PLAYER_ANIM_BLENDING) {
                 if (work->flags & PLAYER_BALL) {
+#if REGION <= REGION_JAPAN
                     if (++work->tick & BALL_TICKS) {
                         action = ACTION_BALL;
                     }
+#else
+                    if (!stage_paused()) {
+                        work->tick++;
+                    }
+                    if (work->tick & BALL_TICKS) {
+                        action = ACTION_BALL;
+                    }
+#endif
                 }
                 draw_action(record->anim.actions[action].action,
                             record->anim.frame);
@@ -3407,6 +3645,7 @@ static void tails_draw(struct task *task)
             return;
         }
 #endif
+#if REGION <= REGION_JAPAN
         /* in flight, or with TAILS_TAIL_SPIN set, his flying tails spin.
          * in his tail attack, or with TAILS_TAIL_STILL set, they stay
          * still. otherwise his tails wave, and spin up as he runs */
@@ -3489,9 +3728,100 @@ static void tails_draw(struct task *task)
                                       (int)(record->own.tails.spin * 32768.0F);
             }
         }
+#else
+        /* nothing moves his tails while the game is paused. in flight, or
+         * with TAILS_TAIL_SPIN set, his flying tails spin. in his tail
+         * attack, or with TAILS_TAIL_STILL set, they stay still. otherwise
+         * his tails wave, and spin up as he runs */
+        if (!stage_paused()) {
+            /* @hack spelling: ?: in place of || again, which loads
+             * tails_spin_tails' address into R3 (0x8c0bad98); with ||, R2,
+             * and 2 of 966 words differ */
+            if ((record->anim.action == ACTION_FLY ||
+                 record->anim.action == ACTION_FLY_TIRING ||
+                 record->anim.action == ACTION_FLY_TIRED ||
+                 record->anim.action == ACTION_FLY_FAST ||
+                 record->anim.action == ACTION_HOVER)
+                    ? 1
+                    : (TAILS_FLAGS(work) & TAILS_TAIL_SPIN)) {
+                tails_spin_tails(work, record);
+            } else if ((record->anim.action >= ACTION_ATTACK &&
+                        record->anim.action <= ACTION_ATTACK_UP_RIGHT) ||
+                       (TAILS_FLAGS(work) & TAILS_TAIL_STILL)) {
+                tails_fly_tail0->ang[0] = 0;
+                tails_fly_tail1->ang[0] = 0;
+            } else {
+                tails_wave_tails();
+                if (record->anim.action == ACTION_FULL_SPEED ||
+                    record->anim.action == ACTION_SPRINT ||
+                    record->anim.action == ACTION_RUN) {
+                    record->own.tails.spin += 0.01F;
+                } else {
+                    record->own.tails.spin -= 0.01F;
+                }
+                /* with no spin left, they keep turning, TAIL_SETTLE_STEP a
+                 * step beyond the turn below, until tail 0 comes round to
+                 * within TAIL_SETTLE_ZONE past rest. then both rest, and the
+                 * turn below takes them on to 0x333 */
+                /* @hack spelling: the zero on the left of the test, which
+                 * SHC loads into FR3 (FLDI0 FR3 at 0x8c0c267c); on the
+                 * right, FR2, and 4 of 759 words differ */
+                if (0.0F >= record->own.tails.spin) {
+                    record->own.tails.spin = 0.0F;
+#ifdef NONMATCHING
+                    /* tails_wave_tails makes the waving copies his tails'
+                     * ends, and only this arm keeps them so. the other arms
+                     * give his ends his flying tails, or blends that read
+                     * the copies' points alone. so the copies' normals are
+                     * found here */
+                    model_calc_face_normals(tails_tail1_wave_model);
+                    model_calc_point_normals(tails_tail1_wave_model);
+                    model_calc_face_normals(tails_tail0_wave_model);
+                    model_calc_point_normals(tails_tail0_wave_model);
+#endif
+                    if ((Uint16)tails_tail0->ang[0] < TAIL_SETTLE_ZONE) {
+                        tails_tail0->ang[0] = 0;
+                        tails_tail1->ang[0] = 0;
+                    } else {
+                        /* @hack spelling: TAIL_SETTLE_STEP through step, set
+                         * inside the first add, which loads it into R4
+                         * (MOV.W @(0x8c0c26c6),R4 at 0x8c0c26a2) and adds
+                         * the assignment's copy in R3; as the constant in
+                         * both adds, 19 of 759 words differ */
+                        tails_tail0->ang[0] += (step = TAIL_SETTLE_STEP);
+                        tails_tail1->ang[0] += step;
+                    }
+                } else if (record->own.tails.spin >= 1.0F) {
+                    record->own.tails.spin = 1.0F;
+                    tails_tail1_end->model = tails_fly_tail1_model;
+                    tails_tail0_end->model = tails_fly_tail0_model;
+                } else {
+                    model_blend(tails_tail1_wave_model, tails_fly_tail1_model,
+                                tails_tail1_blend_model,
+                                record->own.tails.spin);
+                    model_blend(tails_tail0_wave_model, tails_fly_tail0_model,
+                                tails_tail0_blend_model,
+                                record->own.tails.spin);
+                    tails_tail1_end->model = tails_tail1_blend_model;
+                    tails_tail0_end->model = tails_tail0_blend_model;
+                }
+                tails_tail0->ang[0] +=
+                    (int)((0.2F + ((1.0F - 0.2F) * record->own.tails.spin)) *
+                          4096.0F);
+                tails_tail1->ang[0] = tails_tail0->ang[0] +
+                                      (int)(record->own.tails.spin * 32768.0F);
+            }
+        }
+#endif
         njPopMatrix(1);
     }
     draw_set_palette(0);
+#if REGION > REGION_JAPAN
+    /* his step, which a paused game doesn't run, draws his shadow */
+    if (stage_paused()) {
+        shadow_draw_found(work, &record->shadow);
+    }
+#endif
 }
 
 /* his action as he stands. on ground within 25 degrees of level, he idles,
@@ -3522,6 +3852,9 @@ static void tails_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#if REGION > REGION_JAPAN
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -3681,11 +4014,23 @@ static void tails_ledge_move(struct task_work *work, struct task_motion *motion,
     } else if (record->speed.x > 0.0F) {
         if (record->anim.frame >= 0.0F && record->anim.frame < 16.0F) {
             record->anim.frame += 2.0F;
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == 16.0F &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = TAILS_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == 16.0F &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = TAILS_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == 16.0F) {
+                if (((Uint32)play_time_get() & 127) < 31) {
+                    sound_play(SE_LEDGE_MOVE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += 2.0F;
             if (record->anim.frame >= 32.0F) {
@@ -3710,11 +4055,23 @@ static void tails_ledge_move(struct task_work *work, struct task_motion *motion,
             if (record->anim.frame < 0.0F) {
                 record->anim.frame = 30.0F;
             }
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == 30.0F &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = TAILS_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == 30.0F &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = TAILS_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == 30.0F) {
+                if (((Uint32)play_time_get() & 127) < 31) {
+                    sound_play(SE_LEDGE_MOVE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -3991,10 +4348,15 @@ static Bool tails_follow_event(struct task_work *work)
     struct event_work *event = work->event;
 
     switch (event->action) {
+#if REGION <= REGION_JAPAN
     case EVENT_ACTION_DONE:
+#endif
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#if REGION > REGION_JAPAN
+    case EVENT_ACTION_DONE:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -4218,6 +4580,17 @@ static Bool tails_try_request(struct task_work *work,
             record->speed.x > record->consts.running_speed) {
             work->flags |= PLAYER_ON_PATH;
         }
+#if REGION > REGION_JAPAN
+        /* a tail attack at a run ends, and he joins the path running */
+        if (work->mode == TAILS_TAIL_ATTACK &&
+            record->speed.x > record->consts.running_speed) {
+            work->flags |= PLAYER_ON_PATH;
+            work->mode = TAILS_WALK;
+            record->anim.action = ACTION_RUN;
+            TAILS_STATE(work) &= ~TAILS_ATTACKING;
+            break;
+        }
+#endif
         return FALSE;
     case PLAYER_MODE_BOARD:
         work->mode = TAILS_BOARD_FALL;
@@ -4723,6 +5096,7 @@ static Bool tails_try_unroll(struct task_work *work, struct player *record)
 /* pressing the grab button at what he touches, whichever way he faces, he
  * grips it or starts to lift it, as player_carry_flags allows. it returns
  * TRUE when he does, and FALSE otherwise */
+#if REGION <= REGION_JAPAN
 static Bool tails_try_grab(struct task_work *work, struct task_motion *motion,
                            struct player *record)
 {
@@ -4766,6 +5140,44 @@ static Bool tails_try_grab(struct task_work *work, struct task_motion *motion,
     }
     return FALSE;
 }
+#else
+static Bool tails_try_grab(struct task_work *work, struct task_motion *motion,
+                           struct player *record)
+{
+    int flags;
+
+    if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                    pad_grab_buttons)) {
+        if ((flags = player_carry_flags(work)) != 0) {
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = TAILS_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = TAILS_LIFT;
+                    record->anim.action = ACTION_LIFT;
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = TAILS_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+            }
+        }
+    }
+    return FALSE;
+}
+#endif
 
 /* from frame 12 of the lift, he takes what he faces head on if he can
  * carry it, and it returns TRUE. it returns FALSE before frame 12, and
@@ -4896,6 +5308,16 @@ static Bool tails_try_release(struct task_work *work, struct player *record)
             toss.z = target->pos.z + shape->center.z - work->pos.z;
             toss.x = njSqrt((toss.x * toss.x) + (toss.z * toss.z));
             toss.z = 0.0F;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: stores of 0 that never run. their two uses of
+             * 0.0F keep it in FR15 (FLDI0 FR15 at 0x8c0bd102) and njSqrt's
+             * copies in FR13 and FR14; without them, 10 of 335 words
+             * differ */
+            if (0) {
+                toss.x = 0.0F;
+                toss.y = 0.0F;
+            }
+#endif
             vector_normalize(&toss);
             toss.x *= 3.0F;
             toss.y *= 3.0F;
@@ -4928,6 +5350,9 @@ static Bool tails_try_release(struct task_work *work, struct player *record)
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#if REGION > REGION_JAPAN
+            player_put_down_clear(work, held, record);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;
@@ -5119,6 +5544,7 @@ static Bool tails_try_roll(struct task_work *work, struct player *record)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 /* pressing the action button starts his tail attack, and his trails start
  * afresh. it returns TRUE when he attacks, and FALSE otherwise */
 static Bool tails_try_tail_attack(struct task_work *work, struct player *record)
@@ -5147,6 +5573,38 @@ static Bool tails_try_tail_attack(struct task_work *work, struct player *record)
     }
     return FALSE;
 }
+#else
+/* pressing the action button starts his tail attack, unless he's on a
+ * path, and his trails start afresh. it returns TRUE when he attacks, and
+ * FALSE otherwise */
+static Bool tails_try_tail_attack(struct task_work *work, struct player *record)
+{
+    NJS_OBJECT *object;
+
+    if ((pad_records[PLAYER_VARS(work)->player].press & pad_action_buttons) &&
+        !(work->flags & PLAYER_ON_PATH)) {
+        work->mode = TAILS_TAIL_ATTACK;
+        record->anim.action = ACTION_ATTACK;
+        TAILS_STATE(work) |= TAILS_ATTACKING;
+        record->own.tails.tips.coord[0] = 0.0F;
+        record->own.tails.tips.coord[1] = 0.0F;
+        record->own.tails.tips.coord[2] = 0.0F;
+        record->own.tails.tips.coord[3] = 0.0F;
+        record->own.tails.tips.coord[4] = 0.0F;
+        record->own.tails.tips.coord[5] = 0.0F;
+        /* @hack spelling: both tails through one pointer, which R5 holds for
+         * each in turn (MOV.L @(0x8c0bd930),R5 at 0x8c0bd890); written to
+         * directly, 9 of 59 words differ */
+        object = tails_fly_tail0;
+        object->ang[0] = 0;
+        object = tails_fly_tail1;
+        object->ang[0] = 0;
+        tails_sound(work, SE_TAIL_ATTACK);
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 /* speed him up or down as he flies. near the ground, he slows his fall.
  * holding the jump button, he climbs until his flight is spent, then tires
@@ -5329,9 +5787,15 @@ static void tails_wave_tails(void)
     model_calc_face_normals(model);
     model_calc_point_normals(model);
 #endif
+#if REGION <= REGION_JAPAN
     point_count = tails_tail_wave_shape[0].nbPoint;
     source_points = tails_tail_wave_shape[0].points;
     model = tails_tail0_wave_model;
+#else
+    model = tails_tail0_wave_model;
+    point_count = tails_tail_wave_shape[0].nbPoint;
+    source_points = tails_tail_wave_shape[0].points;
+#endif
     points = model->points;
     tails_bend_points(tails_wave_blend, source_points, points,
                       (tails_wave_phase + TAIL_LEAD) & 0xff00, point_count);
@@ -6193,7 +6657,20 @@ static void tails_set_shapes(struct task_work *work, struct player *record)
         work->collision->shapes[1].flags &= ~SHAPE_OFF;
         work->collision->shapes[2].flags &= ~SHAPE_OFF;
         work->collision->shapes[1].center = record->own.tails.tips.point[0];
+#if REGION <= REGION_JAPAN
         work->collision->shapes[2].center = record->own.tails.tips.point[1];
+#else
+        /* @hack redundant: a never-run copy of the store, and the second tip
+         * read through the coordinate array, which have SHC take the source
+         * address (MOV #-120 at 0x8c0bf32a) before the destination; written
+         * plainly as point[1], 21 of 201 words differ */
+        if (0) {
+            work->collision->shapes[2].center =
+                *(NJS_POINT3 *)&record->own.tails.tips.coord[3];
+        }
+        work->collision->shapes[2].center =
+            *(NJS_POINT3 *)&record->own.tails.tips.coord[3];
+#endif
         break;
     case TAILS_FLY:
         work->collision->shapes->radius = 2.25F;
@@ -6473,11 +6950,20 @@ static void tails_board_destroy(struct task *task)
     njReleaseTexture(BOARD_VARS(work)->texlist);
 }
 
+#if REGION <= REGION_JAPAN
 /* in his races, the camera's path round him starts if he won, and his
  * voice plays later if he lost. a task then shows the result. in each race
  * but Speed Highway's, the stage's capsule, if it has one, decides the race
  * first. he wins unless player 1 stands on its button. anywhere else he
  * wins, and in Sand Hill player 0's height is set to 9 */
+#else
+/* in his races, the camera's path round him starts if he won, and his
+ * voice plays later if he lost. a task then shows the result, except in a
+ * mini game picked from the trial menu. in each race
+ * but Speed Highway's, the stage's capsule, if it has one, decides the race
+ * first. he wins unless player 1 stands on its button. anywhere else he
+ * wins, and in Sand Hill player 0's height is set to 9 */
+#endif
 void tails_clear(void)
 {
     int stage = (Uint8)(stage_get_stage_act() >> 8);
@@ -6492,12 +6978,24 @@ void tails_clear(void)
         } else {
             tails_voice_later(VOICE_HIGHWAY_LOST);
         }
+#if REGION <= REGION_JAPAN
         task_create(TASK_WORK, 3, race_result_step);
+#else
+        if (game_mode != GAME_MODE_TRIAL ||
+            menu_state.trial[0] != MENU_TRIAL_MINI_GAME) {
+            task_create(TASK_WORK, 3, race_result_step);
+        }
+#endif
         break;
     case STAGE_WINDY:
     case STAGE_SKY_DECK:
+#if REGION <= REGION_JAPAN
     case STAGE_ICECAP:
     case STAGE_CASINO:
+#else
+    case STAGE_CASINO:
+    case STAGE_ICECAP:
+#endif
         if (capsule_get() != NULL) {
             if (capsule_get_player() != 1) {
                 race_set_won();
@@ -6513,7 +7011,14 @@ void tails_clear(void)
         } else {
             tails_voice_later(VOICE_LOST);
         }
+#if REGION <= REGION_JAPAN
         task_create(TASK_WORK, 3, race_result_step);
+#else
+        if (game_mode != GAME_MODE_TRIAL ||
+            menu_state.trial[0] != MENU_TRIAL_MINI_GAME) {
+            task_create(TASK_WORK, 3, race_result_step);
+        }
+#endif
         break;
     default:
         race_set_won();

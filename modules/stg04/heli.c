@@ -151,6 +151,7 @@ struct heli_vars {
 #define RETURN_GAIN 0.12F
 #define RETURN_LEAN 64
 
+#if REGION <= REGION_JAPAN
 /* @hack redundant: a 1 behind a select on a constant float, which the image
  * loads afresh for the rotor's collision_init (MOV #1,R2 at 0x0c903832). as
  * a plain 1, which SHC keeps in R14 across the calls, 76 of 81 words
@@ -162,6 +163,17 @@ struct heli_vars {
  * function outgrows its row */
 /* NOLINTNEXTLINE(clang-diagnostic-literal-conversion) */
 #define SKID_ONE (2.0F ? 1 : 1)
+#else
+/* @hack spelling: the count of one shape as a difference of two addresses,
+ * which SHC folds only after it has hoisted its constants, so the image
+ * loads the 1 afresh for the rotor's collision_init (MOV #1,R2 at
+ * 0x0c9035a4). as a plain 1, 66 of 129 words differ */
+#define ROTOR_ONE (&heli_rotor_shape + 1 - &heli_rotor_shape)
+/* @hack spelling: the same for the first skid's collision_init, whose 1 the
+ * image loads afresh too (MOV #1,R3 at 0x0c9035c6). as a plain 1, 72 of 129
+ * words differ */
+#define SKID_ONE (&heli_skid_shape + 1 - &heli_skid_shape)
+#endif
 
 /* the searchlight's motion, in the work's submode. LIGHT_SWEEP_UP and
  * LIGHT_SWEEP_DOWN step the tilt and pan up and down in turn */

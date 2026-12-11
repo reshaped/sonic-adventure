@@ -1,0 +1,14 @@
+# EV0040.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0040_head
+0x0cb80020  ev0040_script
+0x0cb80f6c  ev0040_textures
+0x0cb81720  ev0040_tails_action_0
+0x0cb85e54  ev0040_tails_action_1
+0x0cb88848  ev0040_tails_action_2
+0x0cb8b0dc  ev0040_tails_action_3
+0x0cb8cb70  ev0040_tails_action_4
+0x0cb8d3a4  ev0040_tails_action_5
+0x0cb8f228  ev0040_tails_action_6
+0x0cb8fa5c  ev0040_tails_action_7

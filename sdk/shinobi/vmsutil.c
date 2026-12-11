@@ -7,6 +7,11 @@
 #define BLOCK_SIZE 512
 #define ICONS_MAX 3
 #define PALETTE_AT 96 /* icon_palette's byte offset in struct image_header */
+#if REGION > REGION_JAPAN
+/* buAnalyzeBackupFileImage refuses an image larger than this before its
+ * padding */
+#define IMAGE_SIZE_MAX 0xe1000
+#endif
 
 /* a backup file image's header. the icons follow it, then the visual picture
  * if visual_type isn't BUD_VISUALTYPE_NONE, then save_size bytes of save data.
@@ -149,9 +154,15 @@ Sint32 buCalcBackupFileSize(Uint32 inum, Uint32 vtype, Uint32 size)
     if (vtype > BUD_VISUALTYPE_C) {
         return BUD_ERR_INVALID_PARAM;
     }
+#if REGION <= REGION_JAPAN
     total = sizeof(struct image_header) + icon_bytes[inum] +
             visual_bytes[vtype] + size;
     return (total / BLOCK_SIZE) + ((total & (BLOCK_SIZE - 1)) ? 1 : 0);
+#else
+    total = icon_bytes[inum] + visual_bytes[vtype] + size +
+            sizeof(struct image_header);
+    return (total / BLOCK_SIZE) + ((total % BLOCK_SIZE) ? 1 : 0);
+#endif
 }
 
 Sint32 buAnalyzeBackupFileImage(BUS_BACKUPFILEHEADER *hdr, const void *buf)
@@ -176,9 +187,22 @@ Sint32 buAnalyzeBackupFileImage(BUS_BACKUPFILEHEADER *hdr, const void *buf)
     if (image->visual_type > BUD_VISUALTYPE_C) {
         return BUD_ERR_BUPFILE_ILLEGAL;
     }
+#if REGION <= REGION_JAPAN
     icon_len = icon_bytes[image->icon_num];
     visual_len = visual_bytes[image->visual_type];
     size = sizeof(*image) + icon_len + visual_len + image->save_size;
+#else
+    /* this test keeps the sum below from wrapping */
+    if (image->save_size > IMAGE_SIZE_MAX) {
+        return BUD_ERR_BUPFILE_ILLEGAL;
+    }
+    icon_len = icon_bytes[image->icon_num];
+    visual_len = visual_bytes[image->visual_type];
+    size = icon_len + visual_len + image->save_size + sizeof(*image);
+    if (size > IMAGE_SIZE_MAX) {
+        return BUD_ERR_BUPFILE_ILLEGAL;
+    }
+#endif
     dst = hdr->vms_comment;
     src = image->vms_comment;
     for (i = 0; i < (int)sizeof(image->vms_comment); i++) {
@@ -239,11 +263,22 @@ Sint32 buAnalyzeBackupFileImage(BUS_BACKUPFILEHEADER *hdr, const void *buf)
 
 Uint16 buCalcCRC(const void *buf, Uint32 size)
 {
+#if REGION <= REGION_JAPAN
     const char *byte = buf;
     Uint32 i;
     Uint32 crc = 0;
     int bit;
+#else
+    Uint32 i;
+    int bit;
+    Uint32 crc;
+    const char *byte;
+#endif
 
+#if REGION > REGION_JAPAN
+    byte = buf;
+    crc = 0;
+#endif
     for (i = 0; i < size; i++) {
         crc ^= *byte++ << 8;
         for (bit = 0; bit < 8; bit++) {

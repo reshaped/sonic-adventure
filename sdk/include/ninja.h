@@ -300,6 +300,31 @@ void njClipZ(Float n, Float f);
 #define NJD_CLIP_INSIDE 2
 #define NJD_CLIP_OUTSIDE 3
 void njUserClipping(Int mode, NJS_POINT2 *p);
+#if REGION > REGION_JAPAN
+/* the lists Kamui's vertex buffer holds, Kamui's KMI_LISTS */
+#define VERTEX_LISTS 5
+/* what njGetSystemInfo reports. NativeLimit is the limit of Kamui's first
+ * parameter bank, and NativeCurrent the last address Kamui reports for it.
+ * NativePeak is the greatest NativeCurrent the calls have seen. each array
+ * holds a size for each list, by list number. CurrentVertexBufSize holds the
+ * bytes each list has taken since njWaitVSync or njFlipFrameBuffer last
+ * returned. the times are the last vertex transfer's and the last render's,
+ * in microseconds */
+typedef struct {
+    Uint32 NativeLimit;
+    Uint32 NativeCurrent;
+    Uint32 NativePeak;
+    Uint32 InternalVertexBufSize[VERTEX_LISTS];
+    Uint32 MaxVertexBufSize[VERTEX_LISTS];
+    Uint32 LastTATime;
+    Uint32 LastRenderTime;
+    Uint32 CurrentVertexBufSize[VERTEX_LISTS];
+    Uint32 reserved[12];
+} NJS_SYSTEMINFO;
+/* fill info from Kamui's state, US 1.005's Ninja on. info->NativePeak must
+ * hold the last call's peak, or 0 */
+void njGetSystemInfo(NJS_SYSTEMINFO *info);
+#endif
 
 /* empty the matrix stack and make its base the current matrix: the current
  * view's matrix after a scale of -1 in x and y. copy the base to

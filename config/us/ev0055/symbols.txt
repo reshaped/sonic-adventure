@@ -1,0 +1,44 @@
+# EV0055.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0055_head
+0x0cb80020  ev0055_script
+0x0cb80540  event_white_start
+0x0cb805a2  event_white_start_hold
+0x0cb80608  event_white_kill
+0x0cb80624  event_white_init
+0x0cb8065e  event_white_step
+0x0cb8073e  event_white_draw
+0x0cb807d4  event_white_destroy
+0x0cb80800  event_sound_destroy
+0x0cb80810  event_sound_step
+0x0cb808b2  event_sound_hold
+0x0cb80912  event_sound_move_volume
+0x0cb80938  event_sound_move_pan
+0x0cb8095e  event_sound_move_pitch
+0x0cb809e0  event_sound_init
+0x0cb80a08  event_sound_stop_all
+0x0cb80a66  event_sound_start
+0x0cb80aa6  event_sound_stop
+0x0cb80ae6  event_sound_fade_volume
+0x0cb80b40  event_sound_fade_pan
+0x0cb80b6c  event_sound_fade_pitch
+0x0cb80b98  event_sound_play
+0x0cb80c20  event_light_destroy
+0x0cb80c26  event_light_draw
+0x0cb80c2a  event_light_step
+0x0cb80c9c  event_light_create
+0x0cb80de4  ev0055_light_points
+0x0cb82a94  ev0055_light_path
+0x0cb82a9c  ev0055_frog
+0x0cb82aa0  ev0055_light
+0x0cb82aa4  ev0055_textures
+0x0cb85340  ev0055_tails_action_0
+0x0cb86994  ev0055_tails_action_1
+0x0cb8699c  event_froggy_textures
+0x0cb869fc  ev0055_frog_texlist
+0x0cb8a484  ev0055_frog_action
+0x0cb8a48c  event_white
+0x0cb8a490  event_sound_count
+0x0cb8a494  event_sounds
+0x0cb8a498  event_sound_next

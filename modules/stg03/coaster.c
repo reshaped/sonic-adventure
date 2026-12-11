@@ -36,6 +36,13 @@ extern NJS_OBJECT twinkle_coaster_car_object;
  * train waits more than STOP_STEPS steps before it is done */
 #define BOARD_STEPS 20
 #define STOP_STEPS 60
+#if REGION > REGION_JAPAN
+/* a stopped car pushes players once it has stood more than SOLID_STEPS
+ * steps */
+#define SOLID_STEPS 10
+/* the height player 0 must be below for a stopped ride to be done */
+#define LEAVE_HEIGHT 100.0F
+#endif
 
 /* a car within COASTER_END_NEAR units of twinkle_coaster_end stops the train */
 #define COASTER_END_NEAR 10.0F
@@ -103,6 +110,19 @@ static struct collision_shape twinkle_coaster_shape[1] = {
      NULL},
 };
 
+#if REGION > REGION_JAPAN
+#include "stg03/coaster/values.inc"
+
+/* a stopped car's shape. its kind, push, centre, sizes and angles come from
+ * the disc, through values.inc */
+/* clang-format off */
+static struct collision_shape twinkle_coaster_car_shape[1] = {
+    {VALUE_1, 0, VALUE_2, {VALUE_3, VALUE_4, VALUE_5}, VALUE_6, VALUE_7,
+     VALUE_8, {VALUE_9, VALUE_10, VALUE_11}, 0, NULL},
+};
+/* clang-format on */
+
+#endif
 static NJS_TEXANIM twinkle_coaster_sparkle_frames[SPARKLE_FRAMES] = {
 #include "stg03/coaster/twinkle_coaster_sparkle_frames.inc"
 };
@@ -269,6 +289,9 @@ static void twinkle_coaster_car_step(struct task *task)
         work->vars.p[1] = &twinkle_coaster_car_object;
         task->destructor = twinkle_coaster_car_destroy;
         task->draw = twinkle_coaster_car_draw;
+#if REGION > REGION_JAPAN
+        collision_init(task, twinkle_coaster_car_shape, COLLISION_OBJECT, 1, 1);
+#endif
         CAR(work)->seat[0] = work->flags;
         switch (work->flags) {
         case 0:
@@ -387,11 +410,21 @@ static void twinkle_coaster_car_step(struct task *task)
         if (seat == 0) {
             player_ride_off(seat, -1.2F, 1.5F, 0.0F);
             vibration_start(seat, 4, 15, 0);
+#if REGION > REGION_JAPAN
+            TASK_TIMER(work) = 0;
+#endif
             work->mode = CAR_STOPPED;
         }
         twinkle_coaster_car_draw(task);
         break;
     case CAR_STOPPED:
+#if REGION > REGION_JAPAN
+        if (TASK_TIMER(work) > SOLID_STEPS) {
+            collision_register(work);
+        } else {
+            TASK_TIMER(work)++;
+        }
+#endif
         twinkle_coaster_car_draw(task);
         break;
     case CAR_IDLE:
@@ -452,9 +485,21 @@ void twinkle_coaster_step(struct task *task)
         task_step_children(task);
         break;
     case COASTER_STOP:
+#if REGION <= REGION_JAPAN
         if (++TASK_TIMER(work) > STOP_STEPS) {
             work->mode = COASTER_DONE;
         }
+#else
+        /* once the cars have stood STOP_STEPS, the ride is done when player
+         * 0 is below LEAVE_HEIGHT */
+        if (TASK_TIMER(work) > STOP_STEPS) {
+            if (player_work[0]->pos.y < LEAVE_HEIGHT) {
+                work->mode = COASTER_DONE;
+            }
+        } else {
+            TASK_TIMER(work)++;
+        }
+#endif
         task_step_children(task);
         break;
     case COASTER_DONE:

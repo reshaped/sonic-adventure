@@ -115,9 +115,15 @@ void alife_mark_favorite(struct task_work *work, struct alife_chao *chao)
         sprite->ang.z = ang.z;
         sprite->pos.y = height;
         sprite->scl.z = 0.0F;
+#if REGION <= REGION_JAPAN
         relationships = chao->record->likes;
         affinity = 0;
         selected = 6;
+#else
+        selected = 6;
+        relationships = chao->record->likes;
+        affinity = 0;
+#endif
         for (i = 0; i < 6; i++) {
             if (relationships[i].like > affinity) {
                 /* the like is above affinity, which starts at 0, so it is

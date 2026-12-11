@@ -184,11 +184,31 @@ enum chaos7_action {
 /* chaos7_knock_player_back throws player 0 at KNOCK_SPEED in x and z and
  * KNOCK_RISE up. in the fight's second part, it puts an attack fewer than
  * ATTACK_SOON steps away back to ATTACK_LATER */
+#if REGION <= REGION_JAPAN
 #define KNOCK_SPEED 2.5F
+#else
+#define KNOCK_SPEED 3.5F
+#endif
 #define KNOCK_RISE 1.0F
 #define ATTACK_SOON 30
 #define ATTACK_LATER 60
 
+#if REGION > REGION_JAPAN
+/* the knock back takes player 0's control for KNOCK_STEPS steps, and
+ * knock_turn_step turns him to the knock's heading for as many. the heading
+ * points back along the path of the fight's place, from the point of
+ * knock_path nearest him, when he is within KNOCK_PATH_NEAR of the path, and
+ * away from the path otherwise */
+#define KNOCK_STEPS 30
+#define KNOCK_PATH_NEAR 120.0F
+#define KNOCK_PATH_POINTS 25
+
+/* the path's points and each place's first and last point, which lie in D
+ * after beam_nodes */
+static NJS_POINT3 knock_path[KNOCK_PATH_POINTS];
+static Sint8 knock_path_places[3 * 2];
+
+#endif
 /* what his modes keep in his work's vars */
 struct boss_vars {
     union {
@@ -247,11 +267,20 @@ static int mist_puff_count = 4;
 Sint32 chaos7_volume = 320;
 #pragma section
 
+#if REGION > REGION_JAPAN
+#include "b_chaos7/boss/values.inc"
+
+#endif
 /* a node's origin, where the hit's bursts and fragments start in it, and a
  * fragment's speed before its turn. each fragment replaces the x with a
  * random 2 to 4 */
 static const NJS_POINT3 breakup_origin = {0.0F, 0.0F, 0.0F};
 static const NJS_VECTOR fragment_speed = {2.5F, 0.0F, 0.0F};
+#if REGION > REGION_JAPAN
+/* a word US 1.005 adds after them, which nothing in the image reads. its
+ * value comes from the disc, through values.inc */
+static const int boss_unread_word = {VALUE_1};
+#endif
 
 /* the marks his step moves boss_points onto: the origins of the nodes his
  * beams start from, in chaos7_beam_matrices' order, each with its node's x
@@ -354,6 +383,14 @@ static Angle spin_steps[] = {0xccc, 0, 0x666, 0x666};
  * then takes chaos7_beam_matrices[CHAOS7_RAY_BEAM] again, from RAY_NODE in
  * place of node 0 */
 static Sint8 beam_nodes[] = {16, 10, 9, 12, 11, 4, 6, 0};
+#if REGION > REGION_JAPAN
+static NJS_POINT3 knock_path[KNOCK_PATH_POINTS] = {
+#include "b_chaos7/boss/knock_path.inc"
+};
+static Sint8 knock_path_places[3 * 2] = {
+#include "b_chaos7/boss/knock_path_places.inc"
+};
+#endif
 
 NJS_MATRIX chaos7_beam_matrices[BEAM_NODES];
 NJS_MATRIX chaos7_node_matrices[BODY_NODES];
@@ -1113,6 +1150,7 @@ static void animate_water(struct chaos *chaos)
 }
 
 /* turn spinning_nodes about y by spin_steps, clearing NJD_EVAL_UNIT_ANG */
+#if REGION <= REGION_JAPAN
 static void spin_nodes(void)
 {
     /* @hack spelling: steps declared ahead of objects, which puts spin_steps'
@@ -1145,12 +1183,28 @@ static void spin_nodes(void)
         object->ang[1] += *steps;
     }
 }
+#else
+static void spin_nodes(void)
+{
+    NJS_OBJECT *object;
+    int i;
+
+    for (i = 0; i < SPINNING_NODES; i++) {
+        if (!(object = spinning_nodes[i])) {
+            continue;
+        }
+        object->evalflags &= ~NJD_EVAL_UNIT_ANG;
+        object->ang[1] += spin_steps[i];
+    }
+}
+#endif
 
 /* his task's step. the first sets him up, and each later one runs his
  * mode. each step takes the mode boss_next_mode asks for, as MODE_DONE
  * says, and hides the mist while an event is in control. it then sets
  * chaos7_beam_matrices, chaos7_node_matrices and his marks from his pose,
  * and draws him */
+#if REGION <= REGION_JAPAN
 void chaos7_boss_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -1350,6 +1404,171 @@ nodes:
     life_gauge_health = chaos->health;
     task_step_children(task);
 }
+#else
+void chaos7_boss_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct motion *motion = task->extra;
+    struct chaos *chaos = task->extra;
+    int i;
+    int *puffs;
+
+    /* @hack redundant: a never-run block of tests of task, which keeps task in
+     * R11 (0x0c916574); without it, 67 of 536 words differ */
+    if (0) {
+        if (task) {
+        }
+        if (task) {
+        }
+        if (task) {
+        }
+    }
+    /* @hack redundant: a never-run block of tests of motion, which keeps motion
+     * in R9 (0x0c916596); without it, motion goes to the stack frame, which
+     * grows from 16 bytes (ADD #-16,R15 at 0x0c916572) to 20, and 276 of 536
+     * words differ */
+    if (0) {
+        if (motion) {
+        }
+        if (motion) {
+        }
+    }
+
+    switch (work->mode) {
+    case BOSS_SETUP:
+        motion = motion_create(work, sizeof(struct chaos));
+        if (!motion) {
+            return;
+        }
+        motion->current = motion->wanted = ACTION_READY;
+        motion->actions = chaos7_actions;
+        motion->welds = chaos7_welds;
+        boss_next_mode = BOSS_READY;
+        work->mode = BOSS_READY;
+        task->extra = motion;
+        chaos = task->extra;
+        boss_work = work;
+        chaos_record = chaos;
+        chaos->unk_3e = 0;
+        chaos->figures = FIGURE_BODY;
+        chaos->health = BOSS_HEALTH;
+        chaos_current_form = CHAOS_7;
+        chaos->colors[0].a = 0.0F;
+        chaos->colors[0].r = 0.0F;
+        chaos->colors[0].g = 0.0F;
+        chaos->colors[0].b = 0.0F;
+        boss_next_mode = work->mode;
+        motion_step(work, &chaos->motion);
+        chaos->texlist = &chaos7_texlist;
+        motion_weld(work, &chaos->motion);
+        task->draw = boss_draw;
+        task->destructor = boss_destroy;
+        chaos_list_nodes(&chaos7_body_object, body_nodes);
+        /* @hack spelling: mist_puff_count read through a pointer, which SHC
+         * keeps in R12 for the loop's test (0x0c916614). read by name,
+         * boss_next_mode's address and mist_puff_count's trade R8 and R12, and
+         * 8 of 536 words differ */
+        puffs = &mist_puff_count;
+        /* @hack redundant: a never-run second setting of puffs, which keeps
+         * boss_next_mode's address in R8 and puffs in R12 (0x0c91657c,
+         * 0x0c916614); without it, 16 of 536 words differ */
+        if (0) {
+            puffs = &mist_puff_count;
+        }
+        for (i = 0; i < *puffs; i++) {
+            task_create_child(TASK_MOTION | TASK_WORK, chaos7_mist_start, task);
+        }
+        /* @hack redundant: a never-run test of i after the loop, which puts
+         * the loop's i in R13 and mist_puff_count's address in R12
+         * (0x0c916614 to 0x0c91662c); without it, 6 of 536 words differ */
+        if (0U) {
+            if (i) {
+            }
+        }
+        task_create(TASK_WORK, 2, chaos7_mist_fade);
+        chaos7_mist_on = 0;
+        evalflags_set_all(hidden_nodes, NJD_EVAL_HIDE);
+        chaos_set_alpha(fading_nodes, 1.0F);
+        evalflags_clear_all(body_nodes, NJD_EVAL_HIDE);
+        evalflags_set_all(hidden_nodes, NJD_EVAL_HIDE);
+        break;
+    default:
+        boss_step_mode(task);
+        break;
+    }
+    if (event_in_control()) {
+        chaos7_mist_on = 0;
+    }
+    if (work->mode != boss_next_mode) {
+        if (work->submode != MODE_DONE) {
+            work->submode = MODE_DONE;
+            boss_step_mode(task);
+        }
+        boss_last_mode = work->mode;
+        work->mode = boss_next_mode;
+        work->submode = 0;
+    }
+    if (!(motion_flags & MOTION_HOLDING)) {
+        motion_step(work, motion);
+    }
+    motion_weld(work, motion);
+    /* @hack redundant: a never-run call of njPushMatrix, which keeps task in
+     * R11 (0x0c916574); without it, 22 of 536 words differ */
+    if (0) {
+        njPushMatrix(NULL);
+    }
+    njPushMatrix(&_unit_matrix_);
+    /* @hack redundant: a never-run copy of the next call, which loads
+     * njTranslateV's address into R2 and the first turn's angle into R3
+     * (0x0c916758 to 0x0c916768); without it, 5 of 536 words differ */
+    if (0) {
+        njTranslateV(NULL, &work->pos);
+    }
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateZ, work->ang.z);
+    TURN(njRotateX, work->ang.x);
+    TURN(njRotateY, -work->ang.y + 0x8000);
+    njTranslate(NULL, 0.0F, figure_height, 0.0F);
+    for (i = 0; i < BEAM_NODES; i++) {
+        njPushMatrix(NULL);
+        pose_get_matrix(beam_nodes[i], &node_matrix);
+        njMultiMatrix(NULL, &node_matrix);
+        njGetMatrix(&chaos7_beam_matrices[i]);
+        njPopMatrix(1);
+    }
+    njPushMatrix(NULL);
+    pose_get_matrix(RAY_NODE, &node_matrix);
+    njMultiMatrix(NULL, &node_matrix);
+    njGetMatrix(&chaos7_beam_matrices[CHAOS7_RAY_BEAM]);
+    njPopMatrix(1);
+    for (i = 0; i < BODY_NODES; i++) {
+        njPushMatrix(NULL);
+        pose_get_matrix(i, &node_matrix);
+        njMultiMatrix(NULL, &node_matrix);
+        njGetMatrix(&chaos7_node_matrices[i]);
+        njPopMatrix(1);
+    }
+    /* @hack redundant: a never-run test of i after the loop, which puts
+     * njPushMatrix's address in R12 and the loops' counters in R13
+     * (0x0c916752 to 0x0c9168ba); without it, 24 of 536 words differ */
+    if (0U) {
+        if (i) {
+        }
+    }
+    njPopMatrix(1);
+    chaos_track_points(work, chaos7_marks, figure_height);
+    /* @hack spelling: the record passed as motion, cast, which keeps task in
+     * R11 and the record's two copies in R9 and R10 (0x0c916574 to
+     * 0x0c916582). passed as chaos, they take R10, R13 and R12, and 201 of 536
+     * words differ */
+    animate_water((struct chaos *)motion);
+    spin_nodes();
+    boss_draw(task);
+    chaos->steps++;
+    life_gauge_health = chaos->health;
+    task_step_children(task);
+}
+#endif
 
 /* draw him on a frame's first step, in palette 4, as his figures say. the
  * forming figure fades in over its first FORM_FADE frames: its constant
@@ -1438,6 +1657,7 @@ void fun_0c916df8(struct task *task)
     work->submode = 0;
 }
 
+#if REGION <= REGION_JAPAN
 void chaos7_knock_player_back(void)
 {
     NJS_VECTOR speed;
@@ -1453,3 +1673,106 @@ void chaos7_knock_player_back(void)
         }
     }
 }
+#else
+static Angle knock_heading(void);
+static void knock_turn_step(struct task *task);
+
+void chaos7_knock_player_back(void)
+{
+    NJS_VECTOR speed;
+    Angle heading = knock_heading();
+    struct player *record = player_motion[0]->record;
+    struct task *turn;
+
+    player_clear_speed(player_motion[0], record);
+    /* @hack redundant: a never-run second fade, which gives record R12 and
+     * speed's address R13 (0x0c916c58, 0x0c916c64); without it, the two
+     * trade and 7 of 81 words differ */
+    if (0) {
+        chaos7_fade_start(180, 0, 255, 60, 90);
+    }
+    speed.x = njCos(heading) * KNOCK_SPEED;
+    speed.z = njSin(heading) * KNOCK_SPEED;
+    player_knock_back(0, speed.x, KNOCK_RISE, speed.z);
+    chaos7_fade_start(180, 0, 255, 60, 90);
+    if (chaos7_part_2) {
+        if (chaos_record->attack_timer < ATTACK_SOON) {
+            chaos_record->attack_timer = ATTACK_LATER;
+        }
+    }
+    record->launch_steps = KNOCK_STEPS;
+    turn = task_create(TASK_WORK, 2, knock_turn_step);
+    if (turn != NULL) {
+        turn->work->ang.y = heading;
+    }
+}
+
+static Angle knock_heading(void)
+{
+    struct task_work *player = player_work[0];
+    NJS_POINT3 pos;
+    NJS_POINT3 cross;
+    NJS_LINE line;
+    Float best;
+    Float distance;
+    Angle along;
+    Angle away;
+    Angle heading;
+    int first;
+    int last;
+    int nearest;
+    int i;
+
+    /* the places are signed bytes, which the loads sign extend. read as
+     * unsigned, the US build no longer matches */
+    /* NOLINTBEGIN(bugprone-signed-char-misuse) */
+    first = knock_path_places[chaos7_place * 2];
+    last = knock_path_places[(chaos7_place * 2) + 1];
+    /* NOLINTEND(bugprone-signed-char-misuse) */
+    i = nearest = first;
+    best = 9999999.0F;
+    for (; i <= last; i++) {
+        distance = chaos_distance_across(&knock_path[i], &player->pos);
+        if (distance < best) {
+            best = distance;
+            nearest = i;
+        }
+    }
+    pos.x = player->pos.x;
+    pos.y = 0.0F;
+    pos.z = player->pos.z;
+    line.px = knock_path[nearest].x;
+    line.py = 0.0F;
+    line.pz = knock_path[nearest].z;
+    line.vx = knock_path[nearest].x - knock_path[nearest + 1].x;
+    line.vy = 0.0F;
+    line.vz = knock_path[nearest].z - knock_path[nearest + 1].z;
+    distance = njDistanceP2L(&pos, &line, &cross);
+    along = (Angle)(atan2f(line.vz, line.vx) * ANGLE_PER_RADIAN);
+    away = (Angle)(atan2f(player->pos.z - cross.z, player->pos.x - cross.x) *
+                   ANGLE_PER_RADIAN);
+    if (distance < KNOCK_PATH_NEAR) {
+        return along + 0x8000;
+    }
+    /* @hack spelling: the heading away from the path through a local, so
+     * that SHC adds into the 0x8000 register and copies the sum to R0 (US
+     * 0x0c916df4); returned directly, 15 of 150 instructions differ */
+    heading = away + 0x8000;
+    return heading;
+}
+
+static void knock_turn_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *player = player_work[0];
+    struct task_motion *motion = player_motion[0];
+
+    TASK_TIMER(work)++;
+    if (TASK_TIMER(work) > KNOCK_STEPS) {
+        task_destroy(task);
+        return;
+    }
+    player->ang.x = player->ang.z = 0;
+    motion->aim.y = player->ang.y = work->ang.y + 0x8000;
+}
+#endif

@@ -10,12 +10,29 @@
 #include "shared/picture.h"
 #include "shared/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 57
 #define TEXT_2_LENGTH 52
 #define TEXT_3_LENGTH 35
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 61
+#define TEXT_5_LENGTH 46
+#define TEXT_6_LENGTH 36
+#define TEXT_7_LENGTH 64
+#define TEXT_8_LENGTH 42
+#define TEXT_9_LENGTH 39
+#define TEXT_10_LENGTH 60
+#define TEXT_11_LENGTH 50
+#define TEXT_12_LENGTH 34
+#define TEXT_13_LENGTH 58
+#define TEXT_14_LENGTH 48
+#define TEXT_15_LENGTH 40
+#endif
 #include "ev00c5/script/text.inc"
 
 extern NJS_ACTION e102_run_action;
@@ -30,6 +47,18 @@ extern NJS_ACTION e102_slide_stand_action;
 extern NJS_ACTION ev00c5_e102_action_0;
 extern NJS_ACTION ev00c5_e102_action_1;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00c5_japanese_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+static const char *ev00c5_english_messages[3] = {TEXT_4, TEXT_5, TEXT_6};
+static const char *ev00c5_french_messages[3] = {TEXT_7, TEXT_8, TEXT_9};
+static const char *ev00c5_spanish_messages[3] = {TEXT_10, TEXT_11, TEXT_12};
+static const char *ev00c5_german_messages[3] = {TEXT_13, TEXT_14, TEXT_15};
+static const char **ev00c5_messages[TEXT_LANGUAGES] = {
+    ev00c5_japanese_messages, ev00c5_english_messages, ev00c5_french_messages,
+    ev00c5_spanish_messages, ev00c5_german_messages};
+
+#endif
 static struct task *ev00c5_picture = NULL;
 
 void ev00c5_script(int phase)
@@ -58,8 +87,13 @@ void ev00c5_script(int phase)
         event_camera_set_pos(EVENT_EASE_LINEAR, 0, -1865.67F, -296.15F,
                              1611.39F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0xec16, 0x5e8c, 0);
+#if REGION <= REGION_JAPAN
         event_voice_play(1780);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1304);
+        event_message_wait(0, ev00c5_messages[text_language][0]);
+#endif
         event_wait(50);
         event_camera_set_pos(EVENT_EASE_LINEAR, 0, -1905.32F, -337.4F,
                              1686.67F);
@@ -74,8 +108,13 @@ void ev00c5_script(int phase)
         event_play_action(event_get_player(0), &e102_slide_stand_action,
                           &e102_texlist, 1.0F, EVENT_REPEAT, 8);
         event_wait(80);
+#if REGION <= REGION_JAPAN
         event_voice_play(1781);
         event_message_wait(0, TEXT_2);
+#else
+        event_voice_play(1305);
+        event_message_wait(0, ev00c5_messages[text_language][1]);
+#endif
         event_camera_set_pos(EVENT_EASE_LINEAR, 0, -1923.25F, -334.98F,
                              1667.65F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0xfd16, 0x418c, 0);
@@ -105,8 +144,13 @@ void ev00c5_script(int phase)
         event_camera_set_ang(EVENT_EASE_LINEAR, 10, 0x1216, 0x418c, 0);
         event_play_action(event_get_player(0), &ev00c5_e102_action_1,
                           &e102_texlist, 0.2F, 0, 8);
+#if REGION <= REGION_JAPAN
         event_voice_play(1782);
         event_message_wait(0, TEXT_3);
+#else
+        event_voice_play(1306);
+        event_message_wait(0, ev00c5_messages[text_language][2]);
+#endif
         event_wait(50);
         event_camera_set_pos(EVENT_EASE_LINEAR, 0, -1950.78F, -335.74F,
                              1680.91F);

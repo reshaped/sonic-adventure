@@ -24,8 +24,14 @@ struct car_vars {
 
 #define VARS(work) ((struct car_vars *)&(work)->vars)
 
+#if REGION <= REGION_JAPAN
 /* in ADV00.PRS */
 extern NJS_OBJECT parked_car_object;
+#else
+/* in ADV00.PRS, as an array of one: each use loads the object's address and
+ * reads the model 4 bytes past it (MOV.L @(4,R3),R2 at 0x0cb83d24) */
+extern NJS_OBJECT parked_car_object[];
+#endif
 
 /* a sphere of radius 0. the step registers it only once event_set_radius
  * gives it a radius */
@@ -37,6 +43,7 @@ static struct collision_shape ev0050_car_collision[1] = {
 /* clang-format on */
 
 /* put the lights' texture back: the model is ADV00.PRS's, not the car's */
+#if REGION <= REGION_JAPAN
 static void ev0050_car_destroy(struct task *task)
 {
     struct task_work *work = task->work;
@@ -48,6 +55,15 @@ static void ev0050_car_destroy(struct task *task)
     (&parked_car_object)->model->mats[CAR_LIGHTS_MATERIAL].attr_texId =
         VARS(work)->lights_texture;
 }
+#else
+static void ev0050_car_destroy(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    parked_car_object->model->mats[CAR_LIGHTS_MATERIAL].attr_texId =
+        VARS(work)->lights_texture;
+}
+#endif
 
 static void ev0050_car_draw(struct task *task)
 {
@@ -55,7 +71,11 @@ static void ev0050_car_draw(struct task *task)
      * image does (0x0cb8384e, 0x0cb8384c). without it, the two trade, and 8
      * of 47 words differ */
     register struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *car = &parked_car_object;
+#else
+    NJS_OBJECT *car = parked_car_object;
+#endif
     Angle ang;
 
     car->model->mats[CAR_LIGHTS_MATERIAL].attr_texId = CAR_LIGHTS_ON_TEXTURE;
@@ -128,6 +148,7 @@ struct task *ev0050_car_create(void)
     if (task != NULL) {
         event_alloc(task->work);
         collision_init(task, ev0050_car_collision, 4, 1, 1);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the model as (&parked_car_object)->model. SHC then
          * loads the object's address and reads the model 4 bytes past it, as
          * the image does (MOV.L @(4,R3),R1 at 0x0cb83994). as
@@ -135,6 +156,10 @@ struct task *ev0050_car_create(void)
          * pool, and 8 of 37 words differ */
         VARS(task->work)->lights_texture =
             (&parked_car_object)->model->mats[CAR_LIGHTS_MATERIAL].attr_texId;
+#else
+        VARS(task->work)->lights_texture =
+            parked_car_object->model->mats[CAR_LIGHTS_MATERIAL].attr_texId;
+#endif
         task->draw = ev0050_car_draw;
         task->destructor = ev0050_car_destroy;
     }

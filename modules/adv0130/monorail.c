@@ -190,6 +190,7 @@ static int monorail_transform_flags[CHARACTER_COUNT] = {
     FLAG_BIG_EC_TRANSFORM,
 };
 
+#if REGION <= REGION_JAPAN
 static struct collision_shape monorail_car_shape[1] = {
     {SHAPE_CYLINDER,
      0,
@@ -202,6 +203,25 @@ static struct collision_shape monorail_car_shape[1] = {
      0,
      NULL},
 };
+#else
+#include "adv0130/monorail/values.inc"
+
+/* the cars' shapes in US 1.005, two for each car: the front car's, then the
+ * rear car's. their kinds, pushes, centres, sizes and angles come from the
+ * disc, through values.inc */
+/* clang-format off */
+static struct collision_shape monorail_car_shape[4] = {
+    {VALUE_1, 0, VALUE_2, {VALUE_3, VALUE_4, VALUE_5}, VALUE_6, VALUE_7,
+     VALUE_8, {VALUE_9, VALUE_10, VALUE_11}, 0, NULL},
+    {VALUE_12, 0, VALUE_13, {VALUE_14, VALUE_15, VALUE_16}, VALUE_17,
+     VALUE_18, VALUE_19, {VALUE_20, VALUE_21, VALUE_22}, 0, NULL},
+    {VALUE_23, 0, VALUE_24, {VALUE_25, VALUE_26, VALUE_27}, VALUE_28,
+     VALUE_29, VALUE_30, {VALUE_31, VALUE_32, VALUE_33}, 0, NULL},
+    {VALUE_34, 0, VALUE_35, {VALUE_36, VALUE_37, VALUE_38}, VALUE_39,
+     VALUE_40, VALUE_41, {VALUE_42, VALUE_43, VALUE_44}, 0, NULL},
+};
+/* clang-format on */
+#endif
 
 /* the nodes monorail_pose has room for */
 #define POSE_NODES 6
@@ -553,15 +573,26 @@ static void monorail_free(struct task *task)
 static void monorail_measure(struct task *task)
 {
     struct monorail *monorail = MONORAIL(task);
+#if REGION <= REGION_JAPAN
     NJS_MOTION *motion = monorail->route;
     int count = motion->nbFrame - 1;
     NJS_OBJECT *object = &marker_object;
     Float total = 0.0F;
+#else
+    NJS_MOTION *motion;
+    int count;
+    Float total = 0.0F;
+    NJS_OBJECT *object = &marker_object;
+#endif
     Float *segments;
     NJS_POINT3 last;
     Float length;
     int i;
 
+#if REGION > REGION_JAPAN
+    motion = monorail->route;
+    count = motion->nbFrame - 1;
+#endif
     segments = heap_calloc(count, sizeof(Float));
     monorail->segments = segments;
     monorail->segment_count = count;
@@ -659,7 +690,11 @@ static void monorail_front_step(struct task *task)
         monorail_car_init(task, &monorail_front_object,
                           &monorail_front_solid_object);
         monorail_gangway_create(task, &monorail_front_gangway_object);
+#if REGION <= REGION_JAPAN
         collision_init(task, monorail_car_shape, COLLISION_OBJECT, 1, 1);
+#else
+        collision_init(task, monorail_car_shape, COLLISION_OBJECT, 1, 2);
+#endif
         task->destructor = monorail_car_destroy;
         task->draw = monorail_car_draw;
         work->mode = PART_RUN;
@@ -676,6 +711,16 @@ static void monorail_front_step(struct task *task)
     monorail_car_mark(work, monorail);
     task_step_children(task);
     monorail_car_draw(task);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a store of 0 that never runs. SHC 5.1 then deals
+     * task in R13 and work in R14 (their profits tie), as the image does at
+     * 0x0c927ac2; without it, 19 of 85 words differ */
+    if (0) {
+        work->ang.x = 0;
+    }
+    work->ang.x = 0;
+    work->ang.z = 0;
+#endif
     collision_register(work);
 }
 
@@ -691,7 +736,11 @@ static void monorail_rear_step(struct task *task)
         monorail_car_init(task, &monorail_rear_object,
                           &monorail_rear_solid_object);
         monorail_gangway_create(task, &monorail_rear_gangway_object);
+#if REGION <= REGION_JAPAN
         collision_init(task, monorail_car_shape, COLLISION_OBJECT, 1, 1);
+#else
+        collision_init(task, &monorail_car_shape[2], COLLISION_OBJECT, 1, 2);
+#endif
         task->destructor = monorail_car_destroy;
         task->draw = monorail_car_draw;
         work->mode = PART_RUN;
@@ -708,6 +757,15 @@ static void monorail_rear_step(struct task *task)
     monorail_car_mark(work, monorail);
     task_step_children(task);
     monorail_car_draw(task);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: as in monorail_front_step, a store of 0 that never
+     * runs deals task in R13 and work in R14 */
+    if (0) {
+        work->ang.x = 0;
+    }
+    work->ang.x = 0;
+    work->ang.z = 0;
+#endif
     collision_register(work);
 }
 
@@ -722,10 +780,18 @@ static void monorail_car_destroy(struct task *task)
     task_destroy_children(task);
 }
 
+#if REGION > REGION_JAPAN
+/* draw the car, except while the train waits off the route for a call */
+#endif
 static void monorail_car_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#if REGION > REGION_JAPAN
+    if (task->parent->work->mode == MONORAIL_WAIT) {
+        return;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

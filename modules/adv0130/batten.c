@@ -105,6 +105,7 @@ static void batten_draw_work(struct task_work *work)
     njPopMatrix(1);
 }
 
+#if REGION <= REGION_JAPAN
 /* meant to be TRUE while the nearest player is E-102 and the board's kind
  * allows it. it is always FALSE */
 static Bool batten_shown(struct task_work *work)
@@ -140,3 +141,30 @@ static Bool batten_shown(struct task_work *work)
     }
     return TRUE;
 }
+#else
+/* TRUE while the nearest player is E-102 and the board's kind allows it */
+static Bool batten_shown(struct task_work *work)
+{
+    int player;
+    int character;
+
+    player = player_nearest(&work->pos);
+    character = player_get_character(player);
+    if (character != CHARACTER_E102) {
+        return FALSE;
+    }
+    switch (BATTEN_KIND(work)) {
+    case BATTEN_AFTER:
+        if (!event_was_played(EVENT_WRONG_ROOM)) {
+            return FALSE;
+        }
+        break;
+    case BATTEN_UNTIL:
+        if (event_was_played(EVENT_E105_ABOARD) == TRUE) {
+            return FALSE;
+        }
+        break;
+    }
+    return TRUE;
+}
+#endif

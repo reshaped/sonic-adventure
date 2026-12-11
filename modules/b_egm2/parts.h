@@ -20,7 +20,11 @@ NJS_MATRIX *egg_walker_body_matrix(void);
 void egg_walker_feet_attack(struct task_work *work);
 /* part 0 to 19's place in the world, as the last egg_walker_parts_update
  * left it. part goes unchecked */
+#if REGION <= REGION_JAPAN
 NJS_POINT3 *egg_walker_part_pos(int part);
+#else
+NJS_POINT3 *egg_walker_part_pos(Uint8 part);
+#endif
 /* part PART_BODY is the body, and part PART_COCKPIT the cockpit. leg i's
  * point is part PART_LEGS + i, and its foot part PART_FEET + i */
 #define PART_BODY 0

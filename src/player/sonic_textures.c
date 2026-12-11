@@ -4,6 +4,7 @@
 
 #include "player/textures.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 10
 #define TEXT_2_LENGTH 10
 #define TEXT_3_LENGTH 8
@@ -33,7 +34,9 @@
 #define TEXT_27_LENGTH 14
 #define TEXT_28_LENGTH 14
 #include "player/sonic_textures/text.inc"
+#endif
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME sonic_textures[28] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -43,6 +46,9 @@ static NJS_TEXNAME sonic_textures[28] = {
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0}, {TEXT_24, 0, 0},
     {TEXT_25, 0, 0}, {TEXT_26, 0, 0}, {TEXT_27, 0, 0}, {TEXT_28, 0, 0},
 };
+#else
+static NJS_TEXNAME sonic_textures[28] = {0};
+#endif
 NJS_TEXLIST sonic_texlist = {
 #include "player/sonic_textures/sonic_texlist.inc"
 };

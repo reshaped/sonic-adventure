@@ -39,6 +39,10 @@
 #define TEXT_5_LENGTH 9
 #define TEXT_6_LENGTH 9
 #define TEXT_7_LENGTH 16
+#if REGION > REGION_JAPAN
+#define TEXT_8_LENGTH 15
+#define TEXT_9_LENGTH 13
+#endif
 #include "progress/demo/text.inc"
 
 /* the demos, in pairs of an event's demo and then a demo of recorded pads */
@@ -252,8 +256,19 @@ void demo_set_flags(void)
         event_flag_set(FLAG_E102_BOOSTER);
     }
     event_flag_set(FLAG_BIG_LIFE_BELT);
+#if REGION > REGION_JAPAN
+    last_story = FALSE;
+#endif
 }
 
+#if REGION > REGION_JAPAN
+/* a word of stage.c's bss, after voice_language, that has no name yet.
+ * at 1, Sonic's and Big's demos play other recordings */
+extern int dat_8c754c04;
+#define DEMO_SONIC_OTHER TEXT_8
+#define DEMO_BIG_OTHER TEXT_9
+
+#endif
 void demo_advance(void)
 {
     Sint16 stage;
@@ -280,6 +295,12 @@ void demo_advance(void)
     if (demo_event < 0) {
         switch (character) {
         case CHARACTER_SONIC:
+#if REGION > REGION_JAPAN
+            if (dat_8c754c04 == 1) {
+                loader_read_file(DEMO_SONIC_OTHER, DEMO_RECORDING);
+                break;
+            }
+#endif
             loader_read_file("K_SONIC.bin", DEMO_RECORDING);
             break;
         case CHARACTER_TAILS:
@@ -295,6 +316,12 @@ void demo_advance(void)
             loader_read_file("K_E102.bin", DEMO_RECORDING);
             break;
         case CHARACTER_BIG:
+#if REGION > REGION_JAPAN
+            if (dat_8c754c04 == 1) {
+                loader_read_file(DEMO_BIG_OTHER, DEMO_RECORDING);
+                break;
+            }
+#endif
             loader_read_file("K_BIG.bin", DEMO_RECORDING);
             break;
         }

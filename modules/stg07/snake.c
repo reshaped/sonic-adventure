@@ -412,8 +412,13 @@ static void snake_segment_draw(struct task *task)
     case KIND_BODY:
         object = &snake_body_object;
         break;
+#if REGION <= REGION_JAPAN
     case KIND_JOINT:
     case KIND_JOINT_4:
+#else
+    case KIND_JOINT_4:
+    case KIND_JOINT:
+#endif
     case KIND_NARROW_JOINT:
     case KIND_NARROWER_JOINT:
         object = &snake_joint_object;

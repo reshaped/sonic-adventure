@@ -91,8 +91,13 @@ static NJS_POINT3 garden_spots[GARDEN_COUNT][GARDEN_SPOTS] = {
 
 Uint8 dat_0ca84420[8];
 Sint32 alife_paused;
+#if REGION <= REGION_JAPAN
 /* 12 bytes after alife_paused, which no code reads */
 static Uint8 dat_0ca8442c[12];
+#else
+/* 8 bytes after alife_paused (12 in Japan 1.007), which no code reads */
+static Uint8 dat_0ca8442c[8];
+#endif
 
 static void chao_init(struct task *task);
 static void chao_start(struct task *task);
@@ -164,6 +169,9 @@ static void chao_init(struct task *task)
     work->ang.z = 0;
     chao->spin = 0;
     chao->unk_080 = 0;
+#if REGION > REGION_JAPAN
+    chao->unk_084 = 0;
+#endif
     chao->v_pos = chao->record->v_pos;
     chao->h_pos = chao->record->h_pos;
     chao->growth = chao->record->growth;
@@ -495,6 +503,9 @@ static void chao_step(struct task *task)
             chao_on_vms(task);
             break;
         }
+#if REGION > REGION_JAPAN
+        status_clamp(work, chao);
+#endif
         alife_motion_step(work, chao);
         alife_face_step(work, chao);
         alife_grow_step(work, chao);

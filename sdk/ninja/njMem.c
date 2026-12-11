@@ -32,6 +32,21 @@ void njMemCopy4(void *dst, const void *src, Sint32 num)
     } while (--num != 0);
 }
 
+#if REGION > REGION_JAPAN
+/* njMemCopy2 starts at the next four-byte boundary */
+/* clang-format off */
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#else
+/* @asm open: no inspect rule reads the NOPs its .ALIGN pads with */
+#pragma asm
+        .ALIGN      4
+#pragma endasm
+#endif
+#endif
+/* clang-format on */
+
+#endif
 void njMemCopy2(void *dst, const void *src, Sint32 num)
 {
     do {
@@ -44,6 +59,21 @@ void njMemCopy2(void *dst, const void *src, Sint32 num)
     } while (--num != 0);
 }
 
+#if REGION > REGION_JAPAN
+/* njMemCopy starts at the next four-byte boundary */
+/* clang-format off */
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#else
+/* @asm open: no inspect rule reads the NOPs its .ALIGN pads with */
+#pragma asm
+        .ALIGN      4
+#pragma endasm
+#endif
+#endif
+/* clang-format on */
+
+#endif
 void njMemCopy(void *dst, const void *src, Sint32 num)
 {
 #ifdef DREAMCAST

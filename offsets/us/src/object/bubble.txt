@@ -1,0 +1,11 @@
+datum  bubble_kinds  C  0x00000000  56
+datum  bubble_material  D  0x00000000  16
+datum  bubble_no_material  D  0x00000010  16
+datum  bubble_sprite_texlist  D  0x00000020  8
+datum  bubble_sprite_texanim  D  0x00000028  20
+datum  bubble_sprite  D  0x0000003c  32
+datum  big_bubble_shape  D  0x0000005c  52
+datum  bubble_ripple_alpha  D  0x00000090  4
+datum  bubble_ripple_red  D  0x00000094  4
+datum  bubble_ripple_green  D  0x00000098  4
+datum  bubble_ripple_blue  D  0x0000009c  4

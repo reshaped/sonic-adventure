@@ -19,15 +19,51 @@
 #include "player/target.h"
 #include "progress/progress.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 63
 #define TEXT_2_LENGTH 51
 #define TEXT_3_LENGTH 30
 #define TEXT_4_LENGTH 30
 #define TEXT_5_LENGTH 28
 #define TEXT_6_LENGTH 38
+#else
+#define TEXT_1_LENGTH 64
+#define TEXT_2_LENGTH 52
+#define TEXT_3_LENGTH 31
+#define TEXT_4_LENGTH 31
+#define TEXT_5_LENGTH 78
+#define TEXT_6_LENGTH 71
+#define TEXT_7_LENGTH 38
+#define TEXT_8_LENGTH 40
+#define TEXT_9_LENGTH 65
+#define TEXT_10_LENGTH 71
+#define TEXT_11_LENGTH 40
+#define TEXT_12_LENGTH 44
+#define TEXT_13_LENGTH 70
+#define TEXT_14_LENGTH 71
+#define TEXT_15_LENGTH 40
+#define TEXT_16_LENGTH 42
+#define TEXT_17_LENGTH 59
+#define TEXT_18_LENGTH 55
+#define TEXT_19_LENGTH 43
+#define TEXT_20_LENGTH 44
+#define TEXT_21_LENGTH 29
+#define TEXT_22_LENGTH 23
+#define TEXT_23_LENGTH 18
+#define TEXT_24_LENGTH 26
+#define TEXT_25_LENGTH 25
+#define TEXT_26_LENGTH 39
+#define TEXT_27_LENGTH 32
+#define TEXT_28_LENGTH 33
+#define TEXT_29_LENGTH 31
+#define TEXT_30_LENGTH 36
+#endif
 #include "adv02/handy_key/text.inc"
 
 extern NJS_OBJECT ice_stone_object;
@@ -55,6 +91,11 @@ extern NJS_OBJECT silver_statue_object;
 
 #define RADIUS 50.0F /* the collision record's radius */
 
+#if REGION > REGION_JAPAN
+/* the steps each line of a pickup's message shows */
+#define PICKUP_LINE_STEPS 180
+
+#endif
 /* event flags set while a player holds each stone */
 #define FLAG_HOLDING_WINDY_STONE 48
 #define FLAG_HOLDING_ICE_STONE 49
@@ -138,6 +179,10 @@ void handy_key_step(struct task *task)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* each language's kinds, which differ only in their lines. the lines of
+ * every language are the disc's */
+#endif
 static struct key_kind_info key_kinds[KEY_KINDS] = {
     {0,
      &ice_stone_object,
@@ -164,6 +209,112 @@ static struct key_kind_info key_kinds[KEY_KINDS] = {
      {TEXT_4, NULL, NULL},
      {NULL, NULL, NULL}},
 };
+#if REGION > REGION_JAPAN
+static struct key_kind_info key_kinds_english[KEY_KINDS] = {
+    {0,
+     &ice_stone_object,
+     &ice_stone_action,
+     HELD_ICE_STONE,
+     {TEXT_5, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &windy_stone_object,
+     &windy_stone_action,
+     HELD_WINDY_STONE,
+     {TEXT_6, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &gold_statue_object,
+     NULL,
+     HELD_GOLD_STATUE,
+     {TEXT_7, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &silver_statue_object,
+     NULL,
+     HELD_SILVER_STATUE,
+     {TEXT_8, NULL, NULL},
+     {NULL, NULL, NULL}},
+};
+static struct key_kind_info key_kinds_french[KEY_KINDS] = {
+    {0,
+     &ice_stone_object,
+     &ice_stone_action,
+     HELD_ICE_STONE,
+     {TEXT_9, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &windy_stone_object,
+     &windy_stone_action,
+     HELD_WINDY_STONE,
+     {TEXT_10, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &gold_statue_object,
+     NULL,
+     HELD_GOLD_STATUE,
+     {TEXT_11, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &silver_statue_object,
+     NULL,
+     HELD_SILVER_STATUE,
+     {TEXT_12, NULL, NULL},
+     {NULL, NULL, NULL}},
+};
+static struct key_kind_info key_kinds_spanish[KEY_KINDS] = {
+    {0,
+     &ice_stone_object,
+     &ice_stone_action,
+     HELD_ICE_STONE,
+     {TEXT_13, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &windy_stone_object,
+     &windy_stone_action,
+     HELD_WINDY_STONE,
+     {TEXT_14, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &gold_statue_object,
+     NULL,
+     HELD_GOLD_STATUE,
+     {TEXT_15, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &silver_statue_object,
+     NULL,
+     HELD_SILVER_STATUE,
+     {TEXT_16, NULL, NULL},
+     {NULL, NULL, NULL}},
+};
+static struct key_kind_info key_kinds_german[KEY_KINDS] = {
+    {0,
+     &ice_stone_object,
+     &ice_stone_action,
+     HELD_ICE_STONE,
+     {TEXT_17, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &windy_stone_object,
+     &windy_stone_action,
+     HELD_WINDY_STONE,
+     {TEXT_18, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &gold_statue_object,
+     NULL,
+     HELD_GOLD_STATUE,
+     {TEXT_19, NULL, NULL},
+     {NULL, NULL, NULL}},
+    {0,
+     &silver_statue_object,
+     NULL,
+     HELD_SILVER_STATUE,
+     {TEXT_20, NULL, NULL},
+     {NULL, NULL, NULL}},
+};
+#endif
 
 /* a zero word between the kinds and the shapes, which no code reads */
 static int dat_0cb209c0 = 0;
@@ -198,6 +349,7 @@ struct key_slot key_slots[KEY_KINDS] = {
     {NULL, FALSE},
 };
 
+#if REGION <= REGION_JAPAN
 static char *key_fits_lines[2] = {
     TEXT_5,
     NULL,
@@ -206,6 +358,20 @@ static char *key_wrong_lines[2] = {
     TEXT_6,
     NULL,
 };
+#else
+/* what a key let go at its own lock, and at another's, shows, in each
+ * language. all but the Japanese are disc data, imported later */
+static char *key_fits_lines[2] = {TEXT_21, NULL};
+static char *key_fits_lines_english[2] = {TEXT_22, NULL};
+static char *key_fits_lines_french[2] = {TEXT_23, NULL};
+static char *key_fits_lines_spanish[2] = {TEXT_24, NULL};
+static char *key_fits_lines_german[2] = {TEXT_25, NULL};
+static char *key_wrong_lines[2] = {TEXT_26, NULL};
+static char *key_wrong_lines_english[2] = {TEXT_27, NULL};
+static char *key_wrong_lines_french[2] = {TEXT_28, NULL};
+static char *key_wrong_lines_spanish[2] = {TEXT_29, NULL};
+static char *key_wrong_lines_german[2] = {TEXT_30, NULL};
+#endif
 
 /* a key runs only while no other key of its kind is live, and only where the
  * character has a lock of its kind */
@@ -258,6 +424,7 @@ static void handy_key_reset(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void handy_key_update(struct task *task)
 {
     struct task_work *work = task->work;
@@ -373,6 +540,201 @@ static void handy_key_update(struct task *task)
         }
     }
 }
+#else
+static void handy_key_update(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *lock;
+    NJS_VECTOR to;
+    Float distance;
+    Float nearest_distance;
+    int nearest;
+    int i;
+    NJS_ACTION *action;
+    Float last;
+
+    VARS(work)->frame += FRAME_SPEED;
+    last = -1.0F;
+    /* every kind's frame wraps at the Ice Stone action's last frame */
+    action = &ice_stone_action;
+    if (VARS(work)->frame >= action->motion->nbFrame + last) {
+        VARS(work)->frame -= action->motion->nbFrame + last;
+    }
+    if (!key_slots[KIND(work)].in_lock) {
+        work->flags |= CARRY_WALLS;
+        carry_step_small(task);
+        if (work->flags & CARRY_HELD) {
+            if (VARS(work)->held == FALSE) {
+                /* @bug logic: the second test, TST R2,R2 at 0x0c909c78, is
+                 * of lines_elsewhere's address, which is never null, so it
+                 * never holds. outside the Mystic Ruins a pickup then shows
+                 * lines_elsewhere, which holds no line */
+                if ((stage_get_stage_act() >> 8) == STAGE_MYSTIC_RUINS ||
+                    /* NOLINTNEXTLINE */
+                    !key_kinds[KIND(work)].lines_elsewhere) {
+                    switch (text_language) {
+                    case TEXT_JAPANESE:
+                        message_show_timed_for(key_kinds[KIND(work)].lines,
+                                               PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_ENGLISH:
+                        message_show_timed_for(
+                            key_kinds_english[KIND(work)].lines,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_FRENCH:
+                        message_show_timed_for(
+                            key_kinds_french[KIND(work)].lines,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_SPANISH:
+                        message_show_timed_for(
+                            key_kinds_spanish[KIND(work)].lines,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_GERMAN:
+                        message_show_timed_for(
+                            key_kinds_german[KIND(work)].lines,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    }
+                } else {
+                    switch (text_language) {
+                    case TEXT_JAPANESE:
+                        message_show_timed_for(
+                            key_kinds[KIND(work)].lines_elsewhere,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_ENGLISH:
+                        message_show_timed_for(
+                            key_kinds_english[KIND(work)].lines_elsewhere,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_FRENCH:
+                        message_show_timed_for(
+                            key_kinds_french[KIND(work)].lines_elsewhere,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_SPANISH:
+                        message_show_timed_for(
+                            key_kinds_spanish[KIND(work)].lines_elsewhere,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    case TEXT_GERMAN:
+                        message_show_timed_for(
+                            key_kinds_german[KIND(work)].lines_elsewhere,
+                            PICKUP_LINE_STEPS);
+                        break;
+                    }
+                }
+                if (KIND(work) == KEY_ICE_STONE) {
+                    event_flag_set(FLAG_HOLDING_ICE_STONE);
+                } else if (KIND(work) == KEY_WINDY_STONE) {
+                    event_flag_set(FLAG_HOLDING_WINDY_STONE);
+                }
+                player_set_held_kind(0, key_kinds[KIND(work)].held_kind);
+            }
+            VARS(work)->held = TRUE;
+        } else if (VARS(work)->held == TRUE) {
+#ifdef NONMATCHING
+            /* GCC can't see that nearest is set wherever it is read:
+             * nearest_distance falls from FAR to LOCK_REACH or below only where
+             * the loop sets nearest too */
+            nearest = -1;
+#endif
+            nearest_distance = FAR;
+            for (i = 0; i < KEY_KINDS; i++) {
+                if (lock_slots[i].lock != NULL) {
+                    lock = lock_slots[i].lock->work;
+                    to = lock->pos;
+                    njSubVector(&to, &work->pos);
+                    distance = (to.x * to.x) + (to.y * to.y) + (to.z * to.z);
+                    if (distance < nearest_distance) {
+                        nearest_distance = distance;
+                        nearest = i;
+                    }
+                }
+            }
+            if (nearest_distance <= LOCK_REACH) {
+                if (nearest == KIND(work)) {
+                    switch (text_language) {
+                    case TEXT_JAPANESE:
+                        message_show_timed(key_fits_lines);
+                        break;
+                    case TEXT_ENGLISH:
+                        message_show_timed(key_fits_lines_english);
+                        break;
+                    case TEXT_FRENCH:
+                        message_show_timed(key_fits_lines_french);
+                        break;
+                    case TEXT_SPANISH:
+                        message_show_timed(key_fits_lines_spanish);
+                        break;
+                    case TEXT_GERMAN:
+                        message_show_timed(key_fits_lines_german);
+                        break;
+                    }
+                    /* @hack redundant: a never-run copy of the store below,
+                     * which keeps text_language's address in R9 (MOV.L
+                     * @(..,PC),R9 at 0x0c90974a); without it, R8 takes it
+                     * and 27 of 720 words differ */
+                    if (0) {
+                        key_slots[KIND(work)].in_lock = TRUE;
+                    }
+                    key_slots[KIND(work)].in_lock = TRUE;
+                } else {
+                    switch (text_language) {
+                    case TEXT_JAPANESE:
+                        message_show_timed(key_wrong_lines);
+                        break;
+                    case TEXT_ENGLISH:
+                        message_show_timed(key_wrong_lines_english);
+                        break;
+                    case TEXT_FRENCH:
+                        message_show_timed(key_wrong_lines_french);
+                        break;
+                    case TEXT_SPANISH:
+                        message_show_timed(key_wrong_lines_spanish);
+                        break;
+                    case TEXT_GERMAN:
+                        message_show_timed(key_wrong_lines_german);
+                        break;
+                    }
+                }
+            }
+            /* @hack redundant: a never-run store of the timer, which loads
+             * the lock's offset into FR6 and FR4 for the distance (FMOV.S
+             * @R15,FR6 at 0x0c9099c4); without it, FR4 and FR5, and 21 of
+             * 720 words differ */
+            if (0) {
+                work->timer = 0;
+            }
+            VARS(work)->held = work->timer = 0;
+            if (KIND(work) == KEY_ICE_STONE) {
+                event_flag_clear(FLAG_HOLDING_ICE_STONE);
+            } else if (KIND(work) == KEY_WINDY_STONE) {
+                event_flag_clear(FLAG_HOLDING_WINDY_STONE);
+            }
+            player_set_held_kind(0, 0);
+        } else {
+            /* @hack spelling: work->timer = work->timer + 1, which steers the
+             * same registers as the never-run test above; as work->timer++,
+             * the same 15 of handy_key_update's 403 words differ */
+            work->timer++;
+            if (TASK_TIMER(work) >= LOOSE_STEPS) {
+                task_destroy(task);
+            }
+        }
+    } else {
+        /* @hack redundant: an if on lock_flag's result with nothing in it,
+         * which keeps the call and its test, JSR @R3 at 0x0c909f3e and TST
+         * R0,R0 at 0x0c909f42; without it, 39 of handy_key_update's 403 words
+         * differ */
+        if (lock_flag(KIND(work))) {
+        }
+    }
+}
+#endif
 
 static void handy_key_draw(struct task *task)
 {

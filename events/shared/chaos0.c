@@ -10,6 +10,9 @@
 #include "shared/chaos0.h"
 #include "shared/chaos0_water_textures.h"
 #include "shared/weld.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -701,6 +704,7 @@ static void event_chaos0_step(struct task *task)
     event_chaos0_draw(task);
 }
 
+#if REGION <= REGION_JAPAN
 static void event_chaos0_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -950,6 +954,274 @@ static void event_chaos0_draw(struct task *task)
     njPopMatrix(1);
     draw_set_palette(0);
 }
+#else
+static void event_chaos0_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct chaos0_state *state = VARS(work)->state;
+    Angle ang;
+    int step;
+    /* @hack redundant: 24 bytes of frame that no code reads, of a type unknown,
+     * declared as angles and a point. the image's ADD #-28,R15 reserves them
+     * (0x0cb8163a in EV0002); without them, 2 of 738 words differ */
+    struct angles unused_ang;
+    NJS_POINT3 unused_pos;
+
+    njSetTexture(&event_chaos0_texlist);
+    draw_set_palette(DRAW_PLAYER_PALETTE);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateZ, work->ang.z, ang);
+    TURN_VIA(njRotateX, work->ang.x, ang);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    /* @hack spelling: frame_step read into step inside the switch's
+     * expression, by a comma, so that its load follows the loads SHC hoists
+     * to the switch's head (MOV.L @R3,R4 at 0x0cb818a2 in EV0002); as a
+     * statement before the switch, 9 of 756 words differ */
+    switch (step = frame_step, work->mode) {
+    case CHAOS0_STAND:
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+        njScaleV(NULL, &work->scl);
+        draw_action(event_chaos0_stand_action, VARS(work)->frame);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_PLAY7:
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+        njScaleV(NULL, &work->scl);
+        draw_action(event_chaos0_play7_action, VARS(work)->frame);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_PLAY8:
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+        njScaleV(NULL, &work->scl);
+        draw_action(event_chaos0_play8_action, VARS(work)->frame);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_PLAY9:
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+        njScaleV(NULL, &work->scl);
+        draw_action(event_chaos0_play9_action, VARS(work)->frame);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_PLAY10:
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+        njScaleV(NULL, &work->scl);
+        draw_action(event_chaos0_play10_action, VARS(work)->frame);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_WALK:
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(-0.5F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        draw_action(&event_chaos0_walk_action, VARS(work)->frame);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_SLIDE:
+        if (step != 0) {
+            break;
+        }
+        njSetTexture(&event_chaos0_water_texlist);
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(-0.3F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njScaleV(NULL, &state->puddle_scale);
+        njScale(NULL, 1.0F + (njSin(state->wobble) * CHAOS0_SWAY), 1.0F,
+                1.0F + (njCos(state->wobble) * CHAOS0_SWAY));
+        njDrawObject(&event_chaos0_puddle_object);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_HOP:
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        switch (state->hop) {
+        case 0:
+            event_weld(event_chaos0_welds, event_chaos0_hop0_action,
+                       VARS(work)->frame, CHAOS0_NODES, PLAYER_WELDING);
+            njPushMatrix(NULL);
+            njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+            draw_action(event_chaos0_hop0_action, VARS(work)->frame);
+            njPopMatrix(1);
+            break;
+        case 1:
+            event_weld(event_chaos0_welds, event_chaos0_hop1_action,
+                       VARS(work)->frame, CHAOS0_NODES, PLAYER_WELDING);
+            njPushMatrix(NULL);
+            njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+            draw_action(event_chaos0_hop1_action, VARS(work)->frame);
+            njPopMatrix(1);
+            break;
+        case 2:
+            event_weld(event_chaos0_welds, event_chaos0_hop2_action,
+                       VARS(work)->frame, CHAOS0_NODES, PLAYER_WELDING);
+            njPushMatrix(NULL);
+            njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+            draw_action(event_chaos0_hop2_action, VARS(work)->frame);
+            njPopMatrix(1);
+            break;
+        case 3:
+            event_weld(event_chaos0_welds, event_chaos0_hop3_action,
+                       VARS(work)->frame, CHAOS0_NODES, PLAYER_WELDING);
+            njPushMatrix(NULL);
+            njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+            draw_action(event_chaos0_hop3_action, VARS(work)->frame);
+            njPopMatrix(1);
+            break;
+        }
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    /* @hack spelling: CHAOS0_MELT's and CHAOS0_RISE's cases kept apart, with
+     * the same draw in each, as EV0002 has code for each at 0x0cb81a84 and
+     * 0x0cb81b3c. as one case, the draw runs 180 bytes short and 499 of its
+     * 738 words differ */
+    case CHAOS0_MELT:
+        if (step != 0) {
+            break;
+        }
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njSetTexture(&event_chaos0_texlist);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+        draw_action(event_chaos0_stand_action, VARS(work)->frame);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        njSetTexture(&event_chaos0_water_texlist);
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(state->alpha - 1.0F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njScaleV(NULL, &state->form);
+        njScaleV(NULL, &state->puddle_scale);
+        njDrawObject(&event_chaos0_puddle_object);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_RISE:
+        if (step != 0) {
+            break;
+        }
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(0.1F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njSetTexture(&event_chaos0_texlist);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, state->lift + CHAOS0_BODY_HEIGHT, 0.0F);
+        draw_action(event_chaos0_stand_action, VARS(work)->frame);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        njSetTexture(&event_chaos0_water_texlist);
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(state->alpha - 1.0F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njScaleV(NULL, &state->form);
+        njScaleV(NULL, &state->puddle_scale);
+        njDrawObject(&event_chaos0_puddle_object);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    case CHAOS0_PUDDLE:
+        if (step != 0) {
+            break;
+        }
+        njSetTexture(&event_chaos0_water_texlist);
+        draw_attr_save();
+        draw_attr_set(0, CHAOS0_ATTR);
+        draw_set_material(-0.3F, 0.0F, 0.0F, 0.0F);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njPushMatrix(NULL);
+        njScaleV(NULL, &state->puddle_scale);
+        njScale(NULL, 1.0F + (njSin(state->wobble) * CHAOS0_SWAY), 1.0F,
+                1.0F + (njCos(state->wobble) * CHAOS0_SWAY));
+        njDrawObject(&event_chaos0_puddle_object);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        draw_attr_restore();
+        break;
+    }
+    njPopMatrix(1);
+    draw_set_palette(0);
+}
+#endif
 
 static void event_chaos0_destroy(struct task *task)
 {

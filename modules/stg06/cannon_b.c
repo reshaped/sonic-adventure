@@ -521,6 +521,10 @@ static void cannon_b_run(struct task *task)
         }
         break;
     }
+#if REGION > REGION_JAPAN
+    case CANNON_B_OPEN:
+        break;
+#endif
     case CANNON_B_AIMING: {
         Sint16 *at_yaw;
         Sint16 *at_pitch;
@@ -609,11 +613,13 @@ static void cannon_b_run(struct task *task)
         }
         break;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: CANNON_B_OPEN's case last, which keeps the closed case's
      * target in R1 (0x0c91178e); first, R2 takes it and 2 of 485 words
      * differ */
     case CANNON_B_OPEN:
         break;
+#endif
     }
     /* @hack spelling: the pull negated and added, FNEG and FADD at 0x0c911b00
      * and 0x0c911b02; with -=, SHC subtracts, the function ends 2 bytes early

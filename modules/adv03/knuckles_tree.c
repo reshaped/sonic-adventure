@@ -48,12 +48,16 @@ void knuckles_tree_step(struct task *task)
     switch (work->mode) {
     case TREE_INIT:
         collision_init(task, knuckles_tree_shape, COLLISION_OBJECT, 1, 1);
+#if REGION <= REGION_JAPAN
         /* @bug logic: stores the draw in task->destructor, where task->draw
          * is meant, and the next line stores the destructor over it. the
          * image keeps only the load of knuckles_tree_draw's address (MOV.L
          * at 0x0c901afe). task->draw stays NULL, so the tree doesn't show under
          * the pause menu */
         task->destructor = knuckles_tree_draw;
+#else
+        task->draw = knuckles_tree_draw;
+#endif
         task->destructor = knuckles_tree_destroy;
         work->mode = TREE_STANDING;
         break;

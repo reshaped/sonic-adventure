@@ -180,7 +180,9 @@ extern Sint16 continue_timer; /* frames until the continue screen quits */
 #ifdef EFFECT_PARTICLE_H
 extern struct particle stage_particles[PARTICLE_COUNT];
 #endif
+#if REGION <= REGION_JAPAN
 extern int dat_8c75b734;
+#endif
 /* the task that runs the stage module's step, or NULL in a stage without
  * one */
 extern struct task *stage_task;

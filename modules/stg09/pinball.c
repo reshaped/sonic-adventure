@@ -1,15 +1,24 @@
+#if REGION <= REGION_JAPAN
 /* Casinopolis's pinball state, ring payouts, table countdowns and StartShot,
  * the launcher. the first table is act 2, and the second act 3 */
+#else
+/* Casinopolis's pinball state, ring payouts and table countdowns. the first
+ * table is act 2, and the second act 3 */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <stdlib.h>
 
 #include "camera/camera.h"
+#if REGION <= REGION_JAPAN
 #include "collision/collision.h"
+#endif
 #include "draw/draw.h"
 #include "draw/model.h"
 #include "hud/hud.h"
+#if REGION <= REGION_JAPAN
 #include "object/common.h"
+#endif
 #include "object/ring.h"
 #include "player/player.h"
 #include "sound/sound.h"
@@ -21,7 +30,9 @@
 #include "system/task.h"
 #include "system/texlists.h" /* NOLINT(misc-include-cleaner) */
 #include "system/util.h"
+#if REGION <= REGION_JAPAN
 #include "vmu/vibration.h"
+#endif
 
 extern NJS_MODEL countdown_model;
 
@@ -38,7 +49,9 @@ extern NJS_MODEL countdown_model;
 
 #define STEPS_PER_SECOND 60
 
+#if REGION <= REGION_JAPAN
 #define SE_LAUNCH 248
+#endif
 #define SE_COUNTDOWN_OVER 243
 
 struct pinball_history_entry {
@@ -83,6 +96,7 @@ NJS_SPRITE card_white_sprite = {
 
 static struct pinball_history_entry pinball_history[HISTORY_ENTRIES] = {0};
 static Uint8 pinball_history_index = 0;
+#if REGION <= REGION_JAPAN
 /* a word the image holds here, which no code reads */
 static Uint32 dat_0caf21dc = 0;
 
@@ -98,6 +112,7 @@ static struct collision_shape start_shot_shape = {
     0,
     NULL,
 };
+#endif
 
 /* the entry restored is the one after pinball_history_index. once the
  * history has wrapped, that is the second oldest */
@@ -356,18 +371,31 @@ void pinball_act2_countdown1_step(struct task *task)
         if (!--TASK_TIMER(work)) {
             task_kill(task);
             casino_flags &= ~CASINO_COUNTDOWN_ACT2_1;
+#if REGION <= REGION_JAPAN
             /* @hack redundant: the test of task->child as a select of TRUE or
              * FALSE, which has the else's call load task_step_children's
              * address into R2 (MOV.L and JSR @R2 at 0x0c901858). as a plain
              * test, R1 takes it, and 2 of 141 words differ */
+#else
+            /* @hack redundant: the test of task->child as a select of TRUE or
+             * FALSE, which has the else's call load task_step_children's
+             * address into R2 (MOV.L and JSR @R2 at 0x0c90174c). as a plain
+             * test, R1 takes it, and 2 of 130 words differ */
+#endif
         } else if (task->child == NULL ? TRUE : FALSE) {
             /* once the countdown's rings are all gone, put them out again,
              * fire both Houdai and give 20 rings */
             for (i = 0; i < PINBALL_RING_PLACES; i++) {
                 ring = task_create_child(TASK_WORK, ring_step, task)->work;
+#if REGION <= REGION_JAPAN
                 ring->pos.x = pinball_ring_places[i].x;
                 ring->pos.y = pinball_ring_places[i].y;
                 ring->pos.z = pinball_ring_places[i].z;
+#else
+                ring->pos.x = pinball_ring_places[i][0];
+                ring->pos.y = pinball_ring_places[i][1];
+                ring->pos.z = pinball_ring_places[i][2];
+#endif
             }
             casino_flags |= CASINO_HOUDAI_L_FIRES;
             casino_flags |= CASINO_HOUDAI_R_FIRES;
@@ -539,6 +567,7 @@ void pinball_act3_countdown3_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void start_shot_destroy(struct task *task)
 {
 }
@@ -572,3 +601,5 @@ void start_shot_step(struct task *task)
     task->step = start_shot_run;
     task->destructor = start_shot_destroy;
 }
+
+#endif

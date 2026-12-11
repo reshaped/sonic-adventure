@@ -18,7 +18,9 @@
 #include "sound/stream.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION <= REGION_JAPAN
 #include "system/history.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texlists.h"
@@ -196,8 +198,13 @@ enum title_choice {
  * VOICE_LEAVING plays as the title writes its mail to the card and leaves
  * for LOADER.BIN. VOICE_NO_SETTINGS plays when the console holds no
  * internet settings to send the mail with */
+#if REGION <= REGION_JAPAN
 #define VOICE_LEAVING 0x497
 #define VOICE_NO_SETTINGS 0x499
+#else
+#define VOICE_LEAVING 616
+#define VOICE_NO_SETTINGS 618
+#endif
 
 #define DEBUG_STAGES 76 /* the rows of title_debug_stages */
 #define DEBUG_ROWS 13 /* the stage rows the menu shows at once */
@@ -711,6 +718,7 @@ static void title_set_stage(void)
 
 Sint16 title_step(void)
 {
+#if REGION <= REGION_JAPAN
     int entry;
     Uint16 plays;
     Uint16 clears;
@@ -719,6 +727,10 @@ Sint16 title_step(void)
     Uint8 *counts;
     Uint8 *clear_counts;
     int at;
+#else
+    Uint16 *chosen;
+    int character;
+#endif
     int speed;
     int step;
 
@@ -891,6 +903,7 @@ Sint16 title_step(void)
         }
         pad_enable();
         pad_scan();
+#if REGION <= REGION_JAPAN
         /* up, y and b held, without x or a, print the choice's plays and
          * clears */
         if ((pad_records[0].on & PDD_DGT_KU) &&
@@ -925,6 +938,7 @@ Sint16 title_step(void)
             njPrintD(NJM_LOCATION(34, 25), plays, 5);
             njPrintD(NJM_LOCATION(34, 26), clears, 5);
         }
+#endif
         title_move_choice();
         if (PAD_BUTTONS(pad_press_live[0], pad_choose_buttons)) {
             if ((pad_held_live[0] & PDD_DGT_TX) &&
@@ -1002,6 +1016,7 @@ Sint16 title_step(void)
             title_mode = TITLE_CONTROLS_TO_RULES;
             sound_play(SE_CHOOSE, 0, 0, 0);
             title_timer = PAGE_FRAMES;
+#if REGION <= REGION_JAPAN
             entry = title_characters[title_choice];
             if (entry > CHARACTER_TIKAL) {
                 entry--;
@@ -1010,6 +1025,7 @@ Sint16 title_step(void)
                 entry--;
             }
             history_count_play(entry);
+#endif
         }
         title_draw_controls();
         break;
@@ -1395,7 +1411,9 @@ static void title_fade_draw_white(void)
     NJS_POINT2COL polygon;
     int alpha = 255 - title_fade_level;
     Uint32 color;
+#if REGION <= REGION_JAPAN
     Uint32 attr;
+#endif
 
     if (alpha <= 0) {
         return;
@@ -1414,8 +1432,16 @@ static void title_fade_draw_white(void)
     polygon.col = colors;
     polygon.tex = NULL;
     polygon.num = 4;
+#if REGION <= REGION_JAPAN
     attr = color == 0xffffffff ? NJD_FILL : NJD_FILL | NJD_TRANSPARENT;
     njDrawPolygon2D(&polygon, 4, -0.01F, attr);
+#else
+    if (color == 0xffffffff) {
+        njDrawPolygon2D(&polygon, 4, -0.01F, NJD_FILL);
+    } else {
+        njDrawPolygon2D(&polygon, 4, -0.01F, NJD_FILL | NJD_TRANSPARENT);
+    }
+#endif
 }
 
 /* draw the loading screen with the fade's alpha: opaque at a level of 0,

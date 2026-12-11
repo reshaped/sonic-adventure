@@ -32,10 +32,17 @@ extern NJS_TEXLIST highway_bg_texlist;
 extern NJS_TEXLIST highway_bg01_texlist;
 extern NJS_TEXLIST highway_bg02_texlist;
 extern NJS_TEXLIST highway_bg03_texlist;
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT highway_bg_object;
 extern NJS_OBJECT highway_bg01_object;
 extern NJS_OBJECT highway_bg02_object;
 extern NJS_OBJECT highway_bg03_object;
+#else
+extern NJS_OBJECT highway_bg_object[];
+extern NJS_OBJECT highway_bg01_object[];
+extern NJS_OBJECT highway_bg02_object[];
+extern NJS_OBJECT highway_bg03_object[];
+#endif
 
 /* the stage task's work->mode once act 2 has loaded the cars' textures */
 #define CARS_LOADED 3
@@ -480,6 +487,7 @@ static void highway_sky_run(struct task *task)
 /* the sky task's draw, which its step also calls. each act's SKY_START loads
  * its sky's textures and sets its fog, clip and light. SKY_DRAW draws the
  * sky around the camera with fog off */
+#if REGION <= REGION_JAPAN
 static void highway_sky_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -622,6 +630,138 @@ static void highway_sky_draw(struct task *task)
     }
     draw_control_restore();
 }
+#else
+static void highway_sky_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *camera;
+
+    /* @hack spelling: camera assigned in the test, which holds it in R10
+     * (0x0c90c23c); assigned first, it takes R11, and 16 of 426 words differ */
+    if ((camera = camera_work) == NULL) {
+        return;
+    }
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * start, which loads its sky's textures and sets the fog, the clip and
+     * the light. the second picture's pass calls this as the frame left the
+     * sky, so it draws only a drawing mode */
+    if (frame_redrawing && work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
+    draw_control_save();
+    draw_control_set(NJD_CONTROL_3D_NO_CLIP_CHECK);
+    draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);
+    switch (work->mode) {
+    case SKY_MODE(0, SKY_START):
+        njSetBackColor(0, 0, 0);
+        texture_load_pvm("bg_highway", &highway_bg_texlist);
+        texture_load_pvm("bg_highway01", &highway_bg01_texlist);
+        njSetFogColor(0);
+        if (get_character() == CHARACTER_SONIC) {
+            njClipZ(-3.0F, -2000.0F);
+            njGenerateFogTable3(highway_fog_table, -1900.0F, -2400.0F);
+        } else {
+            njClipZ(-3.0F, -2500.0F);
+            njGenerateFogTable3(highway_fog_table, -1850.0F, -2200.0F);
+        }
+        njSetFogTable(highway_fog_table);
+        njFogDisable();
+        njSetLightIntensity(&dir_light, 0.7F, 0.6F, 0.2F);
+        njSetLightColor(&dir_light, 1.0F, 1.0F, 1.0F);
+        njSetLightDirection(&dir_light, 0.5F, -0.866025F, 0.0F);
+        work->mode = SKY_MODE(0, SKY_DRAW);
+        /* falls through, so the sky draws from the step it starts */
+    case SKY_MODE(0, SKY_DRAW):
+        njFogDisable();
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &camera->pos);
+        njSetTexture(&highway_bg_texlist);
+        draw_model(highway_bg_object->model);
+        njSetTexture(&highway_bg01_texlist);
+        draw_model(highway_bg01_object->model);
+        njPopMatrix(1);
+        njFogEnable();
+        break;
+    case SKY_MODE(0, SKY_RESET):
+        highway_sky_destroy(task);
+        work->mode = 0;
+        break;
+    case SKY_MODE(1, SKY_START):
+        njSetBackColor(0, 0, 0);
+        texture_load_pvm("bg_highway", &highway_bg_texlist);
+        texture_load_pvm("bg_highway02", &highway_bg02_texlist);
+        njSetFogColor(0x00300020);
+        njGenerateFogTable3(highway_fog_table, -1000.0F, -2000.0F);
+        njSetFogTable(highway_fog_table);
+        njFogEnable();
+        njClipZ(-3.0F, -2000.0F);
+        njSetLightIntensity(&dir_light, 1.0F, 0.8F, 0.3F);
+        njSetLightColor(&dir_light, 1.0F, 0.9F, 0.9F);
+        njSetLightDirection(&dir_light, 1.0F, 0.0F, 0.0F);
+        work->mode = SKY_MODE(1, SKY_DRAW);
+        /* falls through, so the sky draws from the step it starts */
+    case SKY_MODE(1, SKY_DRAW):
+        task_step_children(task);
+        njFogDisable();
+        if (player_work[0]->pos.y > ACT1_SKY_LOW) {
+            njPushMatrix(NULL);
+            njTranslateV(NULL, &camera->pos);
+            njSetTexture(&highway_bg_texlist);
+            draw_model(highway_bg_object->model);
+            /* bg02 draws lowered from the camera by 10000 and by a fifth
+             * of the camera's y */
+            njTranslate(NULL, 0.0F, -(camera->pos.y * 0.2F) - 10000.0F, 0.0F);
+            njSetTexture(&highway_bg02_texlist);
+            draw_model(highway_bg02_object->model);
+            njPopMatrix(1);
+        }
+        njFogEnable();
+        break;
+    case SKY_MODE(1, SKY_RESET):
+        highway_sky_destroy(task);
+        work->mode = 0;
+        break;
+    case SKY_MODE(2, SKY_START):
+        njSetBackColor(0x001040, 0x401074, 0x807474);
+        njClipZ(-3.0F, -700.0F);
+        njSetFogColor(0xff7fb2e5);
+        njGenerateFogTable3(highway_fog_table, -600.0F, -1000.0F);
+        njSetFogTable(highway_fog_table);
+        njFogEnable();
+        texture_load_pvm("bg_highway03", &highway_bg03_texlist);
+        njSetLightIntensity(&dir_light, 0.65F, 0.8F, 0.35F);
+        njSetLightColor(&dir_light, 1.0F, 0.9F, 0.9F);
+        njSetLightDirection(&dir_light, 0.866025F, -0.5F, 0.0F);
+        work->mode = SKY_MODE(2, SKY_DRAW);
+        /* falls through, so the sky draws from the step it starts */
+    case SKY_MODE(2, SKY_DRAW):
+        njClipZ(-3.0F, -1100.0F);
+        njSetTexture(&highway_bg03_texlist);
+        njFogDisable();
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &camera->pos);
+        draw_model(highway_bg03_object->model);
+        njPopMatrix(1);
+        njFogEnable();
+        njClipZ(-3.0F, -700.0F);
+        break;
+    case SKY_MODE(2, SKY_RESET):
+        highway_sky_destroy(task);
+        work->mode = 0;
+        break;
+    default:
+        /* @bug memory: a mode past 8 would hand the task itself to heap_free
+         * (JSR at 0x0c90c722). tasks come from task_init's pool, not from
+         * heap_alloc. Speed Highway's three acts give modes 0 to 8.
+         * highway_sky_run sets a mode past them only for an act of 3 or more */
+        heap_free(task);
+        break;
+    }
+    draw_control_restore();
+}
+#endif
 
 /* release the sky textures in an act's SKY_DRAW or SKY_RESET, the modes
  * that hold them. in act 2's, also turn the fog off */

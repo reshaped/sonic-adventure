@@ -20,10 +20,26 @@
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/texture.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 45
 #define TEXT_2_LENGTH 8
+#else
+#define TEXT_1_LENGTH 46
+#define TEXT_2_LENGTH 9
+#define TEXT_3_LENGTH 61
+#define TEXT_4_LENGTH 71
+#define TEXT_5_LENGTH 70
+#define TEXT_6_LENGTH 51
+#define TEXT_7_LENGTH 9
+#define TEXT_8_LENGTH 25
+#define TEXT_9_LENGTH 26
+#define TEXT_10_LENGTH 19
+#endif
 #include "adv00/employee_card/text.inc"
 
 /* @hack spelling: event_flags[FLAG_SONIC_SS_ENTRANCE_HIGHWAY] under a name of
@@ -44,6 +60,11 @@ extern NJS_ACTION employee_card_action;
 /* player 0's held kind while carrying the card */
 #define HELD_CARD 3
 
+#if REGION > REGION_JAPAN
+/* the steps each line of Sonic's line on finding the card shows */
+#define FOUND_LINE_STEPS 180
+
+#endif
 /* music played when the reader accepts the card */
 #define MUSIC_READER MUSIC_ITEM1
 
@@ -93,6 +114,7 @@ static struct collision_shape employee_card_shapes[] = {
 };
 /* clang-format on */
 
+#if REGION <= REGION_JAPAN
 /* Sonic's line when he picks up the card, and the reader's message */
 static char *employee_card_found[] = {
     TEXT_1,
@@ -102,6 +124,36 @@ static char *employee_card_checked[] = {
     TEXT_2,
     NULL,
 };
+#else
+/* Sonic's line when he picks up the card, and the reader's message, in each
+ * language */
+static char *employee_card_found_japanese[] = {
+    TEXT_1,
+    NULL,
+};
+static char *employee_card_found_english[] = {TEXT_3, NULL};
+static char *employee_card_found_french[] = {TEXT_4, NULL};
+static char *employee_card_found_spanish[] = {TEXT_5, NULL};
+static char *employee_card_found_german[] = {TEXT_6, NULL};
+static char *employee_card_checked_japanese[] = {
+    TEXT_2,
+    NULL,
+};
+static char *employee_card_checked_english[] = {TEXT_7, NULL};
+static char *employee_card_checked_french[] = {TEXT_8, NULL};
+static char *employee_card_checked_spanish[] = {TEXT_9, NULL};
+static char *employee_card_checked_german[] = {TEXT_10, NULL};
+static char **employee_card_found[TEXT_LANGUAGES] = {
+    employee_card_found_japanese, employee_card_found_english,
+    employee_card_found_french,   employee_card_found_spanish,
+    employee_card_found_german,
+};
+static char **employee_card_checked[TEXT_LANGUAGES] = {
+    employee_card_checked_japanese, employee_card_checked_english,
+    employee_card_checked_french,   employee_card_checked_spanish,
+    employee_card_checked_german,
+};
+#endif
 
 /* the z of each of the reader's spots */
 static Float employee_card_reader_z[READER_SPOTS] = {1320.0F, 1360.0F, 1400.0F};
@@ -128,6 +180,7 @@ static Bool employee_card_at_reader(NJS_POINT3 *pos)
 
 /* TRUE for Sonic while FLAG_SONIC_SS_CARD is set and
  * FLAG_SONIC_SS_ENTRANCE_HIGHWAY isn't */
+#if REGION <= REGION_JAPAN
 /* NOLINTNEXTLINE(clang-diagnostic-strict-prototypes) */
 static Bool employee_card_available()
 {
@@ -148,6 +201,29 @@ static Bool employee_card_available()
         return FALSE;
     }
 }
+#else
+/* NOLINTNEXTLINE(clang-diagnostic-strict-prototypes) */
+static Bool employee_card_available()
+{
+    switch (player_get_character(0)) {
+    case CHARACTER_SONIC:
+        /* @hack spelling: & for &&, with which SHC reads both flags and ands
+         * them without a branch (AND R3,R0 at 0x0c900d76). every store to the
+         * two flags is 1 or 0, so & and && agree. with &&, employee_card_draw
+         * moves, and 20 of the function's 34 words differ */
+        return event_flags[FLAG_SONIC_SS_CARD] &
+               !event_flags[FLAG_SONIC_SS_ENTRANCE_HIGHWAY];
+    case CHARACTER_TAILS:
+    case CHARACTER_KNUCKLES:
+    case CHARACTER_AMY:
+    case CHARACTER_E102:
+    case CHARACTER_BIG:
+    default:
+        break;
+    }
+    return FALSE;
+}
+#endif
 
 static void employee_card_draw(struct task *task)
 {
@@ -186,6 +262,7 @@ static void employee_card_destroy(struct task *task)
     task->placement->flags &= ~PLACEMENT_HELD;
 }
 
+#if REGION <= REGION_JAPAN
 static void employee_card_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -296,6 +373,114 @@ static void employee_card_step(struct task *task)
         break;
     }
 }
+#else
+static void employee_card_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    if (placement_editing(task)) {
+        employee_card_draw(task);
+        return;
+    }
+    switch (work->mode) {
+    case CARD_PLACED:
+    case CARD_DROPPED:
+        /* @hack spelling: the frame advanced in the test, which SHC compares
+         * from FR2, where the sum is (FCMP/GT at 0x0c900fa2). as a statement of
+         * its own, SHC reads the frame back to compare it, and 78 of 338 words
+         * differ */
+        if ((VARS(work)->frame += CARD_SPIN) >=
+            VARS(work)->action->motion->nbFrame) {
+            VARS(work)->frame = 0.0F;
+        }
+        carry_step_small(task);
+        employee_card_draw(task);
+        if (work->flags & CARRY_HELD) {
+            player_set_held_kind(0, HELD_CARD);
+            work->mode = CARD_HELD;
+            message_show_timed_for(employee_card_found[text_language],
+                                   FOUND_LINE_STEPS);
+        }
+        if (work->mode == CARD_DROPPED) {
+            TASK_TIMER(work)++;
+            if (TASK_TIMER(work) > CARD_WAIT) {
+                task_kill(task);
+            }
+        }
+        break;
+    case CARD_HELD:
+        VARS(work)->frame = 0.0F;
+        work->ang.y = -player_work[0]->ang.y;
+        carry_step_small(task);
+        employee_card_draw(task);
+        if (!(work->flags & CARRY_HELD)) {
+            player_set_held_kind(0, 0);
+            work->mode = CARD_DROPPED;
+            TASK_TIMER(work) = 0;
+            task->placement->flags &= ~PLACEMENT_HELD;
+        } else {
+            placement_hold(task);
+            if (!event_flag_check(FLAG_SONIC_SS_ENTRANCE_HIGHWAY) &&
+                (Uint8)stage_get_stage_act() == STATION_SQUARE_STATION) {
+                if (!employee_card_at_reader(&work->pos)) {
+                    break;
+                }
+                sonic_ss_entrance_highway = 1;
+                VARS(work)->fade = 0.0F;
+                message_show_timed(employee_card_checked[text_language]);
+                stream_request_interlude(MUSIC_READER);
+                TASK_TIMER(work) = 0;
+            }
+        }
+        break;
+    case CARD_READ:
+        /* @hack spelling: the frame advanced in the test, as above (FCMP/GT at
+         * 0x0c90111e). as a statement of its own, 122 of 338 words differ */
+        if ((VARS(work)->frame += 1.0F) >=
+            VARS(work)->action->motion->nbFrame) {
+            VARS(work)->frame = 0.0F;
+        }
+        work->scl.y += 0.02F;
+        work->scl.x = 2.0F - work->scl.x;
+        VARS(work)->fade -= 0.005F;
+        if (VARS(work)->fade <= -1.0F) {
+            VARS(work)->fade = -1.0F;
+            work->mode = CARD_GONE;
+        }
+        work->pos.y += 0.15F;
+        employee_card_fade_draw(task);
+        TASK_TIMER(work)++;
+        if (TASK_TIMER(work) > 6) {
+            NJS_VECTOR speed = {0.0F, 0.0F, 0.0F};
+            Float y;
+
+            speed.x = ((rand() * RAND_SCALE) - 0.5F) * 2.0F;
+            speed.y = ((rand() * RAND_SCALE) - 0.5F) * 2.0F;
+            speed.z = ((rand() * RAND_SCALE) - 0.5F) * 2.0F;
+            y = work->pos.y;
+            work->pos.y += 8.0F;
+            sparkle_create(&work->pos, &speed, 0.3F, 0x38e);
+            work->pos.y = y;
+            TASK_TIMER(work) = 0;
+        }
+        break;
+    case CARD_ALREADY_HELD:
+        break;
+    case CARD_GONE:
+        placement_kill(task);
+        break;
+    case CARD_HIDDEN:
+        if (employee_card_available()) {
+            work->mode = CARD_PLACED;
+            task->draw = employee_card_draw;
+        }
+        break;
+    }
+}
+#endif
 
 void employee_card_init(struct task *task)
 {

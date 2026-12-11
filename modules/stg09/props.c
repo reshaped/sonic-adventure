@@ -1,4 +1,9 @@
+#if REGION <= REGION_JAPAN
 /* the O TELEPOT teleporter, and the props the object list names */
+#else
+/* the O TELEPOT teleporter. the props the object list names are in
+ * prop_steps.c */
+#endif
 #include <mathf.h>
 #include <ninja.h>
 #include <sg_xpt.h>
@@ -39,6 +44,7 @@ extern NJS_OBJECT telepot_object;
 extern NJS_MESHSET telepot_meshsets[];
 extern NJS_MESHSET telepot_child_meshsets[];
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT light_a_object;
 extern NJS_OBJECT light_b_object;
 extern NJS_OBJECT fk_a_object;
@@ -92,6 +98,7 @@ extern NJS_OBJECT shwhd_object;
 extern NJS_OBJECT neokab_object;
 extern NJS_MESHSET neokab_meshsets[2];
 
+#endif
 /* placement_try_leave_by's squared range: about 600 from the camera or
  * player 0 */
 #define RANGE 360010.0F
@@ -144,6 +151,7 @@ static struct collision_shape telepot_shape = {
  * ends. NULL while none holds */
 static struct task *telepot_holder = NULL;
 
+#if REGION <= REGION_JAPAN
 static struct collision_shape flower_a_shape = {
     SHAPE_RECTANGLE,
     0,
@@ -422,6 +430,7 @@ static struct uv_shift neokab_shifts[6] = {
 #include "stg09/props/neokab_shifts.inc"
 };
 
+#endif
 static void telepot_destroy(struct task *task);
 static void telepot_run(struct task *task);
 static void telepot_draw(struct task *task);
@@ -779,6 +788,7 @@ Bool telepot_holding(void)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 void light_a_step(struct task *task)
 {
     scaled_zxy_prop_start(task, &light_a_object);
@@ -972,3 +982,5 @@ void neokab_step(struct task *task)
 {
     shift_prop_start(task, &neokab_object, neokab_shifts, 2, 3);
 }
+
+#endif

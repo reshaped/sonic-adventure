@@ -183,9 +183,14 @@ static void catapult_posts_close(struct task_work *work)
 /* swing the first post's arm, and turn the second's to match */
 static void catapult_swing(struct task_work *work)
 {
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *post = FIRST_POST(work);
     NJS_OBJECT *arm = post->child;
     NJS_OBJECT *other_arm = post->sibling->child;
+#else
+    NJS_OBJECT *arm = FIRST_POST(work)->child;
+    NJS_OBJECT *other_arm = FIRST_POST(work)->sibling->child;
+#endif
 
     if (work->mode == CATAPULT_HOLD) {
         switch (work->submode) {
@@ -287,6 +292,12 @@ void catapult_step(struct task *task)
     Angle heading;
     NJS_ACTION *action;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of player_set_mode, which SHC 5.1
+     * counts when it deals registers: FLDI1 FR14 then comes before FLDI0 FR15
+     * at 0x0c90337a, as in the image; without it, 2 of 454 words differ */
+    (void)player_set_mode;
+#endif
     if (placement_try_leave_by(task, CATAPULT_RANGE)) {
         return;
     }
@@ -344,10 +355,17 @@ void catapult_step(struct task *task)
                 }
             }
             catapult_swing(work);
+#if REGION <= REGION_JAPAN
             /* @hack spelling: the goto into the next case's draw, which keeps
              * player_set_mode in R10 and 0x8000 in R11 from 0x0c9034ae; as a
              * call of catapult_draw and a break, the two trade and 16 of 375
              * words differ */
+#else
+            /* @hack spelling: the goto into the next case's draw, which has SHC
+             * 5.1 load player_set_mode's address into R11 at 0x0c903374, as the
+             * image does; as a call of catapult_draw and a break, 19 of 454
+             * words differ */
+#endif
             goto draw;
         case CATAPULT_NEAR_PLAYER:
             if (njDistanceP2P(&work->pos, &player_work[0]->pos) >
@@ -416,9 +434,16 @@ void catapult_step(struct task *task)
             catapult_draw(task);
             break;
         case CATAPULT_IDLE:
+#if REGION <= REGION_JAPAN
             /* @hack redundant: never-run stores to speed, which give 1 R9 and
              * player_set_mode's address R10 (0x0c9034aa, 0x0c9034b2), which
              * otherwise trade; without it, 14 of 375 words differ */
+#else
+            /* @hack redundant: never-run stores to speed, which give 1 R9 and
+             * player_set_mode's address R10 (MOV #1,R9 at 0x0c903370, MOV.L at
+             * 0x0c903376), which otherwise trade; without them, 14 of 454 words
+             * differ */
+#endif
             if (0) {
                 speed.y = 1.0F;
                 speed.z = 1.0F;

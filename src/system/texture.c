@@ -4,6 +4,9 @@
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <stdio.h>
+#if REGION > REGION_JAPAN
+#include <string.h>
+#endif
 
 #include "adv00/land0_textures.h"
 #include "adv00/land1_textures.h"
@@ -115,6 +118,9 @@
 #include "stg10/pom.h"
 #include "stg12/pvms.h"
 #include "system/loader.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/prs.h"
 #include "system/texlists.h"
 #include "system/texture.h"
@@ -140,6 +146,7 @@
 #define TRIES 3
 #define OPEN_WAIT 1000
 
+#if REGION <= REGION_JAPAN
 /* the room a file is read into below the end of its area: its size,
  * rounded up to a multiple of 256 */
 /* @bug memory: the read's last sector writes up to 1792 bytes past the
@@ -155,6 +162,35 @@
 #define FILE_ROOM(size) (SECTORS(size) * SECTOR_SIZE)
 #else
 #define FILE_ROOM(size) (((size) + 255) & ~255)
+#endif
+#else
+/* the most textures of one list load_texlist renames */
+#define TEXTURE_RENAMES 64
+
+/* the files of the regular set's CON_REGULAR in languages but Japanese, and
+ * the texture files texture_renames names */
+#define TEXT_1_LENGTH 13
+#define TEXT_2_LENGTH 13
+#define TEXT_3_LENGTH 13
+#define TEXT_4_LENGTH 13
+#define TEXT_5_LENGTH 13
+#define TEXT_6_LENGTH 13
+#define TEXT_7_LENGTH 12
+#define TEXT_8_LENGTH 14
+#include "system/texture/text.inc"
+#define CON_REGULAR_LATIN TEXT_1
+#define OBJ_AL_RACE_LATIN TEXT_2
+#define CHAO_HYOUJI_ENGLISH TEXT_3
+#define CHAO_HYOUJI_FRENCH TEXT_4
+#define CHAO_HYOUJI_SPANISH TEXT_5
+#define CHAO_HYOUJI_GERMAN TEXT_6
+#define RENAMED_TEXTURE TEXT_7
+#define RENAMED_TEXTURE_FILE TEXT_8
+
+/* the room a file is read into below the end of its area: its whole
+ * sectors, so the read ends at the area's end (Japan's room, the size
+ * rounded up to 256, let the last sector's read write past it) */
+#define FILE_ROOM(size) (SECTORS(size) * SECTOR_SIZE)
 #endif
 
 static Sint32 load_prs(char *name, NJS_TEXLIST *texlist);
@@ -549,6 +585,20 @@ static struct texture_pvm *character_pvms[CHARACTER_COUNT] = {
     tikal_pvms, amy_pvms,    e102_pvms,  big_pvms,
 };
 
+#if REGION > REGION_JAPAN
+/* a texture whose file a text language replaces: in that language,
+ * load_texlist loads the texture named name from the file rename */
+struct texture_rename {
+    int language;
+    char *name;
+    char *rename;
+};
+
+static struct texture_rename texture_renames[] = {
+    {TEXT_JAPANESE, RENAMED_TEXTURE, RENAMED_TEXTURE_FILE},
+};
+
+#endif
 /* the acts' pvms. an act_textures takes count of them, from the one its
  * pvms points at */
 static struct texture_pvm beach_act_pvms[] = {
@@ -803,6 +853,44 @@ static struct act_textures *act_list[] = {
     NULL,
 };
 
+#if REGION > REGION_JAPAN
+/* njLoadTexture, with each texture that texture_renames names for the
+ * current text language loaded from its file there. the list keeps its own
+ * names afterwards */
+static void load_texlist(NJS_TEXLIST *texlist)
+{
+    NJS_TEXNAME *renamed[TEXTURE_RENAMES];
+    void *names[TEXTURE_RENAMES];
+    NJS_TEXNAME *textures;
+    int count;
+    int renames;
+    int i;
+    int j;
+
+    renames = 0;
+    textures = texlist->textures;
+    count = texlist->nbTexture;
+    for (i = 0; i < count && renames < TEXTURE_RENAMES - 1; i++) {
+        /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
+        for (j = 0; j < sizeof(texture_renames) / sizeof(texture_renames[0]);
+             j++) {
+            if (texture_renames[j].language == text_language &&
+                strcmp(texture_renames[j].name, textures[i].filename) == 0) {
+                renamed[renames] = &textures[i];
+                names[renames] = textures[i].filename;
+                textures[i].filename = texture_renames[j].rename;
+                renames++;
+                break;
+            }
+        }
+    }
+    njLoadTexture(texlist);
+    while (renames-- != 0) {
+        renamed[renames]->filename = names[renames];
+    }
+}
+
+#endif
 void texture_load_character(int character)
 {
     struct texture_pvm *pvm = character_pvms[character];
@@ -813,7 +901,11 @@ void texture_load_character(int character)
     if (character_users[character] == 0) {
         for (; pvm->texlist != NULL; pvm++) {
             if (pvm->name == NULL) {
+#if REGION <= REGION_JAPAN
                 njLoadTexture(pvm->texlist);
+#else
+                load_texlist(pvm->texlist);
+#endif
             } else {
                 texture_load_pvm(pvm->name, pvm->texlist);
             }
@@ -846,13 +938,26 @@ void texture_release_characters(void)
 
     for (i = 0; i < CHARACTER_COUNT; i++) {
         pvm = character_pvms[i];
+#if REGION <= REGION_JAPAN
         /* @hack redundant: an else after the continue, which loads the users
          * byte into R2 (MOV.B @R12,R2 at 0x8c09ea74); without it, R3 takes
          * it and 4 of 54 words differ */
+#else
+        /* @hack redundant: an else after the continue, which loads the users
+         * byte into R2 (MOV.B @R13,R2 at 0x8c0990aa); without it, R3 takes
+         * it and 4 of 47 words differ */
+#endif
         if (pvm == NULL) {
             continue;
         } else if (character_users[i] > 0) {
             for (; pvm->texlist != NULL; pvm++) {
+#if REGION > REGION_JAPAN
+                /* @hack redundant: a read of the list that is never used,
+                 * which keeps the users bytes' cursor in R13 (MOV.B @R13,R2
+                 * at 0x8c0990aa); without it, R12 takes it and 6 of 47 words
+                 * differ */
+                (void)pvm->texlist;
+#endif
                 njReleaseTexture(pvm->texlist);
             }
         }
@@ -860,6 +965,7 @@ void texture_release_characters(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void texture_load_regular(int set)
 {
     NJS_TEXLIST **slot = &texlist_slots[SLOT_REGULAR];
@@ -904,6 +1010,70 @@ void texture_load_regular(int set)
         *list = NULL;
     }
 }
+#else
+void texture_load_regular(int set)
+{
+    NJS_TEXLIST **slot = &texlist_slots[SLOT_REGULAR];
+    struct texture_pvm *pvm = regular_sets[set];
+    NJS_TEXLIST *texlist;
+    NJS_TEXLIST **list;
+
+    if (pvm == NULL) {
+        *slot = NULL;
+    } else {
+        texlist = pvm->texlist;
+        *slot = texlist;
+        if (texlist != NULL) {
+            if (pvm->name != NULL) {
+                texture_load_pvm(pvm->name, texlist);
+            } else {
+                load_texlist(texlist);
+            }
+        }
+        pvm++;
+        /* @bug logic: list never advances, so each list after the
+         * first goes to regular_texlists[0] (MOV.L R13,@R12 at 0x8c0991c6),
+         * and the null after the loop clears it (0x8c0991d0).
+         * texture_release_regular then finds none of them */
+        list = regular_texlists;
+        texlist = pvm->texlist;
+        while (texlist != NULL) {
+            if (pvm->name != NULL) {
+                if (strcmp(pvm->name, "CON_REGULAR") == 0) {
+                    if (text_language == TEXT_JAPANESE) {
+                        texture_load_pvm(pvm->name, texlist);
+                    } else {
+                        texture_load_pvm(CON_REGULAR_LATIN, texlist);
+                    }
+                } else {
+                    texture_load_pvm(pvm->name, texlist);
+                }
+            } else {
+                load_texlist(texlist);
+            }
+            /* @hack redundant: a store never made, which orders the loads of
+             * strcmp, the latin name and text_language into R10, R11 and R8
+             * (from 0x8c099120); without it, 4 of 131 words differ */
+            if (0) {
+                *list = texlist;
+            }
+            *list = texlist;
+#ifdef NONMATCHING
+            /* repairs the record the tag names: this side keeps each list
+             * in an entry of its own, for texture_release_regular */
+            list++;
+#endif
+            pvm++;
+            texlist = pvm->texlist;
+        }
+        /* @hack redundant: an empty block, which writes the null from R3
+         * (MOV #0,R3 at 0x8c0991ce); without it, 2 of 131 words differ */
+        if (0) {
+        }
+        *list = NULL;
+    }
+}
+#endif
 
 void texture_release_regular(void)
 {
@@ -923,6 +1093,7 @@ void texture_release_regular(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void texture_load_stage(void)
 {
     struct texture_pvm *pvm;
@@ -967,6 +1138,80 @@ void texture_load_stage(void)
         stage_texlists[i] = NULL;
     }
 }
+#else
+void texture_load_stage(void)
+{
+    struct texture_pvm *pvm;
+    Uint16 stage;
+    int i;
+
+    stage = STAGE_OF(stage_get_stage_act());
+    pvm = stage_pvms[stage];
+    /* once the current character's story has sunk the egg carrier, the
+     * stage takes ADV0100's other list */
+    if (stage == STAGE_EGG_CARRIER) {
+        if (egg_carrier_has_sunk()) {
+            pvm = egg_carrier_sea_pvms;
+        }
+    }
+    if (pvm == NULL) {
+        for (i = SLOT_STAGE; i < TEXLIST_SLOTS; i++) {
+            texlist_slots[i] = NULL;
+        }
+        stage_texlists[0] = NULL;
+    } else {
+        for (i = SLOT_STAGE; i < TEXLIST_SLOTS; i++) {
+            texlist_slots[i] = pvm->texlist;
+            if (pvm->texlist != NULL) {
+                if (pvm->name != NULL) {
+                    if (strcmp(pvm->name, "OBJ_AL_RACE") == 0) {
+                        if (text_language == TEXT_JAPANESE) {
+                            texture_load_pvm(pvm->name, pvm->texlist);
+                        } else {
+                            texture_load_pvm(OBJ_AL_RACE_LATIN, pvm->texlist);
+                        }
+                    } else {
+                        texture_load_pvm(pvm->name, pvm->texlist);
+                    }
+                } else {
+                    load_texlist(pvm->texlist);
+                }
+            }
+            pvm++;
+        }
+        for (i = 0; pvm->texlist != NULL; i++) {
+            stage_texlists[i] = pvm->texlist;
+            if (pvm->name != NULL) {
+                if (strcmp(pvm->name, "CHAO_HYOUJI") == 0) {
+                    switch (text_language) {
+                    case TEXT_JAPANESE:
+                        texture_load_pvm("CHAO_HYOUJI", pvm->texlist);
+                        break;
+                    case TEXT_ENGLISH:
+                        texture_load_pvm(CHAO_HYOUJI_ENGLISH, pvm->texlist);
+                        break;
+                    case TEXT_FRENCH:
+                        texture_load_pvm(CHAO_HYOUJI_FRENCH, pvm->texlist);
+                        break;
+                    case TEXT_SPANISH:
+                        texture_load_pvm(CHAO_HYOUJI_SPANISH, pvm->texlist);
+                        break;
+                    case TEXT_GERMAN:
+                        texture_load_pvm(CHAO_HYOUJI_GERMAN, pvm->texlist);
+                        break;
+                    }
+                } else {
+                    texture_load_pvm(pvm->name, pvm->texlist);
+                }
+            } else {
+                load_texlist(pvm->texlist);
+            }
+            pvm++;
+        }
+        stage_texlists[i] = NULL;
+    }
+}
+#endif
 
 Bool texture_set_regular(void)
 {
@@ -1279,6 +1524,15 @@ static Sint32 load_prs(char *name, NJS_TEXLIST *texlist)
     file = WORK_AREA_END - FILE_ROOM(size);
     loader_must_read_tries(gdfs, path, sectors, file, TRIES);
 #else
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a close that never runs. its record for gdFsClose's
+     * address tips the allocator's tie between sectors and gdFsRead's
+     * address, so that sectors takes R11 and gdFsRead R10 (MOV.L @R15,R11
+     * at 0x8c09981a); without it, 7 of 91 words differ */
+    if (0) {
+        gdFsClose(gdfs);
+    }
+#endif
     gdFsGetFileSize(gdfs, &size);
     sectors = SECTORS(size);
     file = WORK_AREA_END - FILE_ROOM(size);
@@ -1295,6 +1549,17 @@ static Sint32 load_prs(char *name, NJS_TEXLIST *texlist)
 
 Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
 {
+#if REGION > REGION_JAPAN
+    NJS_TEXLIST loaded;
+#ifdef NONMATCHING
+    /* as in texture_load_pvm: one name's room, which each name takes */
+    char names[PVM_NAME_SIZE];
+#else
+    char names[PVM_TEXTURES * PVM_NAME_SIZE];
+#endif
+    NJS_TEXNAME *textures;
+    int count;
+#endif
     Sint32 size;
     GDFS gdfs;
     Sint32 sectors;
@@ -1340,13 +1605,61 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
     gdFsGetFileSize(gdfs, &size);
     sectors = SECTORS(size);
     file = WORK_AREA - FILE_ROOM(size);
+#if REGION <= REGION_JAPAN
     for (tries = TRIES; tries > 0; tries--) {
         if (gdFsRead(gdfs, sectors, file) == GDD_ERR_OK) {
             break;
         }
     }
+#else
+    /* @hack spelling: the read loop as a test and a do-while, which puts
+     * file in R13 and tries in R12 (the ADD #-1,R12 at 0x8c099932); as the
+     * for loop of load_prs, the two trade registers and 7 of 185 words
+     * differ */
+    tries = TRIES;
+    if (tries > 0) {
+        do {
+            if (gdFsRead(gdfs, sectors, file) == GDD_ERR_OK) {
+                break;
+            }
+            tries--;
+        } while (tries > 0);
+    }
+#endif
 #endif
     gdFsClose(gdfs);
     prs_decompress(file, MODULE_AREA);
+#if REGION <= REGION_JAPAN
     return njLoadTexturePvmMemory(MODULE_AREA, texlist);
+#else
+    /* the archive loads into the scratch list, as texture_load_pvm's does,
+     * and texlist takes each texture's address and attributes from it */
+#ifdef NONMATCHING
+    loaded.textures = pvm_textures;
+    loaded.nbTexture = PVM_TEXTURES;
+    for (i = 0; i < PVM_TEXTURES; i++) {
+        pvm_textures[i].filename = names;
+    }
+#else
+    /* @hack redundant: a read of the first texture's name that is never
+     * used, which puts the copy loop's count in R6 and textures in R7 (the
+     * MOV.L @(4,R6),R6 at 0x8c099974); without it, 15 of 185 words differ */
+    (void)pvm_textures->filename;
+    njSetPvmTextureList(&loaded, pvm_textures, names, PVM_TEXTURES);
+#endif
+    njLoadTexturePvmMemory(MODULE_AREA, &loaded);
+    count = texlist->nbTexture;
+    textures = texlist->textures;
+    for (i = 0; i < count; i++) {
+        textures[i].texaddr = pvm_textures[i].texaddr;
+        textures[i].attr = pvm_textures[i].attr;
+    }
+    /* @hack spelling: no return value is set. no caller in the sources
+     * reads the result, and with return 0, texture.c's object no longer
+     * matches; count unmeasured */
+    /* NOLINTBEGIN(clang-diagnostic-return-type) */
+#endif
 }
+#if REGION > REGION_JAPAN
+/* NOLINTEND(clang-diagnostic-return-type) */
+#endif

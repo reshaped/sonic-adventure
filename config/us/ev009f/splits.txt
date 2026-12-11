@@ -1,0 +1,31 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV009F.PRS, Knuckles' ending
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb81220
+C          0x0cb81220  0x0cb816e0
+D          0x0cb816e0  0x0cb83d00
+B          0x0cb83d00  0x0cb83d18
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev009f/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev009f/script.c                 P        0x0cb80020  0x0cb80480
+events/ev009f/script.c                 C        0x0cb81220  0x0cb8165f
+events/ev009f/script.c                 D        0x0cb816e0  0x0cb81760
+events/ev009f/script.c                 B        0x0cb83d00  0x0cb83d18
+events/shared/sparkle.c                P        0x0cb80480  0x0cb80780
+# EFF_REGULAR's four sparkle textures' texlist, four NJS_TEXANIM frames on them and a struct particle_anim naming both: the 108 bytes 1ST_READ.BIN's src/effect/sparkle.c opens its data with, sparkle_texlist, sparkle_frames and sparkle_anim, but for the anim's two pointers. nothing points into them, in this event or 1ST_READ.BIN, but those two words. sparkle.c links only in EV009F and EV00D0, and both hold the bytes on 8 just before sprite.c's data, where sparkle.c's data falls in link order. EV002B, which links chaos0.c straight before sprite.c without sparkle.c, holds no such bytes. so they are sparkle.c's data, the likelier reading: an object of data alone linked beside it would build the same. the 4 bytes of 0xff after them, to sprite.c's data on 8, are the linker's fill, as the fill rule takes them, or a last word of this object
+events/shared/sparkle.c                D        0x0cb839d4  0x0cb83a40
+events/shared/sprite.c                 P        0x0cb80780  0x0cb81060
+events/shared/sprite.c                 C        0x0cb81660  0x0cb816df
+events/shared/sprite.c                 D        0x0cb83a40  0x0cb83ce0
+events/shared/fade.c                   P        0x0cb81060  0x0cb81220
+events/shared/fade.c                   D        0x0cb83ce0  0x0cb83d00
+#
+# generated data ranges
+# the 4 bytes of 0xff after this row, to sparkle.c's data on 8, which nothing points into, are the linker's fill or a last word of the object before them: 8 bytes that hold ev009f_knuckles_action_0, which script.c reads, straight after the motion it names, so its object's. across the 204 events, a word of 0xff bytes follows some of the actions that end 4 past 8 straight after the motion they name, and none of those that end on 8, as the linker's fill before an object on 8 would: so the row declares end, and the splicer writes the 4 bytes as the linker's fill. an unread last word of the object would build the same
+gen/ev009f/d_0cb81760.c                D        0x0cb81760  0x0cb839d4

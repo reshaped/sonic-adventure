@@ -14,12 +14,30 @@
 #include "player/textures.h"
 #include "shared/fade.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 11
 #define TEXT_2_LENGTH 67
 #define TEXT_3_LENGTH 6
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 3
+#define TEXT_5_LENGTH 23
+#define TEXT_6_LENGTH 49
+#define TEXT_7_LENGTH 21
+#define TEXT_8_LENGTH 16
+#define TEXT_9_LENGTH 36
+#define TEXT_10_LENGTH 36
+#define TEXT_11_LENGTH 21
+#define TEXT_12_LENGTH 43
+#define TEXT_13_LENGTH 18
+#define TEXT_14_LENGTH 22
+#define TEXT_15_LENGTH 55
+#define TEXT_16_LENGTH 29
+#endif
 #include "ev009b/script/text.inc"
 
 extern NJS_ACTION knuckles_stand_action;
@@ -30,6 +48,18 @@ extern NJS_TEXLIST ev009b_purple_emerald_texlist;
 extern NJS_ACTION ev009b_purple_emerald_action;
 extern NJS_TEXLIST ev009b_sky_emerald_texlist;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev009b_japanese_messages[3] = {TEXT_1, TEXT_2, NULL};
+static const char *ev009b_english_messages[3] = {TEXT_5, TEXT_6, TEXT_7};
+static const char *ev009b_french_messages[3] = {TEXT_8, TEXT_9, TEXT_10};
+static const char *ev009b_spanish_messages[3] = {TEXT_11, TEXT_12, TEXT_13};
+static const char *ev009b_german_messages[3] = {TEXT_14, TEXT_15, TEXT_16};
+static const char **ev009b_messages[TEXT_LANGUAGES] = {
+    ev009b_japanese_messages, ev009b_english_messages, ev009b_french_messages,
+    ev009b_spanish_messages, ev009b_german_messages};
+
+#endif
 static struct task *ev009b_white_emerald = NULL;
 static struct task *ev009b_blue_emerald = NULL;
 static struct task *ev009b_green_emerald = NULL;
@@ -71,6 +101,11 @@ void ev009b_script(int phase)
                           &knuckles_texlist, 1.0F, EVENT_REPEAT, 8);
         event_set_flags(ev009b_white_emerald, EVENT_IGNORE_GROUND);
         event_set_flags(ev009b_blue_emerald, EVENT_IGNORE_GROUND);
+#if REGION > REGION_JAPAN
+        /* @hack redundant: event_kill_task's address read and dropped.
+         * without it, 471 of 1032 words differ */
+        (void)event_kill_task;
+#endif
         event_set_flags(ev009b_green_emerald, EVENT_IGNORE_GROUND);
         event_set_flags(ev009b_purple_emerald, EVENT_IGNORE_GROUND);
         event_set_flags(ev009b_sky_emerald, EVENT_IGNORE_GROUND);
@@ -134,6 +169,7 @@ void ev009b_script(int phase)
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x141c, 0x950e, 0);
         event_camera_set_pos(EVENT_EASE_LINEAR, 300, -6.27F, 745.84F, -231.98F);
         event_talk_stop(event_get_player(0));
+#if REGION <= REGION_JAPAN
         event_talk_start(event_get_player(0), TEXT_3);
         event_voice_play(1660);
         event_message_wait(30, TEXT_1);
@@ -146,6 +182,50 @@ void ev009b_script(int phase)
         event_message_wait(140, TEXT_2);
         event_talk_stop(event_get_player(0));
         event_message_close();
+#else
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_3);
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_4);
+        }
+        event_voice_play(1159);
+        event_message_wait(30, ev009b_messages[text_language][0]);
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_wait(25);
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_message_close();
+        event_wait(20);
+        event_talk_stop(event_get_player(0));
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_3);
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_3);
+        }
+        event_voice_play(1160);
+        event_message_show(ev009b_messages[text_language][1]);
+        event_wait(60);
+        event_message_show(ev009b_messages[text_language][2]);
+        event_wait(20);
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_wait(50);
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_message_close();
+        /* @hack redundant: the close again, never run. without it, 7 of 1032
+         * words differ */
+        if (0) {
+            event_message_close();
+        }
+#endif
         event_wait(30);
         event_camera_set_pos(EVENT_EASE_LINEAR, 0, 7.66F, 764.75F, -265.25F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0xf21c, 0x720e, 0);

@@ -41,6 +41,7 @@ struct table_neon_vars {
 extern NJS_MODEL table_neon_model_0;
 extern NJS_MODEL table_neon_model_1;
 extern NJS_MODEL table_neon_model_2;
+#if REGION <= REGION_JAPAN
 extern NJS_MODEL table_neon_lamp_0_model_0;
 extern NJS_MODEL table_neon_lamp_0_model_1;
 extern NJS_MODEL table_neon_lamp_0_model_2;
@@ -59,6 +60,32 @@ extern NJS_MODEL table_neon_lamp_4_model_2;
 extern NJS_MODEL table_neon_lamp_5_model_0;
 extern NJS_MODEL table_neon_lamp_5_model_1;
 extern NJS_MODEL table_neon_lamp_5_model_2;
+#else
+/* each lamp's lit model is declared as the array of one that Ninja's
+ * exporter writes, and its meshsets read through the array's name: SHC then
+ * loads the model's own address and reads meshsets from it (MOV.L
+ * @(12,R4),R4), where a member of a plain model puts the member's address in
+ * the pool. US 1.005's compiler folds (&model)->meshsets too, so only the
+ * array gives both images' code */
+extern NJS_MODEL table_neon_lamp_0_model_0;
+extern NJS_MODEL table_neon_lamp_0_model_1;
+extern NJS_MODEL table_neon_lamp_0_model_2[];
+extern NJS_MODEL table_neon_lamp_1_model_0;
+extern NJS_MODEL table_neon_lamp_1_model_1;
+extern NJS_MODEL table_neon_lamp_1_model_2[];
+extern NJS_MODEL table_neon_lamp_2_model_0;
+extern NJS_MODEL table_neon_lamp_2_model_1;
+extern NJS_MODEL table_neon_lamp_2_model_2[];
+extern NJS_MODEL table_neon_lamp_3_model_0;
+extern NJS_MODEL table_neon_lamp_3_model_1;
+extern NJS_MODEL table_neon_lamp_3_model_2[];
+extern NJS_MODEL table_neon_lamp_4_model_0;
+extern NJS_MODEL table_neon_lamp_4_model_1;
+extern NJS_MODEL table_neon_lamp_4_model_2[];
+extern NJS_MODEL table_neon_lamp_5_model_0;
+extern NJS_MODEL table_neon_lamp_5_model_1;
+extern NJS_MODEL table_neon_lamp_5_model_2[];
+#endif
 
 static void table_neon_destroy(struct task *task)
 {
@@ -133,6 +160,7 @@ static void table_neon_lamp_run(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void table_neon_wall_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -178,7 +206,50 @@ static void table_neon_wall_run(struct task *task)
      * words differ */
     return; /* NOLINT(readability-redundant-control-flow) */
 }
+#else
+static void table_neon_wall_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_COLOR *uv;
+    int i;
 
+    work->flags |= NEON_ACTIVE;
+    if ((++work->tick & 3) == 0) {
+        uv = table_neon_lamp_0_model_2->meshsets[0].vertuv;
+        for (i = 0; i < 8; i++, uv++) {
+            uv->tex.v += SCROLL_V;
+        }
+        uv = table_neon_lamp_1_model_2->meshsets[0].vertuv;
+        for (i = 0; i < 8; i++, uv++) {
+            uv->tex.v += SCROLL_V;
+        }
+        uv = table_neon_lamp_2_model_2->meshsets[0].vertuv;
+        for (i = 0; i < 4; i++, uv++) {
+            uv->tex.v += SCROLL_V;
+        }
+        uv = table_neon_lamp_3_model_2->meshsets[0].vertuv;
+        for (i = 0; i < 4; i++, uv++) {
+            uv->tex.v += SCROLL_V;
+        }
+        uv = table_neon_lamp_4_model_2->meshsets[0].vertuv;
+        for (i = 0; i < 4; i++, uv++) {
+            uv->tex.v += SCROLL_V;
+        }
+        uv = table_neon_lamp_5_model_2->meshsets[0].vertuv;
+        for (i = 0; i < 4; i++, uv++) {
+            uv->tex.v += SCROLL_V;
+        }
+    }
+    casino_set_texture(CASINO_TEXTURES_ACTS_34);
+    task_step_children(task);
+    /* @hack redundant: the return, as in table_neon_wall_draw (0x0c906882,
+     * 0x0c906884). without it, the function runs 2 bytes short and 113 of 115
+     * words differ */
+    return; /* NOLINT(readability-redundant-control-flow) */
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static NJS_MODEL *table_neon_lamp_models[6][3] = {
     {&table_neon_lamp_0_model_0, &table_neon_lamp_0_model_1,
      &table_neon_lamp_0_model_2},
@@ -192,6 +263,21 @@ static NJS_MODEL *table_neon_lamp_models[6][3] = {
      &table_neon_lamp_4_model_2},
     {&table_neon_lamp_5_model_0, &table_neon_lamp_5_model_1,
      &table_neon_lamp_5_model_2}};
+#else
+static NJS_MODEL *table_neon_lamp_models[6][3] = {
+    {&table_neon_lamp_0_model_0, &table_neon_lamp_0_model_1,
+     table_neon_lamp_0_model_2},
+    {&table_neon_lamp_1_model_0, &table_neon_lamp_1_model_1,
+     table_neon_lamp_1_model_2},
+    {&table_neon_lamp_2_model_0, &table_neon_lamp_2_model_1,
+     table_neon_lamp_2_model_2},
+    {&table_neon_lamp_3_model_0, &table_neon_lamp_3_model_1,
+     table_neon_lamp_3_model_2},
+    {&table_neon_lamp_4_model_0, &table_neon_lamp_4_model_1,
+     table_neon_lamp_4_model_2},
+    {&table_neon_lamp_5_model_0, &table_neon_lamp_5_model_1,
+     table_neon_lamp_5_model_2}};
+#endif
 
 static void table_neon_lamp_init(struct task_work *work, int index)
 {

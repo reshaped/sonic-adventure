@@ -1,0 +1,38 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0064.PRS, Amy's story: Zero catches Amy and carries her off
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb83300
+C          0x0cb83300  0x0cb8396c
+D          0x0cb8396c  0x0cbc39c4
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0064/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0064/script.c                 P        0x0cb80020  0x0cb81840
+events/ev0064/script.c                 C        0x0cb83300  0x0cb8361f
+events/ev0064/script.c                 D        0x0cb8396c  0x0cb83a00
+events/shared/zero.c                   P        0x0cb81840  0x0cb81b20
+events/shared/zero.c                   C        0x0cb836a4  0x0cb83969
+events/shared/zero.c                   D        0x0cb98844  0x0cbc390c
+events/shared/zero_grab.c              P        0x0cb81b20  0x0cb81b60
+events/shared/move.c                   P        0x0cb81b60  0x0cb82dc0
+events/shared/move.c                   D        0x0cbc390c  0x0cbc3934
+# retarget: not placed: events/shared/mover.c                 P        0x0cb82554  0x0cb82cec
+events/shared/sound.c                  P        0x0cb82dc0  0x0cb831e0
+events/shared/bird.c                   P        0x0cb831e0  0x0cb83300
+events/shared/bird.c                   D        0x0cbc3940  0x0cbc39c4
+events/shared/sound.c                  D        0x0cbc3934  0x0cbc3940
+# ev0064_bird_action and its motion, the last items of an object: the action ends 4 past 8, and the 4 bytes of 0xff after it, to zero.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of the object. it meets motion data at 0x0cb97de8 on 8 with no fill, so the bytes don't say whether the generated row before it is its object's. script.c reads the action, and places its data elsewhere
+events/ev0064/bird_action.c            D        0x0cb98830  0x0cb98844
+# the names of the textures that the texture name table at 0x0cb91adc in this object's data names: the table at 0x0cb91adc starts off 8, straight after an action at 0x0cb91ad4, so it shares that item's object. after the table at 0x0cb91adc, each item to a material at 0x0cb91b74 starts off 8, so they share its object. the names and the data from 0x0cb91ac8 to 0x0cb91b88 in D are the least those joins make one object's, and this source holds no more. script.c's code reads ev0064_bird_texlist, which names the table at 0x0cb91adc. they start on 8 after script.c's constants, where script.c's next string would, and end 6 bytes short of zero.c's constants on 8. they are script.c's, whose code reads ev0064_amy_action_5 and ev0064_bird_texlist, were the data from its own data to the table its too; bird_action.c's, which has no constants row and can link between them, were the data from the table to its own data its too; head.c's, whose object holds the event's head, were that object to hold them too; or an object's of data alone, as built here. zero.c can't hold them while bird_action.c's data, between its own and the tables, is bird_action.c's. the byte of 0xff before them is padding between script.c's constants and the names, were the names script.c's, or else script.c's data or the linker's fill; the 6 bytes of 0xff after them are this object's padding or data, or the linker's fill. nothing points into the byte before them and the 6 bytes after them, and the fill rule takes them as the linker's fill
+events/ev0064/amy_action_5.c           C        0x0cb83620  0x0cb836a2
+# its data, from 0x0cb91ac8 to 0x0cb91b88: the table that names its constants and the items the note on them joins, typed as the generated rows had them, with bodies. it starts on 8 straight after the generated data. it ends on 8 straight before the generated data, so the bytes don't say whether its object runs on into the generated data before it and the generated data after it. the generated data after it names this source's dat_0cb91b74 through symbols.txt
+events/ev0064/amy_action_5.c           D        0x0cb91fb8  0x0cb92078
+#
+# generated data ranges
+gen/ev0064/d_0cb83a00.c                D        0x0cb83a00  0x0cb91fb8
+gen/ev0064/d_0cb92078.c                D        0x0cb92078  0x0cb98830

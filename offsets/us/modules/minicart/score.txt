@@ -1,0 +1,5 @@
+datum  cart_score_over  B  0x00000000  4
+datum  cart_score_task  B  0x00000004  4
+datum  cart_choice  B  0x00000008  4
+datum  cart_game_over_phase  B  0x0000000c  1
+text  TEXT_1  C  0x0000000c  11

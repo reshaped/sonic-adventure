@@ -14,6 +14,9 @@
 #include "object/models.h"
 #include "player/player.h"
 #include "shared/orbs.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -164,6 +167,11 @@ static void event_orbs_draw(struct task *task)
     /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
     int mode = work->mode;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     switch (mode) {
     case ORBS_RING:
     case ORBS_FLY:

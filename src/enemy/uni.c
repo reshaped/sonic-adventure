@@ -12,6 +12,9 @@
 #include "camera/camera.h"
 #include "collision/collision.h"
 #include "collision/ground.h"
+#if REGION > REGION_JAPAN
+#include "collision/polygon.h"
+#endif
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "draw/model.h"
@@ -21,12 +24,21 @@
 #include "enemy/enemy.h"
 #include "enemy/saru.h"
 #include "enemy/uni.h"
+#if REGION > REGION_JAPAN
+#include "object/models.h"
+#endif
 #include "object/placement.h"
 #include "player/knuckles.h"
 #include "player/lockon.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#if REGION <= REGION_JAPAN
 #include "system/task.h"
+#else
+#include "stage/stage.h"
+#include "system/task.h"
+#include "system/texture.h"
+#endif
 #include "system/util.h"
 
 #define TEXT_1_LENGTH 8
@@ -347,6 +359,42 @@ static void uni_spike_burst(struct task_work *work,
     explosion_create_at(work->pos.x, work->pos.y + 2.0F, work->pos.z, 1.0F);
 }
 
+#if REGION > REGION_JAPAN
+/* while the game is paused, draw the uni's shadow on the floor below it,
+ * as enemy_collide_ground draws an enemy's */
+static void uni_draw_shadow(struct task_work *work,
+                            struct lockon_target *record)
+{
+    Float bottom;
+    struct surface *floor;
+    Float width;
+    Float length;
+
+    if (!stage_paused()) {
+        return;
+    }
+    bottom = record->ground.pos.y + record->bottom;
+    floor = &record->ground.sides[SIDE_BELOW];
+    if (!(record->flags & ENEMY_SHADOW)) {
+        return;
+    }
+    width = record->shadow_size /
+            (1.0F + (0.03F * _builtin_fabsf(bottom - floor->level)));
+    length = record->shadow_size * record->shadow_ratio;
+    texture_set_regular();
+    draw_set_material(-0.05F, 0.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
+    njTranslate(NULL, work->pos.x, floor->level + 0.2F, work->pos.z);
+    TURN(njRotateZ, floor->ang_z);
+    TURN(njRotateX, floor->ang_x);
+    TURN(njRotateY, work->ang.y);
+    njScale(NULL, width, width, length);
+    njSimpleDrawObject(shadow_object);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+}
+
+#endif
 /* draw the spike and advance its spin. it does both only when draw_in_view
  * passes, in view on a frame's first step */
 static void uni_a_spike_draw_spinning(struct task_work *work,
@@ -372,6 +420,9 @@ static void uni_a_spike_draw_spinning(struct task_work *work,
 static void uni_a_spike_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION > REGION_JAPAN
+    struct lockon_target *record = LOCKON_TARGET(task);
+#endif
 
 #ifdef NONMATCHING
     /* the step turns the spike ahead of its draw, on a frame's first step
@@ -390,15 +441,25 @@ static void uni_a_spike_draw(struct task *task)
     TURN(njRotateX, work->ang.x);
     draw_tree(&togeball_object);
     njPopMatrix(1);
+#if REGION > REGION_JAPAN
+    uni_draw_shadow(work, record);
+#endif
 }
 
 static void uni_a_spike_orbit(struct task *task, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
+#else
+    struct task_work *work = task->work;
+    NJS_POINT3 *center = &task->parent->work->pos;
+    Float radius = ORBIT_RADIUS(record);
+    Angle yaw = task->parent->work->ang.y;
+#endif
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
 
@@ -441,6 +502,7 @@ static void uni_a_spike_orbit(struct task *task, struct lockon_target *record)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void uni_a_spike_fly(struct task *task, struct lockon_target *record)
 {
     /* @hack type: volatile on body, which keeps the image's read of
@@ -460,6 +522,39 @@ static void uni_a_spike_fly(struct task *task, struct lockon_target *record)
     record->angles[UNI_PHASE] += 0x200;
     ORBIT_RADIUS(record) += 0.3F;
 }
+#else
+static void uni_a_spike_fly(struct task *task, struct lockon_target *record)
+{
+    /* @hack redundant: parent, a local whose address is taken, assigned
+     * where body's initialiser reads it; it keeps US's frame slot and dead
+     * store (MOV.L R5,@R15 at 0x8c0fe410); without it, 51 of 53 words
+     * differ */
+    struct task *parent;
+    /* @hack type: volatile on body, which keeps the image's read of
+     * the body's pos.x, MOV.L @R3,R3 at 0x8c0fe418; without it, SHC drops
+     * the read, the function runs 8 bytes short and 46 of 53 words
+     * differ */
+    struct task_work *work = task->work;
+    volatile struct task_work *body = (parent = task->parent)->work;
+
+    /* @hack redundant: a store of the task to parent that never runs;
+     * without it, the US build no longer matches (uni_a_spike_fly,
+     * 0x8c0fe400), count unmeasured */
+    if (0) {
+        parent = task;
+    }
+    (void)&parent;
+    (void)body->pos.x;
+    uni_spike_drift(work, record);
+    enemy_collide(work, record);
+    if (record->flags & (ENEMY_ON_GROUND | ENEMY_ON_WALL)) {
+        ENEMY_SET_MODE(work, record, SPIKE_BURST);
+    }
+    uni_a_spike_draw_spinning(work, record);
+    record->angles[UNI_PHASE] += 0x200;
+    ORBIT_RADIUS(record) += 0.3F;
+}
+#endif
 
 static void uni_a_spike_step(struct task *task)
 {
@@ -578,6 +673,9 @@ static void uni_b_spike_draw_spinning(struct task_work *work,
 static void uni_b_spike_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION > REGION_JAPAN
+    struct lockon_target *record = LOCKON_TARGET(task);
+#endif
 
 #ifdef NONMATCHING
     /* the step turns the spike ahead of its draw, on a frame's first step
@@ -596,15 +694,25 @@ static void uni_b_spike_draw(struct task *task)
     TURN(njRotateX, work->ang.x);
     draw_tree(&togeball_object);
     njPopMatrix(1);
+#if REGION > REGION_JAPAN
+    uni_draw_shadow(work, record);
+#endif
 }
 
 static void uni_b_spike_orbit(struct task *task, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
+#else
+    struct task_work *work = task->work;
+    NJS_POINT3 *center = &task->parent->work->pos;
+    Float radius = ORBIT_RADIUS(record);
+    Angle yaw = task->parent->work->ang.y;
+#endif
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
 
@@ -648,11 +756,18 @@ static void uni_b_spike_orbit(struct task *task, struct lockon_target *record)
 
 static void uni_b_spike_fly(struct task *task, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
+#else
+    struct task_work *work = task->work;
+    NJS_POINT3 *center = &task->parent->work->pos;
+    Float radius = ORBIT_RADIUS(record);
+    Angle yaw = task->parent->work->ang.y;
+#endif
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
 
@@ -844,6 +959,9 @@ static void uni_c_fireball_draw_burning(struct task_work *work,
 static void uni_c_fireball_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION > REGION_JAPAN
+    struct lockon_target *record = LOCKON_TARGET(task);
+#endif
 
 #ifdef NONMATCHING
     /* the step turns the fireball ahead of its draw, on a frame's first step
@@ -863,6 +981,9 @@ static void uni_c_fireball_draw(struct task *task)
     njScale(NULL, 0.6F, 0.6F, 0.6F);
     draw_model(uni_c_ball_object[0].model);
     njPopMatrix(1);
+#if REGION > REGION_JAPAN
+    uni_draw_shadow(work, record);
+#endif
 }
 
 static void uni_c_fireball_fall_with_body(struct task *task,
@@ -890,11 +1011,18 @@ static void uni_c_fireball_fall_with_body(struct task *task,
 static void uni_c_fireball_orbit(struct task *task,
                                  struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
+#else
+    struct task_work *work = task->work;
+    NJS_POINT3 *center = &task->parent->work->pos;
+    Float radius = ORBIT_RADIUS(record);
+    Angle yaw = task->parent->work->ang.y;
+#endif
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
 
@@ -934,10 +1062,16 @@ static void uni_c_fireball_orbit(struct task *task,
 static void uni_c_fireball_spread(struct task *task,
                                   struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
     Angle yaw = body->ang.y;
+#else
+    struct task_work *work = task->work;
+    NJS_POINT3 *center = &task->parent->work->pos;
+    Angle yaw = task->parent->work->ang.y;
+#endif
     Float radius = ORBIT_RADIUS(record);
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
@@ -975,11 +1109,18 @@ static void uni_c_fireball_spread(struct task *task,
 
 static void uni_c_fireball_hold(struct task *task, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
+#else
+    struct task_work *work = task->work;
+    NJS_POINT3 *center = &task->parent->work->pos;
+    Float radius = ORBIT_RADIUS(record);
+    Angle yaw = task->parent->work->ang.y;
+#endif
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
 
@@ -1009,14 +1150,27 @@ static void uni_c_fireball_hold(struct task *task, struct lockon_target *record)
 static void uni_c_fireball_return(struct task *task,
                                   struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *body = task->parent->work;
     struct task_work *work = task->work;
     NJS_POINT3 *center = &body->pos;
     Float radius = ORBIT_RADIUS(record);
     Angle yaw = body->ang.y;
+#else
+    struct task_work *work = task->work;
+    NJS_POINT3 *center = &task->parent->work->pos;
+    Float radius = ORBIT_RADIUS(record);
+    Angle yaw = task->parent->work->ang.y;
+#endif
     int phase = (Uint16)record->angles[UNI_PHASE];
     NJS_VECTOR offset;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: work->mode read and dropped, as in uni_a_spike_orbit.
+     * it gives 0.0F FR15 and radius FR14 (FLDI0 FR15 at 0x8c0ff560); without
+     * it, the two trade and 7 of 155 words differ */
+    (void)work->mode;
+#endif
     offset.x = radius * njCos(phase);
     offset.y = 0.0F;
     offset.z = radius * njSin(phase);
@@ -1039,6 +1193,9 @@ static void uni_c_fireball_return(struct task *task,
     if (ORBIT_RADIUS(record) < 7.0F) {
         ENEMY_SET_MODE(work, record, FIREBALL_ORBIT);
         ORBIT_SPREAD(record) = 0.0F;
+#if REGION > REGION_JAPAN
+        task->parent->work->mode = UNI_WAIT;
+#endif
     }
     uni_c_fireball_fall_with_body(task, record);
 }
@@ -1153,6 +1310,7 @@ static void uni_c_fireball_start(struct task *task)
 
 /* when something hits the uni and enemy_take_hit returns TRUE, set the
  * uni to burst on its next step */
+#if REGION <= REGION_JAPAN
 static void uni_take_hit(struct task_work *work, struct lockon_target *record)
 {
     struct collision_work *collision;
@@ -1184,6 +1342,28 @@ static void uni_take_hit(struct task_work *work, struct lockon_target *record)
     ENEMY_MARK_BEATEN(work);
     work->scl.z = 0.35F;
 }
+#else
+static void uni_take_hit(struct task_work *work, struct lockon_target *record)
+{
+    enemy_ignore((void *)player_work);
+    /* @hack redundant: hit_shape and hit read and dropped. the image makes
+     * the first read and never uses it (MOV.W @R3,R3 at 0x8c0ff92c).
+     * the second makes no code, but with it SHC 5.1 loads enemy_take_hit's
+     * address into R2 ahead of the first. with hit handed to enemy_ignore
+     * instead, R3 takes the address after it */
+    (void)work->collision->hit_shape;
+    (void)work->collision->hit;
+    if (enemy_take_hit(work, record)) {
+        work->mode = UNI_HIT;
+        /* this overwrites bytes 1 and 2 of vars.l[0], which holds E UNI C's
+         * copy of ang.z. knuckles_take_piece reads only byte 0, the piece,
+         * which stays as it was */
+        ENEMY_MARK_BEATEN(work);
+        work->scl.z = 0.35F;
+        work->collision->owner->draw = NULL;
+    }
+}
+#endif
 
 static void uni_move(struct task_work *work, struct lockon_target *record)
 {
@@ -1232,6 +1412,9 @@ static void uni_a_draw_body(struct task_work *work,
     njRotateY(NULL, MODEL_TURN);
     draw_tree(&uni_a_object);
     njPopMatrix(1);
+#if REGION > REGION_JAPAN
+    uni_draw_shadow(work, record);
+#endif
 }
 
 static void uni_a_draw(struct task *task)
@@ -1270,6 +1453,9 @@ static void uni_c_draw_body(struct task_work *work,
     njRotateY(NULL, MODEL_TURN);
     draw_tree(&uni_c_object);
     njPopMatrix(1);
+#if REGION > REGION_JAPAN
+    uni_draw_shadow(work, record);
+#endif
 }
 
 static void uni_c_draw(struct task *task)
@@ -1453,9 +1639,16 @@ static void uni_mark_sight(struct task_work *work, struct lockon_target *record)
 static void uni_hover(struct task_work *work, struct lockon_target *record)
 {
     Float ground;
+#if REGION > REGION_JAPAN
+    struct angles slope;
+#endif
 
     if (work->scl.z < NO_GROUND) {
+#if REGION <= REGION_JAPAN
         ground = shadow_draw(work, 1.2F);
+#else
+        ground = ground_below(work->pos.x, work->pos.y, work->pos.z, &slope);
+#endif
         if (record->last_pos.y - MAX_DROP > ground) {
             work->pos = record->last_pos;
             return;
@@ -1470,7 +1663,9 @@ static void uni_hover(struct task_work *work, struct lockon_target *record)
 
 static void uni_a_wait(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     uni_take_hit(work, record);
+#endif
     uni_move(work, record);
     uni_a_draw_body(work, record);
     if (enemy_sees_player(work, record)) {
@@ -1485,7 +1680,9 @@ static void uni_a_approach(struct task_work *work, struct lockon_target *record)
     if (uni_turn(work, record)) {
         ENEMY_SET_MODE(work, record, UNI_A_THROW);
     }
+#if REGION <= REGION_JAPAN
     uni_take_hit(work, record);
+#endif
     record->motion.accel.x = njCos(work->ang.y) * 0.02F;
     record->motion.accel.z = njSin(-work->ang.y) * 0.02F;
     uni_move(work, record);
@@ -1542,6 +1739,9 @@ static void uni_a_step(struct task *task)
             uni_die(task, work, record);
             return;
         }
+#if REGION > REGION_JAPAN
+        uni_take_hit(work, record);
+#endif
         knuckles_find_piece(work->ang.z, &work->pos);
         enemy_save_pos(work, record);
         work->timer++;
@@ -1615,7 +1815,9 @@ void uni_a_start(struct task *task)
 
 static void uni_b_wait(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     uni_take_hit(work, record);
+#endif
     uni_move(work, record);
     uni_a_draw_body(work, record);
     if (enemy_sees_player(work, record)) {
@@ -1632,7 +1834,9 @@ static void uni_b_approach(struct task_work *work, struct lockon_target *record)
     uni_mark_sight(work, record);
     uni_mark_far(work, record);
     uni_turn(work, record);
+#if REGION <= REGION_JAPAN
     uni_take_hit(work, record);
+#endif
     record->motion.accel.x = njCos(work->ang.y) * 0.02F;
     record->motion.accel.z = njSin(-work->ang.y) * 0.02F;
     uni_move(work, record);
@@ -1669,6 +1873,9 @@ static void uni_b_step(struct task *task)
             uni_die(task, work, record);
             return;
         }
+#if REGION > REGION_JAPAN
+        uni_take_hit(work, record);
+#endif
         knuckles_find_piece(work->ang.z, &work->pos);
         enemy_save_pos(work, record);
         work->timer++;
@@ -1744,7 +1951,9 @@ static void uni_c_swim(struct task_work *work, struct lockon_target *record)
     uni_mark_sight(work, record);
     uni_mark_far(work, record);
     uni_turn(work, record);
+#if REGION <= REGION_JAPAN
     uni_take_hit(work, record);
+#endif
     record->motion.accel.x = njCos(work->ang.y) * 0.008F;
     record->motion.accel.z = njSin(-work->ang.y) * 0.008F;
     uni_move(work, record);
@@ -1782,6 +1991,9 @@ static void uni_c_step(struct task *task)
             uni_die(task, work, record);
             return;
         }
+#if REGION > REGION_JAPAN
+        uni_take_hit(work, record);
+#endif
         knuckles_find_piece(work->ang.z, &work->pos);
         enemy_save_pos(work, record);
         work->timer++;

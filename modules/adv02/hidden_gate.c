@@ -65,6 +65,11 @@ struct hidden_gate_vars {
 };
 
 #define VARS(work) ((struct hidden_gate_vars *)&(work)->vars)
+#if REGION > REGION_JAPAN
+/* a gate placed with no x angle is the story's: it opens with the character's
+ * Final Egg entrance flag, and keeps the flag in step with itself */
+#define STORY_GATE(work) ((work)->ang.x == 0)
+#endif
 /* TRUE in work->tick if a switch was touched at the last step */
 #define TOUCHED(work) ((work)->tick)
 
@@ -75,6 +80,7 @@ static void hidden_gate_update(struct task *task);
 static void hidden_gate_draw(struct task *task);
 static void hidden_gate_destroy(struct task *task);
 
+#if REGION <= REGION_JAPAN
 /* a cylinder at each switch, which reset places */
 static struct collision_shape hidden_gate_shapes[SWITCHES] = {
     {SHAPE_CYLINDER,
@@ -138,6 +144,79 @@ static struct collision_shape hidden_gate_shapes[SWITCHES] = {
      0,
      NULL},
 };
+#else
+#include "adv02/hidden_gate/values.inc"
+
+/* a cylinder at each switch, which reset places, and a seventh shape the gate
+ * turns off while it is open. the seventh's kind, push, centre, sizes and
+ * angles come from the disc, through values.inc */
+/* clang-format off */
+static struct collision_shape hidden_gate_shapes[SWITCHES + 1] = {
+    {SHAPE_CYLINDER,
+     0,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     5.0F,
+     1.0F,
+     0.0F,
+     {0},
+     0,
+     NULL},
+    {SHAPE_CYLINDER,
+     0,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     5.0F,
+     1.0F,
+     0.0F,
+     {0},
+     0,
+     NULL},
+    {SHAPE_CYLINDER,
+     0,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     5.0F,
+     1.0F,
+     0.0F,
+     {0},
+     0,
+     NULL},
+    {SHAPE_CYLINDER,
+     0,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     5.0F,
+     1.0F,
+     0.0F,
+     {0},
+     0,
+     NULL},
+    {SHAPE_CYLINDER,
+     0,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     5.0F,
+     1.0F,
+     0.0F,
+     {0},
+     0,
+     NULL},
+    {SHAPE_CYLINDER,
+     0,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     5.0F,
+     1.0F,
+     0.0F,
+     {0},
+     0,
+     NULL},
+    {VALUE_1, 0, VALUE_2, {VALUE_3, VALUE_4, VALUE_5}, VALUE_6, VALUE_7,
+     VALUE_8, {VALUE_9, VALUE_10, VALUE_11}, 0, NULL},
+};
+/* clang-format on */
+#endif
 
 static Uint8 hidden_gate_start_on[SWITCHES] = {0, 1, 0, 0, 1, 0};
 static Uint8 hidden_gate_on[SWITCHES];
@@ -182,7 +261,11 @@ static void hidden_gate_init(struct task *task)
     task->draw = hidden_gate_draw;
     task->destructor = hidden_gate_destroy;
     VARS(work)->frame = 0.0F;
+#if REGION <= REGION_JAPAN
     collision_init(task, hidden_gate_shapes, COLLISION_OBJECT, 1, SWITCHES);
+#else
+    collision_init(task, hidden_gate_shapes, COLLISION_OBJECT, 1, SWITCHES + 1);
+#endif
     work->collision->radius = NEAR;
     hidden_gate_reset(task);
     work->mode = HIDDEN_GATE_RUN;
@@ -198,6 +281,9 @@ static void hidden_gate_reset(struct task *task)
     Float x;
     Float y;
     Float z;
+#if REGION > REGION_JAPAN
+    int character;
+#endif
     int i;
 
     force->turn.x = 0;
@@ -219,11 +305,30 @@ static void hidden_gate_reset(struct task *task)
         post = post->sibling;
         shape++;
     }
+#if REGION <= REGION_JAPAN
     for (i = 0; i < SWITCHES; i++) {
         hidden_gate_on[i] = hidden_gate_start_on[i];
     }
     TOUCHED(work) = FALSE;
     work->submode = GATE_SHUT;
+#else
+    character = get_character();
+    if ((character == CHARACTER_SONIC &&
+         event_flag_check(FLAG_SONIC_MR_ENTRANCE_FINAL_EGG)) ||
+        (character == CHARACTER_AMY &&
+         event_flag_check(FLAG_AMY_MR_ENTRANCE_FINAL_EGG))) {
+        for (i = 0; i < SWITCHES; i++) {
+            hidden_gate_on[i] = TRUE;
+        }
+        work->submode = GATE_OPENING;
+    } else {
+        for (i = 0; i < SWITCHES; i++) {
+            hidden_gate_on[i] = hidden_gate_start_on[i];
+        }
+        work->submode = GATE_SHUT;
+    }
+    TOUCHED(work) = FALSE;
+#endif
 }
 
 /* put a copy of from in the collision world, at the gate's position and y
@@ -251,6 +356,7 @@ static void hidden_gate_add_to_world(struct task *task, NJS_OBJECT *from)
     world_add(GATE_FLAGS, task, object);
 }
 
+#if REGION <= REGION_JAPAN
 static void hidden_gate_update(struct task *task)
 {
     struct task_work *work = task->work;
@@ -327,6 +433,108 @@ static void hidden_gate_update(struct task *task)
     }
     collision_register(work);
 }
+#else
+static void hidden_gate_update(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct collision_work *collision = work->collision;
+    struct collision_shape *shape;
+    int character;
+    int touched;
+    int i;
+
+    if (work->submode == GATE_OPENING) {
+        VARS(work)->frame += FRAME_SPEED;
+        if (VARS(work)->frame >= hidden_gate_action->motion->nbFrame - 1.0F) {
+            VARS(work)->frame = hidden_gate_action->motion->nbFrame - 1.0F;
+            world_remove(task, VARS(work)->object);
+            world_object_free(VARS(work)->object);
+            hidden_gate_add_to_world(task, &hidden_gate_open_object);
+            if (STORY_GATE(work)) {
+                character = get_character();
+                if (character == CHARACTER_SONIC) {
+                    event_flag_set(FLAG_SONIC_MR_ENTRANCE_FINAL_EGG);
+                } else if (character == CHARACTER_AMY) {
+                    event_flag_set(FLAG_AMY_MR_ENTRANCE_FINAL_EGG);
+                }
+            }
+            work->submode = GATE_OPEN;
+        }
+    } else if (work->submode == GATE_SHUTTING) {
+        VARS(work)->frame -= FRAME_SPEED;
+        if (VARS(work)->frame <= 0.0F) {
+            VARS(work)->frame = 0.0F;
+            world_remove(task, VARS(work)->object);
+            world_object_free(VARS(work)->object);
+            hidden_gate_add_to_world(task, &hidden_gate_shut_object);
+            work->submode = GATE_SHUT;
+        }
+    }
+    if (collision->hit != NULL) {
+        /* flip only at the first step of a touch */
+        if (!TOUCHED(work)) {
+            touched = collision->own_shape;
+            if (touched == 0) {
+                hidden_gate_on[0] ^= 1;
+                hidden_gate_on[1] ^= 1;
+            } else if (touched == SWITCHES - 1) {
+                hidden_gate_on[SWITCHES - 2] ^= 1;
+                hidden_gate_on[SWITCHES - 1] ^= 1;
+            } else if (touched != SWITCHES) {
+                hidden_gate_on[touched - 1] ^= 1;
+                hidden_gate_on[touched] ^= 1;
+                hidden_gate_on[touched + 1] ^= 1;
+            }
+            for (i = 0; i < SWITCHES; i++) {
+                if (!hidden_gate_on[i]) {
+                    break;
+                }
+            }
+            if (i == SWITCHES) {
+                if (work->submode == GATE_SHUTTING ||
+                    work->submode == GATE_SHUT) {
+                    work->submode = GATE_OPENING;
+                    sound_play(SE_ALL_ON, 0, 0, 0);
+                    sound_play(SE_OPEN, 0, 0, 0);
+                }
+            } else if (work->submode == GATE_OPENING ||
+                       work->submode == GATE_OPEN) {
+                work->submode = GATE_SHUTTING;
+            }
+        }
+        TOUCHED(work) = TRUE;
+    } else {
+        TOUCHED(work) = FALSE;
+    }
+    if (player_in_range(&work->pos, NEAR)) {
+        work->flags |= WORLD_TESTED;
+    } else {
+        work->flags &= ~WORLD_TESTED;
+    }
+    /* the story's gate keeps the character's entrance flag set while it is
+     * open, and takes the seventh shape away */
+    if (STORY_GATE(work)) {
+        character = get_character();
+        shape = &work->collision->shapes[SWITCHES];
+        if (work->submode == GATE_OPEN || work->submode == GATE_OPENING) {
+            shape->flags |= SHAPE_OFF;
+            if (character == CHARACTER_SONIC) {
+                event_flag_set(FLAG_SONIC_MR_ENTRANCE_FINAL_EGG);
+            } else if (character == CHARACTER_AMY) {
+                event_flag_set(FLAG_AMY_MR_ENTRANCE_FINAL_EGG);
+            }
+        } else {
+            shape->flags &= ~SHAPE_OFF;
+            if (character == CHARACTER_SONIC) {
+                event_flag_clear(FLAG_SONIC_MR_ENTRANCE_FINAL_EGG);
+            } else if (character == CHARACTER_AMY) {
+                event_flag_clear(FLAG_AMY_MR_ENTRANCE_FINAL_EGG);
+            }
+        }
+    }
+    collision_register(work);
+}
+#endif
 
 static void hidden_gate_draw(struct task *task)
 {

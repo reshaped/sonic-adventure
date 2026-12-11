@@ -131,8 +131,16 @@ void shelter_bridge_step(struct task *task)
             if (--TASK_TIMER(work) <= 0) {
                 TASK_TIMER(work) = TURN_STEPS;
                 /* NOLINTBEGIN(bugprone-integer-division) */
+#if REGION <= REGION_JAPAN
                 TURN_STEP(work) =
                     VARS(work)->reverse ? -TURN_SPEED : TURN_SPEED;
+#else
+                if (VARS(work)->reverse) {
+                    TURN_STEP(work) = -TURN_SPEED;
+                } else {
+                    TURN_STEP(work) = TURN_SPEED;
+                }
+#endif
                 /* NOLINTEND(bugprone-integer-division) */
                 work->mode = BRIDGE_TURN;
             }
@@ -178,8 +186,16 @@ void shelter_bridge_step(struct task *task)
             if (--TASK_TIMER(work) <= 0) {
                 TASK_TIMER(work) = TURN_STEPS;
                 /* NOLINTBEGIN(bugprone-integer-division) */
+#if REGION <= REGION_JAPAN
                 TURN_STEP(work) =
                     VARS(work)->reverse ? TURN_SPEED : -TURN_SPEED;
+#else
+                if (VARS(work)->reverse) {
+                    TURN_STEP(work) = TURN_SPEED;
+                } else {
+                    TURN_STEP(work) = -TURN_SPEED;
+                }
+#endif
                 /* NOLINTEND(bugprone-integer-division) */
                 work->mode = BRIDGE_TURN_HOME;
             }
@@ -212,6 +228,7 @@ void shelter_bridge_step(struct task *task)
             shelter_bridge_draw(task);
             shelter_bridge_slide(task);
             break;
+#if REGION <= REGION_JAPAN
         default:
             /* @hack redundant: a call of sound_play that never runs. it emits
              * no code, but it keeps sound_play's address in R8 for the step's
@@ -223,6 +240,7 @@ void shelter_bridge_step(struct task *task)
             if (FALSE) {
                 sound_play(SE_BRIDGE_MOTOR, SE_CLANK, 0, 0);
             }
+#endif
         }
     } else {
         switch (work->mode) {

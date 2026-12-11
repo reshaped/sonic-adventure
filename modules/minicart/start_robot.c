@@ -178,11 +178,19 @@ static void start_robot_draw(struct task *task)
             visible = TRUE;
         } else {
             switch (record->mode) {
+#if REGION <= REGION_JAPAN
             case START_ROBOT_SLIDE:
                 visible = TRUE;
                 break;
             case START_ROBOT_WAIT:
             case START_ROBOT_GONE:
+#else
+            case START_ROBOT_WAIT:
+            case START_ROBOT_GONE:
+                break;
+            case START_ROBOT_SLIDE:
+                visible = TRUE;
+#endif
                 break;
             }
         }

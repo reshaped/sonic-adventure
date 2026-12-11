@@ -73,11 +73,19 @@
 #define TEXT_56_LENGTH 14
 #include "b_chaos7/ray/text.inc"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT ray_segment_object;
 extern NJS_OBJECT ray_body_object;
 extern NJS_OBJECT ray_tip_object;
 extern NJS_OBJECT ray_ripple_object;
 extern NJS_OBJECT ray_flash_object;
+#else
+extern NJS_OBJECT ray_segment_object[];
+extern NJS_OBJECT ray_body_object[];
+extern NJS_OBJECT ray_tip_object[];
+extern NJS_OBJECT ray_ripple_object[];
+extern NJS_OBJECT ray_flash_object[];
+#endif
 extern NJS_COLOR ray_segment_uvs[];
 
 /* the ray's width, work->scl.x, grows by RAY_GROWTH a step until it reaches
@@ -260,9 +268,15 @@ static NJS_ARGB ray_spare_color = {1.0F, 1.0F, 1.0F, 1.0F};
 static NJS_POINT3 ripple_origin = {0.0F, 0.0F, 0.0F};
 static NJS_VECTOR ripple_dir = {1.0F, 0.0F, 0.0F};
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXANIM spark_frame = {
 #include "b_chaos7/ray/spark_frame.inc"
 };
+#else
+static NJS_TEXANIM spark_frame[1] = {
+#include "b_chaos7/ray/spark_frame.inc"
+};
+#endif
 static NJS_SPRITE spark_sprite = {
 #include "b_chaos7/ray/spark_sprite.inc"
 };
@@ -278,6 +292,7 @@ static void ray_sparks_start(struct task *task);
 /* on a frame's first step, draw the ray without fog. its segments, with the
  * body over each, run out to its length. the tip follows, turned half a turn
  * about y. the ray's alpha is its width over RAY_WIDTH, up to 1 */
+#if REGION <= REGION_JAPAN
 static void ray_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -335,6 +350,57 @@ static void ray_draw(struct task *task)
     njFogEnable();
     draw_control_restore();
 }
+#else
+static void ray_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float alpha;
+    Float drawn;
+    Float overrun;
+    NJS_OBJECT *segment;
+    Angle ang;
+
+    if (frame_step != 0) {
+        return;
+    }
+    draw_control_save();
+    draw_control_clear(NJD_CONTROL_3D_CONSTANT_MATERIAL);
+    draw_control_set(NJD_CONTROL_3D_OFFSET_MATERIAL);
+    alpha = work->scl.x * (1.0F / RAY_WIDTH);
+    alpha = alpha > 1.0F ? 1.0F : alpha;
+    draw_set_material(alpha, 1.0F, 1.0F, 1.0F);
+    njFogDisable();
+    njSetTexture(&chaos7_breath_texlist);
+    ray_body_object->model->mats->attr_texId =
+        RAY_VARS(work)->anim[BODY_FRAME] + RAY_BODY_FIRST;
+    ray_tip_object->model->mats->attr_texId =
+        RAY_VARS(work)->anim[TIP_FRAME] + RAY_TIP_FIRST;
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    TURN_VIA(njRotateZ, work->ang.z - RAY_SHAPE_TURN, ang);
+    njScale(NULL, RAY_STRETCH, work->scl.x * ray_width_scale,
+            work->scl.x * ray_width_scale);
+    njTranslate(NULL, ray_gap, 0.0F, 0.0F);
+    segment = ray_segment_object;
+    drawn = 0.0F;
+    while (drawn < RAY_VARS(work)->length) {
+        draw_tree(segment);
+        draw_tree(ray_body_object);
+        njTranslate(NULL, RAY_SEGMENT / RAY_STRETCH, 0.0F, 0.0F);
+        drawn += RAY_SEGMENT;
+    }
+    /* step back over the last segment's overrun to the ray's end, then
+     * RAY_TIP_BACK further, where the tip draws */
+    overrun = (drawn - RAY_VARS(work)->length) * (1.0F / RAY_STRETCH);
+    njTranslate(NULL, -RAY_TIP_BACK - overrun, 0.0F, 0.0F);
+    njRotateY(NULL, NJM_DEG_ANG(180));
+    draw_tree(ray_tip_object);
+    njPopMatrix(1);
+    njFogEnable();
+    draw_control_restore();
+}
+#endif
 
 /* grow the ray to RAY_WIDTH and hold it there. once the boss sets
  * RAY_BURSTING, scatter sparks along it and thin it away. until it is gone,
@@ -347,7 +413,9 @@ static void ray_step(struct task *task)
     struct task *sparks;
     NJS_POINT3 origin;
     NJS_VECTOR dir;
+#if REGION <= REGION_JAPAN
     NJS_COLOR *uv;
+#endif
     int i;
 
     switch (work->mode) {
@@ -381,11 +449,18 @@ static void ray_step(struct task *task)
     case RAY_GONE:
         return;
     }
+#if REGION <= REGION_JAPAN
     for (i = 0, uv = ray_segment_uvs; i < RAY_UVS; i += 2) {
         uv[0].tex.v = RAY_VARS(work)->scroll;
         uv[1].tex.v = RAY_VARS(work)->scroll + RAY_UV_SPAN;
         uv += 2;
     }
+#else
+    for (i = 0; i < RAY_UVS; i += 2) {
+        ray_segment_uvs[i].tex.v = RAY_VARS(work)->scroll;
+        ray_segment_uvs[i + 1].tex.v = RAY_VARS(work)->scroll + RAY_UV_SPAN;
+    }
+#endif
     RAY_VARS(work)->scroll -= RAY_SCROLL;
     if (++RAY_VARS(work)->anim[BODY_TICK] >= RAY_TICKS) {
         RAY_VARS(work)->anim[BODY_TICK] = 0;
@@ -458,6 +533,7 @@ static void ray_ripple_draw(struct task *task)
         njRotateZ(NULL, NJM_DEG_ANG(180));
         njScale(NULL, RIPPLE_SCALE, RIPPLE_SCALE, RIPPLE_SCALE);
         njSetTexture(&chaos7_breath_texlist);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the ripple's model read at 4 past the object's
          * address (MOV.L @(4,R3),R2 at 0x0c91985a), which draw_tree takes from
          * R3 too. as ray_ripple_object.model, SHC pools the model member's own
@@ -466,6 +542,11 @@ static void ray_ripple_draw(struct task *task)
         (&ray_ripple_object)->model->mats->attr_texId =
             (int)RIPPLE(work)->frame + RIPPLE_FIRST;
         draw_tree(&ray_ripple_object);
+#else
+        ray_ripple_object->model->mats->attr_texId =
+            (int)RIPPLE(work)->frame + RIPPLE_FIRST;
+        draw_tree(ray_ripple_object);
+#endif
         njPopMatrix(1);
         njFogEnable();
     }
@@ -521,7 +602,11 @@ static void ray_sparks_draw(struct task *task)
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
         njSetConstantMaterial(&spark_color);
+#if REGION <= REGION_JAPAN
         frame = &spark_frame;
+#else
+        frame = spark_frame;
+#endif
         while (--count >= 0) {
             if (spark->frame < SPARK_FRAMES) {
                 njPushMatrix(NULL);
@@ -625,17 +710,26 @@ static void ray_flash_draw(struct task *task)
     if (frame_step == 0) {
         njFogDisable();
         njSetTexture(&chaos7_breath_texlist);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the flash's model read at 4 past the object's address
          * (MOV.L @(4,R3),R2 at 0x0c919c90). as ray_flash_object.model, SHC
          * pools the model member's own address, and 14 of 72 words differ */
         (&ray_flash_object)->model->mats->attr_texId =
             FLASH(work)->anim[FLASH_FRAME] + FLASH_FIRST;
+#else
+        ray_flash_object->model->mats->attr_texId =
+            FLASH(work)->anim[FLASH_FRAME] + FLASH_FIRST;
+#endif
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, ang);
         TURN(njRotateZ, flash_tilt);
         njScale(NULL, FLASH_SCALE, FLASH_SCALE, FLASH_SCALE);
+#if REGION <= REGION_JAPAN
         draw_tree(&ray_flash_object);
+#else
+        draw_tree(ray_flash_object);
+#endif
         njPopMatrix(1);
         njFogEnable();
     }

@@ -37,6 +37,9 @@ Sint32 MPV_DecodeFrm(struct mpv_obj *mpv, struct mpv_stream *stm, Sint32 *used,
     Sint32 misses;
     Sint32 recoveries;
     Sint32 result;
+#if REGION > REGION_JAPAN
+    void *restore;
+#endif
 
     if (MPVLIB_CheckHn(mpv) != 0) {
         return MPVERR_SetCode(NULL, MPV_ERR_DECODEFRM_HN);
@@ -49,11 +52,21 @@ Sint32 MPV_DecodeFrm(struct mpv_obj *mpv, struct mpv_stream *stm, Sint32 *used,
     recoveries = err->recoveries;
     hn->request = *request;
     MPVCMC_InitMcOiRt(hn);
+#if REGION > REGION_JAPAN
+    MPVCMC_SetCcnt(hn);
+#endif
     result = MPVDEC_DecPicture(hn, data, size, used);
     *request->picture = hn->picture;
     request->misses = err->misses - misses;
     request->recoveries = err->recoveries - recoveries;
+#if REGION <= REGION_JAPAN
     UTY_PopFr(&fr);
+#else
+    /* @hack spelling: restore, a pointer to fr, where UTY_PopFr(&fr) would
+     * do */
+    restore = &fr;
+    UTY_PopFr(restore);
+#endif
     return result;
 }
 

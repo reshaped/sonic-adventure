@@ -1,0 +1,6 @@
+datum  sygTmrBuild  CSG  0x00000000  4
+datum  one_shot_func  BSG  0x00000000  4
+datum  one_shot_arg  BSG  0x00000004  4
+datum  gen_func  BSG  0x00000008  4
+datum  gen_arg  BSG  0x0000000c  4
+text  TEXT_1  CSG  0x00000004  44

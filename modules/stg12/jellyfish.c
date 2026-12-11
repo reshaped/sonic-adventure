@@ -290,6 +290,7 @@ static void shelter_jellyfish_destroy(struct task *task)
  * speed. one whose speed along z is 0 keeps its old targets. a jellyfish
  * whose schedule is a multiple of 16 decides its course once its timer has
  * run out */
+#if REGION <= REGION_JAPAN
 static void shelter_jellyfish_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -685,6 +686,342 @@ static void shelter_jellyfish_run(struct task *task)
     }
     TASK_TIMER(work)++;
 }
+#else
+static void shelter_jellyfish_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float distance;
+    Float density;
+    /* @hack redundant: 12 bytes of frame at sp+68 that no instruction reads or
+     * writes, of a type unknown, declared as a Uint8[12]. they fill out the
+     * frame's 128 bytes, with 48 of saved registers (0x0c909b40 to 0x0c909b56)
+     * and 68 of the values the code keeps at sp+0 to sp+67; without them, 5 of
+     * 754 words differ */
+    Uint8 unused[12];
+    int count;
+    struct jellyfish *jellyfish;
+    Float player_x;
+    Float player_y;
+    Float player_z;
+    Float camera_x;
+    Float camera_y;
+    Float camera_z;
+    Float limit_x;
+    Float limit_y;
+    Float limit_z;
+    Float x;
+    Float y;
+    Float z;
+    Float vx;
+    Float vy;
+    Float vz;
+    Float squared;
+    Float factor;
+    Float abs_z;
+    Float delta_x;
+    Float delta_y;
+    Float delta_z;
+    int schedule;
+    Sint16 timer;
+    Sint16 pitch_delta;
+    Sint16 yaw_delta;
+    int pitch_step;
+    int yaw_step;
+    struct jellyfish_vars *vars;
+#ifdef NONMATCHING
+    struct found_jellyfish *found;
+#endif
+
+    /* @hack redundant: two discarded reads of work->ang, which emit nothing
+     * but give the allocator one more record to sort; without them, 50 of 754
+     * words differ, with one, 12 */
+    (void)work->ang;
+    (void)work->ang;
+    if (placement_try_leave_by(task, LEAVE_RANGE(work))) {
+        return;
+    }
+    if (placement_editing(task)) {
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_ANG_Z), TEXT_1);
+        njPrintD(NJM_LOCATION(24, EDITOR_ROW_ANG_Z), (Uint8)work->ang.z, 4);
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_X), TEXT_2);
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_Y), TEXT_3);
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_Z), TEXT_4);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, work->ang.y);
+        shelter_jellyfish_draw_tank(&work->scl);
+        njPopMatrix(1);
+        return;
+    }
+    if (frame_step) {
+        return;
+    }
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z,
+                      njScalor(&work->scl) + 16.0F)) {
+        return;
+    }
+    distance = njDistanceP2P(&camera_work->pos, &work->pos);
+    if (distance > VARS(work)->extent + ALL_WITHIN) {
+        /* the share of the way from extent + NONE_FROM in to
+         * extent + ALL_WITHIN that the camera has come */
+        density = (VARS(work)->extent + NONE_FROM - distance) /
+                  ((VARS(work)->extent + NONE_FROM) -
+                   (VARS(work)->extent + ALL_WITHIN));
+        if (density < 0.0F) {
+            density = 0.0F;
+        }
+        /* @hack spelling: vars set here and in the else, which puts work + 8 in
+         * R4 for the count and active (0x0c909c70 to 0x0c909c90). through
+         * VARS(work), 280 of 644 words differ. set once before the if, 327 to
+         * 349 differ, and set at its declaration, 440.
+         * shelter_jellyfish_run is 6 bytes shorter in each */
+        vars = VARS(work);
+        /* @hack spelling: the product held in distance, which gives it
+         * distance's FR4 and moves density to FR2 (0x0c909c76 to
+         * 0x0c909c84); as (int)(vars->count * density), 340 of 644 words
+         * differ and shelter_jellyfish_run is 2 bytes shorter */
+        /* @hack redundant: a discarded read of extent, which emits nothing
+         * but adds a record the allocator sorts; without it, 8 of 754 words
+         * differ */
+        (void)vars->extent;
+        distance = vars->count * density;
+        vars->active = (int)distance;
+    } else {
+        vars = VARS(work);
+        vars->active = vars->count;
+    }
+    shelter_jellyfish_draw(task);
+    if (VARS(work)->active > 0) {
+        count = VARS(work)->active;
+        /* @bug logic: player 0's and the camera's offsets from the tank's
+         * center are in the world's axes. the tests below compare these with
+         * a jellyfish's pos, in the tank's axes, unturned (the FSUBs at
+         * 0x0c909cb4 to 0x0c909cf0). the two sets of axes agree only while
+         * ang.y is 0 */
+        player_x = player_work[0]->pos.x - work->pos.x;
+        player_y = player_work[0]->pos.y - work->pos.y;
+        player_z = player_work[0]->pos.z - work->pos.z;
+        /* @hack spelling: camera_x set, then reduced; in one statement, 48
+         * of 754 words differ */
+        camera_x = camera_work->pos.x;
+        camera_x -= work->pos.x;
+        camera_y = camera_work->pos.y - work->pos.y;
+        camera_z = camera_work->pos.z - work->pos.z;
+        limit_x = work->scl.x;
+        limit_y = work->scl.y;
+        limit_z = work->scl.z;
+        jellyfish = VARS(work)->jellyfish;
+#ifdef NONMATCHING
+        found = shelter_jellyfish_claim(task, count);
+#endif
+        /* @hack redundant: a discarded read of the first jellyfish's flags,
+         * which emits nothing but makes jellyfish the allocator's record
+         * before count's, so delta_x, delta_z and delta_y take sp+4, sp+8 and
+         * sp+12 as US's (0x0c909b7c to 0x0c909bfa); without it, 9 of 754
+         * words differ */
+        (void)jellyfish->flags;
+        /* @hack redundant: a never-run test of frame_step, a use the
+         * allocator counts, which gives player_z sp+52, player_y sp+48 and
+         * player_x sp+44 as US's; without it, 14 of 754 words differ */
+        if (0U) {
+            if (frame_step) {
+            }
+        }
+        for (; count--; jellyfish++) {
+            Float *position;
+            Float *velocity;
+
+#ifdef NONMATCHING
+            if (found != NULL) {
+                found->pos = jellyfish->pos;
+                found->pitch = jellyfish->pitch;
+                found++;
+            }
+#endif
+            schedule = TASK_TIMER(work) + count;
+            timer = jellyfish->timer - 1;
+            if (timer <= 0) {
+                timer = 0;
+            }
+            /* @hack spelling: the position and the speed read and written
+             * through cursors, here and below, as the image walks the floats
+             * (0x0c909db4 to 0x0c909dcc, 0x0c909e12 to 0x0c909e1c,
+             * 0x0c909e2c to 0x0c909e3c, 0x0c909e78 to 0x0c909e8c, 0x0c90a066
+             * to 0x0c90a080); through the members, 167 to 453 of 644 words
+             * differ at each */
+            position = VECTOR_FLOATS(&jellyfish->pos);
+            velocity = VECTOR_FLOATS(&jellyfish->speed);
+            x = *position++;
+            y = *position++;
+            z = *position;
+            vx = *velocity++;
+            vy = *velocity++;
+            vz = *velocity;
+            /* @hack spelling: y, then x, then z, which keeps the speed cursor
+             * in R5 and the position cursor in R4 (0x0c909db4 to 0x0c909dbc);
+             * in x, y, z order, 12 of 754 words differ */
+            y += vy;
+            x += vx;
+            z += vz;
+            /* at a wall of the tank, a jellyfish steps back and reverses
+             * along that axis */
+            if (_builtin_fabsf(x) >= limit_x) {
+                x -= vx;
+                vx = -vx;
+            }
+            if (_builtin_fabsf(y) >= limit_y) {
+                y -= vy;
+                vy = -vy;
+            }
+            if (_builtin_fabsf(z) >= limit_z) {
+                z -= vz;
+                vz = -vz;
+            }
+            vy = (vy + 0.00001F) * 0.91F;
+            vz *= 0.985F;
+            vx *= 0.985F;
+            *velocity = vz;
+            *--velocity = vy;
+            *--velocity = vx;
+            *position = z;
+            *--position = y;
+            *--position = x;
+            /* a far jellyfish stops being far once it is inside CAMERA_NEAR of
+             * the camera. until then, it skips the rest of its step when its
+             * schedule is a multiple of 8. on its other steps, the tests below
+             * read its schedule shifted right by 3 */
+            if (jellyfish->flags & JELLYFISH_FAR) {
+                Float dx;
+                Float dy;
+                Float dz;
+
+                position = VECTOR_FLOATS(&jellyfish->pos);
+                dx = camera_x - *position++;
+                /* @hack redundant: a never-run test of dx, a use the
+                 * allocator counts, which gives dx FR4, dz FR5 and dy FR6 as
+                 * US's (0x0c909b04 to 0x0c909b20); without it, 12 of 754
+                 * words differ. the rest of the block sits in its else, as
+                 * the code generator forgets every value it tracks at the
+                 * end of an if statement: there CAMERA_NEAR would take FR2,
+                 * not US's FR1 (0x0c909b1e), and 2 words differ */
+                if (0U) {
+                    if (dx) {
+                    }
+                } else {
+                    dy = camera_y - *position++;
+                    dz = camera_z - *position;
+                    if ((dx * dx) + (dy * dy) + (dz * dz) < CAMERA_NEAR) {
+                        jellyfish->flags &= ~JELLYFISH_FAR;
+                    } else if (!(schedule & 7)) {
+                        jellyfish->timer = timer;
+                        continue;
+                    } else {
+                        schedule >>= 3;
+                    }
+                }
+            }
+            if (!(schedule & 15)) {
+                position = VECTOR_FLOATS(&jellyfish->pos);
+                x = *position++;
+                y = *position++;
+                z = *position;
+                velocity = VECTOR_FLOATS(&jellyfish->speed);
+                vx = *velocity++;
+                vy = *velocity++;
+                vz = *velocity;
+                if (!timer) {
+                    delta_x = x - player_x;
+                    delta_y = y - player_y;
+                    delta_z = z - player_z;
+                    squared = (delta_x * delta_x) + (delta_y * delta_y) +
+                              (delta_z * delta_z);
+                    if (squared < FLEE_RANGE) {
+                        timer = (int)(rand() * (100.0F * RAND_SCALE));
+                        factor = 0.3F / njSqrt(squared);
+                        delta_x *= factor;
+                        delta_y *= factor;
+                        delta_z *= factor;
+                        vy = delta_y;
+                        vx = delta_x;
+                        vz = delta_z;
+                    } else {
+                        Float norm;
+
+                        /* @hack redundant: a self-assignment, which
+                         * creates vy's record before vx's and gives vx FR12
+                         * and vy FR13 (0x0c909bf6 to 0x0c909c0e,
+                         * 0x0c909d48); with norm set at its declaration,
+                         * 45 of 754 words differ */
+                        /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                        vy = vy;
+                        norm = (vx * vx) + (vy * vy) + (vz * vz);
+
+                        /* a still jellyfish pushes off in a random
+                         * direction. a moving one keeps its course, and
+                         * becomes far outside CAMERA_NEAR of the camera */
+                        if (norm <= STILL_SPEED * STILL_SPEED) {
+                            timer = (int)(rand() * (200.0F * RAND_SCALE));
+                            vx += ((rand() * RAND_SCALE) - 0.5F) * 0.6F;
+                            vy += ((rand() * RAND_SCALE) - 0.5F) * 0.6F;
+                            vz += ((rand() * RAND_SCALE) - 0.5F) * 0.6F;
+                        } else {
+                            Float dx;
+                            Float dy;
+                            Float dz;
+
+                            dx = x - camera_x;
+                            dy = y - camera_y;
+                            dz = z - camera_z;
+                            norm = (dx * dx) + (dy * dy) + (dz * dz);
+                            if (norm > CAMERA_NEAR) {
+                                jellyfish->flags |= JELLYFISH_FAR;
+                            }
+                        }
+                    }
+                    /* one decision in twelve also nudges its speed */
+                    if (rand() * RAND_SCALE < 1.0F / 12.0F) {
+                        vx += ((rand() * RAND_SCALE) - 0.5F) * 0.04F;
+                        vy += ((rand() * RAND_SCALE) - 0.5F) * 0.02F;
+                        vz += ((rand() * RAND_SCALE) - 0.5F) * 0.04F;
+                    }
+                }
+                velocity = VECTOR_FLOATS(&jellyfish->speed);
+                *velocity++ = vx;
+                *velocity++ = vy;
+                *velocity = vz;
+            }
+            velocity = VECTOR_FLOATS(&jellyfish->speed);
+            vx = *velocity++;
+            vy = *velocity++;
+            vz = *velocity;
+            abs_z = _builtin_fabsf(vz);
+            if (abs_z > 0.0F && !(schedule & 7)) {
+                jellyfish->target_pitch =
+                    -(int)(atan2f(vy, abs_z) * ANGLE_PER_RADIAN);
+                jellyfish->target_yaw =
+                    (int)(atan2f(vx, vz) * ANGLE_PER_RADIAN);
+            }
+            /* @hack spelling: each turn's step worked out in factor, a
+             * statement at a time (0x0c909daa to 0x0c909dd0). with
+             * factor = pitch_delta * TURN_SHARE, shelter_jellyfish_run is 2
+             * bytes longer and 603 of its instructions are US's (624 now);
+             * with factor = yaw_delta * TURN_SHARE, 2 bytes longer and 608 */
+            pitch_delta = jellyfish->target_pitch - jellyfish->pitch;
+            yaw_delta = jellyfish->target_yaw - jellyfish->yaw;
+            factor = pitch_delta;
+            factor *= TURN_SHARE;
+            pitch_step = (int)factor;
+            factor = yaw_delta;
+            factor *= TURN_SHARE;
+            yaw_step = (int)factor;
+            jellyfish->pitch += pitch_step;
+            jellyfish->yaw += yaw_step;
+            jellyfish->timer = timer;
+        }
+    }
+    TASK_TIMER(work)++;
+}
+#endif
 
 /* draw the active jellyfish, each a sprite of its frame turned by its pitch,
  * blended additively */

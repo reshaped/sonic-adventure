@@ -15,6 +15,9 @@
 #include "shared/sprite.h"
 #include "sound/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
@@ -24,6 +27,7 @@
 #define TEXT_4_LENGTH 18
 #define TEXT_5_LENGTH 23
 #define TEXT_6_LENGTH 21
+#if REGION <= REGION_JAPAN
 #define TEXT_7_LENGTH 12
 #define TEXT_8_LENGTH 13
 #define TEXT_9_LENGTH 10
@@ -65,11 +69,89 @@
 #define TEXT_45_LENGTH 12
 #define TEXT_46_LENGTH 13
 #define TEXT_47_LENGTH 13
+#else
+#define TEXT_7_LENGTH 27
+#define TEXT_8_LENGTH 42
+#define TEXT_9_LENGTH 39
+#define TEXT_10_LENGTH 18
+#define TEXT_11_LENGTH 24
+#define TEXT_12_LENGTH 28
+#define TEXT_13_LENGTH 32
+#define TEXT_14_LENGTH 12
+#define TEXT_15_LENGTH 22
+#define TEXT_16_LENGTH 47
+#define TEXT_17_LENGTH 49
+#define TEXT_18_LENGTH 15
+#define TEXT_19_LENGTH 17
+#define TEXT_20_LENGTH 29
+#define TEXT_21_LENGTH 29
+#define TEXT_22_LENGTH 9
+#define TEXT_23_LENGTH 28
+#define TEXT_24_LENGTH 54
+#define TEXT_25_LENGTH 46
+#define TEXT_26_LENGTH 25
+#define TEXT_27_LENGTH 26
+#define TEXT_28_LENGTH 31
+#define TEXT_29_LENGTH 37
+#define TEXT_30_LENGTH 12
+#define TEXT_31_LENGTH 15
+#define TEXT_32_LENGTH 49
+#define TEXT_33_LENGTH 41
+#define TEXT_34_LENGTH 16
+#define TEXT_35_LENGTH 30
+#define TEXT_36_LENGTH 36
+#define TEXT_37_LENGTH 25
+#define TEXT_38_LENGTH 12
+#define TEXT_39_LENGTH 12
+#define TEXT_40_LENGTH 13
+#define TEXT_41_LENGTH 10
+#define TEXT_42_LENGTH 13
+#define TEXT_43_LENGTH 13
+#define TEXT_44_LENGTH 11
+#define TEXT_45_LENGTH 11
+#define TEXT_46_LENGTH 11
+#define TEXT_47_LENGTH 8
+#endif
 #define TEXT_48_LENGTH 3
 #define TEXT_49_LENGTH 3
 #define TEXT_50_LENGTH 2
 #define TEXT_51_LENGTH 1
 #define TEXT_52_LENGTH 4
+#if REGION > REGION_JAPAN
+#define TEXT_53_LENGTH 5
+#define TEXT_54_LENGTH 11
+#define TEXT_55_LENGTH 11
+#define TEXT_56_LENGTH 9
+#define TEXT_57_LENGTH 11
+#define TEXT_58_LENGTH 11
+#define TEXT_59_LENGTH 11
+#define TEXT_60_LENGTH 11
+#define TEXT_61_LENGTH 9
+#define TEXT_62_LENGTH 11
+#define TEXT_63_LENGTH 11
+#define TEXT_64_LENGTH 11
+#define TEXT_65_LENGTH 11
+#define TEXT_66_LENGTH 10
+#define TEXT_67_LENGTH 10
+#define TEXT_68_LENGTH 10
+#define TEXT_69_LENGTH 10
+#define TEXT_70_LENGTH 9
+#define TEXT_71_LENGTH 10
+#define TEXT_72_LENGTH 10
+#define TEXT_73_LENGTH 10
+#define TEXT_74_LENGTH 10
+#define TEXT_75_LENGTH 10
+#define TEXT_76_LENGTH 10
+#define TEXT_77_LENGTH 10
+#define TEXT_78_LENGTH 8
+#define TEXT_79_LENGTH 8
+#define TEXT_80_LENGTH 8
+#define TEXT_81_LENGTH 12
+#define TEXT_82_LENGTH 12
+#define TEXT_83_LENGTH 12
+#define TEXT_84_LENGTH 13
+#define TEXT_85_LENGTH 13
+#endif
 #include "ev0047/script/text.inc"
 
 #ifdef NONMATCHING
@@ -103,6 +185,23 @@ extern NJS_ACTION ev0047_emerald_action_2;
 extern NJS_ACTION ev0047_emerald_action_3;
 extern NJS_ACTION ev0047_emerald_action_4;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0047_japanese_messages[8] = {
+    TEXT_1, TEXT_2, NULL, TEXT_3, TEXT_4, TEXT_5, TEXT_6, NULL};
+static const char *ev0047_english_messages[8] = {
+    TEXT_7, TEXT_8, TEXT_9, TEXT_10, TEXT_11, TEXT_12, TEXT_13, TEXT_14};
+static const char *ev0047_french_messages[8] = {
+    TEXT_15, TEXT_16, TEXT_17, TEXT_18, TEXT_19, TEXT_20, TEXT_21, TEXT_22};
+static const char *ev0047_spanish_messages[8] = {
+    TEXT_23, TEXT_24, TEXT_25, TEXT_26, TEXT_27, TEXT_28, TEXT_29, TEXT_30};
+static const char *ev0047_german_messages[8] = {
+    TEXT_31, TEXT_32, TEXT_33, TEXT_34, TEXT_35, TEXT_36, TEXT_37, TEXT_38};
+static const char **ev0047_messages[TEXT_LANGUAGES] = {
+    ev0047_japanese_messages, ev0047_english_messages, ev0047_french_messages,
+    ev0047_spanish_messages, ev0047_german_messages};
+
+#endif
 static struct event_path_point ev0047_tornado_rise_path_points[50] = {
 #include "ev0047/script/ev0047_tornado_rise_path_points.inc"
 };
@@ -118,6 +217,7 @@ static struct event_path_point ev0047_tornado_takeoff_path_points[178] = {
 };
 static struct event_path ev0047_tornado_takeoff_path = {
     178, ev0047_tornado_takeoff_path_points};
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME ev0047_tornado_textures[41] = {
     {TEXT_7, 0, 0},  {TEXT_8, 0, 0},  {TEXT_9, 0, 0},  {TEXT_10, 0, 0},
     {TEXT_11, 0, 0}, {TEXT_12, 0, 0}, {TEXT_13, 0, 0}, {TEXT_14, 0, 0},
@@ -131,6 +231,21 @@ static NJS_TEXNAME ev0047_tornado_textures[41] = {
     {TEXT_43, 0, 0}, {TEXT_44, 0, 0}, {TEXT_45, 0, 0}, {TEXT_46, 0, 0},
     {TEXT_47, 0, 0},
 };
+#else
+static NJS_TEXNAME ev0047_tornado_textures[41] = {
+    {TEXT_39, 0, 0}, {TEXT_40, 0, 0}, {TEXT_41, 0, 0}, {TEXT_42, 0, 0},
+    {TEXT_43, 0, 0}, {TEXT_44, 0, 0}, {TEXT_45, 0, 0}, {TEXT_46, 0, 0},
+    {TEXT_47, 0, 0}, {TEXT_54, 0, 0}, {TEXT_55, 0, 0}, {TEXT_56, 0, 0},
+    {TEXT_57, 0, 0}, {TEXT_58, 0, 0}, {TEXT_59, 0, 0}, {TEXT_60, 0, 0},
+    {TEXT_61, 0, 0}, {TEXT_62, 0, 0}, {TEXT_63, 0, 0}, {TEXT_64, 0, 0},
+    {TEXT_65, 0, 0}, {TEXT_66, 0, 0}, {TEXT_67, 0, 0}, {TEXT_68, 0, 0},
+    {TEXT_69, 0, 0}, {TEXT_70, 0, 0}, {TEXT_71, 0, 0}, {TEXT_72, 0, 0},
+    {TEXT_73, 0, 0}, {TEXT_74, 0, 0}, {TEXT_75, 0, 0}, {TEXT_76, 0, 0},
+    {TEXT_77, 0, 0}, {TEXT_78, 0, 0}, {TEXT_79, 0, 0}, {TEXT_80, 0, 0},
+    {TEXT_81, 0, 0}, {TEXT_82, 0, 0}, {TEXT_83, 0, 0}, {TEXT_84, 0, 0},
+    {TEXT_85, 0, 0},
+};
+#endif
 static NJS_TEXLIST ev0047_tornado_texlist = {
 #include "ev0047/script/ev0047_tornado_texlist.inc"
 };
@@ -1256,9 +1371,15 @@ static NJS_VECTOR ev0047_tornado_0_normals[211] = {
 static NJS_MODEL ev0047_tornado_0_model = {
 #include "ev0047/script/ev0047_tornado_0_model.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT ev0047_tornado_object = {
 #include "ev0047/script/ev0047_tornado_object.inc"
 };
+#else
+static NJS_OBJECT ev0047_tornado_object[1] = {
+#include "ev0047/script/ev0047_tornado_object.inc"
+};
+#endif
 static NJS_MKEY_F ev0047_tornado_pos0[45] = {
 #include "ev0047/script/ev0047_tornado_pos0.inc"
 };
@@ -1367,6 +1488,7 @@ static NJS_OBJECT *ev0047_tornado_sonic;
 
 /* put the stub in place of Sonic's node, the root's third child, and save
  * the node for ev0047_show_sonic */
+#if REGION <= REGION_JAPAN
 static void ev0047_hide_sonic(void)
 {
     ev0047_tornado_sonic_stub.model = NULL;
@@ -1377,9 +1499,22 @@ static void ev0047_hide_sonic(void)
     ev0047_tornado_sonic = ev0047_tornado_object.child->sibling->sibling;
     ev0047_tornado_object.child->sibling->sibling = &ev0047_tornado_sonic_stub;
 }
+#else
+static void ev0047_hide_sonic(void)
+{
+    ev0047_tornado_sonic_stub.model = NULL;
+    ev0047_tornado_sonic_stub.child =
+        ev0047_tornado_object->child->sibling->sibling->child;
+    ev0047_tornado_sonic_stub.sibling =
+        ev0047_tornado_object->child->sibling->sibling->sibling;
+    ev0047_tornado_sonic = ev0047_tornado_object->child->sibling->sibling;
+    ev0047_tornado_object->child->sibling->sibling = &ev0047_tornado_sonic_stub;
+}
+#endif
 
 /* not static: the image keeps it at 0x0cb80038, though nothing calls it. SHC
  * drops a static function nothing in its file calls */
+#if REGION <= REGION_JAPAN
 void ev0047_show_sonic(void)
 {
     /* @hack spelling: the Tornado's root node reached through its address. SHC
@@ -1390,7 +1525,14 @@ void ev0047_show_sonic(void)
      * ev0047_show_sonic's 7 words differ */
     (&ev0047_tornado_object)->child->sibling->sibling = ev0047_tornado_sonic;
 }
+#else
+void ev0047_show_sonic(void)
+{
+    ev0047_tornado_object->child->sibling->sibling = ev0047_tornado_sonic;
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void ev0047_script(int phase)
 {
     switch (phase) {
@@ -1650,6 +1792,281 @@ void ev0047_script(int phase)
         break;
     }
 }
+#else
+void ev0047_script(int phase)
+{
+    switch (phase) {
+    case EVENT_LOAD:
+        break;
+    case EVENT_PLAY:
+        event_camera_take();
+        event_pads_off();
+        event_take_control();
+        event_reset_player(0);
+        /* the splash, in slot 0 just past the station door, hidden at a scale
+         * of 0 */
+        event_sprite_create(NULL, 0, 442.0F, -268.5F, 960.0F,
+                            &event_sprite_texlists[EVENT_SPRITE_SPLASH]);
+        /* NOLINTNEXTLINE(clang-diagnostic-deprecated-non-prototype) */
+        ev0047_sprite_set_scale(0, 0.0F, 0.0F);
+        sound_load_file("e_0047.mlt");
+        event_sound_init(5);
+        event_flags[FLAG_STATION_DOOR] = STATION_DOOR_SHUT;
+        event_place_actor(&ev0047_tornado, -738.9F, 1120.0F, 3336.6F, 0, 0xf000,
+                          0);
+        event_set_pos(event_get_player(0), 1413.8357F, 201.8F, 813.49F);
+        event_set_ang(event_get_player(0), 0, 0x532d, 0);
+        event_place_actor(&ev0047_emerald, 0.0F, 5.5F, 0.0F, 0, 0x8000, 0);
+        event_set_flags(ev0047_emerald, EVENT_IGNORE_GROUND);
+        event_set_pos(ev0047_emerald, 1413.8357F, 201.8F, 813.49F);
+        event_set_ang(ev0047_emerald, 0, 0x532d, 0);
+        event_clear_motions(event_get_player(0));
+        event_clear_motions(ev0047_emerald);
+        event_play_action(event_get_player(0), &ev0047_tails_action_0,
+                          &tails_texlist, 1.0F, EVENT_REPEAT, 8);
+        event_play_action(ev0047_emerald, &ev0047_emerald_action_0,
+                          &ev0047_emerald_texlist, 1.0F, EVENT_REPEAT, 8);
+        event_camera_set_pos(EVENT_EASE_SMOOTH, 0, 1377.38F, 271.6F, 843.437F);
+        event_camera_set_ang(EVENT_EASE_SMOOTH, 0, 0x1000, 0xdd00, 0xff00);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 50, 1382.855F, 253.136F,
+                             838.07F);
+        event_wait(10);
+        event_set_pos(event_get_player(0), 1413.8357F, 201.8F, 813.49F);
+        event_set_ang(event_get_player(0), 0, 0x532d, 0);
+        event_wait(35);
+        event_set_flags(ev0047_tornado, EVENT_IGNORE_GROUND);
+        event_set_pos(ev0047_tornado, 439.3791F, -299.0F, 296.0182F);
+        event_set_ang(ev0047_tornado, 0, 0x532d, 0);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 110, 1396.68F, 209.71F,
+                             826.56F);
+        event_wait(109);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 70, 1399.0F, 202.319F, 824.56F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 70, 0x0f00, 0xdd00, 0);
+        event_wait(10);
+        event_talk_stop(event_get_player(0));
+        event_talk_start(event_get_player(0), TEXT_48);
+        event_voice_play(753);
+        event_message_show(ev0047_messages[text_language][0]);
+        event_wait(1);
+        event_voice_wait();
+        event_talk_stop(event_get_player(0));
+        event_wait(10);
+        event_camera_set_fov(EVENT_EASE_LINEAR, 100, 0x3c72);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 100, 1402.7273F, 202.86F,
+                             816.86F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 100, 0x1016, 0xc0e8, 0xffff);
+        event_wait(20);
+        event_talk_start(event_get_player(0), TEXT_49);
+        event_voice_play(754);
+        event_message_show(ev0047_messages[text_language][1]);
+        event_wait(60);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 110, 1402.593F, 202.86F,
+                             810.86F);
+        event_message_show(ev0047_messages[text_language][2]);
+        event_wait(20);
+        event_wait(90);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, 1421.04F, 205.3656F,
+                             814.7755F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x1000, 0x3900, 0xfe00);
+        event_camera_set_fov(EVENT_EASE_SMOOTH, 30, 0x27d2);
+        event_voice_play(755);
+        event_talk_start(event_get_player(0), TEXT_50);
+        event_message_show(ev0047_messages[text_language][3]);
+        event_wait(1);
+        event_voice_wait();
+        event_talk_stop(event_get_player(0));
+        event_message_close();
+        event_clear_motions(event_get_player(0));
+        event_clear_motions(ev0047_emerald);
+        event_play_action(event_get_player(0), &ev0047_tails_action_1,
+                          &tails_texlist, 1.0F, 0, 8);
+        event_play_action(ev0047_emerald, &ev0047_emerald_action_1,
+                          &ev0047_emerald_texlist, 1.0F, 0, 8);
+        event_play_action(event_get_player(0), &ev0047_tails_action_2,
+                          &tails_texlist, 1.0F, EVENT_REPEAT, 0);
+        event_play_action(ev0047_emerald, &ev0047_emerald_action_2,
+                          &ev0047_emerald_texlist, 1.0F, EVENT_REPEAT, 0);
+        event_camera_set_fov(EVENT_EASE_LINEAR, 110, 0x29f5);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 110, 1423.0F, 204.554F, 814.1F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 110, 0x0e00, 0x3e00, 0xfe00);
+        event_voice_play(756);
+        event_talk_start(event_get_player(0), TEXT_51);
+        event_message_show(ev0047_messages[text_language][4]);
+        event_wait(50);
+        stream_request_music(MUSIC_THEMILES);
+        event_play_action(event_get_player(0), &ev0047_tails_action_3,
+                          &tails_texlist, 1.0F, 0, 8);
+        event_play_action(ev0047_emerald, &ev0047_emerald_action_3,
+                          &ev0047_emerald_texlist, 1.0F, 0, 8);
+        event_play_action(event_get_player(0), &ev0047_tails_action_4,
+                          &tails_texlist, 1.0F, EVENT_REPEAT, 0);
+        event_play_action(ev0047_emerald, &ev0047_emerald_action_4,
+                          &ev0047_emerald_texlist, 1.0F, EVENT_REPEAT, 0);
+        event_wait(40);
+        event_voice_play(757);
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_52);
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_53);
+        }
+        event_message_show(ev0047_messages[text_language][5]);
+        event_wait(1);
+        event_voice_wait();
+        ev0047_fade = event_fade_create(1.0F / 60.0F, 0.1F, 0.0F, 0.0F, 0.0F);
+        event_message_close();
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_stop(event_get_player(0));
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_wait(40);
+        event_sound_play(1223, 0, 0, 0);
+        event_wait(30);
+        event_sound_start(0, 1225, 1800);
+        event_set_pos(event_get_player(0), 1527.3F, 192.8F, 694.49F);
+        event_set_ang(event_get_player(0), 0, 0x532d, 0);
+        event_set_pos(ev0047_emerald, 1527.3F, 192.8F, 694.49F);
+        event_set_ang(ev0047_emerald, 0, 0x532d, 0);
+        /* @hack spelling: the test and the call as one expression, as
+         * src/event/play.h's EVENT_KILL has them. SHC then keeps
+         * event_get_player's address in R13 from 0x0cb800fe to 0x0cb807f4.
+         * it keeps event_camera_set_pos's in R12 from 0x0cb8019a. as an if,
+         * the two trade, and 995 of 1159 words differ */
+        ev0047_fade != NULL && (event_fade_set_speed(ev0047_fade, -0.1F), 0);
+        event_play_action(ev0047_tornado, ev0047_tornado_action,
+                          &ev0047_tornado_texlist, 0.0F, EVENT_REPEAT, 0);
+        ev0047_hide_sonic();
+        event_play_path(ev0047_tornado, &ev0047_tornado_rise_path, 0.71F, 0);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, 453.89F, -295.42F, 295.174F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x0700, 0x44e0, 0xffe0);
+        event_wait(5);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 50, 453.8F, -281.15F, 305.88F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 50, 0x1700, 0x64d0, 0xff00);
+        event_wait(50);
+        event_sound_stop(0);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, 404.88F, 374.5F, 1676.3F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0xf1d0, 0x0660, 0);
+        event_sound_start(1, 1228, 1800);
+        event_sound_fade_volume(1, -30, 1);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 130, 416.45F, 137.4F,
+                             1743.187F);
+        event_wait(130);
+        event_sound_stop(1);
+        event_clear_motions(ev0047_tornado);
+        event_play_action(ev0047_tornado, ev0047_tornado_action,
+                          &ev0047_tornado_texlist, 1.0F, EVENT_REPEAT, 0);
+        event_camera_set_fov(EVENT_EASE_LINEAR, 1, 0x471c);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, 435.288F, -270.7F, 291.5F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x0149, 0x8381, 0xff00);
+        event_sound_start(0, 1225, 1800);
+        event_sound_fade_volume(0, -20, 1);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 60, 444.25F, -270.49F,
+                             291.7336F);
+        event_camera_set_fov(EVENT_EASE_LINEAR, 60, 0x3111);
+        event_wait(60);
+        event_sound_stop(0);
+        event_camera_set_fov(EVENT_EASE_LINEAR, 1, 0x3111);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, 407.363F, -248.9F, 1034.23F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x0bd4, 0xf561, 0);
+        event_sound_start(3, 1228, 1800);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 50, 410.47F, -289.33F,
+                             1022.538F);
+        event_wait(49);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 70, 411.795F, -306.4F,
+                             1017.653F);
+        event_wait(10);
+        event_flags[FLAG_STATION_DOOR] = STATION_DOOR_OPENING;
+        event_sound_start(2, 1224, 1800);
+        event_sound_fade_volume(2, 120, 1);
+        event_wait(60);
+        event_sound_stop(2);
+        event_sound_stop(3);
+        event_flags[FLAG_STATION_DOOR] = STATION_DOOR_SHUT;
+        event_camera_set_fov(EVENT_EASE_LINEAR, 1, 0x2000);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, 435.26F, -274.0F, 308.0F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x05d0, 0x9600, 0x0200);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 80, 433.6F, -273.566F,
+                             311.6645F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 80, 0x05d0, 0xac00, 0x0200);
+        event_wait(5);
+        event_flags[FLAG_STATION_DOOR] = STATION_DOOR_OPENING;
+        event_sound_play(1224, -40, 0, 0);
+        event_wait(25);
+        event_clear_motions(ev0047_tornado);
+        event_play_action(ev0047_tornado, ev0047_tornado_action,
+                          &ev0047_tornado_texlist, 2.0F, EVENT_REPEAT, 0);
+        event_voice_play(758);
+        event_message_show(ev0047_messages[text_language][6]);
+        event_wait(60);
+        event_message_show(ev0047_messages[text_language][7]);
+        event_wait(1);
+        event_voice_wait();
+        event_message_close();
+        event_move(ev0047_tornado, 439.9926F, -271.0F, 321.01F, 439.9926F,
+                   -268.0F, 846.0F, 120);
+        event_wait(10);
+        event_move_stop_all();
+        event_clear_motions(ev0047_tornado);
+        event_camera_set_pos(EVENT_EASE_SMOOTH, 0, 438.95F, -275.0F, 370.88F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x0200, 0x8000, 0);
+        event_sound_start(4, 1227, 1800);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 40, 438.8636F, -271.55F,
+                             961.1F);
+        event_wait(30);
+        event_play_action(ev0047_tornado, ev0047_tornado_action,
+                          &ev0047_tornado_texlist, 2.0F, EVENT_REPEAT, 0);
+        event_wait(4);
+        event_sound_play(1229, 120, 0, 0);
+        /* NOLINTNEXTLINE(clang-diagnostic-deprecated-non-prototype) */
+        ev0047_sprite_set_scale(0, 1.8F, 1.8F);
+        event_wait(6);
+        /* @bug mismatched-call: the call passes the scale 0 as ints, in R5 and
+         * R6, where event_sprite_set_scale takes x and y as Floats, in FR4 and
+         * FR5 (0x0cb80bc0 to 0x0cb80bc8). the splash takes whatever scale
+         * event_wait above left in FR4 and FR5 */
+        /* NOLINTNEXTLINE(clang-diagnostic-deprecated-non-prototype) */
+        ev0047_sprite_set_scale(0, 0, 0);
+        event_sound_stop(4);
+        event_camera_follow_clear();
+        event_clear_paths(ev0047_tornado);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, 470.145F, -292.864F,
+                             1009.935F);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x08d0, 0x0e00, 0xff00);
+        event_play_path(ev0047_tornado, &ev0047_tornado_takeoff_path, 1.0F, 0);
+        event_camera_look_at_task(EVENT_EASE_SMOOTH, 1, ev0047_tornado, 0.0F,
+                                  0.0F, 0.0F, 0);
+        event_wait(54);
+        event_sound_play(1229, 120, 0, 0);
+        /* NOLINTNEXTLINE(clang-diagnostic-deprecated-non-prototype) */
+        ev0047_sprite_set_scale(0, 1.8F, 1.8F);
+        event_wait(83);
+        ev0047_end_fade =
+            event_fade_create(1.0F / 60.0F, 0.1F, 0.0F, 0.0F, 0.0F);
+        event_wait(43);
+        event_clear_motions(ev0047_tornado);
+        event_wait(18);
+        event_sprite_kill(0);
+        break;
+    case EVENT_END:
+        event_camera_release();
+        event_pads_on();
+        event_clear_paths(ev0047_tornado);
+        event_move_stop_all();
+        event_reset_player(0);
+        event_kill_task(&ev0047_emerald);
+        event_kill_task(&ev0047_tornado);
+        event_sound_stop_all();
+        EVENT_KILL(ev0047_fade);
+        EVENT_KILL(ev0047_end_fade);
+        event_sprite_kill(0);
+        break;
+    case EVENT_UNLOAD:
+        break;
+    }
+}
+#endif
 
 struct texture_pvm ev0047_textures[] = {
     {"M_EM_RED", &ev0047_emerald_texlist},

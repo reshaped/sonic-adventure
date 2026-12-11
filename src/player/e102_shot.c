@@ -293,6 +293,7 @@ static void shot_destroy(struct task *task)
  * on each step it homes. once let go, it flies straight on till it's out of
  * range. it leaves a trail each step. it ends after SHOT_STEPS steps, or once
  * its lock-on is gone before it's let go */
+#if REGION <= REGION_JAPAN
 static void shot_step(struct task *task)
 {
     struct shot_work *shot = SHOT(task);
@@ -426,6 +427,152 @@ static void shot_step(struct task *task)
      * it again, and 1 of 411 words differ */
     collision_register((struct task_work *)shot);
 }
+#else
+static void shot_step(struct task *task)
+{
+    struct shot_work *shot = SHOT(task);
+    struct task_motion *motion = task->motion;
+    struct task *lockon = shot->lockon;
+    struct lockon_extra *extra;
+    struct task_work *player;
+    struct task *made;
+    struct trail_work *trail;
+    NJS_VECTOR to;
+    Float distance;
+    Float scale;
+    int se;
+
+    /* @hack redundant: njUnitVector's address read and dropped, one more use
+     * of it before the switch, which deals ANGLE_PER_RADIAN FR14 and the
+     * trail's speed.x FR12 (FMOV.S @R0,FR14 at 0x8c0d4070). without it, 6 of
+     * 478 words differ */
+    (void)njUnitVector;
+    shot->steps++;
+    if (shot->steps > SHOT_STEPS) {
+        task_kill(task);
+        return;
+    }
+    switch (shot->mode) {
+    case SHOT_START:
+        if (lockon == NULL) {
+            task_kill(task);
+            return;
+        }
+        shot->scl.x = 1.0F;
+        motion->speed.x *= SHOT_SPEED;
+        motion->speed.y *= SHOT_SPEED;
+        motion->speed.z *= SHOT_SPEED;
+        shot->pull = 0.0F;
+        collision_init(task, &shot_shape, COLLISION_ATTACK, 1, 1);
+        extra = lockon->extra;
+        /* @hack spelling: player read before extra's test, which the image does
+         * in the delay slot of the BF/S that tests it (MOV.L @(12,R5),R4 at
+         * 0x8c0d3e3c). with extra NULL, that read is of address 12, and nothing
+         * uses its value. reading player after the test does the same as long
+         * as that read has no effect. read there, it moves below the BRA, and 7
+         * of 478 words differ */
+        player = extra->player;
+        if (extra == NULL) {
+            task_kill(task);
+            return;
+        }
+        if (player == NULL) {
+            player = player_work[0];
+        }
+        shot->player = player;
+        shot->upgrades = extra->upgrades;
+        se = (shot->upgrades & PLAYER_E102_LASER) ? SE_LASER_SHOT : SE_SHOT;
+        if (e102_in_play) {
+            sound_play_at(se, 0, 0, 0, shot->pos.x, shot->pos.y, shot->pos.z);
+        }
+        task->draw = shot_draw;
+        task->destructor = shot_destroy;
+        to = lockon->work->pos;
+        njSubVector(&to, &shot->pos);
+        distance = njScalor(&to);
+        scale = SHOT_SPEED / distance;
+        if (distance < STRAIGHT_RANGE) {
+            if (distance >= SHOT_SPEED) {
+                to.x *= scale;
+                to.y *= scale;
+                to.z *= scale;
+            }
+            motion->speed = to;
+        } else {
+            njUnitVector(&to);
+            motion->speed.x = to.x * scale;
+            motion->speed.y = to.y * scale;
+            motion->speed.z = to.z * scale;
+        }
+        shot->mode = SHOT_HOMING;
+        break;
+    case SHOT_HOMING:
+        if (lockon == NULL) {
+            task_kill(task);
+            return;
+        }
+        to = lockon->work->pos;
+        njSubVector(&to, &shot->pos);
+        distance = njScalor(&to);
+        if (distance >= CATCH_RANGE) {
+            if (distance >= STRAIGHT_RANGE) {
+                scale = shot->pull / distance;
+                to.x *= scale;
+                to.y *= scale;
+                to.z *= scale;
+                njAddVector(&motion->speed, &to);
+            } else {
+                motion->speed = to;
+            }
+            njUnitVector(&motion->speed);
+            motion->speed.x *= SHOT_SPEED;
+            motion->speed.y *= SHOT_SPEED;
+            motion->speed.z *= SHOT_SPEED;
+            njAddVector(&shot->pos, &motion->speed);
+        } else {
+            shot->pos = lockon->work->pos;
+        }
+        e102_current->shots[e102_current->shot_count++] = task;
+        break;
+    case SHOT_FREE:
+        if (placement_try_leave(task)) {
+            task_kill(task);
+            return;
+        }
+        njAddVector(&shot->pos, &motion->speed);
+        break;
+    }
+    made = task_create(TASK_WORK, 2, shot_trail_step);
+    if (made != NULL) {
+        trail = TRAIL(made);
+        trail->pos = shot->pos;
+        trail->ang_y =
+            0x8000 - (Angle)(atan2f(motion->speed.z, motion->speed.x) *
+                             ANGLE_PER_RADIAN);
+        trail->ang_z =
+            -(Angle)(atan2f(motion->speed.y,
+                            njSqrt((motion->speed.x * motion->speed.x) +
+                                   (motion->speed.z * motion->speed.z))) *
+                     ANGLE_PER_RADIAN);
+        trail->first = shot->pull == 0.0F;
+        /* @hack redundant: a never-run copy of the next statement, which deals
+         * the speed products FR12 and FR13 (FMOV.S FR12,FR0 at 0x8c0d4092).
+         * without it, 9 of 478 words differ */
+        if (0) {
+            player = shot->player != NULL ? shot->player : player_work[0];
+        }
+        player = shot->player != NULL ? shot->player : player_work[0];
+        trail->player = PLAYER_VARS(player)->player;
+        trail->upgrades = shot->upgrades;
+    }
+    shot->pull = shot->pull + 0.5F > 5.0F ? shot->pull + 0.5F : 5.0F;
+    shot_draw(task);
+    /* @hack spelling: shot passed as the work, which keeps the work in R14 for
+     * the call (MOV R14,R4 at 0x8c0d40f0). through task->work, SHC loads
+     * it again, and 1 of 478 words differ */
+    collision_register((struct task_work *)shot);
+}
+#endif
 
 /* draw a trail, scaled 2.5 along its way, and thicker with his laser. its
  * color goes with its fade: from white to blue with his laser, and from
@@ -448,6 +595,14 @@ static void shot_trail_draw(struct task *task)
         shot_trail_red = trail->fade;
         shot_trail_green = trail->fade;
         shot_trail_blue = 1.0F;
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a never-run store of the arm's 1.25F, one more use
+         * of it, which deals it FR14 and 2.5F FR13 (FMOV.S @R0,FR13 at
+         * 0x8c0d41b4). without it, 6 of 120 words differ */
+        if (0) {
+            trail->fade = 1.25F;
+        }
+#endif
     } else {
         njScale(NULL, 2.5F, 1.0F, 1.0F);
         shot_trail_red = trail->fade;
@@ -698,6 +853,13 @@ void e102_shoot(struct task *task, struct player *record, struct e102 *e102)
             if (extra->target == NULL) {
                 continue;
             }
+#if REGION > REGION_JAPAN
+            if (extra->target->placement != NULL) {
+                placement_stop(extra->target);
+            } else if (extra->target->parent->placement != NULL) {
+                placement_stop(extra->target->parent);
+            }
+#endif
             if (extra->target->work == NULL) {
                 continue;
             }

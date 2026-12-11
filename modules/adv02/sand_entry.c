@@ -95,6 +95,15 @@ void sand_entry_step(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a collision_init that never runs, which SHC 5.1
+     * counts when it deals registers: rand's address then goes to R10
+     * (MOV.L at 0x0c90edc8), as in the image; without it, 8 of 263 words
+     * differ */
+    if (0) {
+        collision_init(task, sand_entry_shape, COLLISION_OBJECT, 1, 1);
+    }
+#endif
     switch (work->mode) {
     case ENTRY_INIT:
         work->ang.z = ENTRY_ANG_Z;
@@ -124,6 +133,15 @@ void sand_entry_step(struct task *task)
 
         VARS(work)->frame += POUR_SPEED;
         if (VARS(work)->frame > LAST_FRAME) {
+#if REGION > REGION_JAPAN
+            /* @hack redundant: a store that never runs, which has SHC 5.1
+             * deal FR15 and FR14 as the image does (FMOV FR15,FR0 at
+             * 0x0c90ede2); without it, the two trade and 5 of 263 words
+             * differ */
+            if (0) {
+                SAND_GONE(work) = TRUE;
+            }
+#endif
             VARS(work)->frame = LAST_FRAME;
             work->collision->shapes->flags |= SHAPE_OFF;
             SAND_GONE(work) = TRUE;

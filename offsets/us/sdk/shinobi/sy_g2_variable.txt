@@ -1,0 +1,5 @@
+datum  sygG2WrkPtr  D  0x00000000  4
+datum  sygG2BuildTime  C  0x00000000  4
+datum  sygG2WrkImg  B  0x00000000  308
+datum  sygG2DmaSuspendAll  B  0x00000134  4
+text  TEXT_1  C  0x00000004  46

@@ -30,14 +30,30 @@
 #include "sound/sound.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/math.h"
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
 #include "vmu/vibration.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 30
 #define TEXT_2_LENGTH 30
+#else
+#define TEXT_1_LENGTH 31
+#define TEXT_2_LENGTH 31
+#define TEXT_3_LENGTH 36
+#define TEXT_4_LENGTH 40
+#define TEXT_5_LENGTH 43
+#define TEXT_6_LENGTH 44
+#define TEXT_7_LENGTH 32
+#define TEXT_8_LENGTH 34
+#define TEXT_9_LENGTH 36
+#define TEXT_10_LENGTH 38
+#endif
 #include "b_robo/erobo/text.inc"
 
 /* Zero's modes, which index erobo_modes. a mode asks for the next with
@@ -342,7 +358,11 @@ enum erobo_action {
 
 /* the voice Tikal speaks the hint in. the hint waits until the fight has
  * run longer than HINT_TIME by the clock */
+#if REGION <= REGION_JAPAN
 #define HINT_VOICE 0x23d
+#else
+#define HINT_VOICE 0x6af
+#endif
 #define HINT_TIME CLOCK_TIME(1, 0, 0)
 
 /* sound effects. a sound src/enemy/zero.c plays too has the name it has
@@ -476,12 +496,14 @@ static void erobo_shocked(struct task *task);
 static void erobo_hurt(struct task *task);
 static void erobo_defeat(struct task *task);
 
+#if REGION <= REGION_JAPAN
 static void (*erobo_modes[])(struct task *task) = {
     erobo_intro,   erobo_decide,  erobo_walk,  erobo_turn,
     erobo_knocked, erobo_beam,    erobo_throw, erobo_leap,
     erobo_spin,    erobo_shocked, erobo_hurt,  erobo_defeat,
 };
 
+#endif
 static const NJS_POINT3 deck_middle = {DECK_MIDDLE_X, DECK_FLOOR_Y,
                                        DECK_MIDDLE_Z};
 static const NJS_POINT3 start_pos = {DECK_MIDDLE_X, DECK_FLOOR_Y,
@@ -496,12 +518,38 @@ static const char boss_name[5] = {
 static const NJS_POINT3 eye_offset = {4.5F, -5.0F, 0.0F};
 static const NJS_POINT3 node_origin = {0.0F, 0.0F, 0.0F};
 
+#if REGION <= REGION_JAPAN
 /* Tikal's hint: two pages, and the steps each shows */
 static const struct script_page hint_pages[3] = {
     {TEXT_1, 120},
     {TEXT_2, 160},
     {NULL, 0},
 };
+#else
+/* Tikal's hint in each text language: two pages, and the steps each shows */
+static const struct script_page hint_pages[TEXT_LANGUAGES][3] = {
+    {{TEXT_1, 120}, {TEXT_2, 160}, {NULL, 0}},
+    {{TEXT_3, 120}, {TEXT_4, 160}, {NULL, 0}},
+    {{TEXT_5, 120}, {TEXT_6, 160}, {NULL, 0}},
+    {{TEXT_7, 120}, {TEXT_8, 160}, {NULL, 0}},
+    {{TEXT_9, 120}, {TEXT_10, 160}, {NULL, 0}},
+};
+/* the hint's pages in each text language */
+static struct script_page *hint_language_pages[TEXT_LANGUAGES] = {
+    (struct script_page *)hint_pages[TEXT_JAPANESE],
+    (struct script_page *)hint_pages[TEXT_ENGLISH],
+    (struct script_page *)hint_pages[TEXT_FRENCH],
+    (struct script_page *)hint_pages[TEXT_SPANISH],
+    (struct script_page *)hint_pages[TEXT_GERMAN],
+};
+
+/* US's data has the modes after the hint's pages */
+static void (*erobo_modes[])(struct task *task) = {
+    erobo_intro,   erobo_decide,  erobo_walk,  erobo_turn,
+    erobo_knocked, erobo_beam,    erobo_throw, erobo_leap,
+    erobo_spin,    erobo_shocked, erobo_hurt,  erobo_defeat,
+};
+#endif
 
 /* Zero's task, for erobo_get_arm_end, erobo_set_hand_shape and
  * erobo_get_heading. erobo_create sets it, and nothing clears it */
@@ -777,16 +825,27 @@ static void leap_to(struct task *task, NJS_POINT3 *target, int steps)
     velocity = &boss->velocity;
     VECTOR_DIFF(&gap, target, pos);
     if (!steps) {
+#if REGION <= REGION_JAPAN
         VECTOR_COPY(velocity, &gap);
+#else
+        velocity->x = gap.x;
+        velocity->y = gap.y;
+        velocity->z = gap.z;
+#endif
         return;
     }
     scale = 1.0F / steps;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: gap's x and z through its address, which reads each
      * through a copy of R15 (MOV R15,R3 at 0x0c900a2a and 0x0c900a36),
      * where y's read takes R15 itself (0x0c900a44); by name, 9 of 63 words
      * differ */
     velocity->x = (&gap)->x * scale;
     velocity->z = (&gap)->z * scale;
+#else
+    velocity->x = gap.x * scale;
+    velocity->z = gap.z * scale;
+#endif
     velocity->y = (gap.y * scale) - (boss->gravity * steps * 0.5F);
 }
 
@@ -872,7 +931,12 @@ static void erobo_hint(struct erobo *boss)
             time = CLOCK_TIME(minutes, seconds, frames);
             if ((time - start_time < 0 ? start_time - time
                                        : time - start_time) > HINT_TIME) {
+#if REGION <= REGION_JAPAN
                 tikal_hint_create((struct script_page *)hint_pages, HINT_VOICE);
+#else
+                tikal_hint_create(hint_language_pages[text_language],
+                                  HINT_VOICE);
+#endif
                 hint_given = TRUE;
             }
         }

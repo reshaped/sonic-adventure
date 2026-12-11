@@ -218,7 +218,11 @@ enum e104_action {
 #define SE_E104_JUMP 783
 #define SE_E104_LAND 785
 /* played as the stage clears */
+#if REGION <= REGION_JAPAN
 #define SE_E104_DOWN 0x530
+#else
+#define SE_E104_DOWN 0x527
+#endif
 
 /* the line by which the camera frames it and player 0 */
 static NJS_POINT3 e104_camera_points[2] = {
@@ -1083,9 +1087,18 @@ static void e104_defeat(struct task *task)
         }
         break;
     case 2:
+#if REGION <= REGION_JAPAN
         if (!(e104->flags & E104_LANDED)) {
             e104->ticks = 0;
         }
+#else
+        /* it counts as on the floor once it has landed or been pushed */
+        if (!(e104->flags & E104_LANDED)) {
+            if (!(work->collision->flags & COLLISION_PUSHED)) {
+                e104->ticks = 0;
+            }
+        }
+#endif
         if (e104->ticks >= E104_DEFEAT_WAIT) {
             e104->flags &= ~(E104_SMOKES | E104_SPARKS);
             e104->motion.wanted = ACTION_DEFEAT;
@@ -1135,7 +1148,17 @@ static void e104_defeat(struct task *task)
 static void e104_run_mode(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION > REGION_JAPAN
+    struct e104 *e104 = task->extra;
+#endif
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a read of the record's flags that does nothing, for
+     * the image's MOV.L @(44,R14),R5 at the top of e104_run_mode, which
+     * loads task->extra and never uses it; without it the load goes and the
+     * function is 4 bytes short */
+    (void)e104->flags;
+#endif
     switch (work->mode) {
     case E104_INTRO:
         if (work->submode != 0) {

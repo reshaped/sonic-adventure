@@ -1,3 +1,4 @@
+#if REGION <= REGION_JAPAN
 /* the audio renderer (mw_rna.h). while the transfer switch is on, a server
  * pass with no copy running takes a chunk from each channel's joint. it starts
  * copying each chunk to its channel's ring in sound memory. a chunk stays
@@ -5,6 +6,17 @@
  * copied on the joint's free line, and returns the rest to its data line.
  * while play is on and the transfer switch off, the passes copy silence after
  * the last data instead, up to a ring's length */
+#else
+/* the audio renderer (mw_rna.h). while the transfer switch is on, a server
+ * pass with no copy running takes a chunk from each channel's joint. it starts
+ * copying each chunk to its channel's ring in sound memory. a later pass finds
+ * the copy finished. it puts the bytes copied on the joint's free line, and
+ * returns the rest to its data line. while play is on and the transfer switch
+ * off, the passes copy silence after the last data instead, up to a ring's
+ * length. the US release's renderer (mwRna 1.18) also pauses by rotating the
+ * rings in sound memory (mwRnaAdjustBuf), and copies the first bytes of a ring
+ * past its end with the port's second kind of transfer, mwSndTrnsEx */
+#endif
 #include <machine.h>
 #include <mw_rna.h>
 #include <mw_snd.h>
@@ -17,8 +29,17 @@
 #define MWRNA_MAX_OBJ 8
 
 #define MWRNA_MAX_NCH 2
+#if REGION <= REGION_JAPAN
 /* the 32-bit words of each silence buffer */
 #define MWRNA_ZERO_NWORD 0x200
+#else
+/* the 32-bit words of silence the start-up fill writes */
+#define MWRNA_ZERO_NWORD 0x200
+/* a copy runs in whole blocks of MWRNA_DMA_BYTES bytes of one channel */
+#define MWRNA_DMA_BYTES 32
+/* the most bytes of silence one copy takes */
+#define MWRNA_SLNT_BYTES 0x800
+#endif
 /* the sound chip's own sample rate, and a new renderer's */
 #define MWRNA_SND_SFREQ 44100
 /* startsmpl until mwRnaSetStartSmpl sets it */
@@ -26,16 +47,29 @@
 /* the playndata that keeps MWRNA_SW_AUTO from turning play on: ndata never
  * reaches it */
 #define MWRNA_NO_AUTOPLAY 0x7fffffff
+#if REGION <= REGION_JAPAN
 /* the data, in bytes, in channel 0's joint below which a flush ends */
 #define MWRNA_FLUSH_MIN 32
 /* the most status reads mwRnaSetTransSw makes while it waits for a copy to
  * finish */
 #define MWRNA_WAIT_MAX 100000
+#else
+/* a wait for a copy tests it up to MWRNA_WAIT_POLLS times,
+ * MWRNA_WAIT_SPINS empty turns of a loop apart */
+#define MWRNA_WAIT_POLLS 100
+#define MWRNA_WAIT_SPINS 5000
+/* the lowest effect level, and the highest effect input */
+#define MWRNA_FX_LVL_MIN (-45)
+#define MWRNA_FX_CH_MAX 16
+/* the bytes of mwg_rna_wkbuf, the buffer mwRnaAdjustBuf lends the port */
+#define MWRNA_WKBUF_BYTES 0x200
+#endif
 
 #define SJ_UNGETCHUNK(sj, id, ck) (*(sj)->vtbl->UngetChunk)(sj, id, ck)
 #define SJ_PUTCHUNK(sj, id, ck) (*(sj)->vtbl->PutChunk)(sj, id, ck)
 
 /* lengths, counts and ring positions are in samples of one channel */
+#if REGION <= REGION_JAPAN
 typedef struct mwrna_obj {
     Uint8 used;
     Uint8 stat; /* a set of MWRNA_SW_ bits */
@@ -78,11 +112,69 @@ typedef struct mwrna_obj {
     Sint32 ntotal; /* the samples copied since the transfer switch turned on */
     Sint32 swsave; /* mwRnaGetTransSw | mwRnaGetPlaySw at mwRnaPause */
 } MWRNA_OBJ;
+#else
+typedef struct mwrna_obj {
+    Uint8 used;
+    Uint8 stat; /* a set of MWRNA_SW_ bits */
+    Uint8 maxnch;
+    Uint8 nch;
+    Uint8 ovrflw;
+    Uint8 copying; /* 1 while a copy of samples or silence runs */
+    /* 1 from mwRnaFlush until channel 0's joint holds under MWRNA_DMA_BYTES
+     * bytes of data, when the server turns the transfer switch off */
+    Uint8 flush;
+    Uint8 pause;
+    Sint32 bps; /* bits per sample */
+    Sint32 sfreq;
+    SJ sj[MWRNA_MAX_NCH];
+    SJCK ck[MWRNA_MAX_NCH]; /* the chunks the copy of samples reads */
+    Sint32 bufptr[MWRNA_MAX_NCH]; /* each ring's sound memory offset */
+    Sint32 bufsize; /* each ring's length */
+    Sint32 wrpos;
+    Sint32 rdpos;
+    Sint32 ndata; /* written samples not yet played */
+    MwSnd *snd;
+    Sint32 trnsnsmpl; /* the samples of the last copy of samples started */
+    /* the ndata at which MWRNA_SW_AUTO turns play on: startsmpl from
+     * mwRnaStart, or MWRNA_NO_AUTOPLAY once play is on */
+    Sint32 playndata;
+    Sint32 startsmpl;
+    Sint32 nplay;
+    Sint32 ntotal; /* the samples copied since the transfer switch turned on */
+    /* the silence copied while the transfer switch is off */
+    Sint32 flshpos; /* the ring position of the next copy of silence */
+    Sint32 nflsh; /* the silence copied since the switch turned off */
+    Sint32 flshnsmpl; /* the samples of the last copy of silence started */
+    Sint32 trnsing; /* 1 while a mwSndTrns copy runs */
+    Sint32 trnsexing; /* 1 while a mwSndTrnsEx copy runs */
+    Sint32 outvol;
+    Sint32 outpan[MWRNA_MAX_NCH];
+    Sint32 fxch;
+    Sint32 fxlev;
+    Sint32 semi;
+    Sint32 fine;
+    Sint32 coff;
+    Sint32 q;
+    Sint32 swsave; /* mwRnaGetPlaySw << 1 | mwRnaGetTransSw at mwRnaPause */
+    Sint32 *wkbuf; /* mwg_rna_wkbuf */
+    /* 1 while mwRnaSetTransSw or mwRnaPause waits for a copy, which keeps the
+     * server from the renderer */
+    Sint32 hold;
+} MWRNA_OBJ;
+#endif
 
 static MWRNA_OBJ mwg_rna_obj[MWRNA_MAX_OBJ];
 
+#if REGION <= REGION_JAPAN
 static Sint32 mwg_rna_zero[MWRNA_ZERO_NWORD];
 static Sint32 mwg_rna_zero_adpcm[MWRNA_ZERO_NWORD];
+#else
+/* the silence a copy reads, a block longer than MWRNA_SLNT_BYTES: a copy
+ * starts at the first block boundary past the buffer's start */
+static Sint32 mwg_rna_zero[(MWRNA_SLNT_BYTES + MWRNA_DMA_BYTES) / 4];
+static Sint32 mwg_rna_zero_adpcm[(MWRNA_SLNT_BYTES + MWRNA_DMA_BYTES) / 4];
+static Sint32 mwg_rna_wkbuf[MWRNA_WKBUF_BYTES / 4];
+#endif
 
 static Uint32 mwg_rna_tcnt[2];
 
@@ -104,16 +196,25 @@ static Uint32 mwg_rna_tcnt[2];
 #define TEXT_16_LENGTH 30
 #define TEXT_17_LENGTH 29
 #define TEXT_18_LENGTH 32
+#if REGION > REGION_JAPAN
+#define TEXT_19_LENGTH 30
+#define TEXT_20_LENGTH 48
+#define TEXT_21_LENGTH 41
+#define TEXT_22_LENGTH 54
+#endif
 #include "sofdec/mw_rna/text.inc"
 
+#if REGION <= REGION_JAPAN
 static const char mwg_rna_copyright[32] = {
 #include "sofdec/mw_rna/mwg_rna_copyright.inc"
 };
 static const char mwg_rna_version[32] = {
 #include "sofdec/mw_rna/mwg_rna_version.inc"
 };
+#endif
 static char *const mwg_rna_build = TEXT_1;
 
+#if REGION <= REGION_JAPAN
 void mwlRnaClearBuf(MWRNA_OBJ *rna);
 Sint32 mwlRnaIsCopyEnd(MWRNA_OBJ *rna);
 void mwlRnaAddWrPos(MWRNA_OBJ *rna);
@@ -121,6 +222,15 @@ void mwlRnaAddFlshPos(MWRNA_OBJ *rna);
 void mwlRnaStartTrans(MWRNA_OBJ *rna);
 void mwlRnaInsrtSlntDat(MWRNA_OBJ *rna);
 void mwlRnaExecSvrHndl(MWRNA_OBJ *rna);
+#else
+/* US 1.005 has no mwSjSplitChunk wrapper (Japan's sj_patch.c): the copy's
+ * pool word binds SJ_SplitChunk itself, 0x8c668af4 */
+#define mwSjSplitChunk SJ_SplitChunk
+
+void mwRnaAdjustBuf(MWRNA rna);
+Sint32 mwRnaDiscardData(MWRNA rna, Sint32 nsmpl);
+void mwRnaSetupDsound(void *dsound);
+#endif
 
 void mwlRnaLockCs(Sint32 *imask)
 {
@@ -145,18 +255,32 @@ void mwRnaInit(void)
     memset(mwg_rna_obj, 0, sizeof(mwg_rna_obj));
     memset(mwg_rna_zero, 0, sizeof(mwg_rna_zero));
     p = mwg_rna_zero_adpcm;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a store of the fill word through p that never runs.
      * SHC then keeps p in R6 and the fill word in R5 (0x8c66ed20, 0x8c66ed24).
      * without it, the fill loop's registers change and 6 of 30 words differ */
+#else
+    i = 0;
+    /* @hack redundant: a store of the fill word through p that never runs
+     * (mwRnaInit, 0x8c65ca92); without it, the US build no longer matches,
+     * count unmeasured */
+#endif
     if (0) {
         *p = 0x80808080;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: i stepped as i = i + 1, which SHC counts up with ADD #1
      * and CMP/GE (0x8c66ed2a, 0x8c66ed2c). as i++, it counts down with DT,
      * the function is 4 bytes shorter and 23 of 30 words differ */
     for (i = 0; i < MWRNA_ZERO_NWORD; i = i + 1) {
         *p++ = 0x80808080;
     }
+#else
+    while (i < MWRNA_ZERO_NWORD) {
+        *p++ = 0x80808080;
+        i++;
+    }
+#endif
     mwSndInit();
     mwlRnaSetSvrInt();
     mwRnaErrEntryFunc(0, 0);
@@ -166,6 +290,9 @@ void mwRnaFinish(void)
 {
     Sint32 i;
     Sint32 *p;
+#if REGION > REGION_JAPAN
+    Sint32 words;
+#endif
 
     for (i = 0; i < MWRNA_MAX_OBJ; i++) {
         if (mwg_rna_obj[i].used == 1) {
@@ -180,6 +307,7 @@ void mwRnaFinish(void)
     memset(mwg_rna_obj, 0, sizeof(mwg_rna_obj));
     memset(mwg_rna_zero, 0, sizeof(mwg_rna_zero));
     p = mwg_rna_zero_adpcm;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a store of the fill word through p that never runs.
      * SHC then keeps p in R6 and the fill word in R5 (0x8c66eda8, 0x8c66edac).
      * without it, the fill loop's registers change and 6 of 63 words differ */
@@ -192,6 +320,16 @@ void mwRnaFinish(void)
     for (i = 0; i < MWRNA_ZERO_NWORD; i = i + 1) {
         *p++ = 0x80808080;
     }
+#else
+    /* @hack spelling: the count held in words, where the loop could test
+     * MWRNA_ZERO_NWORD, which counts up with ADD #1 and CMP/GE (0x8c65cb3c);
+     * testing the constant, it counts down with DT and 33 of 87 words
+     * differ */
+    words = MWRNA_ZERO_NWORD;
+    for (i = 0; i < words; i++) {
+        *p++ = 0x80808080;
+    }
+#endif
 }
 
 void mwlRnaSetInitMember(MWRNA_OBJ *rna)
@@ -209,14 +347,25 @@ void mwlRnaSetInitMember(MWRNA_OBJ *rna)
     rna->startsmpl = MWRNA_DEF_STARTSMPL;
     rna->nplay = 0;
     rna->outvol = 0;
+#if REGION <= REGION_JAPAN
     rna->fxch = 0;
+#else
+    rna->fxch = -1;
+#endif
     rna->fxlev = 0;
     rna->semi = 0;
     rna->fine = 0;
     rna->coff = 0;
     rna->q = 0;
+#if REGION <= REGION_JAPAN
     rna->pause = 0;
     rna->swsave = 0;
+#else
+    rna->hold = 0;
+    rna->pause = 0;
+    rna->swsave = 0;
+    rna->wkbuf = mwg_rna_wkbuf;
+#endif
 }
 
 MWRNA_OBJ *mwlRnaAlloc(void)
@@ -251,9 +400,14 @@ MWRNA mwRnaCreate(SJ *sj, Sint32 nch)
         mwRnaErrCallFunc(TEXT_3);
         return 0;
     }
+#if REGION <= REGION_JAPAN
     /* @hack redundant: p, a copy of sj that nothing reads. SHC then walks the
      * joints from a copy of sj (MOV R11,R4 at 0x8c66ee9e). without it, SHC
      * adds sj to 0 instead and 114 of 133 words differ */
+#else
+    /* @hack redundant: p, a copy of sj that nothing reads. SHC then walks the
+     * joints from a copy of sj */
+#endif
     p = sj;
     for (i = 0; i < nch; i++) {
         if (sj[i] == 0) {
@@ -334,6 +488,7 @@ void mwRnaStart(MWRNA rna)
     mwlRnaUnlockCs(&imask);
 }
 
+#if REGION <= REGION_JAPAN
 /* start copying size bytes from src to channel ch's ring at sound memory
  * offset dst. it returns size, or 0 for a size of 0 or less. a copy that fails
  * to start is reported, and its size still returned */
@@ -352,6 +507,7 @@ Sint32 mwlRnaStartCopy(MWRNA_OBJ *rna, Sint32 ch, void *src, Sint32 dst,
     return size;
 }
 
+#endif
 void mwlRnaClearBuf(MWRNA_OBJ *rna)
 {
 }
@@ -386,6 +542,7 @@ void mwRnaFlush(MWRNA rna)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void mwRnaPause(MWRNA rna)
 {
     Sint32 imask;
@@ -403,7 +560,28 @@ void mwRnaPause(MWRNA rna)
     }
     mwlRnaUnlockCs(&imask);
 }
+#else
+/* start copying size bytes from src to channel ch's ring at sound memory
+ * offset dst. it returns size, or 0 for a size of 0 or less. a copy that fails
+ * to start is reported, and its size still returned */
+Sint32 mwlRnaStartCopy(MWRNA_OBJ *rna, Sint32 ch, void *src, Sint32 dst,
+                       Sint32 size)
+{
+    Sint32 err;
 
+    if (size <= 0) {
+        return 0;
+    }
+    err = mwSndTrns(rna->snd, ch, dst, src, size);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_8);
+    }
+    rna->trnsing = 1;
+    return size;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void mwRnaContinue(MWRNA rna)
 {
     Sint32 ncount;
@@ -437,7 +615,45 @@ void mwRnaContinue(MWRNA rna)
     }
     mwlRnaUnlockCs(&imask);
 }
+#else
+/* whether the copy mwlRnaStartCopy started has finished: 1 once every
+ * channel's memory block reports it finished, else 0. with no copy running it
+ * returns 0. a failed status read is reported and counts as unfinished */
+Sint32 mwlRnaIsCopyEnd(MWRNA_OBJ *rna)
+{
+    SDE_MEMBLK_STAT stat;
+    Sint32 done[MWRNA_MAX_NCH];
+    Sint32 ret;
+    Sint32 err;
+    Sint32 i;
 
+    if (rna->trnsing == 0) {
+        return 0;
+    }
+    ret = 1;
+    done[0] = done[1] = 1;
+    for (i = 0; i < rna->nch; i++) {
+        err = mwSndGetMblkStat(rna->snd, i, &stat);
+        if (err != 0) {
+            ret = 0;
+            mwRnaErrCallFunc(TEXT_9);
+            break;
+        }
+        if (stat != SDE_MEMBLK_STAT_TRANSFER_FINISHED) {
+            done[i] = 0;
+        }
+    }
+    if (done[0] == 0 || done[1] == 0) {
+        ret = 0;
+    }
+    if (ret == 1) {
+        rna->trnsing = 0;
+    }
+    return ret;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 Sint32 mwRnaIsPause(MWRNA rna)
 {
     if (rna == 0) {
@@ -446,7 +662,22 @@ Sint32 mwRnaIsPause(MWRNA rna)
     }
     return rna->pause;
 }
+#else
+/* start copying from src to channel ch's ring at sound memory offset dst with
+ * the port's second transfer. a copy that fails to start is reported */
+void mwlRnaStartCopyEx(MWRNA_OBJ *rna, Sint32 ch, void *src, Sint32 dst)
+{
+    Sint32 err;
 
+    err = mwSndTrnsEx(rna->snd, ch, dst, src);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_19);
+    }
+    rna->trnsexing = 1;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* whether the copy running has finished: 1 once every channel's memory block
  * reports it finished, else 0. while trnsnsmpl, the samples of the last copy
  * of samples, is 0 or less, it returns 1 at once. it does so even when the
@@ -481,7 +712,44 @@ Sint32 mwlRnaIsCopyEnd(MWRNA_OBJ *rna)
     }
     return ret;
 }
+#else
+/* mwlRnaIsCopyEnd for the copy mwlRnaStartCopyEx started. with no copy
+ * running it returns 1. nothing calls it */
+Sint32 mwlRnaIsCopyEndEx(MWRNA_OBJ *rna)
+{
+    SDE_MEMBLK_STAT stat;
+    Sint32 done[MWRNA_MAX_NCH];
+    Sint32 ret;
+    Sint32 err;
+    Sint32 i;
 
+    if (rna->trnsexing == 0) {
+        return 1;
+    }
+    ret = 1;
+    done[0] = done[1] = 1;
+    for (i = 0; i < rna->nch; i++) {
+        err = mwSndGetMblkStatEx(rna->snd, i, &stat);
+        if (err != 0) {
+            ret = 0;
+            mwRnaErrCallFunc(TEXT_9);
+            break;
+        }
+        if (stat != SDE_MEMBLK_STAT_TRANSFER_FINISHED) {
+            done[i] = 0;
+        }
+    }
+    if (done[0] == 0 || done[1] == 0) {
+        ret = 0;
+    }
+    if (ret == 1) {
+        rna->trnsexing = 0;
+    }
+    return ret;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void mwlRnaAddWrPos(MWRNA_OBJ *rna)
 {
     SJCK ck;
@@ -520,7 +788,63 @@ void mwlRnaAddWrPos(MWRNA_OBJ *rna)
     rna->ndata += rna->trnsnsmpl;
     rna->ntotal += rna->trnsnsmpl;
 }
+#else
+void mwlRnaAddRdPos(MWRNA_OBJ *rna)
+{
+    int pos;
+    Sint32 old;
+    Sint32 n;
+    Sint32 rest;
+    Sint32 err;
+    Sint32 unit;
 
+    old = rna->rdpos;
+    err = mwSndGetPlayPos(rna->snd, 0, &pos);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_13);
+    }
+    unit = MWRNA_DMA_BYTES / rna->bps * 8;
+    rna->rdpos = pos / unit * unit;
+    n = rna->rdpos - old;
+    if (n < 0) {
+        n += rna->bufsize;
+    }
+    rest = rna->ndata - n;
+    if (rest < 0) {
+        rest = 0;
+        n = rna->wrpos - old;
+        rna->ovrflw = 1;
+    }
+    if (rna->ovrflw == 1 && mwRnaGetTransSw(rna) == 1) {
+        rna->wrpos = rna->rdpos;
+        rna->ovrflw = 0;
+    }
+    rna->ndata = rest;
+    rna->nplay += n;
+}
+
+void mwlRnaAddWrPos(MWRNA_OBJ *rna)
+{
+    SJCK ck;
+    SJCK ck1;
+    SJCK ck2;
+    Sint32 i;
+
+    for (i = 0; i < rna->nch; i++) {
+        ck.data = rna->ck[i].data;
+        ck.len = rna->ck[i].len;
+        mwSjSplitChunk(&ck, rna->trnsnsmpl * rna->bps / 8, &ck1, &ck2);
+        SJ_PUTCHUNK(rna->sj[i], SJ_LIN_FREE, &ck1);
+        SJ_UNGETCHUNK(rna->sj[i], SJ_LIN_DATA, &ck2);
+    }
+    rna->wrpos = (rna->wrpos + rna->trnsnsmpl) % rna->bufsize;
+    rna->ndata += rna->trnsnsmpl;
+    rna->ntotal += rna->trnsnsmpl;
+    rna->trnsnsmpl = 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void mwlRnaAddFlshPos(MWRNA_OBJ *rna)
 {
     Sint32 *zero;
@@ -551,7 +875,35 @@ void mwlRnaAddFlshPos(MWRNA_OBJ *rna)
     rna->flshpos = (rna->flshpos + rna->flshnsmpl) % rna->bufsize;
     rna->nflsh += rna->flshnsmpl;
 }
+#else
+void mwlRnaAddFlshPos(MWRNA_OBJ *rna)
+{
+    rna->flshpos = (rna->flshpos + rna->flshnsmpl) % rna->bufsize;
+    rna->nflsh += rna->flshnsmpl;
+    rna->flshnsmpl = 0;
+}
 
+/* test the copy running up to MWRNA_WAIT_POLLS times, and report a copy that
+ * has not finished by then */
+void mwlRnaWaitTransEnd(MWRNA_OBJ *rna)
+{
+    Sint32 i;
+    Sint32 j;
+
+    for (i = 0; i < MWRNA_WAIT_POLLS; i++) {
+        if (mwlRnaIsCopyEnd(rna) == 1) {
+            break;
+        }
+        for (j = 0; j < MWRNA_WAIT_SPINS; j++) {
+        }
+    }
+    if (i == MWRNA_WAIT_POLLS) {
+        mwRnaErrCallFunc(TEXT_20);
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void mwRnaSetTransSw(MWRNA rna, Sint32 sw)
 {
     Sint32 imask;
@@ -601,6 +953,54 @@ void mwRnaSetTransSw(MWRNA rna, Sint32 sw)
     }
     mwlRnaUnlockCs(&imask);
 }
+#else
+void mwRnaSetTransSw(MWRNA rna, Sint32 sw)
+{
+    Sint32 imask;
+
+    if (rna == 0) {
+        mwRnaErrCallFunc(TEXT_6);
+        return;
+    }
+    if (rna->copying == 1) {
+        rna->hold = 1;
+        mwlRnaWaitTransEnd(rna);
+        if (mwRnaGetTransSw(rna) == 1) {
+            mwlRnaAddWrPos(rna);
+        } else {
+            mwlRnaAddFlshPos(rna);
+        }
+        rna->copying = 0;
+        rna->hold = 0;
+    }
+    mwlRnaLockCs(&imask);
+    if (sw == 0) {
+        if (mwRnaGetTransSw(rna) != 0) {
+            rna->flshpos = rna->wrpos;
+            rna->nflsh = 0;
+            rna->flshnsmpl = 0;
+            rna->stat &= MWRNA_SW_PLAY | MWRNA_SW_AUTO;
+        }
+    } else if (sw == 1) {
+        if (mwRnaGetTransSw(rna) != 1) {
+            rna->wrpos = 0;
+            rna->rdpos = 0;
+            rna->ndata = 0;
+            rna->flush = 0;
+            rna->trnsing = 0;
+            rna->trnsexing = 0;
+            rna->nplay = 0;
+            rna->ntotal = 0;
+            rna->trnsnsmpl = 0;
+            rna->ovrflw = 0;
+            rna->flshpos = rna->wrpos;
+            rna->nflsh = 0;
+            rna->stat |= MWRNA_SW_TRANS;
+        }
+    }
+    mwlRnaUnlockCs(&imask);
+}
+#endif
 
 void mwRnaSetPlaySw(MWRNA rna, Sint32 sw)
 {
@@ -655,6 +1055,7 @@ void mwRnaSetPlaySw(MWRNA rna, Sint32 sw)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void mwlRnaAddRdPos(MWRNA_OBJ *rna)
 {
     int pos;
@@ -731,7 +1132,86 @@ void mwlRnaStartTrans(MWRNA_OBJ *rna)
     }
     rna->trnsnsmpl = size / rna->bps * 8;
 }
+#else
+/* start copying one count of samples from each channel's joint into its ring
+ * at wrpos, in whole blocks: at most the joints' shortest chunk, the ring's
+ * room and the space before its end. a copy written at a ring's start also
+ * has its first block copied past the ring's end. it returns the count, or 0
+ * once it has given the chunks back */
+Sint32 mwlRnaStartTrans(MWRNA_OBJ *rna)
+{
+    Sint32 unit;
+    Sint32 room;
+    Sint32 n;
+    Sint32 rest;
+    Sint32 nbyte;
+    Sint32 size;
+    Sint32 i;
+    char *src;
+    Sint32 dst;
 
+#ifdef NONMATCHING
+    /* repairs size, unset for a ring of no channels: this side's is 0, as
+     * nothing is copied */
+    size = 0;
+#endif
+    unit = MWRNA_DMA_BYTES / rna->bps * 8;
+    room = rna->bufsize - rna->ndata;
+    room = room / unit * unit;
+    for (i = 0; i < rna->nch; i++) {
+        rna->sj[i]->vtbl->GetChunk(rna->sj[i], SJ_LIN_DATA, room * rna->bps / 8,
+                                   &rna->ck[i]);
+    }
+    if (rna->nch == 1) {
+        n = rna->ck[0].len / rna->bps * 8;
+    } else {
+        n = (rna->ck[0].len < rna->ck[1].len ? rna->ck[0].len
+                                             : rna->ck[1].len) /
+            rna->bps * 8;
+    }
+    n = n < room ? n : room;
+    rest = rna->bufsize - rna->wrpos;
+    n = n < rest ? n : rest;
+    n = n / unit * unit;
+    nbyte = n * rna->bps / 8;
+    if (nbyte <= 0) {
+        for (i = 0; i < rna->nch; i++) {
+            SJ_UNGETCHUNK(rna->sj[i], SJ_LIN_DATA, &rna->ck[i]);
+        }
+        return 0;
+    }
+    for (i = 0; i < rna->nch; i++) {
+        src = rna->ck[i].data;
+        dst = rna->bufptr[i] + (rna->wrpos * rna->bps / 8);
+        /* @hack redundant: a call of mwlRnaSetSvrInt that never runs
+         * (mwlRnaStartTrans, 0x8c65d3f0); without it, the function runs 8
+         * bytes short, count unmeasured */
+        if (0) {
+            mwlRnaSetSvrInt();
+        }
+        mwg_rna_tcnt[0] = 0;
+        size = mwlRnaStartCopy(rna, i, src, dst, nbyte);
+        mwg_rna_tcnt[1] = 0;
+    }
+    rna->trnsnsmpl = size / rna->bps * 8;
+    if (rna->wrpos == 0 && rna->trnsnsmpl > 0) {
+        for (i = 0; i < rna->nch; i++) {
+            src = rna->ck[i].data;
+            dst = rna->bufptr[i] + (rna->bufsize * rna->bps / 8);
+            /* @hack redundant: a call of mwlRnaSetSvrInt that never runs, as
+             * above; without it, the function runs 4 bytes short, count
+             * unmeasured */
+            if (0) {
+                mwlRnaSetSvrInt();
+            }
+            mwlRnaStartCopyEx(rna, i, src, dst);
+        }
+    }
+    return rna->trnsnsmpl;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void mwlRnaInsrtSlntDat(MWRNA_OBJ *rna)
 {
     Sint32 bps;
@@ -797,7 +1277,96 @@ clamp:
     }
     rna->flshnsmpl = size / rna->bps * 8;
 }
+#else
+/* start copying silence into each channel's ring at flshpos, in whole blocks:
+ * at most MWRNA_SLNT_BYTES of samples, the room data and silence leave, and
+ * the space before the ring's end. silence written at a ring's start is
+ * copied past its end too. it returns the count, or 0 for none */
+Sint32 mwlRnaInsrtSlntDat(MWRNA_OBJ *rna)
+{
+    Sint32 n;
+    Sint32 bps;
+    Sint32 room;
+    Sint32 lim;
+    Sint32 unit;
+    Sint32 rest;
+    Sint32 nbyte;
+    Sint32 size;
+    Sint32 *zero;
+    Sint32 i;
+    Sint32 dst;
 
+#ifdef NONMATCHING
+    /* repairs size, unset for a ring of no channels: this side's is 0, as
+     * nothing is copied */
+    size = 0;
+#endif
+    room = rna->bufsize - rna->ndata - rna->nflsh;
+    bps = rna->bps;
+    unit = MWRNA_DMA_BYTES / bps * 8;
+    n = room / unit * unit;
+    if (n >= (rest = rna->bufsize - rna->flshpos)) {
+        n = rest;
+    }
+    /* @hack redundant: the rounding below, once more where it never runs,
+     * which keeps bps in R5 and unit in R4 (0x8c65d618 to 0x8c65d624);
+     * without it, 16 of 171 words differ */
+    if (0) {
+        n = n / unit * unit;
+    }
+    lim = MWRNA_SLNT_BYTES / bps * 8;
+    n = (n < lim) ? n : lim;
+    n = n / unit * unit;
+    if ((nbyte = bps * n / 8) <= 0) {
+        return 0;
+    }
+    /* @hack redundant: a test of bps that never runs, which deals bps R5
+     * ahead of the room and count's R6 (0x8c65d612 to 0x8c65d65c); without
+     * it, 14 of 171 words differ */
+    if (0U) {
+        if (bps) {
+        }
+    }
+    if (rna->bps == 4) {
+        zero = mwg_rna_zero_adpcm;
+    } else {
+        zero = mwg_rna_zero;
+    }
+    zero =
+        (Sint32 *)(((Uint32)zero + MWRNA_DMA_BYTES) & ~(MWRNA_DMA_BYTES - 1));
+    for (i = 0; i < rna->nch; i++) {
+        dst = rna->bufptr[i] + (rna->flshpos * rna->bps / 8);
+        /* @hack redundant: a call that never runs, which keeps i out of R9
+         * and the frame 4 bytes smaller; without it, 156 of 171 words differ
+         * and the function is 8 bytes shorter */
+        if (0) {
+            mwlRnaSetSvrInt();
+        }
+        size = mwlRnaStartCopy(rna, i, zero, dst, nbyte);
+    }
+    rna->flshnsmpl = size / rna->bps * 8;
+    if (rna->flshpos == 0 && rna->flshnsmpl > 0) {
+        for (i = 0; i < rna->nch; i++) {
+            dst = rna->bufptr[i] + (rna->bufsize * rna->bps / 8);
+            /* @hack redundant: a call that never runs, which gives dst R10
+             * (0x8c65d700); without it, 27 of 171 words differ */
+            if (0) {
+                mwlRnaSetSvrInt();
+            }
+            mwlRnaStartCopyEx(rna, i, zero, dst);
+        }
+    }
+    /* @hack redundant: a store of 8 that never runs, which deals the loops'
+     * 8 R13 ahead of i (MOV #8,R13 at 0x8c65d698); without it, 13 of 171
+     * words differ */
+    if (0U) {
+        rna->flshnsmpl = 8;
+    }
+    return rna->flshnsmpl;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void mwlRnaExecSvrHndl(MWRNA_OBJ *rna)
 {
     if (mwRnaGetTransSw(rna) == 1 && rna->copying == 1 &&
@@ -839,6 +1408,51 @@ void mwlRnaExecSvrHndl(MWRNA_OBJ *rna)
         mwlRnaClearBuf(rna);
     }
 }
+#else
+void mwlRnaExecSvrHndl(MWRNA_OBJ *rna)
+{
+    if (rna->hold == 1) {
+        return;
+    }
+    if (mwRnaGetTransSw(rna) == 1 && rna->copying == 1 &&
+        mwlRnaIsCopyEnd(rna) == 1) {
+        mwlRnaAddWrPos(rna);
+        rna->copying = 0;
+    }
+    if (rna->flush == 1 && rna->copying == 0) {
+        if (rna->sj[0]->vtbl->GetNumData(rna->sj[0], SJ_LIN_DATA) <
+            MWRNA_DMA_BYTES) {
+            mwRnaSetTransSw(rna, 0);
+            rna->flush = 0;
+        }
+    }
+    if (mwRnaGetPlaySw(rna) == 1) {
+        mwlRnaAddRdPos(rna);
+    }
+    if (mwRnaGetTransSw(rna) == 1) {
+        if (rna->copying == 0 && mwlRnaStartTrans(rna) > 0) {
+            rna->copying = 1;
+        }
+    } else if (mwRnaGetPlaySw(rna) == 1 && rna->nflsh < rna->bufsize) {
+        if (rna->copying == 1 && mwlRnaIsCopyEnd(rna) == 1) {
+            mwlRnaAddFlshPos(rna);
+            rna->copying = 0;
+        }
+        if (rna->copying == 0 && mwlRnaInsrtSlntDat(rna) > 0) {
+            rna->copying = 1;
+        }
+    }
+    if (rna->stat == (MWRNA_SW_AUTO | MWRNA_SW_TRANS) &&
+        rna->ndata >= rna->playndata && rna->pause == 0) {
+        mwRnaSetPlaySw(rna, 1);
+        rna->playndata = MWRNA_NO_AUTOPLAY;
+    }
+    if (rna->stat == (MWRNA_SW_AUTO | MWRNA_SW_PLAY) && rna->ndata == 0) {
+        mwRnaSetPlaySw(rna, 0);
+        mwlRnaClearBuf(rna);
+    }
+}
+#endif
 
 void mwRnaExecServer(void)
 {
@@ -854,12 +1468,113 @@ void mwRnaExecServer(void)
     mwlRnaUnlockCs(&imask);
 }
 
+#if REGION > REGION_JAPAN
+void mwRnaPause(MWRNA rna)
+{
+    Sint32 imask;
+
+    if (rna == 0) {
+        mwRnaErrCallFunc(TEXT_6);
+        return;
+    }
+    mwlRnaLockCs(&imask);
+    if (rna->pause == 0) {
+        rna->swsave = (mwRnaGetPlaySw(rna) << 1) | mwRnaGetTransSw(rna);
+        mwlRnaAddRdPos(rna);
+        mwRnaSetPlaySw(rna, 0);
+        rna->pause = 1;
+        if (rna->copying == 1) {
+            rna->hold = 1;
+            mwlRnaUnlockCs(&imask);
+            mwlRnaWaitTransEnd(rna);
+            mwlRnaLockCs(&imask);
+            rna->hold = 0;
+        }
+        mwRnaAdjustBuf(rna);
+    }
+    mwlRnaUnlockCs(&imask);
+}
+
+void mwRnaContinue(MWRNA rna)
+{
+    Sint32 imask;
+
+    if (rna == 0) {
+        mwRnaErrCallFunc(TEXT_6);
+        return;
+    }
+    mwlRnaLockCs(&imask);
+    if (rna->pause == 1) {
+        if (rna->swsave != 0 && rna->swsave != MWRNA_SW_TRANS) {
+            mwRnaSetPlaySw(rna, 1);
+        }
+        rna->pause = 0;
+    }
+    mwlRnaUnlockCs(&imask);
+}
+
+Sint32 mwRnaIsPause(MWRNA rna)
+{
+    if (rna == 0) {
+        mwRnaErrCallFunc(TEXT_6);
+        return 0;
+    }
+    return rna->pause;
+}
+
+/* rotate the rings in sound memory so that they start at rdpos, through
+ * wkbuf, and move the positions with them. a copy still running is finished
+ * without a test that it ended */
+void mwRnaAdjustBuf(MWRNA rna)
+{
+    Sint32 imask;
+    Sint32 rdbyte;
+    Sint32 nbyte;
+
+    if (rna == 0) {
+        mwRnaErrCallFunc(TEXT_6);
+        return;
+    }
+    if (rna->wkbuf != 0 && rna->rdpos != 0) {
+        mwlRnaLockCs(&imask);
+        if (rna->copying == 1) {
+            if (mwRnaGetTransSw(rna) == 1) {
+                mwlRnaAddWrPos(rna);
+            } else {
+                mwlRnaAddFlshPos(rna);
+            }
+            rna->copying = 0;
+        }
+        if (rna->ndata > 0) {
+            nbyte = (rna->ndata + rna->nflsh) * rna->bps / 8;
+            rdbyte = rna->rdpos * rna->bps / 8;
+            mwSndAdjustBuf(rna->snd, rdbyte, rna->wkbuf, nbyte);
+            if (rna->swsave == MWRNA_SW_PLAY) {
+                mwSndAdjustFlshPos(rna->snd, rna->nflsh, rna->ndata,
+                                   &rna->flshpos);
+            }
+            mwSndAdjustPos(rna->snd, &rna->wrpos, &rna->rdpos, &rna->ndata);
+        }
+        mwlRnaUnlockCs(&imask);
+    }
+}
+
+/* drop nothing, and return 0 */
+Sint32 mwRnaDiscardData(MWRNA rna, Sint32 nsmpl)
+{
+    return 0;
+}
+
+#endif
 void mwRnaGetTime(MWRNA rna, Sint32 *ncount, Sint32 *tscale)
 {
     if (rna == 0) {
         mwRnaErrCallFunc(TEXT_6);
         return;
     }
+#if REGION > REGION_JAPAN
+    mwlRnaAddRdPos(rna);
+#endif
     *ncount = rna->ntotal - rna->ndata;
     *tscale = mwRnaGetSfreq(rna);
 }
@@ -984,13 +1699,16 @@ void mwRnaSetSfreq(MWRNA rna, Sint32 sfreq)
 
 void mwRnaSetOutVol(MWRNA rna, Sint32 vol)
 {
+#if REGION <= REGION_JAPAN
     Sint32 att;
+#endif
     Sint32 err;
 
     if (rna == 0) {
         mwRnaErrCallFunc(TEXT_6);
         return;
     }
+#if REGION <= REGION_JAPAN
     if (vol >= 0) {
         rna->outvol = 0;
         att = 0;
@@ -1002,6 +1720,16 @@ void mwRnaSetOutVol(MWRNA rna, Sint32 vol)
         att = ((vol * 255) - 128) / -999;
     }
     err = mwSndSetVol(rna->snd, att);
+#else
+    if (vol >= 0) {
+        rna->outvol = 0;
+    } else if (vol <= -999) {
+        rna->outvol = -999;
+    } else {
+        rna->outvol = vol;
+    }
+    err = mwSndSetVol(rna->snd, rna->outvol);
+#endif
     if (err != 0) {
         mwRnaErrCallFunc(TEXT_15);
     }
@@ -1027,6 +1755,7 @@ void mwRnaSetOutPan(MWRNA rna, Sint32 ch, Sint32 pan)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void mwRnaSetFx(MWRNA rna, Sint32 ch, Sint32 lev)
 {
     Sint32 level;
@@ -1052,6 +1781,35 @@ void mwRnaSetFx(MWRNA rna, Sint32 ch, Sint32 lev)
         }
     }
 }
+#else
+void mwRnaSetFx(MWRNA rna, Sint32 ch, Sint32 lev)
+{
+    Sint32 level;
+    Sint32 err;
+
+    if (rna == 0) {
+        mwRnaErrCallFunc(TEXT_6);
+        return;
+    }
+    if (ch < 0 || ch > MWRNA_FX_CH_MAX) {
+        mwRnaErrCallFunc(TEXT_21);
+        return;
+    }
+    if (lev < MWRNA_FX_LVL_MIN) {
+        level = MWRNA_FX_LVL_MIN;
+    } else if (lev > 0) {
+        level = 0;
+    } else {
+        level = lev;
+    }
+    err = mwSndSetFx(rna->snd, ch, level);
+    if (err != 0) {
+        mwRnaErrCallFunc(TEXT_17);
+    }
+    rna->fxch = ch;
+    rna->fxlev = level;
+}
+#endif
 
 void mwRnaSetPitch(MWRNA rna, Sint32 semi, Sint32 fine)
 {
@@ -1134,6 +1892,7 @@ void mwRnaEntryErrFunc(MW_PLY_ERRFN errfn, void *obj)
     mwRnaErrEntryFunc(errfn, obj);
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 mwRnaIsOvrflw(MWRNA rna)
 {
     if (rna == 0) {
@@ -1151,6 +1910,16 @@ void mwRnaClearOvrflw(MWRNA rna)
     }
     rna->ovrflw = 0;
 }
+#else
+void mwRnaSetupDsound(void *dsound)
+{
+    if (dsound == 0) {
+        mwRnaErrCallFunc(TEXT_22);
+        return;
+    }
+    mwSndSetupDsound(dsound);
+}
+#endif
 
 void mwRnaSetFilter(MWRNA rna, Sint32 coff, Sint32 q)
 {
@@ -1208,7 +1977,17 @@ void mwRnaSetStmHdInfo(MWRNA rna, char *hdinfo, Sint32 *result)
     mwRnaSetFilter(rna, coff, q);
 }
 
+#if REGION <= REGION_JAPAN
 void mwRnaGetHdPrm(MWRNA rna, Sint32 arg1, Sint32 arg2)
 {
     mwSndGetHdPrm(rna, arg1, arg2);
 }
+#else
+/* returns mwSndGetHdPrm's result in US 1.005: as a void call, SHC pushes
+ * arg2 with MOV.L R6,@-R15 where the image has ADD #-4,R15 first and a
+ * MOV.L R6,@R15 after the pool load (0x8c65e062) */
+Sint32 mwRnaGetHdPrm(MWRNA rna, Sint32 arg1, Sint32 arg2)
+{
+    return mwSndGetHdPrm(rna, arg1, arg2);
+}
+#endif

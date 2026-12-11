@@ -138,6 +138,7 @@ static KMDWORD two_volumes = 1;
 /* how many words kmiPutGlobalParam copies. no source writes it, so it stays
  * 0 */
 KMDWORD kmiGlobalNum = 0;
+#if REGION <= REGION_JAPAN
 struct kmi_global_parameter kmiGlobalWork = {
     0xffffffff,
     0xffffffff,
@@ -145,6 +146,17 @@ struct kmi_global_parameter kmiGlobalWork = {
     0xffffffff,
     {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
      0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}};
+#else
+/* an array of one, so the kmChangeContext functions store through its address
+ */
+struct kmi_global_parameter kmiGlobalWork[1] = {
+    {0xffffffff,
+     0xffffffff,
+     0xffffffff,
+     0xffffffff,
+     {0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
+      0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}}};
+#endif
 #define P HEADER_PLAIN
 #define I HEADER_INTENSITY
 #define IO HEADER_INTENSITY_OFFSET
@@ -267,6 +279,7 @@ static KMDWORD current_header_type;
  * the control word, volume[1].isp and six words left as they were.
  * kmSetModifierRenderState holds a copy of this code, and its @hack tags say
  * how the copy differs */
+#if REGION <= REGION_JAPAN
 #define CREATE_GLOBAL_PARAMETER(out, start)                                    \
     (out) = (start) = &kmiGlobalWork.control;                                  \
     current_header_type = HEADER_TYPE(current_header.control);                 \
@@ -285,6 +298,26 @@ static KMDWORD current_header_type;
     }                                                                          \
     kmiCurrentListState.ListType = kmiCurrentListType;                         \
     kmiCurrentListState.GlobalParamSize = (char *)(out) - (char *)(start)
+#else
+#define CREATE_GLOBAL_PARAMETER(out, start)                                    \
+    (out) = (start) = &kmiGlobalWork->control;                                 \
+    current_header_type = HEADER_TYPE(current_header.control);                 \
+    *(out)++ = current_header.control;                                         \
+    kmiCurrentListType = (current_header.control & PCW_LIST) >> 24;            \
+    if (!(kmiCurrentListType & LIST_MODIFIER)) {                               \
+        *(out)++ = current_header.volume[0].isp;                               \
+        *(out)++ = current_header.volume[0].tsp;                               \
+        *(out)++ = current_header.volume[0].texture;                           \
+        switch (current_header_type) {                                         \
+            HEADER_WORD_CASES(out);                                            \
+        }                                                                      \
+    } else {                                                                   \
+        *(out)++ = current_header.volume[1].isp;                               \
+        (out) += 6;                                                            \
+    }                                                                          \
+    kmiCurrentListState.ListType = kmiCurrentListType;                         \
+    kmiCurrentListState.GlobalParamSize = (char *)(out) - (char *)(start)
+#endif
 
 KMDWORD kmiConvertUVnum(KMDWORD size)
 {
@@ -713,7 +746,11 @@ KMSTATUS kmSetModifierRenderState(PKMVERTEXCONTEXT pVertexContext)
      * CREATE_GLOBAL_PARAMETER sets them, kmiGlobalWork's address and the
      * control word trade R6 and R7 (0x8c620a24, 0x8c620a5a), and 13 of 289
      * words differ */
+#if REGION <= REGION_JAPAN
     start = &kmiGlobalWork.control;
+#else
+    start = &kmiGlobalWork->control;
+#endif
     out = start;
     current_header_type = HEADER_TYPE(current_header.control);
     *out++ = current_header.control;
@@ -766,8 +803,12 @@ KMSTATUS kmSetCheapShadowMode(KMINT32 nIntensity)
 PKMDWORD *kmiPutGlobalParam(void)
 {
     kmiDstVertexBuffer = kmiCurrentVertexBuff + kmiCurrentListType;
+#if REGION <= REGION_JAPAN
     kmiMemCopy8(*kmiDstVertexBuffer, (PKMDWORD)&kmiGlobalWork,
                 kmiGlobalNum * 4);
+#else
+    kmiMemCopy8(*kmiDstVertexBuffer, (PKMDWORD)kmiGlobalWork, kmiGlobalNum * 4);
+#endif
     *kmiDstVertexBuffer += kmiGlobalNum;
     return kmiDstVertexBuffer;
 }
@@ -776,10 +817,14 @@ KMSTATUS kmChangeContextColorType(KMINT32 Color)
 {
     current_header.control =
         (current_header.control & ~PCW_COLOR) | (Color << 4);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@R1 at 0x8c620d48); as kmiGlobalWork.control, 4 of 12 words
      * differ */
     (&kmiGlobalWork)->control = current_header.control;
+#else
+    kmiGlobalWork->control = current_header.control;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -787,10 +832,14 @@ KMSTATUS kmChangeContextDepthMode(KMINT32 DepthMode)
 {
     current_header.volume[0].isp =
         (current_header.volume[0].isp & ~ISP_DEPTH) | (DepthMode << 29);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R3,@(4,R0) at 0x8c620d66); as kmiGlobalWork.isp, 6 of 15 words
      * differ */
     (&kmiGlobalWork)->isp = current_header.volume[0].isp;
+#else
+    kmiGlobalWork->isp = current_header.volume[0].isp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -798,10 +847,14 @@ KMSTATUS kmChangeContextCullingMode(KMINT32 CullingMode)
 {
     current_header.volume[0].isp =
         (current_header.volume[0].isp & ~ISP_CULL) | (CullingMode << 27);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R3,@(4,R0) at 0x8c620d84); as kmiGlobalWork.isp, 6 of 15 words
      * differ */
     (&kmiGlobalWork)->isp = current_header.volume[0].isp;
+#else
+    kmiGlobalWork->isp = current_header.volume[0].isp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -814,10 +867,14 @@ KMSTATUS kmChangeContextZWriteDisable(KMBOOLEAN fZWriteDisable)
         current_header.volume[0].isp =
             current_header.volume[0].isp & ~ISP_NO_WRITE;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@(4,R3) at 0x8c620daa); as kmiGlobalWork.isp, 3 of 19 words
      * differ */
     (&kmiGlobalWork)->isp = current_header.volume[0].isp;
+#else
+    kmiGlobalWork->isp = current_header.volume[0].isp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -875,10 +932,14 @@ KMSTATUS kmChangeContextSRCBlendMode(KMINT32 SRCBlend)
     default:
         break;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@(8,R3) at 0x8c620ec8); as kmiGlobalWork.tsp, 3 of 85 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -936,10 +997,14 @@ KMSTATUS kmChangeContextDSTBlendMode(KMINT32 DSTBlend)
     default:
         break;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R3,@(8,R2) at 0x8c620fe8); as kmiGlobalWork.tsp, 3 of 85 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -947,10 +1012,14 @@ KMSTATUS kmChangeContextFogMode(KMINT32 FogMode)
 {
     current_header.volume[0].tsp =
         (current_header.volume[0].tsp & ~TSP_FOG) | ((KMDWORD)FogMode << 22);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R3,@(8,R0) at 0x8c621006); as kmiGlobalWork.tsp, 6 of 15 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -958,10 +1027,14 @@ KMSTATUS kmChangeContextFlipUV(KMINT32 FlipMode)
 {
     current_header.volume[0].tsp =
         (current_header.volume[0].tsp & ~TSP_FLIP) | (FlipMode << 17);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@(8,R1) at 0x8c621078); as kmiGlobalWork.tsp, 3 of 15 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -969,10 +1042,14 @@ KMSTATUS kmChangeContextClampUV(KMINT32 ClampMode)
 {
     current_header.volume[0].tsp =
         (current_header.volume[0].tsp & ~TSP_CLAMP) | (ClampMode << 15);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R3,@(8,R0) at 0x8c621096); as kmiGlobalWork.tsp, 6 of 15 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -985,10 +1062,14 @@ KMSTATUS kmChangeContextFilterMode(KMINT32 FilterMode)
     current_header.volume[0].tsp =
         (current_header.volume[0].tsp & ~TSP_FILTER) |
         ((KMDWORD)FilterMode << 13);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@(8,R3) at 0x8c6210d4); as kmiGlobalWork.tsp, 16 of 31 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -1001,10 +1082,14 @@ KMSTATUS kmChangeContextSuperSample(KMBOOLEAN fEnable)
         current_header.volume[0].tsp =
             current_header.volume[0].tsp & ~TSP_SUPERSAMPLE;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@(8,R3) at 0x8c62112c); as kmiGlobalWork.tsp, 3 of 19 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -1012,10 +1097,14 @@ KMSTATUS kmChangeContextTextureShadingMode(KMINT32 TexShadingmode)
 {
     current_header.volume[0].tsp =
         (current_header.volume[0].tsp & ~TSP_SHADING) | (TexShadingmode << 6);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@(8,R1) at 0x8c62114c); as kmiGlobalWork.tsp, 3 of 16 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -1028,10 +1117,14 @@ KMSTATUS kmChangeContextColorClamp(KMBOOLEAN fColorClamp)
         current_header.volume[0].tsp =
             current_header.volume[0].tsp & ~TSP_COLOR_CLAMP;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@(8,R3) at 0x8c621172); as kmiGlobalWork.tsp, 3 of 19 words
      * differ */
     (&kmiGlobalWork)->tsp = current_header.volume[0].tsp;
+#else
+    kmiGlobalWork->tsp = current_header.volume[0].tsp;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -1044,10 +1137,14 @@ KMSTATUS kmChangeContextPaletteBank(KMDWORD Bank)
         current_header.volume[0].texture =
             (current_header.volume[0].texture & ~TEX_PALETTE) |
             ((Bank & 63) << TEX_PALETTE_SHIFT);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the word stored through kmiGlobalWork's address
          * (MOV.L R2,@(12,R3) at 0x8c6211d0); as kmiGlobalWork.texture, 5 of
          * 28 words differ */
         (&kmiGlobalWork)->texture = current_header.volume[0].texture;
+#else
+        kmiGlobalWork->texture = current_header.volume[0].texture;
+#endif
     }
     return KMSTATUS_SUCCESS;
 }
@@ -1056,10 +1153,14 @@ KMSTATUS kmChangeContextStripLength(KMINT32 StripLength)
 {
     current_header.control =
         (current_header.control & ~PCW_STRIP) | (StripLength << 18) | PCW_GROUP;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@R0 at 0x8c6211f0); as kmiGlobalWork.control, 6 of 15 words
      * differ */
     (&kmiGlobalWork)->control = current_header.control;
+#else
+    kmiGlobalWork->control = current_header.control;
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -1067,9 +1168,13 @@ KMSTATUS kmChangeContextUserClipMode(KMINT32 UserClipMode)
 {
     current_header.control =
         (current_header.control & ~PCW_CLIP) | (UserClipMode << 16) | PCW_GROUP;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word stored through kmiGlobalWork's address
      * (MOV.L R2,@R0 at 0x8c62120c); as kmiGlobalWork.control, 6 of 14 words
      * differ */
     (&kmiGlobalWork)->control = current_header.control;
+#else
+    kmiGlobalWork->control = current_header.control;
+#endif
     return KMSTATUS_SUCCESS;
 }

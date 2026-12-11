@@ -163,11 +163,19 @@ static void station_square_land_anim_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* count the call toward the frame's delay. once the frame has lasted delay
  * calls, move to the next frame, or from the last back to 0. then set each
  * part's materials to the frame's texture. the step calls it, and it is the
  * task's draw too. draws run while the game is paused and steps don't, so the
  * textures animate in a pause */
+#else
+/* count the call toward the frame's delay. once the frame has lasted delay
+ * calls, move to the next frame, or from the last back to 0. then set each
+ * part's materials to the frame's texture. the step calls it, and it is the
+ * task's draw too. draws run while the game is paused and steps don't, so
+ * the call counts only outside a pause */
+#endif
 static void land_anim_advance(struct task *task)
 {
     struct task_work *work = task->work;
@@ -180,7 +188,13 @@ static void land_anim_advance(struct task *task)
     int i;
     int j;
 
+#if REGION <= REGION_JAPAN
     VARS(work)->shown++;
+#else
+    if (!stage_paused()) {
+        VARS(work)->shown++;
+    }
+#endif
     frame = work->tick;
     if (VARS(work)->shown == delay) {
         frame++;

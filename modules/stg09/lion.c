@@ -718,7 +718,12 @@ static void lion_draw(struct task *task)
         phase = 0;
     }
     if (phase) {
+#if REGION <= REGION_JAPAN
         uv_shift_use(lion_shifts[phase - 1], 2);
+#else
+        /* the phase's two shifts, counted along the whole table */
+        uv_shift_use(&lion_shifts[0][(phase - 1) * 2], 2);
+#endif
     }
     casino_set_texture(CASINO_TEXTURES_ACTS_12);
     njPushMatrix(NULL);

@@ -1,0 +1,34 @@
+# EV0032.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0032_head
+0x0cb80020  ev0032_script
+0x0cb80e80  event_sound_destroy
+0x0cb80e90  event_sound_step
+0x0cb80f32  event_sound_hold
+0x0cb80f92  event_sound_move_volume
+0x0cb80fb8  event_sound_move_pan
+0x0cb80fde  event_sound_move_pitch
+0x0cb81060  event_sound_init
+0x0cb81088  event_sound_stop_all
+0x0cb810e6  event_sound_start
+0x0cb81126  event_sound_stop
+0x0cb81166  event_sound_fade_volume
+0x0cb811c0  event_sound_fade_pan
+0x0cb811ec  event_sound_fade_pitch
+0x0cb81218  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0032/script.c:D at +0x0: 0x0cb81440  ev0032_emerald
+0x0cb82280  ev0032_textures
+0x0cb82298  dat_0cb81460
+0x0cb83464  ev0032_sonic_action
+0x0cb86358  ev0032_tails_action
+0x0cb86360  ev0032_emerald_textures
+0x0cb8636c  ev0032_emerald_texlist
+0x0cb86374  dat_0cb8553c
+0x0cb87154  dat_0cb8631c
+0x0cb876c8  dat_0cb86890
+0x0cb87718  ev0032_emerald_motion
+0x0cb87724  ev0032_emerald_action
+0x0cb8772c  event_sound_count
+0x0cb87730  event_sounds
+0x0cb87734  event_sound_next

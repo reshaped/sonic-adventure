@@ -15,9 +15,14 @@
  * more */
 #define SFMPS_STEP_BYTES 0x19000
 
+#if REGION <= REGION_JAPAN
 /* sfmps_ChkAvPlay's bits for the kinds of stream the system headers count */
 #define SFMPS_HAS_AUDIO 1
 #define SFMPS_HAS_VIDEO 2
+#else
+/* what the parser gives for a header field it has not read */
+#define SFMPS_UNKNOWN (-1)
+#endif
 
 /* the errors the stage records through SFLIB_SetErr. most name the MPS call
  * that failed */
@@ -26,8 +31,10 @@
 /* a unit's headers lead to no packet */
 #define SFMPS_ERR_NOPKET ((Sint32)0xff000d05)
 #define SFMPS_ERR_PKETHD ((Sint32)0xff000d06)
+#if REGION <= REGION_JAPAN
 /* the system headers count no audio stream and no video stream */
 #define SFMPS_ERR_NOSTM ((Sint32)0xff000d07)
+#endif
 #define SFMPS_ERR_CREATE ((Sint32)0xff000d08)
 #define SFMPS_ERR_ERRFN ((Sint32)0xff000d09)
 #define SFMPS_ERR_DESTROY ((Sint32)0xff000d0a)
@@ -65,8 +72,16 @@ static void sfmps_SetTermDst(struct sfd_handle *hn, Bool flag);
 static Bool sfmps_GetTermDst(struct sfd_handle *hn);
 static Bool sfmps_IsTerm(struct sfd_handle *hn, Sint32 len, Sint32 found);
 static void sfmps_ChkPrepFlg(struct sfd_handle *hn);
+#if REGION <= REGION_JAPAN
 static Bool sfmps_IsPrepEnd(struct sfd_handle *hn, Sint32 bufno);
 static void sfmps_ChkAvPlay(struct sfd_handle *hn);
+#else
+static Bool sfmps_GetPrepDst(struct sfd_handle *hn);
+static void sfmps_SetPrepDst(struct sfd_handle *hn, Bool flag);
+static Bool sfmps_IsPrepEnd(struct sfd_handle *hn, Sint32 bufno);
+static void sfmps_AdjustAvPlay(struct sfd_handle *hn);
+static void sfmps_SetMvInf(struct sfd_handle *hn, struct sfd_trn *trn);
+#endif
 static void sfmps_InitInf(struct mps_handle **mps);
 static void sfmps_ErrFn(void *obj, Sint32 ecode);
 static Sint32 sfmps_DestroySub(struct mps_handle *mps);
@@ -101,9 +116,16 @@ Sint32 SFMPS_Finish(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 /* one server step: parse units of input into the outputs, then check whether
  * the outputs are ready. once every output has ended, a step does nothing. it
  * returns the parse's error */
+#else
+/* one server step: parse units of input into the outputs, then check whether
+ * the outputs are ready, and while the handle prepares, which of them it
+ * plays. once every output has ended, a step does nothing. it returns the
+ * parse's error */
+#endif
 Sint32 SFMPS_ExecServer(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
                         Sint32 arg3)
 {
@@ -114,6 +136,9 @@ Sint32 SFMPS_ExecServer(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
     }
     err = sfmps_DecodeSomeUnit(hn);
     sfmps_ChkPrepFlg(hn);
+#if REGION > REGION_JAPAN
+    sfmps_AdjustAvPlay(hn);
+#endif
     return err;
 }
 
@@ -360,6 +385,12 @@ static Sint32 sfmps_CopyPrvate(struct sfd_handle *hn, Sint32 number, char *data,
 
     trn = &hn->trntbl.trn[SFD_TR_SYSTEM];
     obuf = trn->obuf[SFD_SYS_USER];
+#if REGION > REGION_JAPAN
+    /* a handle with no user ring uses the packet up */
+    if (obuf == SFD_BUF_MAX) {
+        return 1;
+    }
+#endif
     return sfmps_CopyDstBuft(hn, obuf, data, len);
 }
 
@@ -488,6 +519,7 @@ static Bool sfmps_IsTerm(struct sfd_handle *hn, Sint32 len, Sint32 found)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 /* once the input ring is ready and enough input is in, mark the outputs ready.
  * then set which outputs the handle plays from the system headers */
 static void sfmps_ChkPrepFlg(struct sfd_handle *hn)
@@ -504,6 +536,50 @@ static void sfmps_ChkPrepFlg(struct sfd_handle *hn)
         sfmps_ChkAvPlay(hn);
     }
 }
+#else
+/* once the input ring is ready and enough input is in, mark the outputs ready.
+ * then take the movie's mux rate and fixed flag from the headers */
+static void sfmps_ChkPrepFlg(struct sfd_handle *hn)
+{
+    struct sfd_trn *trn;
+    Sint32 ibuf;
+
+    if (sfmps_GetPrepDst(hn) == TRUE) {
+        return;
+    }
+    trn = &hn->trntbl.trn[SFD_TR_SYSTEM];
+    ibuf = trn->ibuf;
+    if (SFBUF_GetPrepFlg(hn, ibuf) == TRUE && sfmps_IsPrepEnd(hn, ibuf)) {
+        sfmps_SetPrepDst(hn, TRUE);
+    }
+    sfmps_SetMvInf(hn, trn);
+}
+
+/* TRUE once any output is ready */
+static Bool sfmps_GetPrepDst(struct sfd_handle *hn)
+{
+    struct sfd_trn *trn;
+    Bool audio;
+    Bool video;
+    Bool user;
+
+    trn = &hn->trntbl.trn[SFD_TR_SYSTEM];
+    audio = SFBUF_GetPrepFlg(hn, trn->obuf[SFD_SYS_AUDIO]);
+    video = SFBUF_GetPrepFlg(hn, trn->obuf[SFD_SYS_VIDEO]);
+    user = SFBUF_GetPrepFlg(hn, trn->obuf[SFD_SYS_USER]);
+    return audio | video | user;
+}
+
+static void sfmps_SetPrepDst(struct sfd_handle *hn, Bool flag)
+{
+    struct sfd_trn *trn;
+
+    trn = &hn->trntbl.trn[SFD_TR_SYSTEM];
+    SFBUF_SetPrepFlg(hn, trn->obuf[SFD_SYS_AUDIO], flag);
+    SFBUF_SetPrepFlg(hn, trn->obuf[SFD_SYS_VIDEO], flag);
+    SFBUF_SetPrepFlg(hn, trn->obuf[SFD_SYS_USER], flag);
+}
+#endif
 
 /* whether enough input is in. that is SFD_COND_PREP_SIZE bytes written to the
  * input ring in all, or the ring's whole share of the work area if less */
@@ -525,6 +601,7 @@ static Bool sfmps_IsPrepEnd(struct sfd_handle *hn, Sint32 bufno)
     size = cond[SFD_COND_PREP_SIZE];
     bufsize = hn2->prm.bufsize[SFD_BUF_INPUT];
     need = bufsize < size ? bufsize : size;
+#if REGION <= REGION_JAPAN
     if (SFBUF_RingGetRead(hn, bufno, &inf) == 0) {
         /* @hack spelling: written read through (&inf)->, which forms inf's
          * address for it (ADD #4,R4 at 0x8ced8724). without it, SHC reads inf
@@ -536,8 +613,19 @@ static Bool sfmps_IsPrepEnd(struct sfd_handle *hn, Sint32 bufno)
         }
     }
     return FALSE;
+#else
+    if (SFBUF_RingGetRead(hn, bufno, &inf) != 0) {
+        return FALSE;
+    }
+    written = inf.written;
+    if (written < need) {
+        return FALSE;
+    }
+    return TRUE;
+#endif
 }
 
+#if REGION <= REGION_JAPAN
 /* set which outputs the handle plays from the system headers the parser kept,
  * whose audio_bound and video_bound count the stream's audio and video
  * streams. an output with none is turned off. SFD_COND_END_OUT then names the
@@ -601,6 +689,78 @@ static void sfmps_ChkAvPlay(struct sfd_handle *hn)
     }
     SFSET_SetCond(hn, SFD_COND_END_OUT, endout);
 }
+#else
+/* while the handle prepares, turn off an output the system headers count no
+ * stream for, once the other output is ready. the system headers' audio_bound
+ * and video_bound count the stream's audio and video streams */
+static void sfmps_AdjustAvPlay(struct sfd_handle *hn)
+{
+    struct sfd_trn *trn;
+    struct mps_handle **mpsp;
+    struct mps_handle *mps;
+    struct mps_sys_hd syshd;
+    Sint32 no;
+    Sint32 audio;
+    Sint32 video;
+
+    trn = &hn->trntbl.trn[SFD_TR_SYSTEM];
+    mpsp = &trn->u.mps;
+    mps = *mpsp;
+    if (hn->stat != SFD_STAT_PREP) {
+        return;
+    }
+    audio = 0;
+    video = 0;
+    for (no = 0; no < MPS_NSYS; no++) {
+        MPS_GetSysHd(mps, &syshd, no);
+        audio = audio > syshd.audio_bound ? audio : syshd.audio_bound;
+        video = video > syshd.video_bound ? video : syshd.video_bound;
+    }
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == TRUE && audio == 0 &&
+        SFTRN_GetPrepFlg(hn, SFD_TR_VIDEO_OUT)) {
+        SFSET_SetCond(hn, SFD_COND_AUDIO, 0);
+    }
+    /* the video test reads SFD_COND_AUDIO, not SFD_COND_VIDEO (MOV #6,R5 at
+     * 0x8ced23ae): the library's own slip */
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == TRUE && video == 0 &&
+        SFTRN_GetPrepFlg(hn, SFD_TR_AUDIO_OUT)) {
+        SFSET_SetCond(hn, SFD_COND_VIDEO, 0);
+    }
+}
+
+/* take the movie's mux rate from the last pack header, and its fixed flag from
+ * the video system header, where the parser has read them */
+static void sfmps_SetMvInf(struct sfd_handle *hn, struct sfd_trn *trn)
+{
+    struct sfd_trn *sys;
+    struct sfd_mvinf *mvinf;
+    struct mps_handle *mps;
+    struct mps_pack_hd pack;
+    struct mps_sys_hd syshd;
+    Sint32 rate;
+    Sint32 fixed;
+
+    mvinf = &hn->mvinf;
+    /* @hack spelling: trn copied to sys for the parser's read, which SHC makes
+     * in R4 (MOV R5,R4 at 0x8ced23f0). read through trn, the parser is loaded
+     * through R5 first, and 5 of 35 words differ */
+    sys = trn;
+    mps = sys->u.mps;
+    MPS_GetPackHd(mps, &pack);
+    rate = pack.mux_rate;
+    /* @hack redundant: the test of rate against SFMPS_UNKNOWN, which rate > 0
+     * already excludes */
+    /* NOLINTNEXTLINE(misc-redundant-expression) */
+    if (rate != SFMPS_UNKNOWN && rate > 0) {
+        mvinf->mux_rate = rate;
+    }
+    MPS_GetSysHd(mps, &syshd, MPS_SYS_VIDEO);
+    fixed = syshd.fixed;
+    if (fixed != SFMPS_UNKNOWN) {
+        mvinf->fixed = fixed;
+    }
+}
+#endif
 
 /* create the stage's parser, which records its errors as hn's. the parser
  * stays NULL on failure */

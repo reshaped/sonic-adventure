@@ -19,6 +19,10 @@ extern Float chaos7_camera_back;
  * fight is won */
 extern Sint8 chaos7_part_2;
 extern Sint8 chaos7_won;
+#if REGION > REGION_JAPAN
+/* the place the fight is at, 0 to 2 */
+extern Sint8 chaos7_place;
+#endif
 
 /* the fight's step, for a task with a work. it makes the boss as a child, and
  * runs the fight from the opening to the clear. the task's destructor kills

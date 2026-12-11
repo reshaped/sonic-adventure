@@ -87,6 +87,7 @@ void fun_0c914380(struct task_work *work, struct alife_chao *chao)
     chao->accel.z = -chao->speed.z * 0.2F;
 }
 
+#if REGION <= REGION_JAPAN
 void fun_0c9145a0(struct task_work *work, struct alife_chao *chao)
 {
     /* @hack spelling: the motion read through a pointer of its own, which SHC
@@ -195,3 +196,102 @@ void fun_0c9145a0(struct task_work *work, struct alife_chao *chao)
     chao->accel.x = -chao->speed.x * 0.2F;
     chao->accel.z = -chao->speed.z * 0.2F;
 }
+#else
+void fun_0c9145a0(struct task_work *work, struct alife_chao *chao)
+{
+    /* @hack spelling: the motion read through a pointer of its own, which SHC
+     * forms in R4 at the entry (0x0c9145b2, 0x0c9145b8); without it, 93 of
+     * 294 words differ */
+    struct chao_motion *motion = &chao->motion;
+    int gesture;
+    Float chance;
+
+    switch (work->submode) {
+    case 0:
+        if (!status_require_minimal(chao, 4)) {
+            return;
+        }
+        chao->limit = (Uint8)(rand() * (10.0F * RAND_SCALE)) + 8;
+        work->submode++;
+        if (chao->record->curio > 0) {
+            alife_face_set_eyes(chao, 2, 2000);
+        } else {
+            alife_face_set_eyes(chao, 0, 2000);
+        }
+        /* fall through */
+    case 1:
+        if (rand() * RAND_SCALE > 0.3F) {
+            if (rand() * RAND_SCALE > 0.5F) {
+                gesture = 0;
+            } else {
+                gesture = 1;
+            }
+        } else {
+            if (rand() * RAND_SCALE > 0.5F) {
+                gesture = 2;
+            } else {
+                gesture = 3;
+            }
+        }
+        chance = rand() * RAND_SCALE;
+        switch (gesture) {
+        case 0:
+            chao->motion.flags |= MOTION_NEW;
+            chao->motion.id = 92;
+            sound_play_at(SE_CHATTER, 0, 0, -20, work->pos.x, work->pos.y,
+                          work->pos.z);
+            break;
+        case 1:
+            chao->motion.flags |= MOTION_NEW;
+            chao->motion.id = 94;
+            sound_play_at(SE_CHATTER_2, 0, 0, -20, work->pos.x, work->pos.y,
+                          work->pos.z);
+            break;
+        case 2:
+            chao->motion.flags |= MOTION_NEW;
+            chao->motion.id = 96;
+            if (chance < 0.3F) {
+                sound_play_at(SE_VOICE, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+            } else if (chance < 0.6F) {
+                sound_play_at(SE_VOICE_2, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+            } else {
+                sound_play_at(SE_VOICE_3, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+            }
+            break;
+        case 3:
+            chao->motion.flags |= MOTION_NEW;
+            chao->motion.id = 97;
+            if (chance < 0.3F) {
+                sound_play_at(SE_VOICE, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+            } else if (chance < 0.6F) {
+                sound_play_at(SE_VOICE_2, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+            } else {
+                sound_play_at(SE_VOICE_3, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+            }
+            break;
+        }
+        work->submode++;
+        break;
+    case 2:
+        if (motion->flags & MOTION_ENDED) {
+            chao->limit--;
+            if (chao->limit > 0) {
+                work->submode--;
+            } else {
+                work->mode = MODE_IDLE;
+                work->submode = 0;
+                work->timer = 0;
+            }
+        }
+        break;
+    }
+    chao->accel.x = -chao->speed.x * 0.2F;
+    chao->accel.z = -chao->speed.z * 0.2F;
+}
+#endif

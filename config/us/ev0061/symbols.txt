@@ -1,0 +1,101 @@
+# EV0061.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0061_head
+0x0cb80020  ev0061_script
+0x0cb81920  event_white_start
+0x0cb81982  event_white_start_hold
+0x0cb819e8  event_white_kill
+0x0cb81a04  event_white_init
+0x0cb81a3e  event_white_step
+0x0cb81b1e  event_white_draw
+0x0cb81bb4  event_white_destroy
+0x0cb81be0  event_black_destroy
+0x0cb81be4  event_black_draw
+0x0cb81c1c  event_black_step
+0x0cb81c2c  event_black_init
+0x0cb81c42  event_black_set_rate
+0x0cb81c70  event_black_kill
+0x0cb81ce0  camera_mark_step
+0x0cb81d02  ev0061_look_at_camera
+0x0cb81d5a  ev0061_look_at_camera_stop
+0x0cb81da0  find_slot
+0x0cb81dc0  event_move
+0x0cb81ee0  event_move_turn_degrees
+0x0cb8207c  event_move_turn
+0x0cb821e0  event_follow
+0x0cb8229c  event_follow_turn
+0x0cb823a2  event_follow_angles
+0x0cb824a0  event_follow_facing
+0x0cb825c8  event_follow_weld0
+0x0cb82672  event_follow_weld1
+0x0cb82740  event_move_stop
+0x0cb8279e  event_move_stop_all
+0x0cb827e8  event_mover_init
+0x0cb82820  event_mover_step
+0x0cb82fc2  event_mover_draw
+0x0cb82fc6  event_mover_destroy
+0x0cb83000  event_sound_destroy
+0x0cb83010  event_sound_step
+0x0cb830b2  event_sound_hold
+0x0cb83112  event_sound_move_volume
+0x0cb83138  event_sound_move_pan
+0x0cb8315e  event_sound_move_pitch
+0x0cb831e0  event_sound_init
+0x0cb83208  event_sound_stop_all
+0x0cb83266  event_sound_start
+0x0cb832a6  event_sound_stop
+0x0cb832e6  event_sound_fade_volume
+0x0cb83340  event_sound_fade_pan
+0x0cb8336c  event_sound_fade_pitch
+0x0cb83398  event_sound_play
+0x0cb83420  event_shapes_set_firm
+0x0cb8344c  event_shapes_clear_firm_players
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x0: 0x0cb835c8  ev0061_camera_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x848: 0x0cb83e10  ev0061_camera_path
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x854: 0x0cb83e1c  ev0061_bird
+0x0cb84924  ev0061_textures
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x880: 0x0cb83e48  ev0061_ver1_wing_textures
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x910: 0x0cb83ed8  ev0061_ver1_wing_texlist
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x918: 0x0cb83ee0  ev0061_ver2_wing_textures
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x9a8: 0x0cb83f70  ev0061_ver2_wing_texlist
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0x9b0: 0x0cb83f78  ev0061_ver3_wing_textures
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0061/script.c:D at +0xa40: 0x0cb84008  ev0061_ver3_wing_texlist
+0x0cb952fc  ev0061_ver3_wing_action
+0x0cb95ea0  ev0061_ver2_wing_action_0
+0x0cb969a4  ev0061_ver2_wing_action_1
+0x0cb989b0  ev0061_ver2_wing_action_2
+0x0cb99ef4  ev0061_ver2_wing_action_3
+0x0cb9afb8  ev0061_ver2_wing_action_4
+0x0cb9badc  ev0061_ver2_wing_action_5
+0x0cb9cd20  ev0061_ver2_wing_action_6
+0x0cb9d844  ev0061_ver2_wing_action_7
+0x0cb9f708  ev0061_amy_action_0
+0x0cba0abc  ev0061_amy_action_1
+0x0cba27e0  ev0061_amy_action_2
+0x0cba3194  ev0061_amy_action_3
+0x0cba5cac  ev0061_amy_action_4
+0x0cba88a0  ev0061_amy_action_5
+0x0cba9134  ev0061_amy_action_6
+0x0cbad758  ev0061_amy_action_7
+0x0cbb0c5c  ev0061_amy_action_8
+0x0cbb3130  ev0061_amy_action_9
+0x0cbb3964  ev0061_amy_action_10
+0x0cbb4ee8  ev0061_amy_action_11
+0x0cbb571c  ev0061_amy_action_12
+0x0cbb5724  event_white
+0x0cbb5728  event_black_corners
+0x0cbb5748  event_black_colors
+0x0cbb5758  event_black_polygon
+0x0cbb5768  event_black_unused
+0x0cbb5778  event_black
+0x0cbb577c  camera_mark
+0x0cbb5780  event_movers
+0x0cbb57a8  event_sound_count
+0x0cbb57ac  event_sounds
+0x0cbb57b0  event_sound_next
+#
+# retarget: names of sources US adds (ADDED), where their placed objects export them
+0x0cb834ca  event_bird_create
+0x0cb834fa  event_family_bird_a_create
+0x0cb8352a  event_family_bird_b_create

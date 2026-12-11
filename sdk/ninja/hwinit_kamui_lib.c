@@ -178,7 +178,12 @@ KMINT32 kmiInitializeDevice(void)
     }
     zero = 0;
     for (i = 0; i < VIDEO_MEMORY_LONGS; i++) {
+#if REGION <= REGION_JAPAN
         kmiMemCopy4((KMDWORD *)VIEW_32BIT + i, &zero, 4);
+#else
+        kmiMemCopy4((void *)(VIEW_32BIT + (i * sizeof(KMDWORD))), &zero,
+                    sizeof(zero));
+#endif
     }
     return TRUE;
 }
@@ -189,14 +194,24 @@ KMINT32 kmiInitializeDevice(void)
 void kmiInitializeFog(void)
 {
     int i;
+#if REGION > REGION_JAPAN
+    KMDWORD entry;
+#endif
 
     kmiWriteRegister(FOG_DENSITY, 0xff07);
     kmiWriteRegister(FOG_VERTEX_COLOR, 0x007f7f7f);
     kmiWriteRegister(FOG_TABLE_COLOR, 0x007f7f7f);
     for (i = 0; i < FOG_ENTRIES; i++) {
+#if REGION <= REGION_JAPAN
         kmiWriteRegister(FOG_TABLE + (i * 4),
                          (((0xff - i) & 0xff) << 8 | ((0xfe - i) & 0xff)) &
                              0xffff);
+#else
+        /* @hack spelling: each entry in a local of its own, where the call's
+         * argument would do */
+        entry = (((0xff - i) & 0xff) << 8 | ((0xfe - i) & 0xff)) & 0xffff;
+        kmiWriteRegister(FOG_TABLE + (i * 4), entry);
+#endif
     }
 }
 

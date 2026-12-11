@@ -72,6 +72,7 @@ A region selects a retail release of the game via `make REGION=<name>` (defaulti
 | `REGION` | Macro | Release | Product | Disc date | Parent |
 |---|---|---|---|---|---|
 | `jp` | `REGION_JAPAN` | Japan 1.007 | HDR-0001 | 1998-12-10 | — |
+| `us` | `REGION_US` | US 1.005 | MK-51000 | 1999-10-05 | — |
 
 Each region keeps its image tables, `compilers.mk` and `SHA256SUMS` under `config/<region>/`, and its body offset tables under `offsets/<region>/` ([Stub and full builds](#stub-and-full-builds)). Files directly in `config/` (`regions.txt`, `asms.txt`, `kept.txt`, `parts.txt`, `declarations.txt`, `imports.txt`, `gcc.mk`, `dreamcast.mk`) are shared across regions. Per-region image layout constants (such as `1ST_READ.BIN` section extents, event aliases and disc directory) live in [`tools/images.py`](tools/images.py).
 
@@ -149,7 +150,7 @@ For each `.src` file and `INLINE_C` source that the tables place, `tools/progres
 
 ## Releases
 
-Japan 1.007's build runs three releases of Hitachi's SHC 5.0 under wibo, and `V51R03` adds SHC 5.1 Release 03 for later regions. R32's asmsh, lnk and cnvs assemble, link and convert to S-records.
+Japan 1.007's build runs three releases of Hitachi's SHC 5.0 under wibo, and [US 1.005](#us-1005)'s a release of 5.1 beside them. R32's asmsh, lnk and cnvs assemble, link and convert to S-records.
 
 | Release | `shc.exe` PE timestamp | Builds |
 |---|---|---|
@@ -193,6 +194,24 @@ The grafted route combines R10's assembly text of two C sources. `GRAFTED_C` nam
 
 R10 writes assembly text for both sources. `tools/graft.py` inserts the donor's four functions after the source's own `njCameraMotion`, then the source's `PATCHES` apply, and asmsh assembles the result. [`tools/graft.py`](tools/graft.py)'s docstring explains how the script binds their symbols and pools and what it refuses. The object is checked like any other, and its bytes count as `grafted` in the accounting.
 
+### US 1.005
+
+US 1.005 adds a fourth compiler release, SHC 5.1 Release 03 (`V51R03`). [`config/us/compilers.mk`](config/us/compilers.mk) selects it for every default route and lists the few sources that still use SHC 5.0 releases:
+
+| Release | `shc.exe` PE timestamp | Builds |
+|---|---|---|
+| 5.1 R03 | 1999-02-08 | Game code, events and `gen/` ranges; Sega's libraries under `sdk/` (Ninja, Kamui, Shinobi, sound driver, ADX, MW), the movie SDK, the C runtime and event runtime helpers; and `src/system/matrix_push.c` through assembly |
+| R32 | 1998-10-20 | `sdk/ninja/kmglobal_kamui_lib.c` (identical to Japan 1.007) and `src/collision/polygon.c` through assembly |
+| R10 | 1998-04-17 | `sdk/ninja/njCreateLight.c`, and the patched and inline-assembly sources in `src/` except `src/system/matrix_push.c` |
+| R26 | 1998-06-25 | Shinobi's overlay library, `sdk/shinobi/ov_main.c` (identical to Japan 1.007) |
+
+US 1.005 has no `LOADER.BIN`.
+
+- `GAME_ASMCODE_C` routes game C with inline assembly (`src/collision/polygon.c`, which adds `polygon_fipr_distance2`) through assembly under game headers and flags (`R32` with `R32_GAME`).
+- Under 5.1 R03, Ninja's motion members and `njCameraMotion.c` compile as plain C (no patches or graft). Only `njControl.c`, `njModel.c`, `njModelE.c`, `njModelS.c` (compiled by 5.1 R03) and `src/draw/action.c` / `src/draw/action_link.c` (compiled by R10) are patched.
+- `src/draw/action.c` and `src/draw/action_link.c` set both `ALIGN = P 32` and `POOLS = yes`: `tools/align.py --pools` aligns their code sections and every `.POOL` emitted by `use-assembler-pools` to 32-byte boundaries (reproducing the bytes, not the original build method). Like `ALIGN`, `POOLS` is only valid on a patched source's full build.
+- `njMem.c`, `njRotateEx.c`, `njScaleEx.c`, `njTranslateEx.c`, `njRotateViewYAbsolute.c`, `syCache.c` and `syIntCtrl.c` use inline assembly and take `SDK_INC` via `SDK_ASMCODE_C`.
+
 ## Flags
 
 [`config/jp/compilers.mk`](config/jp/compilers.mk) records the `GAME`, `SDK` and `RUNTIME` flag sets and each source's overrides. They reproduce the bytes; a match doesn't identify the original options. `njTexLoad.c`'s `b=BSG32` also keeps its SDK member's section names. The build starts `BSG32` on a 4-byte boundary after `DSG`; the SDK member starts `BSG32` on a 32-byte boundary before `DSG`.
@@ -220,6 +239,20 @@ R10 writes assembly text for both sources. `tools/graft.py` inserts the donor's 
 | `-sub=FILE` | Read the options from FILE. |
 
 asmsh assembles each source's text with `ASMFLAGS`: `-cpu=sh4 -endian=little`, `-sjis` for Shift JIS text, and `-private`, without which it rejects `FSCA` and `FSRRA`.
+
+### US and European flags
+
+In [`config/us/compilers.mk`](config/us/compilers.mk) (shared by US 1.005 and Europe 1.003), `GAME` uses `-extra=a=1800` in place of Japan's `-extra=a=800`, and events take `GAME` whole (where Japan omitted `-extra`). Under 5.1 R03, `-extra=a=1800` adds bit `0x1000` while keeping 32-byte code/pool alignment; for example, `src/system/pad.c` builds four 16-bit constants inline instead of loading them from literal pools. `R32_GAME` retains Japan's flags for `kmglobal_kamui_lib.c`, `tactrl_kamui_lib.c` and `src/collision/polygon.c`.
+
+| Library | Flags | Overrides |
+|---|---|---|
+| Ninja, Shinobi (except sound driver), ADX, MW | `-fpu=single -size -macsave=0` | `sj_mem.c` and `sj_rbf.c` add `-extra=a=400`; `kmutil_workaround_for_sh_lnk.c` takes Kamui's flags; `njCreateLight.c` keeps R10 and Japan's flags. |
+| Kamui | `KAMUI` (`R32_GAME` + `-noloop`) | `tactrl_kamui_lib.c` (5.1 R03) and `kmglobal_kamui_lib.c` (R32) take `R32_GAME`. |
+| Sound driver (`sd_*.c`) | Per-file flags + `-fpu=single` | `sd_pstm_open_port_mw.c` takes `-size -macsave=0`. |
+| Movie SDK (`modules/movie/sdk/`) | Per-file flags under 5.1 R03 | Listed per file in `config/us/compilers.mk`. |
+| C runtime and event runtime helpers | `RUNTIME` | Five double-precision members omit `-fpu=single`. |
+
+Section assignments also shift in US/EU: `mpdrv.c`, `pdvib.c`, `pdvibmx.c`, `sybtcfg.c` and the `vms*.c` members link into `PSG`/`CSG`/`DSG`/`BSG` (Japan puts them in `P`/`C`/`D`/`B`), while `sg_syCbl.c`, `sg_syrtc.c`, `adx_fini.c` and `adx_fs.c` move the other way.
 
 ## Running SHC
 
@@ -406,7 +439,7 @@ A source is one complete object, and its rows place every section of it that hol
 - With `-extra=a=800`, R26's and R32's code sections, pools and the code after pools align to 32. Even a final pool with no code after it rounds the object's code section up to 32, so two functions can meet right after a pool, across an object boundary or not.
 - Without it, as in events, or under R10, code sections align to 4, and a pool aligns only its long words to 4, so a pool, and the code after it, can start off 4.
 - R10's machine-code objects start every section on 4. R32 starts constants, data and bss on 8, but aligns the items in them to at most 4. So a 4-byte gap before an item on 8 can mark an object boundary, and where R32 builds every object in such a section, two items meeting off 8 belong to one object.
-- An assembled object's sections align as its text's `.SECTION` lines say. A patched source's `ALIGN` can raise a section's alignment, and its `POOLS` that of the section's pools ([Patched R10](#patched-r10)).
+- An assembled object's sections align as its text's `.SECTION` lines say. A patched source's `ALIGN` can raise a section's alignment, and its `POOLS` that of the section's pools ([Patched R10](#patched-r10), [US 1.005](#us-1005)).
 
 ### Fill
 

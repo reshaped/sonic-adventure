@@ -1,0 +1,28 @@
+# ALERTWND.PRS, two screens main.c shows at boot: the notice that no port holds a memory card, then, on a PAL display, the choice of the frame rate. new in US 1.005: Japan 1.007 has no such file
+#
+# section  start       end
+DHEAD      0x8c900000  0x8c900020  # alertwnd_entries, the table main.c calls through
+P          0x8c900020  0x8c901660
+C          0x8c901660  0x8c901cb8
+D          0x8c901cb8  0x8c90216e
+B          0x8c90216e  0x8c9821bc  # zeroed, past the file's end
+#
+# source                              section  start       end
+# main.c reads the table's six entries, through struct alert_screen, and nothing points past them; the 8 zero bytes after it end where P starts on 32
+modules/alertwnd/card_notice.c         DHEAD    0x8c900000  0x8c900018
+modules/alertwnd/card_notice.c         P        0x8c900020  0x8c9001c0
+modules/alertwnd/card_notice.c         C        0x8c901660  0x8c901a0c
+modules/alertwnd/card_notice.c         D        0x8c901cb8  0x8c901d3c
+modules/advertise/buttons.c            P        0x8c9001c0  0x8c900220
+modules/advertise/font.c               P        0x8c900220  0x8c90050c
+modules/advertise/font.c               C        0x8c901a0c  0x8c901a22
+modules/advertise/font.c               D        0x8c901d3c  0x8c901eb4
+modules/advertise/font.c               B        0x8c902170  0x8c90219c
+modules/advertise/dialog.c             P        0x8c900520  0x8c9009a0
+modules/advertise/dialog.c             C        0x8c901a24  0x8c901a91
+modules/advertise/dialog.c             D        0x8c901eb4  0x8c901ee8
+modules/advertise/dialog.c             B        0x8c90219c  0x8c9821bc
+# the PAL choice, modules/alertwnd/pal_choice.c: its code is much of ADVERTISE's TV setting screen's. its start, end and step are the head's last three entries
+modules/alertwnd/pal_choice.c          P        0x8c9009a0  0x8c901660
+modules/alertwnd/pal_choice.c          C        0x8c901a94  0x8c901cb5
+modules/alertwnd/pal_choice.c          D        0x8c901ee8  0x8c90216e

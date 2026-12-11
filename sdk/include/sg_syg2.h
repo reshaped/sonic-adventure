@@ -88,8 +88,13 @@ SYE_G2_ERR syG2DmaSuspendAll(void);
 SYE_G2_ERR syG2DmaResume(SYG2DMA handle);
 SYE_G2_ERR syG2DmaResumeAll(void);
 SYE_G2_ERR syG2DmaIsBusy(SYG2DMA handle, Bool *flg);
+#if REGION <= REGION_JAPAN
 /* *counter gets the channel's end count, end_counts[type], not its trigger
  * count. the result is SYE_G2_ERR_NOTHING */
+#else
+/* *counter gets the channel's trigger count, trigger_counts[type]. the result
+ * is SYE_G2_ERR_NOTHING */
+#endif
 SYE_G2_ERR syG2DmaGetTriggerCounter(SYE_G2_DMA_TYPE type, Uint32 *counter);
 SYE_G2_ERR syG2DmaGetEndCounter(SYE_G2_DMA_TYPE type, Uint32 *counter);
 
@@ -121,6 +126,7 @@ struct g2_dma_registers {
 #endif
 };
 
+#if REGION <= REGION_JAPAN
 /* @hack type: G2_DMA_CHANNEL_REGISTERS casts sygG2WrkPtr->registers, a
  * volatile pointer, to a plain pointer to the banks, and takes channel type's
  * registers as the address of their device field. the view sets the order of
@@ -132,6 +138,19 @@ struct g2_dma_registers {
  * 6 of syG2DmaSuspend's 27 words differ and 11 of syG2DmaTrigger's 71. as the
  * bank's own address, 4 and 10 differ, and through a volatile pointer, 9 and
  * 9 differ */
+#else
+/* @hack type: G2_DMA_CHANNEL_REGISTERS casts sygG2WrkPtr->registers, a
+ * volatile pointer, to a plain pointer to the banks, and takes channel type's
+ * registers as the address of their device field. the view sets the order of
+ * two functions' loads. syG2DmaSuspend loads the 2 it stores in
+ * unk_18 before the work pointer (MOV #2,R1 at 0x8c126efa, and at 0x8ce03ebe
+ * in LOADER.BIN). syG2DmaTrigger loads syG2DmaIsBusy's address just before
+ * the call (0x8c126f48), and the 1 and the work pointer's address before the
+ * trigger store (0x8c126f86, 0x8c126f88). as &sygG2WrkPtr->registers[type],
+ * 6 of syG2DmaSuspend's 27 words differ and 11 of syG2DmaTrigger's 71. as the
+ * bank's own address, 4 and 10 differ, and through a volatile pointer, 9 and
+ * 9 differ */
+#endif
 struct g2_dma_register_banks {
     struct g2_dma_registers channels[G2_DMA_CHANNELS];
 };
@@ -143,7 +162,9 @@ struct g2_dma_register_banks {
 
 struct g2_dma_channel {
     SYE_G2_DMA_TYPE type;
+#if REGION <= REGION_JAPAN
     Uint8 unk_04[4];
+#endif
     Uint32 g2_address;
     Uint32 root_bus_address;
     Uint32 length;
@@ -151,7 +172,11 @@ struct g2_dma_channel {
     Uint32 flags;
     /* 3 after syG2DmaReset and syG2DmaOpen, and 2 once syG2DmaSuspend suspends
      * a transfer. nothing reads it */
+#if REGION <= REGION_JAPAN
     Sint32 unk_1c;
+#else
+    Sint32 unk_18;
+#endif
     SYE_G2_CALLBACK_FUNC callback;
     void *callback_arg;
     SYCHAIN chain; /* the handler of the channel's DMA end interrupt */
@@ -171,10 +196,17 @@ struct g2_work {
     /* whether syG2Read and syG2Write mask every interrupt; syG2SysInit sets
      * it */
     Bool mask_interrupts;
+#if REGION <= REGION_JAPAN
     Uint32 unk_e8;
     Uint32 trigger_counts[G2_DMA_CHANNELS];
     Uint32 end_counts[G2_DMA_CHANNELS];
     Uint32 unk_10c[G2_DMA_CHANNELS];
+#else
+    Uint32 unk_d8;
+    Uint32 trigger_counts[G2_DMA_CHANNELS];
+    Uint32 end_counts[G2_DMA_CHANNELS];
+    Uint32 unk_fc[G2_DMA_CHANNELS];
+#endif
     /* the times syG2FifoWaitEmpty and syG2AicaFifoWaitEmpty have found their
      * FIFO empty */
     Uint32 fifo_waits;

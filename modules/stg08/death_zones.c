@@ -25,6 +25,7 @@ static struct death_zone icecap_act1_death_zones[2] = {
 static struct death_zone icecap_act2_death_zones[5] = {
 #include "stg08/death_zones/icecap_act2_death_zones.inc"
 };
+#if REGION <= REGION_JAPAN
 /* by act: death_zone_step and knuckles.c read the entry for the act in
  * hand, and the stage has four; act 0 has no zones */
 struct death_zone *icecap_death_zones[4] = {
@@ -33,3 +34,15 @@ struct death_zone *icecap_death_zones[4] = {
     icecap_act2_death_zones,
     icecap_act1_death_zones,
 };
+#else
+/* by act: death_zone_step and knuckles.c read the entry for the act in
+ * hand, and the stage has four; act 0 has no zones. US 1.005 holds a fifth,
+ * null entry after them, which nothing reads */
+struct death_zone *icecap_death_zones[5] = {
+    NULL,
+    icecap_act1_death_zones,
+    icecap_act2_death_zones,
+    icecap_act1_death_zones,
+    NULL,
+};
+#endif

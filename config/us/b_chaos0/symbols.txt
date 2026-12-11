@@ -1,0 +1,212 @@
+# B_CHAOS0.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0c900000  chaos0_step
+0x0c900060  chaos0_sky_step
+0x0c9000e0  chaos0_event_melt
+0x0c9000fe  chaos0_event_form
+0x0c90011c  chaos0_event_action
+0x0c9001d8  chaos0_land
+0x0c9001fc  chaos0_object_list
+0x0c900204  chaos0_pvms
+0x0c900254  brain_offset
+0x0c900280  chaos0_music_wait_step
+0x0c9002b8  chaos0_start
+0x0c9002f6  chaos0_end
+0x0c900340  arm_beads_hide
+0x0c900358  punch_arm_scale
+0x0c90036c  other_arm_scale
+0x0c900380  pole_nearest
+0x0c900430  aim_across
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/b_chaos0/boss.c:P at +0x1c0: 0x0c900500  chaos0_walk
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/b_chaos0/boss.c:P at +0x4ee: 0x0c90082e  chaos0_punch
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/b_chaos0/boss.c:P at +0x87e: 0x0c900bbe  chaos0_spin
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/b_chaos0/boss.c:P at +0xbc0: 0x0c900f00  chaos0_jump
+0x0c90125a  chaos0_on_pole
+0x0c90137e  arms_restore
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/b_chaos0/boss.c:P at +0x10e2: 0x0c901422  chaos0_hit
+0x0c9016c0  chaos0_melt
+0x0c901814  chaos0_form
+0x0c9019ec  chaos0_flow_across
+0x0c901aca  chaos0_flow_after
+0x0c901b66  chaos0_barrier
+0x0c901d18  chaos0_fall
+0x0c901e94  object_set_alpha
+0x0c901eda  chaos0_setup_nodes
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/b_chaos0/boss.c:P at +0x1e40: 0x0c902180  chaos0_run_mode
+0x0c90222e  chaos0_create
+0x0c902238  chaos0_destroy
+0x0c902320  chaos0_begin
+0x0c9023ce  chaos0_boss_step
+0x0c9028e6  chaos0_draw
+0x0c902c56  land_show_low
+0x0c902ce0  chaos0_attack_due
+0x0c902d60  chaos0_choose_attack
+0x0c902f20  chaos0_arm_pose
+0x0c9031c0  chaos0_take_hit
+0x0c903256  chaos0_set_shapes
+0x0c903400  chaos0_blink
+0x0c903426  chaos0_set_material
+0x0c90345e  wobble_destroy
+0x0c903482  chaos0_wobble_step
+0x0c9036c0  chaos0_wobble_push
+0x0c903760  rain_drop_draw
+0x0c90378c  rain_splash_draw
+0x0c903800  rain_drop_step
+0x0c903a3a  rain_step
+0x0c903a68  chaos0_rain_start
+0x0c903a7c  chaos0_rain_stop
+0x0c903ae0  chaos0_hint_step
+0x0c903c80  grass_idle
+0x0c903c84  chaos0_grass_0_step
+0x0c903c94  chaos0_grass_1_step
+0x0c903ca4  chaos0_grass_2_step
+0x0c903cb4  chaos0_grass_3_step
+0x0c903d00  helicopter_destroy
+0x0c903d04  helicopter_draw
+0x0c903de6  helicopter_run
+0x0c903e44  chaos0_helicopter_step
+0x0c903f20  chaos0_patrol_car_step
+0x0c903fae  patrol_car_draw_headlights
+0x0c904400  patrol_car_draw_beacons
+0x0c904c40  patrol_car_draw
+0x0c904daa  patrol_car_run
+0x0c904ee6  patrol_car_destroy
+0x0c904f40  clock_set_live
+0x0c904f52  clock_draw
+0x0c90507a  clock_destroy
+0x0c90508e  chaos0_clock_step
+0x0c9051a0  pole_draw
+0x0c9051ce  pole_run
+0x0c905202  pole_destroy
+0x0c905206  chaos0_pole_step
+0x0c905280  chaos0_land_entries
+0x0c91cb2c  dat_0c91cc90
+0x0c91cb54  dat_0c91ccb8
+0x0c91cb88  chaos0_object_kinds
+0x0c91cdf8  dat_0c91cf64
+0x0c9200a8  chaos0_other_hand
+0x0c920300  dat_0c92046c
+0x0c9205c0  chaos0_other_arm
+0x0c9208d4  dat_0c920a40
+0x0c920ac4  dat_0c920c30
+0x0c920af8  dat_0c920c64
+0x0c920fd8  chaos0_punch_hand
+0x0c921230  dat_0c92139c
+0x0c921420  dat_0c92158c
+0x0c9214f0  chaos0_punch_arm
+0x0c922384  chaos0_pulse_node
+0x0c924db4  chaos0_wobble_node
+0x0c925754  chaos0_body_object
+0x0c926150  dat_0c9262bc
+0x0c9263a8  dat_0c926514
+0x0c9266ec  chaos0_stretch_arm
+0x0c926720  chaos0_stretch_object
+0x0c94c954  dat_0c94cac0
+0x0c94cde0  chaos0_spin_action
+0x0c94ce0c  chaos0_texlist
+0x0c94ce2c  chaos0_effect_texlist
+0x0c94cfc0  chaos0_object_texlist
+0x0c94d160  chaos0_land_texlist
+0x0c94e920  chaos0_grass_0_object
+0x0c9501c4  chaos0_grass_1_object
+0x0c9519dc  chaos0_grass_2_object
+0x0c954d24  chaos0_grass_3_object
+0x0c9583ec  chaos0_helicopter_action
+0x0c95d504  chaos0_patrol_car_action
+0x0c95d720  chaos0_patrol_car_solid_model
+0x0c95e030  chaos0_clock_object
+0x0c95e528  chaos0_pole_object
+0x0c95e55c  chaos0_alpha_nodes
+0x0c95e5bc  dat_0c95e728
+0x0c95e5c0  chaos0_actions
+0x0c95e830  chaos0_welds
+0x0c95e9e0  dat_0c95eb50
+0x0c95eab8  dat_0c95ec28
+0x0c95eac0  dat_0c95ec30
+0x0c95eaf0  chaos0_poles
+0x0c95f268  chaos0_ribbon
+0x0c95f278  stretch_hides
+0x0c95f294  chaos0_shapes
+0x0c95f398  dat_0c95f508
+0x0c95f3b0  high_camera_offset
+0x0c95f3bc  chaos0_marks
+0x0c95f3dc  tether_center
+0x0c95f3e8  tether
+0x0c95f3ec  scaled_nodes
+0x0c95f414  jump_heights
+0x0c95f428  node_origin
+0x0c95f434  chaos0_shape_rows
+0x0c95f5a8  wobble_indices
+0x0c95f600  rain_drops
+0x0c95f604  dat_0c95f774
+0x0c95f608  dat_0c95f778
+0x0c95f60c  drop_speed
+0x0c95f610  drop_speed_spread
+0x0c95f614  dat_0c95f784
+0x0c95f62c  rain_textures
+0x0c95f638  rain_texlist
+0x0c95f640  rain_texanim
+0x0c95f654  rain_sprite
+0x0c95f674  drop_points
+0x0c95f68c  drop_colors
+0x0c95f694  drop_line
+0x0c95f6a4  rain_task
+0x0c95f6a8  splash_color
+# retarget: unplaced, the database has no exact address for it (weak); it lies in modules/b_chaos0/hint.c:D at +0x0: 0x0c95f828  chaos0_hint_shown
+0x0c95f6c4  searchlight_ahead
+0x0c95f6d0  car_texanims
+0x0c95f6f8  headlight_plus_z
+0x0c95f704  headlight_minus_z
+0x0c95f710  tail_lights
+0x0c95f728  beacon_lamps
+0x0c95f758  beacon_angles
+0x0c95f768  clock_shape
+0x0c95f79c  pole_shape
+0x0c95fb50  shape_count
+0x0c95fb54  tether_radius
+0x0c95fb58  barrier_push
+# retarget: unplaced, the database has no exact address for it (weak); it lies in modules/b_chaos0/hint.c:C at +0x0: 0x0c95fd60  chaos0_homing_pages
+# retarget: unplaced, the database has no exact address for it (weak); it lies in modules/b_chaos0/hint.c:C at +0x10: 0x0c95fd70  chaos0_core_pages
+0x0c95fe6c  body_nodes
+0x0c95fe70  dat_0c95fdec
+0x0c95fe88  wobble_task
+0x0c95fe8c  body_deform
+0x0c95fe90  barrier_steps
+0x0c95fe94  barrier_level
+0x0c95fe98  dat_0c95fe14
+0x0c95fe99  fight_camera
+0x0c95fe9c  ground_ahead
+0x0c95fea0  walk_sound_wait
+0x0c95fea4  dat_0c95fe20
+0x0c95feb0  stretch_step
+0x0c95feb4  dat_0c95fe30
+0x0c95feb8  spin_speed
+0x0c95febc  jump_speed
+0x0c95fec0  pole_punches
+0x0c95fec4  hit_time
+0x0c95fec8  splash_due
+0x0c95fecc  melt_time
+0x0c95fed0  form_time
+0x0c95fed8  chaos0_hands
+0x0c95fef0  chaos0_hands_last
+0x0c95ff08  chaos0_spins
+0x0c95ff10  chaos0_node_matrix
+0x0c95ff50  chaos0_stretch_hand_matrix
+0x0c95ff54  chaos0_shape_row
+0x0c95ff58  chaos0_wobble_motion
+0x0c95ff5c  chaos0_wobble_rest
+0x0c95ff60  chaos0_wobble_radii
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fedc  chaos0_light_inner_angle
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fee0  chaos0_light_outer_angle
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fee8  chaos0_light_red
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95feec  chaos0_light_green
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fef0  chaos0_light_blue
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fef4  chaos0_light_specular
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fef8  chaos0_light_diffuse
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fefc  chaos0_light_ambient
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95ff00  chaos0_light_near
+# retarget: unplaced, the database has no exact address for it (weak): 0x0c95ff04  chaos0_light_far
+0x0c9600e8  searchlight_dir
+0x0c9600f8  car_sprite
+0x0c960118  car_matrix

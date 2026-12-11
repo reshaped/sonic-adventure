@@ -31,7 +31,11 @@ extern NJS_MODEL hall_gate_part_model_5;
 
 #define SE_GATE_OPEN 301
 #define SE_GATE_OPENED 303
+#if REGION <= REGION_JAPAN
 #define VOICE_GATE 447
+#else
+#define VOICE_GATE 1590
+#endif
 
 #define SWITCH_ID 1
 #define PARTS 5 /* one at each of the action's nodes 1 to 5 */

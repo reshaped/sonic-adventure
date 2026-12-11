@@ -622,19 +622,31 @@ static void erupt_blob_create(struct task *task, struct task_work *work)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* each puff's scale, which scales its sideways speed too */
+#define PUFF_SCALE 1.0F
+
+#endif
 /* a glowing puff out of vent, 10 out from the mound's center */
 static void erupt_puff(struct task_work *work, struct erupt_vent *vent)
 {
     NJS_POINT3 origin;
     NJS_VECTOR speed;
     Angle ang;
+#if REGION <= REGION_JAPAN
     Float scale;
+#endif
 
     origin = erupt_puff_origin;
     speed.x = 3.0F + (rand() * (1.5F * RAND_SCALE));
+#if REGION <= REGION_JAPAN
     scale = 1.0F;
     speed.y = (-0.5F + (rand() * RAND_SCALE)) * scale;
     speed.z = (-0.5F + (rand() * RAND_SCALE)) * scale;
+#else
+    speed.y = (-0.5F + (rand() * RAND_SCALE)) * PUFF_SCALE;
+    speed.z = (-0.5F + (rand() * RAND_SCALE)) * PUFF_SCALE;
+#endif
     njPushMatrix(NULL);
     njUnitMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -643,7 +655,11 @@ static void erupt_puff(struct task_work *work, struct erupt_vent *vent)
     njCalcPoint(NULL, &origin, &erupt_puff_params.pos);
     njCalcVector(NULL, &speed, &erupt_puff_params.speed);
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     erupt_puff_params.scale = scale;
+#else
+    erupt_puff_params.scale = PUFF_SCALE;
+#endif
     dust_create_glow(&erupt_puff_params);
 }
 
@@ -655,6 +671,7 @@ static int erupt_random(int lo, int hi)
 
 /* draw the mound's ten rocks with motion->color as the constant material,
  * then set the material to black */
+#if REGION <= REGION_JAPAN
 static void erupt_draw_mound(struct task_work *work,
                              struct erupt_motion *motion)
 {
@@ -697,6 +714,49 @@ static void erupt_draw_mound(struct task_work *work,
         draw_set_material(1.0F, 0.0F, 0.0F, 0.0F);
     }
 }
+#else
+static void erupt_draw_mound(struct task_work *work,
+                             struct erupt_motion *motion)
+{
+    int i;
+    Angle ang;
+    struct erupt_pose *pose;
+
+    if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 50.0F)) {
+        draw_set_material(1.0F, motion->color.x, motion->color.y,
+                          motion->color.z);
+        texture_set_stage();
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, work->pos.y + 6.0F, work->pos.z);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        njScale(NULL, 0.8F, 0.8F, 0.8F);
+        for (i = 0; i < 5; ++i) {
+            pose = &erupt_poses[i];
+            njPushMatrix(NULL);
+            njTranslateV(NULL, &pose->pos);
+            TURN_VIA(njRotateZ, pose->ang.z, ang);
+            TURN_VIA(njRotateX, pose->ang.x, ang);
+            TURN_VIA(njRotateY, pose->ang.y, ang);
+            njScale(NULL, pose->scl.x, pose->scl.y, pose->scl.z);
+            draw_model(erupt_rocks[0]->model);
+            njPopMatrix(1);
+        }
+        for (i = 5; i < 10; ++i) {
+            pose = &erupt_poses[i];
+            njPushMatrix(NULL);
+            njTranslateV(NULL, &pose->pos);
+            TURN_VIA(njRotateZ, pose->ang.z, ang);
+            TURN_VIA(njRotateX, pose->ang.x, ang);
+            TURN_VIA(njRotateY, pose->ang.y, ang);
+            njScale(NULL, pose->scl.x, pose->scl.y, pose->scl.z);
+            draw_model(erupt_rocks[1]->model);
+            njPopMatrix(1);
+        }
+        njPopMatrix(1);
+        draw_set_material(1.0F, 0.0F, 0.0F, 0.0F);
+    }
+}
+#endif
 
 /* the blast, which hurts players for 31 steps. on its first step, its
  * radius is the shape's 15. from the second, the radius is work->scl.x,

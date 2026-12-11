@@ -204,6 +204,7 @@ void sw_door_step(struct task *task)
 
 /* the door's step. it lights a switch's lamp once the switch reaches
  * SWITCH_SHOWN. with all three lamps lit, the door rises, shaking */
+#if REGION <= REGION_JAPAN
 static void sw_door_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -319,6 +320,117 @@ static void sw_door_run(struct task *task)
     }
     sw_door_draw(task);
 }
+#else
+static void sw_door_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    int first;
+    int second;
+    NJS_MATERIAL *mats;
+    Float lift;
+    Float shake;
+    int i;
+    int bit;
+
+    if (placement_far_from_camera_by(task, DOOR_RANGE)) {
+        return;
+    }
+    if (!placement_editing(task)) {
+        switch (work->mode) {
+        case DOOR_SHUT:
+            bit = 1;
+            /* @hack redundant: three reads of the panel that SHC drops, which
+             * keep task in R8 (0x0c904858) and the function 648 bytes long;
+             * without them, 208 of sw_door_run's 324 words differ */
+            (void)sw_door_panel_object.model;
+            (void)sw_door_panel_object.child;
+            (void)sw_door_panel_object.sibling;
+            for (i = 0; i < SWITCHES; i++) {
+                if (!(work->submode & bit) &&
+                    sw_door_switches[i]->work->mode == SWITCH_SHOWN) {
+                    work->submode |= bit;
+                    mats = sw_door_panel_object.model->mats;
+                    first = sw_door_lamps[i][0];
+                    second = sw_door_lamps[i][1];
+                    mats[first].attr_texId = sw_door_lit_textures[i][0];
+                    mats[second].attr_texId = sw_door_lit_textures[i][1];
+                    mats[first].attrflags |= NJD_FLAG_IGNORE_LIGHT;
+                    mats[second].attrflags |= NJD_FLAG_IGNORE_LIGHT;
+                    sound_play(SE_LAMP, 0, 0, 0);
+                }
+                bit <<= 1;
+            }
+            /* @hack redundant: two tests of bit that never run, which weigh it
+             * enough to take R12, the image's register for it, with i in R11
+             * and 0x02000000 in R10 (0x0c9048a4 to 0x0c9048b6); without them,
+             * the three rotate and 11 of 324 words differ */
+            if (0) {
+                if (bit) {
+                }
+                if (bit) {
+                }
+            }
+            if ((work->submode & 1) && (work->submode & 2) &&
+                (work->submode & 4)) {
+                work->mode = DOOR_RISE;
+                work->timer = 0;
+                VARS(work)->lift = 0.0F;
+                sound_play_held(SE_DOOR, (int)work, 1, 0);
+            }
+            break;
+        case DOOR_RISE:
+            lift = VARS(work)->lift;
+            lift += DOOR_SPEED;
+            if (lift >= DOOR_HEIGHT) {
+                work->collision->shapes->center.y = DOOR_HEIGHT + SHAPE_HALF;
+                lift = DOOR_HEIGHT;
+                work->timer = 0;
+                work->mode = DOOR_OPEN;
+                sound_stop_id((int)work);
+            }
+            work->collision->shapes->center.y = lift + SHAPE_HALF;
+            if (TASK_TIMER(work) % SHAKE_HARD_EVERY == 0) {
+                shake = SHAKE_HARD;
+            } else {
+                shake = SHAKE_SOFT;
+            }
+            switch (TASK_TIMER(work) % 3) {
+            case 0:
+                VARS(work)->shake = 0.0F;
+                break;
+            case 1:
+                VARS(work)->shake = shake;
+                break;
+            case 2:
+                VARS(work)->shake = -shake;
+                break;
+            }
+            work->timer++;
+            VARS(work)->lift = lift;
+            break;
+        case DOOR_OPEN:
+            break;
+        case DOOR_RESET:
+            for (i = 0; i < SWITCHES; i++) {
+                sw_door_switches[i]->work->mode = SWITCH_RESET;
+            }
+            work->mode = DOOR_SHUT;
+            VARS(work)->lift = 0.0F;
+            VARS(work)->shake = 0.0F;
+            work->collision->shapes->center.y = SHAPE_HALF;
+            break;
+            /* @hack redundant: a second break, which SHC never reaches. the
+             * jumps out of the switch then take the image's displacements
+             * (0x0c904890 to 0x0c904932); without it, 4 of 324 words
+             * differ */
+            break;
+        }
+        task_step_children(task);
+        collision_register(work);
+    }
+    sw_door_draw(task);
+}
+#endif
 
 static void sw_door_draw(struct task *task)
 {

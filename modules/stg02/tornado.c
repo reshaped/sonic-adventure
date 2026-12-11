@@ -52,12 +52,23 @@ extern NJS_OBJECT windy_tornado_object_2;
 #define CARRY_RADIUS 130.0F
 #define CARRY_RISE 0.9F
 #define CARRY_STEPS 300
+#if REGION <= REGION_JAPAN
 /* before that, player 0 is caught within TRAP_REACH of windy_tornado_trap. a
  * caught player is drawn PULL_SPEED a step toward a point off the tornado. the
  * point lies PULL_OFFSET out from the tornado in x and in z. it lies
  * PULL_HEIGHT above the tornado, plus PULL_RISE for each step the player has
  * been drawn */
 #define TRAP_REACH 90.0F
+#else
+/* before that, player 0 is caught within TRAP_REACH of windy_tornado_trap, or
+ * within TRAP_WIDE of it in x and z while within TRAP_REACH of its height. a
+ * caught player is drawn PULL_SPEED a step toward a point off the tornado. the
+ * point lies PULL_OFFSET out from the tornado in x and in z. it lies
+ * PULL_HEIGHT above the tornado, plus PULL_RISE for each step the player has
+ * been drawn */
+#define TRAP_REACH 90.0F
+#define TRAP_WIDE 170.0F
+#endif
 #define PULL_SPEED 5.5F
 #define PULL_OFFSET 110.0F
 #define PULL_HEIGHT 190.0F
@@ -211,6 +222,14 @@ void windy_tornado_step(struct task *task)
                                           windy_bridge_debris_step)) != NULL) {
                     piece = debris->work;
                     DEBRIS(piece)->reach = 120.0F;
+#if REGION > REGION_JAPAN
+                    /* @hack redundant: a store of pos.x that never runs;
+                     * without it, 200 of 561 words differ in
+                     * windy_tornado_step */
+                    if (0) {
+                        piece->pos.x = 3592.0F;
+                    }
+#endif
                     piece->pos.x = 3592.0F;
                     piece->pos.y = -400.0F;
                     piece->pos.z = -1402.0F;
@@ -245,6 +264,9 @@ static void windy_tornado_destroy(struct task *task)
     sound_stop(SE_TORNADO);
     vibration_start(0, 0, 0, 0);
     task_destroy_children(task);
+#if REGION > REGION_JAPAN
+    windy_tornado_finished = FALSE;
+#endif
 }
 
 static void windy_tornado_draw(struct task *task)
@@ -311,6 +333,10 @@ static void windy_tornado_carry(struct task *task)
     NJS_POINT3 trap;
     Float across;
     Float distance;
+#if REGION > REGION_JAPAN
+    Float flat;
+    Float height;
+#endif
 
     trap = windy_tornado_trap;
     switch (work->submode) {
@@ -319,10 +345,16 @@ static void windy_tornado_carry(struct task *task)
             pos = player_work[0]->pos;
             if (windy_tornado_distance(&pos, &across)) {
                 distance = njDistanceP2P(&trap, &pos);
+#if REGION > REGION_JAPAN
+                flat = SQUARE(pos.x - trap.x) + SQUARE(pos.z - trap.z);
+                flat = njSqrt(flat);
+                height = njAbs(pos.y - trap.y);
+#endif
                 /* @hack spelling: caught compared with TRUE in the else if,
                  * CMP/EQ #1 at 0x0c90132a. caught starts 0 in the zeroed work,
                  * and only TRUE is stored to it, so a plain test of it is the
                  * same: as that test, 2 of 229 words differ */
+#if REGION <= REGION_JAPAN
                 if (across < CARRY_REACH) {
                     VARS(work)->phase = 90.0F;
                     work->submode = CARRY_ROUND;
@@ -341,6 +373,27 @@ static void windy_tornado_carry(struct task *task)
                     player_updraft(0, 0.0F, 0.0F, 0.0F);
                     VARS(work)->caught = TRUE;
                 }
+#else
+                if (across < CARRY_REACH) {
+                    VARS(work)->phase = 90.0F;
+                    work->submode = CARRY_ROUND;
+                } else if (distance < TRAP_REACH ||
+                           VARS(work)->caught == TRUE ||
+                           (flat < TRAP_WIDE && height < TRAP_REACH)) {
+                    player_set_mode(0, PLAYER_MODE_STILL);
+                    at.x += PULL_OFFSET;
+                    at.z += PULL_OFFSET;
+                    at.y += PULL_HEIGHT;
+                    windy_tornado_rise += PULL_RISE;
+                    at.y += windy_tornado_rise;
+                    point_toward(&player_work[0]->pos, &at, PULL_SPEED,
+                                 &player_work[0]->pos);
+                    player_set_mode(0, PLAYER_MODE_RESET);
+                    player_set_speed(0, 0.0F, 0.0F, 0.0F);
+                    player_updraft(0, 0.0F, 0.0F, 0.0F);
+                    VARS(work)->caught = TRUE;
+                }
+#endif
             }
         }
         break;

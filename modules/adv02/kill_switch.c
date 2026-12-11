@@ -16,11 +16,37 @@
 #include "player/player.h"
 #include "player/target.h"
 #include "system/task.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 55
 #define TEXT_2_LENGTH 14
 #define TEXT_3_LENGTH 36
+#else
+#define TEXT_1_LENGTH 30
+#define TEXT_2_LENGTH 27
+#define TEXT_3_LENGTH 37
+#define TEXT_4_LENGTH 20
+#define TEXT_5_LENGTH 31
+#define TEXT_6_LENGTH 25
+#define TEXT_7_LENGTH 35
+#define TEXT_8_LENGTH 24
+#define TEXT_9_LENGTH 38
+#define TEXT_10_LENGTH 26
+#define TEXT_11_LENGTH 15
+#define TEXT_12_LENGTH 13
+#define TEXT_13_LENGTH 21
+#define TEXT_14_LENGTH 24
+#define TEXT_15_LENGTH 13
+#define TEXT_16_LENGTH 37
+#define TEXT_17_LENGTH 46
+#define TEXT_18_LENGTH 33
+#define TEXT_19_LENGTH 47
+#define TEXT_20_LENGTH 37
+#endif
 #include "adv02/kill_switch/text.inc"
 
 extern NJS_MODEL kill_switch_base_model;
@@ -99,6 +125,7 @@ static struct collision_shape kill_switch_shapes[2] = {
 
 struct task_work *kill_switch_work = NULL;
 
+#if REGION <= REGION_JAPAN
 static char *kill_switch_picked_up[3] = {
     TEXT_1,
     NULL,
@@ -116,6 +143,30 @@ static char *kill_switch_nothing[2] = {
     TEXT_3,
     NULL,
 };
+#else
+/* each message in each language */
+static char *kill_switch_picked_up_japanese[3] = {TEXT_1, TEXT_2, NULL};
+static char *kill_switch_picked_up_english[3] = {TEXT_3, TEXT_4, NULL};
+static char *kill_switch_picked_up_french[3] = {TEXT_5, TEXT_6, NULL};
+static char *kill_switch_picked_up_spanish[3] = {TEXT_7, TEXT_8, NULL};
+static char *kill_switch_picked_up_german[3] = {TEXT_9, TEXT_10, NULL};
+static char *kill_switch_on_japanese[2] = {TEXT_11, NULL};
+static char *kill_switch_on_english[2] = {TEXT_12, NULL};
+static char *kill_switch_on_french[2] = {TEXT_13, NULL};
+static char *kill_switch_on_spanish[2] = {TEXT_14, NULL};
+static char *kill_switch_on_german[2] = {TEXT_15, NULL};
+static char *kill_switch_again_japanese[2] = {TEXT_16, NULL};
+static char *kill_switch_again_english[2] = {TEXT_17, NULL};
+static char *kill_switch_again_french[2] = {TEXT_18, NULL};
+static char *kill_switch_again_spanish[2] = {TEXT_19, NULL};
+static char *kill_switch_again_german[2] = {TEXT_20, NULL};
+static char *kill_switch_nothing_japanese[2] = {TEXT_16, NULL};
+static char *kill_switch_nothing_english[2] = {TEXT_17, NULL};
+static char *kill_switch_nothing_french[2] = {TEXT_18, NULL};
+static char *kill_switch_nothing_spanish[2] = {TEXT_19, NULL};
+static char *kill_switch_nothing_german[2] = {TEXT_20, NULL};
+
+#endif
 
 void kill_switch_step(struct task *task)
 {
@@ -184,6 +235,7 @@ static void kill_switch_reset(struct task *task)
     work->tick = SWITCH_ALONE;
 }
 
+#if REGION <= REGION_JAPAN
 static void kill_switch_update(struct task *task)
 {
     struct task_work *work = task->work;
@@ -267,6 +319,154 @@ static void kill_switch_update(struct task *task)
     work->flags |= CARRY_WALLS;
     carry_step_small(task);
 }
+#else
+static void kill_switch_update(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct collision_work *collision = work->collision;
+    struct task_work *cage;
+    NJS_VECTOR away;
+    Float distance;
+    Float nearest_distance;
+    int nearest;
+    int i;
+
+    if (!(work->flags & CARRY_HELD)) {
+        if (work->tick == SWITCH_HELD) {
+            player_set_held_kind(0, 0);
+        }
+        if ((collision->flags & COLLISION_HIT) &&
+            collision->hit->kind == COLLISION_PLAYER) {
+            if (work->tick != SWITCH_TOUCHED) {
+                work->submode = BUTTON_PRESSING;
+                work->tick = SWITCH_TOUCHED;
+            }
+        } else if (work->tick != SWITCH_ALONE) {
+            TASK_TIMER(work) = 0;
+            work->tick = SWITCH_ALONE;
+        } else {
+            TASK_TIMER(work)++;
+            if (TASK_TIMER(work) >= ALONE_STEPS) {
+                task_kill(task);
+                return;
+            }
+        }
+    } else if (work->tick != SWITCH_HELD) {
+        switch (text_language) {
+        case TEXT_JAPANESE:
+            message_show_timed(kill_switch_picked_up_japanese);
+            break;
+        case TEXT_ENGLISH:
+            message_show_timed(kill_switch_picked_up_english);
+            break;
+        case TEXT_FRENCH:
+            message_show_timed(kill_switch_picked_up_french);
+            break;
+        case TEXT_SPANISH:
+            message_show_timed(kill_switch_picked_up_spanish);
+            break;
+        case TEXT_GERMAN:
+            message_show_timed(kill_switch_picked_up_german);
+            break;
+        }
+        work->submode = BUTTON_RISING;
+        work->tick = SWITCH_HELD;
+        player_set_held_kind(0, HELD_KILL_SWITCH);
+    }
+    if (work->submode == BUTTON_PRESSING) {
+        VARS(work)->press -= PRESS_SPEED;
+        if (VARS(work)->press < -PRESS_DEPTH) {
+            VARS(work)->press = -PRESS_DEPTH;
+#ifdef NONMATCHING
+            /* GCC can't see that nearest is set wherever it is read:
+             * nearest_distance falls from FAR to CAGE_REACH or below only where
+             * the loop sets nearest too */
+            nearest = -1;
+#endif
+            nearest_distance = FAR;
+            for (i = 0; i < MONKEY_CAGES; i++) {
+                if ((cage = monkey_cages[i]) != NULL) {
+                    away = cage->pos;
+                    njSubVector(&away, &work->pos);
+                    distance = (away.x * away.x) + (away.y * away.y) +
+                               (away.z * away.z);
+                    if (distance < nearest_distance) {
+                        nearest_distance = distance;
+                        nearest = i;
+                    }
+                }
+            }
+            if (nearest_distance <= CAGE_REACH) {
+                if (!monkey_cage_flag(nearest)) {
+                    switch (text_language) {
+                    case TEXT_JAPANESE:
+                        message_show_timed(kill_switch_on_japanese);
+                        break;
+                    case TEXT_ENGLISH:
+                        message_show_timed(kill_switch_on_english);
+                        break;
+                    case TEXT_FRENCH:
+                        message_show_timed(kill_switch_on_french);
+                        break;
+                    case TEXT_SPANISH:
+                        message_show_timed(kill_switch_on_spanish);
+                        break;
+                    case TEXT_GERMAN:
+                        message_show_timed(kill_switch_on_german);
+                        break;
+                    }
+                    monkey_cage_set_flag(nearest, TRUE);
+                } else {
+                    switch (text_language) {
+                    case TEXT_JAPANESE:
+                        message_show_timed(kill_switch_again_japanese);
+                        break;
+                    case TEXT_ENGLISH:
+                        message_show_timed(kill_switch_again_english);
+                        break;
+                    case TEXT_FRENCH:
+                        message_show_timed(kill_switch_again_french);
+                        break;
+                    case TEXT_SPANISH:
+                        message_show_timed(kill_switch_again_spanish);
+                        break;
+                    case TEXT_GERMAN:
+                        message_show_timed(kill_switch_again_german);
+                        break;
+                    }
+                }
+            } else {
+                switch (text_language) {
+                case TEXT_JAPANESE:
+                    message_show_timed(kill_switch_nothing_japanese);
+                    break;
+                case TEXT_ENGLISH:
+                    message_show_timed(kill_switch_nothing_english);
+                    break;
+                case TEXT_FRENCH:
+                    message_show_timed(kill_switch_nothing_french);
+                    break;
+                case TEXT_SPANISH:
+                    message_show_timed(kill_switch_nothing_spanish);
+                    break;
+                case TEXT_GERMAN:
+                    message_show_timed(kill_switch_nothing_german);
+                    break;
+                }
+            }
+            work->submode = BUTTON_DOWN;
+        }
+    } else if (work->submode == BUTTON_RISING) {
+        VARS(work)->press += PRESS_SPEED;
+        if (VARS(work)->press > 0.0F) {
+            VARS(work)->press = 0.0F;
+            work->submode = BUTTON_UP;
+        }
+    }
+    work->flags |= CARRY_WALLS;
+    carry_step_small(task);
+}
+#endif
 
 static void kill_switch_draw(struct task *task)
 {

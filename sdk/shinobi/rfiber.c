@@ -30,6 +30,12 @@ enum { FIBER_FREE, FIBER_READY, FIBER_KILLED, FIBER_ENDED };
 /* the FPSCR the fibers run under: the CPU's value at reset */
 #define FIBER_FPSCR 0x40001
 
+#if REGION > REGION_JAPAN
+/* a saved context. setjmp fills its first 38 words, as it fills a jmp_buf;
+ * the rest is room */
+typedef int rf_context[64];
+
+#endif
 struct rf_fiber {
     void *stack;
     Uint32 stack_words;
@@ -39,7 +45,11 @@ struct rf_fiber {
     Sint32 level;
     /* the server tick from which the fiber may run again */
     Uint32 wake_tick;
+#if REGION <= REGION_JAPAN
     jmp_buf context;
+#else
+    rf_context context;
+#endif
     void (*on_kill)(void);
     Sint32 unk_b4;
     Sint32 unk_b8;
@@ -48,10 +58,17 @@ struct rf_fiber {
 struct rf_server {
     Sint32 used;
     /* the context in rfExecFiberServer that a sleeping fiber returns to */
+#if REGION <= REGION_JAPAN
     jmp_buf scheduler;
     /* a context saved as the server is created. rfCreateFiber copies it into
      * a new fiber's context, then overwrites all of it */
     jmp_buf initial;
+#else
+    rf_context scheduler;
+    /* a context saved as the server is created. rfCreateFiber copies it into
+     * a new fiber's context, then overwrites all of it */
+    rf_context initial;
+#endif
     Uint32 tick;
     Sint32 fiber_max;
     Sint32 fiber_count;
@@ -68,6 +85,7 @@ static struct rf_server *current_server;
 static struct rf_server *previous_server;
 static int fiber_server_count;
 
+#if REGION <= REGION_JAPAN
 void rfInitSystem(Sint32 arg)
 {
     memset(fiber_servers, 0, sizeof(fiber_servers));
@@ -75,20 +93,43 @@ void rfInitSystem(Sint32 arg)
     previous_server = NULL;
     fiber_server_count = 0;
 }
+#else
+void rfInitSystem(void)
+{
+    memset(fiber_servers, 0, sizeof(fiber_servers));
+    current_server = NULL;
+    previous_server = NULL;
+    fiber_server_count = 0;
+}
+#endif
 
 struct rf_server *rfCreateServer(Sint32 fibers)
 {
+#if REGION <= REGION_JAPAN
     int mask;
     int i;
+#else
+    int i;
+    int mask;
+#endif
     struct rf_server *server;
 
     mask = get_imask();
     set_imask(IMASK_ALL);
+#if REGION <= REGION_JAPAN
     for (i = 0, server = fiber_servers; i < SERVERS; i++, server++) {
         if (!server->used) {
             break;
         }
     }
+#else
+    server = fiber_servers;
+    for (i = 0; i < SERVERS; i++, server++) {
+        if (!server->used) {
+            break;
+        }
+    }
+#endif
     if (i == SERVERS) {
         server = NULL;
     } else {

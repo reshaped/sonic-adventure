@@ -6,6 +6,9 @@
 #include "draw/fade.h"
 #include "main.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texlists.h"
 #include "system/texture.h"
@@ -28,11 +31,22 @@
 /* how far a fade task's alpha moves each step, out of 255. the black and
  * back task holds its alpha at 255, and its steps draw nothing, until its
  * held count passes FADE_TASK_HOLD, which takes 62 steps */
+#if REGION <= REGION_JAPAN
 #define FADE_TASK_RATE 4.0F
+#else
+#define FADE_TASK_RATE 6.0F
+#endif
 #define FADE_TASK_HOLD 60
 
+#if REGION <= REGION_JAPAN
 #define COMING_SOON_CALLS 120
 #define COMING_SOON_SPRITES 6
+#else
+/* the game over screen's texture file in languages but Japanese */
+#define TEXT_1_LENGTH 10
+#include "draw/fade/text.inc"
+#define GAME_OVER_LATIN TEXT_1
+#endif
 
 /* what a fade task keeps in work->vars */
 struct fade_vars {
@@ -66,10 +80,12 @@ static NJS_TEXANIM game_over_piece_texanims[8] = {
 static NJS_TEXANIM game_over_texanims[6] = {
 #include "draw/fade/game_over_texanims.inc"
 };
+#if REGION <= REGION_JAPAN
 /* the coming soon screen: three squares across, and two down */
 static NJS_TEXANIM coming_soon_texanims[COMING_SOON_SPRITES] = {
 #include "draw/fade/coming_soon_texanims.inc"
 };
+#endif
 /* the quad fade_draw_cover draws in fade_cover's color: the whole screen */
 static NJS_POINT2 cover_points[4] = {
 #include "draw/fade/cover_points.inc"
@@ -276,6 +292,7 @@ Sint16 fade_out_step(void)
 #else
         fade_draw();
 #endif
+#if REGION <= REGION_JAPAN
         if (fading == 0) {
             fade_set_cover_black(255);
             njSetBackColor(0xff000000, 0xff000000, 0xff000000);
@@ -285,6 +302,21 @@ Sint16 fade_out_step(void)
         } else {
             fading = 0;
         }
+#else
+        if (fading == 0) {
+            fade_set_cover_black(255);
+            njSetBackColor(0xff000000, 0xff000000, 0xff000000);
+            return -1;
+        } else if (fade_level != 255) {
+            if (fade_level < 255 - FADE_RATE) {
+                fade_level += FADE_RATE;
+            } else {
+                fade_level = 255;
+            }
+        } else {
+            fading = 0;
+        }
+#endif
     }
     return 0;
 }
@@ -489,7 +521,15 @@ Sint16 game_over_step(int choice)
         game_over_draw(choice);
     } else if (fading == 0) {
         stream_destroy();
+#if REGION <= REGION_JAPAN
         texture_load_pvm("GAMEOVER", &game_over_texlist);
+#else
+        if (text_language == TEXT_JAPANESE) {
+            texture_load_pvm("GAMEOVER", &game_over_texlist);
+        } else {
+            texture_load_pvm(GAME_OVER_LATIN, &game_over_texlist);
+        }
+#endif
         njSetBackColor(0xff000000, 0xff000000, 0xff000000);
         fade_hold = 0;
         game_over_draw(choice);
@@ -503,6 +543,7 @@ Sint16 game_over_step(int choice)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 static void coming_soon_draw(void)
 {
     NJS_SPRITE sprite;
@@ -544,6 +585,7 @@ Sint16 coming_soon_step(void)
     return 0;
 }
 
+#endif
 static void fade_task_draw(struct task *task)
 {
     NJS_POINT2COL quad;
@@ -559,7 +601,11 @@ static void fade_task_draw(struct task *task)
     quad.tex = NULL;
     quad.num = 4;
     color.argb.b = color.argb.g = color.argb.r = 0;
+#if REGION <= REGION_JAPAN
     color.argb.a = VARS(work)->alpha;
+#else
+    color.argb.a = VARS(work)->alpha * (1.0F / 255.0F);
+#endif
     quad.p[0].x = 0.0F;
     quad.p[0].y = 0.0F;
     quad.col[0].color = color.color;
@@ -598,6 +644,9 @@ void fade_task_black_and_back(struct task *task)
         }
         break;
     case FADE_BACK_HOLD:
+#if REGION > REGION_JAPAN
+        fade_task_draw(task);
+#endif
         if (VARS(work)->held++ > FADE_TASK_HOLD) {
             work->mode = FADE_BACK_LIGHTEN;
         }
@@ -660,6 +709,9 @@ static void fade_task_to_black(struct task *task)
         }
         break;
     case FADE_END:
+#if REGION > REGION_JAPAN
+        fade_task_draw(task);
+#endif
         task_kill(task);
         break;
     }

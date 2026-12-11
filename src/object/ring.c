@@ -21,6 +21,9 @@
 #include "player/player.h"
 #include "sound/sound.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texlists.h" /* NOLINT(misc-include-cleaner) */
 #include "system/texture.h"
@@ -62,6 +65,7 @@
 #define LOST_RING_DEPTH 100.0F
 
 /* a scattered ring's work mode */
+#if REGION <= REGION_JAPAN
 enum lost_ring_mode {
     LOST_RING_INIT,
     LOST_RING_FLY,
@@ -69,6 +73,15 @@ enum lost_ring_mode {
     LOST_RING_SPARKLE,
     LOST_RING_KILL
 };
+#else
+enum lost_ring_mode {
+    LOST_RING_INIT,
+    LOST_RING_FLY,
+    LOST_RING_LIE,
+    LOST_RING_KILL,
+    LOST_RING_SPARKLE
+};
+#endif
 
 /* a scattered ring's vars. while it flies, scl.x and scl.z are its step
  * across x and z, and scl.y how fast it rises. once it lies, scl.x and
@@ -113,8 +126,16 @@ static Uint8 dat_8c7a14c8[64];
 static NJS_SPRITE ring_sprite;
 
 static void ring_draw(struct task *task);
+#if REGION <= REGION_JAPAN
 static void ring_draw_sparkle(struct task_work *work);
 static void lost_ring_step(struct task *task);
+#else
+static void ring_draw_sparkle_task(struct task *task);
+static void ring_draw_sparkle(struct task_work *work);
+static void lost_ring_step(struct task *task);
+static void lost_ring_fly_draw(struct task *task);
+static void lost_ring_lie_draw(struct task *task);
+#endif
 static void ring_sprite_init(struct task_work *work, NJS_SPRITE *sprite);
 static void ring_destroy(struct task *task);
 static void lost_ring_draw(struct task *task, Float ground, Float x, Float z);
@@ -191,6 +212,9 @@ void ring_step(struct task *task)
                         sound_play(SE_RING, 0, 0, 0);
                     }
                 }
+#if REGION > REGION_JAPAN
+                task->draw = ring_draw_sparkle_task;
+#endif
             }
         }
         if (edit_mode == 0 && !ring_attract(work)) {
@@ -279,9 +303,23 @@ static void ring_draw(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* draw a taken ring's three sparkles, each starting later than the last
  * and drawn off it along x and z. once the third passes SPARKLE_END, set
  * the mode to RING_DONE */
+#else
+/* a taken ring's draw, which draws its sparkles again on a frame's later
+ * steps */
+static void ring_draw_sparkle_task(struct task *task)
+{
+    ring_draw_sparkle(task->work);
+}
+
+/* draw a taken ring's three sparkles, each starting later than the last
+ * and drawn off it along x and z. once the third passes SPARKLE_END, set
+ * the mode to RING_DONE. they move only while the stage runs, and draw only
+ * on a frame's first step */
+#endif
 static void ring_draw_sparkle(struct task_work *work)
 {
     Float size;
@@ -289,9 +327,20 @@ static void ring_draw_sparkle(struct task_work *work)
     int frame[3];
     int i;
 
+#if REGION <= REGION_JAPAN
     RING(work)->spin += 0.8F;
     work->scl.x += 0.8F;
     work->scl.z += 0.8F;
+#else
+    if (!stage_paused()) {
+        RING(work)->spin += 0.8F;
+        work->scl.x += 0.8F;
+        work->scl.z += 0.8F;
+    }
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
@@ -369,6 +418,7 @@ void ring_lose(Sint8 player)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void lost_ring_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -588,6 +638,285 @@ static void lost_ring_step(struct task *task)
         break;
     }
 }
+#else
+static void lost_ring_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lost_ring_extra *extra;
+    NJS_VECTOR up;
+    NJS_VECTOR turned;
+    NJS_POINT3 heading;
+    NJS_POINT3 ahead;
+    Float lean_z;
+    Float z;
+    Float y;
+    Float x;
+    Float fly_y;
+    Angle ang;
+    Float rest_x;
+    Float rest_z;
+
+    /* @hack redundant: the addresses of lean_z, z, y, x, fly_y and ang taken,
+     * which keep each in a frame slot of its own, stored and read back around
+     * the calls as US does; without them, the function runs 12 bytes short
+     * and 262 of 773 words differ */
+    (void)&lean_z;
+    (void)&z;
+    (void)&y;
+    (void)&x;
+    (void)&fly_y;
+    (void)&ang;
+    /* @hack redundant: stores that never run, which make the records of 1.0F,
+     * 0.3F and 3.44F ahead of the sparkle lags' and so load 3.44F first
+     * (MOVA at 0x8c087102); without them, 15 of 773 words differ */
+    if (0U) {
+        work->scl.y = 1.0F;
+        work->scl.x = 0.3F;
+        work->pos.y = 3.44F;
+    }
+    /* @hack spelling: extra set in the switch's expression, which loads it
+     * last, in the branch's delay slot (MOV.L @(44,R12),R13 at 0x8c087126);
+     * set at its declaration, 4 of 773 words differ */
+    switch (extra = task->extra, work->mode) {
+    case LOST_RING_INIT:
+        extra->ground = work->pos.y - LOST_RING_DEPTH;
+        extra->probe = ring_stagger;
+        ring_stagger++;
+        if (ring_stagger > RING_PROBE_COUNT) {
+            ring_stagger = 0;
+        }
+        collision_init(task, &ring_shape, COLLISION_RING, 1, 1);
+        task->destructor = ring_destroy;
+        work->mode = LOST_RING_FLY;
+        work->pos.y += 10.0F;
+        work->scl.x = 0.3F;
+        work->scl.z = 0.3F;
+        work->scl.y = 4.6F;
+        LOST_RING(work)->speed = 1.0F;
+        LOST_RING(work)->spin =
+            (Angle)(rand() * RAND_SCALE * 360.0F * ANGLE_PER_DEGREE);
+        work->timer = 0;
+        work->submode = 0;
+        LOST_RING(work)->slow = 1.0F;
+        work->id = RING_ID;
+        break;
+    case LOST_RING_FLY:
+        if (work->collision->flags & COLLISION_HIT) {
+            work->collision->flags &= ~COLLISION_HIT;
+            LOST_RING(work)->spin = 0.0F;
+            work->scl.x = -SPARKLE_SECOND_LAG;
+            /* @hack spelling: the unary plus on the third lag, here and in
+             * LOST_RING_LIE, which makes its record after the second lag's and
+             * loads -4.0F last of the four (MOVA at 0x8c087110); plain,
+             * 9 of 773 words differ */
+            work->scl.z = -+SPARKLE_THIRD_LAG;
+            ring_sprite_init(work, &ring_sprite);
+            work->pos.y += 3.44F;
+            work->mode = LOST_RING_SPARKLE;
+            if (!(player_get(0)->effects & PLAYER_FALLING)) {
+                ring_add(1);
+                sound_play(SE_RING, 0, 0, 0);
+            }
+            /* US sets no sparkle draw here: the task keeps the draw it has
+             * (both branches go straight to the end, 0x8c087280 and
+             * 0x8c087296) */
+            break;
+        }
+        /* look for the ground every RING_PROBE_COUNT + 1 steps */
+        extra->probe -= 1.0F;
+        /* @hack type: volatile on the count's read, which loads it back
+         * after its store (FMOV.S @(R0,R13),FR2 at 0x8c0872a2); plain, SHC
+         * compares a copy of the FR3 it stores and 38 of 773 words differ */
+        /* @hack spelling: the ground set in its test, which compares the FR0 it
+         * stores (FCMP/EQ FR0,FR3 at 0x8c0872d2); set apart, SHC compares a
+         * copy and 172 of 773 words differ */
+        if (0.0F > ((volatile struct lost_ring_extra *)extra)->probe) {
+            extra->probe = RING_PROBE_COUNT;
+            if (-GROUND_FAR ==
+                (extra->ground = ground_below(work->pos.x, work->pos.y + 6.88F,
+                                              work->pos.z, &work->ang))) {
+                extra->ground = work->pos.y - LOST_RING_DEPTH;
+            }
+        }
+        work->timer++;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        {
+            shz_sincos_t turn = zam_fsca(work->ang.y);
+
+            work->scl.x = turn.sin * 0.3F;
+            work->scl.z = turn.cos * 0.3F;
+        }
+#else
+        work->scl.x = njSin(work->ang.y) * 0.3F;
+        work->scl.z = njCos(work->ang.y) * 0.3F;
+#endif
+#else
+        work->scl.x = njSin(work->ang.y) * 0.3F;
+        work->scl.z = njCos(work->ang.y) * 0.3F;
+#endif
+        njPushMatrix(&_unit_matrix_);
+        TURN_VIA(njRotateZ, work->ang.z, ang);
+        TURN_VIA(njRotateX, work->ang.x, ang);
+        if (LOST_RING(work)->speed >= LOST_RING_LIE_SPEED) {
+            work->pos.x += work->scl.x * LOST_RING(work)->speed;
+            work->pos.z += work->scl.z * LOST_RING(work)->speed;
+        } else {
+            LOST_RING(work)->slow += 0.08F;
+#ifdef NONMATCHING
+            /* repairs the unset rest_x and rest_z the tag below names: this
+             * side starts them at 0. a lying ring's collision then sits on
+             * the ring as it is drawn */
+            rest_x = 0.0F;
+            rest_z = 0.0F;
+#endif
+            /* NOLINTBEGIN(clang-diagnostic-sometimes-uninitialized) */
+            if (LOST_RING(work)->slow < 2.4F) {
+                work->pos.x += work->scl.x * (0.3F / LOST_RING(work)->slow);
+                work->pos.z += work->scl.z * (0.3F / LOST_RING(work)->slow);
+                /* @hack redundant: a store that never runs, one more use of
+                 * rest_z; without it, 22 of 773 words differ */
+                if (0U) {
+                    rest_z = 0.0F;
+                }
+            } else if (LOST_RING(work)->slow >= 13.0F) {
+                up.x = 0.0F;
+                up.y = 6.88F;
+                up.z = 0.0F;
+                njCalcVector(NULL, &up, &turned);
+                rest_x = turned.x;
+                rest_z = turned.z;
+            }
+            work->mode = LOST_RING_LIE;
+            LOST_RING(work)->speed = extra->ground;
+            /* @bug uninitialized: rest_x and rest_z are set only once slow
+             * reaches 13, but the ring lies and reads them on its first slow
+             * step, with slow at 1.08. scl.x and scl.z take FR4 and FR5 as
+             * they stand (FMOV.S at 0x8c0873e6 and 0x8c0873ea), so a lying
+             * ring's collision sits off its place by them */
+            work->scl.x = rest_x;
+            work->scl.z = rest_z;
+            /* NOLINTEND(clang-diagnostic-sometimes-uninitialized) */
+            njPopMatrix(1);
+            break;
+        }
+        if (work->scl.y >= 0.0F) {
+            work->pos.y += (work->scl.y - (TASK_TIMER(work) * (1.0F / 3.0F))) *
+                           (1.0F / 3.0F);
+        } else {
+            work->pos.y = extra->ground;
+        }
+        up.x = 0.0F;
+        up.y = 3.44F;
+        up.z = 0.0F;
+        njCalcVector(NULL, &up, &turned);
+        rest_x = turned.x;
+        lean_z = turned.z;
+        if (extra->ground >= work->pos.y) {
+            LOST_RING(work)->speed -= 0.04F;
+            work->scl.y -= 0.28F;
+            work->timer = 0;
+        }
+        up.x = 0.0F;
+        up.y = 1.0F;
+        up.z = 0.0F;
+        njCalcVector(NULL, &up, &turned);
+        if (turned.y < 0.7F) {
+            ahead.x = work->scl.x;
+            ahead.y = 1.0F;
+            ahead.z = work->scl.z;
+            njCalcPoint(NULL, &ahead, &heading);
+            work->ang.y =
+                (Angle)(atan2f(heading.x, heading.z) * ANGLE_PER_RADIAN);
+        }
+        njPopMatrix(1);
+        work->submode++;
+        if (work->submode > LOST_RING_FLY_STEPS) {
+            work->submode = LOST_RING_FLY_STEPS + 1;
+            fly_y = work->pos.y;
+            work->pos.y += 3.44F;
+            collision_register(work);
+            work->pos.y = fly_y;
+        }
+        lost_ring_draw(task, extra->ground, rest_x, lean_z);
+        task->draw = lost_ring_fly_draw;
+        break;
+    case LOST_RING_LIE:
+        if (work->collision->flags & COLLISION_HIT) {
+            work->collision->flags &= ~COLLISION_HIT;
+            work->mode = LOST_RING_SPARKLE;
+            LOST_RING(work)->spin = 0.0F;
+            work->scl.x = -SPARKLE_SECOND_LAG;
+            work->scl.z = -+SPARKLE_THIRD_LAG;
+            ring_sprite_init(work, &ring_sprite);
+            work->pos.y += 3.44F;
+            if (!(player_get(0)->effects & PLAYER_FALLING)) {
+                ring_add(1);
+                sound_play(SE_RING, 0, 0, 0);
+            }
+            task->draw = ring_draw_sparkle_task;
+            break;
+        }
+        y = work->pos.y;
+        x = work->pos.x;
+        z = work->pos.z;
+        work->pos.y += 3.44F;
+        work->pos.x += work->scl.x;
+        work->pos.z += work->scl.z;
+        collision_register(work);
+        work->pos.y = y;
+        work->pos.x = x;
+        work->pos.z = z;
+        work->timer++;
+        if (play_time_get() & 2) {
+            lost_ring_draw(task, LOST_RING(work)->speed, work->scl.x,
+                           work->scl.z);
+        }
+        if (TASK_TIMER(work) >= LOST_RING_LIE_STEPS) {
+            work->mode = LOST_RING_KILL;
+        }
+        task->draw = lost_ring_lie_draw;
+        break;
+    case LOST_RING_SPARKLE:
+        /* the sparkle ends in RING_DONE, which is LOST_RING_KILL */
+        ring_draw_sparkle(work);
+        break;
+    case LOST_RING_KILL:
+        task_destroy(task);
+        break;
+    }
+    /* @hack redundant: a call that never runs, one more use of 0.3F; without
+     * it, 197 of 773 words differ */
+    if (0U) {
+        njSqrt(0.3F);
+    }
+}
+
+/* a flying scattered ring's draw on a frame's later steps, leaning with the
+ * matrix the step left */
+static void lost_ring_fly_draw(struct task *task)
+{
+    struct lost_ring_extra *extra = task->extra;
+    NJS_VECTOR up;
+    /* @hack redundant: turned, unread, which puts up 12 bytes higher in the
+     * frame (ADD #20,R5 at 0x8c087702); without it, 9 of 34 words differ */
+    NJS_VECTOR turned;
+
+    up.x = 0.0F;
+    up.y = 3.44F;
+    up.z = 0.0F;
+    njCalcVector(NULL, &up, &up);
+    lost_ring_draw(task, extra->ground, up.x, up.z);
+}
+
+/* a lying scattered ring's draw on a frame's later steps */
+static void lost_ring_lie_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    lost_ring_draw(task, LOST_RING(work)->speed, work->scl.x, work->scl.z);
+}
+#endif
 
 static void ring_sprite_init(struct task_work *work, NJS_SPRITE *sprite)
 {
@@ -635,7 +964,13 @@ static void lost_ring_draw(struct task *task, Float ground, Float x, Float z)
     njPopMatrix(1);
     draw_attr_save();
     draw_attr_clear(0, NJD_FLAG_IGNORE_SPECULAR);
+#if REGION <= REGION_JAPAN
     LOST_RING(work)->spin += 5.0F;
+#else
+    if (!stage_paused()) {
+        LOST_RING(work)->spin += 5.0F;
+    }
+#endif
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y + 3.44F, work->pos.z);
     TURN_VIA(njRotateY, LOST_RING(work)->spin * ANGLE_PER_DEGREE, ang);

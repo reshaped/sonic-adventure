@@ -11,11 +11,25 @@
  * saves its stack pointer there */
 #define UNSAVED_SP ((void *)-1)
 
+#if REGION > REGION_JAPAN
+/* syhw.c defines sygIntMode const, which puts it in the constant section;
+ * syFbrPreInit stores to it, so it is declared here without the const */
+extern Uint32 sygIntMode;
+extern void *sygIntStack;
+
+#endif
 static Sint32 find_free_slot(void);
 static void lock_fibers(Uint32 *mask);
 static void unlock_fibers(const Uint32 *mask);
 
+#if REGION <= REGION_JAPAN
 char *sygFbrBuild = "\nsyFbr Ver 1.00 Build:Sep 29 1998 15:10:08\n";
+#else
+#define TEXT_1_LENGTH 43
+#include "shinobi/sg_syfb/text.inc"
+
+char *const sygFbrBuild = TEXT_1;
+#endif
 Sint32 sygFbrMaxFiber = 0;
 struct sy_fiber *sygFbrCurrent = NO_FIBER;
 void *sygFbrISRstack = NULL;
@@ -33,6 +47,29 @@ Sint32 syFbrInit(struct sy_fiber *table, Sint32 count)
     return 0;
 }
 
+#if REGION > REGION_JAPAN
+/* have the interrupt master and the fiber switches run on the nword words at
+ * stack, from its top. -1 for a NULL stack */
+Sint32 syFbrPreInit(Sint32 *stack, int nword)
+{
+    void *top;
+
+    if (!stack) {
+        return -1;
+    }
+    sygIntMode = SYD_INT_MODE_INTSTACK;
+    sygIntStack = top = stack + nword;
+    syFbrSetIntStack(top);
+    return 0;
+}
+
+/* syFbrFinish, as the SDK spells it: nothing to undo */
+Sint32 syFbrFishin(void)
+{
+    return 0;
+}
+
+#endif
 struct sy_fiber *syFbrCreateFiber(void *stack, Uint32 size,
                                   void (*func)(void *), void *data)
 {

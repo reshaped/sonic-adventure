@@ -20,8 +20,13 @@ extern void pdVmsLcdBltAsmFlipH(void *dst, void *src);
 extern void pdVmsLcdBltAsmFlipV(void *dst, void *src);
 extern void pdVmsLcdBltAsmFlipHV(void *dst, void *src);
 
+#if REGION <= REGION_JAPAN
 /* NOLINTNEXTLINE(clang-diagnostic-unused-const-variable) */
 static const char lcdvms_build[] = "pdgLcd Build:Sep 07 1998 11:53:36";
+#else
+/* US 1.005's member has no banner: its CSG is empty, and lcd.c's constants
+ * meet vmsapi.c's at 0x8c66ca30 */
+#endif
 
 /* each LCD's image as pdVmsLcdWrite last packed it, flipped as its flag
  * said */
@@ -32,10 +37,12 @@ void pdVmsLcdBlt(void *dst, void *src, Uint32 flag);
 Sint32 pdVmsLcdWrite(Uint32 port, void *data, Uint32 flag)
 {
     Sint32 err;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word count through words, which the image keeps at
      * @(4,R15) and pushes from there (0x8c61d176 to 0x8c61d17e); passed as
      * LCD_WORDS, the function runs 4 bytes short and 40 of 64 words differ */
     Sint32 words;
+#endif
     Uint8 *work;
 
     if (!pdVmsLcdIsReady(port)) {
@@ -43,8 +50,12 @@ Sint32 pdVmsLcdWrite(Uint32 port, void *data, Uint32 flag)
     }
     work = pdgVmsWork[pdgLcdNo[port]];
     pdVmsLcdBlt(work, data, flag);
+#if REGION <= REGION_JAPAN
     words = LCD_WORDS;
     err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, work, words);
+#else
+    err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, work, LCD_WORDS);
+#endif
     if (err < 0) {
         return PDD_LCDERR_BUSY;
     }
@@ -54,16 +65,22 @@ Sint32 pdVmsLcdWrite(Uint32 port, void *data, Uint32 flag)
 Sint32 pdVmsLcdWrite1(Uint32 port, void *data)
 {
     Sint32 err;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the word count through words, which the image keeps at
      * @R15 and pushes from there (0x8c61d1e2 to 0x8c61d1e6); passed as
      * LCD_WORDS, the function runs 4 bytes short and 34 of 44 words differ */
     Sint32 words;
+#endif
 
     if (!pdVmsLcdIsReady(port)) {
         return PDD_LCDERR_NO_LCD;
     }
+#if REGION <= REGION_JAPAN
     words = LCD_WORDS;
     err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, data, words);
+#else
+    err = kdSetBlockWrite(port, PDD_DEVTYPE_LCD, 0, 0, 0, data, LCD_WORDS);
+#endif
     if (err < 0) {
         return PDD_LCDERR_BUSY;
     }

@@ -28,6 +28,10 @@
 #define GLOBAL_TRANSLUCENT 0x02000000
 #define GLOBAL_USER_CLIP 0x00030000
 #define GLOBAL_SHADOW 0x00000080
+#if REGION > REGION_JAPAN
+/* a polygon with two volumes: a second TSP and texture word */
+#define GLOBAL_VOLUME 0x00000040
+#endif
 #define GLOBAL_OFFSET 0x00000004 /* the offset color, for specular light */
 /* the object control byte: the shadow, volume, color type, texture, offset,
  * Gouraud and 16-bit UV bits */
@@ -72,6 +76,14 @@
 #define GLOBAL_MODIFIER 0x81000000
 #define GLOBAL_MODIFIER_LAST 0x81000040
 #define ISP_MODIFIER_LAST 0x20000000
+#if REGION > REGION_JAPAN
+#define ISP_MODIFIER_EXCLUDE_LAST 0x40000000
+/* the global word of a sprite's header, which keeps the current global word's
+ * GLOBAL_USER_CLIP and GLOBAL_SHADOW bits. a textured sprite's takes
+ * GLOBAL_TEXTURE and GLOBAL_UV16 too */
+#define GLOBAL_SPRITE 0xa0800000
+#define GLOBAL_SPRITE_TEXTURE 0xa0800009
+#endif
 
 /* the texture word's address field, in 8-byte units. TEXTURE_ADDRESS_MAX is
  * video memory's 8 MB in those units */
@@ -89,12 +101,32 @@
     (TSP_FACTORS | TSP_FLIP | TSP_CLAMP | TSP_FILTER | TSP_SUPERSAMPLE |       \
      TSP_MIPMAP_D)
 
+#if REGION > REGION_JAPAN
+/* _nj_control_3d_flag_'s bit that sends translucent polygons to the
+ * punch-through list, and punch-through polygons to the translucent list */
+#define USE_PUNCHTHROUGH 0x4000
+/* _nj_control_3d_flag_'s bit that gives every chunk model the blend
+ * _nj_cnk_blend_mode_ holds */
+#define CNK_BLEND_MODE 0x8000
+
+#endif
 struct nj_parameterkm _nj_parameterkm_;
 Uint32 _nj_sq_base_;
 Uint32 **_nj_listtype_;
 
+#if REGION <= REGION_JAPAN
 extern Sint32 _nj_texglobal_color_;
+#else
+/* a two-volume polygon's second TSP and texture words, which the Tex 2p
+ * functions send */
+Uint32 _nj_TSPPARAMBUFFER_2_;
+Uint32 _nj_TexturePARAMBUFFER_2_;
 
+extern Sint32 _nj_texglobal_color_;
+extern Uint32 _nj_cnk_blend_mode_;
+#endif
+
+#if REGION <= REGION_JAPAN
 void njGetkmPointer(void)
 {
     _nj_parameterkm_.GLOBALPARAMBUFFER = _nj_current_ctx_->GLOBALPARAMBUFFER;
@@ -117,7 +149,36 @@ void njGetkmPointer(void)
     _nj_parameterkm_.punchthrough_polygon =
         (&_nj_vertex_buffer_)->pCurrentPtr[KM_PUNCHTHROUGH_POLYGON];
 }
+#else
+void njGetkmPointer(void)
+{
+    _nj_parameterkm_.GLOBALPARAMBUFFER = _nj_current_ctx_->GLOBALPARAMBUFFER;
+    _nj_parameterkm_.ISPPARAMBUFFER = _nj_current_ctx_->ISPPARAMBUFFER;
+    _nj_parameterkm_.TSPPARAMBUFFER = _nj_current_ctx_->TSPPARAMBUFFER;
+    _nj_parameterkm_.TexturePARAMBUFFER = _nj_current_ctx_->TexturePARAMBUFFER;
+    _nj_parameterkm_.opaque_polygon =
+        _nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_POLYGON];
+    _nj_parameterkm_.opaque_modifier =
+        _nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_MODIFIER];
+    _nj_parameterkm_.trans_modifier =
+        _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_MODIFIER];
+    /* under USE_PUNCHTHROUGH, the translucent and punch-through lists trade
+     * places */
+    if (_nj_control_3d_flag_ & USE_PUNCHTHROUGH) {
+        _nj_parameterkm_.trans_polygon =
+            _nj_vertex_buffer_.pCurrentPtr[KM_PUNCHTHROUGH_POLYGON];
+        _nj_parameterkm_.punchthrough_polygon =
+            _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON];
+    } else {
+        _nj_parameterkm_.trans_polygon =
+            _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON];
+        _nj_parameterkm_.punchthrough_polygon =
+            _nj_vertex_buffer_.pCurrentPtr[KM_PUNCHTHROUGH_POLYGON];
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njSetkmPointer(void)
 {
     _nj_current_ctx_->GLOBALPARAMBUFFER = _nj_parameterkm_.GLOBALPARAMBUFFER;
@@ -140,6 +201,32 @@ void njSetkmPointer(void)
     (&_nj_vertex_buffer_)->pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] =
         _nj_parameterkm_.punchthrough_polygon;
 }
+#else
+void njSetkmPointer(void)
+{
+    _nj_current_ctx_->GLOBALPARAMBUFFER = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    _nj_current_ctx_->ISPPARAMBUFFER = _nj_parameterkm_.ISPPARAMBUFFER;
+    _nj_current_ctx_->TSPPARAMBUFFER = _nj_parameterkm_.TSPPARAMBUFFER;
+    _nj_current_ctx_->TexturePARAMBUFFER = _nj_parameterkm_.TexturePARAMBUFFER;
+    _nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_POLYGON] =
+        _nj_parameterkm_.opaque_polygon;
+    _nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_MODIFIER] =
+        _nj_parameterkm_.opaque_modifier;
+    _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_MODIFIER] =
+        _nj_parameterkm_.trans_modifier;
+    if (_nj_control_3d_flag_ & USE_PUNCHTHROUGH) {
+        _nj_vertex_buffer_.pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] =
+            _nj_parameterkm_.trans_polygon;
+        _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON] =
+            _nj_parameterkm_.punchthrough_polygon;
+    } else {
+        _nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON] =
+            _nj_parameterkm_.trans_polygon;
+        _nj_vertex_buffer_.pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] =
+            _nj_parameterkm_.punchthrough_polygon;
+    }
+}
+#endif
 
 /* each njStart function below maps its list's write pointer into the store
  * queue area and writes a polygon header there, last word first. prefetch on
@@ -169,6 +256,33 @@ void *njStartVertexNonTexOpaque(void)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexNonTexOpaque2p(void)
+{
+    register Uint32 list = (Uint32)_nj_parameterkm_.opaque_polygon;
+    Uint32 *sq;
+    Uint32 area;
+    Uint32 tsp;
+
+    _nj_sq_base_ = list & LIST_TOP;
+    area = SQ_AREA(list);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)((list & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    tsp = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = tsp;
+    --sq;
+    *--sq = tsp;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexNonTexTrans(void)
 {
     /* @hack redundant: register on sq, which puts &_nj_parameterkm_ in R6
@@ -192,6 +306,30 @@ void *njStartVertexNonTexTrans(void)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexNonTexTrans2p(void)
+{
+    register Uint32 *sq = _nj_parameterkm_.trans_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    --sq;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexTexOpaque(void)
 {
     /* @hack redundant: register on sq, which puts &_nj_parameterkm_ in R6
@@ -216,6 +354,37 @@ void *njStartVertexTexOpaque(void)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexTexOpaque2p(void)
+{
+    register Uint32 list = (Uint32)_nj_parameterkm_.opaque_polygon;
+    Uint32 *sq;
+
+    /* @hack redundant: the opaque list read again and dropped, which loads
+     * the mask of TSP_BLEND into R6 and TSP_OPAQUE into R5 (0x8c606032,
+     * 0x8c60604e); without it, 7 of 48 words differ */
+    (void)_nj_parameterkm_.opaque_polygon;
+    _nj_sq_base_ = list & LIST_TOP;
+    /* @hack spelling: the area computed for each register, which loads the
+     * same two masks as the read above; as one area local, 7 of 48 words
+     * differ */
+    QACR0 = SQ_AREA(list);
+    QACR1 = SQ_AREA(list);
+    sq = (Uint32 *)((list & SQ_ADDRESS) | SQ_BASE);
+    sq += 6;
+    *--sq = _nj_TexturePARAMBUFFER_2_;
+    *--sq = (_nj_TSPPARAMBUFFER_2_ & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexTexTrans(void)
 {
     /* @hack redundant: register on sq, which puts &_nj_parameterkm_ in R6
@@ -240,6 +409,31 @@ void *njStartVertexTexTrans(void)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexTexTrans2p(void)
+{
+    register Uint32 *sq = _nj_parameterkm_.trans_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 6;
+    *--sq = _nj_TexturePARAMBUFFER_2_;
+    *--sq = _nj_TSPPARAMBUFFER_2_;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexTexPunch(void)
 {
     /* @hack redundant: register on sq, which puts &_nj_parameterkm_ in R6
@@ -365,6 +559,45 @@ void *njStartVertexNonTexOpaqueIntens(Uint32 *color)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexNonTexOpaqueIntens2p(Uint32 *color, Uint32 *color2)
+{
+    register Uint32 list = (Uint32)_nj_parameterkm_.opaque_polygon;
+    register Uint32 *sq;
+    Uint32 area;
+    Uint32 tsp;
+
+    _nj_sq_base_ = list & LIST_TOP;
+    area = SQ_AREA(list);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)((list & SQ_ADDRESS) | SQ_BASE);
+    color += 3;
+    color2 += 3;
+    sq += 16;
+    *--sq = *color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 3;
+    tsp = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = tsp;
+    --sq;
+    *--sq = tsp;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexNonTexTransIntens(Uint32 *color)
 {
     Uint32 *sq = _nj_parameterkm_.trans_polygon;
@@ -392,6 +625,43 @@ void *njStartVertexNonTexTransIntens(Uint32 *color)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexNonTexTransIntens2p(Uint32 *color, Uint32 *color2)
+{
+    register Uint32 list = (Uint32)_nj_parameterkm_.trans_polygon;
+    register Uint32 *sq;
+    Uint32 area;
+
+    _nj_sq_base_ = list & LIST_TOP;
+    area = SQ_AREA(list);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)((list & SQ_ADDRESS) | SQ_BASE);
+    color += 3;
+    color2 += 3;
+    sq += 16;
+    *--sq = *color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 3;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    --sq;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexTexOpaqueIntens(Uint32 *color)
 {
     /* @hack redundant: register on sq, which puts &_nj_parameterkm_ in R7
@@ -421,6 +691,49 @@ void *njStartVertexTexOpaqueIntens(Uint32 *color)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexTexOpaqueIntens2p(Uint32 *color, Uint32 *color2)
+{
+    register Uint32 list = (Uint32)_nj_parameterkm_.opaque_polygon;
+    register Uint32 *sq;
+    Uint32 area;
+
+    _nj_sq_base_ = list & LIST_TOP;
+    area = SQ_AREA(list);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)((list & SQ_ADDRESS) | SQ_BASE);
+    color += 3;
+    color2 += 3;
+    sq += 16;
+    *--sq = *color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 2;
+    *--sq = _nj_TexturePARAMBUFFER_2_;
+    /* @hack redundant: a store to the queue that never runs; without it,
+     * 7 words of njkm.c's code differ */
+    if (0) {
+        *--sq = TSP_OPAQUE;
+    }
+    *--sq = (_nj_TSPPARAMBUFFER_2_ & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexTexTransIntens(Uint32 *color)
 {
     /* @hack redundant: register on sq, which puts &_nj_parameterkm_ in R7
@@ -450,6 +763,44 @@ void *njStartVertexTexTransIntens(Uint32 *color)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexTexTransIntens2p(Uint32 *color, Uint32 *color2)
+{
+    register Uint32 list = (Uint32)_nj_parameterkm_.trans_polygon;
+    register Uint32 *sq;
+    Uint32 area;
+
+    _nj_sq_base_ = list & LIST_TOP;
+    area = SQ_AREA(list);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)((list & SQ_ADDRESS) | SQ_BASE);
+    color += 3;
+    color2 += 3;
+    sq += 16;
+    *--sq = *color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *--color2;
+    *--sq = *color;
+    *--sq = *--color;
+    *--sq = *--color;
+    *--sq = *--color;
+    prefetch(sq);
+    sq -= 2;
+    *--sq = _nj_TexturePARAMBUFFER_2_;
+    *--sq = _nj_TSPPARAMBUFFER_2_;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = _nj_parameterkm_.GLOBALPARAMBUFFER;
+    prefetch(sq);
+    sq += 16;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+
+#endif
 void *njStartVertexTexOpaqueIntensH(Uint32 *color, Uint32 *offset)
 {
     /* @hack redundant: register on sq, which puts &_nj_parameterkm_ in R14,
@@ -524,6 +875,80 @@ void *njStartVertexTexTransIntensH(Uint32 *color, Uint32 *offset)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+void *njStartVertexNonTexSpriteOpaque(Uint32 color)
+{
+    register Uint32 *sq = _nj_parameterkm_.opaque_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    *--sq = color;
+    --sq;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER &
+             (GLOBAL_USER_CLIP | GLOBAL_SHADOW)) |
+            GLOBAL_SPRITE;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+void *njStartVertexTexSpriteOpaque(Uint32 color)
+{
+    register Uint32 *sq = _nj_parameterkm_.opaque_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    *--sq = color;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_BLEND) | TSP_OPAQUE;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER &
+             (GLOBAL_USER_CLIP | GLOBAL_SHADOW)) |
+            GLOBAL_SPRITE_TEXTURE;
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.opaque_polygon;
+    return sq;
+}
+
+void *njStartVertexTexSpriteTrans(Uint32 color)
+{
+    register Uint32 *sq = _nj_parameterkm_.trans_polygon;
+    Uint32 area;
+
+    _nj_sq_base_ = (Uint32)sq & LIST_TOP;
+    area = SQ_AREA((Uint32)sq);
+    QACR0 = area;
+    QACR1 = area;
+    sq = (Uint32 *)(((Uint32)sq & SQ_ADDRESS) | SQ_BASE);
+    sq += 5;
+    *--sq = color;
+    *--sq = _nj_parameterkm_.TexturePARAMBUFFER;
+    *--sq = _nj_parameterkm_.TSPPARAMBUFFER | TSP_ALPHA;
+    *--sq = _nj_parameterkm_.ISPPARAMBUFFER;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER &
+             (GLOBAL_USER_CLIP | GLOBAL_SHADOW)) |
+            (GLOBAL_SPRITE_TEXTURE | GLOBAL_TRANSLUCENT);
+    prefetch(sq);
+    sq += 8;
+    _nj_listtype_ = &_nj_parameterkm_.trans_polygon;
+    return sq;
+}
+
+#endif
 void *njStartModifier(void)
 {
     Uint32 *sq = _nj_parameterkm_.opaque_modifier;
@@ -577,6 +1002,20 @@ void *njEndModifier(Uint32 *sq)
     return sq;
 }
 
+#if REGION > REGION_JAPAN
+/* njEndModifier, with ISP_MODIFIER_EXCLUDE_LAST in its ISP word */
+void *njEndModifierClip(Uint32 *sq)
+{
+    sq += 2;
+    *--sq = ISP_MODIFIER_EXCLUDE_LAST;
+    *--sq = (_nj_parameterkm_.GLOBALPARAMBUFFER & GLOBAL_USER_CLIP) |
+            GLOBAL_MODIFIER_LAST;
+    prefetch(sq);
+    sq += 8;
+    return sq;
+}
+
+#endif
 /* vertex is the store queue address past the vertices written from an njStart
  * function's result */
 /* NOLINTNEXTLINE(readability-non-const-parameter) */
@@ -627,6 +1066,25 @@ void njSetkmColorMode(Uint32 mode)
     *_nj_color_mode_ = mode;
 }
 
+#if REGION > REGION_JAPAN
+/* njSetkmColorMode for a two-volume polygon: the global word takes
+ * GLOBAL_SHADOW and GLOBAL_VOLUME, whatever _nj_control_3d_flag_ holds */
+void njSetkmColorMode2p(Uint32 mode)
+{
+    register Uint32 global = _nj_parameterkm_.GLOBALPARAMBUFFER & ~MODE_GLOBAL;
+    register Uint32 isp = _nj_parameterkm_.ISPPARAMBUFFER;
+    register Uint32 tsp = _nj_parameterkm_.TSPPARAMBUFFER & ~MODE_TSP;
+
+    global |= mode & MODE_GLOBAL;
+    tsp |= mode & MODE_TSP;
+    global |= GLOBAL_SHADOW | GLOBAL_VOLUME;
+    _nj_parameterkm_.GLOBALPARAMBUFFER = global;
+    _nj_parameterkm_.ISPPARAMBUFFER = isp;
+    _nj_parameterkm_.TSPPARAMBUFFER = tsp;
+    *_nj_color_mode_ = mode;
+}
+
+#endif
 Sint32 njSetkmTextureNum(Uint32 n)
 {
     NJS_TEXMEMLIST *tex =
@@ -650,6 +1108,29 @@ Sint32 njSetkmTextureNum(Uint32 n)
     return 1;
 }
 
+#if REGION > REGION_JAPAN
+/* njSetkmTextureNum for a two-volume polygon's second texture, whether or
+ * not texture n is current: _nj_TSPPARAMBUFFER_2_ and
+ * _nj_TexturePARAMBUFFER_2_ take its words */
+Sint32 njSetkmTextureNum2p(Uint32 n)
+{
+    NJS_TEXMEMLIST *tex =
+        (NJS_TEXMEMLIST *)_nj_current_texlist->textures[n].texaddr;
+    Uint32 tsp;
+    Uint32 texture;
+
+    tsp = (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_UV_SIZE) |
+          (tex->tspparambuffer & TSP_UV_SIZE);
+    _nj_TSPPARAMBUFFER_2_ = tsp;
+    texture = tex->texparambuffer;
+    if ((texture & TEXTURE_ADDRESS_MASK) > TEXTURE_ADDRESS_MAX) {
+        return -1;
+    }
+    _nj_TexturePARAMBUFFER_2_ = texture;
+    return 1;
+}
+
+#endif
 /* njSetkmTextureNum for the record of _nj_texmemlist that holds globalIndex,
  * which njSearchTexList finds. globalIndex must be one a record holds, since
  * the search's -1 for any other goes unchecked */
@@ -798,6 +1279,7 @@ void njPolygonCullingkmMode(Uint32 mode)
 /* set the TSP word's blend factors from mode. a mode with BOTH_FACTORS gives
  * both. any other mode gives the source factor for target NJD_SOURCE_COLOR,
  * and the destination factor for any other target */
+#if REGION <= REGION_JAPAN
 void njColorBlendingkmMode(Int target, Uint32 mode)
 {
     Uint32 tsp = _nj_parameterkm_.TSPPARAMBUFFER;
@@ -822,6 +1304,24 @@ void njColorBlendingkmMode(Int target, Uint32 mode)
         }
     }
 }
+#else
+void njColorBlendingkmMode(Int target, Uint32 mode)
+{
+    if (mode & BOTH_FACTORS) {
+        /* @bug logic: a mode with BOTH_FACTORS goes into the TSP word whole, so
+         * BOTH_FACTORS lands in the V size code. nothing in the game calls the
+         * function */
+        _nj_parameterkm_.TSPPARAMBUFFER =
+            (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_FACTORS) | mode;
+    } else if (target == NJD_SOURCE_COLOR) {
+        _nj_parameterkm_.TSPPARAMBUFFER =
+            (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_SRC) | (mode & TSP_SRC);
+    } else {
+        _nj_parameterkm_.TSPPARAMBUFFER =
+            (_nj_parameterkm_.TSPPARAMBUFFER & ~TSP_DST) | (mode & TSP_DST);
+    }
+}
+#endif
 
 void njSpecularkmMode(Int mode)
 {
@@ -899,6 +1399,7 @@ Sint32 njSetkmCnkTextureNum(Uint32 attr, Uint32 n)
     register Uint32 tsp;
     Uint32 format;
 
+#if REGION <= REGION_JAPAN
     if (tex->globalIndex != _nj_current_texture) {
         _nj_current_texture = tex->globalIndex;
         tsp = _nj_parameterkm_.TSPPARAMBUFFER;
@@ -913,6 +1414,24 @@ Sint32 njSetkmCnkTextureNum(Uint32 attr, Uint32 n)
             _nj_texglobal_color_ = FALSE;
         }
     }
+#else
+    if (tex->globalIndex != _nj_current_texture ||
+        _nj_current_texture_bank != tex->bank) {
+        _nj_current_texture = tex->globalIndex;
+        _nj_current_texture_bank = tex->bank;
+        tsp = _nj_parameterkm_.TSPPARAMBUFFER;
+        tsp &= ~TSP_UV_SIZE;
+        tsp |= tex->tspparambuffer & TSP_UV_SIZE;
+        _nj_parameterkm_.TSPPARAMBUFFER = tsp;
+        _nj_parameterkm_.TexturePARAMBUFFER = tex->texparambuffer;
+        format = (tex->texinfo.texsurface.Type >> 16) & NJD_TEXFMT_COLOR_MASK;
+        if (format == NJD_TEXFMT_ARGB_1555) {
+            _nj_texglobal_color_ = TRUE;
+        } else {
+            _nj_texglobal_color_ = FALSE;
+        }
+    }
+#endif
     /* @bug logic: the mask keeps TSP_BILINEAR, so a texture number's
      * CNK_BILINEAR sets the bilinear filter and none clears it. CNK_CLEARED's
      * complement, 0xfff820ff (MOV.L at 0x8c6593d8 and AND R3,R6 at 0x8c6593de
@@ -927,11 +1446,30 @@ Sint32 njSetkmCnkTextureNum(Uint32 attr, Uint32 n)
     return _nj_texglobal_color_;
 }
 
+#if REGION <= REGION_JAPAN
 /* set the blend factors for a chunk model from attr's bits 8 to 13 */
+#else
+/* set the blend factors for a chunk model from attr's bits 8 to 13. while
+ * _nj_control_3d_flag_ holds CNK_BLEND_MODE, they come from
+ * _nj_cnk_blend_mode_, which njSetCnkBlendMode sets, instead */
+#endif
 void njSetkmCnkBlendMode(Uint32 attr)
 {
     Uint32 tsp = _nj_parameterkm_.TSPPARAMBUFFER & ~TSP_FACTORS;
 
+#if REGION > REGION_JAPAN
+    if (_nj_control_3d_flag_ & CNK_BLEND_MODE) {
+        attr = _nj_cnk_blend_mode_;
+    }
+#endif
     tsp |= (attr << 18) & TSP_FACTORS;
     _nj_parameterkm_.TSPPARAMBUFFER = tsp;
 }
+
+#if REGION > REGION_JAPAN
+void njSetCnkBlendMode(Uint32 attr)
+{
+    _nj_cnk_blend_mode_ = attr;
+}
+
+#endif

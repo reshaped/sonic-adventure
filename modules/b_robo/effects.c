@@ -382,6 +382,7 @@ void erobo_zap_create(NJS_POINT3 *pos, Float radius)
 }
 
 /* set each zap texture's index, Ninja's global texture index */
+#if REGION <= REGION_JAPAN
 static void zap_bind(void)
 {
     /* @hack type: i unsigned, which SHC tests with CMP/HS (0x0c905ca4); as
@@ -395,6 +396,20 @@ static void zap_bind(void)
                 ->globalIndex;
     }
 }
+#else
+static void zap_bind(void)
+{
+    int i;
+
+    /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
+    for (i = 0; i < sizeof(zap_frames) / sizeof(zap_frames[0]); i++) {
+        zap_frames[i].index =
+            ((NJS_TEXMEMLIST *)erobo_textures->textures[zap_frames[i].texture]
+                 .texaddr)
+                ->globalIndex;
+    }
+}
+#endif
 
 void erobo_sparkles_set_mode(enum erobo_sparkles_mode mode)
 {

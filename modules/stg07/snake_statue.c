@@ -211,6 +211,7 @@ static void snake_statue_break(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* the whole statue's step and draw. it steps its fire until an enemy's hit
  * breaks the statue */
 static void snake_statue_wait(struct task *task)
@@ -241,6 +242,46 @@ static void snake_statue_wait(struct task *task)
         object_clear_touch(work, NULL);
     }
 }
+#else
+/* the whole statue */
+static void snake_statue_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Angle ang;
+
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateZ, work->ang.z, ang);
+    TURN_VIA(njRotateX, work->ang.x, ang);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    texture_set_stage();
+    draw_model(&snake_statue_model);
+    njPopMatrix(1);
+}
+
+/* the whole statue's step. it steps its fire until an enemy's hit breaks the
+ * statue */
+static void snake_statue_wait(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    snake_statue_draw(task);
+    task_step_children(task);
+    if (work->collision->flags & COLLISION_HIT) {
+        if (work->collision->hit->kind == COLLISION_ENEMY) {
+            task->step = snake_statue_break;
+            task->draw = snake_statue_draw_broken;
+        }
+    }
+    if (!placement_editing(task)) {
+        collision_register(work);
+        object_clear_touch(work, NULL);
+    }
+}
+#endif
 
 static void snake_statue_init(struct task *task)
 {
@@ -249,7 +290,11 @@ static void snake_statue_init(struct task *task)
 
     collision_init(task, &snake_statue_shape, COLLISION_OBJECT, 1, 1);
     task->step = snake_statue_wait;
+#if REGION <= REGION_JAPAN
     task->draw = snake_statue_wait;
+#else
+    task->draw = snake_statue_draw;
+#endif
     task->destructor = snake_statue_destroy;
     STATUE_HEIGHT(work) = 0.0F;
     STATUE_RISE(work) = PIECE_RISE;

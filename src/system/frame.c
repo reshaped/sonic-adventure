@@ -6,6 +6,9 @@
 #include <shinobi.h>
 
 #include "adv02/fog.h"
+#if REGION > REGION_JAPAN
+#include "main.h"
+#endif
 #include "progress/demo.h"
 #include "sound/sound.h"
 #include "stage/stage.h"
@@ -168,6 +171,9 @@ void frame_vsync(void)
     Uint16 stage_act;
     Uint16 act;
     Uint16 stage;
+#if REGION > REGION_JAPAN
+    enum game_mode mode;
+#endif
 
     frame_countdown--;
 #ifdef NONMATCHING
@@ -182,7 +188,16 @@ void frame_vsync(void)
         stage_act = stage_get_stage_act();
         act = stage_act & 0xff;
         stage = STAGE_OF(stage_act);
+#if REGION <= REGION_JAPAN
         act_hooks[stage][act]();
+#else
+        /* the acts' hooks run only in a stage */
+        mode = game_mode;
+        if (mode == GAME_MODE_ACTION || mode == GAME_MODE_FIELD ||
+            mode == GAME_MODE_TRIAL) {
+            act_hooks[stage][act]();
+        }
+#endif
         sdSysServer();
     }
     buExecServer();

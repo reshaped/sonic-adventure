@@ -269,6 +269,9 @@ struct cart {
     struct angles piece_spin[CART_PIECES]; /* added to piece_ang each step */
     NJS_VECTOR board_speed; /* player 0's speed each step of its leap aboard */
     struct angles board_spin; /* player 0's turn each step of the leap */
+#if REGION > REGION_JAPAN
+    Uint32 steps; /* cart_step adds 1 for each step the cart has had */
+#endif
 };
 
 /* the record, in the first word of the task's extra */
@@ -358,6 +361,32 @@ struct cart_pose {
     struct angles ang;
 };
 
+#if REGION > REGION_JAPAN
+/* a corner of an act of STAGE_CART that cart_keep_out keeps player 0 out
+ * of: the box CORNER_SIZE across in x and z, on the side of pos that the
+ * signs of side's x and z pick, and CORNER_SIZE above and below pos */
+struct cart_corner {
+    NJS_POINT3 pos;
+    NJS_VECTOR side; /* only the signs of x and z count */
+};
+
+/* the acts of STAGE_CART that have corners */
+#define CART_ACTS 6
+/* in Twinkle Park, a cart farther than this from the camera plays no
+ * sound */
+#define SOUND_RANGE 500.0F
+/* a corner's box reaches this far from its pos */
+#define CORNER_SIZE 50.0F
+/* cart_corner_distance before the first corner */
+#define CORNER_FAR 10000.0F
+/* cart_take_hits downs player 0 when the cart has had more steps than
+ * this, is farther than STUCK_CAMERA from the camera and nearer than
+ * STUCK_CORNER to a corner */
+#define STUCK_STEPS 600
+#define STUCK_CAMERA 400.0F
+#define STUCK_CORNER 100.0F
+
+#endif
 static void player_touch_step(struct task *task);
 static void cart_free(struct task *task);
 static void cart_draw(struct task *task);
@@ -392,6 +421,9 @@ static void cart_hover(struct task_work *work);
 static void cart_ride_rails(struct task *task, struct task_work *work);
 static void cart_face(struct task_work *work, NJS_VECTOR *way);
 static void cart_enter_rails(struct task *task, struct task_work *work);
+#if REGION > REGION_JAPAN
+static int cart_near_camera(struct task *task);
+#endif
 static void cart_sound_play(struct task *task, int row);
 static void cart_sound_keep(struct task *task, int row);
 static void cart_circuit_start(struct task *task);
@@ -404,6 +436,9 @@ static void cart_afterimage_start(Float strength);
 static void afterimages_step(struct task *task);
 static void afterimage_step(struct task *task);
 static void afterimage_draw(struct task *task);
+#if REGION > REGION_JAPAN
+static void cart_keep_out(NJS_POINT3 *pos);
+#endif
 
 /* each character's cart's shape, by get_character's number. Big's and
  * E-102's are wider */
@@ -460,9 +495,64 @@ static struct dust_params cart_drift_snow = {
 /* cart_heights again, for afterimage_draw */
 static Float afterimage_heights[LOOKS] = {0.0F, 8.2F, 13.5F};
 
+#if REGION > REGION_JAPAN
+#include "stg03/cart/values.inc"
+
+/* each act's corners that player 0's cart may not cut, for cart_keep_out.
+ * a row whose pos.x is 0 ends an act's rows. their positions and sides come
+ * from the disc, through values.inc */
+/* clang-format off */
+static struct cart_corner cart_corners_0[3] = {
+    {{VALUE_1, VALUE_2, VALUE_3}, {VALUE_4, VALUE_5, VALUE_6}},
+    {{VALUE_7, VALUE_8, VALUE_9}, {VALUE_10, VALUE_11, VALUE_12}},
+    {{VALUE_13, VALUE_14, VALUE_15}, {VALUE_16, VALUE_17, VALUE_18}},
+};
+static struct cart_corner cart_corners_1[4] = {
+    {{VALUE_19, VALUE_20, VALUE_21}, {VALUE_22, VALUE_23, VALUE_24}},
+    {{VALUE_25, VALUE_26, VALUE_27}, {VALUE_28, VALUE_29, VALUE_30}},
+    {{VALUE_31, VALUE_32, VALUE_33}, {VALUE_34, VALUE_35, VALUE_36}},
+    {{VALUE_37, VALUE_38, VALUE_39}, {VALUE_40, VALUE_41, VALUE_42}},
+};
+static struct cart_corner cart_corners_2[3] = {
+    {{VALUE_43, VALUE_44, VALUE_45}, {VALUE_46, VALUE_47, VALUE_48}},
+    {{VALUE_49, VALUE_50, VALUE_51}, {VALUE_52, VALUE_53, VALUE_54}},
+    {{VALUE_55, VALUE_56, VALUE_57}, {VALUE_58, VALUE_59, VALUE_60}},
+};
+static struct cart_corner cart_corners_3[2] = {
+    {{VALUE_61, VALUE_62, VALUE_63}, {VALUE_64, VALUE_65, VALUE_66}},
+    {{VALUE_67, VALUE_68, VALUE_69}, {VALUE_70, VALUE_71, VALUE_72}},
+};
+static struct cart_corner cart_corners_4[1] = {
+    {{VALUE_73, VALUE_74, VALUE_75}, {VALUE_76, VALUE_77, VALUE_78}},
+};
+static struct cart_corner cart_corners_5[11] = {
+    {{VALUE_79, VALUE_80, VALUE_81}, {VALUE_82, VALUE_83, VALUE_84}},
+    {{VALUE_85, VALUE_86, VALUE_87}, {VALUE_88, VALUE_89, VALUE_90}},
+    {{VALUE_91, VALUE_92, VALUE_93}, {VALUE_94, VALUE_95, VALUE_96}},
+    {{VALUE_97, VALUE_98, VALUE_99}, {VALUE_100, VALUE_101, VALUE_102}},
+    {{VALUE_103, VALUE_104, VALUE_105}, {VALUE_106, VALUE_107, VALUE_108}},
+    {{VALUE_109, VALUE_110, VALUE_111}, {VALUE_112, VALUE_113, VALUE_114}},
+    {{VALUE_115, VALUE_116, VALUE_117}, {VALUE_118, VALUE_119, VALUE_120}},
+    {{VALUE_121, VALUE_122, VALUE_123}, {VALUE_124, VALUE_125, VALUE_126}},
+    {{VALUE_127, VALUE_128, VALUE_129}, {VALUE_130, VALUE_131, VALUE_132}},
+    {{VALUE_133, VALUE_134, VALUE_135}, {VALUE_136, VALUE_137, VALUE_138}},
+    {{VALUE_139, VALUE_140, VALUE_141}, {VALUE_142, VALUE_143, VALUE_144}},
+};
+/* clang-format on */
+static struct cart_corner *cart_corners[CART_ACTS] = {
+    cart_corners_0, cart_corners_1, cart_corners_2,
+    cart_corners_3, cart_corners_4, cart_corners_5,
+};
+
+#endif
 /* 1 puts the cart player 0 drives on autopilot. cart_setup sets it to 0,
  * and nothing sets it to 1 */
 static int cart_autopilot;
+#if REGION > REGION_JAPAN
+/* how far player 0 was from the nearest of its act's corners at
+ * cart_keep_out's last call */
+static Float cart_corner_distance;
+#endif
 /* the record of the cart this file last stepped, drew, pushed or let go */
 static struct cart *cart_current;
 #ifdef NONMATCHING
@@ -487,6 +577,10 @@ static Uint32 *cart_digit_texids[LOOKS][3];
 /* 1 when player 0's collision had a hit at player_touch_step's last
  * step, else 0 */
 static int player_touched;
+#if REGION > REGION_JAPAN
+/* the act cart_keep_out last found, which picks its row of cart_corners */
+static int cart_corners_act;
+#endif
 
 /* each digit's texture, 0 to 9, then TEXTURE_NO_DIGIT */
 static const Sint16 cart_digits[11] = {
@@ -646,6 +740,7 @@ static void player_touch_step(struct task *task)
  * a monkey. on STAGE_CART, every cart takes the color cart_character_colors
  * gives the character playing. when Big or E-102 plays, every cart there takes
  * that character's look */
+#if REGION <= REGION_JAPAN
 void cart_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -833,6 +928,192 @@ void cart_step(struct task *task)
         break;
     }
 }
+#else
+void cart_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (placement_far_from_camera(task)) {
+        task->draw = NULL;
+        return;
+    }
+    if (work->mode == CART_WRECKED) {
+        task->draw = cart_pieces_draw;
+    } else {
+        task->draw = cart_draw;
+    }
+    cart_current = CART(task);
+    /* while the set editor holds the cart, it only draws, and takes its
+     * placement's values anew each step. a cart whose first step comes here
+     * gets no collision record */
+    if (placement_editing(task)) {
+        if (work->mode == CART_INIT) {
+            work->mode = CART_MONKEY_DRIVEN;
+            CART(task) = cart_alloc();
+            cart_current = CART(task);
+            cart_current->flags |= CART_MONKEY;
+            task->destructor = cart_free;
+            task->draw = cart_draw;
+            cart_find_all_texids();
+            cart_debug_page = PAGE_START;
+            cart_character = get_character();
+        }
+        cart_current = CART(task);
+        if ((Sint16)work->scl.x >= COLORS) {
+            work->scl.x = 0.0F;
+        } else if ((Sint16)work->scl.x < 0) {
+            work->scl.x = COLORS - 1;
+        }
+        cart_current->color = cart_colors[(Sint16)work->scl.x];
+        if ((Sint16)work->scl.y == 1) {
+            work->mode = CART_EMPTY;
+            cart_current->flags &= ~CART_MONKEY;
+        } else {
+            work->mode = CART_MONKEY_DRIVEN;
+            cart_current->flags |= CART_MONKEY;
+        }
+        cart_current->vitality = cart_motions[cart_character].max_vitality;
+        cart_current->look = (Sint8)work->scl.z;
+        if (cart_current->look < 0 || cart_current->look >= LOOKS) {
+            cart_current->look = LOOK_PLAIN;
+        }
+        work->id = CART_ID;
+        cart_draw(task);
+    } else {
+        switch (work->mode) {
+        case CART_INIT:
+            work->mode = CART_MONKEY_DRIVEN;
+            CART(task) = cart_alloc();
+            cart_current = CART(task);
+            task->destructor = cart_free;
+            cart_character = get_character();
+            collision_init(task, &cart_shapes[cart_character], COLLISION_ENEMY,
+                           1, 1);
+            cart_find_all_texids();
+            cart_current->color = cart_colors[(Sint16)work->scl.x];
+            if ((Sint16)work->scl.y == 1) {
+                work->mode = CART_EMPTY;
+            }
+            cart_current->vitality = cart_motions[cart_character].max_vitality;
+            cart_current->look = (Sint8)work->scl.z;
+            work->id = CART_ID;
+            if (cart_current->look < 0 || cart_current->look >= LOOKS) {
+                cart_current->look = LOOK_PLAIN;
+            }
+            if (IN_STAGE(STAGE_CART)) {
+                if (cart_character == CHARACTER_BIG) {
+                    cart_current->look = LOOK_BIG;
+                } else if (cart_character == CHARACTER_E102) {
+                    cart_current->look = LOOK_E102;
+                }
+                cart_current->color =
+                    cart_colors[cart_character_colors[cart_character]];
+            }
+            cart_current->last_pos = work->pos;
+            cart_debug_page = PAGE_START;
+            break;
+        case CART_MONKEY_DRIVEN:
+            cart_current->flags |= CART_MONKEY;
+            cart_follow_rider(task, work);
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_fall(task, work);
+            cart_pilot(task, work);
+            cart_take_hits(task, work);
+            cart_move(task, work);
+            cart_sound_keep(task, SOUND_ENGINE);
+            break;
+        case CART_EMPTY:
+            cart_circuit_start(task);
+            cart_current->flags &= ~CART_MONKEY;
+            cart_follow_rider(task, work);
+            cart_wait_rider(task, work);
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_fall(task, work);
+            cart_take_hits(task, work);
+            cart_move(task, work);
+            break;
+        case CART_BOARDING:
+            cart_current->flags &= ~CART_MONKEY;
+            cart_follow_rider(task, work);
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_fall(task, work);
+            cart_take_hits(task, work);
+            cart_move(task, work);
+            cart_board(task, work);
+            break;
+        case CART_RIDDEN:
+            cart_current->flags &= ~CART_MONKEY;
+            cart_follow_rider(task, work);
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_fall(task, work);
+            cart_steer(task, work);
+            cart_take_hits(task, work);
+            cart_move(task, work);
+            cart_carry_rider(task, work);
+            cart_enter_rails(task, work);
+            cart_start_autopilot(task, work);
+            cart_sound_keep(task, SOUND_ENGINE);
+            break;
+        case CART_RAILS:
+            cart_draw(task);
+            cart_ride_rails(task, work);
+            cart_carry_rider(task, work);
+            cart_sound_keep(task, SOUND_ENGINE);
+            break;
+        case CART_AUTOPILOT:
+            cart_current->flags &= ~CART_MONKEY;
+            cart_follow_rider(task, work);
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_fall(task, work);
+            cart_pilot(task, work);
+            cart_take_hits(task, work);
+            cart_move(task, work);
+            cart_carry_rider(task, work);
+            break;
+        case CART_WRECKED:
+            cart_current->flags &= ~CART_MONKEY;
+            task->draw = cart_pieces_draw;
+            cart_pieces_draw(task);
+            cart_wreck(task, work);
+            break;
+        case CART_HELD:
+            cart_current->flags &= ~CART_MONKEY;
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_take_hits(task, work);
+            cart_carry_rider(task, work);
+            cart_sound_keep(task, SOUND_ENGINE);
+            break;
+        case CART_RELEASED:
+            cart_current->flags &= ~CART_MONKEY;
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_take_hits(task, work);
+            break;
+        case CART_MODE_10:
+            cart_current->flags &= ~CART_MONKEY;
+            cart_find_ground(task, work);
+            cart_draw(task);
+            cart_fall(task, work);
+            cart_pilot(task, work);
+            cart_take_hits(task, work);
+            cart_move(task, work);
+            cart_carry_rider(task, work);
+            break;
+        case CART_END:
+        default:
+            placement_kill(task);
+            break;
+        }
+    }
+    cart_current->steps++;
+}
+#endif
 
 /* the task's destructor: free the cart's record, if it has one */
 static void cart_free(struct task *task)
@@ -985,8 +1266,13 @@ static void cart_pieces_draw(struct task *task)
         if (cart_current->piece_stopped[i] == 0) {
             njPushMatrix(NULL);
             njTranslateV(NULL, &cart_current->piece_pos[i]);
+#if REGION <= REGION_JAPAN
             TURN_VIA(njRotateZ, cart_current->piece_ang[i].z, ang);
             TURN_VIA(njRotateX, cart_current->piece_ang[i].x, ang);
+#else
+            TURN(njRotateZ, cart_current->piece_ang[i].z);
+            TURN(njRotateX, cart_current->piece_ang[i].x);
+#endif
             TURN_VIA(njRotateY, cart_current->piece_ang[i].y + QUARTER_TURN,
                      ang);
             draw_model(cart_piece_models[i]);
@@ -997,6 +1283,7 @@ static void cart_pieces_draw(struct task *task)
 }
 
 /* a cart's record from the heap, cleared byte by byte */
+#if REGION <= REGION_JAPAN
 static struct cart *cart_alloc(void)
 {
     struct cart *cart;
@@ -1018,6 +1305,24 @@ static struct cart *cart_alloc(void)
     }
     return cart;
 }
+#else
+static struct cart *cart_alloc(void)
+{
+    struct cart *cart;
+    Uint8 *bytes;
+    int i;
+
+    /* @hack redundant: the empty test, which writes the image's TST R0,R0
+     * after the call; without it, the loop's tests differ */
+    if ((cart = heap_alloc(sizeof(struct cart))) == NULL) {
+    }
+    bytes = (Uint8 *)cart;
+    for (i = 0; i < (int)sizeof(struct cart); i++) {
+        bytes[i] = 0;
+    }
+    return cart;
+}
+#endif
 
 /* add model's texids to those of look, of enum cart_look. a material with
  * TEXTURE_COLOR joins the color texids. one with TEXTURE_TENS or TEXTURE_ONES
@@ -1410,12 +1715,14 @@ static void cart_move(struct task *task, struct task_work *work)
     carry:
         player = player_get_task(0);
         motion = player->motion;
+#if REGION <= REGION_JAPAN
         /* @hack redundant: discarded reads of motion's speed, which keep
          * player_work's address in R13 and motion in R14 (0x0c9100fa,
          * 0x0c910102); without them, the two trade and 17 of 1302 words
          * differ */
         (void)motion->speed.x;
         (void)motion->speed.y;
+#endif
         player_work[0]->pos = work->pos;
         player_work[0]->ang.x = work->ang.x;
         player_work[0]->ang.y = QUARTER_TURN - work->ang.y;
@@ -1427,6 +1734,9 @@ static void cart_move(struct task *task, struct task_work *work)
          * R4 takes player and 50 of 1302 words differ */
         player_collide(player_work[0], motion, player->motion->record);
         player_take_speed(player_work[0], motion, player->motion->record);
+#if REGION > REGION_JAPAN
+        cart_keep_out(&player_work[0]->pos);
+#endif
         work->pos = player_work[0]->pos;
         motion->speed.x = 0.0F;
         motion->speed.y = 0.0F;
@@ -1663,6 +1973,22 @@ static void cart_take_hits(struct task *task, struct task_work *work)
         }
         break;
     }
+#if REGION > REGION_JAPAN
+    /* a cart that stays by a corner far from the camera is stuck there:
+     * down player 0 and wreck it */
+    if (cart_current->steps > STUCK_STEPS && !IN_STAGE(STAGE_TWINKLE)) {
+        NJS_VECTOR offset;
+
+        offset.x = camera_work->pos.x - work->pos.x;
+        offset.y = camera_work->pos.y - work->pos.y;
+        offset.z = camera_work->pos.z - work->pos.z;
+        if (njScalor(&offset) > STUCK_CAMERA &&
+            cart_corner_distance < STUCK_CORNER) {
+            player_down(0);
+            cart_current->vitality = 0;
+        }
+    }
+#endif
     if (cart_current->vitality <= 0) {
         cart_current->damage_timer = 0;
         if (work->mode == CART_RIDDEN) {
@@ -1672,9 +1998,15 @@ static void cart_take_hits(struct task *task, struct task_work *work)
         } else {
             work->mode = CART_WRECKED;
         }
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a jump to the next statement, which puts
          * sound_play's address in R3 for the closing jump (0x0c910d04,
          * 0x0c910d1a); without it, R2 takes it and 2 of 275 words differ */
+#else
+        /* @hack redundant: a jump to the next statement, which puts
+         * sound_play's address in R3 for the call; without it, R2 takes it
+         * and 2 words differ */
+#endif
         goto wrecked;
     wrecked:
         sound_play(SE_EXPLOSION, 0, 0, 0);
@@ -1840,6 +2172,7 @@ static void cart_count_release(struct task *task, struct task_work *work)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* start boarding as A is pressed with player 0 within twice WAIT_RADIUS of
  * the cart. player 0 must not ride, and must have been on land a step ago. a
  * waiting cart takes no drive */
@@ -1866,6 +2199,39 @@ static void cart_wait_rider(struct task *task, struct task_work *work)
     cart_current->drive.z = 0.0F;
     cart_current->player_flags = player_work[0]->flags;
 }
+#else
+/* start boarding as A is pressed with player 0 within twice WAIT_RADIUS of
+ * the cart. player 0 must not ride, be down or carry anything, its work's
+ * timer must be 0, and it must have been on land a step ago. a waiting cart
+ * takes no drive */
+static void cart_wait_rider(struct task *task, struct task_work *work)
+{
+    NJS_SPHERE player;
+    NJS_SPHERE cart;
+
+    if ((pad_records[0].press & PDD_DGT_TA) &&
+        player_get_task(0)->work->timer == 0 &&
+        player_work[0]->submode != PLAYER_MODE_DOWN &&
+        player_work[0]->submode != PLAYER_MODE_RIDE &&
+        (cart_current->player_flags & PLAYER_ON_LAND)) {
+        cart.c = work->pos;
+        cart.r = WAIT_RADIUS;
+        player.c = player_work[0]->pos;
+        player.r = WAIT_RADIUS;
+        if (njCollisionCheckSS(&player, &cart)) {
+            if (!(player_work[0]->flags & PLAYER_HOLDING)) {
+                work->mode = CART_BOARDING;
+                cart_current->board_timer = 0;
+                player_set_mode(0, PLAYER_MODE_RIDE);
+            }
+        }
+    }
+    cart_current->drive.x = 0.0F;
+    cart_current->drive.y = 0.0F;
+    cart_current->drive.z = 0.0F;
+    cart_current->player_flags = player_work[0]->flags;
+}
+#endif
 
 /* drive a monkey's cart, or one on autopilot. on STAGE_CART,
  * cart_follow_route drives it, and elsewhere cart_chase */
@@ -1882,6 +2248,7 @@ static void cart_pilot(struct task *task, struct task_work *work)
  * as the cart reaches a point, it heads for the next, and from the last for
  * the first. it brakes when faster than ROUTE_SPEED. with no route, it looks
  * for one, driving at search_acceleration */
+#if REGION <= REGION_JAPAN
 static void cart_follow_route(struct task *task, struct task_work *work)
 {
     Float difference[3];
@@ -1987,10 +2354,85 @@ static void cart_follow_route(struct task *task, struct task_work *work)
         cart_current->rest_timer = 0;
     }
 }
+#else
+static void cart_follow_route(struct task *task, struct task_work *work)
+{
+    Float difference[3];
+    NJS_SPHERE point;
+    NJS_SPHERE cart;
+    NJS_VECTOR drive;
+    int stage;
+    int act;
+    Angle ang;
+
+    /* player 0's squared distance from the cart, which nothing reads */
+    difference[0] = player_work[0]->pos.x - work->pos.x;
+    difference[1] = player_work[0]->pos.y - work->pos.y;
+    difference[2] = player_work[0]->pos.z - work->pos.z;
+    difference[0] = (difference[0] * difference[0]) +
+                    (difference[1] * difference[1]) +
+                    (difference[2] * difference[2]);
+    /* @hack spelling: the act taken from the word in a statement of its own,
+     * which keeps the word's EXTU.W ahead of the act's EXTU.B (0x0c91140a,
+     * 0x0c91140e); taken in one statement, the EXTU.W goes and 20 of 286 words
+     * differ */
+    stage = stage_get_stage_act();
+    act = (Uint8)stage;
+    if (!cart_current->route) {
+        cart_find_route(task, act);
+        drive.x = 0.0F;
+        drive.y = 0.0F;
+        drive.z = cart_settings.search_acceleration;
+        cart_turn_vector(&work->ang, &drive);
+        cart_current->drive = drive;
+    } else {
+        cart.c.x = work->pos.x;
+        cart.c.y = work->pos.y;
+        cart.c.z = work->pos.z;
+        cart.r = ROUTE_RADIUS;
+        point.c.x = cart_routes[act][cart_current->route - 1]
+                        .points[cart_current->route_point]
+                        .x;
+        point.c.y = cart_routes[act][cart_current->route - 1]
+                        .points[cart_current->route_point]
+                        .y;
+        point.c.z = cart_routes[act][cart_current->route - 1]
+                        .points[cart_current->route_point]
+                        .z;
+        point.r = ROUTE_RADIUS;
+        if (njCollisionCheckSS(&point, &cart)) {
+            cart_current->route_point++;
+            if (cart_current->route_point >=
+                cart_routes[act][cart_current->route - 1].count) {
+                cart_current->route_point = 0;
+            }
+        }
+        ang = (Angle)(atan2f(point.c.x - work->pos.x, point.c.z - work->pos.z) *
+                      ANGLE_PER_RADIAN);
+        work->ang.y = angle_turn_toward(work->ang.y, ang, ROUTE_TURN);
+        drive.x = 0.0F;
+        drive.y = 0.0F;
+        if (njScalor(&cart_current->speed) > ROUTE_SPEED) {
+            drive.z = -cart_settings.enemy_braking;
+        } else if (angle_shortest_distance(work->ang.y, ang) < AIMED) {
+            drive.z = cart_settings.enemy_acceleration;
+        } else {
+            drive.z = -cart_settings.enemy_braking;
+        }
+        cart_turn_vector(&work->ang, &drive);
+        cart_current->drive = drive;
+    }
+    --cart_current->rest_timer;
+    if (cart_current->rest_timer < 0) {
+        cart_current->rest_timer = 0;
+    }
+}
+#endif
 
 /* drive at player 0, turning CHASE_TURN a step, once rested and within
  * chase_distance. the cart leaves its route to chase. otherwise it drives as
  * cart_follow_route does, but at any speed */
+#if REGION <= REGION_JAPAN
 static void cart_chase(struct task *task, struct task_work *work)
 {
     /* @hack spelling: cart_settings through a local, which gives the squared
@@ -2150,6 +2592,132 @@ static void cart_chase(struct task *task, struct task_work *work)
         cart_current->rest_timer = 0;
     }
 }
+#else
+static void cart_chase(struct task *task, struct task_work *work)
+{
+    Float distance[3];
+    /* @hack spelling: the squared distance worked through pointers into
+     * distance, by way of a copied pointer to it, which forms its address in
+     * R13 (0x0c910df8, 0x0c910dfc). as plain stores to distance, 379 of 418
+     * words differ. without the copy, 3 of 418 words differ */
+    Float(*base)[3] = &distance;
+    Float(*root)[3] = base;
+    Float *dy;
+    Float *dz;
+    Float *dx = &(*root)[0];
+    NJS_SPHERE point;
+    NJS_SPHERE cart;
+    int stage;
+    int act;
+    Angle ang;
+    /* @hack spelling: ANGLE_PER_RADIAN through a local set ahead of the
+     * chase test, which loads it into FR14 ahead of cart_current
+     * (0x0c910e36) and pools it ahead of cart_settings; written at each
+     * use, the squared distance's FR4 and FR6 trade and 12 of 418 words
+     * differ */
+    Float per_radian;
+    /* @hack type: player 0's work reached through player_work's address,
+     * cast, which loads the x offset into FR5 (0x0c910e2c); as player_work
+     * uncast, the code runs 32 bytes long and 391 of 418 words differ */
+    struct task_work **players = (struct task_work **)&player_work;
+
+    /* @hack redundant: never-run tests of root, which keep the frame at 60
+     * bytes (0x0c910df0); without them, the code runs 32 bytes long and 388
+     * of 418 words differ */
+    if (0) {
+        if (root) {
+        }
+        if (root) {
+        }
+    }
+    dy = dx + 1;
+    dz = dx + 2;
+    *dx = (*players)->pos.x - work->pos.x;
+    *dy = (*players)->pos.y - work->pos.y;
+    *dz = (*players)->pos.z - work->pos.z;
+    *dx = (*dx * *dx) + (*dy * *dy) + (*dz * *dz);
+    per_radian = ANGLE_PER_RADIAN;
+    /* chase_distance is a squared distance, as *dx is */
+    if (!cart_current->rest_timer && *dx < cart_settings.chase_distance) {
+        NJS_VECTOR drive;
+
+        cart_current->route = 0;
+        cart.c.x = work->pos.x;
+        cart.c.y = work->pos.y;
+        cart.c.z = work->pos.z;
+        point.c.x = player_work[0]->pos.x;
+        point.c.y = player_work[0]->pos.y;
+        point.c.z = player_work[0]->pos.z;
+        ang = (Angle)(atan2f(point.c.x - work->pos.x, point.c.z - work->pos.z) *
+                      per_radian);
+        work->ang.y = angle_turn_toward(work->ang.y, ang, CHASE_TURN);
+        drive.x = 0.0F;
+        drive.y = 0.0F;
+        if (angle_shortest_distance(work->ang.y, ang) < AIMED) {
+            drive.z = cart_settings.enemy_acceleration;
+        } else {
+            drive.z = -cart_settings.enemy_braking;
+        }
+        cart_turn_vector(&work->ang, &drive);
+        cart_current->drive = drive;
+    } else {
+        NJS_VECTOR drive;
+
+        /* @hack spelling: the act taken from the word in a statement of its
+         * own, which gives dy and dz R6 and R7 (0x0c910e0a, 0x0c910e10);
+         * taken in one statement, 41 of 418 words differ */
+        stage = stage_get_stage_act();
+        act = (Uint8)stage;
+        if (!cart_current->route) {
+            cart_find_route(task, act);
+            drive.x = 0.0F;
+            drive.y = 0.0F;
+            drive.z = cart_settings.search_acceleration;
+            cart_turn_vector(&work->ang, &drive);
+            cart_current->drive = drive;
+        } else {
+            cart.c.x = work->pos.x;
+            cart.c.y = work->pos.y;
+            cart.c.z = work->pos.z;
+            cart.r = ROUTE_RADIUS;
+            point.c.x = cart_routes[act][cart_current->route - 1]
+                            .points[cart_current->route_point]
+                            .x;
+            point.c.y = cart_routes[act][cart_current->route - 1]
+                            .points[cart_current->route_point]
+                            .y;
+            point.c.z = cart_routes[act][cart_current->route - 1]
+                            .points[cart_current->route_point]
+                            .z;
+            point.r = ROUTE_RADIUS;
+            if (njCollisionCheckSS(&point, &cart)) {
+                cart_current->route_point++;
+                if (cart_current->route_point >=
+                    cart_routes[act][cart_current->route - 1].count) {
+                    cart_current->route_point = 0;
+                }
+            }
+            ang = (Angle)(atan2f(point.c.x - work->pos.x,
+                                 point.c.z - work->pos.z) *
+                          per_radian);
+            work->ang.y = angle_turn_toward(work->ang.y, ang, ROUTE_TURN);
+            drive.x = 0.0F;
+            drive.y = 0.0F;
+            if (angle_shortest_distance(work->ang.y, ang) < AIMED) {
+                drive.z = cart_settings.enemy_acceleration;
+            } else {
+                drive.z = -cart_settings.enemy_braking;
+            }
+            cart_turn_vector(&work->ang, &drive);
+            cart_current->drive = drive;
+        }
+    }
+    --cart_current->rest_timer;
+    if (cart_current->rest_timer < 0) {
+        cart_current->rest_timer = 0;
+    }
+}
+#endif
 
 /* move a cart player 0 drives to player 0. while player 0's collision has a
  * hit, the cart's speed becomes what it moved. a cart Big drives then stops
@@ -2224,6 +2792,7 @@ static void cart_ride_end(struct task *task)
  * left off. the first within twice SEARCH_RADIUS of the cart becomes the
  * route and point it follows. the search runs through each route, and from
  * the last with points back to the first */
+#if REGION <= REGION_JAPAN
 static void cart_find_route(struct task *task, int act)
 {
     struct task_work *work = task->work;
@@ -2270,6 +2839,50 @@ static void cart_find_route(struct task *task, int act)
         }
     }
 }
+#else
+static void cart_find_route(struct task *task, int act)
+{
+    struct task_work *work = task->work;
+    struct cart_route *routes;
+    struct cart_search *search;
+    int i;
+
+    /* @hack spelling: i set ahead of routes, and not by the for: set by the
+     * for, SHC lays the loop out at 326 bytes, against US's 302 */
+    i = 0;
+    routes = cart_routes[act];
+    for (; i < SEARCH_POINTS; ++i) {
+        /* @hack spelling: search set inside the call's first argument, which
+         * SHC evaluates after the others, so the search's address comes
+         * after the radius copies (0x0c91131c); set by a statement of its own
+         * ahead of the call, 18 of 121 instructions differ */
+        /* NOLINTNEXTLINE(clang-diagnostic-unsequenced) */
+        if (spheres_overlap(&routes[(search = &cart_current->search)->route]
+                                 .points[search->point],
+                            SEARCH_RADIUS, &work->pos, SEARCH_RADIUS)) {
+            cart_current->route = cart_current->search.route + 1;
+            cart_current->route_point = cart_current->search.point;
+            return;
+        }
+        cart_current->search.point++;
+        search = &cart_current->search;
+        if (search->point >= routes[search->route].count) {
+            cart_current->search.point = 0;
+            cart_current->search.route++;
+            if (!routes[cart_current->search.route].points) {
+                cart_current->search.route = 0;
+            }
+        }
+    }
+    /* @hack redundant: a never-run test of work, with which SHC lays
+     * out the loop as US does (0x0c9112ea); without it, the function is 326
+     * bytes, against US's 302 */
+    if (0) {
+        if (work) {
+        }
+    }
+}
+#endif
 
 /* turn vector by ang: by z, then x, then y. a zero vector stays as it is */
 static void cart_turn_vector(struct angles *ang, NJS_VECTOR *vector)
@@ -2502,6 +3115,7 @@ static void cart_enter_rails(struct task *task, struct task_work *work)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* play cart_sounds' row once. rows 0 to 2 play at the cart, and the rest
  * unplaced */
 static void cart_sound_play(struct task *task, int row)
@@ -2529,16 +3143,76 @@ static void cart_sound_play(struct task *task, int row)
         break;
     }
 }
+#else
+/* 1 if the cart is nearer than SOUND_RANGE to the camera, else 0 */
+static int cart_near_camera(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_VECTOR offset;
 
+    offset.x = work->pos.x - camera_work->pos.x;
+    offset.y = work->pos.y - camera_work->pos.y;
+    offset.z = work->pos.z - camera_work->pos.z;
+    if (njScalor(&offset) < SOUND_RANGE) {
+        return 1;
+    }
+    return 0;
+}
+
+/* play cart_sounds' row once. rows 0 to 2 play at the cart, and the rest
+ * unplaced. in Twinkle Park, only a cart near the camera plays */
+static void cart_sound_play(struct task *task, int row)
+{
+    struct task_work *work = task->work;
+
+    switch (row) {
+    case 1:
+    case 2:
+    case 0:
+        if (IN_STAGE(STAGE_TWINKLE)) {
+            if (cart_near_camera(task)) {
+                sound_play_at(cart_sounds[row].twinkle, 0, 0, 0, work->pos.x,
+                              work->pos.y, work->pos.z);
+            }
+        } else {
+            sound_play_at(cart_sounds[row].other, 0, 0, 0, work->pos.x,
+                          work->pos.y, work->pos.z);
+        }
+        break;
+    default:
+        if (IN_STAGE(STAGE_TWINKLE)) {
+            if (cart_near_camera(task)) {
+                sound_play(cart_sounds[row].twinkle, 0, 0, 0);
+            }
+        } else {
+            sound_play(cart_sounds[row].other, 0, 0, 0);
+        }
+        break;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* keep cart_sounds' row playing at the cart, keyed by its task, for 3 more
  * updates */
+#else
+/* keep cart_sounds' row playing at the cart, keyed by its task, for 3 more
+ * updates. in Twinkle Park, only a cart near the camera plays */
+#endif
 static void cart_sound_keep(struct task *task, int row)
 {
     struct task_work *work = task->work;
 
     if (IN_STAGE(STAGE_TWINKLE)) {
+#if REGION <= REGION_JAPAN
         sound_play_at_for(cart_sounds[row].twinkle, (int)task, 1, 0,
                           work->pos.x, work->pos.y, work->pos.z, 2);
+#else
+        if (cart_near_camera(task)) {
+            sound_play_at_for(cart_sounds[row].twinkle, (int)task, 1, 0,
+                              work->pos.x, work->pos.y, work->pos.z, 2);
+        }
+#endif
     } else {
         sound_play_at_for(cart_sounds[row].other, (int)task, 1, 0, work->pos.x,
                           work->pos.y, work->pos.z, 2);
@@ -2804,3 +3478,110 @@ static void afterimage_draw(struct task *task)
  * of the code's pool words differ, and 61 of the constants' 136 words
  * differ */
 static const NJS_VECTOR cart_puff_speed = {0.0F, 1.0F, 0.0F};
+
+#if REGION > REGION_JAPAN
+/* keep pos, player 0's as it rides a cart on STAGE_CART, out of the boxes of
+ * its act's cart_corners, pushing it back to a box's pos in x and z. note in
+ * cart_corner_distance how near it is to the nearest corner */
+static void cart_keep_out(NJS_POINT3 *pos)
+{
+    NJS_POINT3 corner;
+    NJS_VECTOR offset;
+    int i;
+
+    switch (stage_get_stage_act()) {
+    case STAGE_ACT(STAGE_CART, 0):
+        cart_corners_act = 0;
+        break;
+    case STAGE_ACT(STAGE_CART, 1):
+        cart_corners_act = 1;
+        break;
+    case STAGE_ACT(STAGE_CART, 2):
+        cart_corners_act = 2;
+        break;
+    case STAGE_ACT(STAGE_CART, 3):
+        cart_corners_act = 3;
+        break;
+    case STAGE_ACT(STAGE_CART, 4):
+        cart_corners_act = 4;
+        break;
+    case STAGE_ACT(STAGE_CART, 5):
+        cart_corners_act = 5;
+        break;
+    default:
+        return;
+    }
+    cart_corner_distance = CORNER_FAR;
+    for (i = 0; cart_corners[cart_corners_act][i].pos.x != 0.0F; i++) {
+        corner.x = cart_corners[cart_corners_act][i].pos.x;
+        corner.y = cart_corners[cart_corners_act][i].pos.y;
+        corner.z = cart_corners[cart_corners_act][i].pos.z;
+        offset.x = pos->x - corner.x;
+        offset.y = pos->y - corner.y;
+        offset.z = pos->z - corner.z;
+        if (njScalor(&offset) < cart_corner_distance) {
+            cart_corner_distance = njScalor(&offset);
+        }
+        if (cart_corners[cart_corners_act][i].side.x < 0.0F &&
+            cart_corners[cart_corners_act][i].side.z < 0.0F) {
+            if (pos->x > corner.x - CORNER_SIZE && pos->x < corner.x &&
+                pos->y > corner.y - CORNER_SIZE &&
+                pos->y < corner.y + CORNER_SIZE &&
+                pos->z > corner.z - CORNER_SIZE && pos->z < corner.z) {
+                if (pos->x < corner.x) {
+                    pos->x = corner.x;
+                }
+                if (pos->z < corner.z) {
+                    pos->z = corner.z;
+                }
+            }
+        } else {
+            /* the other three corners test against a copy of
+             * corner.z, and clamp to corner.z itself */
+            Float z = corner.z;
+
+            if (cart_corners[cart_corners_act][i].side.x < 0.0F &&
+                cart_corners[cart_corners_act][i].side.z > 0.0F) {
+                if (pos->x > corner.x - CORNER_SIZE && pos->x < corner.x &&
+                    pos->y > corner.y - CORNER_SIZE &&
+                    pos->y < corner.y + CORNER_SIZE && pos->z > z &&
+                    pos->z < z + CORNER_SIZE) {
+                    if (pos->x < corner.x) {
+                        pos->x = corner.x;
+                    }
+                    if (pos->z > corner.z) {
+                        pos->z = corner.z;
+                    }
+                }
+            } else if (cart_corners[cart_corners_act][i].side.x > 0.0F &&
+                       cart_corners[cart_corners_act][i].side.z < 0.0F) {
+                if (pos->x > corner.x && pos->x < corner.x + CORNER_SIZE &&
+                    pos->y > corner.y - CORNER_SIZE &&
+                    pos->y < corner.y + CORNER_SIZE &&
+                    pos->z > z - CORNER_SIZE && pos->z < z) {
+                    if (pos->x > corner.x) {
+                        pos->x = corner.x;
+                    }
+                    if (pos->z < corner.z) {
+                        pos->z = corner.z;
+                    }
+                }
+            } else if (cart_corners[cart_corners_act][i].side.x > 0.0F &&
+                       cart_corners[cart_corners_act][i].side.z > 0.0F) {
+                if (pos->x > corner.x && pos->x < corner.x + CORNER_SIZE &&
+                    pos->y > corner.y - CORNER_SIZE &&
+                    pos->y < corner.y + CORNER_SIZE && pos->z > z &&
+                    pos->z < z + CORNER_SIZE) {
+                    if (pos->x > corner.x) {
+                        pos->x = corner.x;
+                    }
+                    if (pos->z > corner.z) {
+                        pos->z = corner.z;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#endif

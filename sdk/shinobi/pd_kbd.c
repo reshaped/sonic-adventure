@@ -39,7 +39,12 @@ void pdSetKbdData(Sint32 connector, PDS_PERIPHERAL *per,
     data = device->recvdata;
     data += CONDITION;
     per->support = 0;
+#if REGION <= REGION_JAPAN
     per->id = PDD_DEV_KEYBOARD;
+#else
+    /* this release leaves the keyboard's id 0, not PDD_DEV_KEYBOARD */
+    per->id = 0;
+#endif
     per->name = (char *)info->product_name;
     /* @bug memory: pdExecPeripheralServer numbers the connectors from
      * 1 (ADD #1,R1 at 0x8c61b84c in 1ST_READ.BIN), so connector 4's keyboard

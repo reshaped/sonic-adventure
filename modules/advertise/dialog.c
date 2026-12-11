@@ -7,6 +7,9 @@
 #include "advertise/dialog.h"
 #include "draw/screen.h"
 #include "system/bitmap.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 
 #define TEXT_1_LENGTH 28
@@ -21,6 +24,13 @@
 #define CHARACTER_WIDTH 26
 #define LINE_HEIGHT 30
 
+#if REGION > REGION_JAPAN
+/* in the other languages, a line is as wide as its characters in the
+ * font, and WIDTH_MARGIN more, and FONT_LINE_HEIGHT dots high */
+#define WIDTH_MARGIN 20
+#define FONT_LINE_HEIGHT 28
+
+#endif
 /* how far a dialog opens or closes each step, of the way from 0 to 1 */
 #define DIALOG_STEP 0.2F
 
@@ -101,7 +111,9 @@ static void dialog_place(struct dialog_work *work)
 static void dialog_step(struct task *task)
 {
     struct dialog_work *work = task->extra;
+#if REGION <= REGION_JAPAN
     NJS_TEXTURE_VTX *vertices;
+#endif
 
     switch (work->mode) {
     case DIALOG_OPEN:
@@ -128,11 +140,18 @@ static void dialog_step(struct task *task)
         dialog_place(work);
         njDrawTexture(work->vertices, 4, work->spec.index, 1);
         screen_quad_colors(0xc0002e67, 0xc0117bff, 0xc0002e67, 0xc0117bff);
+#if REGION <= REGION_JAPAN
         vertices = work->vertices;
         screen_box_draw(vertices[0].x - 16.0F, vertices[0].y - 16.0F,
                         work->spec.z + 10.0F,
                         (vertices[2].x - vertices[0].x) + 32.0F,
                         (vertices[1].y - vertices[0].y) + 32.0F);
+#else
+        screen_box_draw(work->vertices[0].x - 16.0F,
+                        work->vertices[0].y - 16.0F, work->spec.z + 10.0F,
+                        (work->vertices[2].x - work->vertices[0].x) + 32.0F,
+                        (work->vertices[1].y - work->vertices[0].y) + 32.0F);
+#endif
     }
 }
 
@@ -145,6 +164,7 @@ static void dialog_destroy(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 struct task *dialog_create(int level, const struct dialog_spec *spec)
 {
     struct task *task = task_create(0, level, dialog_step);
@@ -187,6 +207,72 @@ struct task *dialog_create(int level, const struct dialog_spec *spec)
     task->destructor = dialog_destroy;
     return task;
 }
+#else
+struct task *dialog_create(int level, const struct dialog_spec *spec)
+{
+    struct task *task = task_create(0, level, dialog_step);
+    struct dialog_work *work;
+    int longest;
+    int i;
+    int width;
+    int height;
+
+    if (!task) {
+        return task;
+    }
+    work = heap_calloc(1, sizeof(struct dialog_work));
+    task->extra = work;
+    work->spec = *spec;
+    if (text_language == TEXT_JAPANESE || text_language == TEXT_ENGLISH) {
+        /* every character CHARACTER_WIDTH dots wide */
+        i = 0;
+        longest = 0;
+        for (; i < work->spec.count; i++) {
+            if ((int)strlen(work->spec.lines[i]) > longest) {
+                longest = strlen(work->spec.lines[i]);
+            }
+        }
+        width = longest * CHARACTER_WIDTH / CHARACTER_BYTES;
+        height = work->spec.count * LINE_HEIGHT;
+    } else {
+        /* each character as wide as the font draws it */
+        i = 0;
+        longest = 0;
+        for (; i < work->spec.count; i++) {
+            char *line = work->spec.lines[i];
+            int length = strlen(line);
+            int line_width;
+            char *text;
+            int j;
+
+            for (j = 0, line_width = 0, text = line; j < length; j++) {
+                Uint8 code = *text++;
+
+                if (code >= ' ') {
+                    line_width += font_width(code);
+                }
+            }
+            if (line_width > longest) {
+                longest = line_width;
+            }
+        }
+        width = longest + WIDTH_MARGIN;
+        height = work->spec.count * FONT_LINE_HEIGHT;
+    }
+    bitmap_init(&work->bitmap, (int)work->spec.x, (int)work->spec.y, width,
+                height, work->spec.index, dialog_pixels);
+    for (i = 0; i < work->spec.count; i++) {
+        bitmap_print(&work->bitmap, work->spec.lines[i]);
+        bitmap_newline(&work->bitmap);
+    }
+    bitmap_queue(&work->bitmap);
+    work->vertices[0].col = work->vertices[1].col = work->vertices[2].col =
+        work->vertices[3].col = 0xffffffff;
+    work->step = DIALOG_STEP;
+    task->destructor = dialog_destroy;
+    return task;
+}
+#endif
 
 enum dialog_mode dialog_mode(struct task *task)
 {

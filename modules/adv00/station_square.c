@@ -39,6 +39,10 @@ enum station_square_mode {
 
 /* the steps the music task counts down before it requests the music */
 #define MUSIC_DELAY 10
+#if REGION > REGION_JAPAN
+/* the voice the music task requests with the music in the Twinkle Park act */
+#define VOICE_TWINKLE 1575
+#endif
 
 /* held sounds of the sewer and hotel acts, which play until stopped */
 #define SE_GESUI 0x223
@@ -116,11 +120,21 @@ static void station_square_act_start(struct task *task)
     STATION_SQUARE_ACT(work) = (Uint8)stage_get_stage_act();
     player_set_mode(0, PLAYER_MODE_RESET);
     player_set_speed(0, 0.0F, 0.0F, 0.0F);
+#if REGION <= REGION_JAPAN
     if (STATION_SQUARE_ACT(work) != STATION_SQUARE_GESUI) {
         music = task_create(TASK_WORK, 0, music_step);
         music->work->mode = MUSIC_S_SQUARE;
         music->work->timer = MUSIC_DELAY;
     }
+#else
+    if (STATION_SQUARE_ACT(work) != STATION_SQUARE_GESUI) {
+        music = task_create(TASK_WORK, 0, music_step);
+        music->work->mode = MUSIC_S_SQUARE;
+        music->work->timer = MUSIC_DELAY;
+    } else {
+        stream_reset();
+    }
+#endif
     land_time_set();
     sound_kill_all();
     switch (STATION_SQUARE_ACT(work)) {
@@ -249,8 +263,14 @@ static void station_square_sky_draw(struct task *task)
     draw_control_restore();
 }
 
+#if REGION <= REGION_JAPAN
 /* request the music work->mode names once work->timer runs out, unless an
  * event plays then. the task ends either way */
+#else
+/* request the music work->mode names once work->timer runs out, unless an
+ * event plays then, and in the Twinkle Park act a voice. the task ends
+ * either way */
+#endif
 static void music_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -261,6 +281,11 @@ static void music_step(struct task *task)
             stream_reset();
             stream_request_and_save_music(work->mode);
         }
+#if REGION > REGION_JAPAN
+        if ((Uint8)stage_get_stage_act() == STATION_SQUARE_TWINKLE) {
+            stream_request_voice(VOICE_TWINKLE);
+        }
+#endif
         task_destroy(task);
     }
 }

@@ -71,8 +71,16 @@ static void spark_batch_free(struct spark_batch *batch)
         batch->next->prev = batch->prev;
     }
     heap_free(batch->colors);
+#if REGION <= REGION_JAPAN
     heap_free(batch->points);
     heap_free(batch->speeds);
+#else
+    batch->colors = NULL;
+    heap_free(batch->points);
+    batch->points = NULL;
+    heap_free(batch->speeds);
+    batch->speeds = NULL;
+#endif
     heap_free(batch);
 }
 
@@ -86,6 +94,9 @@ static void sparks_destroy(struct task *task)
         spark_batch_free(batch);
         batch = next;
     }
+#if REGION > REGION_JAPAN
+    spark_batches = NULL;
+#endif
     if (sparks_task == task) {
         sparks_task = NULL;
     }
@@ -238,6 +249,25 @@ Bool sky_deck_sparks_create(NJS_POINT3 *pos, NJS_VECTOR *speed, Float spread,
         batch->points = heap_alloc(count * POINTS_ROOM);
         batch->speeds = heap_alloc(count * SPEEDS_ROOM);
         batch->colors = heap_alloc(count * COLORS_ROOM);
+#if REGION > REGION_JAPAN
+        if (batch->points == NULL || batch->speeds == NULL ||
+            batch->colors == NULL) {
+            if (batch->points != NULL) {
+                heap_free(batch->points);
+                batch->points = NULL;
+            }
+            if (batch->speeds != NULL) {
+                heap_free(batch->speeds);
+                batch->speeds = NULL;
+            }
+            if (batch->colors != NULL) {
+                heap_free(batch->colors);
+                batch->colors = NULL;
+            }
+            heap_free(batch);
+            return FALSE;
+        }
+#endif
         batch->floor = floor;
         batch->count = count;
         batch->life = SPARK_LIFE;

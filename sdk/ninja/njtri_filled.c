@@ -17,7 +17,11 @@
  * strip */
 void njtri_filled(Int n, NJS_POINT3COL *p, Float **vertex)
 {
+#if REGION <= REGION_JAPAN
     Int first = 0;
+#else
+    Int first;
+#endif
     Int last = n - 1;
     Float scale_x;
     /* @hack redundant: register on scale_y, which keeps it in FR4 and last in
@@ -38,6 +42,13 @@ void njtri_filled(Int n, NJS_POINT3COL *p, Float **vertex)
     scale_x *= _nj_scr_aspect_x_;
 #endif
     scale_y *= _nj_scr_aspect_y_;
+#if REGION > REGION_JAPAN
+    /* @hack spelling: first set to 0 here, not where it is declared, which
+     * loads _nj_scr_aspect_x_ before _nj_scr_aspect_y_ (0x8c64faf8 to
+     * 0x8c64fb0c in 1ST_READ.BIN); set where declared, 6 of 192 words
+     * differ */
+    first = 0;
+#endif
     sq = *vertex;
     for (;;) {
         inv_z = 1.0F / p->p[first].z;

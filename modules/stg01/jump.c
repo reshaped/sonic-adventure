@@ -12,6 +12,9 @@
 #include "object/placement.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg01/jump.h"
 #include "system/task.h"
 #include "system/texture.h"
@@ -242,7 +245,13 @@ static void beach_jump_draw(struct task *task)
     draw_model(wheel->model);
     njPopMatrix(1);
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     TASK_TIMER(work) += WHEEL_TURN;
+#else
+    if (!stage_paused()) {
+        TASK_TIMER(work) += WHEEL_TURN;
+    }
+#endif
 }
 
 static void beach_jump_destroy(struct task *task)

@@ -20,7 +20,11 @@
 #include "object/models.h"
 #include "player/lockon.h"
 #include "player/player.h"
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
+#include "system/frame.h"
+#endif
+#else
 #include "system/frame.h"
 #endif
 #include "system/task.h"
@@ -206,9 +210,15 @@ static void enemy_collide_ground(struct task_work *work,
             record->flags &= ~ENEMY_NO_LEDGE;
         }
     }
+#if REGION <= REGION_JAPAN
     if (!(record->flags & ENEMY_SHADOW)) {
         return;
     }
+#else
+    if (!(record->flags & ENEMY_SHADOW) || frame_step != 0) {
+        return;
+    }
+#endif
 #ifdef DREAMCAST
 #ifdef NONMATCHING
     /* the divisor lies at 1 or more. so SH4ZAM's shz_invf_fsrra, FSRRA of
@@ -567,6 +577,14 @@ static void enemy_piece_draw(struct task_work *work)
 #endif
 }
 
+#if REGION > REGION_JAPAN
+/* the task's draw of a piece */
+static void enemy_piece_task_draw(struct task *task)
+{
+    enemy_piece_draw(task->work);
+}
+
+#endif
 static void enemy_debris_draw(struct task_work *work)
 {
     NJS_MODEL *model = VARS(work)->model;
@@ -602,6 +620,14 @@ static void enemy_debris_draw(struct task_work *work)
 #endif
 }
 
+#if REGION > REGION_JAPAN
+/* the task's draw of a bit of debris */
+static void enemy_debris_task_draw(struct task *task)
+{
+    enemy_debris_draw(task->work);
+}
+
+#endif
 static void enemy_piece_dust(struct task_work *work)
 {
     struct particle *particle;
@@ -624,6 +650,9 @@ static void enemy_piece_step(struct task *task)
     switch (work->mode) {
     case PIECE_START:
         work->mode = PIECE_FALL;
+#if REGION > REGION_JAPAN
+        task->draw = enemy_piece_task_draw;
+#endif
         break;
     case PIECE_FALL:
         if (TASK_TIMER(work)++ >= PIECE_TIMER_END) {
@@ -661,6 +690,9 @@ static void enemy_debris_step(struct task *task)
     case PIECE_START:
         work->mode = PIECE_FALL;
         VARS(work)->model = &enemy_debris_model;
+#if REGION > REGION_JAPAN
+        task->draw = enemy_debris_task_draw;
+#endif
         break;
     case PIECE_FALL:
         if (TASK_TIMER(work)++ >= PIECE_TIMER_END) {

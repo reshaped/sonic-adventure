@@ -1,0 +1,54 @@
+# EV006F.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev006f_head
+0x0cb80020  ev006f_script
+0x0cb80680  find_slot
+0x0cb806a0  event_move
+0x0cb807c0  event_move_turn_degrees
+0x0cb8095c  event_move_turn
+0x0cb80ac0  event_follow
+0x0cb80b7c  event_follow_turn
+0x0cb80c82  event_follow_angles
+0x0cb80d80  event_follow_facing
+0x0cb80ea8  event_follow_weld0
+0x0cb80f52  event_follow_weld1
+0x0cb81020  event_move_stop
+0x0cb8107e  event_move_stop_all
+0x0cb810c8  event_mover_init
+0x0cb81100  event_mover_step
+0x0cb818a2  event_mover_draw
+0x0cb818a6  event_mover_destroy
+0x0cb818e0  event_sound_destroy
+0x0cb818f0  event_sound_step
+0x0cb81992  event_sound_hold
+0x0cb819f2  event_sound_move_volume
+0x0cb81a18  event_sound_move_pan
+0x0cb81a3e  event_sound_move_pitch
+0x0cb81ac0  event_sound_init
+0x0cb81ae8  event_sound_stop_all
+0x0cb81b46  event_sound_start
+0x0cb81b86  event_sound_stop
+0x0cb81bc6  event_sound_fade_volume
+0x0cb81c20  event_sound_fade_pan
+0x0cb81c4c  event_sound_fade_pitch
+0x0cb81c78  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev006f/script.c:D at +0x0: 0x0cb81d68  ev006f_bird
+0x0cb81f64  ev006f_textures
+0x0cb81f74  dat_0cb81d80
+0x0cb84a50  ev006f_amy_action_0
+0x0cb879c4  ev006f_amy_action_1
+0x0cb89c78  ev006f_amy_action_2
+0x0cb8c90c  ev006f_amy_action_3
+0x0cb8c914  event_bird_textures
+0x0cb8c9a4  ev006f_bird_texlist
+0x0cb93184  ev006f_bird_action
+0x0cb9318c  event_movers
+0x0cb931b4  event_sound_count
+0x0cb931b8  event_sounds
+0x0cb931bc  event_sound_next
+#
+# retarget: names of sources US adds (ADDED), where their placed objects export them
+0x0cb81d4a  event_bird_create
+0x0cb81d7a  event_family_bird_a_create
+0x0cb81daa  event_family_bird_b_create
