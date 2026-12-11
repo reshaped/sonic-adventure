@@ -3,28 +3,9 @@
 #include <sg_xpt.h>
 #include <shinobi.h>
 
-/* the broadcast standard kbCfgGetId's record names. a record that names none
- * of PAL, PAL-M and PAL-N reads as NTSC */
-typedef enum SYE_CBL_BROADCAST_TAG {
-    SYE_CBL_BROADCAST_NTSC = 0,
-    SYE_CBL_BROADCAST_PAL = 1,
-    SYE_CBL_BROADCAST_PALM = 2,
-    SYE_CBL_BROADCAST_PALN = 3
-} SYE_CBL_BROADCAST;
-
-/* the display the cable and the standard call for */
-typedef enum SYE_CBL_TAG {
-    SYE_CBL_NTSC = 0,
-    SYE_CBL_VGA = 1,
-    SYE_CBL_PAL = 2
-} SYE_CBL;
-
 /* the byte of kbCfgGetId's record that holds the broadcast standard, an
  * ASCII digit */
 #define ID_BROADCAST 12
-
-SYE_CBL_BROADCAST syCblCheckBroadcast(void);
-SYE_CBL syCblCheck(void);
 
 SYE_CBL_BROADCAST syCblCheckBroadcast(void)
 {

@@ -1,30 +1,20 @@
-#if REGION <= REGION_JAPAN
 /* the movie player. it plays a list's movies one after another, each fading
  * as its entry in movies says. a list stops at its end or at the pads' quit.
  * the quit is A, B, X, Y and Start held together. a list stops early at a
  * movie mwPlyCreateSofdec makes no player for, or whose sound ADX fails to
  * decode. Start stops the opening too */
 #include <ninja.h>
+#if REGION <= REGION_JAPAN
 #include <sg_mwgsc.h>
+#endif
 #include <sg_mwply.h>
+#if REGION <= REGION_JAPAN
 #include <sg_ov.h>
+#endif
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <sofdec.h>
-#else
-/* the movie player. it plays a list's movies one after another, each fading
- * as its entry in movies says. a list stops at its end or at the pads' quit.
- * the quit is A, B, X, Y and Start held together. a list stops early at a
- * movie mwPlyCreateSofdec makes no player for, or whose sound ADX fails to
- * decode. Start stops the opening too.
- *
- * US links Sofdec 1.12 (mwPly 1.23), whose init and create records and
- * calls differ from the ones sdk/include declares, so they are declared
- * here */
-#include <ninja.h>
-#include <sg_mwply.h>
-#include <sg_xpt.h>
-#include <shinobi.h>
+#if REGION > REGION_JAPAN
 #include <string.h>
 #endif
 
@@ -42,48 +32,6 @@
 #include "system/sbinit.h"
 
 #if REGION > REGION_JAPAN
-/* the records, calls and names below are Sofdec's and ADX's own */
-/* NOLINTBEGIN(readability-identifier-naming) */
-/* Sofdec 1.12's init record: the display's mode, its frame buffer format
- * and count, and the display latency, in frames */
-typedef struct {
-    Sint32 mode;
-    Sint32 frame;
-    Sint32 count;
-    Sint32 latency;
-    Sint32 rsv[4];
-} MWS_PLY_INIT_SFD;
-/* Sofdec 1.12's create record: the stream's type, the most bits a second it
- * reads, the largest frame it decodes, the frames it pools, the work area
- * and its size, and how the frames are composed */
-typedef struct {
-    Sint32 ftype;
-    Sint32 max_bps;
-    Sint32 max_width;
-    Sint32 max_height;
-    Sint32 nfrm_pool_wk;
-    Sint8 *work;
-    Sint32 wksize;
-    Sint32 compo_mode;
-} MWS_PLY_CPRM_SFD;
-#define MWD_PLY_FTYPE_SFD 1
-
-void mwPlyInitSofdec(MWS_PLY_INIT_SFD *iprm);
-void mwPlyFinishSofdec(void);
-/* the bytes of work the player takes for the record's sizes */
-Sint32 mwPlyCalcWorkCprmSfd(Sint32 ftype, Sint32 max_bps, Sint32 max_width,
-                            Sint32 max_height, Sint32 nfrm_pool_wk);
-MWPLY mwPlyCreateSofdec(MWS_PLY_CPRM_SFD *cprm);
-void mwPlySetFastHalfpel(MWPLY mwply, Sint32 sw);
-void mwPlySetDispPos(MWPLY mwply, Float lx, Float ly);
-void mwPlySetDispSize(MWPLY mwply, Float sx, Float sy);
-void mwPlySetBright(MWPLY mwply, Sint32 val);
-void ADXT_ExecServer(void);
-/* NOLINTEND(readability-identifier-naming) */
-extern Sint32 adxpd_internal_error;
-
-/* 1 on a 50 Hz display */
-extern int dat_8c754c04;
 /* src/progress/movie.c's record of the display, which movie_main fills for
  * movie_restore_display */
 extern int movie_display_mode;
@@ -374,7 +322,7 @@ int movie_main(int list)
         movie_display_count = 2;
     } else {
         movie_display_count = 1;
-        if (dat_8c754c04 == 0) {
+        if (display_mode == DISPLAY_MODE_NTSC) {
             movie_display_mode = NJD_RESOLUTION_640x480_NTSCI;
             movie_game_display_mode = NJD_RESOLUTION_640x480_NTSCNI;
         } else {
@@ -411,12 +359,12 @@ int movie_main(int list)
         }
         memset(&movie_params, 0, sizeof(movie_params));
         movie_params.ftype = MWD_PLY_FTYPE_SFD;
-        movie_params.compo_mode = 0;
+        movie_params.dtype = MWD_PLY_DTYPE_AUTO;
         movie_params.max_bps = MAX_BPS;
         movie_params.max_width = MAX_WIDTH;
         movie_params.max_height = MAX_HEIGHT;
         movie_params.nfrm_pool_wk = POOL_FRAMES;
-        movie_params.wksize = mwPlyCalcWorkCprmSfd(
+        movie_params.wksize = mwPlyCalcWorkSofdec(
             movie_params.ftype, movie_params.max_bps, movie_params.max_width,
             movie_params.max_height, movie_params.nfrm_pool_wk);
         movie_params.work = WORK;
@@ -427,7 +375,7 @@ int movie_main(int list)
         if (list == LIST_OPENING || list == LIST_CAST) {
             mwPlySetFastHalfpel(movie_player, 1);
         }
-        if (cable_mode != CABLE_VGA && dat_8c754c04 == 1) {
+        if (cable_mode != CABLE_VGA && display_mode == DISPLAY_MODE_PAL50) {
             mwPlySetDispPos(movie_player, 0.0F, PAL_Y);
             mwPlySetDispSize(movie_player, PAL_WIDTH, PAL_HEIGHT);
         }
@@ -560,7 +508,7 @@ static int movie_fade_step(int list)
             movie_fade_state++;
         }
 #else
-        if (cable_mode != CABLE_VGA && dat_8c754c04 == 1) {
+        if (cable_mode != CABLE_VGA && display_mode == DISPLAY_MODE_PAL50) {
             if (movie_frame >= movies[movie_current].fade_frame * 2) {
                 movie_fade_frame = movie_frame;
                 movie_fade_state++;

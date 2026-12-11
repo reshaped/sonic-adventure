@@ -87,11 +87,15 @@ class Table(unittest.TestCase):
 
 class Build(unittest.TestCase):
     def test_is_japan_s_where_REGION_names_none(self):
-        for region in (None, ''):
-            with self.subTest(region), tree({'config/regions.txt': TABLE}), built(region):
-                self.assertEqual(regions.region(), 'jp')
-                self.assertEqual(regions.defines(), [('REGION', 0), ('REGION_JAPAN', 0), ('REGION_MID', 1),
-                                                     ('REGION_LATE', 2)])
+        with tree({'config/regions.txt': TABLE}), built(None):
+            self.assertEqual(regions.region(), 'jp')
+            self.assertEqual(regions.defines(), [('REGION', 0), ('REGION_JAPAN', 0), ('REGION_MID', 1),
+                                                 ('REGION_LATE', 2)])
+
+    def test_refuses_an_empty_REGION(self):
+        with tree({'config/regions.txt': TABLE}), built(''):
+            with self.assertRaisesRegex(SystemExit, r'REGION is empty; config/regions\.txt names jp, mid, late'):
+                regions.region()
 
     def test_is_the_region_REGION_names(self):
         with tree({'config/regions.txt': TABLE}), built('late'):
@@ -207,6 +211,13 @@ class View(unittest.TestCase):
         self.assertIn('src/a.c:3: a test of REGION in a conditional that opens with none',
                       refused('#ifdef X\na\n#elif REGION <= REGION_MID\nb\n#endif\n'))
 
+    def test_ignores_commented_region_directives_like_the_c_preprocessor(self):
+        # A #if REGION and #endif inside block comments must not hide live code between them
+        source = '/*\n#if REGION > REGION_JAPAN\n*/\nint live(void) { return 1; }\n/*\n#endif\n*/\n'
+        with tree({'config/regions.txt': TABLE}):
+            self.assertEqual(regions.view(source, 'src/a.c', 'jp'), source)
+            self.assertEqual(regions.view(source, 'src/a.c', 'late'), source)
+
     def test_reads_a_source_from_its_file(self):
         with tree({'config/regions.txt': TABLE, 'src/a.c': b'#if REGION > REGION_JAPAN\n\x83\x41\n#endif\nb\n'}), \
                 built('jp'):
@@ -300,6 +311,28 @@ class CommandLine(unittest.TestCase):
                 cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
             )
             self.assertEqual((same.returncode, same.stdout), (0, ''))
+
+    def test_prefers_exact_path_and_reports_ambiguous_cross_region_ties(self):
+        # When EU and US share a digest under different directories, exact path selects US over EU's earlier basename
+        # match; without a distinguishing path, other() reports ambiguity and points to 1ST_READ.BIN; ties including
+        # the current region return no hint.
+        shared = 'a' * 64
+        reg_table = ('jp  REGION_JAPAN   Japan   1.007  HDR-0001     1998-12-10  -\n'
+                     'eu  REGION_EUROPE  Europe  1.003  MK-51000-50  1999-09-09  us\n'
+                     'us  REGION_US      US      1.005  MK-51000     1999-10-05  -\n')
+        files = {
+            'config/regions.txt': reg_table,
+            'config/eu/SHA256SUMS': f'{shared}  orig/SONICAD/EV0053.PRS\n',
+            'config/us/SHA256SUMS': f'{shared}  orig/SONICADV/EV0053.PRS\n',
+        }
+        with tree(files):
+            self.assertEqual(regions.whose(shared, 'SONICADV/EV0053.PRS'), ('us', 'SONICADV/EV0053.PRS'))
+            self.assertEqual(regions.whose(shared, 'SONICAD/EV0053.PRS'), ('eu', 'SONICAD/EV0053.PRS'))
+            self.assertEqual(regions.other(shared, 'us', 'SONICADV/EV0053.PRS'), '')
+            self.assertEqual(regions.other(shared, 'us', 'EV0053.PRS'), '')
+            hint = regions.other(shared, 'jp', 'EV0053.PRS')
+            self.assertIn('multiple other regions', hint)
+            self.assertIn('1ST_READ.BIN', hint)
 
 
 if __name__ == '__main__':

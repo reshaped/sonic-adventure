@@ -1525,7 +1525,10 @@ class Mac(unittest.TestCase):
                 for name in names:
                     self.assertNotIn(name, line.split('#')[0], path)
         stamps = set(re.search(r'(?m)^SHC_IDS := (.*)$', output)[1].split())
-        self.assertEqual(len(stamps), 5, stamps)
+        # JP uses wibo + R10 + R26 + R32 (4 stamps); V51R03 is excluded because JP doesn't use it
+        self.assertEqual(len(stamps), 4, stamps)
+        all_stamps = set(re.search(r'(?m)^ALL_SHC_IDS := (.*)$', output)[1].split())
+        self.assertEqual(len(all_stamps), 5, all_stamps)
         rules = {}
         for entry in output.split('\n\n'):
             lines = entry.splitlines()
@@ -1777,6 +1780,184 @@ class Region(unittest.TestCase):
             self.assertIn('\nSPLITS := config/jp/1st_read/splits.txt config/jp/mod/splits.txt\n', output)
             self.assertNotIn('shc.exe modules/mod/x.c', output)
 
+    def test_refuses_empty_or_malformed_REGION_and_leaves_every_offset_table_untouched(self):
+        # An empty or whitespace-padded REGION on the command line or in the environment must fail before
+        # constructing paths or touching any release's offset tables
+        body = 'static int a[1] = {\n#include "mod/a/a.inc"\n};\n'
+        tables = {
+            'offsets/jp/modules/mod/a.txt': NO_ROWS,
+            'offsets/xx/modules/mod/a.txt': 'datum  x  D  0x00000000  4\n',
+            'offsets/yy/modules/mod/a.txt': 'datum  y  D  0x00000000  8\n',
+        }
+        files = {**PINNED, **SEARCHED, **LATER_REGION, 'modules/mod/a.c': body, **tables}
+        for label, args, env in (
+            ('cli empty', ('offsets', 'REGION='), None),
+            ('env empty', ('offsets',), {'REGION': ''}),
+            ('cli whitespace', ('offsets', 'REGION= jp '), None),
+            ('env whitespace', ('offsets',), {'REGION': '  '}),
+        ):
+            with self.subTest(label), checkout(files) as root:
+                status, output = make(root, *args, env=env)
+                self.assertNotEqual(status, 0, output)
+                self.assertEqual(written(root), set())
+                for rel, expected in tables.items():
+                    self.assertEqual((root / rel).read_text(), expected, rel)
+
+    def test_passes_selected_region_to_every_parse_time_tool_across_cli_and_env(self):
+        # CLI, environment, and CLI overriding a conflicting environment must all agree on REGION_DEFINES,
+        # CHAIN, COMPILERS_MK, CONFIG, and GAME_RELEASE
+        us_comp = COMPILERS.replace('GAME_RELEASE := R32', 'GAME_RELEASE := V51R03')
+        files = {**PINNED, **SEARCHED, **LATER_REGION, 'config/xx/compilers.mk': us_comp}
+        for label, args, env, region, chain_val, defines, comp, game in (
+            ('cli xx', ('REGION=xx',), None, 'xx', 'xx jp', 'REGION=1,REGION_JAPAN=0,REGION_LATER=1',
+             'config/xx/compilers.mk', 'V51R03'),
+            ('env xx', (), {'REGION': 'xx'}, 'xx', 'xx jp', 'REGION=1,REGION_JAPAN=0,REGION_LATER=1',
+             'config/xx/compilers.mk', 'V51R03'),
+            ('cli xx overrides env jp', ('REGION=xx',), {'REGION': 'jp'}, 'xx', 'xx jp',
+             'REGION=1,REGION_JAPAN=0,REGION_LATER=1', 'config/xx/compilers.mk', 'V51R03'),
+            ('cli jp overrides env xx', ('REGION=jp',), {'REGION': 'xx'}, 'jp', 'jp',
+             'REGION=0,REGION_JAPAN=0,REGION_LATER=1', 'config/jp/compilers.mk', 'R32'),
+        ):
+            with self.subTest(label), checkout(files) as root:
+                status, output = make(root, '-pqn', 'help', *args, env=env)
+                self.assertIn(status, (0, 1), output[-3000:])
+                self.assertIn(f'\nREGION_DEFINES := {defines}\n', output)
+                self.assertIn(f'\nCHAIN := {chain_val}\n', output)
+                self.assertIn(f'\nCOMPILERS_MK := {comp}\n', output)
+                self.assertIn(f'\nCONFIG := config/{region}\n', output)
+                self.assertIn(f'\nGAME_RELEASE := {game}\n', output)
+
+    def test_invalidates_offset_receipt_when_child_override_is_removed_or_added_with_older_mtime(self):
+        # Deleting a child offset override exposes an older parent table with conflicting offsets; a warm
+        # incremental check must fail immediately rather than keeping the old .ok receipt current. Adding a
+        # conflicting child override whose timestamp predates .ok must likewise fail.
+        body = 'static int a[1] = {\n#include "mod/a/a.inc"\n};\n'
+        child_row = 'datum  a  D  0x00000000  4\n'
+        parent_row = 'datum  a  D  0x00000010  4\n'
+        files = {
+            **PINNED, **SEARCHED,
+            'config/regions.txt': REGIONS + 'yy  REGION_NEXT  Next  1.000  YY-0001  1999-10-05  jp\n',
+            'config/yy/SHA256SUMS': f'{HASH}  orig/1ST_READ.BIN\n',
+            'modules/mod/a.c': body,
+            'offsets/jp/modules/mod/a.txt': parent_row,
+            'offsets/yy/modules/mod/a.txt': child_row,
+            'build/offsets/modules/mod/a.txt': child_row,
+            'build/stub/modules/mod/a/a.inc': '0\n',
+            'build/stub/modules/mod/a.obj': '',
+            'build/stub/modules/mod/a.d': '',
+            'build/stub/modules/mod/a.lis': '',
+            'build/reads/modules/mod/a.d': 'build/reads/modules/mod/a.d: modules/mod/a.c\n',
+        }
+        with checkout(files) as root:
+            # Prime stamps and settle timestamps so only build/offsets/modules/mod/a.ok runs
+            status, output = make(root, '-n', 'build/offsets/modules/mod/a.ok', 'REGION=yy', 'CC=true')
+            self.assertEqual(status, 0, output)
+            settle(root)
+            now = time.time()
+            old = now - 3600
+            for path in ('build/stub/modules/mod/a.obj', 'build/stub/modules/mod/a.lis', 'build/reads/modules/mod/a.d',
+                         'build/offsets/modules/mod/a.txt'):
+                os.utime(root / path, (now - 10, now - 10))
+            os.utime(root / 'offsets/jp/modules/mod/a.txt', (old, old))
+            status, output = make(root, 'build/offsets/modules/mod/a.ok', 'REGION=yy', 'CC=true')
+            self.assertEqual(status, 0, output)
+            # Remove child override -> exposes older conflicting parent table
+            (root / 'offsets/yy/modules/mod/a.txt').unlink()
+            status, output = make(root, 'build/offsets/modules/mod/a.ok', 'REGION=yy', 'CC=true')
+            self.assertNotEqual(status, 0, output)
+            self.assertIn('offsets/jp/modules/mod/a.txt: differs from build/offsets/modules/mod/a.txt', output)
+            # Update built table to match parent so .ok passes again, then add an older conflicting child override
+            (root / 'build/offsets/modules/mod/a.txt').write_text(parent_row)
+            status, output = make(root, 'build/offsets/modules/mod/a.ok', 'REGION=yy', 'CC=true')
+            self.assertEqual(status, 0, output)
+            child = root / 'offsets/yy/modules/mod/a.txt'
+            child.write_text(child_row)
+            os.utime(child, (old, old))
+            status, output = make(root, 'build/offsets/modules/mod/a.ok', 'REGION=yy', 'CC=true')
+            self.assertNotEqual(status, 0, output)
+            self.assertIn('offsets/yy/modules/mod/a.txt: differs from build/offsets/modules/mod/a.txt', output)
+
+    def test_invalidates_only_affected_image_links_when_child_image_dir_is_removed(self):
+        # Deleting a child image directory exposes an older parent splits/symbols table; only that image's links
+        # must be scheduled for rebuild, leaving unrelated images (1st_read) untouched
+        mod = {path.replace('config/jp/', 'config/yy/'): text for path, text in MODULE.items()
+               if path.startswith('config/jp/mod/')}
+        files = {
+            **PINNED, **SEARCHED,
+            'config/regions.txt': REGIONS + 'yy  REGION_NEXT  Next  1.000  YY-0001  1999-10-05  jp\n',
+            'config/yy/SHA256SUMS': f'{HASH}  orig/1ST_READ.BIN\n',
+            **mod,
+            'build/src/main.obj': '',
+            'build/src/main.d': '',
+            'build/modules/mod/a.obj': '',
+            'build/modules/mod/a.d': '',
+            'build/1st_read/src/main.bin': '',
+            'build/mod/modules/mod/a.bin': '',
+        }
+        with checkout(files) as root:
+            # Prime stamps and build/tables/*.txt while config/yy/mod exists, then settle all timestamps
+            status, output = make(root, '-n', 'build/mod/modules/mod/a.bin', 'build/1st_read/src/main.bin', 'REGION=yy')
+            self.assertEqual(status, 0, output)
+            settle(root)
+            now = time.time()
+            for path in ('build/src/main.obj', 'build/modules/mod/a.obj'):
+                os.utime(root / path, (now - 20, now - 20))
+            for path in ('build/1st_read/src/main.bin', 'build/mod/modules/mod/a.bin'):
+                os.utime(root / path, (now - 10, now - 10))
+            status, output = make(root, '-n', 'build/mod/modules/mod/a.bin', 'build/1st_read/src/main.bin', 'REGION=yy')
+            self.assertEqual(status, 0, output)
+            self.assertNotIn('tools/link.py', output)
+            # Delete child image dir -> exposes older config/jp/mod
+            shutil.rmtree(root / 'config/yy/mod')
+            status, output = make(root, '-n', 'build/mod/modules/mod/a.bin', 'build/1st_read/src/main.bin', 'REGION=yy')
+            self.assertEqual(status, 0, output)
+            self.assertIn('tools/link.py build/modules/mod/a.obj mod', output)
+            self.assertNotIn('tools/link.py build/src/main.obj 1st_read', output)
+
+    def test_refuses_relink_and_shift_for_non_japan_regions_before_writing_anything(self):
+        with checkout({**PINNED, **SEARCHED, **LATER_REGION}) as root:
+            for goal in ('relink', 'shift', 'build/relink/1st_read.bin'):
+                with self.subTest(goal):
+                    status, output = make(root, '-n', goal, 'REGION=xx')
+                    self.assertNotEqual(status, 0, output)
+                    self.assertIn('relink and shift are verified for Japan', output)
+            self.assertEqual(written(root), set())
+
+    def test_refuses_contradictory_release_lists_and_ignores_unused_shc_releases_in_host_check(self):
+        # A source listed in two releases fails at parse time; an unused SHC release (V51R03 on JP) requires no
+        # curl, tar, or gzip when the used releases and wibo are in place
+        conflict = COMPILERS + 'R10_C := src/main.c\nR32_C := src/main.c\n'
+        with checkout({**PINNED, **SEARCHED, 'config/jp/compilers.mk': conflict}) as root:
+            status, output = make(root, '-n', 'check')
+            self.assertNotEqual(status, 0, output)
+            self.assertIn('src/main.c: listed in more than one release', output)
+        jp_only_tools = {k: v for k, v in PINNED.items() if 'v5.1r03' not in k}
+        with checkout(jp_only_tools) as root, host('curl', 'tar', 'gzip') as path:
+            status, output = make(root, 'check', 'CC=no-such-cc', path=path)
+        self.assertNotEqual(status, 0, output)
+        self.assertIn('*** no-such-cc: not found; see README.md#build', output)
+
+    def test_switching_regions_reports_stale_orig_boot_executable(self):
+        # make clean preserves orig/; switching REGION with another release's orig/1ST_READ.BIN still present
+        # fails verification and identifies which release the stale file belongs to
+        jp_boot, xx_boot = b'jp-boot', b'xx-boot'
+        jp_hash = hashlib.sha256(jp_boot).hexdigest()
+        xx_hash = hashlib.sha256(xx_boot).hexdigest()
+        files = {
+            **PINNED, **SEARCHED, **LATER_REGION,
+            'config/jp/SHA256SUMS': f'{jp_hash}  orig/1ST_READ.BIN\n',
+            'config/xx/SHA256SUMS': f'{xx_hash}  orig/1ST_READ.BIN\n',
+            'orig/1ST_READ.BIN': jp_boot,
+        }
+        with checkout(files) as root:
+            self.assertEqual(make(root, 'build/verified/1ST_READ.BIN.ok')[0], 0)
+            self.assertEqual(make(root, 'clean')[0], 0)
+            self.assertTrue((root / 'orig/1ST_READ.BIN').is_file())
+            status, output = make(root, 'build/verified/1ST_READ.BIN.ok', 'REGION=xx')
+            self.assertNotEqual(status, 0, output)
+            self.assertIn('1ST_READ.BIN of Japan 1.007 (HDR-0001)', output)
+            self.assertIn('run make REGION=jp for that disc', output)
+
 
 # the native slice's program, which make pc builds. A test that runs the slice's rules puts a stand-in in its
 # place and gives make -o for it, so that make takes it as built
@@ -1884,6 +2065,22 @@ class Engine(unittest.TestCase):
                                          rf'.*: \*\*\* \[engine/mk/native\.mk:\d+: {re.escape(record)}\] Error 1\n')
                 self.assertNotIn('  run ', output)
                 self.assertEqual((root / record).read_text(), '')
+
+    def test_native_rebuilds_marked_copy_when_region_filter_changes(self):
+        # Touching tools/regions.py or config/regions.txt must rerun marks.py tree so a warm native build
+        # tracks changes to regional projection rules
+        record = 'build/engine/native/marked.mk'
+        stamp = '#!/usr/bin/env python3\nimport pathlib, sys\npathlib.Path(sys.argv[2]).mkdir(parents=True, exist_ok=True)\n'
+        with sliced({PLAY: '#!/bin/sh\n', 'config/jp/advertise/splits.txt': '',
+                     'engine/tools/marks.py': stamp}) as (root, path):
+            for dep in ('tools/regions.py', 'config/regions.txt'):
+                with self.subTest(dep):
+                    old = time.time() - 60
+                    os.utime(root / record, (old, old))
+                    os.utime(root / dep)
+                    status, output = make(root, '-n', '-o', PLAY, 'native', 'CC=true', path=path)
+                    self.assertEqual(status, 0, output)
+                    self.assertIn('  marks  build/engine/native/src\n', output)
 
     def test_native_fails_where_the_host_failed_a_read_of_the_disc_and_runs_it_again(self):
         # the game goes on from a read of the disc that the host failed, as it does from a sector the drive can't
@@ -2310,11 +2507,14 @@ GATE_MAKE = ('#!/bin/sh\ncase " $* " in *" accept "*)\n'
 GIT_ENV = {**{name: value for name, value in os.environ.items() if not name.startswith('GIT_')},
            'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_AUTHOR_NAME': 'a',
            'GIT_AUTHOR_EMAIL': 'a@a', 'GIT_COMMITTER_NAME': 'a', 'GIT_COMMITTER_EMAIL': 'a@a'}
-# what a candidate's dc and dc-disc gates leave, which accept sums: the manifest, 1ST_READ.BIN's final ELF and a disc
+# what a candidate's dc and dc-disc gates leave, which accept sums: the release manifest, the port's manifest,
+# 1ST_READ.BIN's final ELF and a disc
 GATED = {'build/dc/manifest.txt': 'a manifest\n', 'build/dc/link/1st_read/final.elf': 'an ELF\n',
          'build/dc/disc/disc.gdi': 'a gdi\n', 'build/dc/disc/track01.bin': 'a track\n'}
-# the record's sum lines for GATED, in sha256sum's order
-GATED_SUMS = [f'sum      {hashlib.sha256(text.encode()).hexdigest()}  {path}' for path, text in GATED.items()]
+# the record's sum lines for GATED (plus checkout()'s config/jp/SHA256SUMS), in sha256sum's order
+_GATED_MANIFEST = f'{HASH}  orig/1ST_READ.BIN\n'
+GATED_SUMS = [f'sum      {hashlib.sha256(_GATED_MANIFEST.encode()).hexdigest()}  config/jp/SHA256SUMS',
+              *(f'sum      {hashlib.sha256(text.encode()).hexdigest()}  {path}' for path, text in GATED.items())]
 
 
 class Accept(unittest.TestCase):
@@ -2334,7 +2534,8 @@ class Accept(unittest.TestCase):
             stand_in.write_text(GATE_MAKE(make=MAKE, bin=bin))
             stand_in.chmod(0o755)
             for command in (['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'a candidate']):
-                subprocess.run(['git', *command], cwd=root, check=True, stdout=subprocess.DEVNULL)
+                subprocess.run(['git', '-c', 'commit.gpgsign=false', *command], cwd=root, check=True,
+                               stdout=subprocess.DEVNULL)
             commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, check=True, stdout=subprocess.PIPE,
                                     text=True).stdout.strip()
             with mock.patch.object(support, 'MAKE', str(stand_in)):
@@ -2352,7 +2553,7 @@ class Accept(unittest.TestCase):
             gates = (bin / 'gates.txt').read_text().splitlines()
             record = (root / 'build/accept.txt').read_text().splitlines()
         self.assertEqual(gates, [f'-j1 {command}' for command in self.GATES])
-        self.assertEqual(record, [f'commit   {commit}',
+        self.assertEqual(record, [f'commit   {commit}', 'region   jp',
                                   *(f'gate     0  {bin}/make -j1 {command}' for command in self.GATES), *GATED_SUMS,
                                   'accepted'])
         self.assertTrue(output.endswith('\n'.join([*record, ''])), output)
@@ -2365,28 +2566,44 @@ class Accept(unittest.TestCase):
             gates = (bin / 'gates.txt').read_text().splitlines()
             record = (root / 'build/accept.txt').read_text().splitlines()
         self.assertEqual(gates, [f'-j1 REGION=jp {command}' for command in self.GATES])
-        self.assertEqual(record[1:1 + len(gates)], [f'gate     0  {bin}/make -j1 REGION=jp {command}'
+        self.assertEqual(record[2:2 + len(gates)], [f'gate     0  {bin}/make -j1 REGION=jp {command}'
                                                     for command in self.GATES])
 
     def test_runs_only_non_port_gates_for_non_japan_regions(self):
-        # Non-Japan regions cannot run port gates (dc-check, dc, dc-disc, pc, native, engine-test),
-        # so make accept REGION=xx runs lint, all, check and test alone.
-        non_port = ('lint', 'all', 'check', 'test SH_ELF=gcc')
-        with checkout({**SEARCHED, **GATED, **LATER_REGION, '.gitignore': '/build/\n'}) as root, \
-                tempfile.TemporaryDirectory() as bin, mock.patch.dict(os.environ, GIT_ENV, clear=True):
-            stand_in = Path(bin, 'make')
-            stand_in.write_text(GATE_MAKE(make=MAKE, bin=bin))
-            stand_in.chmod(0o755)
-            for command in (['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'a candidate']):
-                subprocess.run(['git', '-c', 'commit.gpgsign=false', *command], cwd=root, check=True,
-                               stdout=subprocess.DEVNULL)
-            with mock.patch.object(support, 'MAKE', str(stand_in)):
-                status, output = make(root, 'accept', 'REGION=xx', path=f'{bin}{os.pathsep}{PATH}')
-            self.assertEqual(status, 0, output)
-            gates = (Path(bin) / 'gates.txt').read_text().splitlines()
-            record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(gates, [f'-j1 REGION=xx {command}' for command in non_port])
-        self.assertEqual(record[-1], 'accepted')
+        # Non-Japan regions run lint, all, check and test alone; test omits SH_ELF unless the caller explicitly
+        # sets it, REGION works from both CLI and environment, and the receipt records region, manifest digest,
+        # build/sums.txt, build/checked.txt, and verified file count.
+        non_jp_artifacts = {'build/sums.txt': f'{HASH}  build/1ST_READ.BIN\n',
+                            'build/checked.txt': 'build/1st_read/src/main.bin\n'}
+        clean_make = ('#!/bin/sh\ncase " $* " in *" accept "*)\n'
+                      '    exec {make} MAKE={bin}/make "$@";; esac\n'
+                      'echo "$*${{REGION+ REGION}}" >> {bin}/gates.txt\n').format
+        for label, args, env, gate_script, expected_test in (
+            ('cli clean (no SH_ELF)', ('REGION=xx',), None, clean_make, 'test'),
+            ('env clean (no SH_ELF)', (), {'REGION': 'xx'}, clean_make, 'test'),
+            ('cli explicit SH_ELF', ('REGION=xx',), None, GATE_MAKE, 'test SH_ELF=gcc'),
+        ):
+            with self.subTest(label), \
+                    checkout({**SEARCHED, **non_jp_artifacts, **LATER_REGION, '.gitignore': '/build/\n'}) as root, \
+                    tempfile.TemporaryDirectory() as bin, mock.patch.dict(os.environ, GIT_ENV, clear=True):
+                stand_in = Path(bin, 'make')
+                stand_in.write_text(gate_script(make=MAKE, bin=bin))
+                stand_in.chmod(0o755)
+                for command in (['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'a candidate']):
+                    subprocess.run(['git', '-c', 'commit.gpgsign=false', *command], cwd=root, check=True,
+                                   stdout=subprocess.DEVNULL)
+                with mock.patch.object(support, 'MAKE', str(stand_in)):
+                    status, output = make(root, 'accept', *args, path=f'{bin}{os.pathsep}{PATH}', env=env)
+                self.assertEqual(status, 0, output)
+                gates = (Path(bin) / 'gates.txt').read_text().splitlines()
+                record = (root / 'build/accept.txt').read_text().splitlines()
+                self.assertEqual(gates, [f'-j1 REGION=xx {g}' for g in ('lint', 'all', 'check', expected_test)])
+                self.assertEqual(record[1], 'region   xx')
+                self.assertTrue(any(line.endswith('  config/xx/SHA256SUMS') for line in record), record)
+                self.assertTrue(any(line.endswith('  build/sums.txt') for line in record), record)
+                self.assertTrue(any(line.endswith('  build/checked.txt') for line in record), record)
+                self.assertIn('verified 1  build/sums.txt', record)
+                self.assertEqual(record[-1], 'accepted')
 
     def test_sums_what_the_gates_built_and_fails_without_accepted_where_one_is_gone(self):
         # sha256sum -c on the sum lines holds the files to the run that passed. With the disc gone, the gates pass but
@@ -2402,8 +2619,9 @@ class Accept(unittest.TestCase):
             status, output = make(root, 'accept', path=path)
             self.assertNotEqual(status, 0, output)
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(len(record), 1 + len(self.GATES))
-        self.assertFalse([line for line in record if not line.startswith(('commit ', 'gate     0  '))], record)
+        self.assertEqual(len(record), 2 + len(self.GATES))
+        self.assertFalse([line for line in record if not line.startswith(('commit ', 'region ', 'gate     0  '))],
+                         record)
 
     def test_a_gate_that_fails_stops_the_run_and_its_record_says_so_and_not_accepted(self):
         # a second run fails at all, after a first that accepted. A third, on a tree that differs from its commit,
@@ -2417,16 +2635,16 @@ class Accept(unittest.TestCase):
             self.assertNotEqual(status, 0, output)
             self.assertEqual((bin / 'gates.txt').read_text().splitlines(), ['-j1 lint', '-j1 all'])
             self.assertEqual((root / 'build/accept.txt').read_text().splitlines(),
-                             [f'commit   {commit}', f'gate     0  {bin}/make -j1 lint',
+                             [f'commit   {commit}', 'region   jp', f'gate     0  {bin}/make -j1 lint',
                               f'gate     2  {bin}/make -j1 all'])
             (bin / 'gates.txt').unlink()
-            (root / 'config/kept.txt').write_text('# a change\n')
+            (root / 'config/jp/kept.txt').write_text('# a change\n')
             status, output = make(root, 'accept', path=path)
             self.assertNotEqual(status, 0, output)
-            self.assertIn(f'changed   M config/kept.txt\nbuild/accept.txt: the tree differs from {commit}\n', output)
+            self.assertIn(f'changed   M config/jp/kept.txt\nbuild/accept.txt: the tree differs from {commit}\n', output)
             self.assertFalse((bin / 'gates.txt').exists())
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(record, [f'commit   {commit}', 'changed   M config/kept.txt'])
+        self.assertEqual(record, [f'commit   {commit}', 'region   jp', 'changed   M config/jp/kept.txt'])
 
     def test_refuses_another_goal(self):
         # make -j runs the goals at once, so accept's gates would race the other goal's writes
@@ -2449,7 +2667,7 @@ class Accept(unittest.TestCase):
             status, output = make(root, 'accept', path=path)
             self.assertNotEqual(status, 0, output)
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(len(record), 1 + len(self.GATES))
+        self.assertEqual(len(record), 2 + len(self.GATES))
         self.assertNotIn('accepted', record)
 
     def test_runs_no_gate_on_an_untracked_file_git_s_configuration_leaves_out(self):
@@ -2461,7 +2679,7 @@ class Accept(unittest.TestCase):
             self.assertNotEqual(status, 0, output)
             self.assertFalse((bin / 'gates.txt').exists())
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(record, [f'commit   {commit}', 'changed  ?? src/a.h'])
+        self.assertEqual(record, [f'commit   {commit}', 'region   jp', 'changed  ?? src/a.h'])
 
 
 class Roots(unittest.TestCase):
@@ -2676,7 +2894,7 @@ class Relink(unittest.TestCase):
                      if line.startswith(('build/relink/1st_read/fixed.txt:', 'build/relink/mod/fixed.txt:')))
         self.assertEqual(len(rules), 2, output[-3000:])
         for rule in rules.values():
-            self.assertIn('config/kept.txt', rule.split())
+            self.assertIn('config/jp/kept.txt', rule.split())
 
 
 class Downloads(unittest.TestCase):
@@ -3141,7 +3359,10 @@ def shells(text):
 
 class Bytecode(unittest.TestCase):
     def test_puts_the_bytecode_of_python_a_shell_runs_under_build(self):
-        # make before 4.4 passes no exported variable to $(shell), so each that runs Python names the prefix itself
+        # make before 4.4 passes no exported variable to $(shell), so each that runs Python names the prefix
+        # itself (or via TOOL_ENV), and each that invokes a project tool passes TOOL_ENV so REGION reaches it too
+        makefile = (ROOT / 'Makefile').read_text()
+        self.assertIn('\nTOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(REGION)\n', makefile)
         calls = [call for path in ('Makefile',
                                    *(p.relative_to(ROOT).as_posix() for p in sorted(ROOT.glob('config/*/compilers.mk'))),
                                    'dc.mk', 'config/gcc.mk')
@@ -3149,7 +3370,9 @@ class Bytecode(unittest.TestCase):
                  if 'python3' in call]
         self.assertTrue(calls)
         for call in calls:
-            self.assertRegex(call, r'PYTHONPYCACHEPREFIX=\$\(PYTHONPYCACHEPREFIX\) python3 ')
+            self.assertRegex(call, r'(PYTHONPYCACHEPREFIX=\$\(PYTHONPYCACHEPREFIX\)|\$\(TOOL_ENV\)) python3 ')
+            if 'tools/' in call or '["tools"]' in call:
+                self.assertIn('$(TOOL_ENV) python3 ', call)
 
 
 class Quiet(unittest.TestCase):
@@ -3185,8 +3408,8 @@ class Test(unittest.TestCase):
         # its two commands and runs neither
         with checkout(SEARCHED) as root:
             status, output = make(root, '-n', 'test')
-        self.assertEqual((status, output), (0, f"MAKE='{MAKE}' PYTHONPATH=tools:tests python3 -m unittest discover "
-                                               '-s tests -q\npython3 tools/vendor.py --check\n'))
+        self.assertEqual((status, output), (0, f"env -u REGION MAKE='{MAKE}' PYTHONPATH=tools:tests python3 -m unittest "
+                                               'discover -s tests -q\nenv -u REGION python3 tools/vendor.py --check\n'))
 
     def test_the_tests_run_the_make_their_environment_names_as_they_start_or_else_make(self):
         # by its path, so that each test runs one make whatever PATH the test gives it

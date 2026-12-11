@@ -298,7 +298,7 @@ def strings(path):
     section."""
     text = content(path).decode('latin-1').replace('\r\n', '\n')
     if ASSEMBLED.match(text):
-        return assembled_strings(text)
+        return assembled_strings(text, path)
     found, sizes, section, directive, string = [], {}, None, None, None
     starts = {}
 
@@ -358,25 +358,46 @@ def strings(path):
     return placed
 
 
-# asmsh listing rows for assembled_strings(): main row, continuation bytes, section header
+# asmsh listing rows for assembled_strings(): section size, main row, continuation bytes, section header
+ASM_SIZE = re.compile(r'(\w+) +REL-(?:CODE|DATA) +([0-9A-F]+)')
 ASM_ROW = re.compile(r' *\d+ ([0-9A-F]{8}) ([0-9A-F]*) +\d+ (.*)$')
 ASM_MORE = re.compile(r' {6}([0-9A-F]{8}) ([0-9A-F]+) *$')
 ASM_SECTION = re.compile(r'\.SECTION +(\w+)')
+ASM_UNSUPPORTED_STRING = re.compile(r'\.(?:SDATA\w*|DATAB(?:\.[WL])?)\b')
 
 
-def assembled_strings(text):
+def assembled_strings(text, path='<listing>'):
     """strings() for an asmsh listing: read string bytes from the code column
-    for each unnamed data label followed by .SDATA/.DATA.B rows."""
-    found, section, string, taking = [], None, None, False
-    for line in text.split('\n'):
+    for each unnamed data label followed by .SDATA/.DATA.B/.DATAB.B rows,
+    validating row and continuation offsets, directives, and section bounds."""
+    found, sizes, section, string, taking, datab = [], {}, None, None, False, None
+    for number, line in enumerate(text.split('\n'), 1):
+        where = f'{path}:{number}'
+        size = ASM_SIZE.match(line)
+        if size:
+            sizes[size.group(1)] = int(size.group(2), 16)
+            continue
         more = ASM_MORE.match(line)
         if more:
             if string is not None and taking:
-                string[2].extend(bytes.fromhex(more.group(2)))
+                offset, hexcode = int(more.group(1), 16), more.group(2)
+                if len(hexcode) % 2:
+                    fail(f'{where}: continuation code {hexcode!r} has odd hex length')
+                raw = bytes.fromhex(hexcode)
+                if datab is not None:
+                    d_start, d_end, d_bytes = datab
+                    if offset < d_start or offset + len(raw) > d_end or raw != d_bytes[offset - d_start:offset - d_start + len(raw)]:
+                        fail(f'{where}: continuation at {offset:08X} disagrees with .DATAB.B bytes')
+                else:
+                    expected = string[1] + len(string[2])
+                    if offset != expected:
+                        fail(f"{where}: continuation starts at {offset:08X}, and its string's bytes end at {expected:08X}")
+                    string[2].extend(raw)
             continue
         row = ASM_ROW.match(line)
         if not row:
             continue
+        datab = None
         offset, code, rest = int(row.group(1), 16), row.group(2), row.group(3).strip()
         begun = ASM_SECTION.match(rest)
         if begun:
@@ -384,13 +405,46 @@ def assembled_strings(text):
             continue
         in_code = section is not None and section.startswith('P')
         if UNNAMED.fullmatch(rest) and not in_code:
-            string, taking = [section, offset, bytearray()], False
+            if section is None:
+                fail(f'{where}: unnamed label outside any section')
+            string, taking = [section, offset, bytearray(), number], False
             found.append(string)
             continue
         op = DIRECTIVE.match(rest)
-        if string is not None and op and op.group(1) in ('.SDATA', '.DATA.B'):
-            string[2].extend(bytes.fromhex(code))
-            taking = True
+        if string is not None and op and op.group(1) in ('.SDATA', '.DATA.B', '.DATAB.B'):
+            kind, operands = op.group(1), op.group(2)
+            expected = string[1] + len(string[2])
+            if offset != expected:
+                fail(f"{where}: {kind} starts at {offset:08X}, and its string's bytes end at {expected:08X}")
+            if kind == '.DATAB.B':
+                if operands.count(',') != 1:
+                    fail(f'{where}: .DATAB.B {operands.strip()}: not a count and a byte')
+                data = bytes([byte(operands.split(',')[1], where)]) * directive_count(operands, where)
+                if code:
+                    if len(code) % 2:
+                        fail(f'{where}: .DATAB.B code {code!r} has odd hex length')
+                    raw = bytes.fromhex(code)
+                    if len(raw) > len(data) or raw != data[:len(raw)]:
+                        fail(f'{where}: .DATAB.B code {code} disagrees with operands {operands.strip()}')
+                string[2].extend(data)
+                datab = (offset, offset + len(data), data)
+                taking = True
+            else:
+                if not code or len(code) % 2:
+                    fail(f'{where}: {kind} has no even-length hex bytes ({code!r})')
+                string[2].extend(bytes.fromhex(code))
+                taking = True
+        elif string is not None and ASM_UNSUPPORTED_STRING.match(rest):
+            fail(f'{where}: unsupported string directive: {rest}')
         else:
             string, taking = None, False
-    return [(section, offset, bytes(data)) for section, offset, data in found if data]
+    nonempty = [entry for entry in found if entry[2]]
+    if nonempty and not sizes:
+        fail(f"{path}: gives no section's size")
+    placed = []
+    for sec, offset, data, number in nonempty:
+        sec = full_section(f'{path}:{number}', sec, sizes, abbreviated=False)
+        if offset + len(data) > sizes[sec]:
+            fail(f'{path}:{number}: its string runs past its section, {sec}, of {sizes[sec]} bytes')
+        placed.append((sec, offset, bytes(data)))
+    return placed

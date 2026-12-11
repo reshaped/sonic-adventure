@@ -12,6 +12,23 @@ typedef enum SYE_CBL_CABLE_TAG {
     SYE_CBL_CABLE_VBS = 3
 } SYE_CBL_CABLE;
 SYE_CBL_CABLE syCblCheckCable(void);
+#if REGION > REGION_JAPAN
+/* the broadcast standard kbCfgGetId's record names */
+typedef enum SYE_CBL_BROADCAST_TAG {
+    SYE_CBL_BROADCAST_NTSC = 0,
+    SYE_CBL_BROADCAST_PAL = 1,
+    SYE_CBL_BROADCAST_PALM = 2,
+    SYE_CBL_BROADCAST_PALN = 3
+} SYE_CBL_BROADCAST;
+/* the display the video cable and the console's broadcast standard call for */
+typedef enum SYE_CBL_TAG {
+    SYE_CBL_NTSC = 0,
+    SYE_CBL_VGA = 1,
+    SYE_CBL_PAL = 2
+} SYE_CBL;
+SYE_CBL_BROADCAST syCblCheckBroadcast(void);
+SYE_CBL syCblCheck(void);
+#endif
 /* return to the boot ROM's menu */
 void syBtExit(void);
 /* have the boot ROM check the disc */
@@ -1047,6 +1064,23 @@ SDE_ERR sdPstmPlay(SDPSTM handle, const SDE_PCM_TYPE pcm_type,
 SDE_ERR sdPstmPlayMw(SDPSTM handle, const SDE_PCM_TYPE pcm_type,
                      const Uint16 freq, const Sint8 priority);
 SDE_ERR sdPstmResetPrm(SDPSTM handle);
+#if REGION > REGION_JAPAN
+/* Middleware wrapper (sd_pstm_reset_prm_mw.c): retail callers pass the
+ * target slot in R5, which the wrapper ignores and tail-calls sdPstmResetPrm */
+SDE_ERR sdPstmResetPrmMw(SDPSTM handle, Sint32 target_slot);
+SDE_ERR sdPstmSetBasePrmMw(SDPSTM handle, Sint32 ch, Sint8 vol, Sint32 pan,
+                           Sint32 fxch, Sint32 fxlev, Sint32 drctlev);
+SDE_ERR sdPstmSetVolMw(SDPSTM handle, const Sint8 target_ch, const Sint8 vol,
+                       const Sint32 fade_time);
+SDE_ERR sdPstmSetDrctLevMw(SDPSTM handle, const Sint8 target_slot,
+                           const Sint8 drct_lev);
+SDE_ERR sdPstmSetFxChMw(SDPSTM handle, const Sint8 target_slot,
+                        const Sint8 fx_in_ch, const Sint8 fx_base_lev);
+SDE_ERR sdPstmSetFxLevMw(SDPSTM handle, const Sint8 target_slot,
+                         const Sint8 fx_lev);
+SDE_ERR sdPstmSetPitchMw(SDPSTM handle, const Sint8 target_slot,
+                         const Sint16 pitch, const Sint32 fade_time);
+#endif
 SDE_ERR sdPstmSetBaseVol(SDPSTM handle, const Sint8 base_vol);
 SDE_ERR sdPstmSetDrctLev(SDPSTM handle, const Sint8 drct_lev);
 SDE_ERR sdPstmSetFxCh(SDPSTM handle, const Sint8 fx_in_ch,

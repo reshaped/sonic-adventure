@@ -10,19 +10,12 @@
 /* the records mwPlyInitSofdec and mwPlyCreateSofdec take, and the options in
  * the second. mwPlyInitSofdec reads none of MWS_PLY_INIT_SFD's fields. of
  * MWS_PLY_CPRM_SFD's fields, only ftype, dtype, work and wksize take effect */
-#else
-/* the records mwPlyInitSofdec and mwPlyCreateSofdec take. mwPlyInitSofdec
- * reads none of MWS_PLY_INIT_SFD's fields. MWS_PLY_CPRM_SFD is the March 1999
- * Sofdec's: mwPlyCreateSofdec sizes the handle by max_bps, max_width,
- * max_height and nfrm_pool_wk, and lays it out in work */
-#endif
 typedef struct {
     Sint32 ftype;
     Sint32 hnmax;
     Sint32 vsync_mhz;
     Sint32 disp_latency;
 } MWS_PLY_INIT_SFD;
-#if REGION <= REGION_JAPAN
 typedef struct {
     Bool first_hpel;
 } MWS_PLY_OPT_SFD;
@@ -38,6 +31,18 @@ typedef struct {
     Sint32 wksize;
 } MWS_PLY_CPRM_SFD;
 #else
+/* the records mwPlyInitSofdec and mwPlyCreateSofdec take in Sofdec 1.12
+ * (mwPly 1.23). when non-null, mwPlyInitSofdec passes mode, frame, count
+ * and latency to mwPlySetDispMode; rsv[4] is the reserved 16-byte tail.
+ * mwPlyCreateSofdec sizes the handle by max_bps, max_width, max_height
+ * and nfrm_pool_wk, and lays it out in work */
+typedef struct {
+    Sint32 mode;
+    Sint32 frame;
+    Sint32 count;
+    Sint32 latency;
+    Sint32 rsv[4];
+} MWS_PLY_INIT_SFD;
 typedef struct {
     Sint32 ftype;
     Sint32 max_bps;
@@ -55,19 +60,28 @@ typedef struct {
 #define MWD_PLY_DTYPE_AUTO 0
 
 void mwPlyPreInitSofdec(void);
-/* a null iprm sets the display latency to 2 frames and the frame rate to
- * 29.97 Hz, the values the player starts with. a record leaves both as they
- * are, whatever it holds. the call invalidates the operand cache and sets CCR
- * to 0x185, which turns both caches on and makes every area copy-back. of the
- * two caches, only the operand cache is in index mode, and its RAM mode is
- * off. the call makes the caller a fiber, and replaces Kamui's wait-vsync
- * callback with a switch to the decoding fiber */
+/* on JP, a null iprm sets the display latency to 2 frames and the frame rate
+ * to 29.97 Hz, and a non-null record leaves both as they are; on US/EU, a
+ * non-null record passes mode, frame, count and latency to mwPlySetDispMode.
+ * the call invalidates the operand cache and sets CCR to 0x185, which turns
+ * both caches on and makes every area copy-back. of the two caches, only the
+ * operand cache is in index mode, and its RAM mode is off. the call makes the
+ * caller a fiber, and replaces Kamui's wait-vsync callback with a switch to
+ * the decoding fiber */
 void mwPlyInitSofdec(MWS_PLY_INIT_SFD *iprm);
 /* it invalidates the operand cache and sets CCR to 0x105, which takes the
  * operand cache out of index mode. it clears Kamui's wait-vsync callback */
 void mwPlyFinishSofdec(void);
+#if REGION > REGION_JAPAN
+/* the bytes of work a player's handle takes for the given stream limits, or
+ * from a create record */
+Sint32 mwPlyCalcWorkSofdec(Sint32 ftype, Sint32 max_bps, Sint32 max_width,
+                           Sint32 max_height, Sint32 nfrm_pool_wk);
+Sint32 mwPlyCalcWorkCprmSfd(MWS_PLY_CPRM_SFD *cprm);
+#endif
 /* a player for cprm, which it copies. cprm->work, of cprm->wksize bytes, must
- * hold 0x2f1160 bytes and outlive the handle. it returns NULL when all 32
+ * outlive the handle; on JP it must hold 0x2f1160 bytes, while US/EU size it
+ * via mwPlyCalcWorkSofdec or mwPlyCalcWorkCprmSfd. it returns NULL when all 32
  * players are in use, or when Sofdec or its stream joint can't be made. a
  * failed joint leaves the new Sofdec handle undestroyed. the player's audio
  * is ADX talk's first stream if that stream is in use at the call. without

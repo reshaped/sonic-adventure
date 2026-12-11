@@ -262,9 +262,7 @@ void demo_set_flags(void)
 }
 
 #if REGION > REGION_JAPAN
-/* a word of stage.c's bss, after voice_language, that has no name yet.
- * at 1, Sonic's and Big's demos play other recordings */
-extern int dat_8c754c04;
+/* at DISPLAY_MODE_PAL50, Sonic's and Big's demos play other recordings */
 #define DEMO_SONIC_OTHER TEXT_8
 #define DEMO_BIG_OTHER TEXT_9
 
@@ -296,7 +294,7 @@ void demo_advance(void)
         switch (character) {
         case CHARACTER_SONIC:
 #if REGION > REGION_JAPAN
-            if (dat_8c754c04 == 1) {
+            if (display_mode == DISPLAY_MODE_PAL50) {
                 loader_read_file(DEMO_SONIC_OTHER, DEMO_RECORDING);
                 break;
             }
@@ -317,7 +315,7 @@ void demo_advance(void)
             break;
         case CHARACTER_BIG:
 #if REGION > REGION_JAPAN
-            if (dat_8c754c04 == 1) {
+            if (display_mode == DISPLAY_MODE_PAL50) {
                 loader_read_file(DEMO_BIG_OTHER, DEMO_RECORDING);
                 break;
             }

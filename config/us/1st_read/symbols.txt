@@ -15067,7 +15067,7 @@
 0x8c01b782  camera_block_move  # retarget: a name US's sources added; verified code binds it here
 0x8c01c432  camera_player_trail  # retarget: a name US's sources added; verified code binds it here
 0x8c01b416  camera_switch_mode  # retarget: a name US's sources added; verified code binds it here
-0x8c754c04  dat_8c754c04  # retarget: a name US's sources added; verified code binds it here
+0x8c754c04  display_mode  # retarget: a name US's sources added; verified code binds it here
 0x8c646eda  kdGetGunLatchedPort  # retarget: a name US's sources added; verified code binds it here
 0x8c646ece  kdGetGunPosition  # retarget: a name US's sources added; verified code binds it here
 0x8c646356  kdInitSystemEx  # retarget: a name US's sources added; verified code binds it here

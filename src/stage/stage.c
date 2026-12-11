@@ -298,10 +298,6 @@ struct later_extra {
 
 /* the camera's paths round each character's clear pose */
 extern struct path amy_clear_path;
-#if REGION > REGION_JAPAN
-/* 1 while the display runs at 50 Hz */
-extern int dat_8c754c04;
-#endif
 extern struct path sonic_clear_path;
 extern struct path e102_clear_path;
 extern struct path knuckles_clear_path;
@@ -3918,7 +3914,7 @@ static int stage_run_action(void)
 #if REGION > REGION_JAPAN
         /* a 50 Hz display steps the game at 60 steps a second as well: every
          * fifth frame, or third at 30 fps, takes an extra step */
-        if (dat_8c754c04 == 1 && frame_step == 0) {
+        if (display_mode == DISPLAY_MODE_PAL50 && frame_step == 0) {
             frames_at_50hz++;
             if (frame_step_count == 2 && frames_at_50hz == 3) {
                 extra++;
@@ -4019,7 +4015,7 @@ static int stage_run_field(void)
 #if REGION > REGION_JAPAN
         /* a 50 Hz display steps the game at 60 steps a second as well: every
          * fifth frame, or third at 30 fps, takes an extra step */
-        if (dat_8c754c04 == 1 && frame_step == 0) {
+        if (display_mode == DISPLAY_MODE_PAL50 && frame_step == 0) {
             frames_at_50hz++;
             if (frame_step_count == 2 && frames_at_50hz == 3) {
                 extra++;

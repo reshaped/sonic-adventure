@@ -140,12 +140,27 @@ GIVEN := $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$v))
 ifneq ($(filter-out $(SETTINGS),$(GIVEN)),)
 $(error $(filter-out $(SETTINGS),$(GIVEN)): make takes no such setting; make help lists those it takes)
 endif
+# Validate REGION before constructing any path or running a parse-time tool.
+# make before 4.4 passes no exported variable to $(shell), so every $(shell)
+# that runs a project tool passes TOOL_ENV, which names both PYTHONPYCACHEPREFIX
+# and REGION. An empty or malformed REGION stops here so no rule can fall back
+# to another release or scan all of offsets/.
+ifeq ($(strip $(REGION)),)
+$(error REGION is empty; config/regions.txt names the supported regions)
+endif
+ifneq ($(REGION),$(strip $(REGION)))
+$(error REGION='$(REGION)': surrounding whitespace is not allowed)
+endif
+ifneq ($(words $(REGION)),1)
+$(error REGION='$(REGION)': must name one region of config/regions.txt)
+endif
+TOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(REGION)
 # What each compiler defines for the build's region: REGION, its row in
 # config/regions.txt, and each region's macro, its own row
 # (TOOLCHAIN.md#regions). tools/regions.py --defines gives them as SHC's
 # -define takes them, and names a REGION that has no row. REGION_CPP is the
 # same as a C preprocessor's options
-REGION_DEFINES := $(shell PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) python3 tools/regions.py --defines)
+REGION_DEFINES := $(shell $(TOOL_ENV) python3 tools/regions.py --defines)
 ifneq ($(.SHELLSTATUS),0)
 $(error REGION=$(REGION): tools/regions.py --defines failed)
 endif
@@ -161,9 +176,16 @@ REGION_CPP = $(addprefix -D,$(subst $(comma), ,$(REGION_DEFINES)))
 # table of offsets of the body source STEM.c. IMAGE_HOMES is the directory
 # of each image the region builds, and SPLITS each one's splits.txt
 CONFIG := config/$(REGION)
-CHAIN := $(shell PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) python3 tools/regions.py --chain)
+CHAIN := $(shell $(TOOL_ENV) python3 tools/regions.py --chain)
+ifneq ($(.SHELLSTATUS),0)
+$(error REGION=$(REGION): tools/regions.py --chain failed)
+endif
+ifneq ($(REGION),$(firstword $(CHAIN)))
+$(error REGION=$(REGION): did not match validated region $(firstword $(CHAIN)))
+endif
+OFFSET_DIR := $(if $(filter $(REGION),$(firstword $(CHAIN))),offsets/$(REGION),$(error REGION=$(REGION): no offset directory))
 image_dir = $(firstword $(wildcard $(patsubst %,config/%/$1,$(CHAIN))) $(CONFIG)/$1)
-offsets_of = $(firstword $(wildcard $(patsubst %,offsets/%/$1.txt,$(CHAIN))) offsets/$(REGION)/$1.txt)
+offsets_of = $(firstword $(wildcard $(patsubst %,offsets/%/$1.txt,$(CHAIN))) $(OFFSET_DIR)/$1.txt)
 IMAGE_HOMES := $(foreach i,$(sort $(notdir $(patsubst %/splits.txt,%,$(wildcard $(patsubst %,config/%/*/splits.txt,$(CHAIN)))))),$(call \
 	image_dir,$i))
 SPLITS := $(addsuffix /splits.txt,$(IMAGE_HOMES))
@@ -178,24 +200,6 @@ REGIONAL := $(filter-out accept clean format help review test,$(or $(MAKECMDGOAL
 HELD := $(strip $(file <build/region.txt))
 ifneq ($(and $(REGIONAL),$(HELD),$(filter-out $(HELD),$(REGION))),)
 $(error build/ holds $(HELD)'s files, and this make builds $(REGION)'s; run make clean first, or build $(REGION) in another checkout)
-endif
-# The tools make downloads where the host runs SHC: wibo and SHC's releases,
-# each that no setting names elsewhere
-PINNED     := $(if $(RUNS_SHC),$(filter tools/%,$(WIBO) $(R10)/shc.exe $(R26)/shc.exe $(R32)/shc.exe $(V51R03)/shc.exe))
-LLVM       := tools/llvm/bin
-CLANG_TOOLS := $(LLVM)/clang-format $(LLVM)/clang-tidy
-# clang-format's output and clang-tidy's checks change between releases, so
-# both are pinned: to these wheels, one release's builds for the host, and
-# to the lines tools/SHA256SUMS gives them, which an install writes to
-# INSTALLED once both tools are in place. Unless both tools are there and
-# INSTALLED holds those lines, make installs the wheels before it runs
-# either tool
-CLANG_FORMAT_WHEEL := tools/llvm/clang_format-22.1.8-py2.py3-none-$(WHEEL).whl
-CLANG_TIDY_WHEEL   := tools/llvm/clang_tidy-22.1.8-py2.py3-none-$(WHEEL).whl
-wheel_sums = awk '$$2 == "$(CLANG_FORMAT_WHEEL)" || $$2 == "$(CLANG_TIDY_WHEEL)"' tools/SHA256SUMS
-INSTALLED  := tools/llvm/wheels.txt
-ifneq ($(wildcard $(CLANG_TOOLS) $(INSTALLED)) $(strip $(file <$(INSTALLED))),$(CLANG_TOOLS) $(INSTALLED) $(strip $(shell $(wheel_sums))))
-UNINSTALLED := $(CLANG_TOOLS)
 endif
 # The goals that build, each of which needs the C compiler and sha256sum
 BUILDING   := $(filter all check progress relink shift offsets dc dc-disc dc-check dc-order pc,$(or $(MAKECMDGOALS),all))
@@ -217,6 +221,13 @@ PORT_GOALS := $(strip $(DC_GOALS) $(ENGINE_GOALS) $(filter pc,$(MAKECMDGOALS)))
 ifneq ($(and $(PORT_GOALS),$(filter-out jp,$(REGION))),)
 $(error make $(firstword $(PORT_GOALS)): the ports build Japan's game, and REGION is $(REGION))
 endif
+# Whole-image relink and shift proofs (and config/jp/kept.txt's fixed-address
+# exceptions) are verified for Japan's disc alone; regional relink/shift are
+# deferred pending retail whole-link verification
+RELINK_GOALS := $(filter relink shift build/relink/%,$(MAKECMDGOALS))
+ifneq ($(and $(RELINK_GOALS),$(filter-out jp,$(REGION))),)
+$(error make $(firstword $(RELINK_GOALS)): relink and shift are verified for Japan's game (REGION=jp) alone, and REGION is $(REGION))
+endif
 # make accept, clean, format, help, lint, review and test compile no object,
 # so they skip tools/deps.py and the objects' .d files, and refresh no tool's
 # stamp
@@ -231,6 +242,57 @@ FROM_DISC  := $(filter all relink shift dc dc-disc dc-order pc build/%,$(COMPILI
 # them in BUILDING, the host check asks for timeout, and for what downloads
 # wibo and SHC's releases where one isn't in place
 SHC_GOALS  := $(if $(RUNS_SHC),$(filter-out dc dc-disc dc-check dc-order pc build/dc/%,$(COMPILING)))
+
+include $(COMPILERS_MK)
+# A source of GAME_ASMCODE_C's takes that route alone, whatever ASMCODE finds
+ASMCODE := $(filter-out $(GAME_ASMCODE_C),$(ASMCODE))
+
+# The directories that hold the sources, as tools/images.py's ROOTS names them
+ROOTS := src sdk modules events loader
+# The tree holds every region's sources, and a build takes those its own
+# region's tables place. $(call placed,TABLES) is each source a row of one
+# of TABLES places, each a splits.txt. ELSEWHERE is each source that another
+# region's tables place and this one's don't, and $(call here,SOURCES) is
+# SOURCES without them: what the build compiles, scans for bodies and
+# checks. A source no region places belongs to them all
+placed = $(sort $(shell awk '{ sub(/#.*/, "") } NF >= 4 && $$1 ~ "/" { print $$1 }' /dev/null $1))
+ELSEWHERE := $(filter-out $(call placed,$(SPLITS)),$(call placed,$(filter-out $(SPLITS),$(wildcard \
+	config/*/*/splits.txt))))
+here = $(filter-out $(ELSEWHERE),$1)
+# SHC's releases, as the settings that name them. Reject contradictory
+# per-release source lists before filtering to the active region, then derive
+# USED_RELEASES from the region's active routes so host checks require only
+# the SHC releases this region actually uses (plus R32 for asmsh/lnk/cnvs)
+RELEASES := R10 R26 R32 V51R03
+$(foreach r,GAME SDK RUNTIME,$(if $(filter $($r_RELEASE),$(RELEASES)),,$(error $(COMPILERS_MK): \
+	$r_RELEASE names the release of a route, one of $(RELEASES))))
+RELEASE_CONFLICTS := $(sort $(foreach r,$(RELEASES),$(filter $($r_C),$(foreach o,$(filter-out $r,$(RELEASES)),$($o_C)))))
+ifneq ($(RELEASE_CONFLICTS),)
+$(error $(COMPILERS_MK): $(RELEASE_CONFLICTS): listed in more than one release ($(RELEASES)))
+endif
+# compilers.mk finds these lists by searching the tree, which holds every
+# region's sources: each keeps the build's
+$(foreach l,INLINE_C ASMCODE KAMUI_C RUNTIME_C MOVIE_SDK LOADER_SDK LOADER_C $(foreach r,$(RELEASES),$r_C),$(eval $l := $$(call here,$$($l))))
+USED_RELEASES := $(sort R32 $(GAME_RELEASE) $(SDK_RELEASE) $(RUNTIME_RELEASE) $(foreach r,$(RELEASES),$(if $($r_C),$r)))
+
+# The tools make downloads where the host runs SHC: wibo and the SHC releases
+# this region's routes use, each that no setting names elsewhere
+PINNED     := $(if $(RUNS_SHC),$(filter tools/%,$(WIBO) $(foreach r,$(USED_RELEASES),$($r)/shc.exe)))
+LLVM       := tools/llvm/bin
+CLANG_TOOLS := $(LLVM)/clang-format $(LLVM)/clang-tidy
+# clang-format's output and clang-tidy's checks change between releases, so
+# both are pinned: to these wheels, one release's builds for the host, and
+# to the lines tools/SHA256SUMS gives them, which an install writes to
+# INSTALLED once both tools are in place. Unless both tools are there and
+# INSTALLED holds those lines, make installs the wheels before it runs
+# either tool
+CLANG_FORMAT_WHEEL := tools/llvm/clang_format-22.1.8-py2.py3-none-$(WHEEL).whl
+CLANG_TIDY_WHEEL   := tools/llvm/clang_tidy-22.1.8-py2.py3-none-$(WHEEL).whl
+wheel_sums = awk '$$2 == "$(CLANG_FORMAT_WHEEL)" || $$2 == "$(CLANG_TIDY_WHEEL)"' tools/SHA256SUMS
+INSTALLED  := tools/llvm/wheels.txt
+ifneq ($(wildcard $(CLANG_TOOLS) $(INSTALLED)) $(strip $(file <$(INSTALLED))),$(CLANG_TOOLS) $(INSTALLED) $(strip $(shell $(wheel_sums))))
+UNINSTALLED := $(CLANG_TOOLS)
+endif
 DOWNLOADS  := $(filter-out $(wildcard $(PINNED)),$(if $(filter $(BUILDING),$(SHC_GOALS)),$(PINNED)) \
 	$(if $(filter lint format,$(MAKECMDGOALS)),$(UNINSTALLED)))
 # The downloads that unpack with tar, as patterns: SHC's releases, which
@@ -269,26 +331,6 @@ check_host = $(if $(call lacking,$1),$(error $(call lacking,$1): not found; see 
 ifeq ($(DC_MK_GOALS),)
 $(call check_host)
 endif
-
-include $(COMPILERS_MK)
-# A source of GAME_ASMCODE_C's takes that route alone, whatever ASMCODE finds
-ASMCODE := $(filter-out $(GAME_ASMCODE_C),$(ASMCODE))
-
-# The directories that hold the sources, as tools/images.py's ROOTS names them
-ROOTS := src sdk modules events loader
-# The tree holds every region's sources, and a build takes those its own
-# region's tables place. $(call placed,TABLES) is each source a row of one
-# of TABLES places, each a splits.txt. ELSEWHERE is each source that another
-# region's tables place and this one's don't, and $(call here,SOURCES) is
-# SOURCES without them: what the build compiles, scans for bodies and
-# checks. A source no region places belongs to them all
-placed = $(sort $(shell awk '{ sub(/#.*/, "") } NF >= 4 && $$1 ~ "/" { print $$1 }' /dev/null $1))
-ELSEWHERE := $(filter-out $(call placed,$(SPLITS)),$(call placed,$(filter-out $(SPLITS),$(wildcard \
-	config/*/*/splits.txt))))
-here = $(filter-out $(ELSEWHERE),$1)
-# compilers.mk finds these lists by searching the tree, which holds every
-# region's sources: each keeps the build's
-$(foreach l,INLINE_C ASMCODE KAMUI_C RUNTIME_C MOVIE_SDK LOADER_SDK LOADER_C,$(eval $l := $$(call here,$$($l))))
 
 # Inline assembly in a module, an event or the loader needs its release and
 # flags shown by a byte match and given by a rule here; stop rather than
@@ -330,7 +372,7 @@ endif
 # tools/tables.py, and stops make where the query fails. A comma outside
 # parentheses in ITEMS would end make's argument, and a single quote the
 # shell's word
-from_tools = $(shell PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) python3 -c 'import sys; sys.path[:0] = ["tools"]; import bodies, images, tables; print(*$1)')$(if $(filter-out 0,$(.SHELLSTATUS)),$(error $1 failed))
+from_tools = $(shell $(TOOL_ENV) python3 -c 'import sys; sys.path[:0] = ["tools"]; import bodies, images, tables; print(*$1)')$(if $(filter-out 0,$(.SHELLSTATUS)),$(error $1 failed))
 # The gen/ ranges the tables place, whose C the build writes from the disc,
 # and the images that place them
 GEN      := $(sort $(call from_tools,(row[0] for path in "$(SPLITS)".split() \
@@ -454,9 +496,14 @@ IMPORTS  := $(wildcard $(call image_dir,1st_read)/imports.txt)
 IMPORTED := $(sort $(foreach i,$(if $(IMPORTS),$(shell awk '{ sub(/#.*/, "") } NF { print $$2 }' $(IMPORTS))),$(call \
 	image_dir,$i)/symbols.txt))
 # An image's tables, and 1ST_READ.BIN's symbols, which other images can use.
-# For 1ST_READ.BIN they include IMPORTS and IMPORTED too
-tables = $(call image_dir,$1)/splits.txt $(call image_dir,$1)/symbols.txt $(call image_dir,1st_read)/symbols.txt \
+# For 1ST_READ.BIN they include IMPORTS and IMPORTED too. table_files gives
+# the resolved config paths; image_tables adds data.txt where present so the
+# per-image record build/tables/$1.txt invalidates only that image when a
+# child override is added or removed (even with an older parent timestamp)
+table_files = $(call image_dir,$1)/splits.txt $(call image_dir,$1)/symbols.txt $(call image_dir,1st_read)/symbols.txt \
 	$(if $(filter 1st_read,$1),$(IMPORTS) $(IMPORTED))
+image_tables = $(call table_files,$1) $(wildcard $(call image_dir,$1)/data.txt)
+tables = $(call table_files,$1) $(if $(COMPILING),build/tables/$1.txt)
 # The image a source reads its bodies from: the first, by name, that links it
 home = $(firstword $(patsubst build/%/$(1:.c=.bin),%,$(filter build/%/$(1:.c=.bin),$(LINKS))))
 # Each binary's name and its file on the disc, and each motion file's.
@@ -485,24 +532,18 @@ R10_ID  := build/tools/r10.id $(WIBO_ID)
 R26_ID  := build/tools/r26.id $(WIBO_ID)
 R32_ID  := build/tools/r32.id $(WIBO_ID)
 V51R03_ID := build/tools/v51r03.id $(WIBO_ID)
-# SHC's releases, as the settings that name them. The region's compilers.mk
-# names each route's: GAME_RELEASE builds the game's route and the gen/
-# ranges; SDK_RELEASE the SDK's, the patched and grafted sources and those
-# with inline assembly; and RUNTIME_RELEASE the C runtime and GD_C. A
-# release's own list there, as R10_C, names each source it builds in place
-# of its route's. $(call release,SOURCE,ROUTE) is the setting that names the
-# release building SOURCE on ROUTE, one of GAME, SDK and RUNTIME, and
-# $(call label,RELEASE) the release's name in a status line
-RELEASES := R10 R26 R32 V51R03
-SHC_IDS := $(sort $(foreach r,$(RELEASES),$($r_ID)))
-$(foreach r,GAME SDK RUNTIME,$(if $(filter $($r_RELEASE),$(RELEASES)),,$(error $(COMPILERS_MK): \
-	$r_RELEASE names the release of a route, one of $(RELEASES))))
+# $(call release,SOURCE,ROUTE) is the setting that names the release building
+# SOURCE on ROUTE, one of GAME, SDK and RUNTIME, and $(call label,RELEASE)
+# the release's name in a status line
+SHC_IDS := $(sort $(foreach r,$(USED_RELEASES),$($r_ID)))
+ALL_SHC_IDS := $(sort $(foreach r,$(RELEASES),$($r_ID)))
 release = $(or $(firstword $(foreach r,$(RELEASES),$(if $(filter $1,$($r_C)),$r))),$($2_RELEASE))
 label = $(subst V,v,$(subst R,r,$1))
 # In a recipe, the setting that names the release of the rule's source on
-# the game's route and on the SDK's
+# the game's, SDK's and runtime's routes
 game_release = $(call release,$<,GAME)
 sdk_release = $(call release,$<,SDK)
+runtime_release = $(call release,$<,RUNTIME)
 # $(call stamps,OBJECTS,ROUTE) has each of OBJECTS, the object of a C source
 # or its stub's, wait for the stamp of the release that builds the source on
 # ROUTE, and for no other's
@@ -516,7 +557,7 @@ stamps = $(foreach r,$(RELEASES),$(foreach o,$(strip $(foreach o,$1,$(if $(filte
 # SHC, and any wibo or file of an SHC release under tools/. A host that runs
 # no SHC refuses one named as a goal, as it does a goal of MATCHING_GOALS
 MATCHING_FILES := $(C_OBJ) $(ASM_OBJ) $(LINKS) $(STUB_LINKS) $(IMAGES) $(RELINKED) $(FIXED) build/relink/fixed.txt \
-	$(BUILT_OFFSETS) $(BUILT_OFFSETS:.txt=.ok) $(SHC_IDS) tools/wibo-% tools/shc-%
+	$(BUILT_OFFSETS) $(BUILT_OFFSETS:.txt=.ok) $(ALL_SHC_IDS) tools/wibo-% tools/shc-%
 $(call refuse_matching,$(MATCHING_FILES))
 
 # $(call refresh,NAME,FILES) writes sha256sum's lines for FILES, each a hash
@@ -750,9 +791,11 @@ check: $(CHECKED) $(BUILT_OFFSETS:.txt=.ok)
 # source's. It names each table it copies or removes
 ## write each body source's table of offsets, in offsets/
 offsets: $(BUILT_OFFSETS)
-	$(Q)for t in $(OFFSETS); do s=$${t#offsets/*/}; cmp -s build/offsets/$$s $$t || { t=offsets/$(REGION)/$$s && \
+	$(if $(filter $(REGION),$(firstword $(CHAIN))),,$(error offsets: invalid REGION=$(REGION)))
+	$(Q)for t in $(OFFSETS); do s=$${t#offsets/*/}; cmp -s build/offsets/$$s $$t || { t=$(OFFSET_DIR)/$$s && \
 		printf '  %-6s %s\n' offset $$t && mkdir -p $${t%/*} && cp build/offsets/$$s $$t; } || exit 1; done
-	$(Q)for t in $(orphaned); do printf '  %-6s %s\n' remove $$t && rm $$t || exit 1; done
+	$(Q)for t in $(orphaned); do case "$$t" in $(OFFSET_DIR)/*.txt) ;; *) echo "$$t: outside $(OFFSET_DIR)" >&2; exit 1;; esac; \
+		printf '  %-6s %s\n' remove $$t && rm $$t || exit 1; done
 
 # dc.mk gives these goals their prerequisites, and dc-disc and dc-order
 # their recipes.
@@ -790,8 +833,8 @@ TEST_MAKE = $(MAKE)
 # Needs neither the disc nor SHC
 ## run the tests, and check the vendored tools' files
 test:
-	$(Q)MAKE=$(call quoted,$(TEST_MAKE)) PYTHONPATH=tools:tests python3 -m unittest discover -s tests $(if $(VERBOSE),-v,-q)
-	$(Q)python3 tools/vendor.py --check
+	$(Q)env -u REGION MAKE=$(call quoted,$(TEST_MAKE)) PYTHONPATH=tools:tests python3 -m unittest discover -s tests $(if $(VERBOSE),-v,-q)
+	$(Q)env -u REGION python3 tools/vendor.py --check
 
 # Lint what changed since the last run that passed: clang-format the files
 # edited since, or all of them when the style or the tool changes, and
@@ -858,7 +901,17 @@ ifneq ($(REGIONAL),)
 $(shell mkdir -p build)$(call keep,build/region.txt,$(REGION))
 endif
 ifneq ($(COMPILING),)
-$(shell mkdir -p build)$(call keep,$(DEFINES_SUB),$(filter -define=%,$(SHCFLAGS)))
+$(call record,$(DEFINES_SUB),$(filter -define=%,$(SHCFLAGS)))
+$(call record,build/compilers.txt,$(COMPILERS_MK))
+NEW_TABLE_RECORDS := $(filter-out $(wildcard $(foreach i,$(notdir $(IMAGE_HOMES)),build/tables/$i.txt)), \
+	$(foreach i,$(notdir $(IMAGE_HOMES)),build/tables/$i.txt))
+ifneq ($(NEW_TABLE_RECORDS),)
+$(shell mkdir -p build/tables)
+endif
+$(foreach i,$(notdir $(IMAGE_HOMES)),$(call keep,build/tables/$i.txt,$(call image_tables,$i)))
+ifneq ($(NEW_TABLE_RECORDS),)
+$(shell TZ=UTC0 touch -t 197001010000 $(NEW_TABLE_RECORDS))
+endif
 endif
 ifneq ($(COMPILING)$(LINTING),)
 $(call record,build/tables.txt,$(sort $(filter config/%,$(TABLES))))
@@ -871,6 +924,7 @@ endif
 $(call stamps,$(GAME_OBJ) $(GAME_STUB_OBJ) $(GAME_ASMCODE_OBJ) $(GAME_ASMCODE_STUB_OBJ),GAME)
 $(call stamps,$(SDK_OBJ) $(SDK_STUB_OBJ) $(PATCHED_OBJ) $(PATCHED_STUB_OBJ) $(GRAFTED_OBJ) $(ASMCODE_OBJ) \
 	$(SDK_ASMCODE_STUB_OBJ),SDK)
+$(call stamps,$(RUNTIME_OBJ) $(GD_OBJ) $(GD_STUB_OBJ),RUNTIME)
 
 # An empty recipe lets a side file its owner writes go missing without
 # stopping make: an object's .d file, which keeps its header dependencies, a
@@ -892,7 +946,7 @@ $(C_OBJ): build/headers.txt
 build/deps.mk: FORCE
 	+$(Q)python3 tools/deps.py build/deps.mk
 
-$(C_OBJ) $(ASM_OBJ): Makefile $(COMPILERS_MK)
+$(C_OBJ) $(ASM_OBJ): Makefile $(COMPILERS_MK) $(if $(COMPILING),build/compilers.txt $(DEFINES_SUB))
 
 $(GAME_OBJ): build/%.obj: %.c
 	@$(call status,$(call label,$(game_release)),$<)
@@ -922,11 +976,11 @@ $(SDK_OBJ): build/%.obj: %.c
 	$(Q)$(call depend,$(SDK_INC))
 	$(Q)$(call shc,$($(sdk_release)),$(SDK_INC),$<,-objectfile=$@ -code=machinecode $(SDK))
 
-$(RUNTIME_OBJ): build/%.obj: %.c $($(RUNTIME_RELEASE)_ID)
-	@$(call status,$(call label,$(RUNTIME_RELEASE)),$<)
+$(RUNTIME_OBJ): build/%.obj: %.c
+	@$(call status,$(call label,$(runtime_release)),$<)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(call depend,$(RUNTIME_INC))
-	$(Q)$(call shc,$($(RUNTIME_RELEASE)),$(RUNTIME_INC),$<,-objectfile=$@ -code=machinecode $(RUNTIME))
+	$(Q)$(call shc,$($(runtime_release)),$(RUNTIME_INC),$<,-objectfile=$@ -code=machinecode $(RUNTIME))
 
 $(PATCHED_OBJ): build/%.obj: %.c build/shckit tools/align.py tools/tool.py $(R32_ID)
 	$(if $(PATCHES),,$(error $<: no PATCHES names the patches shckit applies to it))
@@ -962,11 +1016,11 @@ $(R26_SDK_OBJ): build/%.obj: %.c $(R26_ID)
 	$(Q)$(call depend,$(R26_SDK_INC))
 	$(Q)$(call shc,$(R26),$(R26_SDK_INC),$<,-objectfile=$@ -code=machinecode $(SDK))
 
-$(GD_OBJ): build/%.obj: %.c $($(RUNTIME_RELEASE)_ID)
-	@$(call status,$(call label,$(RUNTIME_RELEASE)),$<)
+$(GD_OBJ): build/%.obj: %.c
+	@$(call status,$(call label,$(runtime_release)),$<)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(call depend,$(GD_INC))
-	$(Q)$(call shc,$($(RUNTIME_RELEASE)),$(GD_INC),$<,-objectfile=$@ -code=machinecode $(SDK))
+	$(Q)$(call shc,$($(runtime_release)),$(GD_INC),$<,-objectfile=$@ -code=machinecode $(SDK))
 
 $(ASMCODE_OBJ): build/%.obj: %.c $(R32_ID)
 	@$(call status,$(call label,$(sdk_release)),$<)
@@ -988,9 +1042,9 @@ CONFIG_TOOLS := tools/config.py $(IMAGE_TOOLS)
 # tools/regions.py, the modules it imports and the table it reads. A tool
 # that reads a source reads it through tools/regions.py, as the build's
 # region compiles it
-REGION_TOOLS := tools/regions.py tools/tables.py tools/tool.py config/regions.txt
+REGION_TOOLS := tools/regions.py tools/csource.py tools/layout.py tools/tables.py tools/tool.py config/regions.txt
 # tools/csource.py and the modules it imports
-C_TOOLS := tools/csource.py tools/layout.py $(REGION_TOOLS)
+C_TOOLS := $(REGION_TOOLS)
 # shckit reads none of asmsh's conditionals. So it takes an assembly source
 # that tests REGION as the build's region assembles it: the source's lines
 # under build/view/, each line of another region's empty, so that each keeps
@@ -1040,34 +1094,38 @@ ACCEPT_STATE = git rev-parse --verify HEAD && git status --porcelain --untracked
 # the game headless from the disc for its count of vsyncs, with no device:
 # the gate holds that the game reaches them. test runs last, so that each
 # GCC test runs with the toolchain the dc gates used
-ACCEPT_MAKE = $(strip $(MAKE) $(filter -j%,$(MAKEFLAGS)) $(if $(filter command line,$(origin REGION)),REGION=$(REGION)))
+ACCEPT_MAKE = $(strip $(MAKE) $(filter -j%,$(MAKEFLAGS)) $(if $(filter command line environment,$(origin REGION)),REGION=$(REGION)))
 ACCEPT_ENV = RETRY_WIBO_TIMEOUT=1
 ifeq ($(REGION),jp)
 ACCEPT_GATES = lint all check $(call quoted,dc-check SH_ELF=$(SH_ELF)) $(call quoted,dc SH_ELF=$(SH_ELF)) \
 	$(call quoted,dc-disc SH_ELF=$(SH_ELF)) pc native $(call quoted,engine-test SH_ELF=$(SH_ELF)) \
 	$(call quoted,test SH_ELF=$(SH_ELF))
-# what the record sums once the gates pass: the manifest, 1ST_READ.BIN's
-# final ELF and each file of the disc, which the dc-disc gate builds anew
-ACCEPT_SUMS = build/dc/manifest.txt build/dc/link/1st_read/final.elf build/dc/disc/*
+# what the record sums once the gates pass: the release manifest, the port's
+# manifest, 1ST_READ.BIN's final ELF and each file of the disc, which the
+# dc-disc gate builds anew
+ACCEPT_SUMS = $(CONFIG)/SHA256SUMS build/dc/manifest.txt build/dc/link/1st_read/final.elf build/dc/disc/*
 else
-# Non-Japan regions run the matching, lint and test gates; the ports build Japan's game.
-ACCEPT_GATES = lint all check $(call quoted,test SH_ELF=$(SH_ELF))
-ACCEPT_SUMS =
+# Non-Japan regions run the matching, lint and test gates; the ports build
+# Japan's game. Pass SH_ELF to test only when the caller explicitly set it.
+ACCEPT_GATES = lint all check $(if $(filter command line environment,$(origin SH_ELF)),$(call quoted,test SH_ELF=$(SH_ELF)),test)
+ACCEPT_SUMS = $(CONFIG)/SHA256SUMS build/sums.txt build/checked.txt
 endif
-ACCEPT_UNSET = MAKEFLAGS MFLAGS MAKELEVEL SH_ELF $(sort $(filter NATIVE NATIVE_%,$(.VARIABLES))) $(GIVEN)
-# accept writes its record to build/accept.txt: HEAD's commit, each gate's
-# status and command as the gate ends, then a line of sha256sum's for each
-# of ACCEPT_SUMS, and accepted once every gate has passed. So sha256sum -c
-# on the sum lines ties a disc to the commit whose gates passed. A record
-# of a tree that differs from HEAD would be false, so accept refuses one
-# before the gates and after them. Before them, the record lists each path
-# that differs. After them, it says only that HEAD or the tree changed. A
-# failed inspection of the tree, a failed sum, or a failed write to the
-# record, stops accept. accept prints the record as it ends
+ACCEPT_UNSET = MAKEFLAGS MFLAGS MAKELEVEL REGION SH_ELF $(sort $(filter NATIVE NATIVE_%,$(.VARIABLES))) $(GIVEN)
+# accept writes its record to build/accept.txt: HEAD's commit, the canonical
+# region, each gate's status and command as the gate ends, then a line of
+# sha256sum's for each of ACCEPT_SUMS (and the verified count for non-JP's
+# build/sums.txt), and accepted once every gate has passed. So sha256sum -c
+# on the sum lines ties the outputs to the commit and region whose gates
+# passed. A record of a tree that differs from HEAD would be false, so accept
+# refuses one before the gates and after them. Before them, the record lists
+# each path that differs. After them, it says only that HEAD or the tree
+# changed. A failed inspection of the tree, a failed sum, or a failed write to
+# the record, stops accept. accept prints the record as it ends
 ## run every gate, lint to engine-test and test, at HEAD
 accept:
 	$(Q)rm -f build/accept.txt && mkdir -p build && state=$$($(ACCEPT_STATE)) || exit 1; \
 	commit=$$(echo "$$state" | head -n 1); echo "commit   $$commit" > build/accept.txt || exit 1; \
+	echo "region   $(REGION)" >> build/accept.txt || exit 1; \
 	if [ "$$state" != "$$commit" ]; then echo "$$state" | sed '1d; s/^/changed  /' | tee -a build/accept.txt; \
 		echo "build/accept.txt: the tree differs from $$commit"; exit 1; fi; \
 	for gate in $(ACCEPT_GATES); do \
@@ -1079,6 +1137,7 @@ accept:
 	state=$$($(ACCEPT_STATE)) || exit 1; [ "$$state" = "$$commit" ] || \
 		{ echo 'changed  HEAD or the tree, as the gates ran' | tee -a build/accept.txt; exit 1; }; \
 	$(if $(ACCEPT_SUMS),sums=$$(sha256sum $(ACCEPT_SUMS)) || exit 1; echo "$$sums" | sed 's/^/sum      /' >> build/accept.txt &&) \
+	$(if $(filter build/sums.txt,$(ACCEPT_SUMS)),echo "verified $$(wc -l < build/sums.txt | tr -d ' ')  build/sums.txt" >> build/accept.txt &&) \
 	echo accepted >> build/accept.txt && cat build/accept.txt
 
 # Each object asmsh assembles depends on its listing, which
@@ -1148,12 +1207,12 @@ $(GAME_ASMCODE_STUB_OBJ): build/stub/%.obj: %.c $(R32_ID)
 	$(Q)$(call asmsh,$(@:.obj=.src),$(ASMFLAGS))
 	$(Q)touch $@
 # A stub of GD_C takes its route, as its source's own object does
-$(GD_STUB_OBJ): build/stub/%.obj: %.c $($(RUNTIME_RELEASE)_ID)
-	@$(call status,$(call label,$(RUNTIME_RELEASE)),$< (stubs))
+$(GD_STUB_OBJ): build/stub/%.obj: %.c
+	@$(call status,$(call label,$(runtime_release)),$< (stubs))
 	$(Q)mkdir -p $(@D)
 	$(Q)$(call depend,$(GD_STUB_INC))
 	$(Q)printf '%s\n' '-objectfile=$@' '-listfile=$(@:.obj=.lis)' '-show=object' '-code=machinecode' $(SDK) > $@.sub
-	$(Q)$(call shc,$($(RUNTIME_RELEASE)),$(GD_STUB_INC),$<,-sub=$@.sub)
+	$(Q)$(call shc,$($(runtime_release)),$(GD_STUB_INC),$<,-sub=$@.sub)
 	$(Q)touch $@
 # A stub of SDK_ASMCODE_C takes its route through assembly, and asmsh's
 # listing, as a patched stub does
@@ -1230,19 +1289,23 @@ endif
 # from the stub's listing, which the stub's object stands for, and from the
 # headers the source's reads name. The table's .ok holds the tracked table
 # to that one, byte for byte
+define hold_offsets
+$(Q)cmp -s $< build/offsets/$*.txt || (echo "$<: differs from build/offsets/$*.txt, which $*.c's stub build gives." \
+	"make offsets writes it on x86 Linux; see TOOLCHAIN.md#stub-and-full-builds"; false)
+$(Q)touch $@
+endef
+offsets_recorded = $(if $(COMPILING),$(call adopted,$1,$2))
 $(BUILT_OFFSETS): build/offsets/%.txt: %.c build/stub/%.obj build/reads/%.d $(DATA_TOOLS)
 	$(Q)python3 tools/data.py --offsets $< build/stub/$*.lis build/reads/$*.d $@
-$(BUILT_OFFSETS:.txt=.ok): build/offsets/%.ok: $$(call offsets_of,$$*) build/offsets/%.txt
-	$(Q)cmp -s $< build/offsets/$*.txt || (echo "$<: differs from build/offsets/$*.txt, which $*.c's stub build gives." \
-		"make offsets writes it on x86 Linux; see TOOLCHAIN.md#stub-and-full-builds"; false)
-	$(Q)touch $@
+$(BUILT_OFFSETS:.txt=.ok): build/offsets/%.ok: $$(call offsets_of,$$*) build/offsets/%.txt $$(call offsets_recorded,$$(call offsets_of,$$*),hold_offsets)
+	$(hold_offsets)
 # A body source with no table stops make where a rule comes to read the
 # table, on any host and under make -n too
 $(filter-out $(wildcard $(OFFSETS)),$(OFFSETS)):
-	$(error $@: missing; it records where $(@:offsets/$(REGION)/%.txt=%.c)'s data sits in the original. make offsets writes it on x86 Linux; a renamed source takes a git mv; see TOOLCHAIN.md#stub-and-full-builds)
-# $(orphaned) is each of the region's tables under offsets/ that is no body
-# source's, as a recipe finds them
-orphaned = $(sort $(filter-out $(OFFSETS),$(shell [ ! -d offsets/$(REGION) ] || find offsets/$(REGION) -name '*.txt')))
+	$(error $@: missing; it records where $(@:$(OFFSET_DIR)/%.txt=%.c)'s data sits in the original. make offsets writes it on x86 Linux; a renamed source takes a git mv; see TOOLCHAIN.md#stub-and-full-builds)
+# $(orphaned) is each of the region's tables under offsets/$(REGION)/ that is
+# no body source's, constrained strictly to the validated OFFSET_DIR
+orphaned = $(if $(filter offsets/%,$(OFFSET_DIR)),$(filter $(OFFSET_DIR)/%.txt,$(sort $(filter-out $(OFFSETS),$(shell [ ! -d $(OFFSET_DIR) ] || find $(OFFSET_DIR) -name '*.txt')))),$(error invalid OFFSET_DIR=$(OFFSET_DIR)))
 
 # A source's object waits for its bodies, which tools/data.py --bodies
 # reads from the disc, finding each by the offset the source's table of
@@ -1388,10 +1451,10 @@ $(RELINKED): build/relink/%.bin: $$(call spliced,$$*) $$(call tables,$$*) tools/
 
 # The shift test, once an image's whole link matches its splice: link it at
 # two shifted bases too, and list the words that keep a value in its span,
-# each with config/kept.txt's reason. relink.py links it at its base again
+# each with $(CONFIG)/kept.txt's reason. relink.py links it at its base again
 # and rewrites build/relink/IMAGE.bin, so it compares that link with the
 # splice again
-$(FIXED): build/relink/%/fixed.txt: build/relink/%.bin config/kept.txt
+$(FIXED): build/relink/%/fixed.txt: build/relink/%.bin $(CONFIG)/kept.txt
 	$(Q)python3 tools/relink.py $* $(call spliced,$*) --shift
 
 build/relink/fixed.txt: $(FIXED)
@@ -1508,10 +1571,10 @@ ifneq ($(RUNS_SHC),)
 # the five stamps as they are, and stops on no wibo or release that isn't
 # there
 $(eval $(call stamp,wibo,$(WIBO),$(WIBO),$(SHC_GOALS)))
-$(eval $(call stamp,r10,$(R10)/shc.exe,$(R10)/*,$(SHC_GOALS)))
-$(eval $(call stamp,r26,$(R26)/shc.exe,$(R26)/*,$(SHC_GOALS)))
-$(eval $(call stamp,r32,$(R32)/shc.exe,$(R32)/*,$(SHC_GOALS)))
-$(eval $(call stamp,v51r03,$(V51R03)/shc.exe,$(V51R03)/*,$(SHC_GOALS)))
+$(if $(filter R10,$(USED_RELEASES)),$(eval $(call stamp,r10,$(R10)/shc.exe,$(R10)/*,$(SHC_GOALS))))
+$(if $(filter R26,$(USED_RELEASES)),$(eval $(call stamp,r26,$(R26)/shc.exe,$(R26)/*,$(SHC_GOALS))))
+$(if $(filter R32,$(USED_RELEASES)),$(eval $(call stamp,r32,$(R32)/shc.exe,$(R32)/*,$(SHC_GOALS))))
+$(if $(filter V51R03,$(USED_RELEASES)),$(eval $(call stamp,v51r03,$(V51R03)/shc.exe,$(V51R03)/*,$(SHC_GOALS))))
 
 tools/wibo-i686:
 	@$(call status,fetch,$@)
@@ -1535,7 +1598,7 @@ else
 # depends on a stamp, as each rule that runs SHC, asmsh, lnk or cnvs does,
 # or on a download, stops make here, under make -n too, and the message
 # names the file
-$(SHC_IDS) tools/wibo-i686: FORCE
+$(ALL_SHC_IDS) tools/wibo-i686: FORCE
 	$(error $(call no_shc,$@))
 tools/shc-%/shc.exe: FORCE
 	$(error $(call no_shc,$@))

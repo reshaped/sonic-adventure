@@ -132,6 +132,42 @@ class Layouts(unittest.TestCase):
         self.assertEqual(eu['SECTION_ALIGNMENTS'][('sdk/shinobi/strt2.c', 'D')], 16)
         self.assertEqual(us['SECTION_ALIGNMENTS'][('sdk/shinobi/strt2.c', 'D')], 8)
 
+    def test_switching_region_updates_disc_paths_and_make_meta(self):
+        with mock.patch.dict(os.environ, {'REGION': 'eu'}):
+            with tree({'config/regions.txt': (ROOT / 'config/regions.txt').read_text(),
+                       'config/us/1st_read/splits.txt': '', 'config/us/movie/splits.txt': '',
+                       'config/us/mod/splits.txt': '', 'config/eu/1st_read/splits.txt': ''}):
+                got = images.files()
+                self.assertEqual(got['movie'], 'SONICAD/MOVIE.BIN')
+                self.assertEqual(got['mod'], 'SONICAD/MOD.PRS')
+                meta = images.make_meta()
+                self.assertIn('dir:SONICAD', meta)
+                self.assertIn('disc:SONICAD/MOVIE.BIN', meta)
+
+    def test_rejects_parentless_region_with_no_layout(self):
+        with tree(PARENTED), mock.patch.dict(os.environ, {'REGION': 'late'}):
+            with self.assertRaisesRegex(SystemExit, r'late: no image layout in tools/images\.py'):
+                images.layout()
+
+    def test_distinguishes_eu_layout_overrides_from_original_byte_differences(self):
+        # EU overrides 14 image layout directories on top of US, while 250 of 255 primary disc files differ in bytes
+        eu_overrides = sorted(p.name for p in (ROOT / 'config/eu').iterdir() if p.is_dir())
+        self.assertEqual(len(eu_overrides), 14)
+        def orig_hashes(region, disc_dir):
+            found = {}
+            for line in (ROOT / f'config/{region}/SHA256SUMS').read_text().splitlines():
+                digest, path = line.split('  ', 1)
+                if path.startswith('orig/'):
+                    found[path[5:].replace(f'{disc_dir}/', 'DIR/')] = digest
+            return found
+        us_hashes = orig_hashes('us', images.layout('us')['DISC_DIR'])
+        eu_hashes = orig_hashes('eu', images.layout('eu')['DISC_DIR'])
+        aliases = {f'DIR/{a}.PRS' for a in images.layout('us')['EVENT_ALIASES']}
+        primary = sorted(set(us_hashes) - aliases)
+        self.assertEqual(len(primary), 255)
+        differ = [p for p in primary if us_hashes[p] != eu_hashes[p]]
+        self.assertEqual(len(differ), 250)
+
     def test_make_meta_reports_dir_disc_aliases_and_motions_in_one_call(self):
         tables = {'config/jp/hero/splits.txt': ('D  0x0cc00000  0x0cc00100\n'
                                                 'gen/hero/d_0cc00000.c  D  0x0cc00000  0x0cc00100\n'),

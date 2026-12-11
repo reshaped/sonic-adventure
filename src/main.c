@@ -7,6 +7,9 @@
 #include <stdlib.h>
 
 #include "advertise/advertise.h"
+#if REGION > REGION_JAPAN
+#include "alertwnd/alertwnd.h"
+#endif
 #include "draw/fade.h"
 #include "draw/model.h"
 #include "draw/text.h"
@@ -51,24 +54,13 @@
 #define ADVERTISE ((struct advertise *)MODULE_AREA)
 #define SUMMARY ((struct summary *)MODULE_AREA)
 #if REGION > REGION_JAPAN
-/* ALERTWND.PRS's head holds the entry points of two screens: the notice
- * that no port holds a memory card, then the choice of a PAL display's frame
- * rate. a screen's step returns 0 until the screen is done */
-struct alert_screen {
-    void (*start)(void);
-    void (*end)(void);
-    int (*step)(void);
-};
-#define CARD_NOTICE ((struct alert_screen *)MODULE_AREA)
-#define PAL_CHOICE                                                             \
-    ((struct alert_screen *)(MODULE_AREA + sizeof(struct alert_screen)))
+/* ALERTWND.PRS's head holds alertwnd_entries, the two boot screens: the
+ * notice that no port holds a memory card, then the choice of a PAL
+ * display's frame rate. a screen's step returns 0 until the screen is done */
+#define ALERTWND ((struct alertwnd_screen *)MODULE_AREA)
+#define CARD_NOTICE (&ALERTWND[ALERTWND_CARD_NOTICE])
+#define PAL_CHOICE (&ALERTWND[ALERTWND_PAL_CHOICE])
 
-/* the display syCblCheck chooses, in US's Shinobi: VGA on a VGA cable, else
- * PAL or NTSC by the console's broadcast standard. sdk/include/shinobi.h
- * doesn't declare it yet */
-enum { SYE_CBL_NTSC = 0, SYE_CBL_VGA = 1, SYE_CBL_PAL = 2 };
-/* NOLINTNEXTLINE(readability-identifier-naming) */
-extern int syCblCheck(void);
 /* the Network SDK's way out to the Dream Passport browser's loader
  * (sdk/network/sg_dpldr.c), which no header in sdk/include declares yet */
 /* NOLINTNEXTLINE(readability-identifier-naming) */
@@ -128,10 +120,6 @@ NJS_FOG_TABLE fog_table;
 static Bool game_leaving = FALSE;
 
 #if REGION > REGION_JAPAN
-/* the display system_boot_init set up: 0 for NTSC, 1 for PAL at 50 frames
- * a second and 2 for VGA. a leave to the console's menu hands it on, and
- * the next boot reads it back. it has no name yet */
-extern int dat_8c754c04;
 /* two US SDK calls of the system's boot block, without a name or a source on
  * this side yet: one hands the console's menu a number at 0x8c008200 with
  * its "SEGA" mark, the other reads it */
@@ -188,8 +176,8 @@ void main(void)
         sbExitSystem();
         loader_entry();
 #else
-        if (cable_mode == 2) {
-            sdk_fn_8c10ba12((Sint16)dat_8c754c04 + 1);
+        if (cable_mode == SYE_CBL_PAL) {
+            sdk_fn_8c10ba12((Sint16)display_mode + 1);
         }
         ntLDBrowser();
         game_init();
@@ -1221,18 +1209,18 @@ void system_boot_init(void)
     cable_mode = syCblCheck();
     if (cable_mode == SYE_CBL_VGA) {
         sbInitSystem(NJD_RESOLUTION_VGA, NJD_FRAMEBUFFER_MODE_RGB565, 1);
-        dat_8c754c04 = 2;
+        display_mode = DISPLAY_MODE_VGA;
     } else {
         Sint16 handed = sdk_fn_8c10ba1e() - 1;
 
         if (handed == 1 || (handed < 0 && cable_mode == SYE_CBL_PAL)) {
             sbInitSystem(RESOLUTION_640X480_PALNI, NJD_FRAMEBUFFER_MODE_RGB565,
                          1);
-            dat_8c754c04 = 1;
+            display_mode = DISPLAY_MODE_PAL50;
         } else {
             sbInitSystem(NJD_RESOLUTION_640x480_NTSCNI,
                          NJD_FRAMEBUFFER_MODE_RGB565, 1);
-            dat_8c754c04 = 0;
+            display_mode = DISPLAY_MODE_NTSC;
         }
     }
     njSetBorderColor(0);

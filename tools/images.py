@@ -203,13 +203,14 @@ LAYOUTS = {'jp': _JP, 'us': _US, 'eu': _EU}
 def layout(region=None):
     """Return the image layout constants for region (or the active build's).
 
-    Walks region's parent chain in config/regions.txt; synthetic regions not in
-    LAYOUTS fall back to Japan's layout.
+    Walks region's parent chain in config/regions.txt and fails if neither
+    region nor any of its parents has a layout entry in LAYOUTS.
     """
-    for name in chain(region):
+    names = chain(region)
+    for name in names:
         if name in LAYOUTS:
             return LAYOUTS[name]
-    return LAYOUTS[DEFAULT]
+    fail(f'{names[0]}: no image layout in tools/images.py (chain: {", ".join(names)})')
 
 
 def extents_of(spec):
@@ -225,11 +226,21 @@ def extents_of(spec):
 
 
 # Bind the active region's layout constants as module-level names.
-_ACTIVE = layout()
+_ACTIVE_REGION = chosen()
+_ACTIVE = layout(_ACTIVE_REGION)
 globals().update(_ACTIVE)
 EXTENTS = extents_of(_ACTIVE)
 # Original disc paths that differ from <DISC_DIR>/<IMAGE>.PRS.
 FILES = {FIRST: '1ST_READ.BIN', LOADER: 'LOADER.BIN', MOVIE: f'{DISC_DIR}/MOVIE.BIN'}
+
+
+def special_files(region=None):
+    """Return {image: orig_relative_path} overrides for region (or active)."""
+    target = chosen() if region is None else region
+    if target == _ACTIVE_REGION:
+        return FILES
+    disc_dir = layout(target)['DISC_DIR']
+    return {FIRST: '1ST_READ.BIN', LOADER: 'LOADER.BIN', MOVIE: f'{disc_dir}/MOVIE.BIN'}
 
 
 def homes(region=None):
@@ -247,9 +258,9 @@ def home(image, region=None):
     return dirs[0] / image
 
 
-def images():
-    """Return every image name described for the active region, sorted."""
-    dirs = homes()
+def images(region=None):
+    """Return every image name described for region (or active), sorted."""
+    dirs = homes(region)
     if not dirs[0].is_dir():
         fail(f"{dirs[0]}/: not found; run tools from the repository's root")
     return sorted({
@@ -259,11 +270,11 @@ def images():
     })
 
 
-def motions():
+def motions(region=None):
     """Return motion file image names (images with sections and no P code), sorted."""
     found = []
-    for name in images():
-        splits = home(name) / 'splits.txt'
+    for name in images(region):
+        splits = home(name, region) / 'splits.txt'
         if not splits.is_file():
             continue
         rowed = [row for _, row in rows(splits)]
@@ -292,24 +303,30 @@ def elsewhere(region=None):
     return placed(set(SHARED.glob('*/*/splits.txt')) - own) - placed(own)
 
 
-def binaries():
+def binaries(region=None):
     """Return binary image names (every image except motion files), sorted."""
-    return sorted(set(images()) - set(motions()))
+    return sorted(set(images(region)) - set(motions(region)))
 
 
-def files():
-    """Return {image: orig_relative_path} for every image of the active region."""
-    return {name: FILES.get(name, f'{DISC_DIR}/{name.upper()}.PRS') for name in images()}
+def files(region=None):
+    """Return {image: orig_relative_path} for every image of region (or active)."""
+    spec = layout(region)
+    disc_dir = spec['DISC_DIR']
+    special = special_files(region)
+    return {name: special.get(name, f'{disc_dir}/{name.upper()}.PRS') for name in images(region)}
 
 
-def make_meta():
+def make_meta(region=None):
     """Return tagged tokens for Makefile's DISC_DIR, DISC, ALIASES and MOTIONS in one pass."""
-    all_images = images()
-    motion_set = set(motions())
-    paths = {name: FILES.get(name, f'{DISC_DIR}/{name.upper()}.PRS') for name in all_images}
+    spec = layout(region)
+    disc_dir = spec['DISC_DIR']
+    special = special_files(region)
+    all_images = images(region)
+    motion_set = set(motions(region))
+    paths = {name: special.get(name, f'{disc_dir}/{name.upper()}.PRS') for name in all_images}
     return [
-        f'dir:{DISC_DIR}',
+        f'dir:{disc_dir}',
         *(f'disc:{paths[name]}' for name in all_images if name not in motion_set),
-        *(f'alias:{DISC_DIR}/{alias}.PRS' for alias in EVENT_ALIASES),
+        *(f'alias:{disc_dir}/{alias}.PRS' for alias in spec['EVENT_ALIASES']),
         *(f'motion:{paths[name]}' for name in sorted(motion_set)),
     ]

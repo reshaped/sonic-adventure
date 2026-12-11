@@ -217,6 +217,37 @@ class Listing(unittest.TestCase):
                     self.assertRaisesRegex(SystemExit, problem):
                 shc_listing.strings(Path('a.lis'))
 
+    def test_assembled_strings_validates_addresses_continuations_datab_and_section_bounds(self):
+        # Real R03/asmsh excerpt: .SDATA with continuation + .DATA.B terminator + .DATAB.B repeated bytes
+        good = assembled_listing([
+            (0, 'L10:'),
+            (0, '.SDATA      "ABCDEFGHIJ"', '4142434445464748'),
+            (8, None, '494A'),
+            (10, ".DATA.B     H'00", '00'),
+            (12, 'L11:'),
+            (12, '.DATAB.B    4,65', '41414141'),
+            (16, ".DATA.B     H'00", '00'),
+        ])
+        with tree({'a.lis': good}):
+            self.assertEqual(shc_listing.strings(Path('a.lis')),
+                             [('D', 0, b'ABCDEFGHIJ\0'), ('D', 12, b'AAAA\0')])
+        # Gap between rows, overlap, continuation offset jump, unsupported directive, and section overflow
+        for label_name, rows, error in (
+            ('gap', [(0, 'L1:'), (0, '.DATA.B     H\'41', '41'), (6, '.DATA.B     H\'00', '00')],
+             r"a\.lis:7: \.DATA\.B starts at 00000006, and its string's bytes end at 00000001$"),
+            ('overlap', [(0, 'L1:'), (0, '.SDATA      "ABCD"', '41424344'), (2, '.DATA.B     H\'00', '00')],
+             r"a\.lis:7: \.DATA\.B starts at 00000002, and its string's bytes end at 00000004$"),
+            ('continuation jump', [(0, 'L1:'), (0, '.SDATA      "ABCDEFGH"', '4142434445464748'), (12, None, '494A')],
+             r"a\.lis:7: continuation starts at 0000000C, and its string's bytes end at 00000008$"),
+            ('unsupported directive', [(0, 'L1:'), (0, '.SDATAZ     "AB"', '414200')],
+             r'a\.lis:6: unsupported string directive: \.SDATAZ'),
+            ('overflow', [(0x1C, 'L1:'), (0x1C, '.SDATA      "ABCDEF"', '414243444546')],
+             r'a\.lis:5: its string runs past its section, D, of 32 bytes$'),
+        ):
+            with self.subTest(label_name), tree({'a.lis': assembled_listing(rows)}), \
+                    self.assertRaisesRegex(SystemExit, error):
+                shc_listing.strings(Path('a.lis'))
+
 
 if __name__ == '__main__':
     unittest.main()

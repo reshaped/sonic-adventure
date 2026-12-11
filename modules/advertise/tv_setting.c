@@ -27,10 +27,6 @@
  * RESOLUTION_640x480_PALNI */
 #define RESOLUTION_640X480_PALNI (NJD_RESOLUTION_640x480_NTSCNI | 0x2)
 
-/* the display system_boot_init set up: 0 for NTSC, 1 for PAL at 50 frames
- * a second and 2 for VGA (main.c). it has no name yet */
-extern int dat_8c754c04;
-
 /* the displays the menu chooses between, as tv_setting_set_display takes
  * them. TV_DISPLAY_NONE changes nothing */
 enum tv_display { TV_DISPLAY_NONE, TV_DISPLAY_50HZ, TV_DISPLAY_60HZ };
@@ -219,13 +215,13 @@ static void tv_setting_set_display(int display, int keep)
         njExitPrint();
         if (display == TV_DISPLAY_50HZ) {
             if (keep) {
-                dat_8c754c04 = 1;
+                display_mode = DISPLAY_MODE_PAL50;
             }
             njChangeSystem(RESOLUTION_640X480_PALNI,
                            NJD_FRAMEBUFFER_MODE_RGB565, 1);
         } else {
             if (keep) {
-                dat_8c754c04 = 0;
+                display_mode = DISPLAY_MODE_NTSC;
             }
             njChangeSystem(NJD_RESOLUTION_640x480_NTSCNI,
                            NJD_FRAMEBUFFER_MODE_RGB565, 1);
@@ -295,8 +291,9 @@ static void tv_setting_run(struct tv_setting *work)
             work->timer = 0;
             work->page++;
             if (work->page >= TEST_PAGES) {
-                tv_setting_set_display(dat_8c754c04 == 1 ? TV_DISPLAY_50HZ
-                                                         : TV_DISPLAY_60HZ,
+                tv_setting_set_display(display_mode == DISPLAY_MODE_PAL50
+                                           ? TV_DISPLAY_50HZ
+                                           : TV_DISPLAY_60HZ,
                                        FALSE);
                 work->state = TV_STATE_MENU;
             }

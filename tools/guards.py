@@ -130,8 +130,12 @@ def check_c(path, text, directives, values, problems):
     lines, found = text.split('\n'), []
     for each in directives:
         names = regional(named(each), values)
-        if each.name in ('define', 'undef') and each.words and regional([each.words[0].text], values):
-            problems.append(f"{path}:{each.line}: #{each.name} of {each.words[0].text}: only a build's flags define it")
+        if each.name in ('define', 'undef') and each.words:
+            if regional([each.words[0].text], values):
+                problems.append(f"{path}:{each.line}: #{each.name} of {each.words[0].text}: only a build's flags define it")
+            elif each.name == 'define' and names:
+                problems.append(f"{path}:{each.line}: #define {each.words[0].text} references REGION or a region's macro; "
+                                'test REGION directly with #if REGION <=, >, == or !=')
         if each.name in (*OPENING, *LATER_GROUPS, 'else', 'endif'):
             test = C[1].fullmatch(lines[each.line - 1]) if names and each.last == each.line else None
             found.append((each.line, each.name, names, test))

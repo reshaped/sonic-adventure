@@ -136,7 +136,12 @@ def named(name):
 
 def chosen():
     """Return the active region name from REGION in the environment, or DEFAULT."""
-    return os.environ.get('REGION') or DEFAULT
+    if 'REGION' not in os.environ:
+        return DEFAULT
+    name = os.environ['REGION']
+    if not name:
+        fail(f'REGION is empty; {REGIONS} names {", ".join(each.name for each in listed())}')
+    return name
 
 
 def region():
@@ -213,9 +218,13 @@ def taken(lines, path, name=None):
     """Return a list of booleans saying whether name compiles each line of path.
 
     Lines belonging to another region and directives of REGION conditionals are
-    False. Fails on unknown region macros or malformed #elif/.AELIF chains.
+    False. For C files, conditional directives are identified via csource.parse()
+    so commented or string-embedded directives are never mistaken for live
+    preprocessor guards. Fails on unknown region macros or malformed #elif/.AELIF
+    chains.
     """
-    conditional, test = ASM if Path(path).suffix == ASSEMBLY else C
+    is_asm = Path(path).suffix == ASSEMBLY
+    conditional, test = ASM if is_asm else C
     table = listed()
     target = chosen() if name is None else name
     value = None
@@ -227,12 +236,30 @@ def taken(lines, path, name=None):
     if value is None:
         fail(f'{target}: no such region; {REGIONS} names {", ".join(each.name for each in table)}')
 
+    c_directives = None
+    if not is_asm:
+        import csource
+        c_conds = {'if', 'ifdef', 'ifndef', 'elif', 'elifdef', 'elifndef', 'else', 'endif'}
+        c_directives = {
+            d.line: d for d in csource.parse('\n'.join(lines)).directives if d.name in c_conds
+        }
+
     # Stack of open conditionals: None for non-REGION conditionals, or
     # (any_earlier_branch_taken, current_branch_taken) for REGION conditionals.
     opened, found = [], []
     for at, line in enumerate(lines, 1):
-        directive, tested = conditional.match(line), test.fullmatch(line)
-        part = directive[1].lower() if directive else None
+        if is_asm:
+            directive = conditional.match(line)
+            part = directive[1].lower() if directive else None
+            tested = test.fullmatch(line) if part else None
+        else:
+            d = c_directives.get(at)
+            part = d.name if d is not None else None
+            tested = test.fullmatch(line) if (d is not None and d.last == at) else None
+            if d is not None and not tested and part in ('if', 'ifdef', 'ifndef', 'elif', 'elifdef', 'elifndef'):
+                words = {w.text for w in d.words}
+                if 'REGION' in words or not values.keys().isdisjoint(words):
+                    fail(f'{path}:{at}: a test of REGION is REGION <=, >, == or != a region\'s macro, alone on its line')
         if tested and tested[3] not in values:
             fail(f'{path}:{at}: {tested[3]}: no region of {REGIONS} has this macro')
         holds = tested and COMPARES[tested[2].upper()](value, values[tested[3]])
@@ -299,17 +326,16 @@ def described(name):
     return f'region {name}'
 
 
-def whose(digest, relpath=None):
-    """Identify which region's config/<r>/SHA256SUMS holds digest for an orig/ file.
-
-    Returns (region_name, orig_relpath) or None if no region matches. When
-    relpath is given (e.g. '1ST_READ.BIN' or 'SONICADV/STG01.PRS'), prefers
-    matching that path or its basename.
+def matches(digest, relpath=None):
+    """Return [(region_name, orig_relpath), ...] for digest in the best matching
+    tier across all regions:
+      1) exact orig_relpath matches (when relpath is given),
+      2) basename matches (when relpath is given),
+      3) any orig/ path matches.
     """
     if not REGIONS.is_file() or not DIGEST.fullmatch(digest):
-        return None
-    wanted_name = Path(relpath).name if relpath else None
-    fallback = None
+        return []
+    all_found = []
     for each in listed():
         sums = Path('config', each.name, 'SHA256SUMS')
         if not sums.is_file():
@@ -318,25 +344,54 @@ def whose(digest, relpath=None):
             if not line.startswith(digest) or len(line) <= 66 or line[64:66] != '  ':
                 continue
             path = line[66:]
-            if not path.startswith('orig/'):
-                continue
-            orig_rel = path[5:]
-            if relpath is None or orig_rel == relpath or Path(orig_rel).name == wanted_name:
-                return each.name, orig_rel
-            if fallback is None:
-                fallback = (each.name, orig_rel)
-    return fallback
+            if path.startswith('orig/'):
+                all_found.append((each.name, path[5:]))
+    if not all_found or relpath is None:
+        return all_found
+    exact = [m for m in all_found if m[1] == relpath]
+    if exact:
+        return exact
+    wanted_name = Path(relpath).name
+    by_name = [m for m in all_found if Path(m[1]).name == wanted_name]
+    return by_name or all_found
+
+
+def whose(digest, relpath=None, current=None):
+    """Identify which region's config/<r>/SHA256SUMS holds digest for an orig/ file.
+
+    Searches all manifests for exact path matches first, then basename matches,
+    then any path. Prefers current among valid ties; returns None when no region
+    matches or when multiple other regions tie ambiguously.
+    """
+    found = matches(digest, relpath)
+    if not found:
+        return None
+    if current is not None:
+        for match in found:
+            if match[0] == current:
+                return match
+    regions_seen = list(dict.fromkeys(r for r, _ in found))
+    if len(regions_seen) == 1:
+        return found[0]
+    return None
 
 
 def other(digest, current=None, relpath=None):
     """Return a hint string if digest belongs to another region's disc, else ''."""
     current = chosen() if current is None else current
-    match = whose(digest, relpath)
-    if match is None or match[0] == current:
+    found = matches(digest, relpath)
+    if not found or any(r == current for r, _ in found):
         return ''
-    found, matched = match
-    return (f'it is {matched} of {described(found)}, and this build is of {described(current)}: '
-            f'run make REGION={found} for that disc')
+    by_region = {}
+    for reg, matched in found:
+        by_region.setdefault(reg, matched)
+    if len(by_region) == 1:
+        reg, matched = next(iter(by_region.items()))
+        return (f'it is {matched} of {described(reg)}, and this build is of {described(current)}: '
+                f'run make REGION={reg} for that disc')
+    choices = ', '.join(f'{matched} of {described(reg)}' for reg, matched in by_region.items())
+    return (f'its bytes match multiple other regions ({choices}), and this build is of {described(current)}: '
+            'identify the disc by its 1ST_READ.BIN')
 
 
 def main(argv):

@@ -5,6 +5,8 @@
 #include <sj.h>
 
 #if REGION > REGION_JAPAN
+#include <sofdec.h>
+
 #include "movie/sdk/mpv.h"
 #endif
 #include "movie/sdk/mwsfd.h"
@@ -261,8 +263,8 @@ void mwPlySfdCalcWorkFrmBuf(Sint32 width, Sint32 height, Sint32 frames,
     *pool = (frames * (luma_width * luma_height * 3 / 2)) + CACHE_LINE;
 }
 
-Sint32 mwPlyCalcWorkSofdec(Sint32 type, Sint32 bps, Sint32 width, Sint32 height,
-                           Sint32 frames)
+Sint32 mwPlyCalcWorkSofdec(Sint32 ftype, Sint32 max_bps, Sint32 max_width,
+                           Sint32 max_height, Sint32 nfrm_pool_wk)
 {
     Sint32 stream;
     Sint32 system;
@@ -273,14 +275,15 @@ Sint32 mwPlyCalcWorkSofdec(Sint32 type, Sint32 bps, Sint32 width, Sint32 height,
     Sint32 adx_ring;
     Sint32 adx_work;
 
-    mwPlySfdCalcWorkStmBuf(type, bps, &stream, &system, &picture, &sound,
+    mwPlySfdCalcWorkStmBuf(ftype, max_bps, &stream, &system, &picture, &sound,
                            &adx_ring, &adx_work);
-    mwPlySfdCalcWorkFrmBuf(width, height, frames, &references, &pool);
+    mwPlySfdCalcWorkFrmBuf(max_width, max_height, nfrm_pool_wk, &references,
+                           &pool);
     return stream + system + picture + sound + references + pool + adx_ring +
            adx_work + CACHE_LINE;
 }
 
-Sint32 mwPlyCalcWorkCprmSfd(struct mwsfd_cprm *cprm)
+Sint32 mwPlyCalcWorkCprmSfd(MWS_PLY_CPRM_SFD *cprm)
 {
     return mwPlyCalcWorkSofdec(cprm->ftype, cprm->max_bps, cprm->max_width,
                                cprm->max_height, cprm->nfrm_pool_wk);
@@ -538,7 +541,7 @@ Sint32 mwPlySfdStart(struct mwsfd_player *ply)
     return 0;
 }
 #else
-void mwPlySfdSetCond(struct mwsfd_player *ply, struct mwsfd_cprm *cprm,
+void mwPlySfdSetCond(struct mwsfd_player *ply, MWS_PLY_CPRM_SFD *cprm,
                      Sint32 vsyncs, Sint32 latency)
 {
     Sint32 disp_vsyncs;

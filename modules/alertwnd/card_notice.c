@@ -51,7 +51,7 @@
 /* the entry table, at the module's start. #pragma section HEAD puts it in
  * DHEAD, SHC's name for HEAD's data. the main loop reads it at MODULE_AREA */
 #pragma section HEAD
-struct alertwnd_screen alertwnd_entries[2] = {
+struct alertwnd_screen alertwnd_entries[ALERTWND_SCREEN_COUNT] = {
     {card_notice_start, card_notice_end, card_notice_step},
     {pal_choice_start, pal_choice_end, pal_choice_step},
 };

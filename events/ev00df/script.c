@@ -5,6 +5,9 @@
 #include "ev00df/sonic_action_1.h"
 #include "event/event.h"
 #include "event/play.h"
+#if REGION > REGION_JAPAN
+#include "main.h"
+#endif
 #include "player/sonic.h"
 #include "player/textures.h"
 #include "shared/chaos6.h"
@@ -74,10 +77,6 @@ extern NJS_TEXLIST ev00df_frog_texlist; /* for the first action Froggy plays */
 extern NJS_OBJECT event_frog_made_object;
 #else
 extern NJS_OBJECT event_frog_made_object[];
-
-/* a word of stage.c's bss, after voice_language, that has no name yet: 1 where
- * the game runs at 50 steps a second. Froggy's motions are chosen by it */
-extern int dat_8c754c04;
 
 /* the event's messages in each language of text_language */
 static const char *ev00df_japanese_messages[5] = {TEXT_1, TEXT_2, TEXT_3,
@@ -275,12 +274,12 @@ void ev00df_script(int phase)
                           1.0F, 0, 8);
         event_play_action(event_get_player(0), ev00df_big_action_3,
                           &big_texlist, 1.0F, EVENT_REPEAT, 4);
-        if (dat_8c754c04 == 0) {
+        if (display_mode == DISPLAY_MODE_NTSC) {
             event_play_motion(ev00df_frog, event_frog_made_object,
                               ev00df_frog_action_3->motion, &event_frog_texlist,
                               1.0F, EVENT_REPEAT, 8);
         }
-        if (dat_8c754c04 == 1) {
+        if (display_mode == DISPLAY_MODE_PAL50) {
             event_play_motion(ev00df_frog, event_frog_made_object,
                               ev00df_frog_action_3->motion, &event_frog_texlist,
                               1.0F, EVENT_REPEAT, 0);
@@ -293,14 +292,14 @@ void ev00df_script(int phase)
         event_clear_motions(event_get_player(0));
         event_clear_motions(ev00df_frog);
         event_wait(6);
-        if (dat_8c754c04 == 1) {
+        if (display_mode == DISPLAY_MODE_PAL50) {
             event_play_motion(ev00df_frog, event_frog_made_object,
                               ev00df_frog_action_0->motion, &event_frog_texlist,
                               0.834F, EVENT_REPEAT, 8);
         }
         event_play_action(event_get_player(0), ev00df_big_action_0,
                           &big_texlist, 1.0F, EVENT_REPEAT, 8);
-        if (dat_8c754c04 == 0) {
+        if (display_mode == DISPLAY_MODE_NTSC) {
             event_play_motion(ev00df_frog, event_frog_made_object,
                               ev00df_frog_action_0->motion, &event_frog_texlist,
                               1.0F, EVENT_REPEAT, 8);

@@ -26,13 +26,6 @@ SDE_ERR sdPstmGetCurAdrMw(SDPSTM handle, Sint8 target_ch, Sint32 *cur_smp_adr);
 SDE_ERR sdPstmSetPanMw(SDPSTM handle, Sint8 target_ch, Sint8 pan,
                        Sint32 fade_time);
 SDE_ERR sdPstmSetUseChMw(SDPSTM handle, Sint8 use_ch);
-SDE_ERR sdPstmResetPrmMw(SDPSTM handle, Sint32 ch);
-SDE_ERR sdPstmSetVolMw(SDPSTM handle, Sint32 ch, Sint32 vol, Sint32 fade_time);
-SDE_ERR sdPstmSetDrctLevMw(SDPSTM handle, Sint32 ch, Sint8 drct_lev);
-SDE_ERR sdPstmSetFxChMw(SDPSTM handle, Sint32 ch, Sint32 fx_in_ch,
-                        Sint32 fx_base_lev);
-SDE_ERR sdPstmSetPitchMw(SDPSTM handle, Sint32 ch, Sint32 pitch,
-                         Sint32 fade_time);
 #endif
 
 #define MWSND_MAX_OBJ 8
@@ -83,9 +76,6 @@ struct MwSnd {
 };
 
 #if REGION > REGION_JAPAN
-SDE_ERR sdPstmSetBasePrmMw(SDPSTM handle, Sint32 ch, Sint32 vol, Sint32 pan,
-                           Sint32 fxch, Sint32 fxlev, Sint32 drctlev);
-SDE_ERR sdPstmSetFxLevMw(SDPSTM handle, Sint32 ch, Sint32 lev);
 SDE_ERR sdMoveSndMemToWrkMem(Sint32 src, void *dst, Sint32 size);
 
 #endif

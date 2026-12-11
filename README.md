@@ -49,7 +49,7 @@ Most of the remaining assembly is handwritten, not compiled from C. Compiler ana
 
 ## Regions
 
-The default release is Japan (`REGION=jp`). Pass `REGION=us` for US 1.005 or `REGION=eu` for Europe 1.003 to any matching build or lint command. All three releases compile from the same source tree, using per-region tables under `config/<region>/` and `offsets/<region>/` ([Regions](TOOLCHAIN.md#regions)). `build/` and `orig/` hold one region at a time; run `make clean` before switching regions. The Dreamcast and PC ports currently build the Japanese release.
+The default release is Japan (`REGION=jp`). Pass `REGION=us` for US 1.005 or `REGION=eu` for Europe 1.003 to any matching build (`make`, `make check`, `make progress`, `make offsets`, `make accept`) or `make lint` command. All three releases compile from the same source tree, using per-region tables under `config/<region>/` and `offsets/<region>/` ([Regions](TOOLCHAIN.md#regions)). `build/` and `orig/` hold one region at a time. `make clean` removes `build/` and preserves `orig/`; because extraction copies missing files only, switching releases also requires replacing the extracted files and `.gdi`/tracks in `orig/`, or using a separate checkout. `make relink`, `make shift`, and the Dreamcast and PC ports currently build and verify the Japanese release (`REGION=jp`) alone.
 
 <details>
 <summary>US 1.005</summary>

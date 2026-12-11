@@ -82,7 +82,7 @@ from pathlib import Path
 from code_ranges import writers
 from config import Config, order
 from images import CONFIG, ZEROED, images
-from kept import KEPT, reasons
+from kept import kept_path, reasons
 from link import define, dos, grouped, place, section, symbols
 from shc_object import definitions, records, references, section_table
 from tables import aligned, hexa, named, rows
@@ -298,15 +298,23 @@ def shifted(config, image, links):
 
 def reviewed(config, kept, rows):
     """kept, the words shifted() finds keeping a value in the image's span,
-    each with the reason of the row of rows, config/kept.txt's for the
-    image, that holds it. Where a word has no row, or a row holds no word,
-    fail, naming each."""
+    each with the reason of the row of rows, config/<region>/kept.txt's for
+    the image, that holds it. Where a row lies outside the image's span, a
+    word has no row, or a row holds no word, fail, naming each."""
+    low, high = config.span()
+    kept_file = kept_path()
     found, used, problems = [], set(), []
+    for start, end, _, where in rows:
+        if start < low or end > high:
+            problems.append(f"{where}: {hexa(start)} to {hexa(end)} lies outside {config.name}'s span "
+                            f'{hexa(low)} to {hexa(high)}')
+    if problems:
+        fail(*problems)
     for address, value, by in kept:
         row = next((row for row in rows if row[0] <= address < row[1]), None)
         if row is None:
             problems.append(f'{config.name}: its word at {hexa(address)}, which {by} writes, keeps {hexa(value)}, '
-                            f'in its span, and {KEPT} gives no reason')
+                            f'in its span, and {kept_file} gives no reason')
             continue
         used.add(row)
         found.append((address, value, by, row[2]))

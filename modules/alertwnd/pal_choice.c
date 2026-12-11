@@ -62,10 +62,6 @@
 /* njInitSystem's 640x480 PAL display, not interlaced, as main.c names it */
 #define RESOLUTION_640X480_PALNI (NJD_RESOLUTION_640x480_NTSCNI | 0x2)
 
-/* the display system_boot_init set up: 0 for NTSC, 1 for PAL at 50 frames
- * a second and 2 for VGA (main.c). it has no name yet */
-extern int dat_8c754c04;
-
 /* the displays the menu chooses between, as pal_choice_set_display takes
  * them. PAL_DISPLAY_NONE changes nothing */
 enum pal_display { PAL_DISPLAY_NONE, PAL_DISPLAY_50HZ, PAL_DISPLAY_60HZ };
@@ -261,13 +257,13 @@ static void pal_choice_set_display(int display, int keep)
         njExitPrint();
         if (display == PAL_DISPLAY_50HZ) {
             if (keep) {
-                dat_8c754c04 = 1;
+                display_mode = DISPLAY_MODE_PAL50;
             }
             njChangeSystem(RESOLUTION_640X480_PALNI,
                            NJD_FRAMEBUFFER_MODE_RGB565, 1);
         } else {
             if (keep) {
-                dat_8c754c04 = 0;
+                display_mode = DISPLAY_MODE_NTSC;
             }
             njChangeSystem(NJD_RESOLUTION_640x480_NTSCNI,
                            NJD_FRAMEBUFFER_MODE_RGB565, 1);
@@ -438,8 +434,9 @@ static void pal_choice_run(struct pal_choice_work *work)
                 work->state = PAL_CHOICE_TEST_START;
                 break;
             default:
-                pal_choice_display =
-                    dat_8c754c04 == 1 ? PAL_DISPLAY_50HZ : PAL_DISPLAY_60HZ;
+                pal_choice_display = display_mode == DISPLAY_MODE_PAL50
+                                         ? PAL_DISPLAY_50HZ
+                                         : PAL_DISPLAY_60HZ;
                 work->mode = PAL_CHOICE_CLOSING;
                 work->state = PAL_CHOICE_DONE;
                 break;
@@ -469,8 +466,9 @@ static void pal_choice_run(struct pal_choice_work *work)
             work->page++;
             if (work->page >= TEST_PAGES) {
                 work->state = PAL_CHOICE_MENU;
-                pal_choice_set_display(dat_8c754c04 == 1 ? PAL_DISPLAY_50HZ
-                                                         : PAL_DISPLAY_60HZ,
+                pal_choice_set_display(display_mode == DISPLAY_MODE_PAL50
+                                           ? PAL_DISPLAY_50HZ
+                                           : PAL_DISPLAY_60HZ,
                                        FALSE);
             }
         }

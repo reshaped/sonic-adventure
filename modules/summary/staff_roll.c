@@ -2387,10 +2387,6 @@ static Uint8 staff_roll_tunes[STORIES] = {
     MUSIC_BIG,   MUSIC_E102,  MUSIC_MAINTHEM,
 };
 /* the steps each story's credits take to scroll the roll's height */
-#if REGION > REGION_JAPAN
-/* set where the game runs at 50 steps a second. main.c holds it */
-extern int dat_8c754c04;
-#endif
 static int staff_roll_steps[STORIES] = {
     15300, 13200, 15300, 17400, 13860, 16020, 15840,
 };
@@ -3238,10 +3234,10 @@ static void stills_show_last(struct task *task)
 
 #if REGION > REGION_JAPAN
 /* the story's staff_roll_steps, or five sixths of them where
- * dat_8c754c04 is 1 */
+ * display_mode is DISPLAY_MODE_PAL50 */
 static int credits_steps(int story)
 {
-    if (dat_8c754c04 == 1) {
+    if (display_mode == DISPLAY_MODE_PAL50) {
         return staff_roll_steps[story] * 50 / 60;
     }
     return staff_roll_steps[story];

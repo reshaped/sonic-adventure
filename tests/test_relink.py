@@ -334,8 +334,8 @@ class Shifted(unittest.TestCase):
 class Reviewed(unittest.TestCase):
     # a.c's word at 0x0c900004 and c.c's at 0x0c900064 keep a value in img's span
     KEPT = [(0x0C900004, 0x0C900000, 'modules/img/a.c'), (0x0C900064, 0x0C900040, 'modules/img/c.c')]
-    ROWS = [(0x0C900000, 0x0C900008, 'two instructions', 'config/kept.txt:1'),
-            (0x0C900064, 0x0C900068, 'a number', 'config/kept.txt:2')]
+    ROWS = [(0x0C900000, 0x0C900008, 'two instructions', 'config/jp/kept.txt:1'),
+            (0x0C900064, 0x0C900068, 'a number', 'config/jp/kept.txt:2')]
 
     def reviewed(self, rows):
         with tree(IMAGE):
@@ -347,23 +347,28 @@ class Reviewed(unittest.TestCase):
 
     def test_rejects_each_word_no_row_holds(self):
         with self.assertRaisesRegex(SystemExit, r'^.*: img: its word at 0x0c900004, which modules/img/a\.c writes, '
-                                                r'keeps 0x0c900000, in its span, and config/kept\.txt gives no reason\n'
+                                                r'keeps 0x0c900000, in its span, and config/jp/kept\.txt gives no reason\n'
                                                 r'.*: img: its word at 0x0c900064, which modules/img/c\.c writes, '
-                                                r'keeps 0x0c900040, in its span, and config/kept\.txt gives no '
+                                                r'keeps 0x0c900040, in its span, and config/jp/kept\.txt gives no '
                                                 r'reason$'):
             self.reviewed([])
 
     def test_holds_no_word_at_a_rows_end(self):
         with self.assertRaisesRegex(SystemExit, r'^.*: img: its word at 0x0c900004, which modules/img/a\.c writes, '
-                                                r'keeps 0x0c900000, in its span, and config/kept\.txt gives no reason\n'
-                                                r'.*: config/kept\.txt:1: no word of img from 0x0c900000 to 0x0c900004 '
+                                                r'keeps 0x0c900000, in its span, and config/jp/kept\.txt gives no reason\n'
+                                                r'.*: config/jp/kept\.txt:1: no word of img from 0x0c900000 to 0x0c900004 '
                                                 r'keeps a value in its span$'):
-            self.reviewed([(0x0C900000, 0x0C900004, 'an instruction', 'config/kept.txt:1'), self.ROWS[1]])
+            self.reviewed([(0x0C900000, 0x0C900004, 'an instruction', 'config/jp/kept.txt:1'), self.ROWS[1]])
 
     def test_rejects_a_row_that_holds_no_word(self):
-        with self.assertRaisesRegex(SystemExit, r'^.*: config/kept\.txt:3: no word of img from 0x0c900068 to '
+        with self.assertRaisesRegex(SystemExit, r'^.*: config/jp/kept\.txt:3: no word of img from 0x0c900068 to '
                                                 r'0x0c90006c keeps a value in its span$'):
-            self.reviewed([*self.ROWS, (0x0C900068, 0x0C90006C, 'a number', 'config/kept.txt:3')])
+            self.reviewed([*self.ROWS, (0x0C900068, 0x0C90006C, 'a number', 'config/jp/kept.txt:3')])
+
+    def test_rejects_a_row_outside_the_image_span(self):
+        with self.assertRaisesRegex(SystemExit, r'config/jp/kept\.txt:3: 0x0c900100 to 0x0c900104 lies outside '
+                                                r"img's span 0x0c900000 to 0x0c9000a0$"):
+            self.reviewed([*self.ROWS, (0x0C900100, 0x0C900104, 'past end', 'config/jp/kept.txt:3')])
 
 
 class Compare(unittest.TestCase):
@@ -583,7 +588,7 @@ class Main(unittest.TestCase):
             data = words(0x0C900020 + shift, 0x0C900040, 0x0C900000 + shift)
             return {**WRITTEN, **{0x0C900060 + at: byte for at, byte in enumerate(data)}}
 
-        files = dict(IMAGE, **{'config/kept.txt': 'img  0x0c900064  a number, not an address\n'})
+        files = dict(IMAGE, **{'config/jp/kept.txt': 'img  0x0c900064  a number, not an address\n'})
         ran, assembled, out, listed = self.relink('--shift', files=files, written=written,
                                                   read='build/relink/img/fixed.txt')
         self.assertEqual([tool for tool, *_ in ran], ['asmsh.exe', *['asmsh.exe', 'lnk.exe', 'cnvs.exe'] * 3])
@@ -601,16 +606,16 @@ class Main(unittest.TestCase):
                                            ('shared', '8c0101a4')])
         self.assertEqual(listed, b'img  0x0c900064  0x0c900040  modules/img/c.c  a number, not an address\n')
         self.assertEqual(out, '  shift  img: each shift moves 2 of its words, and keeps 1 at a value in its span\n')
-        # a reason config/kept.txt gives another image's word is none for img's
-        files['config/kept.txt'] = '1st_read  0x8c0101a0  text\n'
+        # a reason config/jp/kept.txt gives another image's word is none for img's
+        files['config/jp/kept.txt'] = '1st_read  0x8c0101a0  text\n'
         with self.assertRaisesRegex(SystemExit, r'img: its word at 0x0c900064, which modules/img/c\.c writes, keeps '
-                                                r'0x0c900040, in its span, and config/kept\.txt gives no reason$'):
+                                                r'0x0c900040, in its span, and config/jp/kept\.txt gives no reason$'):
             self.relink('--shift', files=files, written=written)
 
     def test_writes_the_shift_report_after_the_image(self):
         # make's rule for fixed.txt takes the image as a prerequisite, so the report written first would leave the
         # image newer, and the next make shift would link again
-        files = dict(IMAGE, **{'config/kept.txt': 'img  0x0c900064  a number, not an address\n'})
+        files = dict(IMAGE, **{'config/jp/kept.txt': 'img  0x0c900064  a number, not an address\n'})
 
         def written(shift):
             data = words(0x0C900020 + shift, 0x0C900040, 0x0C900000 + shift)

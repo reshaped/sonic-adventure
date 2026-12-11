@@ -35,10 +35,6 @@ extern NJS_ACTION frog_kick_action;
 #define SE_FROG_HOOKED 1304
 #endif
 
-/* big.c's BIG_REEL: Big's mode once he has cast, while he doesn't turn the
- * reel */
-#define BIG_REEL 35
-
 /* a bit of the frog's work->flags: its mark draws while it is set */
 #define FROG_MARK 0x100
 

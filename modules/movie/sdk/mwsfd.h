@@ -48,25 +48,11 @@ struct mwsfd_player {
     Float disp_sy;
 };
 #else
-/* the creation parameters as US 1.005 reads them (0x8ced0334, 0x8cecf17c):
- * sofdec.h's MWS_PLY_CPRM_SFD is Japan's, with opt first and no max_bps or
- * nfrm_pool_wk */
-struct mwsfd_cprm {
-    Sint32 ftype;
-    Sint32 max_bps;
-    Sint32 max_width;
-    Sint32 max_height;
-    Sint32 nfrm_pool_wk;
-    Sint8 *work;
-    Sint32 wksize;
-    Sint32 dtype;
-};
-
 struct mwsfd_player {
     MW_PLY_OBJ base;
     Bool used;
     MWE_PLY_STAT stat;
-    struct mwsfd_cprm cprm;
+    MWS_PLY_CPRM_SFD cprm;
     Bool created;
     struct sfd_handle *sfd;
     /* the reader of the movie's file, from mwSfdStartFname until the player
@@ -97,16 +83,6 @@ struct mwsfd_player {
     Float disp_sy;
     /* the stream ring's size, which sets the sectors gsc reads at a time */
     Sint32 stream_size;
-};
-
-/* the display mode mwPlyInitSofdec takes, as US 1.005 reads it (0x8cecfd78):
- * mwPlySetDispMode's four arguments in order. sofdec.h's MWS_PLY_INIT_SFD is
- * Japan's */
-struct mwsfd_iprm {
-    Sint32 mode;
-    Sint32 frame;
-    Sint32 count;
-    Sint32 latency;
 };
 #endif
 
@@ -182,12 +158,6 @@ Sint32 mwSfdIsSkip(struct sfd_handle *handle, Sint32 type, Sint32 time,
  * mwSfdIsSkip as its skip test. returns SFD_SetUsrIsSkipFn's result */
 Sint32 mwPlySfdSetCond(struct mwsfd_player *ply);
 #else
-/* the bytes of work a player's handle takes: mwPlySfdCalcWorkSofdec for a
- * type stream of bps bits a second, and width by height pictures of which
- * frames are pooled. mwPlyCalcWorkCprmSfd takes them from cprm */
-Sint32 mwPlyCalcWorkSofdec(Sint32 type, Sint32 bps, Sint32 width, Sint32 height,
-                           Sint32 frames);
-Sint32 mwPlyCalcWorkCprmSfd(struct mwsfd_cprm *cprm);
 /* set Sofdec up for a file_type stream, an MWSFD_FILE_*, on a clock of tunit
  * ticks a second, with mwPlySfdErrFunc as its error function. returns 0, or
  * the MWSFD_ERR_* code it records. ply is unread */
@@ -202,7 +172,7 @@ struct sfd_handle *mwPlySfdCreate(struct mwsfd_player *ply, Sint32 file_type,
 void mwPlySfdDestroy(struct sfd_handle *sfd);
 /* set the conditions the player gives ply's handle: the draw, display and
  * decode delays are vsyncs * latency blanks */
-void mwPlySfdSetCond(struct mwsfd_player *ply, struct mwsfd_cprm *cprm,
+void mwPlySfdSetCond(struct mwsfd_player *ply, MWS_PLY_CPRM_SFD *cprm,
                      Sint32 vsyncs, Sint32 latency);
 Sint32 mwPlySfdStandby(struct mwsfd_player *ply);
 #endif

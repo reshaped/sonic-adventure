@@ -21,8 +21,8 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | Command | Result |
 |---|---|
 | `make` | Every binary rebuilds byte for byte against the disc, PRS compression and all. |
-| `make relink` | Each binary's objects link in one pass and match its splice byte for byte ([Build model](TOOLCHAIN.md#build-model)). |
-| `make shift` | Each whole link is tested at two shifted bases. Every aligned 32-bit word moves by both shifts or stays unchanged under both; `config/kept.txt` accounts for unchanged values in the binary's span ([Build model](TOOLCHAIN.md#build-model)). |
+| `make relink` | Each binary's objects link in one pass and match its splice byte for byte (`REGION=jp` only; [Build model](TOOLCHAIN.md#build-model)). |
+| `make shift` | Each whole link is tested at two shifted bases. Every aligned 32-bit word moves by both shifts or stays unchanged under both; `config/jp/kept.txt` accounts for unchanged values in the binary's span (`REGION=jp` only; [Build model](TOOLCHAIN.md#build-model)). |
 | `make check` | Without the disc, checks linked-source hashes, imported definitions, tracked offset tables and README.md's numbers. It also checks that every byte of code has a writer. |
 | `make test` | The tests for the tools, builds and ports pass, and the vendored tools match their pins. |
 | `make lint` | C and engine C++ formatting, C diagnostics, `.src` checks, tags ([What lint checks](TAGS.md#what-lint-checks)), guards ([Switches](PORTS.md#switches)), tests of `REGION` ([Regions](TOOLCHAIN.md#regions)), the port's `asm` statements ([SHC's C under GCC](PORTS.md#shcs-c-under-gcc)) and turn-kernel windows ([SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)). |
@@ -33,7 +33,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | `make pc` | Builds the PC game, `play`, from the disc; it doesn't run it ([Native game](ENGINE.md#native-game)). |
 | `make native` | Runs `play` headless for 600 vsyncs with Emerald Coast's first act as the target, and checks that missing startup symbols are rejected ([Starting the game](ENGINE.md#starting-the-game)). |
 | `make engine-test` | Compiles and runs C17 and C++17 code against the engine's C ABI, and runs the engine tests ([Build goals](ENGINE.md#build-goals)). |
-| `make accept` | On a tree matching `HEAD`, runs the matching, Dreamcast and PC gates and writes their results and the Dreamcast port's output hashes to `build/accept.txt`. |
+| `make accept` | On a tree matching `HEAD`, runs the region's gates (`lint`, `all`, `check`, Dreamcast/PC port gates, and `test` for `REGION=jp`; `lint`, `all`, `check`, and `test` for `REGION=us`/`REGION=eu`) and writes the commit, region, gate results, manifest/output hashes, and verified counts to `build/accept.txt`. Does not run `relink` or `shift`. |
 
 **Host and disc requirements:**
 
@@ -47,7 +47,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 What passing doesn't show:
 
 - **`make relink` doesn't check every reference between sources.** If the tables give an address inside the binary for a name that the objects refer to but don't define, the whole link binds the name at that address, as each source's own link does. `make relink V=1 -W tools/relink.py` lists each one ([Build model](TOOLCHAIN.md#build-model)).
-- **`make shift` doesn't rule out fixed addresses in a binary.** A word that keeps a value inside the binary passes where `config/kept.txt` gives a reason, and a reason is a reviewer's reading of the bytes, not a proof. `make shift` leaves other binaries at their original addresses, so it can't tell a hard-coded address into one from a linked reference ([Build model](TOOLCHAIN.md#build-model)).
+- **`make shift` doesn't rule out fixed addresses in a binary.** A word that keeps a value inside the binary passes where `config/jp/kept.txt` gives a reason, and a reason is a reviewer's reading of the bytes, not a proof. `make shift` leaves other binaries at their original addresses, so it can't tell a hard-coded address into one from a linked reference ([Build model](TOOLCHAIN.md#build-model)).
 - **`make check` is not a full rebuild.** It doesn't build any binaries or `gen/` ranges. For a source with initializers from the disc, it checks the [stub build](TOOLCHAIN.md#build-model), which uses placeholders for the data. Only the goals that need the disc check its data.
 - **Lint and review check a tag's form, not its argument** ([Reviewing a tag](TAGS.md#reviewing-a-tag)).
 - **Clang's diagnostics help us read the C; they don't establish a match.** Clang reads the stub's placeholders and never sees inline assembly's instructions. SHC's output and the byte comparisons decide whether the reconstruction matches ([C for SHC](TOOLCHAIN.md#c-for-shc)).
@@ -159,7 +159,7 @@ Source paths can't contain `-`, and file names take one dot ([Running SHC](TOOLC
 
 ## What passing means
 
-`config/jp/SHA256SUMS`, what counts as code, the splice rules and `config/kept.txt` decide what the matching build accepts. The Dreamcast port also relies on its import, census, declaration and ABI tables ([PORTS.md](PORTS.md)); the PC build relies on its recorded stubs and source boundaries ([ENGINE.md](ENGINE.md)). Changing these rules or their exceptions deserves its own review.
+`config/jp/SHA256SUMS`, what counts as code, the splice rules and `config/jp/kept.txt` decide what the matching build accepts. The Dreamcast port also relies on its import, census, declaration and ABI tables ([PORTS.md](PORTS.md)); the PC build relies on its recorded stubs and source boundaries ([ENGINE.md](ENGINE.md)). Changing these rules or their exceptions deserves its own review.
 
 Never update a hash to accept a mismatch. An original file's hash changes only with corrected input evidence. A linked source's or stub build's hash changes only with an explained change, recorded once `make` matches every binary that places the source.
 
@@ -169,7 +169,7 @@ Never update a hash to accept a mismatch. An original file's hash changes only w
 | A linked source's or stub build's hash | Why its bytes changed, and the full matching build passing. |
 | What counts as code | `make progress`'s totals and each affected binary's code counts from `make V=1`, before and after. |
 | The splice rules | A splice that the change turns from pass to fail or fail to pass, and every binary's `make V=1` counts before and after. |
-| A row of `config/kept.txt` | What the word is, read from the bytes, and why no name fits. |
+| A row of `config/jp/kept.txt` | What the word is, read from the bytes, and why no name fits. |
 | An import, hand-off or `uses.txt` row | Which image supplies the name, and which code loads or uses it; for a hand-off, the code that loads the file and starts it. |
 | A `census.txt` row or `vouched` in `data.txt` | What the word represents, and what the code that reads it establishes about its address or value. |
 | A `config/declarations.txt` row or a `CONTRACTS` entry | For a declaration, why GCC still gives the image's value or the game never uses it; for a contract, how GCC's callers meet it or what shows that they never call the function. |

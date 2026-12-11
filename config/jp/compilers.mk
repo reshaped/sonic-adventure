@@ -68,7 +68,7 @@ LOADER_C := $(filter-out $(LOADER_SDK),$(shell find loader -name '*.c'))
 # either, as tools/tags.py reads them: a directive, never a comment or a
 # literal that mentions one. It stops make when tags.py fails, since a
 # partial list would move a source off its route
-inline_asm = $(shell PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) python3 tools/tags.py --inline $1)$(if $(filter-out 0,$(.SHELLSTATUS)),$(error tools/tags.py --inline failed; make can't tell which sources hold inline assembly))
+inline_asm = $(shell $(TOOL_ENV) python3 tools/tags.py --inline $1)$(if $(filter-out 0,$(.SHELLSTATUS)),$(error tools/tags.py --inline failed; make can't tell which sources hold inline assembly))
 INLINE_C := $(call inline_asm,sdk src $(MOVIE_SDK))
 ASMCODE := $(filter-out $(PATCHED_C) $(GRAFTED_C) $(DONOR_C),$(INLINE_C))
 # R26 builds Shinobi's overlay library

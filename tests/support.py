@@ -13,15 +13,17 @@ import tempfile
 import time
 from pathlib import Path
 
-import offsets
-import regions
-import vendor
-from images import EVENT_ALIASES, ROOTS
+# the tests read each tree as Japan's, whatever region the make that runs
+# them builds: tools/regions.py takes the build's from REGION, and images.py
+# reads it at import time
+os.environ.pop('REGION', None)
+
+import offsets  # noqa: E402
+import regions  # noqa: E402
+import vendor  # noqa: E402
+from images import EVENT_ALIASES, ROOTS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-# the tests read each tree as Japan's, whatever region the make that runs
-# them builds: tools/regions.py takes the build's from REGION
-os.environ.pop('REGION', None)
 
 
 @contextlib.contextmanager
@@ -71,7 +73,7 @@ MODULE = {
                               'modules/mod/b.src  P  0x0c900020  0x0c900030\n'
                               'fill  0xff\n'),
     'config/jp/mod/symbols.txt': '0x0c900000  a_init\n0x0c900000  a_start\n0x0c900104  shared\n',
-    'config/kept.txt': '',
+    'config/jp/kept.txt': '',
     'src/main.c': '',
     'modules/mod/a.c': '',
     'modules/mod/b.src': '',
@@ -183,7 +185,7 @@ HASH = '0' * 64
 # the table, and for xx what checkout() gives Japan, its compilers.mk, its
 # SHA256SUMS and MODULE's tables, and Japan's image constants
 REGIONS = 'jp  REGION_JAPAN  Japan  1.007  HDR-0001  1998-12-10  -\n'
-LATER_REGION = {'config/regions.txt': REGIONS + 'xx  REGION_LATER  Later  1.000  XX-0001  1999-10-05  -\n',
+LATER_REGION = {'config/regions.txt': REGIONS + 'xx  REGION_LATER  Later  1.000  XX-0001  1999-10-05  jp\n',
                 'config/xx/compilers.mk': COMPILERS, 'config/xx/SHA256SUMS': f'{HASH}  orig/1ST_READ.BIN\n',
                 **{path.replace('config/jp/', 'config/xx/'): text for path, text in MODULE.items()
                    if path.startswith('config/jp/')}}
@@ -253,7 +255,7 @@ TIMEOUT = shutil.which('timeout')
 PATH = os.environ['PATH'] if TIMEOUT else os.pathsep.join((os.environ['PATH'], stand_in('timeout', UNLIMITED)))
 
 
-def make(root, *args, path=None, uname=LINUX):
+def make(root, *args, path=None, uname=LINUX, env=None):
     """MAKE's status and output, stdout and stderr together, run in root
     with -j1 and then args. make runs in the C locale, so that a host tool's
     messages read as the tests expect. Its PATH is path, or PATH where none
@@ -262,12 +264,14 @@ def make(root, *args, path=None, uname=LINUX):
     test gives another, whichever host runs them. make takes no flags or
     makefiles from the environment, as a make running this or the shell may
     give them, and none of SETTINGS, such as the SH_ELF that names the
-    tests' toolchain."""
-    env = {name: value for name, value in os.environ.items()
-           if name not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'GNUMAKEFLAGS', 'MAKEFILES', *SETTINGS)}
-    env['LC_ALL'] = 'C'
-    env['PATH'] = os.pathsep.join((stand_in('uname', UNAME(uname)), PATH if path is None else path))
-    run = subprocess.run([MAKE, '-j1', *args], cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    tests' toolchain, unless env explicitly supplies them."""
+    given = {name: value for name, value in os.environ.items()
+             if name not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'GNUMAKEFLAGS', 'MAKEFILES', *SETTINGS)}
+    if env:
+        given.update(env)
+    given['LC_ALL'] = 'C'
+    given['PATH'] = os.pathsep.join((stand_in('uname', UNAME(uname)), PATH if path is None else path))
+    run = subprocess.run([MAKE, '-j1', *args], cwd=root, env=given, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True)
     return run.returncode, run.stdout
 

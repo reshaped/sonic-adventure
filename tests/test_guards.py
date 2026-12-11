@@ -114,10 +114,13 @@ class Regions(unittest.TestCase):
                          ['3: a test of REGION in a conditional that opens with none'])
 
     def test_refuses_a_definition_of_REGION_or_a_region_s_macro(self):
-        # a name no region has is a source's own
-        self.assertEqual(regional('#define REGION 1\n#undef REGION_MID\n#define REGION_BASE 0\n'),
+        # a name no region has is a source's own, unless its macro body aliases REGION or a region's macro
+        self.assertEqual(regional('#define REGION 1\n#undef REGION_MID\n#define REGION_BASE 0\n'
+                                  '#define IS_LATER (REGION > REGION_JAPAN)\n'),
                          ["1: #define of REGION: only a build's flags define it",
-                          "2: #undef of REGION_MID: only a build's flags define it"])
+                          "2: #undef of REGION_MID: only a build's flags define it",
+                          "4: #define IS_LATER references REGION or a region's macro; "
+                          'test REGION directly with #if REGION <=, >, == or !='])
 
     def test_holds_a_file_that_tests_REGION_to_conditionals_its_lines_show(self):
         tested = '#if REGION > REGION_MID\nint a;\n#endif\n'

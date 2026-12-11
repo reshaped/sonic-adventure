@@ -146,6 +146,14 @@ extern Float shape_buffer[]; /* the buffer njInitShape takes */
 extern NJS_VIEW view;
 extern NJS_SCREEN screen;
 extern NJS_FOG_TABLE fog_table;
+#if REGION > REGION_JAPAN
+/* the display mode system_boot_init set up (and the PAL choice / TV setting
+ * menus update), stored as a 32-bit int and distinct from SYE_CBL's cable
+ * encoding. a leave to the console's menu hands it on, and the next boot
+ * reads it back */
+enum { DISPLAY_MODE_NTSC = 0, DISPLAY_MODE_PAL50 = 1, DISPLAY_MODE_VGA = 2 };
+extern int display_mode;
+#endif
 
 /* run the game a frame at a time until it leaves, by game_leave or the
  * menus' Internet item. then read LOADER.BIN, end the system and jump to

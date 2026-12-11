@@ -395,7 +395,8 @@ class Slice(unittest.TestCase):
                                 ('engine/tools/refs.py',
                                  sorted(PASSED + ['engine/native/runner.c', 'engine/sa1/records.c'])),
                                 ('engine/tools/asm2c.py', [f'{NATIVE}/asm.c']), ('engine/tools/programs.py', []),
-                                ('tools/tables.py', PASSED), ('engine/tools/stubs.py', [])):
+                                ('tools/tables.py', sorted(PASSED + [f'{NATIVE}/asm.c'])),
+                                ('engine/tools/stubs.py', [])):
             with self.subTest(script=script):
                 written = {path: (root / path).read_text() for path in (f'{NATIVE}/stubs.c', f'{NATIVE}/anchors.txt')}
                 if script == 'tools/tables.py':

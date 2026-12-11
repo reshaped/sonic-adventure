@@ -765,8 +765,8 @@ define dc_offsets
 $(Q)python3 tools/offsets.py $(sort $(BODY_C))
 $(Q)mkdir -p $(@D) && touch $@
 endef
-build/dc/offsets.ok: build/dc/offsets.txt $(OFFSETS) tools/offsets.py tools/regions.py tools/tables.py \
-		tools/tool.py \
+build/dc/offsets.ok: build/dc/offsets.txt $(OFFSETS) tools/offsets.py tools/regions.py tools/csource.py \
+		tools/layout.py tools/tables.py tools/tool.py \
 		$$(call dc_recorded,build/dc/offsets.txt,dc_offsets)
 	@$(call status,offset,$(words $(OFFSETS)) tables)
 	$(dc_offsets)

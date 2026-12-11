@@ -94,17 +94,20 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections import namedtuple
 from pathlib import Path
 
 import memory
-from images import DISC_DIR, EVENT_ALIASES, files, images
+from images import DISC_DIR, EVENT_ALIASES, SHARED, files, images
 from manifest import digest, recorded
+from regions import chosen, other
 from tables import aligned, hexa
 from tool import content, fail, run_child, save, stoppable
 
 GDI = Path('build/gdi')
 OUT = Path('build/dc')
+BOOT = '1ST_READ.BIN'
 # the bytes of a sector of the disc, as build/gdi map counts them
 SECTOR = 2048
 # the two forms of a line of build/gdi map's. NAMED gives a file's or
@@ -373,6 +376,30 @@ def check_rebuilt(disc, check, on_disc, sources, placed, hashes):
     return problems
 
 
+def expected_boot_hash():
+    """Return the expected SHA-256 of orig/1ST_READ.BIN from the active region's SHA256SUMS."""
+    sums_path = SHARED / chosen() / 'SHA256SUMS'
+    for line in content(sums_path).decode(errors='replace').splitlines():
+        parts = line.split('  ', 1)
+        if len(parts) == 2 and parts[1] == f'orig/{BOOT}':
+            return parts[0]
+    fail(f'{sums_path}: no line for orig/{BOOT}')
+
+
+def check_original_boot(original):
+    """Verify original GDI's own 1ST_READ.BIN against the active region's SHA256SUMS."""
+    expected = expected_boot_hash()
+    with tempfile.TemporaryDirectory() as tmp:
+        gdi('extract', original, tmp, BOOT)
+        actual = hashlib.sha256(content(Path(tmp) / BOOT)).hexdigest()
+    if actual != expected:
+        hint = other(actual, relpath=BOOT)
+        problems = [f"{original}: its {BOOT} isn't the original ({actual} != {expected})"]
+        if hint:
+            problems.append(hint)
+        fail(*problems)
+
+
 def build(original, manifest, out):
     """Build the disc at out, from the original's .gdi, original, and the files
     the manifest at manifest names, and check it, as the module docstring
@@ -399,6 +426,7 @@ def build(original, manifest, out):
     problems = check_sized_files(on_disc)
     if problems:
         fail(*problems)
+    check_original_boot(original)
     sizes = {path: len(content(source)) for path, source in sources.items()}
     placed = plan(mapped, sizes)
     edits = [field for path, source in sources.items() for field in ('--replace', path, source)]

@@ -13,7 +13,17 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
+      - name: Check region selection
+        run: PYTHONPATH=tools:tests python3 -m unittest test_make.Region
+        env:
+          PYTHONPYCACHEPREFIX: build/pycache
       - run: make test
+      - name: Preflight matching object
+        run: |
+          make build/1st_read/src/system/sbinit.bin
+          awk '$2 == "build/1st_read/src/system/sbinit.bin"' config/jp/SHA256SUMS | sha256sum -c --quiet -
+        env:
+          RETRY_WIBO_TIMEOUT: '1'
       - name: Check matching objects
         run: make -j"$(nproc)" check
         env:
@@ -36,6 +46,16 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
+      - name: Preflight region selection
+        run: |
+          out=$(make -np help REGION=${{ matrix.region }})
+          printf '%s\n' "$out" | grep -E '^(REGION_DEFINES|CHAIN|COMPILERS_MK|CONFIG) :='
+          printf '%s\n' "$out" | grep -qx 'CONFIG := config/${{ matrix.region }}'
+          printf '%s\n' "$out" | grep -qE '^CHAIN := ${{ matrix.region }}( |$)'
+          make build/1st_read/src/system/sbinit.bin REGION=${{ matrix.region }}
+          awk '$2 == "build/1st_read/src/system/sbinit.bin"' config/${{ matrix.region }}/SHA256SUMS | sha256sum -c --quiet -
+        env:
+          RETRY_WIBO_TIMEOUT: '1'
       - name: Check matching objects
         run: make -j"$(nproc)" check REGION=${{ matrix.region }}
         env:

@@ -1,8 +1,13 @@
 #include <sg_xpt.h>
 #include <shinobi.h>
 
-SDE_ERR sdPstmSetBaseVolMw(SDPSTM handle, const Sint8 target_slot,
-                           const Sint8 base_vol)
+SDE_ERR sdPstmSetBasePrmMw(SDPSTM handle, Sint32 ch, Sint8 vol, Sint32 pan,
+                           Sint32 fxch, Sint32 fxlev, Sint32 drctlev)
 {
-    return sdPstmSetBaseVol(handle, base_vol);
+    (void)ch;
+    (void)pan;
+    (void)fxch;
+    (void)fxlev;
+    (void)drctlev;
+    return sdPstmSetBaseVol(handle, vol);
 }

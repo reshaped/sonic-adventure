@@ -91,7 +91,7 @@ NATIVE_SOURCES := $(call here,$(filter src/% modules/% events/%,$(C_FILES)))
 ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
 $(call record,$(NATIVE)/sources.txt,$(sort $(NATIVE_SOURCES)))
 $(NATIVE)/marked.mk: engine/tools/marks.py engine/dc/dreamcast.h $(NATIVE_SOURCES) $(NATIVE)/sources.txt \
-		$(NATIVE_MK) $(NATIVE)/request.txt
+		$(NATIVE_MK) $(NATIVE)/request.txt $(C_TOOLS) $(IMAGE_TOOLS)
 	@$(call status,marks,$(NATIVE_TREE))
 	$(Q)python3 engine/tools/marks.py tree $(NATIVE_TREE)
 	$(Q)echo '# $(NATIVE_TREE) is current' > $@
@@ -334,7 +334,7 @@ $(eval $(call play_math,$(NATIVE_PLAY_MATH),$$(NATIVE_CC) $$(NATIVE_HOST_CFLAGS)
 # asm2c.py's C, which reaches the game by 32-bit addresses. A function it
 # can't write fails the build
 $(NATIVE)/asm.c: engine/tools/asm2c.py $(foreach f,$(NATIVE_ASM),$(firstword $(subst :, ,$f))) engine/mk/native.mk \
-		$(NATIVE_EXPLORED)
+		$(NATIVE_EXPLORED) $(REGION_TOOLS)
 	@$(call status,asm2c,$@)
 	$(Q)mkdir -p $(@D)
 	$(Q)python3 engine/tools/asm2c.py $@ $(NATIVE_ASM) $(NATIVE_EXPLORING)

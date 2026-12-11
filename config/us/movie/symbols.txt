@@ -996,7 +996,7 @@
 0x8c7a7fe0  movie_display_mode  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
 0x8c7a7fec  movie_game_display_mode  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
 0x8c10b8a6  movie_restore_display  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
-0x8ced02ba  mwPlyCalcWorkCprmSfd  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced02ba  mwPlyCalcWorkSofdec  # modules/movie/sdk/mwsfdsub.c defines it (mwPlyCalcWorkCprmSfd is at 0x8ced0334)
 0x8ced5374  mwmng_error_register_args  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
 # n8-movie: functions and data US code calls across sources that Japan 1.007 has no row for, at the address
 # the defining object and its splits.txt row give

@@ -428,7 +428,9 @@ void mwPlySetDispMode(Sint32 mode, Sint32 frame, Sint32 count, Sint32 latency)
 
 MWPLY mwPlyCreateSofdec(MWS_PLY_CPRM_SFD *cprm)
 {
-    struct mwsfd_cprm *params = (struct mwsfd_cprm *)cprm;
+    /* @hack spelling: local copy of cprm keeps SHC 5.1 R03's register layout
+     * for US/EU mwsfd.bin */
+    MWS_PLY_CPRM_SFD *params = cprm;
     Sint32 i;
     struct mwsfd_player *ply;
     Sint32 stream_size;
@@ -1521,7 +1523,6 @@ void mwPlyInitSofdec(MWS_PLY_INIT_SFD *iprm)
 #else
 void mwPlyInitSofdec(MWS_PLY_INIT_SFD *iprm)
 {
-    struct mwsfd_iprm *params = (struct mwsfd_iprm *)iprm;
     Sint32 error;
 
     mwMngInit();
@@ -1545,9 +1546,8 @@ void mwPlyInitSofdec(MWS_PLY_INIT_SFD *iprm)
                                     mwl_sfd_dec_thread, NULL);
         kmSetWaitVsyncCallback(mwl_sfd_wait_vsync, NULL);
     }
-    if (params != NULL) {
-        mwPlySetDispMode(params->mode, params->frame, params->count,
-                         params->latency);
+    if (iprm != NULL) {
+        mwPlySetDispMode(iprm->mode, iprm->frame, iprm->count, iprm->latency);
     }
     mwg_vcnt = 0;
     mwMngEntryServerFunc(mwSfdExecServer, NULL);

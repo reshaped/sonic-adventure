@@ -34,6 +34,9 @@
 #include "object/common.h"
 #include "object/panel.h"
 #include "path/path.h"
+#if REGION > REGION_JAPAN
+#include "player/big.h"
+#endif
 #include "player/effects.h"
 #include "player/player.h"
 #include "player/target.h"
@@ -65,12 +68,6 @@
  * player's motion, reversed, meets that motion head on */
 #define FACING_TURN 0x2c00
 
-#if REGION > REGION_JAPAN
-/* big.c's BIG_SWIM: Big swimming, whom player_collide_world does not
- * stand on the polygons he touches */
-#define BIG_SWIM 48
-
-#endif
 /* how the wall sweeps mark each contact in contact_flags, which nothing
  * reads: as ground, or as a wall the ball moves into */
 #define CONTACT_GROUND 0x2
