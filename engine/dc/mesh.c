@@ -273,21 +273,37 @@ ALWAYS_INLINE Float plane_y(const struct polygon *polygon, shz_vec3_t n,
 {
     Float offset = -shz_vec3_dot(n, zam_load_vec3(&polygon->vertex[0]));
 
-    return -(pos->x * n.x + pos->z * n.z + offset) / n.y;
+    return -shz_divf(pos->x * n.x + pos->z * n.z + offset, n.y);
+}
+
+/* record a winning candidate surface without normalizing or extracting angles;
+ * finish_surface() normalizes and computes ang_z/ang_x once after the walk */
+ALWAYS_INLINE void take_raw(struct surface *surface, Sint32 flags, Float level,
+                            shz_vec3_t n)
+{
+    mesh_found = TRUE;
+    surface->found = TRUE;
+    surface->flags = flags;
+    surface->level = level;
+    zam_store_vec3(&surface->normal, n);
+}
+
+/* normalize the winning surface's normal and extract its slope angles once */
+ALWAYS_INLINE void finish_surface(struct surface *surface)
+{
+    shz_vec3_t n = shz_vec3_normalize(zam_load_vec3(&surface->normal));
+
+    zam_store_vec3(&surface->normal, n);
+    surface->ang_z = (Angle)(-((Float)atan2(n.x, n.y) * ANGLE_PER_RADIAN));
+    surface->ang_x = (Angle)(asinf(n.z) * ANGLE_PER_RADIAN);
 }
 
 /* fill surface as mesh.h describes a surface the search takes */
 ALWAYS_INLINE void take(struct surface *surface, Sint32 flags, Float level,
                         shz_vec3_t n)
 {
-    mesh_found = TRUE;
-    surface->found = TRUE;
-    surface->flags = flags;
-    surface->level = level;
-    n = shz_vec3_normalize(n);
-    zam_store_vec3(&surface->normal, n);
-    surface->ang_z = (Angle)(-((Float)atan2(n.x, n.y) * ANGLE_PER_RADIAN));
-    surface->ang_x = (Angle)(asinf(surface->normal.z) * ANGLE_PER_RADIAN);
+    take_raw(surface, flags, level, n);
+    finish_surface(surface);
 }
 
 /* TRUE where the polygon is near pos, as MESH_MARGIN says */
@@ -335,14 +351,15 @@ static void test_floor(void *test_query, const struct polygon *polygon,
         !(query->floor.level - n.y > shz_fabsf(level - n.y))) {
         return;
     }
-    take(&query->floor, flags, level, n);
+    take_raw(&query->floor, flags, level, n);
 }
 
 /* a level over the point's y replaces above when it is no higher, or above
  * has none; one at or under replaces below when it is higher, or below has
  * none */
-void mesh_test_heights(struct height_query *query,
-                       const struct polygon *polygon, Sint32 flags)
+ALWAYS_INLINE void test_heights_core(struct height_query *query,
+                                     const struct polygon *polygon,
+                                     Sint32 flags, Bool finish)
 {
     struct surface *surface;
     shz_vec3_t n;
@@ -367,13 +384,23 @@ void mesh_test_heights(struct height_query *query,
             return;
         }
     }
-    take(surface, flags, level, n);
+    if (finish) {
+        take(surface, flags, level, n);
+    } else {
+        take_raw(surface, flags, level, n);
+    }
+}
+
+void mesh_test_heights(struct height_query *query,
+                       const struct polygon *polygon, Sint32 flags)
+{
+    test_heights_core(query, polygon, flags, TRUE);
 }
 
 static void test_heights(void *query, const struct polygon *polygon,
                          Sint32 flags)
 {
-    mesh_test_heights(query, polygon, flags);
+    test_heights_core(query, polygon, flags, FALSE);
 }
 
 /* the mesh in collision_mesh_list whose object is object, or null */
@@ -401,13 +428,17 @@ ALWAYS_INLINE void walk(struct polygon *polygon, Bool back, Float low,
                         void *query, Sint32 flags)
 {
     do {
+        struct polygon *next;
+
         if (back ? low > polygon->center.z : !(high > polygon->center.z)) {
             return;
         }
+        next = back ? polygon->prev : polygon->next;
+        SHZ_PREFETCH(next);
         if (polygon_near(polygon, pos)) {
             test(query, polygon, flags);
         }
-        polygon = back ? polygon->prev : polygon->next;
+        polygon = next;
     } while (polygon != NULL);
 }
 
@@ -439,6 +470,9 @@ Bool polygon_find_floor(struct floor_query *query, NJS_OBJECT *object,
         if (!(mesh->last->center.z > high)) {
             walk(mesh->last, TRUE, low, high, &at, test_floor, query,
                  mesh->flags);
+            if (mesh_found) {
+                finish_surface(&query->floor);
+            }
             return mesh_found;
         }
         do {
@@ -451,6 +485,9 @@ Bool polygon_find_floor(struct floor_query *query, NJS_OBJECT *object,
         } while (before);
     }
     walk(polygon, FALSE, low, high, &at, test_floor, query, mesh->flags);
+    if (mesh_found) {
+        finish_surface(&query->floor);
+    }
     return mesh_found;
 }
 
@@ -490,6 +527,12 @@ Bool mesh_find_heights(struct height_query *query, struct collision_mesh *mesh)
         if (!(mesh->last->center.z > high)) {
             walk(mesh->last, TRUE, low, high, &at, test_heights, query,
                  mesh->flags);
+            if (query->below.found) {
+                finish_surface(&query->below);
+            }
+            if (query->above.found) {
+                finish_surface(&query->above);
+            }
             return mesh_found;
         }
         do {
@@ -497,6 +540,12 @@ Bool mesh_find_heights(struct height_query *query, struct collision_mesh *mesh)
         } while (low > polygon->center.z);
     }
     walk(polygon, FALSE, low, high, &at, test_heights, query, mesh->flags);
+    if (query->below.found) {
+        finish_surface(&query->below);
+    }
+    if (query->above.found) {
+        finish_surface(&query->above);
+    }
     return mesh_found;
 }
 

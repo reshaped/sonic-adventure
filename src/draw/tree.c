@@ -3,6 +3,11 @@
 
 #include "draw/model.h"
 #include "draw/tree.h"
+#ifdef NONMATCHING
+/* FRAME_DRAWS and event_skipping for skipping held-step tree walks */
+#include "system/frame.h"
+#include "system/port.h"
+#endif
 
 /* the evalflags bits that each spare a node one move: its translation,
  * its rotation or its scale */
@@ -129,6 +134,14 @@ static void draw_nodes(NJS_OBJECT *node)
 
 void draw_tree(NJS_OBJECT *object)
 {
+#ifdef NONMATCHING
+    /* faster: skip matrix push/translate/rotate/scale/pop traversal on held
+     * steps or skipped events when every leaf draw_model_nested would return
+     * immediately */
+    if (!FRAME_DRAWS() || event_skipping) {
+        return;
+    }
+#endif
     njGetkmPointer();
     draw_nodes(object);
     njSetkmPointer();

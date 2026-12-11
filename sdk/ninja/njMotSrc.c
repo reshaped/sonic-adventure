@@ -43,6 +43,12 @@ static void find_motion_key(void *keys, Uint32 count, Uint32 *index)
  * the span between its keys, and the steps find their key inline */
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+/* faster: include SH4ZAM FIPR dot/weight helpers for US/EU motion */
+#include "ninja/njmotion_zam.h"
+#endif
+#endif
 
 /* the node steps, by the count of factors in an entry; the shape node steps,
  * by _nj_mot_shape_data_cnt_; and the interpolations of each table: the
@@ -201,6 +207,28 @@ static void linear_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
  * toward 0 */
 static void linear_floats(NJS_MKEY_F *keys, Uint32 index, Uint32 nb, Float *out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: branch wrap avoids __udivsi3 modulo and shz_divf_fsrra replaces
+     * FDIV; span > 0 guarantees a positive denominator */
+    {
+        NJS_MKEY_F *key = &keys[index];
+        NJS_MKEY_F *next = &keys[index + 1 < nb ? index + 1 : 0];
+        Sint32 span = (Sint32)(next->keyframe - key->keyframe);
+        Float t = _nj_motion_data_info_.frame - (Float)key->keyframe;
+        Float s;
+
+        if (span > 0) {
+            t = shz_divf_fsrra(t, (Float)span);
+        }
+        s = 1.0F - t;
+        out[0] = (key->key[0] * s) + (next->key[0] * t);
+        out[1] = (key->key[1] * s) + (next->key[1] * t);
+        out[2] = (key->key[2] * s) + (next->key[2] * t);
+        return;
+    }
+#endif
+#endif
     /* @hack spelling: the divisor picked from an array of 1 and the span,
      * where a conditional would do */
     Float divisor[2] = {1.0F, 1.0F};
@@ -379,6 +407,28 @@ static void weighted_sum_angles(Angle *a, Angle *b, Angle *c, Angle *d,
 #else
 static void linear_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 nb, Angle *out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: branch wrap avoids __udivsi3 modulo and shz_divf_fsrra replaces
+     * FDIV; span > 0 guarantees a positive denominator */
+    {
+        NJS_MKEY_A *key = &keys[index];
+        NJS_MKEY_A *next = &keys[index + 1 < nb ? index + 1 : 0];
+        Sint32 span = (Sint32)(next->keyframe - key->keyframe);
+        Float t = _nj_motion_data_info_.frame - (Float)key->keyframe;
+        Float s;
+
+        if (span > 0) {
+            t = shz_divf_fsrra(t, (Float)span);
+        }
+        s = 1.0F - t;
+        out[0] = (Angle)(((Float)key->key[0] * s) + ((Float)next->key[0] * t));
+        out[1] = (Angle)(((Float)key->key[1] * s) + ((Float)next->key[1] * t));
+        out[2] = (Angle)(((Float)key->key[2] * s) + ((Float)next->key[2] * t));
+        return;
+    }
+#endif
+#endif
     /* @hack spelling: the divisor picked from an array of 1 and the span,
      * where a conditional would do */
     Float divisor[2] = {1.0F, 1.0F};
@@ -463,6 +513,40 @@ static void cubic_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
 static void overhauser_floats(NJS_MKEY_F *keys, Uint32 index, Uint32 nb,
                               Float *out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: branch wraps avoid __udivsi3 modulos, shz_divf_fsrra replaces
+     * FDIV, and weighted_sum evaluates the spline with FIPR */
+    {
+        Uint32 next_idx = index + 1 < nb ? index + 1 : 0;
+        NJS_MKEY_F *before = &keys[index > 0 ? index - 1 : nb - 1];
+        NJS_MKEY_F *key = &keys[index];
+        NJS_MKEY_F *next = &keys[next_idx];
+        NJS_MKEY_F *after = &keys[next_idx + 1 < nb ? next_idx + 1 : 0];
+        Sint32 span = (Sint32)(next->keyframe - key->keyframe);
+        Float t = _nj_motion_data_info_.frame - (Float)key->keyframe;
+        Float t2;
+        Float t3;
+        Float w0;
+        Float w1;
+        Float w2;
+        Float w3;
+
+        if (span > 0) {
+            t = shz_divf_fsrra(t, (Float)span);
+        }
+        t2 = t * t;
+        t3 = t * t2;
+        w0 = ((2.0F * t2) - t - t3) * 0.5F;
+        w1 = (1.5F * t3) - (2.5F * t2) + 1.0F;
+        w2 = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+        w3 = (t3 - t2) * 0.5F;
+        weighted_sum(before->key, key->key, next->key, after->key, w0, w1, w2,
+                     w3, out);
+        return;
+    }
+#endif
+#endif
     /* @hack spelling: the divisor picked from an array of 1 and the span,
      * where a conditional would do */
     Float divisor[2] = {1.0F, 1.0F};
@@ -560,6 +644,40 @@ static void cubic_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
 static void overhauser_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 nb,
                               Angle *out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: branch wraps avoid __udivsi3 modulos, shz_divf_fsrra replaces
+     * FDIV, and weighted_sum_angles evaluates the spline with FIPR */
+    {
+        Uint32 next_idx = index + 1 < nb ? index + 1 : 0;
+        NJS_MKEY_A *before = &keys[index > 0 ? index - 1 : nb - 1];
+        NJS_MKEY_A *key = &keys[index];
+        NJS_MKEY_A *next = &keys[next_idx];
+        NJS_MKEY_A *after = &keys[next_idx + 1 < nb ? next_idx + 1 : 0];
+        Sint32 span = (Sint32)(next->keyframe - key->keyframe);
+        Float t = _nj_motion_data_info_.frame - (Float)key->keyframe;
+        Float t2;
+        Float t3;
+        Float w0;
+        Float w1;
+        Float w2;
+        Float w3;
+
+        if (span > 0) {
+            t = shz_divf_fsrra(t, (Float)span);
+        }
+        t2 = t * t;
+        t3 = t * t2;
+        w0 = ((2.0F * t2) - t - t3) * 0.5F;
+        w1 = (1.5F * t3) - (2.5F * t2) + 1.0F;
+        w2 = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+        w3 = (t3 - t2) * 0.5F;
+        weighted_sum_angles(before->key, key->key, next->key, after->key, w0,
+                            w1, w2, w3, out);
+        return;
+    }
+#endif
+#endif
     /* @hack spelling: the divisor picked from an array of 1 and the span,
      * where a conditional would do */
     Float divisor[2] = {1.0F, 1.0F};
@@ -896,6 +1014,30 @@ static Float sample_shape_cubic(NJS_MKEY_P *keys, Uint32 index, Uint32 count,
 static Float spline_key_data(NJS_MKEY_P *keys, Uint32 index, Uint32 nb,
                              void **out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: branch wraps avoid __udivsi3 modulos and shz_divf_fsrra replaces
+     * FDIV; span > 0 guarantees a positive denominator */
+    {
+        Uint32 next_idx = index + 1 < nb ? index + 1 : 0;
+        NJS_MKEY_P *before = &keys[index > 0 ? index - 1 : nb - 1];
+        NJS_MKEY_P *key = &keys[index];
+        NJS_MKEY_P *next = &keys[next_idx];
+        NJS_MKEY_P *after = &keys[next_idx + 1 < nb ? next_idx + 1 : 0];
+        Sint32 span = (Sint32)(next->keyframe - key->keyframe);
+        Float t = _nj_shape_data_info_.frame - (Float)key->keyframe;
+
+        if (span > 0) {
+            t = shz_divf_fsrra(t, (Float)span);
+        }
+        out[0] = before->key;
+        out[1] = key->key;
+        out[2] = next->key;
+        out[3] = after->key;
+        return t;
+    }
+#endif
+#endif
     /* @hack spelling: the divisor picked from an array of 1 and the span,
      * where a conditional would do */
     Float divisor[2] = {1.0F, 1.0F};
@@ -955,6 +1097,25 @@ static Float sample_shape_linear(NJS_MKEY_P *keys, Uint32 index, Uint32 count,
 static Float linear_key_data(NJS_MKEY_P *keys, Uint32 index, Uint32 nb,
                              void **out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: branch wrap avoids __udivsi3 modulo and shz_divf_fsrra replaces
+     * FDIV; span > 0 guarantees a positive denominator */
+    {
+        NJS_MKEY_P *key = &keys[index];
+        NJS_MKEY_P *next = &keys[index + 1 < nb ? index + 1 : 0];
+        Sint32 span = (Sint32)(next->keyframe - key->keyframe);
+        Float t = _nj_shape_data_info_.frame - (Float)key->keyframe;
+
+        if (span > 0) {
+            t = shz_divf_fsrra(t, (Float)span);
+        }
+        out[0] = key->key;
+        out[1] = next->key;
+        return t;
+    }
+#endif
+#endif
     /* @hack spelling: the divisor picked from an array of 1 and the span,
      * where a conditional would do */
     Float divisor[2] = {1.0F, 1.0F};
@@ -1050,6 +1211,31 @@ static void linear_normal(Float *a, Float *b, Float *out, Float t)
 /* @hack type: out a Float *, where an NJS_VECTOR * would do */
 static void blend_normal(NJS_VECTOR *v1, NJS_VECTOR *v2, Float *out, Float rate)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: keep blended normal in registers and use FIPR squared_length */
+    {
+        Float s = 1.0F - rate;
+        Float x = (s * v1->x) + (v2->x * rate);
+        Float y = (v1->y * s) + (v2->y * rate);
+        Float z = (v1->z * s) + (v2->z * rate);
+        Float length2 = squared_length(x, y, z, 0.0F);
+
+        if (length2 > MIN_LENGTH2) {
+            Float scale = _builtin_fsrra(length2);
+
+            out[0] = x * scale;
+            out[1] = y * scale;
+            out[2] = z * scale;
+        } else {
+            out[0] = 0.0F;
+            out[1] = 0.0F;
+            out[2] = 1.0F;
+        }
+        return;
+    }
+#endif
+#endif
     Float s = 1.0F - rate;
     Float length2;
 
@@ -1195,6 +1381,13 @@ static void cubic_normal(Float *a, Float *b, Float *c, Float *d, Float *out,
     *--out = x;
 }
 
+#ifdef NONMATCHING
+/* faster: inline cubic_point into the morph loops so the Catmull-Rom weights
+ * are hoisted out of the per-vertex loop, matching cubic_normal */
+ALWAYS_INLINE void cubic_point(Float *a, Float *b, Float *c, Float *d,
+                               Float *out, Float t);
+#endif
+
 /* set out to the Catmull-Rom spline through a, b, c and d at t, which runs from
  * b at 0 to c at 1 */
 static void cubic_point(Float *a, Float *b, Float *c, Float *d, Float *out,
@@ -1257,10 +1450,46 @@ static void get_cubic_normals(Sint32 *found, Float *t, NJS_POINT3 **four)
 /* the shape steps' curves. spline_normal blends four normals as spline_point
  * blends four points. it then scales the blend to length 1, as blend_normal
  * does */
+#ifdef NONMATCHING
+/* faster: inline spline_normal into the morph loops so the Catmull-Rom weights
+ * are hoisted out of the per-vertex loop */
+ALWAYS_INLINE void spline_normal(NJS_VECTOR *p0, NJS_VECTOR *p1, NJS_VECTOR *p2,
+                                 NJS_VECTOR *p3, Float t, Float *out);
+#endif
 /* @hack type: out a Float *, where an NJS_VECTOR * would do */
 static void spline_normal(NJS_VECTOR *p0, NJS_VECTOR *p1, NJS_VECTOR *p2,
                           NJS_VECTOR *p3, Float t, Float *out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: evaluate Catmull-Rom blend and squared length via FIPR in
+     * registers without round-tripping through out */
+    {
+        Float t2 = t * t;
+        Float t3 = t * t2;
+        Float w0 = ((2.0F * t2) - t - t3) * 0.5F;
+        Float w1 = (1.5F * t3) - (2.5F * t2) + 1.0F;
+        Float w2 = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+        Float w3 = (t3 - t2) * 0.5F;
+        NJS_POINT3 blend =
+            weighted_sum_point(&p0->x, &p1->x, &p2->x, &p3->x, w0, w1, w2, w3);
+        Float length2 = squared_length(blend.x, blend.y, blend.z, 0.0F);
+
+        if (length2 > MIN_LENGTH2) {
+            Float scale = _builtin_fsrra(length2);
+
+            out[0] = blend.x * scale;
+            out[1] = blend.y * scale;
+            out[2] = blend.z * scale;
+        } else {
+            out[0] = 0.0F;
+            out[1] = 0.0F;
+            out[2] = 1.0F;
+        }
+        return;
+    }
+#endif
+#endif
     Float t2 = t * t;
     Float t3 = t * t2;
     /* the Catmull-Rom weights of p0, p1, p2 and p3 */
@@ -1367,11 +1596,33 @@ static void cubic_morph_normals_after_points(NJS_MODEL *model, Sint32 count,
     model->normals = buffer;
 }
 #else
+#ifdef NONMATCHING
+/* faster: inline spline_point into the morph loops so the Catmull-Rom weights
+ * are hoisted out of the per-vertex loop */
+ALWAYS_INLINE void spline_point(NJS_POINT3 *p0, NJS_POINT3 *p1, NJS_POINT3 *p2,
+                                NJS_POINT3 *p3, Float t, NJS_POINT3 *out);
+#endif
 /* set out to the point at t on the curve from p1 to p2, as
  * njCnkInterpolatesSF3 does */
 static void spline_point(NJS_POINT3 *p0, NJS_POINT3 *p1, NJS_POINT3 *p2,
                          NJS_POINT3 *p3, Float t, NJS_POINT3 *out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: evaluate Catmull-Rom blend via FIPR weighted_sum */
+    {
+        Float t2 = t * t;
+        Float t3 = t * t2;
+        Float w0 = ((2.0F * t2) - t - t3) * 0.5F;
+        Float w1 = (1.5F * t3) - (2.5F * t2) + 1.0F;
+        Float w2 = (0.5F * t) - (1.5F * t3) + (2.0F * t2);
+        Float w3 = (t3 - t2) * 0.5F;
+
+        weighted_sum(&p0->x, &p1->x, &p2->x, &p3->x, w0, w1, w2, w3, &out->x);
+        return;
+    }
+#endif
+#endif
     Float t2 = t * t;
     Float t3 = t * t2;
     /* the Catmull-Rom weights of p0, p1, p2 and p3 */
@@ -2317,6 +2568,52 @@ static void linear_angles_short(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
 static void linear_angles_short(NJS_MKEY_A *keys, Uint32 index, Uint32 nb,
                                 Angle *out)
 {
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+    /* faster: branch wrap avoids __udivsi3 modulo and shz_divf_fsrra replaces
+     * FDIV; span > 0 guarantees a positive denominator */
+    {
+        NJS_MKEY_A *key = &keys[index];
+        NJS_MKEY_A *next = &keys[index + 1 < nb ? index + 1 : 0];
+        Sint32 span = (Sint32)(next->keyframe - key->keyframe);
+        Float t = _nj_motion_data_info_.frame - (Float)key->keyframe;
+        Float s;
+        Angle x;
+        Angle y;
+        Angle z;
+
+        if (span > 0) {
+            t = shz_divf_fsrra(t, (Float)span);
+        }
+        s = 1.0F - t;
+        x = next->key[0] - key->key[0];
+        if (x > HALF_TURN) {
+            x -= TURN;
+        } else if (x < -HALF_TURN) {
+            x += TURN;
+        }
+        x += key->key[0];
+        y = next->key[1] - key->key[1];
+        if (y > HALF_TURN) {
+            y -= TURN;
+        } else if (y < -HALF_TURN) {
+            y += TURN;
+        }
+        y += key->key[1];
+        z = next->key[2] - key->key[2];
+        if (z > HALF_TURN) {
+            z -= TURN;
+        } else if (z < -HALF_TURN) {
+            z += TURN;
+        }
+        z += key->key[2];
+        out[0] = (Angle)(((Float)key->key[0] * s) + ((Float)x * t));
+        out[1] = (Angle)(((Float)key->key[1] * s) + ((Float)y * t));
+        out[2] = (Angle)(((Float)key->key[2] * s) + ((Float)z * t));
+        return;
+    }
+#endif
+#endif
     /* @hack spelling: the divisor picked from an array of 1 and the span,
      * where a conditional would do */
     Float divisor[2] = {1.0F, 1.0F};

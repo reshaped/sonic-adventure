@@ -2,9 +2,20 @@
  * draw_model_nested */
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+/* faster: prefetch upcoming vertex and normal cache lines in morph loops */
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 #include "draw/draw.h"
 #include "draw/model.h"
+#ifdef NONMATCHING
+/* FRAME_DRAWS and event_skipping for skipping held-step motion walks */
+#include "system/frame.h"
+#include "system/port.h"
+#endif
 
 static void action_translate_keys(NJS_OBJECT *object);
 static void action_scale_keys(NJS_OBJECT *object);
@@ -188,6 +199,14 @@ static void action_sample_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
 {
     NJS_MKEY_F *key = &keys[index];
     NJS_MKEY_F *next = keys;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: interpolate with shz_vec3_lerp instead of scalar temporaries */
+    Float weight;
+    Float inverse;
+    Sint32 span;
+#else
+    /* faster: portable fallback matching the Dreamcast path */
     Float *from;
     Float *to;
     Float weight;
@@ -198,6 +217,19 @@ static void action_sample_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
     Float z;
     Float term;
     Sint32 span;
+#endif
+#else
+    Float *from;
+    Float *to;
+    Float weight;
+    Float rest;
+    Float inverse;
+    Float x;
+    Float y;
+    Float z;
+    Float term;
+    Sint32 span;
+#endif
 
     if (index + 1 < count) {
         next = key + 1;
@@ -221,6 +253,14 @@ static void action_sample_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
      * x, y and z FR8, FR6 and FR7 (0x8c040f88, 0x8c040f96, 0x8c040f9e); set
      * as 1.0F - weight, they take FR6, FR7 and FR8, and 16 of 50 words
      * differ */
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: use shz_vec3_lerp (FMAC-friendly single-t lerp) */
+    zam_store_vec3((NJS_POINT3 *)out,
+                   shz_vec3_lerp(zam_load_vec3((const NJS_POINT3 *)key->key),
+                                 zam_load_vec3((const NJS_POINT3 *)next->key),
+                                 weight));
+#else
     rest = 1.0F;
     rest -= weight;
     from = key->key;
@@ -244,6 +284,32 @@ static void action_sample_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
     *--out = z;
     *--out = y;
     *--out = x;
+#endif
+#else
+    rest = 1.0F;
+    rest -= weight;
+    from = key->key;
+    to = next->key;
+    out = out + 3;
+    x = *from++;
+    term = *to++;
+    x *= rest;
+    term *= weight;
+    x += term;
+    y = *from++;
+    term = *to++;
+    y *= rest;
+    term *= weight;
+    y += term;
+    z = *from;
+    z *= rest;
+    term = *to;
+    term *= weight;
+    z += term;
+    *--out = z;
+    *--out = y;
+    *--out = x;
+#endif
 }
 
 /* action_sample_vector for angles, each blended as a Float */
@@ -253,7 +319,15 @@ static void action_sample_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
     NJS_MKEY_A *key = &keys[index];
     NJS_MKEY_A *next = keys;
     Float weight;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: shz_lerpf avoids computing rest = 1 - weight */
+#else
     Float rest;
+#endif
+#else
+    Float rest;
+#endif
     Float inverse;
     Sint32 span;
 
@@ -273,6 +347,13 @@ static void action_sample_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
         inverse *= inverse;
         weight *= inverse;
     }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: use shz_lerpf for single-t linear angle interpolation */
+    out[0] = (Angle)shz_lerpf((Float)key->key[0], (Float)next->key[0], weight);
+    out[1] = (Angle)shz_lerpf((Float)key->key[1], (Float)next->key[1], weight);
+    out[2] = (Angle)shz_lerpf((Float)key->key[2], (Float)next->key[2], weight);
+#else
     rest = 1.0F - weight;
     out[0] =
         (Angle)(((Float)key->key[0] * rest) + ((Float)next->key[0] * weight));
@@ -280,6 +361,16 @@ static void action_sample_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
         (Angle)(((Float)key->key[1] * rest) + ((Float)next->key[1] * weight));
     out[2] =
         (Angle)(((Float)key->key[2] * rest) + ((Float)next->key[2] * weight));
+#endif
+#else
+    rest = 1.0F - weight;
+    out[0] =
+        (Angle)(((Float)key->key[0] * rest) + ((Float)next->key[0] * weight));
+    out[1] =
+        (Angle)(((Float)key->key[1] * rest) + ((Float)next->key[1] * weight));
+    out[2] =
+        (Angle)(((Float)key->key[2] * rest) + ((Float)next->key[2] * weight));
+#endif
 }
 
 /* the keyed steps. each moves the current matrix by the node's current
@@ -452,6 +543,21 @@ static Float squared_length(Float x, Float y, Float z, Float fourth)
 static void action_blend_normal(Float *first, Float *second, Float *out,
                                 Float weight)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: blend with shz_vec3_lerp and normalize via FIPR + FSRRA */
+    shz_vec3_t n =
+        shz_vec3_lerp(zam_load_vec3((const NJS_POINT3 *)first),
+                      zam_load_vec3((const NJS_POINT3 *)second), weight);
+    Float length = shz_vec3_magnitude_sqr(n);
+
+    if (length > 0.00001F) {
+        n = shz_vec3_scale(n, shz_inv_sqrtf_fsrra(length));
+    } else {
+        n = shz_vec3_init(0.0F, 0.0F, 1.0F);
+    }
+    zam_store_vec3((NJS_POINT3 *)out, n);
+#else
     Float rest;
     Float x;
     Float y;
@@ -490,12 +596,61 @@ static void action_blend_normal(Float *first, Float *second, Float *out,
     *--out = z;
     *--out = y;
     *--out = x;
+#endif
+#else
+    Float rest;
+    Float x;
+    Float y;
+    Float z;
+    Float term;
+    Float length;
+
+    rest = 1.0F - weight;
+    x = *first++;
+    x *= rest;
+    term = *second++;
+    term *= weight;
+    x += term;
+    y = *first++;
+    y *= rest;
+    term = *second++;
+    term *= weight;
+    y += term;
+    z = *first;
+    z *= rest;
+    term = *second;
+    term *= weight;
+    z += term;
+    length = squared_length(x, y, z, 0.0F);
+    if (length > 0.00001F) {
+        length = _builtin_fsrra(length);
+        x *= length;
+        y *= length;
+        z *= length;
+    } else {
+        x = 0.0F;
+        y = 0.0F;
+        z = 1.0F;
+    }
+    out += 3;
+    *--out = z;
+    *--out = y;
+    *--out = x;
+#endif
 }
 
 /* blend first toward second by weight into out */
 static void action_blend_point(Float *first, Float *second, Float *out,
                                Float weight)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: blend the 3D vertex directly with shz_vec3_lerp */
+    zam_store_vec3((NJS_POINT3 *)out,
+                   shz_vec3_lerp(zam_load_vec3((const NJS_POINT3 *)first),
+                                 zam_load_vec3((const NJS_POINT3 *)second),
+                                 weight));
+#else
     Float rest;
     Float x;
     Float y;
@@ -522,6 +677,35 @@ static void action_blend_point(Float *first, Float *second, Float *out,
     *--out = z;
     *--out = y;
     *--out = x;
+#endif
+#else
+    Float rest;
+    Float x;
+    Float y;
+    Float z;
+    Float term;
+
+    out += 3;
+    rest = 1.0F - weight;
+    x = *first++;
+    x *= rest;
+    term = *second++;
+    term *= weight;
+    x += term;
+    y = *first++;
+    y *= rest;
+    term = *second++;
+    term *= weight;
+    y += term;
+    z = *first;
+    z *= rest;
+    term = *second;
+    term *= weight;
+    z += term;
+    *--out = z;
+    *--out = y;
+    *--out = x;
+#endif
 }
 
 /* where the node's current shape factor has keys, put the data of the two
@@ -573,6 +757,13 @@ static void action_morph_points(NJS_MODEL *model, Sint32 count,
     Sint32 left = count;
 
     do {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: prefetch the next cache line of both morph sources */
+        SHZ_PREFETCH(first + 3);
+        SHZ_PREFETCH(second + 3);
+#endif
+#endif
         action_blend_point(&first->x, &second->x, &out->x, weight);
         first++;
         second++;
@@ -591,6 +782,13 @@ static void action_morph_normals(NJS_MODEL *model, Sint32 count,
     Sint32 left = count;
 
     do {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: prefetch the next cache line of both normal morph sources */
+        SHZ_PREFETCH(first + 3);
+        SHZ_PREFETCH(second + 3);
+#endif
+#endif
         action_blend_normal(&first->x, &second->x, &out->x, weight);
         first++;
         second++;
@@ -609,6 +807,13 @@ static void action_morph_normals_after_points(NJS_MODEL *model, Sint32 count,
     Sint32 left = count;
 
     do {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: prefetch the next cache line of both normal morph sources */
+        SHZ_PREFETCH(first + 3);
+        SHZ_PREFETCH(second + 3);
+#endif
+#endif
         action_blend_normal(&first->x, &second->x, &out->x, weight);
         first++;
         second++;
@@ -717,10 +922,25 @@ static void action_scale_object(NJS_OBJECT *object)
     Float y;
     Float z;
 
+#ifdef NONMATCHING
+    /* faster: skip njScale(NULL, 1, 1, 1) when NJD_EVAL_UNIT_SCL is set or all
+     * three scale components are 1.0F */
+    if (object->evalflags & NJD_EVAL_UNIT_SCL) {
+        return;
+    }
+    x = *scl++;
+    y = *scl++;
+    z = *scl;
+    if (x == 1.0F && y == 1.0F && z == 1.0F) {
+        return;
+    }
+    njScale(NULL, x, y, z);
+#else
     x = *scl++;
     y = *scl++;
     z = *scl;
     njScale(NULL, x, y, z);
+#endif
 }
 
 /* the node steps, by factor count. each but action_motion_node_0 takes the
@@ -949,6 +1169,13 @@ void draw_action(NJS_ACTION *action, Float frame)
     NJS_MOTION *motion = action->motion;
     NJS_OBJECT *object = action->object;
 
+#ifdef NONMATCHING
+    /* faster: skip keyframe evaluation and bone traversal on held steps or
+     * skipped events when no motion callback observes node matrices */
+    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
+        return;
+    }
+#endif
     if (action_start_motion(motion, frame) == 0) {
         action_select_steps(object);
         njGetkmPointer();
@@ -959,6 +1186,13 @@ void draw_action(NJS_ACTION *action, Float frame)
 
 void draw_motion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
 {
+#ifdef NONMATCHING
+    /* faster: skip keyframe evaluation and bone traversal on held steps or
+     * skipped events when no motion callback observes node matrices */
+    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
+        return;
+    }
+#endif
     if (action_start_motion(motion, frame) == 0) {
         action_select_steps(object);
         njGetkmPointer();
@@ -970,6 +1204,13 @@ void draw_motion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
 void draw_shape_motion(NJS_OBJECT *object, NJS_MOTION *motion,
                        NJS_MOTION *shape, Float frame)
 {
+#ifdef NONMATCHING
+    /* faster: skip keyframe/shape morphing and bone traversal on held steps or
+     * skipped events when no motion callback observes node matrices */
+    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
+        return;
+    }
+#endif
     if (action_start_motion(motion, frame) == 0 &&
         action_start_shape(shape, frame) == 0) {
         action_select_steps(object);

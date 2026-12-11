@@ -277,6 +277,41 @@ static void motion_blend_start(struct task_work *work, struct motion *motion)
  * angles are the exception: with none, the node's angles overwrite the
  * first key instead. where neither action has keys for a factor, the blend
  * has none either */
+#ifdef NONMATCHING
+/* faster: binary-search sorted keyframes in O(log N) for motion_blend_make */
+static inline void motion_find_span(const NJS_MKEY_F *keys, Uint32 nb,
+                                    Float frame, Uint32 *start_out,
+                                    Uint32 *end_out)
+{
+    Uint32 lo;
+    Uint32 hi;
+
+    if (nb <= 1 || frame <= (Float)keys[0].keyframe) {
+        *start_out = 0;
+        *end_out = 0;
+        return;
+    }
+    if (frame > (Float)keys[nb - 1].keyframe) {
+        *start_out = nb - 1;
+        *end_out = 0;
+        return;
+    }
+    lo = 1;
+    hi = nb - 1;
+    while (lo < hi) {
+        Uint32 mid = lo + ((hi - lo) >> 1);
+
+        if ((Float)keys[mid].keyframe < frame) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    *start_out = lo - 1;
+    *end_out = lo;
+}
+#endif
+
 static void motion_blend_make(struct task_work *work, struct motion *motion)
 {
     NJS_OBJECT *nodes[TREE_NODES];
@@ -325,6 +360,10 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                 Uint32 span;
                 Float along;
 
+#ifdef NONMATCHING
+                /* faster: binary search the sorted keyframes in O(log N) */
+                motion_find_span(keys, nb, motion->frame, &start, &end);
+#else
                 while (motion->frame > (Float)keys[end].keyframe) {
                     if (end >= nb - 1) {
                         end = 0;
@@ -334,6 +373,7 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                     start = end;
                     end++;
                 }
+#endif
                 key->key[0] = keys[start].key[0];
                 key->key[1] = keys[start].key[1];
                 key->key[2] = keys[start].key[2];
@@ -342,6 +382,20 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                     if (end < start) {
                         span += prev->nbFrame;
                     }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+                    /* faster: span is positive, so divide by FSRRA instead of
+                     * FDIV and blend with shz_vec3_lerp */
+                    along = shz_divf_fsrra(motion->frame -
+                                               (Float)keys[start].keyframe,
+                                           (Float)span);
+                    zam_store_vec3(
+                        (NJS_POINT3 *)key->key,
+                        shz_vec3_lerp(
+                            zam_load_vec3((const NJS_POINT3 *)keys[start].key),
+                            zam_load_vec3((const NJS_POINT3 *)keys[end].key),
+                            along));
+#else
                     along = (motion->frame - (Float)keys[start].keyframe) /
                             (Float)span;
                     key->key[0] +=
@@ -350,6 +404,17 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                         (keys[end].key[1] - keys[start].key[1]) * along;
                     key->key[2] +=
                         (keys[end].key[2] - keys[start].key[2]) * along;
+#endif
+#else
+                    along = (motion->frame - (Float)keys[start].keyframe) /
+                            (Float)span;
+                    key->key[0] +=
+                        (keys[end].key[0] - keys[start].key[0]) * along;
+                    key->key[1] +=
+                        (keys[end].key[1] - keys[start].key[1]) * along;
+                    key->key[2] +=
+                        (keys[end].key[2] - keys[start].key[2]) * along;
+#endif
                 }
             } else {
                 key->key[0] = node->pos[0];
@@ -386,6 +451,12 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                 Uint32 span;
                 Float along;
 
+#ifdef NONMATCHING
+                /* faster: binary search the sorted angle keyframes in O(log N)
+                 */
+                motion_find_span((const NJS_MKEY_F *)keys, nb, motion->frame,
+                                 &start, &end);
+#else
                 while (motion->frame > (Float)keys[end].keyframe) {
                     if (end >= nb - 1) {
                         end = 0;
@@ -395,6 +466,7 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                     start = end;
                     end++;
                 }
+#endif
                 key->key[0] = keys[start].key[0];
                 key->key[1] = keys[start].key[1];
                 key->key[2] = keys[start].key[2];
@@ -403,8 +475,21 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                     if (end < start) {
                         span += prev->nbFrame;
                     }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+                    /* faster: span is positive, so divide by FSRRA instead of
+                     * FDIV */
+                    along = shz_divf_fsrra(motion->frame -
+                                               (Float)keys[start].keyframe,
+                                           (Float)span);
+#else
                     along = (motion->frame - (Float)keys[start].keyframe) /
                             (Float)span;
+#endif
+#else
+                    along = (motion->frame - (Float)keys[start].keyframe) /
+                            (Float)span;
+#endif
                     key->key[0] +=
                         (Angle)((Float)angle_difference(keys[start].key[0],
                                                         keys[end].key[0]) *
@@ -486,6 +571,11 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                     Uint32 span;
                     Float along;
 
+#ifdef NONMATCHING
+                    /* faster: binary search the sorted scale keyframes in
+                     * O(log N) */
+                    motion_find_span(keys, nb, motion->frame, &start, &end);
+#else
                     while (motion->frame > (Float)keys[end].keyframe) {
                         if (end >= nb - 1) {
                             end = 0;
@@ -495,6 +585,7 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                         start = end;
                         end++;
                     }
+#endif
                     key->key[0] = keys[start].key[0];
                     key->key[1] = keys[start].key[1];
                     key->key[2] = keys[start].key[2];
@@ -503,6 +594,22 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                         if (end < start) {
                             span += prev->nbFrame;
                         }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+                        /* faster: span is positive, so divide by FSRRA instead
+                         * of FDIV and blend with shz_vec3_lerp */
+                        along = shz_divf_fsrra(motion->frame -
+                                                   (Float)keys[start].keyframe,
+                                               (Float)span);
+                        zam_store_vec3(
+                            (NJS_POINT3 *)key->key,
+                            shz_vec3_lerp(
+                                zam_load_vec3(
+                                    (const NJS_POINT3 *)keys[start].key),
+                                zam_load_vec3(
+                                    (const NJS_POINT3 *)keys[end].key),
+                                along));
+#else
                         along = (motion->frame - (Float)keys[start].keyframe) /
                                 (Float)span;
                         key->key[0] +=
@@ -511,6 +618,17 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                             (keys[end].key[1] - keys[start].key[1]) * along;
                         key->key[2] +=
                             (keys[end].key[2] - keys[start].key[2]) * along;
+#endif
+#else
+                        along = (motion->frame - (Float)keys[start].keyframe) /
+                                (Float)span;
+                        key->key[0] +=
+                            (keys[end].key[0] - keys[start].key[0]) * along;
+                        key->key[1] +=
+                            (keys[end].key[1] - keys[start].key[1]) * along;
+                        key->key[2] +=
+                            (keys[end].key[2] - keys[start].key[2]) * along;
+#endif
                     }
                 } else {
                     key->key[0] = node->scl[0];
@@ -612,6 +730,31 @@ static void motion_blend_free(struct task_work *work, struct motion *motion)
     }
 }
 
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+/* faster: test whether a posed bone matrix has an orthonormal 3x3 basis so
+ * rigid seams can invert directly in XMTRX while scaled seams fall back to
+ * njInvertMatrix's exact affine inverse */
+static inline Bool motion_weld_matrix_rigid(const NJS_MATRIX *m)
+{
+    const shz_mat4x4_t *mat = (const shz_mat4x4_t *)m;
+    shz_vec3_t c0 = mat->col[0].xyz;
+    shz_vec3_t c1 = mat->col[1].xyz;
+    shz_vec3_t c2 = mat->col[2].xyz;
+    Float e0 = shz_vec3_magnitude_sqr(c0) - 1.0F;
+    Float e1 = shz_vec3_magnitude_sqr(c1) - 1.0F;
+    Float e2 = shz_vec3_magnitude_sqr(c2) - 1.0F;
+    Float d01 = shz_vec3_dot(c0, c1);
+    Float d02 = shz_vec3_dot(c0, c2);
+    Float d12 = shz_vec3_dot(c1, c2);
+
+    return (e0 * e0) + (e1 * e1) + (e2 * e2) + (d01 * d01) + (d02 * d02) +
+               (d12 * d12) <
+           1e-5F;
+}
+#endif
+#endif
+
 /* PLAYER_WELDING puts one side of each weld on the posed object back to
  * its copies. it then carries those through the two nodes' matrices onto
  * the other side's vertices */
@@ -676,6 +819,10 @@ void motion_weld(struct task_work *work, struct motion *motion)
                 points_b = weld->object_b->model->points;
                 normals_b = weld->object_b->model->normals;
 #ifdef NONMATCHING
+#ifdef DREAMCAST
+                /* faster: Dreamcast inverts rigid bone matrices directly in
+                 * XMTRX inside each weld branch below */
+#else
                 /* WELD_BOTH's and WELD_TO_A's code reads only b's inverse,
                  * and WELD_TO_B's only a's */
                 if (weld->kind == WELD_TO_B) {
@@ -686,6 +833,7 @@ void motion_weld(struct task_work *work, struct motion *motion)
                     njSetMatrix(&motion_weld_inverse_b, &motion_weld_matrix_b);
                     njInvertMatrix(&motion_weld_inverse_b);
                 }
+#endif
 #else
                 njSetMatrix(&motion_weld_inverse_a, &motion_weld_matrix_a);
                 njSetMatrix(&motion_weld_inverse_b, &motion_weld_matrix_b);
@@ -696,6 +844,39 @@ void motion_weld(struct task_work *work, struct motion *motion)
                 switch (weld->kind) {
                 case WELD_BOTH:
                 case WELD_TO_A:
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+                    /* faster: invert bone matrix b directly in XMTRX when its
+                     * 3x3 basis is orthonormal, otherwise use njInvertMatrix's
+                     * exact affine inverse, then transform seam vertices with
+                     * inline FTRV calls */
+                    if (motion_weld_matrix_rigid(&motion_weld_matrix_b)) {
+                        njPushMatrix(&motion_weld_matrix_b);
+                        shz_xmtrx_invert_rigid();
+                    } else {
+                        njSetMatrix(&motion_weld_inverse_b,
+                                    &motion_weld_matrix_b);
+                        njInvertMatrix(&motion_weld_inverse_b);
+                        njPushMatrix(&motion_weld_inverse_b);
+                    }
+                    shz_xmtrx_apply_4x4(
+                        (const shz_mat4x4_t *)&motion_weld_matrix_a);
+                    for (i = 0; i < weld->count; i++) {
+                        shz_vec3_t va = zam_load_vec3(&weld->vertices[i * 4]);
+                        shz_vec3_t na =
+                            zam_load_vec3(&weld->vertices[(i * 4) + 1]);
+
+                        index_a = weld->indices[i * 2];
+                        index_b = weld->indices[(i * 2) + 1];
+                        zam_store_vec3(&points_a[index_a], va);
+                        zam_store_vec3(&points_b[index_b],
+                                       shz_xmtrx_transform_point3(va));
+                        zam_store_vec3(&normals_a[index_a], na);
+                        zam_store_vec3(&normals_b[index_b],
+                                       shz_xmtrx_transform_vec3(na));
+                    }
+                    njPopMatrix(1);
+#else
                     njPushMatrix(&motion_weld_inverse_b);
                     njMultiMatrix(NULL, &motion_weld_matrix_a);
                     for (i = 0; i < weld->count; i++) {
@@ -709,8 +890,58 @@ void motion_weld(struct task_work *work, struct motion *motion)
                                      &normals_b[index_b]);
                     }
                     njPopMatrix(1);
+#endif
+#else
+                    njPushMatrix(&motion_weld_inverse_b);
+                    njMultiMatrix(NULL, &motion_weld_matrix_a);
+                    for (i = 0; i < weld->count; i++) {
+                        index_a = weld->indices[i * 2];
+                        index_b = weld->indices[(i * 2) + 1];
+                        points_a[index_a] = weld->vertices[i * 4];
+                        njCalcPoint(NULL, &points_a[index_a],
+                                    &points_b[index_b]);
+                        normals_a[index_a] = weld->vertices[(i * 4) + 1];
+                        njCalcVector(NULL, &normals_a[index_a],
+                                     &normals_b[index_b]);
+                    }
+                    njPopMatrix(1);
+#endif
                     break;
                 case WELD_TO_B:
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+                    /* faster: invert bone matrix a directly in XMTRX when its
+                     * 3x3 basis is orthonormal, otherwise use njInvertMatrix's
+                     * exact affine inverse, then transform seam vertices with
+                     * inline FTRV calls */
+                    if (motion_weld_matrix_rigid(&motion_weld_matrix_a)) {
+                        njPushMatrix(&motion_weld_matrix_a);
+                        shz_xmtrx_invert_rigid();
+                    } else {
+                        njSetMatrix(&motion_weld_inverse_a,
+                                    &motion_weld_matrix_a);
+                        njInvertMatrix(&motion_weld_inverse_a);
+                        njPushMatrix(&motion_weld_inverse_a);
+                    }
+                    shz_xmtrx_apply_4x4(
+                        (const shz_mat4x4_t *)&motion_weld_matrix_b);
+                    for (i = 0; i < weld->count; i++) {
+                        shz_vec3_t vb =
+                            zam_load_vec3(&weld->vertices[(i * 4) + 2]);
+                        shz_vec3_t nb =
+                            zam_load_vec3(&weld->vertices[(i * 4) + 3]);
+
+                        index_a = weld->indices[i * 2];
+                        index_b = weld->indices[(i * 2) + 1];
+                        zam_store_vec3(&points_b[index_b], vb);
+                        zam_store_vec3(&points_a[index_a],
+                                       shz_xmtrx_transform_point3(vb));
+                        zam_store_vec3(&normals_b[index_b], nb);
+                        zam_store_vec3(&normals_a[index_a],
+                                       shz_xmtrx_transform_vec3(nb));
+                    }
+                    njPopMatrix(1);
+#else
                     njPushMatrix(&motion_weld_inverse_a);
                     njMultiMatrix(NULL, &motion_weld_matrix_b);
                     for (i = 0; i < weld->count; i++) {
@@ -724,6 +955,22 @@ void motion_weld(struct task_work *work, struct motion *motion)
                                      &normals_a[index_a]);
                     }
                     njPopMatrix(1);
+#endif
+#else
+                    njPushMatrix(&motion_weld_inverse_a);
+                    njMultiMatrix(NULL, &motion_weld_matrix_b);
+                    for (i = 0; i < weld->count; i++) {
+                        index_a = weld->indices[i * 2];
+                        index_b = weld->indices[(i * 2) + 1];
+                        points_b[index_b] = weld->vertices[(i * 4) + 2];
+                        njCalcPoint(NULL, &points_b[index_b],
+                                    &points_a[index_a]);
+                        normals_b[index_b] = weld->vertices[(i * 4) + 3];
+                        njCalcVector(NULL, &normals_b[index_b],
+                                     &normals_a[index_a]);
+                    }
+                    njPopMatrix(1);
+#endif
                     break;
                 }
             }
