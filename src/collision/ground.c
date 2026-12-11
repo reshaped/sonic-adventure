@@ -73,6 +73,21 @@ Float ground_below(Float x, Float y, Float z, struct angles *slope)
             away.x = object->pos[0] - x;
             away.y = 0.0F;
             away.z = object->pos[2] - z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&away);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            reach = size * object->model->r;
+            if (reach < 0.0F || distance > reach * reach) {
+                continue;
+            }
+#else
             distance = njScalor(&away);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -85,6 +100,7 @@ Float ground_below(Float x, Float y, Float z, struct angles *slope)
             if (distance > reach) {
                 continue;
             }
+#endif
         }
         if (!(objects[i].flags & WORLD_LIQUID)) {
             /* @hack spelling: the test handed objects[i].object, not object,
@@ -157,6 +173,21 @@ Float ground_nearest(Float x, Float y, Float z, struct angles *slope)
             away.x = object->pos[0] - x;
             away.y = 0.0F;
             away.z = object->pos[2] - z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&away);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            reach = size * object->model->r;
+            if (reach < 0.0F || distance > reach * reach) {
+                continue;
+            }
+#else
             distance = njScalor(&away);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -169,6 +200,7 @@ Float ground_nearest(Float x, Float y, Float z, struct angles *slope)
             if (distance > reach) {
                 continue;
             }
+#endif
         }
         /* @hack spelling: the test handed objects[i].object, not object, which
          * it reads through the pointer in R13 (MOV.L @(4,R13),R5 at
@@ -282,6 +314,22 @@ Float ground_find_first_floor(struct task_work *work, struct angles *slope)
             away.x = object->pos[0] - work->pos.x;
             away.y = 0.0F;
             away.z = object->pos[2] - work->pos.z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&away);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            reach = size * object->model->r;
+            if (reach < 0.0F || distance > reach * reach) {
+                query.floor.level = 4000.0F;
+                continue;
+            }
+#else
             distance = njScalor(&away);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -295,6 +343,7 @@ Float ground_find_first_floor(struct task_work *work, struct angles *slope)
                 query.floor.level = 4000.0F;
                 continue;
             }
+#endif
         }
         /* @hack spelling: the test handed objects[i].object, not object, which
          * it reads through the pointer in R12 (MOV.L @(4,R12),R5 at
@@ -506,6 +555,24 @@ void shadow_update(struct task_work *work, struct shadow *shadow)
             pos.x = object->pos[0] - work->pos.x;
             pos.y = 0.0F;
             pos.z = object->pos[2] - work->pos.z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&pos);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            {
+                Float reach = size * object->model->r;
+
+                if (reach < 0.0F || distance > reach * reach) {
+                    continue;
+                }
+            }
+#else
             distance = njScalor(&pos);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -517,6 +584,7 @@ void shadow_update(struct task_work *work, struct shadow *shadow)
             if (distance > size * object->model->r) {
                 continue;
             }
+#endif
         }
         if (polygon_find_heights(&query, entry->object, entry->flags)) {
             if (entry->owner != NULL) {
@@ -655,6 +723,24 @@ void shadow_update(struct task_work *work, struct shadow *shadow)
             pos.x = object->pos[0] - work->pos.x;
             pos.y = 0.0F;
             pos.z = object->pos[2] - work->pos.z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&pos);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            {
+                Float reach = size * object->model->r;
+
+                if (reach < 0.0F || distance > reach * reach) {
+                    continue;
+                }
+            }
+#else
             distance = njScalor(&pos);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -666,6 +752,7 @@ void shadow_update(struct task_work *work, struct shadow *shadow)
             if (distance > size * object->model->r) {
                 continue;
             }
+#endif
         }
         if (polygon_find_heights(&query, entry->object, entry->flags)) {
             if (entry->owner != NULL) {
@@ -734,6 +821,24 @@ Bool ground_find_sides(struct sides_query *result)
             away.x = object->pos[0] - pos->x;
             away.y = object->pos[1] - pos->y;
             away.z = object->pos[2] - pos->z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&away);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            {
+                Float reach = size * object->model->r;
+
+                if (reach < 0.0F || distance > reach * reach) {
+                    continue;
+                }
+            }
+#else
             distance = njScalor(&away);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -745,6 +850,7 @@ Bool ground_find_sides(struct sides_query *result)
             if (distance > size * object->model->r) {
                 continue;
             }
+#endif
         }
         if (objects[i].flags & WORLD_LIQUID) {
             continue;
@@ -844,6 +950,24 @@ Bool ground_find_sides(struct sides_query *result)
             away.x = object->pos[0] - pos->x;
             away.y = object->pos[1] - pos->y;
             away.z = object->pos[2] - pos->z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&away);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            {
+                Float reach = size * object->model->r;
+
+                if (reach < 0.0F || distance > reach * reach) {
+                    continue;
+                }
+            }
+#else
             distance = njScalor(&away);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -855,6 +979,7 @@ Bool ground_find_sides(struct sides_query *result)
             if (distance > size * object->model->r) {
                 continue;
             }
+#endif
         }
         if (objects[i].flags & WORLD_LIQUID) {
             continue;
@@ -959,6 +1084,21 @@ Bool ground_find_sides_water(struct sides_query *result)
             away.x = object->pos[0] - pos->x;
             away.y = object->pos[1] - pos->y;
             away.z = object->pos[2] - pos->z;
+#ifdef NONMATCHING
+            /* faster: compare squared distance to reach^2 without FSQRT */
+            distance = njScalor2(&away);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            reach = size * object->model->r;
+            if (reach < 0.0F || distance > reach * reach) {
+                continue;
+            }
+#else
             distance = njScalor(&away);
             size = object->scl[0];
             if (size < object->scl[1]) {
@@ -971,6 +1111,7 @@ Bool ground_find_sides_water(struct sides_query *result)
             if (distance > reach) {
                 continue;
             }
+#endif
         }
         /* @hack spelling: the test handed objects[i].object, not object, which
          * it reads through the pointer in R8 (MOV.L @(4,R8),R5 at
