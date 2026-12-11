@@ -1344,40 +1344,47 @@ added_done:
     world_near_land_count = 0;
     near_land = world_near_land;
     if (world_land_enabled == TRUE && world_land != NULL) {
+        Float near_r = world_near_radius;
+        shz_vec3_t p0 = zam_load_vec3(&positions[0]);
+        shz_vec3_t p1 = player_count > 1 ? zam_load_vec3(&positions[1]) : p0;
+        Bool has_p1 = player_count > 1;
+        Sint16 near_land_count = 0;
+        Sint16 total_count = world_count;
+
         for (entry = world_land->entries, count = world_land->count; count > 0;
              entry++, count--) {
             shz_vec3_t center;
+            Float r0;
+            Bool hit;
 
             SHZ_PREFETCH(entry + 2);
             if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }
             center = zam_load_vec3(&entry->center);
-            radius = world_near_radius;
-            for (i = player_count, pos = positions; i > 0;
-                 radius = SECOND_RADIUS, i--, pos++) {
-                Float reach = radius + entry->radius;
+            r0 = near_r + entry->radius;
+            hit = r0 > 0.0F && shz_vec3_distance_sqr(center, p0) < r0 * r0;
+            if (!hit && has_p1) {
+                Float r1 = SECOND_RADIUS + entry->radius;
 
-                if (reach > 0.0F &&
-                    shz_vec3_distance_sqr(center, zam_load_vec3(pos)) <
-                        reach * reach) {
-                    *near_land++ = *entry;
-                    world_near_land_count += 1;
-                    out->flags = entry->flags;
-                    out->owner = NULL;
-                    out->object = entry->object;
-                    world_count += 1;
-                    out++;
-                    if (world_near_land_count >= NEAR_LAND) {
-                        return;
-                    }
-                    if (world_count >= WORLD_OBJECTS) {
-                        return;
-                    }
+                hit = r1 > 0.0F && shz_vec3_distance_sqr(center, p1) < r1 * r1;
+            }
+            if (hit) {
+                *near_land++ = *entry;
+                near_land_count += 1;
+                out->flags = entry->flags;
+                out->owner = NULL;
+                out->object = entry->object;
+                total_count += 1;
+                out++;
+                if (near_land_count >= NEAR_LAND ||
+                    total_count >= WORLD_OBJECTS) {
                     break;
                 }
             }
         }
+        world_near_land_count = near_land_count;
+        world_count = total_count;
     }
 #else
     njPushMatrix(NULL);
