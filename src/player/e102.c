@@ -2620,6 +2620,16 @@ static void e102_draw(struct task *task)
     }
 #endif
 
+#ifdef NONMATCHING
+    /* faster: track rig topology changes for weld absent-node caching */
+    if (record->upgrades & PLAYER_E102_LASER) {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_laser_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
+    } else {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_plain_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
+    }
+#else
     if (record->upgrades & PLAYER_E102_LASER) {
         e102_gun_mount->sibling = &e102_laser_gun;
         e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
@@ -2627,6 +2637,7 @@ static void e102_draw(struct task *task)
         e102_gun_mount->sibling = &e102_plain_gun;
         e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
     }
+#endif
     e102_welds[0].object_a = e102_gun_mount->sibling->child;
     draw_set_palette(DRAW_PLAYER_PALETTE);
     action = record->anim.action;
@@ -2898,6 +2909,16 @@ static void e102_draw(struct task *task)
     }
 #endif
 
+#ifdef NONMATCHING
+    /* faster: track rig topology changes for weld absent-node caching */
+    if (record->upgrades & PLAYER_E102_LASER) {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_laser_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
+    } else {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_plain_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
+    }
+#else
     if (record->upgrades & PLAYER_E102_LASER) {
         e102_gun_mount->sibling = &e102_laser_gun;
         e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
@@ -2905,6 +2926,7 @@ static void e102_draw(struct task *task)
         e102_gun_mount->sibling = &e102_plain_gun;
         e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
     }
+#endif
     e102_welds[0].object_a = e102_gun_mount->sibling->child;
     draw_set_palette(DRAW_PLAYER_PALETTE);
     action = record->anim.action;

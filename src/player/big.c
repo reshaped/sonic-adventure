@@ -829,7 +829,12 @@ void big_step(struct task *task)
     }
     player_anim_step(&record->anim);
     if (record->upgrades & PLAYER_BIG_LIFE_BELT) {
+#ifdef NONMATCHING
+        /* faster: track rig topology changes for weld absent-node caching */
+        player_rig_set_link(&big_neck->sibling, big_belt_torso);
+#else
         big_neck->sibling = big_belt_torso;
+#endif
         if (big_can_float(work, motion, record)) {
             if (BIG_BELT(record) < 1.0F) {
                 BIG_BELT(record) += 0.05F;
@@ -850,14 +855,29 @@ void big_step(struct task *task)
                      big_belt_piece_points, BIG_BELT(record),
                      big_belt_torso->child->model->nbPoint);
     } else {
+#ifdef NONMATCHING
+        /* faster: track rig topology changes for weld absent-node caching */
+        player_rig_set_link(&big_neck->sibling, &big_torso);
+#else
         big_neck->sibling = &big_torso;
+#endif
     }
     if (record->upgrades & PLAYER_BIG_POWER_ROD) {
         big_rod->model = &big_power_rod_model;
+#ifdef NONMATCHING
+        /* faster: track rig topology changes for weld absent-node caching */
+        player_rig_set_link(&big_rod->child, &big_power_rod_reel);
+#else
         big_rod->child = &big_power_rod_reel;
+#endif
     } else {
         big_rod->model = &big_rod_model;
+#ifdef NONMATCHING
+        /* faster: track rig topology changes for weld absent-node caching */
+        player_rig_set_link(&big_rod->child, &big_rod_reel);
+#else
         big_rod->child = &big_rod_reel;
+#endif
     }
     player_update_welds(work, motion, record);
     big_move_shapes(work, motion, record);

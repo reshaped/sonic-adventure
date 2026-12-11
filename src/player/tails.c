@@ -1628,6 +1628,28 @@ void tails_step(struct task *task)
     }
     player_anim_step(&record->anim);
     if (!(work->flags & PLAYER_BALL)) {
+#ifdef NONMATCHING
+        /* faster: bump player_weld_topology_rev only when Tails' foot rig
+         * links actually change */
+        if (record->upgrades & PLAYER_TAILS_JET_ANKLET) {
+            player_rig_set_link(&tails_foot_plus_z->sibling,
+                                tails_jet_anklet_plus_z);
+            player_rig_set_link(&tails_foot_minus_z->sibling,
+                                tails_jet_anklet_minus_z);
+            player_rig_set_link(&tails_fly_foot_plus_z->sibling,
+                                tails_jet_anklet_plus_z);
+            player_rig_set_link(&tails_fly_foot_minus_z->sibling,
+                                tails_jet_anklet_minus_z);
+        } else {
+            player_rig_set_link(&tails_foot_plus_z->sibling, tails_shoe_plus_z);
+            player_rig_set_link(&tails_foot_minus_z->sibling,
+                                tails_shoe_minus_z);
+            player_rig_set_link(&tails_fly_foot_plus_z->sibling,
+                                tails_fly_shoe_plus_z);
+            player_rig_set_link(&tails_fly_foot_minus_z->sibling,
+                                tails_fly_shoe_minus_z);
+        }
+#else
         if (record->upgrades & PLAYER_TAILS_JET_ANKLET) {
             tails_foot_plus_z->sibling = tails_jet_anklet_plus_z;
             tails_foot_minus_z->sibling = tails_jet_anklet_minus_z;
@@ -1639,6 +1661,7 @@ void tails_step(struct task *task)
             tails_fly_foot_plus_z->sibling = tails_fly_shoe_plus_z;
             tails_fly_foot_minus_z->sibling = tails_fly_shoe_minus_z;
         }
+#endif
         if (record->upgrades & PLAYER_TAILS_RHYTHM_BROOCH) {
             tails_body->model = &tails_brooch_body_model;
             tails_fly_body->model = &tails_brooch_body_model;

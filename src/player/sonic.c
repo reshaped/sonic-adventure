@@ -2155,6 +2155,27 @@ void sonic_step(struct task *task)
     /* uncurled, he wears the light speed shoes and the crystal ring if he
      * has them */
     if (!(work->flags & PLAYER_BALL)) {
+#ifdef NONMATCHING
+        /* faster: bump player_weld_topology_rev only when Sonic's shoe or
+         * crystal-ring rig links actually change */
+        if (record->upgrades & PLAYER_SONIC_LIGHT_SHOES) {
+            player_rig_set_link(&sonic_foot_plus_z->sibling,
+                                &sonic_light_shoe_plus_z);
+            player_rig_set_link(&sonic_foot_minus_z->sibling,
+                                &sonic_light_shoe_minus_z);
+        } else {
+            player_rig_set_link(&sonic_foot_plus_z->sibling,
+                                &sonic_shoe_plus_z);
+            player_rig_set_link(&sonic_foot_minus_z->sibling,
+                                &sonic_shoe_minus_z);
+        }
+        if (record->upgrades & PLAYER_SONIC_CRYSTAL_RING) {
+            player_rig_set_link(&sonic_ring_mount->sibling, &sonic_ring_wrist);
+        } else {
+            player_rig_set_link(&sonic_ring_mount->sibling,
+                                &sonic_wrist_minus_z);
+        }
+#else
         if (record->upgrades & PLAYER_SONIC_LIGHT_SHOES) {
             sonic_foot_plus_z->sibling = &sonic_light_shoe_plus_z;
             sonic_foot_minus_z->sibling = &sonic_light_shoe_minus_z;
@@ -2167,6 +2188,7 @@ void sonic_step(struct task *task)
         } else {
             sonic_ring_mount->sibling = &sonic_wrist_minus_z;
         }
+#endif
         player_update_welds(work, motion, record);
     }
     sonic_move_shape(work, motion, record);
@@ -5117,7 +5139,12 @@ static void sonic_edit(struct task_work *work, struct task_motion *motion,
         y = (Float)(pad_records[PLAYER_VARS(work)->player].y1 << 8);
         if (x > PAD_DEAD_ZONE || x < -PAD_DEAD_ZONE || y > PAD_DEAD_ZONE ||
             y < -PAD_DEAD_ZONE) {
+#ifdef NONMATCHING
+            /* faster: compute sign directly instead of y / njSqrt(y * y) */
+            sign = y != 0.0F ? (y < 0.0F ? -1.0F : 1.0F) : 0.0F;
+#else
             sign = y != 0.0F ? y / njSqrt(y * y) : 0.0F;
+#endif
             work->pos.y -= sign * PLAYER_EDIT_SPEED;
         }
     } else {
@@ -5298,8 +5325,29 @@ static void sonic_homing(struct task_work *work, struct task_motion *motion,
             }
         }
         njUnitVector(&to);
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: compute horiz = sqrt(1 - to.y^2) and FSCA(ang.y) once */
+        {
+            Float horiz_sq = 1.0F - (to.y * to.y);
+            Float horiz = horiz_sq > 0.0F ? shz_sqrtf_fsrra(horiz_sq) : 0.0F;
+            shz_sincos_t sc = zam_fsca(work->ang.y);
+
+            to.x = sc.cos * horiz;
+            to.z = sc.sin * horiz;
+        }
+#else
+        {
+            Float horiz = njSqrt(1.0F - (to.y * to.y));
+
+            to.x = njCos(work->ang.y) * horiz;
+            to.z = njSin(work->ang.y) * horiz;
+        }
+#endif
+#else
         to.x = njCos(work->ang.y) * njSqrt(1.0F - (to.y * to.y));
         to.z = njSin(work->ang.y) * njSqrt(1.0F - (to.y * to.y));
+#endif
         if (record->upgrades & PLAYER_SONIC_SUPER) {
             speed = SUPER_HOMING_SPEED;
         } else {
@@ -5377,6 +5425,30 @@ static struct task_work *sonic_restart_attack(struct task_work *work,
     return best;
 }
 
+#ifdef NONMATCHING
+/* faster: test squared magnitude and normalize in one FSRRA pass instead of
+ * calling njScalor followed by njUnitVector */
+static inline Bool sonic_try_unit_vec(NJS_VECTOR *v)
+{
+#ifdef DREAMCAST
+    shz_vec3_t vec = zam_load_vec3(v);
+    Float mag_sq = shz_vec3_magnitude_sqr(vec);
+
+    if (mag_sq <= 0.0F) {
+        return FALSE;
+    }
+    zam_store_vec3(v, shz_vec3_scale(vec, shz_inv_sqrtf_fsrra(mag_sq)));
+    return TRUE;
+#else
+    if (njScalor(v) == 0.0F) {
+        return FALSE;
+    }
+    njUnitVector(v);
+    return TRUE;
+#endif
+}
+#endif
+
 /* move him on a light attack at what sonic_restart_attack finds. he flies
  * on straight until curled_steps reaches ATTACK_STRAIGHT_STEPS. then he
  * flies at ATTACK_SPEED, turned from the way he moves toward the target by
@@ -5408,6 +5480,29 @@ static Bool sonic_light_attack(struct task_work *work,
             njAddVector(&to, &best->pos);
         }
         njSubVector(&to, &work->pos);
+#ifdef NONMATCHING
+        /* faster: single FIPR + FSRRA per vector instead of njScalor +
+         * njUnitVector pairs */
+        if (!sonic_try_unit_vec(&to)) {
+            to.x = -world_gravity.x;
+            to.y = -world_gravity.y;
+            to.z = -world_gravity.z;
+        }
+        way = motion->speed;
+        if (!sonic_try_unit_vec(&way)) {
+            way = to;
+        }
+        inertia = ATTACK_INERTIA;
+        pull = ((record->own.sonic.curled_steps & (ATTACK_PULL_STEPS - 1)) *
+                ATTACK_PULL_GAIN) +
+               ATTACK_PULL_LEAST;
+        to.x = (way.x * inertia) + (to.x * pull);
+        to.y = (way.y * inertia) + (to.y * pull);
+        to.z = (way.z * inertia) + (to.z * pull);
+        if (!sonic_try_unit_vec(&to)) {
+            to = way;
+        }
+#else
         if (njScalor(&to) == 0.0F) {
             to.x = -world_gravity.x;
             to.y = -world_gravity.y;
@@ -5437,6 +5532,7 @@ static Bool sonic_light_attack(struct task_work *work,
         } else {
             njUnitVector(&to);
         }
+#endif
         to.x *= ATTACK_SPEED;
         to.y *= ATTACK_SPEED;
         to.z *= ATTACK_SPEED;
@@ -5488,6 +5584,19 @@ static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
         njAddVector(&to, &shape->center);
         njSubVector(&to, &work->pos);
         njUnitVector(&to);
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: compare dot(dir, to) against cos(RING_CONE = 0x3000) instead
+         * of calling vector_angle (acosf) for every candidate ring */
+        (void)angle;
+        if (shz_vec3_dot(zam_load_vec3(&dir), zam_load_vec3(&to)) >=
+            0.38268343F) {
+            if (best == NULL || near->distance < best_distance) {
+                best = ring;
+                best_distance = near->distance;
+            }
+        }
+#else
         angle = vector_angle(&dir, &to, NULL);
         if (angle <= RING_CONE) {
             if (best == NULL || near->distance < best_distance) {
@@ -5495,6 +5604,16 @@ static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
                 best_distance = near->distance;
             }
         }
+#endif
+#else
+        angle = vector_angle(&dir, &to, NULL);
+        if (angle <= RING_CONE) {
+            if (best == NULL || near->distance < best_distance) {
+                best = ring;
+                best_distance = near->distance;
+            }
+        }
+#endif
     }
     if (best == NULL) {
         return;
@@ -5516,7 +5635,12 @@ static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
     } else if (best_distance < DASH_STEP_LEAST) {
         best_distance = DASH_STEP_LEAST;
     }
+#ifdef NONMATCHING
+    /* faster: compare squared length against 1.0F without taking a sqrt */
+    if (!(njScalor2(&to) > 1.0F)) {
+#else
     if (!(njScalor(&to) > 1.0F)) {
+#endif
         to = motion->speed;
     }
     njUnitVector(&to);
