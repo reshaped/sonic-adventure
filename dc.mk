@@ -274,9 +274,6 @@ DC_SDK_DRIVER := build/dc/orig/SONICADV/MASARU.DRV
 $(DC_SDK_DRIVER): build/gdi
 	@$(call status,gdi,$@)
 	$(Q)build/gdi extract $(call quoted,$(GDI_IMAGE)) build/dc/orig SONICADV/MASARU.DRV
-$(DC_AICAFLOW_DRIVER): $(AICAFLOW)/firmware/aicaflow.drv $(DC_SDK_DRIVER) tools/qsound.py tools/tool.py
-	@$(call status,qsound,$@)
-	$(Q)mkdir -p $(@D) && $(python_cmd) tools/qsound.py $< $(DC_SDK_DRIVER) $@
 $(filter build/dc/engine/dc/aicaflow/%,$(DC_ADDED_OBJ)): private GCCFLAGS += $(DC_AICAFLOW_FLAGS)
 # SH4ZAM's splash is ADVERTISE's (engine/dc/aicaflow/sh4zam_splash.c): the
 # main executable's object of it, which its kernel table places, holds
@@ -542,6 +539,13 @@ ifneq ($(AICAFLOW),)
 $(DC_ADX_OBJ): $(DC_ADX_SOURCE) $(GCC_ID) $$(call dc_recorded,$(DC_ADX_SOURCE),dc_sh4zam_as)
 	@$(call status,gas,$<)
 	$(Q)$(dc_sh4zam_as)
+# the disc's driver, whose record names the checkout's firmware, so another
+# AICAFLOW builds it again
+dc_qsound = mkdir -p $(@D) && $(python_cmd) tools/qsound.py $< $(DC_SDK_DRIVER) $@
+$(DC_AICAFLOW_DRIVER): $(AICAFLOW)/firmware/aicaflow.drv $(DC_SDK_DRIVER) tools/qsound.py tools/tool.py \
+		$$(call dc_recorded,$(AICAFLOW)/firmware/aicaflow.drv,dc_qsound)
+	@$(call status,qsound,$@)
+	$(Q)$(dc_qsound)
 endif
 dc_divide_archive = mkdir -p $(@D) && rm -f $@ && $(SH_ELF)/bin/sh-elf-ar rcsD $@ $(DC_DIVIDE_OBJ)$(DC_ADX_OBJ:%= %)
 $(DC_DIVIDE_LIB): $(DC_DIVIDE_OBJ) $(DC_ADX_OBJ) $(LD_ID) $$(call dc_recorded,$(DC_DIVIDE_OBJ),dc_divide_archive)

@@ -173,7 +173,8 @@ void aicaflow_sound_frame(void)
 #define RESIDENT ((volatile Uint32 *)0x8c004000)
 #define RESIDENT_MAGIC 0x53524447U
 #define REPORT_FRAMES 300
-#define REPORT_LINE 280
+/* the 20 names' 150 characters, ten digits each and the newline */
+#define REPORT_LINE 360
 
 typedef int (*resident_write_t)(int fd, const void *buffer, unsigned count);
 

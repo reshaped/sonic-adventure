@@ -236,13 +236,6 @@ void aicaflow_splash_draw(void)
     njFogEnable();
 }
 
-/* unload the sound, which turns its DSP scene off, and put the game's effect
- * program back where the game has set one */
-static void sound_unload(void)
-{
-    splash_audio_unload();
-}
-
 void aicaflow_splash_begin(void)
 {
     aicaflow_splash_end();
@@ -262,7 +255,7 @@ void aicaflow_splash_begin(void)
     if (splash_audio_load() == AFX_OK) {
         s.sound = TRUE;
     } else {
-        sound_unload();
+        splash_audio_unload();
     }
 }
 
@@ -294,7 +287,7 @@ Bool aicaflow_splash_update(Bool skip)
     if (!s.started) {
         s.started = TRUE;
         if (s.sound && splash_audio_start() != AFX_OK) {
-            sound_unload();
+            splash_audio_unload();
             s.sound = FALSE;
         }
     } else {
@@ -347,7 +340,7 @@ Bool aicaflow_splash_update(Bool skip)
 void aicaflow_splash_end(void)
 {
     if (s.active && s.sound) {
-        sound_unload();
+        splash_audio_unload();
     }
     s.active = FALSE;
     s.sound = FALSE;

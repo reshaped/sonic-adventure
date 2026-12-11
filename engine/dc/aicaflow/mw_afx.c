@@ -57,14 +57,8 @@
 /* the renderer's volume: 0 is full, and VOL_SILENT, 99.9 dB down, silent */
 #define VOL_SILENT 255
 #define VOL_TENTHS 999
-/* the gain of a volume, in steps of 60 tenths of a decibel */
+/* the tenths of a decibel that halve a stream's gain */
 #define GAIN_STEP 60
-/* the renderer's pans run from -15 to 15, and AICAflow's from 0 to 31, with
- * 16 in the centre */
-#define PAN_CENTRE 16
-#define PAN_RIGHT 31
-/* a pan no port has, so that the first pass sets the stream's */
-#define PAN_UNSET 0x100
 
 struct MwSnd {
     /* TRUE from mwSndOpenPort until afx_mw_server has cleaned up after
@@ -76,6 +70,10 @@ struct MwSnd {
     Sint32 num_chan;
     Sint32 sfreq;
     Sint32 vol;
+    /* the renderer's pans, which mwSndGetPan gives back. a stream keeps
+     * AICAflow's own, mono in the centre and stereo hard left and right:
+     * the renderer sets 0, or -15 and 15, as it starts a port, and nothing
+     * changes them */
     Sint32 pan[CHANNELS];
     /* each channel's ring, from syMalloc */
     Sint16 *ring[CHANNELS];
@@ -98,9 +96,8 @@ struct MwSnd {
      * its start */
     Uint32 underruns_seen;
     Uint32 passes;
-    /* the levels last given the stream */
+    /* the volume last given the stream */
     Sint32 stream_vol;
-    Sint32 stream_pan[CHANNELS];
     /* the renderer's play switch */
     volatile Bool want_play;
     /* TRUE while the stream plays for the renderer: mwSndGetPlayPos reads
@@ -484,17 +481,13 @@ int mwSndGetHdPrm(void *obj, Sint32 arg1, Sint16 arg2)
 
 /* a volume from 0, full, to VOL_SILENT, as AICAflow's linear gain from 0 to
  * 255. the renderer's volume is the decibels down, scaled so that
- * VOL_SILENT is VOL_TENTHS tenths of one */
+ * VOL_SILENT is VOL_TENTHS tenths of one, and the gain is 255 * 10^(-x/200)
+ * for x tenths down: halved every GAIN_STEP, and straight between. 48 dB
+ * down and more is silent */
 static uint8_t gain_of(Sint32 vol)
 {
-    /* 255 * 10^(-x/200), for x from 0 in steps of GAIN_STEP */
-    static const uint8_t steps[] = {255, 180, 128, 90, 64, 45, 32, 23,
-                                    16,  11,  8,   6,  4,  3,  2,  1};
     Sint32 down = vol * VOL_TENTHS / VOL_SILENT;
-    Sint32 step;
-    Sint32 rest;
     Sint32 high;
-    Sint32 low;
 
 #ifdef AICAFLOW_SFX_ONLY
     /* dc.mk's AICAFLOW_SFX_ONLY: every stream plays, at no gain */
@@ -505,27 +498,9 @@ static uint8_t gain_of(Sint32 vol)
     if (down <= 0) {
         return 255;
     }
-    if (vol >= VOL_SILENT) {
-        return 0;
-    }
-    step = down / GAIN_STEP;
-    rest = down % GAIN_STEP;
-    if (step >= (Sint32)sizeof(steps) - 1) {
-        return 1;
-    }
-    high = steps[step];
-    low = steps[step + 1];
-    return (uint8_t)(high - (high - low) * rest / GAIN_STEP);
-}
-
-static uint8_t pan_of(Sint32 pan)
-{
-    Sint32 value = pan + PAN_CENTRE;
-
-    if (value < 0) {
-        return 0;
-    }
-    return (uint8_t)(value > PAN_RIGHT ? PAN_RIGHT : value);
+    high = 255 >> (down / GAIN_STEP);
+    return (uint8_t)(high -
+                     (high - (high >> 1)) * (down % GAIN_STEP) / GAIN_STEP);
 }
 
 static void close_stream(MwSnd *snd)
@@ -541,7 +516,6 @@ static void close_stream(MwSnd *snd)
 static Bool open_stream(MwSnd *snd)
 {
     afx_stream_config_t config;
-    Sint32 i;
 
     if (snd->stream != NULL && snd->stream_chan == snd->num_chan &&
         snd->stream_rate == snd->sfreq) {
@@ -563,29 +537,18 @@ static Bool open_stream(MwSnd *snd)
     snd->stream_rate = snd->sfreq;
     snd->underruns_seen = 0;
     snd->passes = 0;
-    /* levels no port has, so the first pass sets the stream's */
+    /* a volume no port has, so the first pass sets the stream's */
     snd->stream_vol = -1;
-    for (i = 0; i < CHANNELS; i++) {
-        snd->stream_pan[i] = PAN_UNSET;
-    }
     return TRUE;
 }
 
-/* give the stream snd's levels, where they changed. the renderer writes
+/* give the stream snd's volume, where it changed. the renderer writes
  * nothing meanwhile */
 static void set_levels(MwSnd *snd)
 {
-    Sint32 i;
-
     if (snd->stream_vol != snd->vol) {
         snd->stream_vol = snd->vol;
         afx_stream_gain(snd->stream, gain_of(snd->vol));
-    }
-    for (i = 0; i < snd->num_chan; i++) {
-        if (snd->stream_pan[i] != snd->pan[i]) {
-            snd->stream_pan[i] = snd->pan[i];
-            afx_stream_pan(snd->stream, (uint32_t)i, pan_of(snd->pan[i]));
-        }
     }
 }
 
@@ -650,7 +613,9 @@ void afx_mw_server(void)
             memset(snd, 0, sizeof(*snd));
             continue;
         }
-        if (snd->started && !snd->want_play) {
+        /* playing, not want_play: a stop and a play since the last pass
+         * leave want_play set, and the stream must start over */
+        if (snd->started && !snd->playing) {
             afx_stream_stop(snd->stream);
             snd->started = FALSE;
         }

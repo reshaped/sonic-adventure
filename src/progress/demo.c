@@ -35,6 +35,7 @@
 /* in dc.mk's AICAFLOW builds, AICAflow's splash ends the logos, from
  * ADVERTISE's image, which they load after SEGA's for SH4ZAM's splash and
  * that */
+#include <engine/dc/aicaflow/fx.h>
 #include <engine/dc/aicaflow/splash.h>
 #endif
 
@@ -262,6 +263,9 @@ int logo_step(void)
             aicaflow_splash_draw();
         } else {
             aicaflow_splash_end();
+            /* the splash's sound took the DSP: the game's effect program
+             * goes back on the next frame, where the game has set one */
+            afx_fx_release();
             logo_mode = LOGO_END;
         }
         break;

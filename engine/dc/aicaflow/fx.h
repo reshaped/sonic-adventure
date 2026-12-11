@@ -63,8 +63,8 @@ void afx_fx_level(int output, int level);
  * channel, whose top bit says the place is a new one */
 void afx_fx_place(const int8_t *bytes);
 /* turn the effect off and give its delay back to sound memory, for the
- * banks that are about to arrive: the next frame installs the program
- * again, in the room they leave */
+ * banks that are about to arrive, or once AICAflow's splash has had the
+ * DSP: the next frame installs the program again, in the room left */
 void afx_fx_release(void);
 /* the frame's work, as the head of this file says */
 void afx_fx_frame(void);

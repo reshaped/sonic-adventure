@@ -174,6 +174,8 @@ int afx_fx_program_attach(const void *data, uint32_t size)
         words[folds[i].at] = folds[i].is;
     }
     kept = 1;
+    /* the program that runs is the last one: install this one */
+    behind = 1;
     return 0;
 }
 
@@ -193,6 +195,8 @@ int afx_fx_output_attach(const void *data, uint32_t size)
     }
     memcpy(returns, bank + at, OUTPUT_BYTES);
     returned = 1;
+    /* the returns are the install's: install again */
+    behind = 1;
     return 0;
 }
 
