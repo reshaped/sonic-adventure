@@ -12,14 +12,13 @@
 #include <sg_xpt.h>
 #include <shinobi.h>
 
-/* what the replacement has counted */
+#ifdef AICAFLOW_REPORT
+/* dc.mk's AICAFLOW_REPORT: what the sound has counted since boot, which a
+ * line on kos-tool's console gives every few seconds (aicaflow_sound.c).
+ * AFX_COUNT(statement) runs the statement in such a build alone */
+#define AFX_COUNT(statement) statement
 struct afx_mw_counts {
-    Sint32 init; /* afx_init's result, or the layer's */
-    Uint32 init_ms; /* how long AICAflow took to start */
-    Uint32 opens; /* streams opened */
     Uint32 starts; /* streams started */
-    Uint32 refused; /* stream calls that failed */
-    Uint32 skips; /* writes not where the renderer's last one ended */
     /* frames of the renderer's rings the streams went past: what lay
      * between its last write and the play position it moved on to */
     Uint32 gap_frames;
@@ -28,7 +27,34 @@ struct afx_mw_counts {
     Uint32 uploads; /* program banks uploaded to sound memory */
     Uint32 upload_failures; /* program banks that found no room or failed */
 };
+struct afx_sfx_counts {
+    Uint32 notes; /* note-ons that started a voice */
+    /* note-ons no split took: no bank, program or split for the key */
+    Uint32 unplayed;
+    Uint32 steals; /* voices stopped to give their channel to a note */
+    /* voices that never sounded: AICAflow refused them, and no voice of
+     * no higher priority had a channel to give */
+    Uint32 dropped;
+    Uint32 voices; /* voices that hold a channel or wait for one, now */
+    Uint32 voices_most;
+    /* splits that can't play: a sample outside its bank, or no flow */
+    Uint32 bad_splits;
+    Uint32 sequences; /* sequences started */
+    Uint32 sequence_notes; /* the notes they came to */
+};
+struct afx_fx_counts {
+    Uint32 installs; /* the times AICAflow took the program */
+    /* the times it refused it, as where sound memory has no room for the
+     * program's delay: the effect is off then, until the game sets it */
+    Uint32 refused;
+    Uint32 ms_most; /* the longest an install has held the game */
+};
 extern struct afx_mw_counts afx_mw_counts;
+extern struct afx_sfx_counts afx_sfx_counts;
+extern struct afx_fx_counts afx_fx_counts;
+#else
+#define AFX_COUNT(statement)
+#endif
 
 /* the sound ports' part of aicaflow_sound_frame */
 void afx_mw_server(void);
@@ -43,7 +69,6 @@ SDE_ERR afx_sdLibInit(void *wrk_ptr, Sint32 mem_blk_handle_max,
                       Sint32 second_host_cmd_max);
 SDE_ERR afx_sdDrvInit(SDMEMBLK handle);
 SDE_ERR afx_sdSysServer(void);
-SDE_ERR afx_sdSysFlushHostCmd(void);
 SDE_ERR afx_sdMemBlkCreate(SDMEMBLK *handle);
 SDE_ERR afx_sdMemBlkDestroy(SDMEMBLK handle);
 SDE_ERR afx_sdMemBlkSetPrm(SDMEMBLK handle, const void *src_blk_ptr,
@@ -54,8 +79,6 @@ SDE_ERR afx_sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE transfer_mode);
 SDE_ERR afx_sdMultiUnitDownload(SDMEMBLK handle);
 SDE_ERR afx_sdBankDownload(SDMEMBLK handle, const SDE_DATA_TYPE bank_type,
                            const Sint8 bank_num);
-SDE_ERR afx_sdSndMemAllocateBank(const SDE_DATA_TYPE data_type, int bank_num,
-                                 Sint32 allocate_ptr, Sint32 allocate_size);
 SDE_ERR afx_sdSndSetSpace(const SDE_SPACE space);
 SDE_ERR afx_sdSndSetFxPrg(const Sint8 new_fx_prg_num,
                           const Sint8 new_fx_out_num);
@@ -76,14 +99,12 @@ SDE_ERR afx_sdMidiSetVol(SDMIDI handle, const Sint8 vol,
 #define sdLibInit afx_sdLibInit
 #define sdDrvInit afx_sdDrvInit
 #define sdSysServer afx_sdSysServer
-#define sdSysFlushHostCmd afx_sdSysFlushHostCmd
 #define sdMemBlkCreate afx_sdMemBlkCreate
 #define sdMemBlkDestroy afx_sdMemBlkDestroy
 #define sdMemBlkSetPrm afx_sdMemBlkSetPrm
 #define sdMemBlkSetTransferMode afx_sdMemBlkSetTransferMode
 #define sdMultiUnitDownload afx_sdMultiUnitDownload
 #define sdBankDownload afx_sdBankDownload
-#define sdSndMemAllocateBank afx_sdSndMemAllocateBank
 #define sdSndSetSpace afx_sdSndSetSpace
 #define sdSndSetFxPrg afx_sdSndSetFxPrg
 #define sdSndSetFxOutPrm afx_sdSndSetFxOutPrm

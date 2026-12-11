@@ -31,18 +31,6 @@
 
 #include <stdint.h>
 
-/* what the effect has counted since boot */
-struct afx_fx_counts {
-    uint32_t installs; /* the times AICAflow took the program */
-    /* the times it refused it, as where sound memory has no room for the
-     * program's delay: the effect is off then, until the game sets it */
-    uint32_t refused;
-#ifdef AICAFLOW_REPORT
-    uint32_t ms_most; /* the longest an install has held the game */
-#endif
-};
-extern struct afx_fx_counts afx_fx_counts;
-
 /* keep the first program of the program bank, size bytes at data, in place
  * of the one there was. 0, or -1 for a bank that isn't one, or whose
  * program isn't the game's, or that finds no room here: then none is kept */

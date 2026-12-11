@@ -23,10 +23,11 @@
  * movie's sound stays on its picture's time.
  *
  * the renderer runs in ADX's server, which the main loop calls once a frame
- * (src/main.c), and makes its calls with interrupts masked. the calls that
- * take AICAflow's lock (open, start, stop, close and the levels) may wait
- * for AICAflow's interrupt, so they run in afx_mw_server, from the main
- * loop with interrupts open, while live keeps the renderer off that
+ * (src/main.c), or a movie's vertical blank (modules/movie/movie.c), and
+ * makes its calls with interrupts masked. the calls that take AICAflow's
+ * lock (open, start, stop, close and the levels) may wait for AICAflow's
+ * interrupt, so they run in afx_mw_server, from the main loop or the
+ * movie's with interrupts open, while live keeps the renderer off that
  * stream */
 #include <engine/dc/aicaflow/aicaflow_sound.h>
 
@@ -41,10 +42,6 @@
 /* as mw_sdcs.c's: eight ports of one or two channels, and rings of 0x4000
  * bytes of 16-bit samples */
 #define PORTS 8
-/* an underrun within this many of the server's passes after a stream's
- * start counts as early: the stream ran dry before the renderer had fed it,
- * not at its data's end */
-#define EARLY_PASSES 20
 #define CHANNELS 2
 #define RING_BYTES 0x4000
 #define RING_SAMPLES (RING_BYTES / 2)
@@ -59,6 +56,10 @@
 #define VOL_TENTHS 999
 /* the tenths of a decibel that halve a stream's gain */
 #define GAIN_STEP 60
+/* an underrun within this many of the server's passes after a stream's
+ * start counts as early: the stream ran dry before the renderer had fed it,
+ * not at its data's end */
+#define EARLY_PASSES 20
 
 struct MwSnd {
     /* TRUE from mwSndOpenPort until afx_mw_server has cleaned up after
@@ -92,10 +93,12 @@ struct MwSnd {
     /* the open stream's channels and rate */
     Sint32 stream_chan;
     Sint32 stream_rate;
+#ifdef AICAFLOW_REPORT
     /* the stream's underruns counted so far, and the server's passes since
      * its start */
     Uint32 underruns_seen;
     Uint32 passes;
+#endif
     /* the volume last given the stream */
     Sint32 stream_vol;
     /* the renderer's play switch */
@@ -110,7 +113,9 @@ struct MwSnd {
 };
 
 static MwSnd ports[PORTS];
+#ifdef AICAFLOW_REPORT
 struct afx_mw_counts afx_mw_counts;
+#endif
 
 static Sint32 ring_index(Sint32 position)
 {
@@ -165,9 +170,6 @@ static void send(MwSnd *snd)
         taken = afx_stream_write(snd->stream, data, (uint32_t)count);
         set_imask(mask);
         if (taken <= 0) {
-            if (taken < 0) {
-                afx_mw_counts.refused++;
-            }
             return;
         }
         snd->sent += taken;
@@ -190,7 +192,7 @@ static void resync(MwSnd *snd)
             return;
         }
     }
-    afx_mw_counts.gap_frames += (Uint32)(at - snd->sent);
+    AFX_COUNT(afx_mw_counts.gap_frames += (Uint32)(at - snd->sent));
     snd->sent = at;
 }
 
@@ -280,18 +282,6 @@ int mwSndStop(MwSnd *snd)
     return 0;
 }
 
-int mwSndStopAll(void)
-{
-    Sint32 i;
-
-    for (i = 0; i < PORTS; i++) {
-        if (ports[i].used && !ports[i].closed) {
-            mwSndStop(&ports[i]);
-        }
-    }
-    return 0;
-}
-
 int mwSndGetSfreq(MwSnd *snd, int *sfreq)
 {
     (void)snd;
@@ -336,15 +326,8 @@ int mwSndSetVol(MwSnd *snd, int vol)
     return 0;
 }
 
-/* the direct level, the effect send, the pitch and the filter play no part:
- * the streams play dry, at their own pitch */
-int mwSndSetDrctLev(MwSnd *snd, Sint8 lev)
-{
-    (void)snd;
-    (void)lev;
-    return 0;
-}
-
+/* the effect send, the pitch and the filter play no part: the streams play
+ * dry, at their own pitch */
 int mwSndSetFx(MwSnd *snd, Sint8 ch, Sint8 lev)
 {
     (void)snd;
@@ -391,13 +374,6 @@ int mwSndFlushCmd(MwSnd *snd, Sint32 sw)
     return 0;
 }
 
-int mwSndSetTrnsMode(MwSnd *snd, Sint32 mode)
-{
-    (void)snd;
-    (void)mode;
-    return 0;
-}
-
 /* copy size bytes at src to channel ch's ring, at the offset dst names.
  * while playing, a range that doesn't start where the channel's last one
  * ended moves the channel's count on to it, so what the ring held between
@@ -421,7 +397,6 @@ int mwSndTrns(MwSnd *snd, Sint8 ch, int dst, void *src, int size)
     }
     expected = ring_index(snd->written[ch]);
     if (ofs != expected) {
-        afx_mw_counts.skips++;
         snd->written[ch] += ring_index(ofs - expected);
         /* the renderer ran dry and moved on to the play position: the
          * stream goes on from this write */
@@ -529,14 +504,11 @@ static Bool open_stream(MwSnd *snd)
     config.ring_frames = STREAM_FRAMES;
     if (afx_stream_open(&config, &snd->stream) != 0) {
         snd->stream = NULL;
-        afx_mw_counts.refused++;
         return FALSE;
     }
-    afx_mw_counts.opens++;
     snd->stream_chan = snd->num_chan;
     snd->stream_rate = snd->sfreq;
-    snd->underruns_seen = 0;
-    snd->passes = 0;
+    AFX_COUNT(snd->underruns_seen = 0);
     /* a volume no port has, so the first pass sets the stream's */
     snd->stream_vol = -1;
     return TRUE;
@@ -572,12 +544,11 @@ static void start(MwSnd *snd)
     send(snd);
     set_imask(mask);
     if (afx_stream_start(snd->stream) != 0) {
-        afx_mw_counts.refused++;
         return;
     }
     snd->started = TRUE;
-    afx_mw_counts.starts++;
-    snd->passes = 0;
+    AFX_COUNT(afx_mw_counts.starts++);
+    AFX_COUNT(snd->passes = 0);
     mask = held();
     if (snd->want_play) {
         snd->playing = TRUE;
@@ -592,7 +563,6 @@ static void start(MwSnd *snd)
  * move staged data on */
 void afx_mw_server(void)
 {
-    Uint32 underruns;
     Sint32 mask;
     Sint32 i;
     Sint32 ch;
@@ -634,13 +604,18 @@ void afx_mw_server(void)
             snd->live = TRUE;
             send(snd);
             afx_stream_poll(snd->stream);
-            underruns = afx_stream_underruns(snd->stream);
-            afx_mw_counts.underruns += underruns - snd->underruns_seen;
-            if (snd->passes++ < EARLY_PASSES) {
-                afx_mw_counts.underruns_early +=
-                    underruns - snd->underruns_seen;
+#ifdef AICAFLOW_REPORT
+            {
+                Uint32 underruns = afx_stream_underruns(snd->stream);
+
+                afx_mw_counts.underruns += underruns - snd->underruns_seen;
+                if (snd->passes++ < EARLY_PASSES) {
+                    afx_mw_counts.underruns_early +=
+                        underruns - snd->underruns_seen;
+                }
+                snd->underruns_seen = underruns;
             }
-            snd->underruns_seen = underruns;
+#endif
         }
         set_imask(mask);
     }

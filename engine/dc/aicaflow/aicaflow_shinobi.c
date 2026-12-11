@@ -34,18 +34,8 @@
 /* the sound chip's source among the external interrupts: its chain event,
  * and its bit in the level 4 mask */
 #define SOUND_EVENT (SYD_CHAIN_EVENT_IML4_EXT + 0x20)
-#ifndef AFX_SHINOBI_SOURCE
 #define INT_LEVEL4_EXTERNAL (*(volatile Uint32 *)0xa05f6924)
 #define SOUND_SOURCE_BIT 2U
-#define AFX_SHINOBI_SOURCE(on)                                                 \
-    do {                                                                       \
-        if (on) {                                                              \
-            INT_LEVEL4_EXTERNAL |= SOUND_SOURCE_BIT;                           \
-        } else {                                                               \
-            INT_LEVEL4_EXTERNAL &= ~SOUND_SOURCE_BIT;                          \
-        }                                                                      \
-    } while (0)
-#endif
 
 static SYG2DMA sound_dma;
 static int sound_dma_open;
@@ -78,19 +68,6 @@ int afx_shinobi_init(void)
     sound_dma_open = 1;
     dma_in_flight = 0;
     return 0;
-}
-
-void afx_shinobi_exit(void)
-{
-    if (!sound_dma_open) {
-        return;
-    }
-    while (dma_in_flight) {
-    }
-    /* this SDK has no syG2DmaClose. the channel is free again once its
-     * record says so, which is all syG2DmaOpen asks of it */
-    ((struct g2_dma_channel *)sound_dma)->open = false;
-    sound_dma_open = 0;
 }
 
 void afx_shinobi_poll(void)
@@ -247,20 +224,21 @@ static void source_set(int on)
     Sint32 mask = get_imask();
 
     set_imask(IMASK_ALL);
-    AFX_SHINOBI_SOURCE(on);
+    if (on) {
+        INT_LEVEL4_EXTERNAL |= SOUND_SOURCE_BIT;
+    } else {
+        INT_LEVEL4_EXTERNAL &= ~SOUND_SOURCE_BIT;
+    }
     set_imask(mask);
 }
 
 /* the sound chip holds its interrupt until the handler clears it, so the
- * source is masked until then */
+ * source is masked until then: AICAflow gives the calls that mask and
+ * unmask it */
 static void sound_isr(void *arg)
 {
     (void)arg;
-    if (irq_ack != NULL) {
-        irq_ack(ASIC_EVT_SPU_IRQ);
-    } else {
-        source_set(0);
-    }
+    irq_ack(ASIC_EVT_SPU_IRQ);
     irq_pending = 1;
 }
 
@@ -270,7 +248,8 @@ int afx_host_asic_request_threaded_handler(uint16_t code,
                                            void (*ack_and_mask)(uint16_t),
                                            void (*unmask)(uint16_t))
 {
-    if (code != ASIC_EVT_SPU_IRQ || handler == NULL || irq_chain != 0) {
+    if (code != ASIC_EVT_SPU_IRQ || handler == NULL || ack_and_mask == NULL ||
+        unmask == NULL || irq_chain != 0) {
         return -1;
     }
     irq_handler = handler;
@@ -320,11 +299,7 @@ void afx_host_poll(void)
     irq_handler(ASIC_EVT_SPU_IRQ, irq_data);
     /* the handler may have removed itself, by a callback's afx_shutdown() */
     if (irq_handler != NULL) {
-        if (irq_unmask != NULL) {
-            irq_unmask(ASIC_EVT_SPU_IRQ);
-        } else {
-            source_set(1);
-        }
+        irq_unmask(ASIC_EVT_SPU_IRQ);
     }
     polling = 0;
 }

@@ -17,6 +17,7 @@
  * src/manatools/mpb.cpp), and the sequences' events and their time as
  * AICAforge's afx_mlt does (src/afx_mlt_c.c) */
 #include <engine/dc/aicaflow/aicaflow_shinobi.h>
+#include <engine/dc/aicaflow/aicaflow_sound.h>
 #include <engine/dc/aicaflow/sfx.h>
 
 #include <aicaflow/bank.h>
@@ -29,7 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* the banks attached at once, of each kind */
+/* the banks attached, of each kind, by number */
 #define BANKS 16
 /* the voices kept at once. AICAflow's channels and instances bound the
  * voices that sound */
@@ -153,7 +154,6 @@
 #define ONE 65536
 #define CENTS_OCTAVE 1200
 #define CENTS_SEMITONE 100
-#define CENTS_STEP 25
 /* a voice of a sample that doesn't loop stops this long after its end */
 #define ONE_SHOT_SLACK_MS 50
 /* the longest wait for a release to end */
@@ -183,8 +183,10 @@ enum { GO_ON, BLOCKED };
 /* a split, as a note needs it, and the flow that plays it */
 struct split {
     afx_asset_t flow; /* or AFX_ASSET_INVALID where it can't play */
+    /* the pitch of key 0 in cents above the chip's rate: the split's own,
+     * less its note's, and its fine tune */
+    int32_t cents;
     uint16_t env_dr;
-    uint16_t pitch;
     uint16_t direct;
     uint16_t mix;
     uint16_t loop_end; /* the samples the split plays, without a loop */
@@ -192,9 +194,7 @@ struct split {
     uint8_t key_high;
     uint8_t velocity_low;
     uint8_t velocity_high; /* 0 takes any velocity */
-    uint8_t base;
     uint8_t curve;
-    int8_t fine;
     uint8_t flags; /* the SPLIT_ bits */
 };
 
@@ -206,8 +206,8 @@ struct layer {
     uint8_t bend_down;
 };
 
+/* a program bank, attached while layers isn't null */
 struct programs {
-    int number; /* the bank's number, or -1 for none */
     afx_bank_t bank;
     uint32_t program_count;
     struct layer *layers; /* LAYERS for each program */
@@ -217,8 +217,8 @@ struct programs {
     uint32_t curve_count;
 };
 
+/* a sequence bank, attached while data isn't null */
 struct sequences {
-    int number; /* the bank's number, or -1 for none */
     uint8_t *data;
     uint32_t size;
 };
@@ -270,14 +270,11 @@ struct player {
     uint8_t priority;
 };
 
-/* 2 to the power i/48, in 65536ths, for i from 0 to 48 */
-static const uint32_t octave_steps[49] = {
-    65536,  66489,  67456,  68438,  69433,  70443,  71468,  72507,  73562,
-    74632,  75717,  76819,  77936,  79069,  80220,  81386,  82570,  83771,
-    84990,  86226,  87480,  88752,  90043,  91353,  92682,  94030,  95398,
-    96785,  98193,  99621,  101070, 102540, 104032, 105545, 107080, 108638,
-    110218, 111821, 113448, 115098, 116772, 118470, 120194, 121942, 123715,
-    125515, 127341, 129193, 131072};
+/* 2 to the power i/12, in 65536ths, for i from 0 to 12: a semitone's steps,
+ * and straight between */
+static const uint32_t semitones[13] = {65536,  69433,  73562, 77936,  82570,
+                                       87480,  92682,  98193, 104032, 110218,
+                                       116772, 123715, 131072};
 /* the total level a velocity, volume or expression of 0 to 127 adds, for a
  * bank without curves: 46 for each halving below 127 */
 static const uint8_t falls[128] = {
@@ -309,8 +306,9 @@ static const uint8_t pans[128] = {
  * decay's time halves leaves of it, in thousandths */
 static const uint16_t rate_quarters[4] = {1000, 841, 707, 595};
 
+#ifdef AICAFLOW_REPORT
 struct afx_sfx_counts afx_sfx_counts;
-
+#endif
 static struct programs program_banks[BANKS];
 static struct sequences sequence_banks[BANKS];
 static struct channel channels[SFX_PORTS][SFX_CHANNELS];
@@ -321,8 +319,9 @@ static uint8_t port_falls[SFX_PORTS];
 /* what the bytes EVENT_GATE_MORE and EVENT_STEP_MORE onward add */
 static const uint16_t gate_more[4] = {0x200, 0x800, 0x1000, 0x2000};
 static const uint16_t step_more[4] = {0x100, 0x200, 0x800, 0x1000};
-static int set_up;
 static int mono;
+/* the flows of the attached program banks */
+static uint32_t flow_count;
 
 static uint32_t now_ms(void)
 {
@@ -338,7 +337,7 @@ static int passed(uint32_t now, uint32_t when)
     return (int32_t)(now - when) >= 0;
 }
 
-static void channels_reset(void)
+void afx_sfx_init(void)
 {
     int port;
     int i;
@@ -358,21 +357,6 @@ static void channels_reset(void)
     }
 }
 
-static void set_up_once(void)
-{
-    int i;
-
-    if (set_up) {
-        return;
-    }
-    set_up = 1;
-    for (i = 0; i < BANKS; i++) {
-        program_banks[i].number = -1;
-        sequence_banks[i].number = -1;
-    }
-    channels_reset();
-}
-
 /* the cents of a PITCH word above the chip's rate */
 static int32_t pitch_cents(uint16_t word)
 {
@@ -383,12 +367,12 @@ static int32_t pitch_cents(uint16_t word)
     if (octave > 7) {
         octave -= 16;
     }
-    while (i < 47 && octave_steps[i + 1] <= ratio) {
+    while (i < 11 && semitones[i + 1] <= ratio) {
         i++;
     }
-    return octave * CENTS_OCTAVE + i * CENTS_STEP +
-           (int32_t)((ratio - octave_steps[i]) * CENTS_STEP /
-                     (octave_steps[i + 1] - octave_steps[i]));
+    return octave * CENTS_OCTAVE + i * CENTS_SEMITONE +
+           (int32_t)((ratio - semitones[i]) * CENTS_SEMITONE /
+                     (semitones[i + 1] - semitones[i]));
 }
 
 /* 2 to the power cents/1200: the ratio within its octave, in 65536ths, and
@@ -398,12 +382,12 @@ static uint32_t cents_ratio(int32_t cents, int32_t *octave)
     int32_t whole = cents >= 0 ? cents / CENTS_OCTAVE
                                : -((CENTS_OCTAVE - 1 - cents) / CENTS_OCTAVE);
     int32_t rest = cents - whole * CENTS_OCTAVE;
-    int32_t i = rest / CENTS_STEP;
-    int32_t part = rest % CENTS_STEP;
+    int32_t i = rest / CENTS_SEMITONE;
+    int32_t part = rest % CENTS_SEMITONE;
 
     *octave = whole;
-    return octave_steps[i] + (octave_steps[i + 1] - octave_steps[i]) *
-                                 (uint32_t)part / CENTS_STEP;
+    return semitones[i] +
+           (semitones[i + 1] - semitones[i]) * (uint32_t)part / CENTS_SEMITONE;
 }
 
 /* the PITCH word of cents above the chip's rate, held to the chip's range */
@@ -431,17 +415,15 @@ static const struct split *voice_split(const struct voice *voice)
     return &voice->programs->splits[voice->split];
 }
 
-/* the voice's pitch in cents above the chip's rate: the split's own, its
- * key from the split's note, the split's fine tune and the channel's bend */
+/* the voice's pitch in cents above the chip's rate: the split's for its
+ * key, and the channel's bend */
 static int32_t voice_cents(const struct voice *voice)
 {
-    const struct split *split = voice_split(voice);
     const struct channel *channel = &channels[voice->port][voice->channel];
     int32_t bend = (int32_t)channel->bend - BEND_MIDDLE;
     int32_t range = bend >= 0 ? voice->bend_up : voice->bend_down;
 
-    return pitch_cents(split->pitch) +
-           CENTS_SEMITONE * ((int32_t)voice->key - split->base) + split->fine +
+    return voice_split(voice)->cents + CENTS_SEMITONE * voice->key +
            bend * range * CENTS_SEMITONE / BEND_MIDDLE;
 }
 
@@ -653,33 +635,39 @@ static struct voice *voice_take(uint8_t priority)
     if (victim == NULL) {
         return NULL;
     }
-    afx_sfx_counts.steals++;
+    AFX_COUNT(afx_sfx_counts.steals++);
     voice_stop(victim);
     return victim;
 }
 
+/* program bank number, or null where none is attached */
 static struct programs *programs_find(int number)
 {
-    int i;
-
-    for (i = 0; i < BANKS; i++) {
-        if (program_banks[i].number == number) {
-            return &program_banks[i];
-        }
-    }
-    return NULL;
+    return number >= 0 && number < BANKS && program_banks[number].layers != NULL
+               ? &program_banks[number]
+               : NULL;
 }
 
-static struct sequences *sequences_find(int number)
+/* whether the voice sounds for port, channel and key, each of which -1
+ * takes in full */
+static int voice_of(const struct voice *voice, int port, int channel, int key)
 {
+    return voice->state != VOICE_FREE && (port < 0 || voice->port == port) &&
+           (channel < 0 || voice->channel == channel) &&
+           (key < 0 || voice->key == key);
+}
+
+/* release the voices of port, channel and key, as voice_of takes them */
+static void voices_release(int port, int channel, int key)
+{
+    uint32_t now = now_ms();
     int i;
 
-    for (i = 0; i < BANKS; i++) {
-        if (sequence_banks[i].number == number) {
-            return &sequence_banks[i];
+    for (i = 0; i < VOICES; i++) {
+        if (voice_of(&voices[i], port, channel, key)) {
+            voice_release(&voices[i], now);
         }
     }
-    return NULL;
 }
 
 /* start a voice for each layer of the channel's program whose splits take
@@ -696,17 +684,9 @@ static void note_on(int port, int channel_number, uint8_t key, uint8_t velocity,
     int i;
 
     /* a key that sounds already on the channel is released first */
-    for (i = 0; i < VOICES; i++) {
-        struct voice *voice = &voices[i];
-
-        if (voice->state != VOICE_FREE && voice->state != VOICE_RELEASE &&
-            voice->port == port && voice->channel == channel_number &&
-            voice->key == key) {
-            voice_release(voice, now);
-        }
-    }
+    voices_release(port, channel_number, key);
     if (programs == NULL || channel->program >= programs->program_count) {
-        afx_sfx_counts.unplayed++;
+        AFX_COUNT(afx_sfx_counts.unplayed++);
         return;
     }
     layers = &programs->layers[channel->program * LAYERS];
@@ -729,7 +709,7 @@ static void note_on(int port, int channel_number, uint8_t key, uint8_t velocity,
             }
             voice = voice_take(priority);
             if (voice == NULL) {
-                afx_sfx_counts.dropped++;
+                AFX_COUNT(afx_sfx_counts.dropped++);
                 break;
             }
             voice->state = VOICE_START;
@@ -748,55 +728,26 @@ static void note_on(int port, int channel_number, uint8_t key, uint8_t velocity,
             break;
         }
     }
+#ifdef AICAFLOW_REPORT
     if (played) {
         afx_sfx_counts.notes++;
     } else {
         afx_sfx_counts.unplayed++;
     }
+#else
+    (void)played;
+#endif
 }
 
-static void note_off(int port, int channel, uint8_t key)
-{
-    uint32_t now = now_ms();
-    int i;
-
-    for (i = 0; i < VOICES; i++) {
-        struct voice *voice = &voices[i];
-
-        if (voice->state != VOICE_FREE && voice->port == port &&
-            voice->channel == channel && voice->key == key) {
-            voice_release(voice, now);
-        }
-    }
-}
-
-/* mark the patches send for each voice of the channel, or of every channel
- * where channel is -1 */
+/* mark the patches send for each voice of port and channel, as voice_of
+ * takes them */
 static void channel_send(int port, int channel, uint8_t send)
 {
     int i;
 
     for (i = 0; i < VOICES; i++) {
-        struct voice *voice = &voices[i];
-
-        if (voice->state != VOICE_FREE && (port < 0 || voice->port == port) &&
-            (channel < 0 || voice->channel == channel)) {
-            voice->send |= send;
-        }
-    }
-}
-
-static void channel_release(int port, int channel)
-{
-    uint32_t now = now_ms();
-    int i;
-
-    for (i = 0; i < VOICES; i++) {
-        struct voice *voice = &voices[i];
-
-        if (voice->state != VOICE_FREE && voice->port == port &&
-            (channel < 0 || voice->channel == channel)) {
-            voice_release(voice, now);
+        if (voice_of(&voices[i], port, channel, -1)) {
+            voices[i].send |= send;
         }
     }
 }
@@ -828,7 +779,7 @@ static void controller(int port, int channel_number, uint8_t number,
         break;
     case CONTROL_SOUND_OFF:
     case CONTROL_NOTES_OFF:
-        channel_release(port, channel_number);
+        voices_release(port, channel_number, -1);
         break;
     case CONTROL_RESET:
         channel->expression = MIDI_MAX;
@@ -846,7 +797,6 @@ void afx_sfx_midi(int port, uint8_t status, uint8_t first, uint8_t second,
 {
     int channel = status & MIDI_CHANNEL;
 
-    set_up_once();
     if (port < 0 || port >= SFX_PORTS) {
         return;
     }
@@ -854,11 +804,11 @@ void afx_sfx_midi(int port, uint8_t status, uint8_t first, uint8_t second,
     second &= MIDI_DATA;
     switch (status & MIDI_KIND) {
     case MIDI_NOTE_OFF:
-        note_off(port, channel, first);
+        voices_release(port, channel, first);
         break;
     case MIDI_NOTE_ON:
         if (second == 0) {
-            note_off(port, channel, first);
+            voices_release(port, channel, first);
         } else {
             note_on(port, channel, first, second, priority, 0);
         }
@@ -888,12 +838,11 @@ static void port_quiet(int port)
     for (i = 0; i < SFX_CHANNELS; i++) {
         channels[port][i].sustain = 0;
     }
-    channel_release(port, -1);
+    voices_release(port, -1, -1);
 }
 
 void afx_sfx_port_stop(int port)
 {
-    set_up_once();
     if (port >= 0 && port < SFX_PORTS) {
         port_quiet(port);
     }
@@ -901,7 +850,6 @@ void afx_sfx_port_stop(int port)
 
 void afx_sfx_port_volume(int port, int volume)
 {
-    set_up_once();
     if (port >= 0 && port < SFX_PORTS) {
         port_falls[port] = (uint8_t)(volume < 0 ? -volume : 0);
         channel_send(port, -1, SEND_MIX);
@@ -910,7 +858,6 @@ void afx_sfx_port_volume(int port, int volume)
 
 void afx_sfx_mono(int on)
 {
-    set_up_once();
     if (mono != (on != 0)) {
         mono = on != 0;
         channel_send(-1, -1, SEND_DIRECT);
@@ -934,6 +881,8 @@ static int voice_result(struct voice *voice, int result)
 static int voice_patch(struct voice *voice)
 {
     static const uint8_t muted[32] = {1};
+    const struct split *split = voice_split(voice);
+    int32_t cents = voice_cents(voice);
     uint16_t values[3];
     uint32_t mask = 0;
     int count = 0;
@@ -952,7 +901,7 @@ static int voice_patch(struct voice *voice)
     /* in the fields' order, as afx_instance_patch takes them */
     if (voice->send & SEND_PITCH) {
         mask |= 1U << AFX_FIELD_PITCH;
-        values[count++] = pitch_word(voice_cents(voice));
+        values[count++] = pitch_word(cents);
     }
     if (voice->send & SEND_DIRECT) {
         mask |= 1U << AFX_FIELD_DIRECT;
@@ -969,13 +918,13 @@ static int voice_patch(struct voice *voice)
     if (result != 0) {
         return voice_result(voice, result);
     }
-    /* a new pitch moves a one-shot's end no sooner */
+    /* a one-shot ends once its sample has played at its pitch: a new pitch
+     * moves its end no sooner */
     if ((voice->send & SEND_PITCH) && voice->state == VOICE_ON &&
-        !(voice_split(voice)->flags & SPLIT_LOOPS)) {
-        uint32_t end =
-            now_ms() + sample_ms(voice_split(voice), voice_cents(voice));
+        !(split->flags & SPLIT_LOOPS)) {
+        uint32_t end = now_ms() + sample_ms(split, cents);
 
-        if ((int32_t)(end - voice->end) > 0) {
+        if (voice->end == 0 || (int32_t)(end - voice->end) > 0) {
             voice->end = end != 0 ? end : 1;
         }
     }
@@ -998,7 +947,7 @@ static int voice_start(struct voice *voice, uint32_t now)
             result =
                 afx_instance_replace(victim->instance, split->flow, &instance);
             if (result == 0) {
-                afx_sfx_counts.steals++;
+                AFX_COUNT(afx_sfx_counts.steals++);
                 voice_free(victim);
             }
         }
@@ -1009,18 +958,13 @@ static int voice_start(struct voice *voice, uint32_t now)
         }
     }
     if (result != 0) {
-        afx_sfx_counts.dropped++;
+        AFX_COUNT(afx_sfx_counts.dropped++);
         voice_free(voice);
         return result == -AFX_IPC_FULL || result == -AFX_BUSY ? BLOCKED : GO_ON;
     }
     voice->instance = instance;
     voice->state = VOICE_ON;
     voice->send |= SEND_ALL;
-    if (!(split->flags & SPLIT_LOOPS)) {
-        uint32_t end = now + sample_ms(split, voice_cents(voice));
-
-        voice->end = end != 0 ? end : 1;
-    }
     return voice_patch(voice);
 }
 
@@ -1029,11 +973,9 @@ static void sequence_frame(int port, uint32_t now);
 void afx_sfx_frame(void)
 {
     uint32_t now = now_ms();
-    uint32_t count = 0;
     int blocked = 0;
     int i;
 
-    set_up_once();
     for (i = 0; i < SFX_PORTS; i++) {
         sequence_frame(i, now);
     }
@@ -1067,18 +1009,20 @@ void afx_sfx_frame(void)
             blocked = voice_patch(voice) == BLOCKED;
         }
     }
+#ifdef AICAFLOW_REPORT
+    afx_sfx_counts.voices = 0;
     for (i = 0; i < VOICES; i++) {
-        count += voices[i].state != VOICE_FREE;
+        afx_sfx_counts.voices += voices[i].state != VOICE_FREE;
     }
-    afx_sfx_counts.voices = count;
-    if (count > afx_sfx_counts.voices_most) {
-        afx_sfx_counts.voices_most = count;
+    if (afx_sfx_counts.voices > afx_sfx_counts.voices_most) {
+        afx_sfx_counts.voices_most = afx_sfx_counts.voices;
     }
+#endif
 }
 
-/* whether the program bank's tables lie within its size bytes, and its
- * layers hold SPLITS_MOST splits or fewer */
-static int programs_valid(const uint8_t *data, uint32_t size)
+/* the splits of the program bank's layers, all together, or -1 where its
+ * tables don't lie within its size bytes or hold more than SPLITS_MOST */
+static int32_t programs_splits(const uint8_t *data, uint32_t size)
 {
     uint32_t count;
     uint32_t table;
@@ -1087,7 +1031,7 @@ static int programs_valid(const uint8_t *data, uint32_t size)
     uint32_t p;
 
     if (size < BANK_HEADER || memcmp(data, "SMPB", 4) != 0) {
-        return 0;
+        return -1;
     }
     count = afx_read32(data + BANK_PROGRAM_COUNT);
     table = afx_read32(data + BANK_PROGRAMS);
@@ -1096,7 +1040,7 @@ static int programs_valid(const uint8_t *data, uint32_t size)
         curves > CURVES_MOST ||
         (curves != 0 &&
          !afx_range(afx_read32(data + BANK_CURVES), curves * CURVE, size))) {
-        return 0;
+        return -1;
     }
     for (p = 0; p < count; p++) {
         uint32_t program = afx_read32(data + table + 4 * p);
@@ -1106,7 +1050,7 @@ static int programs_valid(const uint8_t *data, uint32_t size)
             continue;
         }
         if (!afx_range(program, LAYERS * 4, size)) {
-            return 0;
+            return -1;
         }
         for (layer = 0; layer < LAYERS; layer++) {
             uint32_t head = afx_read32(data + program + 4 * layer);
@@ -1116,18 +1060,18 @@ static int programs_valid(const uint8_t *data, uint32_t size)
                 continue;
             }
             if (!afx_range(head, LAYER_HEAD, size)) {
-                return 0;
+                return -1;
             }
             n = afx_read32(data + head);
             if (n > SPLITS_IN_LAYER_MOST ||
                 !afx_range(afx_read32(data + head + LAYER_SPLITS), n * SPLIT,
                            size)) {
-                return 0;
+                return -1;
             }
             splits += n;
         }
     }
-    return splits <= SPLITS_MOST;
+    return splits <= SPLITS_MOST ? (int32_t)splits : -1;
 }
 
 /* the bytes of sample a split's registers name: its loop's end, in its
@@ -1237,13 +1181,12 @@ static void programs_free(struct programs *programs)
         if (afx_asset_free(split->flow) != 0) {
             (void)afx_asset_release(split->flow);
         }
-        afx_sfx_counts.flows--;
+        flow_count--;
     }
     free(programs->layers);
     free(programs->splits);
     free(programs->curves);
     memset(programs, 0, sizeof(*programs));
-    programs->number = -1;
 }
 
 /* read split s of the bank at registers into the tables, sharing the flow of
@@ -1256,8 +1199,10 @@ static void split_read(struct programs *programs, const uint8_t *data,
     uint32_t earlier;
     uint16_t control = afx_read16(registers);
 
+    split->cents = pitch_cents(afx_read16(registers + 2 * AFX_FIELD_PITCH)) -
+                   CENTS_SEMITONE * registers[SPLIT_BASE] +
+                   (int8_t)registers[SPLIT_FINE];
     split->env_dr = afx_read16(registers + 2 * AFX_FIELD_ENV_DR);
-    split->pitch = afx_read16(registers + 2 * AFX_FIELD_PITCH);
     split->direct = afx_read16(registers + 2 * AFX_FIELD_DIRECT);
     split->mix = afx_read16(registers + 2 * AFX_FIELD_MIX);
     split->loop_end = afx_read16(registers + 2 * AFX_FIELD_LOOP_END);
@@ -1265,8 +1210,6 @@ static void split_read(struct programs *programs, const uint8_t *data,
     split->key_high = registers[SPLIT_KEY_HIGH];
     split->velocity_low = registers[SPLIT_VELOCITY_LOW];
     split->velocity_high = registers[SPLIT_VELOCITY_HIGH];
-    split->base = registers[SPLIT_BASE];
-    split->fine = (int8_t)registers[SPLIT_FINE];
     split->curve = registers[SPLIT_CURVE];
     split->flags = (control & CONTROL_LOOP) ? SPLIT_LOOPS : 0;
     split->flow = AFX_ASSET_INVALID;
@@ -1283,43 +1226,14 @@ static void split_read(struct programs *programs, const uint8_t *data,
     if (split->flow == AFX_ASSET_INVALID && earlier == s) {
         if (split_flow(&programs->bank, registers, &split->flow) == 0) {
             split->flags |= SPLIT_OWNS_FLOW;
-            afx_sfx_counts.flows++;
+            flow_count++;
         } else {
             split->flow = AFX_ASSET_INVALID;
         }
     }
     if (split->flow == AFX_ASSET_INVALID) {
-        afx_sfx_counts.bad_splits++;
+        AFX_COUNT(afx_sfx_counts.bad_splits++);
     }
-}
-
-/* the splits of a valid bank's layers, all together, and where offsets
- * isn't null, the offset of each there */
-static uint32_t programs_count_splits(const uint8_t *data, uint32_t *offsets)
-{
-    uint32_t count = afx_read32(data + BANK_PROGRAM_COUNT);
-    uint32_t table = afx_read32(data + BANK_PROGRAMS);
-    uint32_t splits = 0;
-    uint32_t p;
-
-    for (p = 0; p < count; p++) {
-        uint32_t program = afx_read32(data + table + 4 * p);
-        uint32_t layer;
-
-        for (layer = 0; program != 0 && layer < LAYERS; layer++) {
-            uint32_t head = afx_read32(data + program + 4 * layer);
-            uint32_t n = head != 0 ? afx_read32(data + head) : 0;
-            uint32_t first =
-                head != 0 ? afx_read32(data + head + LAYER_SPLITS) : 0;
-            uint32_t s;
-
-            for (s = 0; offsets != NULL && s < n; s++) {
-                offsets[splits + s] = first + s * SPLIT;
-            }
-            splits += n;
-        }
-    }
-    return splits;
 }
 
 int afx_sfx_programs_attach(int number, const void *data, uint32_t size,
@@ -1329,52 +1243,45 @@ int afx_sfx_programs_attach(int number, const void *data, uint32_t size,
     struct programs *programs;
     uint32_t *offsets;
     uint32_t count;
-    uint32_t splits;
+    int32_t splits;
     uint32_t p;
     uint32_t s = 0;
-    int i;
 
-    set_up_once();
     afx_sfx_programs_detach(number);
-    if (number < 0 || data == NULL || asset == AFX_ASSET_INVALID ||
-        !programs_valid(bank, size)) {
+    if (number < 0 || number >= BANKS || data == NULL ||
+        asset == AFX_ASSET_INVALID) {
         return -1;
     }
-    programs = programs_find(-1);
-    if (programs == NULL) {
+    splits = programs_splits(bank, size);
+    if (splits < 0) {
         return -1;
     }
+    programs = &program_banks[number];
     count = afx_read32(bank + BANK_PROGRAM_COUNT);
-    splits = programs_count_splits(bank, NULL);
     programs->program_count = count;
-    programs->split_count = splits;
     programs->curve_count = afx_read32(bank + BANK_CURVE_COUNT);
-    programs->layers = malloc(count * LAYERS * sizeof(struct layer) + 1);
-    programs->splits = malloc(splits * sizeof(struct split) + 1);
+    programs->layers = calloc(count * LAYERS + 1, sizeof(struct layer));
+    programs->splits = calloc((uint32_t)splits + 1, sizeof(struct split));
     programs->curves = malloc(programs->curve_count * CURVE + 1);
-    offsets = malloc(splits * sizeof(uint32_t) + 1);
+    /* where each split lies, for split_read's look at the earlier ones */
+    offsets = malloc((uint32_t)splits * sizeof(uint32_t) + 1);
     if (programs->layers == NULL || programs->splits == NULL ||
         programs->curves == NULL || offsets == NULL) {
         free(offsets);
-        programs->split_count = 0;
         programs_free(programs);
         return -1;
     }
-    memset(programs->layers, 0, count * LAYERS * sizeof(struct layer));
-    memset(programs->splits, 0, splits * sizeof(struct split));
     if (programs->curve_count != 0) {
         memcpy(programs->curves, bank + afx_read32(bank + BANK_CURVES),
                programs->curve_count * CURVE);
     }
-    (void)programs_count_splits(bank, offsets);
     programs->bank.asset = asset;
     programs->bank.id.low = BANK_ID;
     programs->bank.id.high = asset;
     programs->bank.bytes = afx_asset_size(asset);
-    programs->number = number;
     /* the asset table holds every flow at once, so it doesn't move in the
      * heap while they upload */
-    (void)afx_asset_reserve(afx_sfx_counts.flows + splits + 32);
+    (void)afx_asset_reserve(flow_count + (uint32_t)splits + 32);
     for (p = 0; p < count; p++) {
         uint32_t program =
             afx_read32(bank + afx_read32(bank + BANK_PROGRAMS) + 4 * p);
@@ -1383,12 +1290,15 @@ int afx_sfx_programs_attach(int number, const void *data, uint32_t size,
         for (layer = 0; program != 0 && layer < LAYERS; layer++) {
             uint32_t head = afx_read32(bank + program + 4 * layer);
             struct layer *to = &programs->layers[p * LAYERS + layer];
+            uint32_t first;
             uint32_t n;
+            uint32_t i;
 
             if (head == 0) {
                 continue;
             }
             n = afx_read32(bank + head);
+            first = afx_read32(bank + head + LAYER_SPLITS);
             to->first = (uint16_t)s;
             to->count = (uint8_t)n;
             to->bend_up = bank[head + LAYER_BEND_UP] != 0
@@ -1397,11 +1307,13 @@ int afx_sfx_programs_attach(int number, const void *data, uint32_t size,
             to->bend_down = bank[head + LAYER_BEND_DOWN] != 0
                                 ? bank[head + LAYER_BEND_DOWN]
                                 : BEND_DEFAULT;
-            for (i = 0; i < (int)n; i++, s++) {
+            for (i = 0; i < n; i++, s++) {
+                offsets[s] = first + i * SPLIT;
                 split_read(programs, bank, offsets, s);
             }
         }
     }
+    programs->split_count = s;
     free(offsets);
     return 0;
 }
@@ -1414,9 +1326,8 @@ void afx_sfx_programs_detach(int number)
     uint32_t began;
     uint32_t i;
 
-    set_up_once();
     programs = programs_find(number);
-    if (programs == NULL || number < 0) {
+    if (programs == NULL) {
         return;
     }
     for (i = 0; i < VOICES; i++) {
@@ -1456,9 +1367,11 @@ int afx_sfx_sequences_attach(int number, const void *data, uint32_t size)
     struct sequences *sequences;
     int i;
 
-    set_up_once();
-    sequences = sequences_find(number);
-    if (sequences != NULL) {
+    if (number < 0 || number >= BANKS) {
+        return -1;
+    }
+    sequences = &sequence_banks[number];
+    if (sequences->data != NULL) {
         /* the ports that play from it end: their notes sound on */
         for (i = 0; i < SFX_PORTS; i++) {
             if (players[i].bank == number) {
@@ -1467,14 +1380,9 @@ int afx_sfx_sequences_attach(int number, const void *data, uint32_t size)
         }
         free(sequences->data);
         sequences->data = NULL;
-        sequences->number = -1;
     }
     if (data == NULL || size < SEQUENCE_BANK_HEADER ||
         memcmp(data, "SMSB", 4) != 0) {
-        return -1;
-    }
-    sequences = sequences_find(-1);
-    if (sequences == NULL) {
         return -1;
     }
     sequences->data = malloc(size);
@@ -1483,7 +1391,6 @@ int afx_sfx_sequences_attach(int number, const void *data, uint32_t size)
     }
     memcpy(sequences->data, data, size);
     sequences->size = size;
-    sequences->number = number;
     return 0;
 }
 
@@ -1533,7 +1440,7 @@ static void sequence_event(int port, struct player *player, uint32_t now)
             uint32_t off =
                 now + (uint32_t)((uint64_t)gate * player->unit >> 16);
 
-            afx_sfx_counts.sequence_notes++;
+            AFX_COUNT(afx_sfx_counts.sequence_notes++);
             note_on(port, (int)(c & MIDI_CHANNEL), (uint8_t)first,
                     (uint8_t)second, player->priority, off != 0 ? off : 1);
         }
@@ -1618,15 +1525,15 @@ void afx_sfx_sequence_start(int port, int bank, int number, uint8_t priority)
     uint32_t rate;
     uint32_t tempo;
 
-    set_up_once();
     if (port < 0 || port >= SFX_PORTS) {
         return;
     }
     port_quiet(port);
-    sequences = sequences_find(bank);
-    if (sequences == NULL || number < 0 || bank < 0) {
+    if (bank < 0 || bank >= BANKS || sequence_banks[bank].data == NULL ||
+        number < 0) {
         return;
     }
+    sequences = &sequence_banks[bank];
     data = sequences->data;
     size = sequences->size;
     if ((uint32_t)number >= afx_read32(data + SEQUENCE_COUNT) ||
@@ -1654,29 +1561,7 @@ void afx_sfx_sequence_start(int port, int bank, int number, uint8_t priority)
     player->bank = (int8_t)bank;
     player->priority = priority;
     player->playing = 1;
-    afx_sfx_counts.sequences++;
+    AFX_COUNT(afx_sfx_counts.sequences++);
     /* the events of its first step, which set its channels, at once */
     sequence_frame(port, player->seen);
-}
-
-void afx_sfx_shutdown(void)
-{
-    int i;
-
-    set_up_once();
-    for (i = 0; i < BANKS; i++) {
-        if (program_banks[i].number >= 0) {
-            afx_sfx_programs_detach(program_banks[i].number);
-        }
-        free(sequence_banks[i].data);
-        sequence_banks[i].data = NULL;
-        sequence_banks[i].number = -1;
-    }
-    for (i = 0; i < VOICES; i++) {
-        voice_stop(&voices[i]);
-    }
-    channels_reset();
-    memset(players, 0, sizeof(players));
-    memset(port_falls, 0, sizeof(port_falls));
-    mono = 0;
 }

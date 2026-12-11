@@ -30,9 +30,6 @@ class Write(unittest.TestCase):
     def test_writes_the_firmware_the_tag_and_the_table_in_16_bit_words(self):
         self.assertEqual(written(), FIRMWARE + b'QSND' + struct.pack('<128H', *WORDS))
 
-    def test_knows_the_sdk_drivers_table_by_one_hash(self):
-        self.assertRegex(qsound.TABLE_HASH, r'\A[0-9a-f]{64}\Z')
-
 
 class Refuse(unittest.TestCase):
     def refused(self, problem, **given):
@@ -47,20 +44,10 @@ class Refuse(unittest.TestCase):
     def test_a_firmware_whose_size_isnt_its_headers(self):
         self.refused('aicaflow.drv: holds 65 bytes, and its header gives 64', firmware=FIRMWARE + b'\0')
 
-    def test_a_driver_that_isnt_the_sdks(self):
-        self.refused("MASARU.DRV: not the SDK's sound driver", driver=b'AFR2' + DRIVER[4:])
-        self.refused("MASARU.DRV: not the SDK's sound driver", driver=DRIVER[:qsound.TABLE + 508])
-
-    def test_a_table_it_doesnt_know(self):
-        self.refused("MASARU.DRV: its table of QSound's places isn't the one this tool knows",
-                     known=TABLE[:-1] + b'\x01')
-
-    def test_a_word_that_is_no_coefficient(self):
-        for word in (0x8000, 0x7FF9):
-            table = TABLE[:4 * 9] + struct.pack('<I', word) + TABLE[4 * 10:]
-            driver = DRIVER[:qsound.TABLE] + table + DRIVER[qsound.TABLE + 512:]
-            with self.subTest(word=word):
-                self.refused(f'MASARU.DRV: place 2: {word:#x} is no coefficient', driver=driver, known=table)
+    def test_a_driver_whose_table_it_doesnt_know(self):
+        problem = "MASARU.DRV: not the SDK's sound driver, whose table of QSound's places this tool knows"
+        self.refused(problem, known=TABLE[:-1] + b'\x01')
+        self.refused(problem, driver=DRIVER[:qsound.TABLE + 508])
 
 
 if __name__ == '__main__':

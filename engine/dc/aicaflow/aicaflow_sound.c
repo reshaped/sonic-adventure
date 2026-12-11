@@ -43,8 +43,8 @@
 #define DOWNLOAD_STACK 0x3000
 /* the memory blocks the game sets up at once */
 #define MEMORY_BLOCKS 8
-/* the program banks sound memory holds at once: the game numbers them from
- * 0 to 8 */
+/* the program banks sound memory holds, by number: the game numbers them
+ * from 0 to 8 */
 #define BANKS 16
 /* the oldest multi unit sd_multi_unit_download.c takes as it stands */
 #define MULTI_UNIT_VER 1
@@ -77,17 +77,11 @@ struct memory_block {
     Sint32 size;
 };
 
-/* a program bank in sound memory: its number, and AICAflow's asset, which is
- * AFX_ASSET_INVALID, 0, for none */
-struct bank {
-    Sint32 number;
-    afx_asset_t asset;
-};
-
-static Bool library;
 static Bool started;
 static struct memory_block memory_blocks[MEMORY_BLOCKS];
-static struct bank banks[BANKS];
+/* each program bank's asset in sound memory, AFX_ASSET_INVALID, 0, for
+ * none */
+static afx_asset_t banks[BANKS];
 /* the stack a bank's work runs on, once sdDrvInit's stand-in has it from the
  * SDK's heap, and whether that work is on it now */
 static Uint8 *download_stack;
@@ -101,14 +95,7 @@ SDE_ERR afx_sdLibInit(void *wrk_ptr, Sint32 mem_blk_handle_max,
     (void)wrk_ptr;
     (void)mem_blk_handle_max;
     (void)second_host_cmd_max;
-    if (!library) {
-        afx_mw_counts.init = afx_shinobi_init();
-        if (afx_mw_counts.init != 0) {
-            return SDE_ERR_NO_INIT;
-        }
-        library = TRUE;
-    }
-    return SDE_ERR_NOTHING;
+    return afx_shinobi_init() == 0 ? SDE_ERR_NOTHING : SDE_ERR_NO_INIT;
 }
 
 /* the SDK's driver: AICAflow starts in its place, from the firmware the
@@ -119,25 +106,22 @@ SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
 {
     const struct memory_block *block = (const struct memory_block *)handle;
     afx_firmware_info_t info;
-    Uint32 began;
 
     if (started) {
         return SDE_ERR_NOTHING;
     }
-    if (!library || block == NULL || !block->used || block->data == NULL) {
+    /* the layer, which sdLibInit's stand-in has started already */
+    if (block == NULL || !block->used || block->data == NULL ||
+        afx_shinobi_init() != 0) {
         return SDE_ERR_NO_INIT;
     }
-    began = (Uint32)afx_host_timer_ms_gettime64();
     memcpy(&info, (const uint8_t *)block->data + AFX_FIRMWARE_INFO_OFFSET,
            sizeof(info));
-    afx_mw_counts.init = afx_init(block->data, info.load_bytes);
-    afx_mw_counts.init_ms = (Uint32)afx_host_timer_ms_gettime64() - began;
-    if (afx_mw_counts.init != 0) {
-        afx_shinobi_exit();
-        library = FALSE;
+    if (afx_init(block->data, info.load_bytes) != 0) {
         return SDE_ERR_NO_INIT;
     }
     started = TRUE;
+    afx_sfx_init();
     /* QSound's places follow the firmware in the file */
     (void)afx_fx_places_attach((const uint8_t *)block->data + info.load_bytes);
     /* without it, a bank's work runs where the game called from */
@@ -148,11 +132,6 @@ SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
 /* the SDK's server runs in the vertical blank's interrupt, where AICAflow's
  * locked calls can't: aicaflow_sound_frame does the work */
 SDE_ERR afx_sdSysServer(void)
-{
-    return SDE_ERR_NOTHING;
-}
-
-SDE_ERR afx_sdSysFlushHostCmd(void)
 {
     return SDE_ERR_NOTHING;
 }
@@ -173,8 +152,8 @@ void aicaflow_sound_frame(void)
 #define RESIDENT ((volatile Uint32 *)0x8c004000)
 #define RESIDENT_MAGIC 0x53524447U
 #define REPORT_FRAMES 300
-/* the 20 names' 150 characters, ten digits each and the newline */
-#define REPORT_LINE 360
+/* the 19 names' 143 characters, ten digits each and the newline */
+#define REPORT_LINE 336
 
 typedef int (*resident_write_t)(int fd, const void *buffer, unsigned count);
 
@@ -213,7 +192,6 @@ static void report(void)
     at = report_value(at, " dropped=", afx_sfx_counts.dropped);
     at = report_value(at, " voices=", afx_sfx_counts.voices);
     at = report_value(at, " most=", afx_sfx_counts.voices_most);
-    at = report_value(at, " flows=", afx_sfx_counts.flows);
     at = report_value(at, " bad=", afx_sfx_counts.bad_splits);
     at = report_value(at, " seqs=", afx_sfx_counts.sequences);
     at = report_value(at, " seqnotes=", afx_sfx_counts.sequence_notes);
@@ -294,37 +272,16 @@ SDE_ERR afx_sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE transfer_mode)
     return SDE_ERR_NOTHING;
 }
 
-/* program bank number's place in banks, or a free one, or null */
-static struct bank *bank_find(Sint32 number)
-{
-    struct bank *free_bank = NULL;
-    Sint32 i;
-
-    for (i = 0; i < BANKS; i++) {
-        if (banks[i].asset == AFX_ASSET_INVALID) {
-            if (free_bank == NULL) {
-                free_bank = &banks[i];
-            }
-        } else if (banks[i].number == number) {
-            return &banks[i];
-        }
-    }
-    return free_bank;
-}
-
 /* program bank number leaves sound memory, with the effects attached to it.
  * a bank a flow still holds goes once that flow does */
 static void bank_drop(Sint32 number)
 {
-    struct bank *bank = bank_find(number);
-
     afx_sfx_programs_detach(number);
-    if (bank != NULL && bank->asset != AFX_ASSET_INVALID &&
-        bank->number == number) {
-        if (afx_asset_free(bank->asset) != 0) {
-            (void)afx_asset_release(bank->asset);
+    if (banks[number] != AFX_ASSET_INVALID) {
+        if (afx_asset_free(banks[number]) != 0) {
+            (void)afx_asset_release(banks[number]);
         }
-        bank->asset = AFX_ASSET_INVALID;
+        banks[number] = AFX_ASSET_INVALID;
     }
 }
 
@@ -335,8 +292,6 @@ static void bank_drop(Sint32 number)
 static SDE_ERR bank_upload(SDE_DATA_TYPE type, Sint32 number, const void *data,
                            Sint32 size)
 {
-    struct bank *bank;
-    int result;
 
     if (!started) {
         return SDE_ERR_NO_INIT;
@@ -357,22 +312,19 @@ static SDE_ERR bank_upload(SDE_DATA_TYPE type, Sint32 number, const void *data,
     if (type != SDE_DATA_TYPE_MIDI_PRG_BANK) {
         return SDE_ERR_NOTHING;
     }
-    bank = bank_find(number);
-    if (bank == NULL || data == NULL || size <= 0) {
-        afx_mw_counts.upload_failures++;
+    if (number < 0 || number >= BANKS || data == NULL || size <= 0) {
+        AFX_COUNT(afx_mw_counts.upload_failures++);
         return SDE_ERR_PTR_NULL;
     }
     bank_drop(number);
-    result = afx_sample_bank_upload(data, (uint32_t)size, &bank->asset);
-    if (result != 0) {
-        bank->asset = AFX_ASSET_INVALID;
-        afx_mw_counts.upload_failures++;
+    if (afx_sample_bank_upload(data, (uint32_t)size, &banks[number]) != 0) {
+        banks[number] = AFX_ASSET_INVALID;
+        AFX_COUNT(afx_mw_counts.upload_failures++);
         /* sound memory has no room for it */
         return SDE_ERR_BANK_ILLEGAL_NUM;
     }
-    bank->number = number;
-    afx_mw_counts.uploads++;
-    if (afx_sfx_programs_attach(number, data, (uint32_t)size, bank->asset) !=
+    AFX_COUNT(afx_mw_counts.uploads++);
+    if (afx_sfx_programs_attach(number, data, (uint32_t)size, banks[number]) !=
         0) {
         return SDE_ERR_DATA_ILLEGAL_TYPE;
     }
@@ -407,7 +359,7 @@ static SDE_ERR multi_unit_upload(const struct multi_unit_head *head)
     bank = (const struct multi_unit_bank *)(head + 1);
     for (i = 0; i < head->num; i++, bank++) {
         if (bank->data_size > 0 && bank->type == SDE_DATA_TYPE_MIDI_PRG_BANK &&
-            started) {
+            bank->bank >= 0 && bank->bank < BANKS && started) {
             bank_drop(bank->bank);
         }
     }
@@ -500,17 +452,6 @@ SDE_ERR afx_sdBankDownload(SDMEMBLK handle, const SDE_DATA_TYPE bank_type,
                            const Sint8 bank_num)
 {
     return download(handle, bank_type, bank_num);
-}
-
-/* AICAflow places what it uploads itself */
-SDE_ERR afx_sdSndMemAllocateBank(const SDE_DATA_TYPE data_type, int bank_num,
-                                 Sint32 allocate_ptr, Sint32 allocate_size)
-{
-    (void)data_type;
-    (void)bank_num;
-    (void)allocate_ptr;
-    (void)allocate_size;
-    return SDE_ERR_NOTHING;
 }
 
 /* in mono the effects play centred */

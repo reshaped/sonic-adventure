@@ -31,25 +31,9 @@
 #define SFX_PORTS 8
 #define SFX_CHANNELS 16
 
-/* what the effects have counted since boot, but voices, which is now */
-struct afx_sfx_counts {
-    uint32_t notes; /* note-ons that started a voice */
-    /* note-ons no split took: no bank, program or split for the key */
-    uint32_t unplayed;
-    uint32_t steals; /* voices stopped to give their channel to a note */
-    /* voices that never sounded: AICAflow refused them, and no voice of
-     * no higher priority had a channel to give */
-    uint32_t dropped;
-    uint32_t voices; /* voices that hold a channel or wait for one */
-    uint32_t voices_most;
-    uint32_t flows; /* the flows of the attached program banks */
-    /* splits that can't play: a sample outside its bank, or no flow */
-    uint32_t bad_splits;
-    uint32_t sequences; /* sequences started */
-    uint32_t sequence_notes; /* the notes they came to */
-};
-extern struct afx_sfx_counts afx_sfx_counts;
-
+/* set every port's channels as MIDI's reset leaves them, once AICAflow has
+ * started */
+void afx_sfx_init(void);
 /* program bank number, size bytes at data, which asset holds in sound
  * memory, in place of the one there was. asset must stay until the bank is
  * detached. it returns 0, or -1 for a bank whose tables don't lie within
@@ -80,7 +64,5 @@ void afx_sfx_port_volume(int port, int volume);
 void afx_sfx_mono(int mono);
 /* the frame's work, as the head of this file says */
 void afx_sfx_frame(void);
-/* stop every voice, and drop every bank. call it before afx_shutdown() */
-void afx_sfx_shutdown(void);
 
 #endif

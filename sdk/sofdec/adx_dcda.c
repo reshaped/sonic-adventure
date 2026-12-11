@@ -209,15 +209,13 @@ Sint32 ADX_DecodeSteFloat(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
  * the assembly is AICAflow's driver/sh4/src/adx_sh4.s, which gives the
  * samples and the history ADX_DecodeSteFloat gives, bit for bit: its sums
  * take the steps GCC gives the C's, a FMUL and two FMACs in the same order
- * (tests/test_adx_decode.py). the declarations are <aicaflow/adx.h>'s, in
- * the SDK's types. each decodes whole blocks and checks no scale for the end
- * of the stream. sums holds the left channel's newer and older samples
- * scaled by 65536, the right's, then c0 and c1, or one channel's and then c0
- * and c1, and takes the new ones back */
+ * (tests/test_adx_decode.py). the declaration is <aicaflow/adx.h>'s, in the
+ * SDK's types. it decodes whole pairs of blocks and checks no scale for the
+ * end of the stream. sums holds the left channel's newer and older samples
+ * scaled by 65536, the right's, then c0 and c1, and takes the new ones
+ * back */
 void afx_adx_sh4_stereo(const void *data, Sint32 pairs, Sint16 *left,
                         Sint16 *right, Float *sums);
-void afx_adx_sh4_mono(const void *data, Sint32 blocks, Sint16 *out, Float *sums,
-                      Sint32 stride);
 
 /* a block's bytes, and the operand cache's line. afx_adx_sh4_stereo claims
  * each line of its outputs by MOVCA.L without reading it, so each output
@@ -227,38 +225,27 @@ void afx_adx_sh4_mono(const void *data, Sint32 blocks, Sint16 *out, Float *sums,
 #define BLOCK_BYTES 18
 #define CACHE_LINE 32
 
-static Sint32 ends_stream(const Sint8 *block)
-{
-    Sint16 scale = BIG_HALF(*(const Sint16 *)block);
-    return scale & SCALE_END;
-}
-
 /* ADX_DecodeSteFloat, by the assembly where both outputs start on a line of
- * the cache, and by ADX_DecodeSteFloat itself otherwise. for the assembly,
- * find the first block whose scale ends the stream, as the C would come to
- * it, decode the pairs ahead of it, and return as the C does. at a left
- * block that ends it, that is before the pair. at a right block, it is after
- * the pair's left block, which the C has decoded by then. either way delayl
- * and delayr stay as they were */
+ * the cache and no block of the pairs ends the stream, and by
+ * ADX_DecodeSteFloat itself otherwise, as at a stream's last call. either
+ * leaves a block without its pair, and returns nblk */
 Sint32 adx_decode_ste_aicaflow(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
                                Sint16 *delayl, Sint16 *obufr, Sint16 *delayr,
                                Sint16 k0, Sint16 k1)
 {
-    Sint32 pair;
     Sint32 pairs = nblk / 2;
-    Sint8 *in;
+    Sint32 i;
     Float sums[6];
-    Float left[4];
 
-    if ((((Uint32)obufl | (Uint32)obufr) & (CACHE_LINE - 1)) != 0) {
-        return ADX_DecodeSteFloat(ibuf, nblk, obufl, delayl, obufr, delayr, k0,
-                                  k1);
-    }
-    for (pair = 0; pair < pairs; pair++) {
-        in = ibuf + pair * 2 * BLOCK_BYTES;
-        if (ends_stream(in) || ends_stream(in + BLOCK_BYTES)) {
+    for (i = 0; i < 2 * pairs; i++) {
+        if (BIG_HALF(*(const Sint16 *)(ibuf + i * BLOCK_BYTES)) & SCALE_END) {
             break;
         }
+    }
+    if (i < 2 * pairs ||
+        (((Uint32)obufl | (Uint32)obufr) & (CACHE_LINE - 1)) != 0) {
+        return ADX_DecodeSteFloat(ibuf, nblk, obufl, delayl, obufr, delayr, k0,
+                                  k1);
     }
     sums[0] = (Float)(delayl[0] << 16);
     sums[1] = (Float)(delayl[1] << 16);
@@ -266,20 +253,7 @@ Sint32 adx_decode_ste_aicaflow(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
     sums[3] = (Float)(delayr[1] << 16);
     sums[4] = (Float)(k0 << 4) / 65536.0F;
     sums[5] = (Float)(k1 << 4) / 65536.0F;
-    afx_adx_sh4_stereo(ibuf, pair, obufl, obufr, sums);
-    if (pair < pairs) {
-        in = ibuf + pair * 2 * BLOCK_BYTES;
-        if (ends_stream(in)) {
-            return pair * 2;
-        }
-        left[0] = sums[0];
-        left[1] = sums[1];
-        left[2] = sums[4];
-        left[3] = sums[5];
-        afx_adx_sh4_mono(in, 1, obufl + pair * BLOCK_CODES, left,
-                         2 * BLOCK_BYTES);
-        return pair * 2 + 1;
-    }
+    afx_adx_sh4_stereo(ibuf, pairs, obufl, obufr, sums);
     delayl[0] = (int)sums[0] >> 16;
     delayl[1] = (int)sums[1] >> 16;
     delayr[0] = (int)sums[2] >> 16;

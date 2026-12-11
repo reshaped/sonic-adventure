@@ -10,14 +10,9 @@ where the firmware ends, and gives a QSound channel the coefficients of the
 place sdQsndSetPos names.
 
 The SDK's driver holds each coefficient in a 32-bit word, at one place in
-its file. Reject each of the following:
-
-- a FIRMWARE that isn't AICAflow's, or whose size isn't the one its header
-  gives;
-- a DRIVER that isn't the SDK's driver, or whose table isn't the one this
-  tool knows by its hash;
-- a coefficient that doesn't fit 16 bits, or that sets one of the three low
-  bits the DSP has none of.
+its file. Reject a FIRMWARE that isn't AICAflow's, or whose size isn't the
+one its header gives, and a DRIVER whose table there isn't the one this
+tool knows by its hash, whose every coefficient fits 16 bits.
 """
 
 import argparse
@@ -32,9 +27,7 @@ from tool import content, fail, save
 FIRMWARE_HEADER = 0x20
 FIRMWARE_MAGIC = b'AFR2'
 FIRMWARE_SIZE = FIRMWARE_HEADER + 12
-# the SDK's driver: the magic its file begins with, and its table's place,
-# count of places and hash
-DRIVER_MAGIC = b'SDRV'
+# the SDK's driver: its table's place, count of places and hash
 TABLE = 0x3C10
 PLACES = 32
 COEFFICIENTS = 4
@@ -46,17 +39,11 @@ TAG = b'QSND'
 def places(driver, name):
     """The table of the SDK's driver, driver's bytes, as OUT holds it. name
     is the driver's path, for a failure."""
-    size = PLACES * COEFFICIENTS * 4
-    table = driver[TABLE:TABLE + size]
-    if driver[:4] != DRIVER_MAGIC or len(table) != size:
-        fail(f"{name}: not the SDK's sound driver")
+    count = PLACES * COEFFICIENTS
+    table = driver[TABLE:TABLE + 4 * count]
     if hashlib.sha256(table).hexdigest() != TABLE_HASH:
-        fail(f"{name}: its table of QSound's places isn't the one this tool knows")
-    words = struct.unpack(f'<{PLACES * COEFFICIENTS}I', table)
-    for index, word in enumerate(words):
-        if word >= 0x8000 or word & 7:
-            fail(f'{name}: place {index // COEFFICIENTS}: {word:#x} is no coefficient')
-    return struct.pack(f'<{len(words)}H', *words)
+        fail(f"{name}: not the SDK's sound driver, whose table of QSound's places this tool knows")
+    return struct.pack(f'<{count}H', *struct.unpack(f'<{count}I', table))
 
 
 def firmware(data, name):

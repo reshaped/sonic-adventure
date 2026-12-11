@@ -280,7 +280,7 @@ $(filter build/dc/engine/dc/aicaflow/%,$(DC_ADDED_OBJ)): private GCCFLAGS += $(D
 # nothing
 build/dc/engine/dc/sh4zam_splash.o: private GCCFLAGS += -DSH4ZAM_SPLASH_ABSENT
 build/dc/src/main.o build/dc/src/sound/sound.o build/dc/src/system/frame.o \
-build/dc/sdk/sofdec/mw_sdcs.o build/dc/modules/movie/movie.o build/dc/modules/movie/sdk/mwsfd.o \
+build/dc/modules/movie/movie.o build/dc/modules/movie/sdk/mwsfd.o \
 build/dc/src/progress/demo.o: private GCCFLAGS += -DAICAFLOW_SOUND -I.
 endif
 # DC_OBJ is every object make dc builds, from the lists DC_OBJ_LISTS names

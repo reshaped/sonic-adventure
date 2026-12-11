@@ -1,21 +1,21 @@
 """AICAflow's decoding of ADX in SH-4 assembly beside the C it stands in for. In make dc's AICAFLOW builds,
 ADXPD_ExecHndl decodes stereo blocks by sdk/sofdec/adx_dcda.c's adx_decode_ste_aicaflow, which decodes in AICAflow's
-driver/sh4/src/adx_sh4.s where its two outputs each start on a line of the cache, and calls ADX_DecodeSteFloat
-otherwise. The assembly's sums are a FMUL and two FMACs in a fixed order, and the port relies on GCC giving the C's
-sum the same three steps in that order, which no flag fixes.
+driver/sh4/src/adx_sh4.s where its two outputs each start on a line of the cache and no block of its pairs ends the
+stream, and calls ADX_DecodeSteFloat otherwise. The assembly's sums are a FMUL and two FMACs in a fixed order, and the
+port relies on GCC giving the C's sum the same three steps in that order, which no flag fixes.
 
 With an SH-4 toolchain and AICAFLOW naming an AICAflow checkout, Decode compiles adx_dcda.c, as an AICAFLOW build
-does, and adx_qtbl.c under make dc's flags, at their level and at -O2, links them with the assembly, as dc.mk has
-GNU as assemble it, and runs the decoders in tests/sh4.py. Each case of blocks runs three times: by
-adx_decode_ste_aicaflow with outputs that take the assembly, by it with outputs 2 bytes on, and by
-ADX_DecodeSteFloat. The three return the same count of blocks, store the same samples and leave the same history,
-at blocks that saturate and at a scale that ends the stream among them. The first run reaches the assembly and the
-others don't. Each routine of the assembly, called alone as GCC's code calls it, keeps R8 to R15, FR12 to FR15,
-XMTRX and FPSCR, stores each byte of the cache lines MOVCA.L claims, and stores nothing outside its outputs, its
-sums and its stack.
+does, and adx_qtbl.c under make dc's flags, at their level and at -O2, links them with the assembly, as dc.mk has GNU
+as assemble it, and runs the decoders in tests/sh4.py. Each case of blocks runs three times: by
+adx_decode_ste_aicaflow with outputs that take the assembly, by it with outputs 2 bytes on, and by ADX_DecodeSteFloat.
+The three return the same count of blocks, store the same samples and leave the same history, at blocks that saturate
+and at a scale that ends the stream among them. The first run reaches the assembly where no block of the pairs ends
+the stream, and the others never do. The assembly's stereo routine, called alone as GCC's code calls it, keeps R8 to
+R15, FR12 to FR15, XMTRX and FPSCR, stores each byte of the cache lines MOVCA.L claims, and stores nothing outside its
+outputs, its sums and its stack.
 
-ADX_DecodeSteFloat is a warm row of config/1st_read/kernel.txt, with room in the image for its size and little
-more, so Placed holds it to one size with and without AICAFLOW_ADX, and holds ADXPD_ExecHndl's object to calling
+ADX_DecodeSteFloat is a warm row of config/1st_read/kernel.txt, with room in the image for its size and little more,
+so Placed holds it to one size with and without AICAFLOW_ADX, and holds ADXPD_ExecHndl's object to calling
 adx_decode_ste_aicaflow in its place."""
 
 import os
@@ -110,8 +110,7 @@ class Decode(unittest.TestCase):
 
     @staticmethod
     def machine(image):
-        symbols = image.symbols
-        run = Decoding(image, frozenset((symbols['afx_adx_sh4_stereo'], symbols['afx_adx_sh4_mono'])))
+        run = Decoding(image, frozenset((image.symbols['afx_adx_sh4_stereo'],)))
         run.r[15] = STACK
         return run
 
@@ -140,18 +139,18 @@ class Decode(unittest.TestCase):
         rolled = random.Random(91)
         found = []
         for name, image in self.linked:
-            stereo, mono = image.symbols['afx_adx_sh4_stereo'], image.symbols['afx_adx_sh4_mono']
+            stereo = image.symbols['afx_adx_sh4_stereo']
             for case in range(CASES):
                 count = rolled.choice((1, 2, 3, 4, 5, 8)) if case else 0
                 data, ended = blocks(rolled, count)
                 delays = [rolled.randrange(0x10000) for _ in range(4)]
                 k0, k1 = rolled.choice(COEFFICIENTS)
                 said = f'at {name}, case {case}'
-                # the decoder takes whole pairs alone, and passes a block that lacks its pair
+                # each decodes whole pairs alone, and passes a block that lacks its pair. the assembly decodes
+                # pairs none of which ends the stream
                 whole = count - count % 2
                 expected = ended if ended < whole else count
-                # it has the mono routine decode a left block whose right block ends the stream
-                reached = {stereo} | ({mono} if ended < whole and ended % 2 else set())
+                reached = set() if ended < whole else {stereo}
                 try:
                     fast = self.decoded(image, 'adx_decode_ste_aicaflow', data, count, OBUF, delays, k0, k1)
                     aside = self.decoded(image, 'adx_decode_ste_aicaflow', data, count, OBUF + 2, delays, k0, k1)
@@ -169,7 +168,8 @@ class Decode(unittest.TestCase):
                 if plain[3].entered:
                     found.append(f'{said}: ADX_DecodeSteFloat reaches the assembly')
                 if (fast[0], plain[0]) != (expected, expected):
-                    found.append(f'{said}: the assembly returns {fast[0]} and the C {plain[0]}, for {expected}')
+                    found.append(f'{said}: adx_decode_ste_aicaflow returns {fast[0]} and the C {plain[0]}, '
+                                 f'for {expected}')
                 if fast[1] != plain[1]:
                     found.append(f"{said}: the outputs' bytes differ")
                 if fast[2] != plain[2]:
@@ -183,37 +183,32 @@ class Decode(unittest.TestCase):
                                  f'{min(fast[3].claimed):#x}')
         self.assertEqual(found[:5], [])
 
-    def alone(self, routine, channels, count, seed):
-        """Call routine alone on count blocks to a channel. Returns what the call breaks."""
+    def alone(self, count, seed):
+        """Call the stereo routine alone on count pairs of blocks. Returns what the call breaks."""
         rolled = random.Random(seed)
         image = self.linked[0][1]
         run = self.machine(image)
-        for i in range(count * channels * BLOCK):
+        for i in range(count * 2 * BLOCK):
             run.store(IBUF + i, rolled.randrange(0x20 if i % BLOCK == 0 else 0x100), 1)
         k0, k1 = COEFFICIENTS[0]
-        sums = [bits(float(rolled.randrange(-0x8000, 0x8000) * 65536)) for _ in range(2 * channels)]
+        sums = [bits(float(rolled.randrange(-0x8000, 0x8000) * 65536)) for _ in range(4)]
         run.put(SUMS, [*sums, bits(k0 / 4096), bits(k1 / 4096)])
         run.r = [0xDEAD0000 + n for n in range(15)] + [STACK]
         run.banks = [[bits(float(1000 + 16 * bank + n)) for n in range(16)] for bank in range(2)]
         kept = (run.r[8:], run.banks[0][12:], run.banks[1][:], run.fpscr)
-        if channels == 2:
-            # data, pairs, left and right, and sums on the stack
-            arguments, stacked = (IBUF, count, OBUF, OBUF + RIGHT), SUMS
-        else:
-            # data, blocks, out and sums, and stride on the stack
-            arguments, stacked = (IBUF, count, OBUF, SUMS), BLOCK
-        run.put(STACK, [stacked])
+        # data, pairs, left and right, and sums on the stack
+        run.put(STACK, [SUMS])
         run.written.clear()
         try:
-            run.call(image.symbols[routine], *arguments)
+            run.call(image.symbols['afx_adx_sh4_stereo'], IBUF, count, OBUF, OBUF + RIGHT)
         except sh4.Unmodeled as error:
             return [str(error)]
         found = []
         if (run.r[8:], run.banks[0][12:], run.banks[1], run.fpscr) != kept:
             found.append('changes a register of R8 to R15, FR12 to FR15 or XMTRX, or FPSCR')
         size = count * SAMPLES * 2
-        outputs = [range(at, at + size) for at in (OBUF, OBUF + RIGHT)[:channels]]
-        allowed = (*outputs, range(SUMS, SUMS + 8 * channels), range(STACK - FRAME, STACK))
+        outputs = [range(at, at + size) for at in (OBUF, OBUF + RIGHT)]
+        allowed = (*outputs, range(SUMS, SUMS + 16), range(STACK - FRAME, STACK))
         stray = sorted(at for at in run.written if not any(at in span for span in allowed))
         if stray:
             found.append(f'stores at {[hex(at) for at in stray[:4]]}, outside its outputs, its sums and its stack')
@@ -223,11 +218,10 @@ class Decode(unittest.TestCase):
             found.append('leaves a sample unwritten')
         return found
 
-    def test_each_routine_alone_keeps_the_registers_gcc_s_code_keeps_and_stores_in_its_own_memory(self):
-        for routine, channels in (('afx_adx_sh4_stereo', 2), ('afx_adx_sh4_mono', 1)):
-            for count in (0, 1, 3):
-                with self.subTest(routine=routine, count=count):
-                    self.assertEqual(self.alone(routine, channels, count, 93 + count), [])
+    def test_the_routine_alone_keeps_the_registers_gcc_s_code_keeps_and_stores_in_its_own_memory(self):
+        for count in (0, 1, 3):
+            with self.subTest(count=count):
+                self.assertEqual(self.alone(count, 93 + count), [])
 
 
 class Placed(unittest.TestCase):

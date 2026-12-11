@@ -24,7 +24,7 @@ REGION ?= jp
 export REGION
 ## SH_ELF=dir: use this sh-elf toolchain instead of building one
 SH_ELF ?= tools/sh-elf
-## AICAFLOW=dir: decode ADX in this AICAflow checkout's SH-4 assembly
+## AICAFLOW=dir: play Japan's sound through this AICAflow checkout
 ## AICAFLOW_REPORT=1: with AICAFLOW, the sound's counts on kos-tool's console
 ## AICAFLOW_SFX_ONLY=1: with AICAFLOW, the music and the voices silent
 ## V=1: print commands, bytes by category and relink's stand-ins
@@ -145,7 +145,6 @@ endif
 # change rebuilds what it built. Another setting on the command line has
 # none, and its outputs would pass for make's own, so make refuses it, but
 # MAKE, HUNG and GRACE, which change no output. SEARCH and PACK change none
-# either: they change which tables make dc-order writes. Nor does PYTHON,
 # either: they change which tables make dc-order writes. Nor does PYTHON,
 # which names the interpreter that runs the same tools. AICAFLOW has no
 # stamp either: the objects it changes name its file among their

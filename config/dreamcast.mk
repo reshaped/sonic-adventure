@@ -24,12 +24,13 @@ DC_REPLACED += $(foreach f,$(NINJA_ZAM),sdk/ninja/$f.c:engine/dc/ninja/$f.c)
 DC_REPLACED += src/system/math.src:engine/dc/math.c src/collision/mesh.src:engine/dc/mesh.c
 # DC_ABSENT, the C sources an AICAFLOW build links nothing of: the SDK's
 # sound library, in whose place AICAflow has the sound processor
-# (engine/dc/aicaflow/aicaflow_sound.h). Each compiles
-# engine/dc/aicaflow/absent.c, which holds nothing, to its own object, so
-# its image's tables still find the object and the image takes none of the
-# library's code or buffers. Without AICAFLOW there are none
+# (engine/dc/aicaflow/aicaflow_sound.h), and the middleware's sound ports,
+# in whose place engine/dc/aicaflow/mw_afx.c has AICAflow's streams. Each
+# compiles engine/dc/aicaflow/absent.c, which holds nothing, to its own
+# object, so its image's tables still find the object and the image takes
+# none of the library's code or buffers. Without AICAFLOW there are none
 ifneq ($(AICAFLOW),)
-DC_ABSENT := $(sort $(wildcard sdk/shinobi/sd_*.c))
+DC_ABSENT := $(sort $(wildcard sdk/shinobi/sd_*.c)) sdk/sofdec/mw_sdcs.c
 DC_REPLACED += $(DC_ABSENT:%=%:engine/dc/aicaflow/absent.c)
 endif
 

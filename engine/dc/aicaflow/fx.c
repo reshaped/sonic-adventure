@@ -1,4 +1,5 @@
 /* the sound library's DSP effect on AICAflow's DSP, as fx.h says */
+#include <engine/dc/aicaflow/aicaflow_sound.h>
 #include <engine/dc/aicaflow/fx.h>
 
 #include <aicaflow/codec.h>
@@ -95,7 +96,9 @@ static const struct fold folds[] = {
     {WORD(127, 2), 0x1300, 0x1100},
 };
 
+#ifdef AICAFLOW_REPORT
 struct afx_fx_counts afx_fx_counts;
+#endif
 
 /* the program, once a bank has given one, and whether it is the game's */
 static afx_dsp_program_t *scene;
@@ -331,9 +334,9 @@ void afx_fx_frame(void)
     words[AFX_DSP_PROGRAM_WORDS - 2] = return_word(0);
     words[AFX_DSP_PROGRAM_WORDS - 1] = return_word(1);
     if (afx_dsp_scene_program_ring(scene, sizeof(*scene), ring) == AFX_OK) {
-        afx_fx_counts.installs++;
+        AFX_COUNT(afx_fx_counts.installs++);
     } else {
-        afx_fx_counts.refused++;
+        AFX_COUNT(afx_fx_counts.refused++);
     }
 #ifdef AICAFLOW_REPORT
     began = (uint32_t)afx_host_timer_ms_gettime64() - began;
