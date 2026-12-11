@@ -437,6 +437,7 @@ class FastMath(unittest.TestCase):
 ALLOWED_OVERLAY_BSS = {
     ('modules/adv00/traffic.c', 'car_mark'),
     ('modules/b_chaos2/ball.c', 'last'),
+    ('modules/stg01/sea.c', 'beach_sea_grid_dirty'),
     ('modules/stg03/cart.c', 'cart_wheels_shown'),
     ('modules/stg09/flies.c', 'found_flies'),
     ('modules/stg09/flies.c', 'found_boxes'),
