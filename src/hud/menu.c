@@ -671,6 +671,185 @@ static void menu_step(struct task *task)
         break;
     }
 }
+#elif REGION <= REGION_EUROPE
+static void menu_step(struct task *task)
+{
+    struct menu_work *work = task->extra;
+    const struct menu *menu = work->menu;
+    Sint8 cursor;
+    Sint8 moved;
+    Float best;
+    Float distance;
+    Float x;
+    Float y;
+    Float dx;
+    Float dy;
+    Float row_dy;
+    int i;
+
+    menu_cursor_step(&work->alpha, &work->blink, &work->pulse);
+    work->cursor_color = CURSOR_ITEM_COLOR;
+    if (menu != NULL) {
+        switch (menu->kind) {
+        case MENU_ROW:
+        case MENU_GRID:
+            work->item_color = ROW_ITEM_COLOR;
+            break;
+        case MENU_COLUMN:
+            work->item_color = COLUMN_ITEM_COLOR;
+            break;
+        }
+    } else {
+        work->item_color = COLUMN_ITEM_COLOR;
+    }
+    /* @hack redundant: the store again, never run, which weighs
+     * COLUMN_ITEM_COLOR's use so that it takes R12 and CURSOR_ITEM_COLOR R8
+     * (MOV.L into R8 at 0x8c0a60ee); without it, 9 of 536 words differ */
+    if (0) {
+        work->item_color = COLUMN_ITEM_COLOR;
+    }
+    switch (work->mode) {
+    case MENU_IDLE:
+        menu_reset(work);
+        break;
+    case MENU_OPEN:
+        work->tint = 0xffffffff;
+        work->scale_x = menu_open_scales[work->step].x;
+        work->scale_y = menu_open_scales[work->step].y;
+        work->step++;
+        if (work->step >= SCALE_STEPS) {
+            work->blink = 0;
+            work->mode = MENU_CHOOSE;
+        }
+        break;
+    case MENU_CHOOSE:
+        work->tint = 0xffffffff;
+        work->scale_x = work->scale_y = 1.0F;
+        moved = FALSE;
+        switch (menu->kind) {
+        case MENU_ROW:
+        case MENU_GRID:
+            work->cursor_color =
+                menu_blend_color(ROW_ITEM_COLOR, CURSOR_ITEM_COLOR,
+                                 (njCos(work->blink) + 1.0F) * 0.5F);
+            break;
+        case MENU_COLUMN:
+            work->cursor_color =
+                menu_blend_color(COLUMN_ITEM_COLOR, CURSOR_ITEM_COLOR,
+                                 (njCos(work->blink) + 1.0F) * 0.5F);
+            break;
+        }
+        cursor = work->cursor;
+        if (menu->kind == MENU_GRID) {
+            /* a direction moves the cursor to the nearest item that lies
+             * more than 5 that way. rows count double in the distance */
+            if (pad_press_repeat[0] &
+                (PDD_DGT_KU | PDD_DGT_KD | PDD_DGT_KL | PDD_DGT_KR)) {
+                x = menu->items[work->cursor].x;
+                y = menu->items[work->cursor].y;
+                for (i = 0; i < menu->count; i++) {
+                    dy = menu->items[i].y - y;
+                    dx = menu->items[i].x - x;
+                    /* @hack redundant: dx assigned to itself, a use the
+                     * allocator counts, which gives dx FR15 (0x8c0a62a6);
+                     * without it, 21 of 536 words differ */
+                    /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                    dx = dx;
+                    row_dy = dy * 2.0F;
+                    distance = (dx * dx) + (row_dy * row_dy);
+                    /* @hack redundant: distance assigned to itself, never
+                     * run, which gives distance FR4 and dy FR5 (0x8c0a62a2,
+                     * 0x8c0a62be); without it, 11 of 536 words differ */
+                    if (0) {
+                        /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                        distance = distance;
+                    }
+                    if (i != work->cursor &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KL) || dx < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KR) || dx > 5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KU) || dy < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KD) || dy > 5.0F) &&
+                        (!moved || distance < best)) {
+                        work->cursor = i;
+                        moved = TRUE;
+                        best = distance;
+                    }
+                }
+                /* @hack redundant: a read of best that never runs, which
+                 * gives best FR6 and x FR8 (0x8c0a6288, 0x8c0a62fe); without
+                 * it, 4 of 536 words differ */
+                if (0U) {
+                    if (best) {
+                    }
+                }
+            }
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].prev) &&
+                   work->cursor > 0) {
+            work->cursor = menu_prev_item(work->disabled, work->cursor);
+            moved = TRUE;
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].next) &&
+                   work->cursor < menu->count - 1) {
+            work->cursor =
+                menu_next_item(work->disabled, work->cursor, menu->count);
+            moved = TRUE;
+        }
+        if (!moved) {
+            if ((pad_press_repeat[0] & PDD_DGT_TA) |
+                (pad_press_repeat[0] & PDD_DGT_ST)) {
+                if (!menu_list_has(work->disabled, work->cursor)) {
+                    work->step = 0;
+                    work->mode = MENU_CHOSEN;
+                    if (menu->sounds != NULL) {
+                        sound_play(work->cursor == menu->cancel
+                                       ? menu->sounds->cancel
+                                       : menu->sounds->select,
+                                   0, 0, 0);
+                    }
+                }
+            } else if ((pad_press_repeat[0] & PDD_DGT_TB) |
+                       (pad_press_repeat[0] & PDD_DGT_TX)) {
+                work->cursor = menu->cancel;
+                work->step = 0;
+                work->mode = MENU_CHOSEN;
+                if (menu->sounds != NULL) {
+                    sound_play(menu->sounds->cancel, 0, 0, 0);
+                }
+            }
+        }
+        if (cursor != work->cursor) {
+            work->idle = 0;
+            work->pulse = PULSE_MOVED;
+            if (menu->sounds != NULL) {
+                sound_play(menu->sounds->move, 0, 0, 0);
+            }
+        } else if (work->idle < 0x7fff) {
+            work->idle++;
+        }
+        break;
+    case MENU_CHOSEN:
+        work->step++;
+        if (work->step >= CHOSEN_STEPS) {
+            work->step = 0;
+            work->mode = MENU_CLOSE;
+            if (menu->sounds != NULL) {
+                sound_play(menu->sounds->close, 0, 0, 0);
+            }
+        }
+        break;
+    case MENU_CLOSE:
+        work->tint = 0xffffffff;
+        work->scale_x = menu_close_scales[work->step].x;
+        work->scale_y = menu_close_scales[work->step].y;
+        work->step++;
+        if (work->step >= SCALE_STEPS) {
+            menu_reset(work);
+            work->mode = MENU_DONE;
+        }
+        break;
+    case MENU_DONE:
+        break;
+    }
+}
 #else
 static void menu_step(struct task *task)
 {
@@ -752,9 +931,10 @@ static void menu_step(struct task *task)
                     /* @hack redundant: dx assigned to itself, a use the
                      * allocator counts, which gives dx FR15 (0x8c0a6366);
                      * without it, 27 of 536 words differ */
+                    /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
                     dx = dx;
                     row_dy = dy * 2.0F;
-                    distance = dx * dx + row_dy * row_dy;
+                    distance = (dx * dx) + (row_dy * row_dy);
                     if (i != work->cursor &&
                         (!(pad_press_repeat[0] & PDD_DGT_KL) || dx < -5.0F) &&
                         (!(pad_press_repeat[0] & PDD_DGT_KR) || dx > 5.0F) &&
@@ -938,6 +1118,7 @@ void menu_show_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,
 
     ((struct menu_work *)menu_task->extra)->menu = menu;
     menu_set_disabled(disabled);
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
     ((struct menu_work *)menu_task->extra)->locked = locked;
     menu_set_cursor(cursor);
     menu_set_idle(0);
@@ -985,6 +1166,7 @@ void menu_popup_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,
     ((struct menu_work *)menu_task->extra)->menu = menu;
     ((struct menu_work *)menu_task->extra)->mode = MENU_OPEN;
     menu_set_disabled(disabled);
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
     ((struct menu_work *)menu_task->extra)->locked = locked;
     menu_set_cursor(cursor);
     menu_set_idle(0);

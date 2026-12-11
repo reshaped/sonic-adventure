@@ -68,6 +68,8 @@ READERS = {
         ('src/system/port.c', 'port_view_x'),
         ('src/enemy/enemy.c', 'enemy_on_screen'),
         ('src/system/util.c', 'draw_on_screen'),
+        # Europe's draw_on_screen, which its build takes from helpers.c
+        ('src/system/helpers.c', 'draw_on_screen'),
     },
 }
 # each place the cover rule appears: its declaration and definitions, and the two draws that take it for a polygon

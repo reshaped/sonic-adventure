@@ -138,6 +138,12 @@ struct language_pages {
 /* the same as bitmap_show_pages, with text_language set to pages->language
  * while each page prints */
 void bitmap_show_pages_in_language(struct language_pages *pages);
+#if REGION <= REGION_EUROPE
+/* the same as bitmap_show_pages, but each page shows until b is pressed */
+void bitmap_show_pages_until_b(char **pages);
+/* TRUE from bitmap_show_pages or bitmap_show_pages_until_b until its thread
+ * ends, and FALSE otherwise */
+#else
 /* pages for bitmap_show_pages_while: a word the owner keeps at 1 for as
  * long as the pages are to show, then the NULL-ended pages, which may run
  * on past the struct */
@@ -152,6 +158,7 @@ void bitmap_show_pages_while(struct held_pages *pages);
 void bitmap_show_pages_until_b(char **pages);
 /* TRUE from bitmap_show_pages, bitmap_show_pages_until_b or
  * bitmap_show_pages_while until its thread ends, and FALSE otherwise */
+#endif
 Bool bitmap_pages_active(void);
 /* the width in dots that the text language's font draws code at:
  * GLYPH_SIZE for a two-byte code */

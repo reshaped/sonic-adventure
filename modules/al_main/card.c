@@ -18,7 +18,9 @@
 #include "sound/stream.h"
 #include "system/language.h"
 #include "system/loader.h"
+#if REGION != REGION_EUROPE
 #include "stage/stage.h"
+#endif
 #endif
 
 #if REGION <= REGION_JAPAN
@@ -98,7 +100,9 @@ static Uint8 card_work[BUM_WORK_SIZE(BUD_CAPACITY_1MB, CARD_DRIVES)];
 static Uint8 dat_0cb02704[4];
 #else
 /* set by a write that found no room for the executable file and
- * defragmented the card instead. the caller then writes again */
+ * defragmented the card instead. the caller then writes again. vms.c
+ * declares it extern for itself, so it isn't static */
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
 Bool card_defragged;
 static Uint8 dat_0ca865fa[0x2008];
 /* the backup library's work, sized for a 1 MB card in each drive */
@@ -725,6 +729,8 @@ int card_write_chao(Sint32 drive, const struct chao *chao)
                 if (0) {
                 }
                 card_defragged = TRUE;
+                /* @hack redundant: the second of the two empty blocks the tag
+                 * above names */
                 if (0) {
                 }
                 return 1;
@@ -732,18 +738,22 @@ int card_write_chao(Sint32 drive, const struct chao *chao)
         }
     } else if (status == BUD_ERR_OK) {
         mark = read_mark(drive, name);
-        if (mark == 1 || IN_STAGE(STAGE_ALIFE_RACE)) {
-            block = exec_chao_offset >> BLOCK_BITS;
+#if REGION <= REGION_EUROPE
+        if (mark == 1) {
             /* @hack redundant: a rewrite of the whole file that never runs,
              * here and in the next arm, which counts SET_AREA_1 and
              * buRewriteExecFile a third time, so SHC keeps them in R11 and
-             * R10, as card_clear_chao */
+             * R10 (0x0c9022f2, 0x0c9023ac), as card_clear_chao. without them,
+             * 25 of 137 instructions differ; without one, 7 */
             if (0) {
                 buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
             }
+            block = exec_chao_offset >> BLOCK_BITS;
             buRewriteExecFile(drive, name, chao, block, 1);
             return 1;
         } else if (mark == 2) {
+            /* @hack redundant: the rewrite in this arm that the tag in the arm
+             * above names */
             if (0) {
                 buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
             }
@@ -756,6 +766,34 @@ int card_write_chao(Sint32 drive, const struct chao *chao)
             }
             return 1;
         }
+#else
+        if (mark == 1 || IN_STAGE(STAGE_ALIFE_RACE)) {
+            block = exec_chao_offset >> BLOCK_BITS;
+            /* @hack redundant: a rewrite of the whole file that never runs,
+             * here and in the next arm, which counts SET_AREA_1 and
+             * buRewriteExecFile a third time, so SHC keeps them in R11 and
+             * R10, as card_clear_chao */
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            buRewriteExecFile(drive, name, chao, block, 1);
+            return 1;
+        } else if (mark == 2) {
+            /* @hack redundant: the rewrite in this arm that the tag in the arm
+             * above names */
+            if (0) {
+                buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
+            }
+            card_keep_exec_record(1, drive, name);
+            njMemCopy(EXEC_CHAO, chao, sizeof(struct chao));
+            /* US tests the rewrite's result, and returns 1 either way */
+            if (buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS) ==
+                BUD_ERR_OK) {
+                return 1;
+            }
+            return 1;
+        }
+#endif
     }
     return 0;
 }
@@ -818,6 +856,8 @@ int card_clear_chao(Sint32 drive)
             buRewriteExecFile(drive, name, &dummy_chao, block, 1);
             return 1;
         } else if (mark == 2) {
+            /* @hack redundant: the rewrite in this arm that the tag in the arm
+             * above names */
             if (0) {
                 buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
             }
@@ -914,6 +954,8 @@ int card_write_egg(Sint32 drive, const struct chao *egg)
                 if (0) {
                 }
                 card_defragged = TRUE;
+                /* @hack redundant: the second of the two empty blocks the tag
+                 * above names */
                 if (0) {
                 }
                 return 1;
@@ -937,6 +979,8 @@ int card_write_egg(Sint32 drive, const struct chao *egg)
             }
             return 1;
         } else if (mark == 2) {
+            /* @hack redundant: the rewrite in this arm that the tag in the arm
+             * above names */
             if (0) {
                 buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
             }
@@ -1018,6 +1062,8 @@ int fun_0c902760(Sint32 drive)
             buRewriteExecFile(drive, name, &dummy_chao, block + 1, 1);
             return 1;
         } else if (mark == 2) {
+            /* @hack redundant: the rewrite in this arm that the tag in the arm
+             * above names */
             if (0) {
                 buRewriteExecFile(drive, name, SET_AREA_1, 0, EXEC_BLOCKS);
             }

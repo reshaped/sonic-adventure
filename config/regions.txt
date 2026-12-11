@@ -5,6 +5,7 @@
 # has none of its own for: an image's directory, a table of offsets and
 # compilers.mk.
 #
-# REGION  MACRO         RELEASE      PRODUCT   DATED       PARENT
-jp        REGION_JAPAN  Japan 1.007  HDR-0001  1998-12-10  -
-us        REGION_US     US 1.005     MK-51000  1999-10-05  -
+# REGION  MACRO          RELEASE       PRODUCT      DATED       PARENT
+jp        REGION_JAPAN   Japan 1.007   HDR-0001     1998-12-10  -
+eu        REGION_EUROPE  Europe 1.003  MK-51000-50  1999-09-09  us
+us        REGION_US      US 1.005      MK-51000     1999-10-05  -

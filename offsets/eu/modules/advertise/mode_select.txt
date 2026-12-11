@@ -1,0 +1,7 @@
+datum  mode_item_textures  C  0x00000000  4
+datum  mode_item_modes  C  0x00000004  16
+datum  trial_window_x  D  0x00000000  4
+datum  trial_window_y  D  0x00000004  4
+datum  trial_window_scale_x  D  0x00000008  4
+datum  trial_window_scale_y  D  0x0000000c  4
+datum  mode_select_task  B  0x00000000  4

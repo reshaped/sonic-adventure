@@ -1,4 +1,4 @@
-#if REGION <= REGION_JAPAN
+#if REGION <= REGION_EUROPE
 /* mode select, the first screen with a menu, over the game's title. its items
  * are adventure, trial, options and internet */
 #else
@@ -28,12 +28,15 @@
 #include "object/common.h"
 #include "sound/stream.h"
 #if REGION > REGION_JAPAN
+#if REGION != REGION_EUROPE
 #include "system/bitmap.h"
+#endif
 #include "system/language.h"
 #endif
 #include "system/task.h"
 
 #if REGION > REGION_JAPAN
+#if REGION != REGION_EUROPE
 #define TEXT_1_LENGTH 64
 #define TEXT_2_LENGTH 58
 #define TEXT_3_LENGTH 55
@@ -50,6 +53,7 @@
 #define TEXT_14_LENGTH 61
 #define TEXT_15_LENGTH 69
 #include "advertise/mode_select/text.inc"
+#endif
 #include "advertise/mode_select/values.inc"
 
 #endif
@@ -63,14 +67,18 @@ enum mode_item {
 };
 #if REGION <= REGION_JAPAN
 enum trial_item { ITEM_ACTION, ITEM_MINI_GAME };
+
+#elif REGION <= REGION_EUROPE
+enum trial_item { ITEM_ACTION, ITEM_MINI_GAME, ITEM_EMBLEMS };
+
 #else
 enum trial_item { ITEM_ACTION, ITEM_MINI_GAME, ITEM_EMBLEMS };
 
 /* the cable_mode that picks the first set of the internet item's messages.
  * US main.c takes cable_mode from a call that gives 1 for a VGA box */
 #define CABLE_MESSAGES 2
-#endif
 
+#endif
 /* once the title's music has ended, IDLE_STEPS steps with no move of the
  * cursor close the menu, and DEMO_STEPS later the demo starts */
 #define IDLE_STEPS 480
@@ -108,7 +116,7 @@ struct mode_select {
 #endif
 };
 
-#if REGION > REGION_JAPAN
+#if REGION > REGION_EUROPE
 /* a message for bitmap_show_pages_while: its state, then its pages and the
  * NULL that ends them */
 struct mode_message {
@@ -142,6 +150,34 @@ static const int mode_item_modes[] = {
 
 #if REGION <= REGION_JAPAN
 static struct task *mode_select_task;
+
+void mode_menu_draw(struct menu_view *view)
+{
+    njSetTexture(&ava_title_texlist);
+    screen_quad_color(0xffffffff);
+    screen_quad_draw_scaled(QUAD_CENTERED | TITLE_WINDOW,
+                            view->x + (10.0F * view->scale_x),
+                            view->y + (10.0F * view->scale_y), view->z + 0.3F,
+                            view->scale_x * 3.969F, view->scale_y * 3.469F);
+}
+#elif REGION <= REGION_EUROPE
+/* TRIAL_MENU's window: its offset from the menu by the menu's scale, and
+ * its scale */
+static Float trial_window_x = 10.0F;
+static Float trial_window_y = 10.0F;
+static Float trial_window_scale_x = 3.969F;
+static Float trial_window_scale_y = {VALUE_1};
+
+static struct task *mode_select_task;
+void mode_menu_draw(struct menu_view *view)
+{
+    njSetTexture(&ava_title_texlist);
+    screen_quad_color(0xffffffff);
+    screen_quad_draw_scaled(QUAD_CENTERED | TITLE_WINDOW,
+                            view->x + (10.0F * view->scale_x),
+                            view->y + (10.0F * view->scale_y), view->z + 0.3F,
+                            view->scale_x * 3.969F, view->scale_y * 3.469F);
+}
 #else
 /* what the locked internet item says, by text_language: a set for
  * CABLE_MESSAGES and a set for any other cable. both sets open with the same
@@ -176,19 +212,7 @@ static struct mode_message *mode_message = NULL;
 static struct task *mode_select_task;
 /* internet_open's answer as the screen opened */
 static Bool internet_ready;
-#endif
 
-#if REGION <= REGION_JAPAN
-void mode_menu_draw(struct menu_view *view)
-{
-    njSetTexture(&ava_title_texlist);
-    screen_quad_color(0xffffffff);
-    screen_quad_draw_scaled(QUAD_CENTERED | TITLE_WINDOW,
-                            view->x + (10.0F * view->scale_x),
-                            view->y + (10.0F * view->scale_y), view->z + 0.3F,
-                            view->scale_x * 3.969F, view->scale_y * 3.469F);
-}
-#else
 void mode_menu_draw(struct menu_view *view)
 {
     njSetTexture(&ava_title_texlist);
@@ -282,7 +306,7 @@ static void mode_select_open(struct mode_select *work)
      * words differ */
     ((struct mode_select *)mode_select_task->extra)->back = SCREEN_CARD;
     work->timer = 0;
-#if REGION > REGION_JAPAN
+#if REGION > REGION_EUROPE
     internet_ready = internet_open();
     mode_message = NULL;
 #endif
@@ -378,6 +402,138 @@ static void mode_select_run(struct mode_select *work)
             case ITEM_MINI_GAME:
                 screen_go_wheel(SCREEN_TRIAL_MINI_GAME);
                 menu_state.trial[0] = MENU_TRIAL_MINI_GAME;
+                work->state = MODE_DONE;
+                break;
+            default:
+                work->state = MODE_REOPEN;
+                break;
+            }
+        } else {
+            if (advertise_music_state() == ADXT_STAT_PLAYEND) {
+                if (menu_get_idle() >= IDLE_STEPS) {
+                    work->state = MODE_IDLE;
+                }
+            } else {
+                menu_set_idle(0);
+            }
+        }
+        break;
+    case MODE_IDLE:
+        if (menu_close()) {
+            work->timer = 0;
+            work->state = MODE_DEMO;
+        }
+        break;
+    case MODE_DEMO:
+        if (work->timer++ >= DEMO_STEPS) {
+            ADVERTISE_WORK()->choice = MENU_DEMO;
+            screen_go(SCREEN_NONE);
+            work->state = MODE_DONE;
+        }
+        break;
+    case MODE_REOPEN:
+        /* NOLINTNEXTLINE(clang-diagnostic-deprecated-non-prototype) */
+        advertise_menu_popup(MODE_MENU, work->item, disabled);
+        work->state = MODE_CHOOSING;
+        break;
+    case MODE_DONE:
+        break;
+    }
+}
+#elif REGION <= REGION_EUROPE
+static void mode_select_run(struct mode_select *work)
+{
+    Sint8 disabled[4];
+    Sint8 trial_disabled[4];
+    Sint8 count = 0;
+    int result;
+
+    if (trial_stage_total() + trial_mini_game_total() == 0) {
+        disabled[count++] = ITEM_TRIAL;
+    }
+    if (!internet_open()) {
+        disabled[count++] = ITEM_INTERNET;
+    }
+    disabled[count] = -1;
+    switch (work->state) {
+    case MODE_SHOW:
+        advertise_menu_show(MODE_MENU, work->item, disabled);
+        work->state = MODE_CHOOSING;
+        /* fall through */
+    case MODE_CHOOSING:
+        /* @hack type: the result cast to Sint8 before item takes it, which
+         * SHC sign-extends from its low byte (EXTS.B at 0x8c908d52); without
+         * the cast, 84 of 277 words differ */
+        /* NOLINTBEGIN(bugprone-signed-char-misuse) */
+        if ((work->item = (Sint8)menu_result()) >= 0 &&
+            textures_ready == TRUE) {
+            /* NOLINTEND(bugprone-signed-char-misuse) */
+            /* @bug memory: a choice of ITEM_BACK reads
+             * mode_item_modes[4], past the table's four items (MOV.L
+             * @(R0,R1),R3 at 0x8c908d72). the image holds 0 there, at
+             * 0x8c90df24, so backing out sets menu_state.mode to
+             * MENU_MODE_ADVENTURE */
+            menu_state.mode = mode_item_modes[work->item];
+            switch (work->item) {
+            case ITEM_ADVENTURE:
+                screen_go_wheel(SCREEN_GAME_BUG);
+                work->state = MODE_DONE;
+                break;
+            case ITEM_TRIAL:
+                count = 0;
+                if (!trial_stage_total()) {
+                    trial_disabled[count++] = ITEM_ACTION;
+                }
+                if (!trial_mini_game_total()) {
+                    trial_disabled[count++] = ITEM_MINI_GAME;
+                }
+                trial_disabled[count] = -1;
+                /* NOLINTNEXTLINE(clang-diagnostic-deprecated-non-prototype) */
+                advertise_menu_popup(TRIAL_MENU, 0, trial_disabled);
+                work->state = MODE_ASK_TRIAL;
+                break;
+            case ITEM_OPTIONS:
+                screen_go(SCREEN_OPTIONS);
+                work->state = MODE_DONE;
+                break;
+            case ITEM_INTERNET:
+                ADVERTISE_WORK()->choice = MENU_INTERNET;
+                screen_go(SCREEN_NONE);
+                work->state = MODE_DONE;
+                break;
+            case ITEM_BACK:
+                screen_go(work->back);
+                work->state = MODE_DONE;
+                break;
+            }
+        } else {
+            if (advertise_music_state() == ADXT_STAT_PLAYEND) {
+                if (menu_get_idle() >= IDLE_STEPS) {
+                    work->state = MODE_IDLE;
+                }
+            } else {
+                menu_set_idle(0);
+            }
+        }
+        break;
+    case MODE_ASK_TRIAL:
+        /* @hack type: the result cast to Sint8 in the test and the switch,
+         * which SHC sign-extends from its low byte (EXTS.B at 0x8c908e72 and
+         * 0x8c908e78); without the casts, 17 of 277 words differ */
+        if ((Sint8)(result = menu_result()) >= 0) {
+            switch ((Sint8)result) {
+            case ITEM_ACTION:
+                screen_go_wheel(SCREEN_TRIAL_STAGE);
+                menu_state.trial[0] = MENU_TRIAL_STAGE;
+                work->state = MODE_DONE;
+                break;
+            case ITEM_MINI_GAME:
+                screen_go_wheel(SCREEN_TRIAL_MINI_GAME);
+                menu_state.trial[0] = MENU_TRIAL_MINI_GAME;
+                work->state = MODE_DONE;
+                break;
+            case ITEM_EMBLEMS:
+                screen_go(work->other);
                 work->state = MODE_DONE;
                 break;
             default:
@@ -605,7 +761,7 @@ static void mode_select_step(struct task *task)
     }
     if (ADVERTISE_WORK()->last_screen == SCREEN_MODE &&
         work->mode == SCREEN_SHOWN) {
-#if REGION > REGION_JAPAN
+#if REGION > REGION_EUROPE
         if (mode_message != NULL) {
             mode_message->state = MESSAGE_CLOSED;
         }

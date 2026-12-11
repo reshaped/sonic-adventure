@@ -89,7 +89,11 @@ void sbInitSystem(Int mode, Int frame, Int count)
         sbExitSystem();
         syBtExit();
     }
+#if REGION == REGION_EUROPE
+    gdFsChangeDir("SONICAD");
+#else
     gdFsChangeDir("SONICADV");
+#endif
 }
 
 void sbExitSystem(void)

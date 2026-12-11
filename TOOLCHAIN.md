@@ -72,11 +72,12 @@ A region selects a retail release of the game via `make REGION=<name>` (defaulti
 | `REGION` | Macro | Release | Product | Disc date | Parent |
 |---|---|---|---|---|---|
 | `jp` | `REGION_JAPAN` | Japan 1.007 | HDR-0001 | 1998-12-10 | — |
+| `eu` | `REGION_EUROPE` | Europe 1.003 | MK-51000-50 | 1999-09-09 | `us` |
 | `us` | `REGION_US` | US 1.005 | MK-51000 | 1999-10-05 | — |
 
 Each region keeps its image tables, `compilers.mk` and `SHA256SUMS` under `config/<region>/`, and its body offset tables under `offsets/<region>/` ([Stub and full builds](#stub-and-full-builds)). Files directly in `config/` (`regions.txt`, `asms.txt`, `kept.txt`, `parts.txt`, `declarations.txt`, `imports.txt`, `gcc.mk`, `dreamcast.mk`) are shared across regions. Per-region image layout constants (such as `1ST_READ.BIN` section extents, event aliases and disc directory) live in [`tools/images.py`](tools/images.py).
 
-A region with a `PARENT` in `config/regions.txt` inherits any image directory, offset table or `compilers.mk` that it does not provide itself; its `SHA256SUMS` is always its own.
+A region with a `PARENT` in `config/regions.txt` inherits any image directory, offset table or `compilers.mk` that it does not provide itself; its `SHA256SUMS` is always its own. Because Europe 1.003 differs from US 1.005 in only 14 of 255 images, `config/eu/` overrides just those 14 directories and inherits the rest (and `compilers.mk`) from `us`.
 
 The repository holds all regions' sources together. A build compiles, and `make lint` checks (with clang-tidy and `tools/tags.py`), the sources placed by its region's `splits.txt` tables plus any unplaced headers, skipping sources placed only by other regions.
 
@@ -211,6 +212,10 @@ US 1.005 has no `LOADER.BIN`.
 - Under 5.1 R03, Ninja's motion members and `njCameraMotion.c` compile as plain C (no patches or graft). Only `njControl.c`, `njModel.c`, `njModelE.c`, `njModelS.c` (compiled by 5.1 R03) and `src/draw/action.c` / `src/draw/action_link.c` (compiled by R10) are patched.
 - `src/draw/action.c` and `src/draw/action_link.c` set both `ALIGN = P 32` and `POOLS = yes`: `tools/align.py --pools` aligns their code sections and every `.POOL` emitted by `use-assembler-pools` to 32-byte boundaries (reproducing the bytes, not the original build method). Like `ALIGN`, `POOLS` is only valid on a patched source's full build.
 - `njMem.c`, `njRotateEx.c`, `njScaleEx.c`, `njTranslateEx.c`, `njRotateViewYAbsolute.c`, `syCache.c` and `syIntCtrl.c` use inline assembly and take `SDK_INC` via `SDK_ASMCODE_C`.
+
+### Europe 1.003
+
+Europe 1.003 is dated four weeks before US 1.005 and shares almost all of its code: its parent in `config/regions.txt` is `us`, so it inherits `config/us/compilers.mk` whole and overrides only 14 of the 255 image directories. Eleven shared sources guard European differences against `REGION_EUROPE`, and `src/system/helpers.c` is European-only. Its disc stores overlay files under `SONICAD/` instead of `SONICADV/`, recorded by `DISC_DIR` in [`tools/images.py`](tools/images.py).
 
 ## Flags
 

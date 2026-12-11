@@ -1,11 +1,22 @@
+#if REGION == REGION_EUROPE
+/* bitmap.h's text windows */
+#include <ninja.h>
+#include <sg_xpt.h>
+#include <shinobi.h>
+#else
 /* util.h's helpers, and bitmap.h's text windows */
 #include <mathf.h>
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
+#endif
 #include <stdarg.h>
 #include <string.h>
 
+#if REGION == REGION_EUROPE
+#include "hud/hud.h"
+#include "main.h"
+#else
 #include "camera/camera.h"
 #include "collision/polygon.h"
 #include "collision/world.h"
@@ -14,6 +25,7 @@
 #include "main.h"
 #include "player/player.h"
 #include "stage/stage.h"
+#endif
 #include "system/bitmap.h"
 #if REGION > REGION_JAPAN
 #include "system/frame.h"
@@ -79,8 +91,10 @@
 #define BITMAP_TEXFMT (NJD_TEXFMT_RECTANGLE | NJD_TEXFMT_ARGB_1555)
 #define BITMAP_TEXATTR (NJD_TEXATTR_TYPE_MEMORY | NJD_TEXATTR_GLOBALINDEX)
 
+#if REGION != REGION_EUROPE
 #define TREE_NODES 32
 
+#endif
 /* a choice window, kept in its thread's data */
 struct choice {
     int count; /* lines to choose from */
@@ -103,6 +117,7 @@ Uint16 message_window_memory[MESSAGE_TEXTURE_PIXELS + 16]
 
 static void bitmap_print_centered(struct bitmap *bitmap, const char *text);
 static void bitmap_print_block(struct bitmap *bitmap, const char *text);
+#if REGION != REGION_EUROPE
 #ifdef NONMATCHING
 /* the most siblings tree_find_node holds to come back to */
 #define TREE_HELD 16
@@ -114,6 +129,7 @@ static NJS_OBJECT *tree_find_node(NJS_OBJECT *node, NJS_OBJECT *object,
                                   int *count);
 static int tree_collect_nodes(NJS_OBJECT **nodes, int *count);
 
+#endif
 static const Uint32 font_wide[WIDE_GLYPHS * GLYPH_WORDS] = {
 #include "system/util/font_wide.inc"
 };
@@ -171,10 +187,12 @@ int texture_queue_count;
 #else
 static int texture_queue_count;
 #endif
+#if REGION != REGION_EUROPE
 static Uint32 saved_attr_and;
 static Uint32 saved_attr_or;
 static Uint32 saved_control_3d;
 static NJS_MATRIX tree_matrices[TREE_NODES];
+#endif
 
 static int clamp_byte(int value)
 {
@@ -393,7 +411,7 @@ static const Uint8 *font_glyph(int code)
         if (FONT->remap != NULL) {
             code = FONT->remap[code] - ' ';
         }
-        return FONT->glyphs + code * GLYPH_BYTES;
+        return FONT->glyphs + (code * GLYPH_BYTES);
     } else if (FONT->wide != NULL) {
         row = (Uint8)(code >> 8);
         index = (Uint8)code;
@@ -409,7 +427,7 @@ static const Uint8 *font_glyph(int code)
         } else if (index >= WIDE_KANA) {
             index -= WIDE_KANA_SKIP;
         }
-        return FONT->wide + index * GLYPH_BYTES;
+        return FONT->wide + (index * GLYPH_BYTES);
     }
     return FONT->glyphs;
 }
@@ -1196,6 +1214,9 @@ static void pages_run_wait(char **pages)
 static void pages_run_in_language(struct language_pages *pages)
 {
     struct bitmap bitmap;
+    /* @hack type: language and saved as Sint8, whose stores back to
+     * text_language sign-extend them. as int, pages_run_in_language runs
+     * short and util.c's code ends 32 bytes early; count unmeasured */
     Sint8 language;
     Sint8 saved;
     Bool shown;
@@ -1218,6 +1239,7 @@ static void pages_run_in_language(struct language_pages *pages)
                  * text in R12; without it, 23 of 101 words differ */
                 do {
                     saved = text_language;
+                    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
                     text_language = language;
                 } while (0);
                 bitmap_print(&bitmap, text);
@@ -1231,6 +1253,7 @@ static void pages_run_in_language(struct language_pages *pages)
                     if (text_language) {
                     }
                 }
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
                 text_language = saved;
                 bitmap_queue_add(&bitmap);
             } while (0);
@@ -1244,9 +1267,11 @@ static void pages_run_in_language(struct language_pages *pages)
              * keeps language in R13 and text in R12 (MOV.L @R10+,R12 at
              * 0x8c0559ee); without it, 14 of 101 words differ */
             do {
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
                 text_language = language;
             } while (0);
             bitmap_print(&bitmap, text);
+            /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
             text_language = saved;
             bitmap_queue_add(&bitmap);
             bitmap_fade_in_text(&bitmap);
@@ -1278,6 +1303,7 @@ void bitmap_show_pages_in_language(struct language_pages *pages)
     thread_create(pages_run_in_language, (void *)pages, 0);
 }
 
+#if REGION != REGION_EUROPE
 /* pages_run, but each page shows PAGE_STEPS steps while pages->hold is 1,
  * and any other hold ends the pages */
 static void pages_run_while(struct held_pages *pages)
@@ -1302,6 +1328,8 @@ static void pages_run_while(struct held_pages *pages)
 
             bitmap_init_window(&bitmap);
             window = &bitmap;
+            /* @hack redundant: the never-run store of window, which the tag
+             * above counts */
             if (0) {
                 window = &bitmap;
             }
@@ -1365,6 +1393,7 @@ void bitmap_show_pages_while(struct held_pages *pages)
     thread_create(pages_run_while, (void *)pages, 0);
 }
 
+#endif
 #endif
 void bitmap_show_pages_until_b(char **pages)
 {
@@ -1487,6 +1516,7 @@ void bitmap_queue_add(struct bitmap *bitmap)
     ++texture_queue_count;
 }
 
+#if REGION != REGION_EUROPE
 Angle angle_approach(Angle from, Angle to, Angle step)
 {
     Sint16 difference;
@@ -2722,3 +2752,5 @@ void model_weld(NJS_OBJECT *object, NJS_MOTION *motion, Float frame,
         welds++;
     }
 }
+
+#endif

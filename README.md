@@ -26,7 +26,7 @@
   </p>
 </div>
 
-The first complete matching decompilation of a retail Dreamcast game, including all of the Katana SDK code it links: *Sonic Adventure* for the Dreamcast, supporting the Japanese (HDR-0001 v1.007) and US (MK-51000 v1.005) releases from one shared codebase ([Regions](#regions)).
+The first complete matching decompilation of a retail Dreamcast game, including all of the Katana SDK code it links: *Sonic Adventure* for the Dreamcast, supporting the Japanese (HDR-0001 v1.007), US (MK-51000 v1.005) and European (MK-51000-50 v1.003) releases from one shared codebase ([Regions](#regions)).
 
 <!-- progress -->
 **100% of the game's code builds from source, byte for byte.**
@@ -49,7 +49,7 @@ Most of the remaining assembly is handwritten, not compiled from C. Compiler ana
 
 ## Regions
 
-The default release is Japan (`REGION=jp`). Pass `REGION=us` for US 1.005 to any matching build or lint command. Both releases compile from the same source tree, using per-region tables under `config/<region>/` and `offsets/<region>/` ([Regions](TOOLCHAIN.md#regions)). `build/` and `orig/` hold one region at a time; run `make clean` before switching regions. The Dreamcast and PC ports currently build the Japanese release.
+The default release is Japan (`REGION=jp`). Pass `REGION=us` for US 1.005 or `REGION=eu` for Europe 1.003 to any matching build or lint command. All three releases compile from the same source tree, using per-region tables under `config/<region>/` and `offsets/<region>/` ([Regions](TOOLCHAIN.md#regions)). `build/` and `orig/` hold one region at a time; run `make clean` before switching regions. The Dreamcast and PC ports currently build the Japanese release.
 
 <details>
 <summary>US 1.005</summary>
@@ -75,6 +75,30 @@ Most of the remaining assembly is handwritten, not compiled from C. Compiler ana
 
 </details>
 
+<details>
+<summary>Europe 1.003</summary>
+
+<!-- progress eu -->
+**100% of the game's code builds from source, byte for byte.**
+
+| | Binaries | Code bytes | C\* | Assembly |
+|---|---:|---:|---:|---:|
+| Main executable | 1 | 1,029,602 | 95.2% | 4.8% |
+| SDK libraries | | 673,769 | 88.8% | 11.2% |
+| Stages | 15 | 1,051,110 | 100.0% | 0% |
+| Bosses | 11 | 315,108 | 100.0% | 0% |
+| Fields and Chao | 12 | 486,484 | 99.9% | 0.1% |
+| Events | 205 | 2,091,682 | 100.0% | 0% |
+| Menus and system | 4 | 81,674 | 99.9% | 0.1% |
+| **All** | **248** | **5,729,429** | **97.8%** | **2.2%** |
+
+*\*SHC's assembly for 6 of the C sources matches once [shckit](https://github.com/reshaped/shckit) patches it ([Patched R10](TOOLCHAIN.md#patched-r10)). [Accounting](TOOLCHAIN.md#accounting) explains the percentages.*
+
+Most of the remaining assembly is handwritten, not compiled from C. Compiler analysis and original symbol names provide [evidence](TAGS.md#assembly) of handwritten origins for much of its instructions and data.
+<!-- /progress -->
+
+</details>
+
 ## Build
 
 The matching build and PC game run on x86-64 Linux. The matching build is tested there with GNU make 4.3 and Python 3.8. macOS supports `make dc`, `make dc-disc`, `make dc-check`, `make test`, `make lint` and `make format`, tested on Apple silicon with macOS 26.6, GNU make 4.4.1 and Xcode's Python 3.9.6. The Dreamcast port reads disc data at offsets that the matching build records and checks on Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
@@ -87,10 +111,10 @@ brew install make
 
 The builds need a C compiler (`cc` by default, or set `CC`), `sha256sum` and `cmp`. The matching build also needs `timeout`; its first run downloads wibo and the releases of Hitachi's SHC that the region's build uses. The Dreamcast port builds its GCC toolchain on first use and needs `c++`. Downloads need `curl` and `tar`, with `gzip` or `xz` where `tar` uses them. The first `make lint` or `make format` installs pinned clang-format and clang-tidy wheels into a Python venv, requiring `curl`, Python's `ensurepip` (`python3-venv` on Debian and Ubuntu) and pip 20.3 or later. The wheels support x86-64 Linux and macOS. Downloads are checked against [`tools/SHA256SUMS`](tools/SHA256SUMS) before installation.
 
-Bring your own disc: Japanese 1.007 (`HDR-0001`) or US 1.005 (`MK-51000`). None of the disc's files are in this repository. Put your disc's `.gdi` and tracks in `orig/`, or extract its files there with their original paths (`1ST_READ.BIN`, `LOADER.BIN` on Japan, and `SONICADV/`). Then:
+Bring your own disc: Japanese 1.007 (`HDR-0001`), US 1.005 (`MK-51000`) or European 1.003 (`MK-51000-50`). None of the disc's files are in this repository. Put your disc's `.gdi` and tracks in `orig/`, or extract its files there with their original paths (`1ST_READ.BIN`, `LOADER.BIN` on Japan, and `SONICADV/` on Japan/US or `SONICAD/` on Europe). Then:
 
 ```sh
-make              # rebuild every binary and check it against your disc (add REGION=us for US)
+make              # rebuild every binary and check it against your disc (add REGION=us or REGION=eu)
 make check        # check the linked sources without the disc
 make dc           # build the port with GCC, in build/dc/ (Japan)
 make dc-disc      # build a disc of the port, in build/dc/disc/ (Japan)

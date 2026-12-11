@@ -182,7 +182,22 @@ _US = {
     'DISC_DIR': 'SONICADV',
 }
 
-LAYOUTS = {'jp': _JP, 'us': _US}
+_EU = {
+    **_US,
+    **_first(
+        c=0x8C1110D4, psg=0x8C5FBA60, csg=0x8C66C200,
+        game=(0x8C010180, 0x8C10B8E0), file_end=0x8C67C5C0, end=0x8C8EBF80,
+        d=0x8C160540, csg32=0x8C673340, dsg32=0x8C67C540,
+        b_end=0x8C7AC808, b32_start=0x8C7AC820, b32_end=0x8C88E860,
+        bsg_end=0x8C8E9E2C, bsg32_start=0x8C8E9E40,
+        tails=_US['FIRST_TAILS'],
+    ),
+    'ADVERTISE_EXTENTS': (('B', 0x8C960AD8, 0x8C9E4634), ('DEND', 0x8C9E4634, 0x8C9E4648)),
+    'SECTION_ALIGNMENTS': {**_US_SECTION_ALIGNMENTS, ('sdk/shinobi/strt2.c', 'D'): 16},
+    'DISC_DIR': 'SONICAD',
+}
+
+LAYOUTS = {'jp': _JP, 'us': _US, 'eu': _EU}
 
 
 def layout(region=None):

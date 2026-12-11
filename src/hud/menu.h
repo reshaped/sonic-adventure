@@ -121,9 +121,16 @@ void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled);
  * it waits for a choice */
 void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled);
 #if REGION > REGION_JAPAN
+#if REGION <= REGION_EUROPE
+/* menu_show and menu_popup with a locked item, or -1 for none. the cursor
+ * rests on a locked item, which is drawn as a disabled one is. Europe 1.003's
+ * menu_step still lets A or start choose it, where US 1.005's lets no button.
+ * menu_show and menu_popup lock none */
+#else
 /* menu_show and menu_popup with a locked item, or -1 for none. the cursor
  * rests on a locked item, which is drawn as a disabled one is, but no button
  * chooses it. menu_show and menu_popup lock none */
+#endif
 void menu_show_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,
                       Sint8 locked);
 void menu_popup_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,

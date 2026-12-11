@@ -5,6 +5,9 @@
 #include "adv02/people.h"
 #include "adv02/scripts.h"
 #include "event/script.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 
 #if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 34
@@ -141,6 +144,44 @@
 #define TEXT_109_LENGTH 33
 #define TEXT_110_LENGTH 60
 #define TEXT_111_LENGTH 65
+#if REGION <= REGION_EUROPE
+#define TEXT_112_LENGTH 46
+#define TEXT_113_LENGTH 40
+#define TEXT_114_LENGTH 33
+#define TEXT_115_LENGTH 58
+#define TEXT_116_LENGTH 41
+#define TEXT_117_LENGTH 56
+#define TEXT_118_LENGTH 56
+#define TEXT_119_LENGTH 20
+#define TEXT_120_LENGTH 48
+#define TEXT_121_LENGTH 53
+#define TEXT_122_LENGTH 34
+#define TEXT_123_LENGTH 23
+#define TEXT_124_LENGTH 41
+#define TEXT_125_LENGTH 52
+#define TEXT_126_LENGTH 54
+#define TEXT_127_LENGTH 54
+#define TEXT_128_LENGTH 40
+#define TEXT_129_LENGTH 19
+#define TEXT_130_LENGTH 44
+#define TEXT_131_LENGTH 37
+#define TEXT_132_LENGTH 25
+#define TEXT_133_LENGTH 59
+#define TEXT_134_LENGTH 37
+#define TEXT_135_LENGTH 50
+#define TEXT_136_LENGTH 49
+#define TEXT_137_LENGTH 32
+#define TEXT_138_LENGTH 51
+#define TEXT_139_LENGTH 27
+#define TEXT_140_LENGTH 54
+#define TEXT_141_LENGTH 54
+#define TEXT_142_LENGTH 62
+#define TEXT_143_LENGTH 64
+#define TEXT_144_LENGTH 59
+#define TEXT_145_LENGTH 34
+#define TEXT_146_LENGTH 37
+#define TEXT_147_LENGTH 58
+#else
 #define TEXT_112_LENGTH 40
 #define TEXT_113_LENGTH 33
 #define TEXT_114_LENGTH 58
@@ -176,6 +217,7 @@
 #define TEXT_144_LENGTH 34
 #define TEXT_145_LENGTH 37
 #define TEXT_146_LENGTH 58
+#endif
 #endif
 #include "adv02/scripts/text.inc"
 #include "adv02/scripts/values.inc"
@@ -445,6 +487,174 @@ static const struct script_page mystic_ruins_spanish_runs_17[3] = {
     {TEXT_93, VALUE_135},
     {NULL, 0},
 };
+#if REGION <= REGION_EUROPE
+static const struct script_page mystic_ruins_spanish_runs_18[58] = {
+    {TEXT_94, VALUE_136},
+    {NULL, 0},
+    {TEXT_95, VALUE_137},
+    {NULL, 0},
+    {TEXT_96, VALUE_138},
+    {NULL, 0},
+    {TEXT_95, VALUE_139},
+    {NULL, 0},
+    {TEXT_97, VALUE_140},
+    {TEXT_98, VALUE_141},
+    {NULL, 0},
+    {TEXT_99, VALUE_142},
+    {NULL, 0},
+    {TEXT_92, VALUE_143},
+    {TEXT_93, VALUE_144},
+    {NULL, 0},
+    {TEXT_100, VALUE_145},
+    {NULL, 0},
+    {TEXT_101, VALUE_146},
+    {TEXT_102, VALUE_147},
+    {NULL, 0},
+    {TEXT_95, VALUE_148},
+    {NULL, 0},
+    {TEXT_96, VALUE_149},
+    {NULL, 0},
+    {TEXT_103, VALUE_150},
+    {TEXT_104, VALUE_151},
+    {NULL, 0},
+    {TEXT_105, VALUE_152},
+    {TEXT_106, VALUE_153},
+    {NULL, 0},
+    {TEXT_95, VALUE_154},
+    {NULL, 0},
+    {TEXT_107, VALUE_155},
+    {NULL, 0},
+    {TEXT_108, VALUE_156},
+    {NULL, 0},
+    {TEXT_109, VALUE_157},
+    {TEXT_93, VALUE_158},
+    {NULL, 0},
+    {TEXT_100, VALUE_159},
+    {NULL, 0},
+    {TEXT_110, VALUE_160},
+    {NULL, 0},
+    {TEXT_111, VALUE_161},
+    {NULL, 0},
+    {TEXT_96, VALUE_162},
+    {NULL, 0},
+    {TEXT_95, VALUE_163},
+    {TEXT_112, VALUE_164},
+    {NULL, 0},
+    {TEXT_101, VALUE_165},
+    {TEXT_113, VALUE_166},
+    {NULL, 0},
+    {TEXT_99, VALUE_167},
+    {NULL, 0},
+    {TEXT_111, VALUE_168},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_spanish_runs_19[2] = {
+    {TEXT_99, VALUE_169},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_1[4] = {
+    {TEXT_114, VALUE_170},
+    {NULL, 0},
+    {TEXT_114, VALUE_171},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_4[2] = {
+    {TEXT_115, VALUE_172},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_5[2] = {
+    {TEXT_116, VALUE_173},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_6[2] = {
+    {TEXT_117, VALUE_174},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_7[2] = {
+    {TEXT_118, VALUE_175},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_9[2] = {
+    {TEXT_119, VALUE_176},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_15[2] = {
+    {TEXT_120, VALUE_177},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_16[2] = {
+    {TEXT_121, VALUE_178},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_17[3] = {
+    {TEXT_122, VALUE_179},
+    {TEXT_123, VALUE_180},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_18[57] = {
+    {TEXT_124, VALUE_181},
+    {NULL, 0},
+    {TEXT_125, VALUE_182},
+    {NULL, 0},
+    {TEXT_126, VALUE_183},
+    {NULL, 0},
+    {TEXT_127, VALUE_184},
+    {NULL, 0},
+    {TEXT_128, VALUE_185},
+    {TEXT_129, VALUE_186},
+    {NULL, 0},
+    {TEXT_130, VALUE_187},
+    {NULL, 0},
+    {TEXT_131, VALUE_188},
+    {TEXT_132, VALUE_189},
+    {NULL, 0},
+    {TEXT_133, VALUE_190},
+    {NULL, 0},
+    {TEXT_134, VALUE_191},
+    {TEXT_135, VALUE_192},
+    {NULL, 0},
+    {TEXT_127, VALUE_193},
+    {NULL, 0},
+    {TEXT_136, VALUE_194},
+    {NULL, 0},
+    {TEXT_137, VALUE_195},
+    {TEXT_138, VALUE_196},
+    {NULL, 0},
+    {TEXT_139, VALUE_197},
+    {TEXT_140, VALUE_198},
+    {NULL, 0},
+    {TEXT_127, VALUE_199},
+    {NULL, 0},
+    {TEXT_141, VALUE_200},
+    {NULL, 0},
+    {TEXT_142, VALUE_201},
+    {NULL, 0},
+    {TEXT_131, VALUE_202},
+    {TEXT_132, VALUE_203},
+    {NULL, 0},
+    {TEXT_133, VALUE_204},
+    {NULL, 0},
+    {TEXT_143, VALUE_205},
+    {NULL, 0},
+    {TEXT_144, VALUE_206},
+    {NULL, 0},
+    {TEXT_136, VALUE_207},
+    {NULL, 0},
+    {TEXT_127, VALUE_208},
+    {NULL, 0},
+    {TEXT_145, VALUE_209},
+    {TEXT_146, VALUE_210},
+    {NULL, 0},
+    {TEXT_130, VALUE_211},
+    {NULL, 0},
+    {TEXT_147, VALUE_212},
+    {NULL, 0},
+};
+static const struct script_page mystic_ruins_german_runs_19[2] = {
+    {TEXT_130, VALUE_213},
+    {NULL, 0},
+};
+#else
 static const struct script_page mystic_ruins_spanish_runs_18[57] = {
     {TEXT_94, VALUE_136},
     {NULL, 0},
@@ -610,6 +820,7 @@ static const struct script_page mystic_ruins_german_runs_19[2] = {
     {TEXT_129, VALUE_212},
     {NULL, 0},
 };
+#endif
 
 #endif
 /* each act's people, and each row's script with the runs of pages its

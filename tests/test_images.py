@@ -123,6 +123,15 @@ class Aliases(unittest.TestCase):
 
 
 class Layouts(unittest.TestCase):
+    def test_eu_inherits_shared_constants_from_us(self):
+        us, eu = images.layout('us'), images.layout('eu')
+        self.assertEqual(eu['DISC_DIR'], 'SONICAD')
+        self.assertEqual(us['DISC_DIR'], 'SONICADV')
+        self.assertEqual(eu['MOVIE_EXTENTS'], us['MOVIE_EXTENTS'])
+        self.assertEqual(eu['EVENT_ALIASES'], us['EVENT_ALIASES'])
+        self.assertEqual(eu['SECTION_ALIGNMENTS'][('sdk/shinobi/strt2.c', 'D')], 16)
+        self.assertEqual(us['SECTION_ALIGNMENTS'][('sdk/shinobi/strt2.c', 'D')], 8)
+
     def test_make_meta_reports_dir_disc_aliases_and_motions_in_one_call(self):
         tables = {'config/jp/hero/splits.txt': ('D  0x0cc00000  0x0cc00100\n'
                                                 'gen/hero/d_0cc00000.c  D  0x0cc00000  0x0cc00100\n'),

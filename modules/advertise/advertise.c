@@ -15,7 +15,7 @@
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texture.h"
-#if REGION > REGION_JAPAN
+#if REGION > REGION_EUROPE
 #include "system/thread.h"
 #endif
 #include "system/timer.h"
@@ -48,7 +48,7 @@ static void advertise_reset(void)
     texture_release_characters();
     njReleaseTextureAll();
     screen_quad_init();
-#if REGION > REGION_JAPAN
+#if REGION > REGION_EUROPE
     thread_init();
 #endif
 }
@@ -70,7 +70,7 @@ static int advertise_frame(void)
         task_destroy_all();
         return result;
     }
-#if REGION > REGION_JAPAN
+#if REGION > REGION_EUROPE
     thread_yield();
 #endif
     return OVERLAY_RUNNING;
