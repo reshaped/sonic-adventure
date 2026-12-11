@@ -44,7 +44,10 @@ MOVIE_SDK := $(shell find modules/movie/sdk -name '*.c')
 # names each C source in PATHS, or under a directory there, that holds
 # either, as tools/tags.py reads them: a directive, never a comment or a
 # literal that mentions one. It stops make when tags.py fails, since a
-# partial list would move a source off its route
+# partial list would move a source off its route. The Makefile's python_cmd
+# names the interpreter, and a makefile that reads this file without the
+# Makefile, as tests/test_align.py's does, gets python3
+python_cmd ?= python3
 inline_asm = $(shell $(TOOL_ENV) $(python_cmd) tools/tags.py --inline $1)$(if $(filter-out 0,$(.SHELLSTATUS)),$(error tools/tags.py --inline failed; make can't tell which sources hold inline assembly))
 INLINE_C := $(call inline_asm,sdk src $(MOVIE_SDK))
 # GAME_ASMCODE_C builds game C with inline assembly on the game route through

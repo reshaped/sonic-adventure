@@ -3393,19 +3393,24 @@ def shells(text):
 class Bytecode(unittest.TestCase):
     def test_puts_the_bytecode_of_python_a_shell_runs_under_build(self):
         # make before 4.4 passes no exported variable to $(shell), so each that runs Python names the prefix
-        # itself (or via TOOL_ENV), and each that invokes a project tool passes TOOL_ENV so REGION reaches it too
+        # itself (by python, or via TOOL_ENV), and each that invokes a project tool passes TOOL_ENV so REGION reaches
+        # it too. Each runs the interpreter python_cmd names, and none python3 itself
         makefile = (ROOT / 'Makefile').read_text()
         self.assertIn('\nTOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(REGION)\n', makefile)
-        calls = [call for path in ('Makefile',
-                                   *(p.relative_to(ROOT).as_posix() for p in sorted(ROOT.glob('config/*/compilers.mk'))),
-                                   'dc.mk', 'config/gcc.mk')
+        self.assertIn('\npython = PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) $(python_cmd)\n', makefile)
+        compilers = [p.relative_to(ROOT).as_posix() for p in sorted(ROOT.glob('config/*/compilers.mk'))]
+        calls = [call for path in ('Makefile', *compilers, 'dc.mk', 'config/gcc.mk', 'engine/engine.mk')
                  for call in shells((ROOT / path).read_text())
-                 if 'python3' in call]
-        self.assertTrue(calls)
+                 if 'python' in call.replace('python3-venv', '')]
+        self.assertGreaterEqual(len(calls), 4)
         for call in calls:
-            self.assertRegex(call, r'(PYTHONPYCACHEPREFIX=\$\(PYTHONPYCACHEPREFIX\)|\$\(TOOL_ENV\)) python3 ')
+            self.assertRegex(call, r'(\$\(python\)|\$\(TOOL_ENV\) \$\(python_cmd\)) ')
+            self.assertNotRegex(call, r'python3 ')
             if 'tools/' in call or '["tools"]' in call:
-                self.assertIn('$(TOOL_ENV) python3 ', call)
+                self.assertIn('$(TOOL_ENV) $(python_cmd) ', call)
+        # a makefile that reads a compilers.mk without the Makefile, as tests/test_align.py's does, gets python3
+        for path in compilers:
+            self.assertIn('\npython_cmd ?= python3\n', (ROOT / path).read_text())
 
 
 class Quiet(unittest.TestCase):
