@@ -13,6 +13,10 @@
 #include "player/player.h"
 #include "sound/sound.h"
 #include "stg08/futa.h"
+#ifdef NONMATCHING
+/* FRAME_DRAWS() reads frame_step from system/frame.h */
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"

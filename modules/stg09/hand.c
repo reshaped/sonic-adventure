@@ -301,7 +301,13 @@ static void hand_run(struct task *task)
     union point_floats second;
     union point_floats first_axis;
     union point_floats second_axis;
+#ifdef NONMATCHING
+    /* inlined njCalcVector exposes -Werror=maybe-uninitialized on normal
+     * across hand_sub's out-parameter write */
+    union point_floats normal = {{0.0F, 0.0F, 0.0F}};
+#else
     union point_floats normal;
+#endif
     union point_floats first_offset;
     union point_floats second_offset;
     union point_floats height;
@@ -592,7 +598,13 @@ static void hand_run(struct task *task)
     union point_floats second;
     union point_floats first_axis;
     union point_floats second_axis;
+#ifdef NONMATCHING
+    /* inlined njCalcVector exposes -Werror=maybe-uninitialized on normal
+     * across hand_sub's out-parameter write */
+    union point_floats normal = {{0.0F, 0.0F, 0.0F}};
+#else
     union point_floats normal;
+#endif
     union point_floats first_offset;
     union point_floats second_offset;
     union point_floats height;

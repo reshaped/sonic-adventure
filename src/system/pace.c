@@ -5,6 +5,9 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
+#if REGION > REGION_JAPAN
+#include "main.h"
+#endif
 #include "progress/demo.h"
 #include "progress/recorder.h"
 #include "sa_dc.h"
@@ -38,7 +41,14 @@ void frame_end(Uint32 wait, int late)
     }
     if (port_toggles[TOGGLE_FAST] && stage_in_play() &&
         (stage_current < STAGE_CART || stage_current == STAGE_SUNABOARD) &&
-        frame_interval == 2 && frame_step_count == 2) {
+        frame_interval == 2 &&
+        frame_step_count == 2
+#if REGION > REGION_JAPAN
+        /* PAL 50 Hz runs an extra third step every 3rd/5th frame, so hold
+         * split-frame 60 fps presentation to 60 Hz display modes */
+        && display_mode != DISPLAY_MODE_PAL50
+#endif
+    ) {
         asked.rate = 60;
     }
     window = demo_playing || recording_on ? SA_ASPECT_4_3 : asked.aspect;
