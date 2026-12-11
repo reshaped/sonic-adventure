@@ -9,6 +9,11 @@
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 /* the knots path_run_cubic holds, and the most samples cubic_sample takes */
 #define CUBIC_KNOTS 32
@@ -412,7 +417,17 @@ Bool path_sample(struct path *path, struct path_sample *sample)
     }
 #endif
     segment_ends(path, sample, i, segment);
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: length is strictly positive (0 becomes 1.0F above), so
+     * shz_divf_fsrra replaces FDIV */
+    part = shz_divf_fsrra(sample->distance - sum, length);
+#else
     part = (sample->distance - sum) / length;
+#endif
+#else
+    part = (sample->distance - sum) / length;
+#endif
     sample->ang_x = point->ang_x;
     sample->ang_z = point->ang_z;
     sample->smooth_x =
@@ -527,6 +542,145 @@ Float path_wrap(struct path *path, Float distance)
 Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
                         Float *along)
 {
+#ifdef NONMATCHING
+    /* faster: compare squared point-to-segment distances inside the loop and
+     * take a single square root on the winning segment */
+    struct path_point *point = path->points;
+    int last = 1 - path->ends;
+    Float best;
+    Float best_start = 0.0F;
+    Float start = 0.0F;
+    NJS_POINT3 best_on = {0.0F, 0.0F, 0.0F};
+    NJS_POINT3 best_from = {0.0F, 0.0F, 0.0F};
+    Bool has_best = FALSE;
+    int i;
+#ifdef DREAMCAST
+    shz_vec3_t pos_v = zam_load_vec3(pos);
+#endif
+
+    best = INFINITY;
+#ifdef DREAMCAST
+    for (i = path->count; i > last; i--) {
+        Float length = point->length;
+        shz_vec3_t from_v = zam_load_vec3(&point->pos);
+        shz_vec3_t to_v;
+        shz_vec3_t ab;
+        shz_vec3_t ap;
+        shz_vec3_t on_v;
+        Float ab_len2;
+        Float t_num;
+        Float dist_sq;
+
+        SHZ_PREFETCH(point + 2);
+        point++;
+        to_v = zam_load_vec3(i != 1 ? &point->pos : &path->points[0].pos);
+        ab = shz_vec3_sub(to_v, from_v);
+        ap = shz_vec3_sub(pos_v, from_v);
+        ab_len2 = shz_vec3_magnitude_sqr(ab);
+        t_num = shz_vec3_dot(ap, ab);
+        if (t_num <= 0.0F || ab_len2 <= 0.0F) {
+            on_v = from_v;
+            dist_sq = shz_vec3_magnitude_sqr(ap);
+        } else if (t_num >= ab_len2) {
+            on_v = to_v;
+            dist_sq = shz_vec3_distance_sqr(pos_v, to_v);
+        } else {
+            Float t = shz_divf_fsrra(t_num, ab_len2);
+
+            on_v = shz_vec3_add(from_v, shz_vec3_scale(ab, t));
+            dist_sq = shz_vec3_distance_sqr(pos_v, on_v);
+        }
+        if (start == 0.0F || dist_sq < best) {
+            has_best = TRUE;
+            best = dist_sq;
+            zam_store_vec3(&best_on, on_v);
+            zam_store_vec3(&best_from, from_v);
+            best_start = start;
+        }
+        start += length;
+    }
+    if (!has_best) {
+        return best;
+    }
+    if (nearest != NULL) {
+        *nearest = best_on;
+    }
+    if (along != NULL) {
+        *along = best_start +
+                 shz_sqrtf(shz_vec3_distance_sqr(zam_load_vec3(&best_from),
+                                                 zam_load_vec3(&best_on)));
+    }
+    return shz_sqrtf(best);
+#else
+    for (i = path->count; i > last; i--) {
+        Float length = point->length;
+        const NJS_POINT3 *from = &point->pos;
+        const NJS_POINT3 *to;
+        NJS_POINT3 on;
+        Float abx;
+        Float aby;
+        Float abz;
+        Float apx;
+        Float apy;
+        Float apz;
+        Float ab_len2;
+        Float t_num;
+        Float dx;
+        Float dy;
+        Float dz;
+        Float dist_sq;
+
+        point++;
+        to = (i != 1) ? &point->pos : &path->points[0].pos;
+        abx = to->x - from->x;
+        aby = to->y - from->y;
+        abz = to->z - from->z;
+        apx = pos->x - from->x;
+        apy = pos->y - from->y;
+        apz = pos->z - from->z;
+        ab_len2 = (abx * abx) + (aby * aby) + (abz * abz);
+        t_num = (apx * abx) + (apy * aby) + (apz * abz);
+        if (t_num <= 0.0F || ab_len2 <= 0.0F) {
+            on = *from;
+            dist_sq = (apx * apx) + (apy * apy) + (apz * apz);
+        } else if (t_num >= ab_len2) {
+            on = *to;
+            dx = pos->x - to->x;
+            dy = pos->y - to->y;
+            dz = pos->z - to->z;
+            dist_sq = (dx * dx) + (dy * dy) + (dz * dz);
+        } else {
+            Float t = t_num / ab_len2;
+
+            on.x = from->x + (abx * t);
+            on.y = from->y + (aby * t);
+            on.z = from->z + (abz * t);
+            dx = pos->x - on.x;
+            dy = pos->y - on.y;
+            dz = pos->z - on.z;
+            dist_sq = (dx * dx) + (dy * dy) + (dz * dz);
+        }
+        if (start == 0.0F || dist_sq < best) {
+            has_best = TRUE;
+            best = dist_sq;
+            best_on = on;
+            best_from = *from;
+            best_start = start;
+        }
+        start += length;
+    }
+    if (!has_best) {
+        return best;
+    }
+    if (nearest != NULL) {
+        *nearest = best_on;
+    }
+    if (along != NULL) {
+        *along = best_start + njDistanceP2P(&best_from, &best_on);
+    }
+    return njSqrt(best);
+#endif
+#else
     struct path_point *point = path->points;
     int last = 1 - path->ends;
     Float best;
@@ -536,11 +690,6 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
     NJS_POINT3 on;
     int i;
 
-#ifdef NONMATCHING
-    /* repairs a path with no segment, where the image returns best unset.
-     * nothing on such a path is near, so this side's best is INFINITY */
-    best = INFINITY;
-#endif
     for (i = path->count; i > last; i--) {
         Float length = point->length;
         NJS_POINT3 *from = &point->pos;
@@ -578,6 +727,7 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
         start += length;
     }
     return best;
+#endif
 }
 
 /* the point part of the way through span index of a quadratic b-spline,
