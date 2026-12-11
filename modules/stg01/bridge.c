@@ -145,6 +145,10 @@ void beach_bridge_remove(void)
 {
     if (beach_bridge_task != NULL) {
         task_kill(beach_bridge_task);
+#ifdef NONMATCHING
+        /* clear retired bridge pointer so repeated cleanup is safe */
+        beach_bridge_task = NULL;
+#endif
     }
 }
 
