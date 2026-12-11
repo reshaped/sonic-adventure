@@ -16,6 +16,12 @@
  * frames played, modulo the ring, are the play position, as the hardware's
  * were.
  *
+ * when the renderer runs dry, the play position passes what it wrote, and it
+ * moves on to write at the play position. the hardware had played its ring's
+ * old data meanwhile, as the stream has played its own, so what lies between
+ * goes nowhere: the stream goes on with the renderer's next write, and the
+ * movie's sound stays on its picture's time.
+ *
  * the renderer runs in ADX's server, which the main loop calls once a frame
  * (src/main.c), and makes its calls with interrupts masked. the calls that
  * take AICAflow's lock (open, start, stop, close and the levels) may wait
@@ -80,6 +86,10 @@ struct MwSnd {
      * has, and that have gone to the stream */
     Sint32 written[CHANNELS];
     Sint32 sent;
+    /* while playing: where the renderer's writes resume, from the play's
+     * start, after it moved on past what the stream has played; -1 for
+     * none */
+    Sint32 resync;
     afx_stream_t *stream;
     /* the open stream's channels and rate */
     Sint32 stream_chan;
@@ -165,6 +175,26 @@ static void send(MwSnd *snd)
         }
         snd->sent += taken;
     }
+}
+
+/* drop what the stream hasn't been given up to where the renderer's writes
+ * resumed, where every channel has data from there */
+static void resync(MwSnd *snd)
+{
+    Sint32 at = snd->resync;
+    Sint32 i;
+
+    snd->resync = -1;
+    if (at <= snd->sent) {
+        return;
+    }
+    for (i = 0; i < snd->num_chan; i++) {
+        if (snd->written[i] < at) {
+            return;
+        }
+    }
+    afx_mw_counts.gap_frames += (Uint32)(at - snd->sent);
+    snd->sent = at;
 }
 
 /* the streams close in afx_mw_server, after mwSndClosePort: a port still
@@ -374,8 +404,9 @@ int mwSndSetTrnsMode(MwSnd *snd, Sint32 mode)
 /* copy size bytes at src to channel ch's ring, at the offset dst names.
  * while playing, a range that doesn't start where the channel's last one
  * ended moves the channel's count on to it, so what the ring held between
- * plays too, as the hardware's would. the renderer's copies past a ring's
- * end, of the ring's first 4 bytes, have no place here */
+ * plays too, as the hardware's would, unless the play position has passed
+ * it: then the stream has played it already. the renderer's copies past a
+ * ring's end, of the ring's first 4 bytes, have no place here */
 int mwSndTrns(MwSnd *snd, Sint8 ch, int dst, void *src, int size)
 {
     Sint32 ofs = (dst - ch * RING_SPACING) / (Sint32)sizeof(Sint16);
@@ -395,9 +426,16 @@ int mwSndTrns(MwSnd *snd, Sint8 ch, int dst, void *src, int size)
     if (ofs != expected) {
         afx_mw_counts.skips++;
         snd->written[ch] += ring_index(ofs - expected);
+        /* the renderer ran dry and moved on to the play position: the
+         * stream goes on from this write */
+        if (snd->written[ch] <= (Sint32)played(snd) &&
+            (snd->resync < 0 || snd->written[ch] < snd->resync)) {
+            snd->resync = snd->written[ch];
+        }
     }
     snd->written[ch] += nsmpl;
     if (ch == snd->num_chan - 1) {
+        resync(snd);
         send(snd);
     }
     return 0;
@@ -567,6 +605,7 @@ static void start(MwSnd *snd)
         snd->written[i] = snd->end[i];
     }
     snd->sent = 0;
+    snd->resync = -1;
     send(snd);
     set_imask(mask);
     if (afx_stream_start(snd->stream) != 0) {

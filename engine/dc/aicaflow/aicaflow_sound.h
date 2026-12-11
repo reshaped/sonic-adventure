@@ -20,6 +20,9 @@ struct afx_mw_counts {
     Uint32 starts; /* streams started */
     Uint32 refused; /* stream calls that failed */
     Uint32 skips; /* writes not where the renderer's last one ended */
+    /* frames of the renderer's rings the streams went past: what lay
+     * between its last write and the play position it moved on to */
+    Uint32 gap_frames;
     Uint32 underruns; /* times a stream played past its data */
     Uint32 underruns_early; /* those of them soon after the stream's start */
     Uint32 uploads; /* program banks uploaded to sound memory */

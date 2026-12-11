@@ -173,7 +173,7 @@ void aicaflow_sound_frame(void)
 #define RESIDENT ((volatile Uint32 *)0x8c004000)
 #define RESIDENT_MAGIC 0x53524447U
 #define REPORT_FRAMES 300
-#define REPORT_LINE 240
+#define REPORT_LINE 280
 
 typedef int (*resident_write_t)(int fd, const void *buffer, unsigned count);
 
@@ -224,6 +224,7 @@ static void report(void)
     at = report_value(at, " streams=", afx_mw_counts.starts);
     at = report_value(at, " underruns=", afx_mw_counts.underruns);
     at = report_value(at, " early=", afx_mw_counts.underruns_early);
+    at = report_value(at, " gap=", afx_mw_counts.gap_frames);
     /* what the SDK's heap has free */
     syMallocStat(&heap_free, &heap_biggest);
     at = report_value(at, " heap=", heap_free);
