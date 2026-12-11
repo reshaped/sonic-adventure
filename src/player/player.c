@@ -9776,12 +9776,12 @@ static struct {
     Uint32 rev;
     Uint32 absent_a;
     Uint32 absent_b;
-} player_weld_absent[PLAYERS];
+} player_weld_absent[PLAYER_COUNT];
 
 static void player_weld_absent_sync(Uint8 slot, const struct weld *welds,
                                     const NJS_OBJECT *base)
 {
-    if (slot < PLAYERS &&
+    if (slot < PLAYER_COUNT &&
         (player_weld_absent[slot].welds != welds ||
          player_weld_absent[slot].base != base ||
          player_weld_absent[slot].rev != player_weld_topology_rev)) {
@@ -9800,7 +9800,7 @@ static Uint8 player_weld_lookup_cached(Uint8 slot, Uint32 row, Bool is_b,
     Uint32 *mask = NULL;
     Uint8 idx;
 
-    if (slot < PLAYERS && bit != 0) {
+    if (slot < PLAYER_COUNT && bit != 0) {
         mask = is_b ? &player_weld_absent[slot].absent_b
                     : &player_weld_absent[slot].absent_a;
         if (*mask & bit) {

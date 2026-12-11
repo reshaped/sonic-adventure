@@ -101,7 +101,13 @@ static void chaos_emerald_step(struct task *task)
 {
     struct task_work *work = task->work;
     struct emerald *emerald = task->extra;
+#ifdef NONMATCHING
+    /* inlined njSubVector exposes -Werror=maybe-uninitialized on to when GCC
+     * cannot prove work->mode stays within the handled enum values */
+    NJS_POINT3 to = {0.0F, 0.0F, 0.0F};
+#else
     NJS_POINT3 to;
+#endif
     NJS_POINT3 way;
     Float distance;
     Float scale;

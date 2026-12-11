@@ -13,6 +13,10 @@
 #include "stg01/big_rock.h"
 #include "stg01/orca_control.h"
 #include "stg01/sea.h"
+#ifdef NONMATCHING
+/* FRAME_DRAWS() reads frame_step from system/frame.h */
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
