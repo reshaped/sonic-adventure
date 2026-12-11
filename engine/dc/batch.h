@@ -38,6 +38,225 @@ typedef struct zam_screen {
     float near;
 } zam_screen_t;
 
+#ifdef ZAM_PROJECT_FSRRA
+/* project count points, three floats each, by XMTRX onto screen. each point
+ * takes 16 bytes at heads: control, its x and y on the screen and its 1/z by
+ * FSRRA (signed, negating when z < 0 so near clipping keeps the sign). these
+ * are a tile accelerator vertex's first four words. return how many points lie
+ * no farther than screen->near, by the z XMTRX gives them.
+ *
+ * heads must start on 32 bytes. MOVCA.L claims a line without reading
+ * memory. a line that began before a pair would put stale bytes ahead of it.
+ * the line before heads and the two lines past them must be free. pass 0
+ * writes the line before, and the asm keeps XMTRX's words in the two after
+ * and restores XMTRX before returning. FPSCR must hold DN set and no
+ * exception enabled, as the CPU's reset value does.
+ *
+ * the asm scales XMTRX's x row by scale_x and y row by scale_y directly via
+ * eight FMULs (avoiding four FTRVs), and sets its w row to (0, 0, 0, near).
+ * a point loaded with a w of 1 thus turns with near in w, and its z test reads
+ * that w. each 1/z is computed via pipelined FMUL z,z + FSRRA instead of
+ * blocking FDIV; the cold branch for z <= near increments near_points and
+ * negates 1/z when z < 0.
+ *
+ * each pair of points fills a 32-byte line, which MOVCA.L claims before the
+ * pass writes it. pass k computes 1/z for pair k - 1's b and turns pair k,
+ * writes pair k - 1 into its line and computes 1/z for pair k's a. for an even
+ * count the last pass re-reads the last pair of points (already hot in L1) and
+ * subtracts its dummy a_near count. for an odd count it copies the last point
+ * just before kept and reads dummy b from kept, writing only a in the tail */
+ALWAYS_INLINE int zam_xmtrx_project_points(const float *points, uint32_t count,
+                                           const zam_screen_t *screen,
+                                           void *heads, uint32_t control)
+{
+    const float *from = points;
+    const float *by = &screen->cx;
+    /* 20 bytes into the line before pass 0's line. each pass leaves to 20
+     * bytes into the line it writes */
+    uint32_t to = (uint32_t)heads - 64 + 20;
+    /* the two lines past the heads, where the asm keeps M */
+    uint32_t kept = ((uint32_t)heads + 16 * count + 31) & ~(uint32_t)31;
+    uint32_t passes = count >> 1;
+    int near_points = 0;
+    uint32_t ahead;
+    int a_near;
+
+    if (count == 0) {
+        return 0;
+    }
+
+    __asm__ volatile("fmov.s @%[by]+,fr11\n\t"
+                     "fmov.s @%[by]+,fr15\n\t"
+                     "fldi0 fr0\n\t"
+                     "fldi0 fr1\n\t"
+                     "fldi0 fr2\n\t"
+                     "fldi0 fr4\n\t"
+                     "fldi0 fr5\n\t"
+                     "fldi0 fr6\n\t"
+                     "fldi0 fr8\n\t"
+                     "fldi0 fr9\n\t"
+                     "fldi1 fr10\n\t"
+                     "fldi0 fr12\n\t"
+                     "fldi0 fr13\n\t"
+                     "fldi0 fr14\n\t"
+                     "frchg\n\t"
+                     "movca.l %[control],@%[kept]\n\t"
+                     "add #32,%[kept]\n\t"
+                     "movca.l %[control],@%[kept]\n\t"
+                     "add #32,%[kept]\n\t"
+                     "fschg\n\t"
+                     "fmov dr14,@-%[kept]\n\t"
+                     "fmov dr12,@-%[kept]\n\t"
+                     "fmov dr10,@-%[kept]\n\t"
+                     "fmov dr8,@-%[kept]\n\t"
+                     "fmov dr6,@-%[kept]\n\t"
+                     "fmov dr4,@-%[kept]\n\t"
+                     "fmov dr2,@-%[kept]\n\t"
+                     "fmov dr0,@-%[kept]\n\t"
+                     "fschg\n\t"
+                     "fmov.s @%[by]+,fr3\n\t"
+                     "fmov.s @%[by]+,fr7\n\t"
+                     "fmov.s @%[by],fr15\n\t"
+                     "fmul fr3,fr0\n\t"
+                     "fmul fr7,fr1\n\t"
+                     "fmul fr3,fr4\n\t"
+                     "fmul fr7,fr5\n\t"
+                     "fmul fr3,fr8\n\t"
+                     "fmul fr7,fr9\n\t"
+                     "fmul fr3,fr12\n\t"
+                     "fmul fr7,fr13\n\t"
+                     "fldi0 fr3\n\t"
+                     "fldi0 fr7\n\t"
+                     "fldi0 fr11\n\t"
+                     "frchg\n\t"
+                     "fldi1 fr6\n\t"
+                     "tst %[passes],%[passes]\n\t"
+                     "bf.s 1f\n\t"
+                     "fldi0 fr7\n"
+                     "5:\n\t"
+                     "shlr %[count]\n\t"
+                     "subc %[count],%[count]\n\t"
+                     "mov %[from],%[by]\n\t"
+                     "mov #1,%[passes]\n\t"
+                     "bf.s 1f\n\t"
+                     "add #-24,%[from]\n\t"
+                     "mov %[kept],%[from]\n\t"
+                     "fmov.s @%[by]+,fr0\n\t"
+                     "fmov.s @%[by]+,fr1\n\t"
+                     "fmov.s @%[by],fr2\n\t"
+                     "fmov.s fr2,@-%[from]\n\t"
+                     "fmov.s fr1,@-%[from]\n\t"
+                     "fmov.s fr0,@-%[from]\n"
+                     "1:\n\t"
+                     "fmov fr6,fr14\n\t"
+                     "fmov.s @%[from]+,fr0\n\t"
+                     "fmul fr14,fr14\n\t"
+                     "fmov.s @%[from]+,fr1\n\t"
+                     "mov %[from],%[ahead]\n\t"
+                     "fmov.s @%[from]+,fr2\n\t"
+                     "add #12,%[to]\n\t"
+                     "fldi1 fr3\n\t"
+                     "fsrra fr14\n\t"
+                     "fcmp/gt fr7,fr6\n\t"
+                     "ftrv xmtrx,fv0\n\t"
+                     "movca.l %[control],@%[to]\n\t"
+                     "bf .Lnear_b%=\n"
+                     ".Lcont_b%=:\n\t"
+                     "fmov.s @%[from]+,fr4\n\t"
+                     "fmul fr10,fr8\n\t"
+                     "fmov.s @%[from]+,fr5\n\t"
+                     "fmul fr10,fr9\n\t"
+                     "fmov.s @%[from]+,fr6\n\t"
+                     "add #16,%[to]\n\t"
+                     "fadd fr11,fr8\n\t"
+                     "fldi1 fr7\n\t"
+                     "fadd fr15,fr9\n\t"
+                     "add %[past_z],%[ahead]\n\t"
+                     "ftrv xmtrx,fv4\n\t"
+                     "fmov.s fr10,@-%[to]\n\t"
+                     "fmov fr2,fr10\n\t"
+                     "mov.l %[control],@(4,%[to])\n\t"
+                     "fmul fr10,fr10\n\t"
+                     "fmov.s fr9,@-%[to]\n\t"
+                     "fmul fr14,fr12\n\t"
+                     "fmov.s fr8,@-%[to]\n\t"
+                     "fmul fr14,fr13\n\t"
+                     "fmov fr1,fr9\n\t"
+                     "fsrra fr10\n\t"
+                     "fmov fr0,fr8\n\t"
+                     "add #28,%[to]\n\t"
+                     "fadd fr11,fr12\n\t"
+                     "pref @%[ahead]\n\t"
+                     "fadd fr15,fr13\n\t"
+                     "fcmp/gt fr3,fr2\n\t"
+                     "fmov.s fr14,@-%[to]\n\t"
+                     "negc %[minus_one],%[a_near]\n\t"
+                     "fmov.s fr13,@-%[to]\n\t"
+                     "add %[a_near],%[near_points]\n\t"
+                     "fmov.s fr12,@-%[to]\n\t"
+                     "tst %[a_near],%[a_near]\n\t"
+                     "fmov fr4,fr12\n\t"
+                     "bf .Lnear_a%=\n"
+                     ".Lcont_a%=:\n\t"
+                     "dt %[passes]\n\t"
+                     "bf.s 1b\n\t"
+                     "fmov fr5,fr13\n\t"
+                     "cmp/pl %[count]\n\t"
+                     "bt 5b\n\t"
+                     "tst %[count],%[count]\n\t"
+                     "bf 2f\n\t"
+                     "bra 3f\n\t"
+                     "sub %[a_near],%[near_points]\n"
+                     "2:\n\t"
+                     "add #12,%[to]\n\t"
+                     "movca.l %[control],@%[to]\n\t"
+                     "add #16,%[to]\n\t"
+                     "fmul fr10,fr8\n\t"
+                     "fmul fr10,fr9\n\t"
+                     "fadd fr11,fr8\n\t"
+                     "fadd fr15,fr9\n\t"
+                     "fmov.s fr10,@-%[to]\n\t"
+                     "fmov.s fr9,@-%[to]\n\t"
+                     "fmov.s fr8,@-%[to]\n"
+                     "3:\n\t"
+                     "fschg\n\t"
+                     "fmov @%[kept]+,xd0\n\t"
+                     "fmov @%[kept]+,xd2\n\t"
+                     "fmov @%[kept]+,xd4\n\t"
+                     "fmov @%[kept]+,xd6\n\t"
+                     "fmov @%[kept]+,xd8\n\t"
+                     "fmov @%[kept]+,xd10\n\t"
+                     "fmov @%[kept]+,xd12\n\t"
+                     "fmov @%[kept]+,xd14\n\t"
+                     "fschg\n\t"
+                     "bra 4f\n\t"
+                     "nop\n"
+                     ".Lnear_b%=:\n\t"
+                     "add #1,%[near_points]\n\t"
+                     "fldi0 fr7\n\t"
+                     "fcmp/gt fr6,fr7\n\t"
+                     "bf .Lcont_b%=\n\t"
+                     "bra .Lcont_b%=\n\t"
+                     "fneg fr14\n"
+                     ".Lnear_a%=:\n\t"
+                     "fldi0 fr3\n\t"
+                     "fcmp/gt fr2,fr3\n\t"
+                     "bf .Lcont_a%=\n\t"
+                     "bra .Lcont_a%=\n\t"
+                     "fneg fr10\n"
+                     "4:"
+                     : [from] "+&r"(from), [to] "+&r"(to), [kept] "+&r"(kept),
+                       [passes] "+&r"(passes), [count] "+&r"(count),
+                       [near_points] "+&r"(near_points), [by] "+&r"(by),
+                       [ahead] "=&r"(ahead), [a_near] "=&r"(a_near)
+                     : [past_z] "I08"(ZAM_PREFETCH_AHEAD - 8),
+                       [minus_one] "r"(-1), [control] "z"(control)
+                     : "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7",
+                       "fr8", "fr9", "fr10", "fr11", "fr12", "fr13", "fr14",
+                       "fr15", "t", "memory");
+    return near_points;
+}
+#else
 /* project count points, three floats each, by XMTRX onto screen. each point
  * takes 16 bytes at heads: control, its x and y on the screen and its 1/z.
  * these are a tile accelerator vertex's first four words. return how many
@@ -260,6 +479,7 @@ ALWAYS_INLINE int zam_xmtrx_project_points(const float *points, uint32_t count,
                        "fr15", "t", "memory");
     return near_points;
 }
+#endif
 
 /* the store queues. once QACR0 and QACR1 hold ZAM_SQ_AREA(address), a queue
  * filled at ZAM_SQ_BASE | (address & ZAM_SQ_ADDRESS) goes to address */
@@ -269,6 +489,193 @@ ALWAYS_INLINE int zam_xmtrx_project_points(const float *points, uint32_t count,
 #define ZAM_SQ_ADDRESS 0x03ffffff
 #define ZAM_SQ_BASE 0xe0000000
 
+#ifdef ZAM_PROJECT_FSRRA
+/* project count points, three floats each, by XMTRX onto screen, and light
+ * each by its normal at normals. each point's 16 bytes go to out in L1
+ * D-cache, claiming each 32-byte line with MOVCA.L so easy_strips reads hot
+ * cache lines instead of cold RAM. each point holds its x and y on the
+ * screen, signed 1/z by FSRRA and its intensity. x * scale_x * (1/z) + cx
+ * gives x on the screen, y is alike by scale_y and cy. the intensity is
+ * FIPR's dot of light with the normal, given a w of 1, clamped below at
+ * light.w. return how many points lie no farther than screen->near, by the z
+ * XMTRX gives them.
+ *
+ * out must start on 32 bytes. each pair of points fills one 32-byte cache
+ * line claimed by MOVCA.L. a lone last point claims its 32-byte line and
+ * fills its first 16 bytes. each 1/z uses pipelined FMUL z,z + FSRRA instead
+ * of blocking FDIV, with a cold branch for z <= near that increments
+ * near_points and negates 1/z when z < 0 */
+ALWAYS_INLINE int zam_xmtrx_project_lit_points(const float *points,
+                                               const float *normals,
+                                               uint32_t count,
+                                               const zam_screen_t *screen,
+                                               shz_vec4_t light, void *out)
+{
+    register float lx __asm__("fr12") = light.x;
+    register float ly __asm__("fr13") = light.y;
+    register float lz __asm__("fr14") = light.z;
+    register float lw __asm__("fr15") = light.w;
+    uint32_t line = (uint32_t)out;
+    /* a's intensity word in its cache line, and b's */
+    uint32_t a = line + 12;
+    uint32_t b = a + 16;
+    uint32_t normal_ahead = (uint32_t)normals + ZAM_PREFETCH_AHEAD - 24;
+    uint32_t point_ahead = (uint32_t)points + ZAM_PREFETCH_AHEAD - 24;
+    uint32_t passes = count >> 1;
+    uint32_t near_points = 0;
+    const float *by = &screen->cx;
+
+    __asm__ volatile(
+        "fmov.s @%[by]+,fr10\n\t"
+        "fmov.s @%[by]+,fr11\n\t"
+        "fmov.s @%[by]+,fr8\n\t"
+        "fmov.s @%[by]+,fr9\n\t"
+        "fmov.s @%[by],fr0\n\t"
+        "flds fr0,fpul\n\t"
+        "tst %[passes],%[passes]\n\t"
+        "bt 4f\n"
+        "1:\n\t"
+        "movca.l %[zero],@%[line]\n\t"
+        "fmov.s @%[normal]+,fr0\n\t"
+        "fmov.s @%[normal]+,fr1\n\t"
+        "fmov.s @%[normal]+,fr2\n\t"
+        "fldi1 fr3\n\t"
+        "fipr fv12,fv0\n\t"
+        "fmov.s @%[normal]+,fr4\n\t"
+        "add #24,%[normal_ahead]\n\t"
+        "fmov.s @%[normal]+,fr5\n\t"
+        "fmov.s @%[normal]+,fr6\n\t"
+        "fldi1 fr7\n\t"
+        "fipr fv12,fv4\n\t"
+        "fmov.s @%[point]+,fr0\n\t"
+        "add #24,%[point_ahead]\n\t"
+        "fmov.s @%[point]+,fr1\n\t"
+        "fmov.s @%[point]+,fr2\n\t"
+        "fmov.s fr3,@%[a]\n\t"
+        "fcmp/gt fr15,fr3\n\t"
+        "fldi1 fr3\n\t"
+        "ftrv xmtrx,fv0\n\t"
+        "fmov.s @%[point]+,fr4\n\t"
+        "fmov.s @%[point]+,fr5\n\t"
+        "fmov.s @%[point]+,fr6\n\t"
+        "bt 2f\n\t"
+        "fmov.s fr15,@%[a]\n"
+        "2:\n\t"
+        "fmov.s fr7,@%[b]\n\t"
+        "fcmp/gt fr15,fr7\n\t"
+        "fldi1 fr7\n\t"
+        "ftrv xmtrx,fv4\n\t"
+        "pref @%[normal_ahead]\n\t"
+        "fsts fpul,fr3\n\t"
+        "fmul fr8,fr0\n\t"
+        "pref @%[point_ahead]\n\t"
+        "bt 3f\n\t"
+        "fmov.s fr15,@%[b]\n"
+        "3:\n\t"
+        "fcmp/gt fr3,fr2\n\t"
+        "fmov fr2,fr3\n\t"
+        "fmul fr3,fr3\n\t"
+        "fmul fr9,fr1\n\t"
+        "add #32,%[line]\n\t"
+        "fmul fr8,fr4\n\t"
+        "fmul fr9,fr5\n\t"
+        "fsrra fr3\n\t"
+        "bf .Lnear_a%=\n"
+        ".La_done%=:\n\t"
+        "fsts fpul,fr7\n\t"
+        "fcmp/gt fr7,fr6\n\t"
+        "fmov fr6,fr7\n\t"
+        "fmul fr7,fr7\n\t"
+        "fmul fr3,fr0\n\t"
+        "fmov.s fr3,@-%[a]\n\t"
+        "fmul fr3,fr1\n\t"
+        "fadd fr10,fr0\n\t"
+        "fsrra fr7\n\t"
+        "fadd fr11,fr1\n\t"
+        "bf .Lnear_b%=\n"
+        ".Lb_done%=:\n\t"
+        "fmov.s fr1,@-%[a]\n\t"
+        "fmul fr7,fr4\n\t"
+        "fmov.s fr0,@-%[a]\n\t"
+        "fmul fr7,fr5\n\t"
+        "fmov.s fr7,@-%[b]\n\t"
+        "fadd fr10,fr4\n\t"
+        "dt %[passes]\n\t"
+        "fadd fr11,fr5\n\t"
+        "add #44,%[a]\n\t"
+        "fmov.s fr5,@-%[b]\n\t"
+        "fmov.s fr4,@-%[b]\n\t"
+        "bf/s 1b\n\t"
+        "add #44,%[b]\n"
+        "4:\n\t"
+        "mov %[count],%[passes]\n\t"
+        "shlr %[passes]\n\t"
+        "bf 6f\n\t"
+        "movca.l %[zero],@%[line]\n\t"
+        "fmov.s @%[normal]+,fr0\n\t"
+        "fmov.s @%[normal]+,fr1\n\t"
+        "fmov.s @%[normal],fr2\n\t"
+        "fldi1 fr3\n\t"
+        "fipr fv12,fv0\n\t"
+        "fmov.s @%[point]+,fr0\n\t"
+        "fmov.s @%[point]+,fr1\n\t"
+        "fmov.s @%[point],fr2\n\t"
+        "fmov.s fr3,@%[a]\n\t"
+        "fcmp/gt fr15,fr3\n\t"
+        "fldi1 fr3\n\t"
+        "ftrv xmtrx,fv0\n\t"
+        "bt 5f\n\t"
+        "fmov.s fr15,@%[a]\n"
+        "5:\n\t"
+        "fsts fpul,fr3\n\t"
+        "fcmp/gt fr3,fr2\n\t"
+        "fmul fr8,fr0\n\t"
+        "fmov fr2,fr3\n\t"
+        "fmul fr3,fr3\n\t"
+        "fmul fr9,fr1\n\t"
+        "fsrra fr3\n\t"
+        "bf .Lnear_odd%=\n"
+        ".Lodd_done%=:\n\t"
+        "fmul fr3,fr0\n\t"
+        "fmov.s fr3,@-%[a]\n\t"
+        "fmul fr3,fr1\n\t"
+        "fadd fr10,fr0\n\t"
+        "fadd fr11,fr1\n\t"
+        "fmov.s fr1,@-%[a]\n\t"
+        "bra 6f\n\t"
+        "fmov.s fr0,@-%[a]\n"
+        ".Lnear_a%=:\n\t"
+        "add #1,%[near_points]\n\t"
+        "fldi0 fr7\n\t"
+        "fcmp/gt fr2,fr7\n\t"
+        "bf .La_done%=\n\t"
+        "bra .La_done%=\n\t"
+        "fneg fr3\n"
+        ".Lnear_b%=:\n\t"
+        "add #1,%[near_points]\n\t"
+        "fldi0 fr2\n\t"
+        "fcmp/gt fr6,fr2\n\t"
+        "bf .Lb_done%=\n\t"
+        "bra .Lb_done%=\n\t"
+        "fneg fr7\n"
+        ".Lnear_odd%=:\n\t"
+        "add #1,%[near_points]\n\t"
+        "fldi0 fr4\n\t"
+        "fcmp/gt fr2,fr4\n\t"
+        "bf .Lodd_done%=\n\t"
+        "bra .Lodd_done%=\n\t"
+        "fneg fr3\n"
+        "6:"
+        : [normal] "+&r"(normals), [point] "+&r"(points), [a] "+&r"(a),
+          [b] "+&r"(b), [line] "+&r"(line), [normal_ahead] "+&r"(normal_ahead),
+          [point_ahead] "+&r"(point_ahead), [passes] "+&r"(passes),
+          [near_points] "+&r"(near_points), [by] "+&r"(by)
+        : [count] "r"(count), [zero] "z"(0), "f"(lx), "f"(ly), "f"(lz), "f"(lw)
+        : "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9",
+          "fr10", "fr11", "fpul", "t", "memory");
+    return (int)near_points;
+}
+#else
 /* project count points, three floats each, by XMTRX onto screen, and light
  * each by its normal at normals. each point's 16 bytes go to out through
  * the store queues. they hold its x and y on the screen, 1/z by FDIV and its
@@ -445,6 +852,7 @@ ALWAYS_INLINE int zam_xmtrx_project_lit_points(const float *points,
           "fr10", "fr11", "fpul", "t", "memory");
     return (int)(count - beyond);
 }
+#endif
 
 /* whether any of count points at points dots v over bound. each is three
  * floats, with a w of 1. a NaN dot is not over it. the loop leaves at the

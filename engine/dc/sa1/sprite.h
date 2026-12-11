@@ -228,19 +228,22 @@ sprite_send_facing_at(const NJS_SPRITE *sp, Int n, Uint32 attr, Float y_scale,
                       shz_vec3_t view, Float z, struct sprite_vertex *sq)
 {
     struct sprite_corner corners[4];
+    Float inv_view_z;
+    Float rhw;
     Float scale;
 
     if (z > sa1_live_far_clip || sa1_live_near_clip > z) {
         return NULL;
     }
-    scale = sa1_live_ninja_screen.dist * shz_invf_fsrra(view.z);
+    inv_view_z = shz_invf_fsrra(view.z);
+    rhw = z == view.z ? inv_view_z : shz_invf_fsrra(z);
+    scale = sa1_live_ninja_screen.dist * inv_view_z;
     sprite_corners(sp, n, attr, y_scale, scale, corners);
     sprite_scale_x(corners, port_draw_aspect);
     sprite_place(
         corners,
         (view.x * (port_draw_aspect * scale)) + sa1_live_ninja_screen.cx,
-        (view.y * (sa1_live_aspect_y * scale)) + sa1_live_ninja_screen.cy,
-        1.0F / z);
+        (view.y * (sa1_live_aspect_y * scale)) + sa1_live_ninja_screen.cy, rhw);
     if (sprite_off_screen(corners)) {
         return NULL;
     }
@@ -281,7 +284,8 @@ static inline struct sprite_vertex *sprite_send_2d(const NJS_SPRITE *sp, Int n,
     if (squeeze) {
         sprite_scale_x(corners, port_draw_aspect);
     }
-    sprite_place(corners, x, sp->p.y, 1.0F > depth ? 1.0F : 1.0F / depth);
+    sprite_place(corners, x, sp->p.y,
+                 1.0F > depth ? 1.0F : shz_invf_fsrra(depth));
     return sprite_send_quad(sq, corners);
 }
 
