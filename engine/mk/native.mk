@@ -60,10 +60,10 @@ NATIVE_NEEDS := $(NATIVE_MK) $(NATIVE)/request.txt $(NATIVE_TOOLCHAIN)
 # each event and each character's motions. The movie player and the hand-off
 # to Dream Passport are the shim's. An image's content comes from build/gen/
 # where its data.txt says it has one
-NATIVE_PROGRAMS := $(filter-out 1st_read advertise movie loader,$(patsubst config/%/splits.txt,%,$(wildcard \
-	config/*/splits.txt)))
+NATIVE_PROGRAMS := $(filter-out 1st_read advertise movie loader,$(patsubst $(CONFIG)/%/splits.txt,%,$(wildcard \
+	$(CONFIG)/*/splits.txt)))
 NATIVE_IMAGES := 1st_read advertise $(NATIVE_PROGRAMS)
-NATIVE_GEN_C  := $(patsubst config/%/data.txt,build/gen/%/content.c,$(wildcard $(NATIVE_IMAGES:%=config/%/data.txt)))
+NATIVE_GEN_C  := $(patsubst $(CONFIG)/%/data.txt,build/gen/%/content.c,$(wildcard $(NATIVE_IMAGES:%=$(CONFIG)/%/data.txt)))
 ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
 $(call check_host,$(NATIVE_CC) readelf $(if $(NATIVE_WINDOWS),,nm))
 endif
@@ -87,11 +87,11 @@ endif
 # which stops make where the copy can't be made again: -include would go on
 # and build an older copy
 NATIVE_TREE := $(NATIVE)/src
-NATIVE_SOURCES := $(filter src/% modules/% events/%,$(C_FILES))
+NATIVE_SOURCES := $(call here,$(filter src/% modules/% events/%,$(C_FILES)))
 ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
 $(call record,$(NATIVE)/sources.txt,$(sort $(NATIVE_SOURCES)))
 $(NATIVE)/marked.mk: engine/tools/marks.py engine/dc/dreamcast.h $(NATIVE_SOURCES) $(NATIVE)/sources.txt \
-		$(NATIVE_MK) $(NATIVE)/request.txt
+		$(NATIVE_MK) $(NATIVE)/request.txt $(C_TOOLS) $(IMAGE_TOOLS)
 	@$(call status,marks,$(NATIVE_TREE))
 	$(Q)python3 engine/tools/marks.py tree $(NATIVE_TREE)
 	$(Q)echo '# $(NATIVE_TREE) is current' > $@
@@ -132,7 +132,7 @@ endif
 # The non-matching code takes the compiler's own stddef.h and stdint.h, as
 # make dc's takes GCC's
 NATIVE_RESOURCE := $(shell $(NATIVE_CC) -print-resource-dir 2>/dev/null)
-NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(NATIVE_RESOURCE)/include -DNONMATCHING \
+NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(NATIVE_RESOURCE)/include -DNONMATCHING $(REGION_CPP) \
 	-include engine/native/prelude.h $(NATIVE_OPT) -g -fcommon \
 	-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv -ffp-contract=off -fno-builtin -fms-extensions \
 	-Wno-error=return-mismatch -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
@@ -160,13 +160,13 @@ native_pass_flags = $(NATIVE_PASS_CFLAGS) -ffp-contract=$(if $(filter r26 r32,$1
 # where R32 builds it though it is the SDK's
 native_r10 = $(filter $(PATCHED_C) $(ASMCODE),$1)
 native_r32 = $(filter $(KAMUI_C),$1)
-# config/compilers.mk gives a source flags of its own by naming its matching
+# compilers.mk gives a source flags of its own by naming its matching
 # and Dreamcast objects, which the slice's object is not. Its own() names
 # the slice's object too. A line of its that adds -double=float to SDK for
 # a Dreamcast object adds it here for the slice's object of that source, so
 # the pass reads the source as SHC builds it
 NATIVE_DOUBLE_FLOAT := $(shell awk '/SDK \+= .*-double=float/ { for (i = 1; i <= NF; i++) \
-	if (sub(/^build\/dc\//, "", $$i) && sub(/\.o:?$$/, "", $$i)) print $$i }' config/compilers.mk)
+	if (sub(/^build\/dc\//, "", $$i) && sub(/\.o:?$$/, "", $$i)) print $$i }' $(CONFIG)/compilers.mk)
 $(foreach s,$(NATIVE_DOUBLE_FLOAT),$(eval $(NATIVE)/obj/$s.o: private SDK += -double=float))
 native_pass = $(NATIVE_CC) $(call native_pass_flags,$2,$3) $1 -E -MD -MP -MT $@ -MF $(@:.o=.d) \
 	-o $(@:.o=.i) $< && \
@@ -184,7 +184,7 @@ NATIVE_GEN_INC  := sdk/include $(addprefix $(NATIVE_TREE)/,src modules)
 # content in place of their gen/ ranges; and the runner and the SDK's shim
 # under engine/native/
 NATIVE_GAME_C := $(sort $(filter src/%.c modules/%.c events/%.c,$(shell awk '!/^#/ && NF { print $$1 }' \
-	$(NATIVE_IMAGES:%=config/%/splits.txt))) $(NONMATCHING_C))
+	$(NATIVE_IMAGES:%=$(CONFIG)/%/splits.txt))) $(NONMATCHING_C))
 NATIVE_SHIM_C := $(wildcard engine/native/*.c)
 # The game adapter, which turns the game's draws into the contracts' records.
 # It reads Ninja's state by the game's own headers, as the slice compiles
@@ -250,7 +250,7 @@ $(NATIVE)/obj/src/system/present.o: private NATIVE_DEFS := -I$(ENGINE_INCLUDE) -
 $(NATIVE)/obj/sdk/ninja/debug.o: private NATIVE_DEFS := -Ibuild/gen/sdk
 # What each compile through the passes waits on beside its source: the
 # prelude, the three passes, the float pass as the Makefile's FLOATS lists
-# it, config/compilers.mk, which gives the float pass SHC's flags for the
+# it, compilers.mk, which gives the float pass SHC's flags for the
 # source, NATIVE_NEEDS, and the copy's list of overlaid structs.
 # $(NATIVE)/headers.txt is the inventory of the headers a compile of the
 # slice's can find by a search: the game's, the SDK's, and those of the
@@ -260,7 +260,7 @@ $(NATIVE)/obj/sdk/ninja/debug.o: private NATIVE_DEFS := -Ibuild/gen/sdk
 NATIVE_HEADERS := $(NATIVE)/headers.txt
 $(call record,$(NATIVE_HEADERS),$(sort $(filter %.h,$(C_FILES)) $(wildcard $(addsuffix /*.h,engine/native engine/sa1 \
 	$(ENGINE_INCLUDE) engine/numeric))))
-NATIVE_PASSES := $(NATIVE_PRELUDE) config/compilers.mk $(FLOATS) engine/tools/marks.py engine/tools/refs.py \
+NATIVE_PASSES := $(NATIVE_PRELUDE) $(CONFIG)/compilers.mk $(FLOATS) engine/tools/marks.py engine/tools/refs.py \
 	$(NATIVE_NEEDS) $(NATIVE_HEADERS) $(NATIVE_TREE)/overlaid.txt
 $(NATIVE_GAME_C:%.c=$(NATIVE)/obj/%.o): $(NATIVE)/obj/%.o: $(NATIVE_TREE)/%.c $(NATIVE_PASSES)
 	@$(call status,native,$*.c)
@@ -312,7 +312,7 @@ $(NATIVE)/obj/engine/sa1/movie.o: $(PL_MPEG_FETCHED)
 NATIVE_SA1_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) $(if $(NATIVE_WINDOWS),-DNO_OLDNAMES) \
 	-DNATIVE_DOMAIN=$(NATIVE_DOMAIN)ULL -std=gnu17 -O2 -g -fms-extensions \
 	-fno-strict-aliasing -ffp-contract=off -frounding-math \
-	-DNONMATCHING -include engine/native/prelude.h -idirafter sdk/include -Isdk -Isrc -Iengine/native -Iengine/sa1 \
+	-DNONMATCHING $(REGION_CPP) -include engine/native/prelude.h -idirafter sdk/include -Isdk -Isrc -Iengine/native -Iengine/sa1 \
 	-I$(ENGINE_INCLUDE) $(PLAY_MATH_INCLUDE) \
 	-I$(dir $(PL_MPEG))
 # It reads Ninja's models and motions as the game lays them out, in the SH-4's
@@ -334,7 +334,7 @@ $(eval $(call play_math,$(NATIVE_PLAY_MATH),$$(NATIVE_CC) $$(NATIVE_HOST_CFLAGS)
 # asm2c.py's C, which reaches the game by 32-bit addresses. A function it
 # can't write fails the build
 $(NATIVE)/asm.c: engine/tools/asm2c.py $(foreach f,$(NATIVE_ASM),$(firstword $(subst :, ,$f))) engine/mk/native.mk \
-		$(NATIVE_EXPLORED)
+		$(NATIVE_EXPLORED) $(REGION_TOOLS)
 	@$(call status,asm2c,$@)
 	$(Q)mkdir -p $(@D)
 	$(Q)python3 engine/tools/asm2c.py $@ $(NATIVE_ASM) $(NATIVE_EXPLORING)
@@ -386,7 +386,7 @@ endif
 # loads.c gives back as the loader reads the program's file again, by
 # programs.c's table
 native_program_obj = $(filter $(addprefix $(NATIVE)/obj/,$(patsubst %.c,%.o,$(filter-out src/%,$(filter %.c,$(shell \
-	awk '!/^#/ && NF { print $$1 }' config/$1/splits.txt))))) $(NATIVE)/obj/gen/$1/%,$(NATIVE_OBJ))
+	awk '!/^#/ && NF { print $$1 }' $(CONFIG)/$1/splits.txt))))) $(NATIVE)/obj/gen/$1/%,$(NATIVE_OBJ))
 # NATIVE_PROGRAM_OBJ is each program's name, with a colon, then its objects
 NATIVE_PROGRAM_OBJ := $(foreach s,$(NATIVE_PROGRAMS),$s: $(call native_program_obj,$s))
 NATIVE_REST_OBJ := $(filter-out $(NATIVE_PROGRAM_OBJ),$(NATIVE_OBJ))
@@ -422,7 +422,7 @@ $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.r): $(NATIVE)/program-%.r: $(NATIVE_OBJ)
 		$(NATIVE_LINKED)
 	@$(call status,link,$@)
 	$(Q)$(NATIVE_PARTIAL) $(call native_anchors,$*) -o $@ $(call native_program_obj,$*)
-$(NATIVE)/programs.c: engine/tools/programs.py config/imports.txt config/1st_read/imports.txt $(NATIVE_MEMORY) \
+$(NATIVE)/programs.c: engine/tools/programs.py config/imports.txt $(CONFIG)/1st_read/imports.txt $(NATIVE_MEMORY) \
 		$(NATIVE_REST_OBJ) $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.r) $(NATIVE_LINKED) $(NATIVE_EXPLORED)
 	@$(call status,programs,$@)
 	$(Q)NM=$(NATIVE_NM) python3 engine/tools/programs.py $(NATIVE_EXPLORING) $(NATIVE) $(NATIVE_PROGRAMS) -- \
@@ -438,10 +438,10 @@ $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.o): $(NATIVE)/program-%.o: $(NATIVE)/pro
 $(NATIVE)/programs.o: $(NATIVE)/programs.c engine/native/native.h $(NATIVE_NEEDS)
 	$(Q)$(NATIVE_CC) $(NATIVE_HOST_CFLAGS) -c -o $@ $<
 # The build's disc, which the runner holds the disc it is given to: each
-# original file's line of SHA256SUMS, as a row of the table gdfs.c reads. A
-# SHA256SUMS with no such line fails, as a table of no rows would pass any
+# original file's line of the region's SHA256SUMS, as a row of the table
+# gdfs.c reads. A SHA256SUMS with no such line fails, as a table of no rows would pass any
 # disc
-$(NATIVE)/disc.c: SHA256SUMS $(NATIVE_MK)
+$(NATIVE)/disc.c: $(CONFIG)/SHA256SUMS $(NATIVE_MK)
 	@$(call status,sums,$@)
 	$(Q)mkdir -p $(@D)
 	$(Q)awk 'BEGIN { print "#include \"native.h\"\nconst struct native_disc_sum native_disc_sums[] = {" } \
@@ -459,8 +459,8 @@ $(NATIVE)/disc.o: $(NATIVE)/disc.c engine/native/native.h $(NATIVE_NEEDS)
 # and play's link gives the engine's calls. A name with no row fails the
 # build, and so does a row no object needs
 $(NATIVE)/stubs.c: $(NATIVE_LINK_OBJ) engine/tools/stubs.py engine/native/stubs.txt engine/tools/coff.py \
-		$(NATIVE_MEMORY) config/1st_read/symbols.txt config/1st_read/imports.txt \
-		$(foreach i,advertise b_robo b_e101_r loader,config/$i/splits.txt) $(NATIVE_LINKED) $(NATIVE_EXPLORED)
+		$(NATIVE_MEMORY) $(CONFIG)/1st_read/symbols.txt $(CONFIG)/1st_read/imports.txt \
+		$(foreach i,advertise b_robo b_e101_r loader,$(CONFIG)/$i/splits.txt) $(NATIVE_LINKED) $(NATIVE_EXPLORED)
 	@$(call status,stubs,$@)
 	$(Q)NM=$(NATIVE_NM) python3 engine/tools/stubs.py $@ $(NATIVE_LINK_OBJ) --aliases $(NATIVE)/aliases.txt \
 		--base $(NATIVE_DOMAIN) $(if $(NATIVE_WINDOWS),--libraries $(NATIVE_LIBRARIES)) $(NATIVE_EXPLORING)

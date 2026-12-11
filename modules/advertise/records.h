@@ -19,18 +19,44 @@ struct save *record_save(void);
  * for a nonzero voice_only, and clears it for 0 */
 int record_voice_only(void);
 void record_set_voice_only(Sint8 voice_only);
+#if REGION > REGION_JAPAN
+/* record_voice_language returns the voices' language the save asks for, as
+ * voice_language counts it: Japanese or English as saved, and with neither
+ * saved, Japanese for Japanese text and English for any other.
+ * record_set_voice_language saves Japanese for 0 and English for any other.
+ * record_text_language returns the text's language the save keeps, or
+ * text_language where it keeps none. record_set_text_language saves
+ * language, a text_language */
+int record_voice_language(void);
+void record_set_voice_language(Sint8 language);
+int record_text_language(void);
+void record_set_text_language(Sint8 language);
+#endif
 /* the story of the character the save last played as, as enum wheel_story
  * numbers it. a character with no story of its own gives STORY_SONIC */
 int record_story(void);
+#if REGION <= REGION_JAPAN
 /* the stage story goes on from in the save in play: the high byte of the
  * stage_act of its character's story_record */
+#else
+/* the stage story goes on from in the save in play: the high byte of the
+ * stage_act of its character's story_record, or Station Square for a story
+ * below STORY_LAST that has ended */
+#endif
 int record_story_stage(int story);
 /* the save's stage_last_cleared: the stage of the last clear it counts.
  * record_play_minutes returns the save's play time in whole minutes */
 Uint16 record_stage(void);
 int record_play_minutes(void);
+#if REGION <= REGION_JAPAN
 /* the index of stage in list->stages, or list->count when it isn't there */
 Uint8 record_stage_index(Uint8 stage, const struct trial_stages *list);
+#else
+/* the index of stage among the stages the save keeps records of for the
+ * story's character, or their count when it isn't there. STORY_LAST counts as
+ * STORY_E102 */
+Uint8 record_stage_index(Uint8 stage, int story);
+#endif
 /* record_stage_score, record_stage_time and record_stage_rings give the save's
  * best score, best time and most rings for the story on a stage of its trial
  * list. record_fishing_score gives Big's best fishing score on a stage of his

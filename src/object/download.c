@@ -19,6 +19,9 @@
 #include "sound/sound.h"
 #include "stage/stage.h"
 #include "system/bitmap.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/loader.h"
 #include "system/pad.h"
 #include "system/prs.h"
@@ -106,14 +109,25 @@
 #define FOR_AREA_1 0x2
 #define FOR_AREA_2 0x4
 
+#if REGION <= REGION_JAPAN
 /* the file holds up to MESSAGES messages of MESSAGE_SIZE bytes, by number.
  * the mission shows the first four itself */
+#else
+/* the file holds up to MESSAGES messages of MESSAGE_SIZE bytes, by number,
+ * for each text language in turn. the mission shows the first four itself */
+#endif
 #define MESSAGES 16
 #define MESSAGE_SIZE 64
 #define MESSAGE_ALL_TAKEN 0 /* a take brings the count to items_needed */
 #define MESSAGE_CLEARED 1 /* the goal is reached in time */
 #define MESSAGE_TOO_SLOW 2 /* the goal is reached past the limit */
 #define MESSAGE_NO_RINGS 3 /* a costly item is touched with too few rings */
+#if REGION > REGION_JAPAN
+/* a file numbered from LANGUAGE_FILES holds its messages in each text
+ * language, and marks a tab and a new line with '~' and '@' in the
+ * languages but Japanese. an older one holds Japanese alone */
+#define LANGUAGE_FILES 500
+#endif
 
 /* the counted items' numbers run below this, a bit each in items_taken */
 #define COUNTED_ITEMS 128
@@ -384,13 +398,26 @@ static Bool download_running = FALSE;
 char card_hex_digits[16] = {'0', '1', '2', '3', '4', '5', '6', '7',
                             '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'};
 
+#if REGION <= REGION_JAPAN
 static Bool banks_loaded[2];
 static Bool sound_loaded;
+#else
+/* the number of the newest file on the card, or -1 */
+static int file_number;
+static Bool banks_loaded[2];
+/* each sound kind's flag. kind 1 is the only one */
+static Bool sound_loaded[1];
+#endif
 static Bool models_loaded[2];
 static Bool files_read[10];
 static int dat_8c751494;
+#if REGION <= REGION_JAPAN
 static Bool messages_loaded[MESSAGES];
 static char messages[MESSAGES][MESSAGE_SIZE];
+#else
+static Bool messages_loaded[TEXT_LANGUAGES * MESSAGES];
+static char messages[TEXT_LANGUAGES * MESSAGES][MESSAGE_SIZE];
+#endif
 /* a bit for each counted item taken */
 static int items_taken[COUNTED_ITEMS / 32];
 /* the mission of the file read this act, or 0 */
@@ -403,8 +430,13 @@ static int retry_draws;
 static Bool items_in_act;
 static NJS_OBJECT *file_model_a;
 static NJS_OBJECT *file_model_b;
+#if REGION <= REGION_JAPAN
 /* the message shown, one page and a null */
 static char *message_pages[2];
+#else
+/* the message shown, one page and a null, and its text language */
+static struct language_pages message_pages[1];
+#endif
 /* the scale and height a taken item comes back to, which every item
  * shares */
 static Float taken_scale[3];
@@ -492,16 +524,26 @@ void download_start(void)
 
     banks_loaded[0] = FALSE;
     banks_loaded[1] = FALSE;
+#if REGION <= REGION_JAPAN
     sound_loaded = FALSE;
+#else
+    sound_loaded[0] = FALSE;
+#endif
     models_loaded[0] = FALSE;
     models_loaded[1] = FALSE;
     dat_8c751494 = 0;
     for (i = 0; i < 10; i++) {
         files_read[i] = FALSE;
     }
+#if REGION <= REGION_JAPAN
     for (i = 0; i < MESSAGES; i++) {
         messages_loaded[i] = FALSE;
     }
+#else
+    for (i = 0; i < TEXT_LANGUAGES * MESSAGES; i++) {
+        messages_loaded[i] = FALSE;
+    }
+#endif
     if (download_running) {
         task_destroy(download_task);
     }
@@ -509,6 +551,9 @@ void download_start(void)
     download_task = task_create(TASK_WORK, 3, download_step);
     file_mission = 0;
     number = card_newest_download(save_drive);
+#if REGION > REGION_JAPAN
+    file_number = number;
+#endif
     if (number >= 0) {
         /* @hack spelling: the copy filled through a pointer, which SHC holds in
          * R14 (MOV R15,R14 at 0x8c0362f6); through file itself, the digits
@@ -597,6 +642,7 @@ static void download_items_create(struct item_entry *table, int count)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* copy the first count of the file's messages, MESSAGES at most, each once
  * an act. each character of a message takes two bytes. a 't' or 'n' byte
  * where a character starts stands for a tab or a new line, and takes one */
@@ -634,6 +680,68 @@ static void download_load_messages(char *text, int count)
         }
     }
 }
+#else
+/* copy the first count of the file's messages, TEXT_LANGUAGES * MESSAGES at
+ * most, each once an act. in Japanese each character of a message takes two
+ * bytes, and a 't' or 'n' byte where a character starts stands for a tab or
+ * a new line, and takes one */
+static void download_load_messages(char *text, int count)
+{
+    int i;
+    int j;
+    int odd;
+    char ch;
+
+    if (count == 0) {
+        return;
+    }
+    if (count > TEXT_LANGUAGES * MESSAGES) {
+        count = TEXT_LANGUAGES * MESSAGES;
+    }
+    for (i = 0; i < count; i++) {
+        if (!messages_loaded[i]) {
+            messages_loaded[i] = TRUE;
+            odd = 0;
+            for (j = 0; j < MESSAGE_SIZE; j++) {
+                ch = *text++;
+                if (file_number >= LANGUAGE_FILES) {
+                    if (text_language == TEXT_JAPANESE) {
+                        if (ch == 't' && odd == 0) {
+                            ch = '\t';
+                            odd--;
+                        }
+                        if (ch == 'n' && odd == 0) {
+                            ch = '\n';
+                            odd--;
+                        }
+                        odd++;
+                        odd &= 1;
+                    } else {
+                        if (ch == '~') {
+                            ch = '\t';
+                        }
+                        if (ch == '@') {
+                            ch = '\n';
+                        }
+                    }
+                } else {
+                    if (ch == 't' && odd == 0) {
+                        ch = '\t';
+                        odd--;
+                    }
+                    if (ch == 'n' && odd == 0) {
+                        ch = '\n';
+                        odd--;
+                    }
+                    odd++;
+                    odd &= 1;
+                }
+                messages[i][j] = ch;
+            }
+        }
+    }
+}
+#endif
 
 /* load the pvm's count textures into bank a for bank 1, or bank b for 2.
  * each loads once an act, and only with an item in the act. bank 0 loads
@@ -668,10 +776,17 @@ static void download_load_sound(void *data, int kind)
      * which keeps its address in R2 and loads sound_download's into R1 ahead
      * of the store (0x8c0366e6, 0x8c0366ee); as sound_loaded, 7 of 20 words
      * differ */
+#if REGION <= REGION_JAPAN
     if (kind == 1 && *(Uint32 *)&sound_loaded == 0) {
         *(Uint32 *)&sound_loaded = TRUE;
         sound_download(data);
     }
+#else
+    if (kind == 1 && *(Uint32 *)&sound_loaded[0] == 0) {
+        *(Uint32 *)&sound_loaded[0] = TRUE;
+        sound_download(data);
+    }
+#endif
 }
 
 /* unpack the file's model into MODEL_A_BUFFER for which 1, or into
@@ -1056,13 +1171,23 @@ static void download_draw(struct task *task)
  * and download_running FALSE */
 static void download_destroy(struct task *task)
 {
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the sound flag cleared through a pointer, which loads its
      * address into R4 at the store (0x8c036ef2); cleared directly, R3, and
      * 9 of 43 words differ */
     Bool *loaded;
+#else
+    int i;
+#endif
 
+#if REGION <= REGION_JAPAN
     loaded = &sound_loaded;
     *loaded = FALSE;
+#else
+    for (i = 0; i < 1; i++) {
+        sound_loaded[i] = FALSE;
+    }
+#endif
     if (banks_loaded[0]) {
         njReleaseTexture(&bank_a_texlist);
         banks_loaded[0] = FALSE;
@@ -1136,6 +1261,9 @@ static void download_item_step(struct task *task)
     Bool too_slow;
     struct task_work *player;
     struct item_info *info;
+#if REGION > REGION_JAPAN
+    int language;
+#endif
     Float dx;
     Float dy;
     Float dz;
@@ -1289,11 +1417,26 @@ static void download_item_step(struct task *task)
                     if (no_rings) {
                         id = MESSAGE_NO_RINGS;
                     }
+#if REGION <= REGION_JAPAN
                     if (messages_loaded[id]) {
                         message_pages[0] = messages[id];
                         message_pages[1] = NULL;
                         bitmap_show_pages(message_pages);
                     }
+#else
+                    if (file_number < LANGUAGE_FILES) {
+                        language = TEXT_JAPANESE;
+                    } else {
+                        language = text_language;
+                    }
+                    id += language * MESSAGES;
+                    if (messages_loaded[id]) {
+                        message_pages->language = language;
+                        message_pages->pages[0] = messages[id];
+                        message_pages->pages[1] = NULL;
+                        bitmap_show_pages_in_language(message_pages);
+                    }
+#endif
                 }
                 if ((work->kind & ITEM_SOUND) && shown) {
                     Uint8 second;
@@ -1358,7 +1501,9 @@ static void download_item_draw(struct task *task)
 {
     struct item_work *work;
     NJS_OBJECT *model;
+#if REGION <= REGION_JAPAN
     NJS_MATERIAL *material;
+#endif
     NJS_TEXLIST *texlist;
     int texture;
     Uint32 saved;
@@ -1437,9 +1582,14 @@ static void download_item_draw(struct task *task)
         color.r = color.g = color.b = 0.0F;
         njSetConstantMaterial(&color);
     }
+#if REGION <= REGION_JAPAN
     material = model->model->mats;
     saved = material->attr_texId;
     material->attr_texId = texture;
+#else
+    saved = model->model->mats->attr_texId;
+    model->model->mats->attr_texId = texture;
+#endif
     njSetTexture(texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -1553,6 +1703,9 @@ static void download_item_collide(struct task *task)
 static void mission_clear_step(struct task *task)
 {
     struct task_work *work;
+#if REGION > REGION_JAPAN
+    int language;
+#endif
 
     work = task->work;
     if (mission_state != MISSION_CLEARED) {
@@ -1572,9 +1725,22 @@ static void mission_clear_step(struct task *task)
              * of messages_loaded). with one message loaded, it shows
              * MESSAGE_CLEARED's bytes, which this file didn't load */
             if (messages_loaded[0]) {
+#if REGION <= REGION_JAPAN
                 message_pages[0] = messages[MESSAGE_CLEARED];
                 message_pages[1] = NULL;
                 bitmap_show_pages(message_pages);
+#else
+                if (file_number < LANGUAGE_FILES) {
+                    language = TEXT_JAPANESE;
+                } else {
+                    language = text_language;
+                }
+                message_pages->language = language;
+                message_pages->pages[0] =
+                    messages[(language * MESSAGES) + MESSAGE_CLEARED];
+                message_pages->pages[1] = NULL;
+                bitmap_show_pages_in_language(message_pages);
+#endif
             }
             task_kill(task);
             return;

@@ -144,12 +144,17 @@ void chaos_setup(struct task_work *work, struct chaos *chaos, int form)
     chaos->colors[0].b = 0.0F;
     boss_next_mode = work->mode;
     puddle_texture = chaos_form_textures[form];
+#if REGION <= REGION_JAPAN
     /* @hack spelling: each figure reached through its address, (&x)->model,
      * which loads chaos_puddle's address into R3 ahead of a store
      * (0x8c0fbd6a, 0x8c0fbd6c); as chaos_puddle.model, 11 of 82 words
      * differ */
     (&chaos_puddle)->model->mats->attr_texId = puddle_texture;
     (&chaos_blob)->model->mats->attr_texId = puddle_texture;
+#else
+    chaos_puddle->model->mats->attr_texId = puddle_texture;
+    chaos_blob->model->mats->attr_texId = puddle_texture;
+#endif
     work->scl.x = work->scl.y = work->scl.z = 1.0F;
     if (form == CHAOS_4) {
         chaos_face_off(work);
@@ -182,7 +187,9 @@ static void chaos_follow_ground(struct task_work *work, NJS_POINT3 *points)
     Float lowest = 99999.0F;
     Float x;
     Float z;
+#if REGION <= REGION_JAPAN
     Float eased;
+#endif
     int i;
 
     puddle_highest = -99999.0F;
@@ -194,8 +201,13 @@ static void chaos_follow_ground(struct task_work *work, NJS_POINT3 *points)
         lowest = heights[i] < lowest ? heights[i] : lowest;
         puddle_ground[i] +=
             CLAMP(heights[i] - puddle_ground[i], -GROUND_EASE, GROUND_EASE);
+#if REGION <= REGION_JAPAN
         eased = puddle_ground[i];
         puddle_highest = eased > puddle_highest ? eased : puddle_highest;
+#else
+        puddle_highest = puddle_ground[i] > puddle_highest ? puddle_ground[i]
+                                                           : puddle_highest;
+#endif
     }
     work->pos.y += CLAMP(lowest, -GROUND_EASE, GROUND_EASE);
     puddle_ground[RIM_POINTS] =
@@ -203,6 +215,7 @@ static void chaos_follow_ground(struct task_work *work, NJS_POINT3 *points)
         work->pos.y;
 }
 
+#if REGION <= REGION_JAPAN
 void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
                          NJS_OBJECT *object)
 {
@@ -359,6 +372,133 @@ void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
         break;
     }
 }
+#else
+void chaos_puddle_deform(struct task_work *work, struct chaos *chaos,
+                         NJS_OBJECT *object)
+{
+    Sint32 count = object->model->nbPoint;
+    int i;
+    int index;
+    Angle ang;
+    NJS_POINT3 *point;
+    struct puddle_point *kept;
+    Angle facing;
+
+    /* @hack redundant: chaos->tick read and dropped, which shifts the
+     * allocator's records; without it, 8 of 372 words differ */
+    (void)chaos->tick;
+    switch (chaos->puddle_mode) {
+    case PUDDLE_MAKE:
+        puddle_points = heap_alloc(count * sizeof(struct puddle_point));
+        point = object->model->points;
+        /* @hack spelling: i = 0 ahead of kept, which stores puddle_points
+         * before the first test (0x8c0fc0ae to 0x8c0fc0b2); the other way
+         * round, 12 of 410 words differ */
+        i = 0;
+        kept = puddle_points;
+        for (; i < count; kept++) {
+            /* @hack redundant: point->x read and dropped; without it, 18 of
+             * 372 words differ */
+            (void)point->x;
+            kept->ang = (Angle)(atan2f(point->z, point->x) * ANGLE_PER_RADIAN);
+            kept->weight =
+                njSqrt((point->x * point->x) + (point->z * point->z)) * 0.2F;
+            kept->pos = *point++;
+            i++;
+        }
+        /* fall through */
+    case PUDDLE_RESET:
+        for (i = 0; i < TRAIL_STEPS; i++) {
+            puddle_trail[i] = work->pos;
+        }
+        point = object->model->points;
+        /* @hack spelling: i = 0 ahead of kept, which keeps R11 for the constant
+         * 0 and R12 for PUDDLE_MAKE's point (0x8c0fc064, 0x8c0fc0b2); the other
+         * way round, the two trade and 38 of 410 words differ */
+        i = 0;
+        kept = puddle_points;
+        /* @hack spelling: i = i + 1, which keeps PUDDLE_MAKE's
+         * ANGLE_PER_RADIAN in FR13 (0x8c0fc0b8); as i++, FR12, and 42 of 410
+         * words differ */
+        for (; i < count; i++) {
+            *point++ = kept->pos;
+            kept++;
+        }
+        chaos->puddle_mode = PUDDLE_FLOW;
+        break;
+    case PUDDLE_FLOW:
+        for (i = TRAIL_STEPS - 1; i > 0; i--) {
+            puddle_trail[i] = puddle_trail[i - 1];
+        }
+        puddle_trail[0] = work->pos;
+        point = object->model->points;
+        /* @hack spelling: i = 0 ahead of kept, which stores R11 to the frame
+         * before the loop loads count (0x8c0fc20c, 0x8c0fc20e); the other way
+         * round, 5 of 410 words differ */
+        i = 0;
+        kept = puddle_points;
+        while (i < count) {
+            /* @hack spelling: the heading through a local; passed straight,
+             * 6 of 372 words differ */
+            facing = work->ang.y;
+            ang = angle_difference(kept->ang, facing);
+            ang = (Uint16)(ang < 0 ? -ang : ang);
+            if (ang >= NJM_DEG_ANG(90)) {
+                ang = (ang - NJM_DEG_ANG(90)) * TRAIL_STEPS / NJM_DEG_ANG(90);
+                index = CLAMP(ang, 0, TRAIL_STEPS - 1);
+            } else {
+                index = 0;
+            }
+            point->x = kept->pos.x + puddle_trail[index].x - puddle_trail[0].x;
+            point->z = kept->pos.z + puddle_trail[index].z - puddle_trail[0].z;
+            point++;
+            i++;
+            kept++;
+        }
+        chaos_follow_ground(work, object->model->points);
+        point = object->model->points;
+        i = 0;
+        for (kept = puddle_points; i < count; i++) {
+            /* @hack redundant: two reads of kept->ang that never run; without
+             * them, 31 of 372 words differ */
+            if (0) {
+                ang = kept->ang;
+            }
+            /* @hack redundant: the second of the two never-run reads above */
+            if (0) {
+                ang = kept->ang;
+            }
+            ang = kept->ang;
+            /* @hack redundant: a use of ang that never runs, which keeps US's
+             * dead load of kept->ang (MOV.L @(12,R4),R7 at 0x8c0f11b2); without
+             * it, 69 of 372 words differ */
+            if (0) {
+                point += ang;
+            }
+            point->y = kept->pos.y;
+            point++;
+            kept++;
+        }
+        break;
+    case PUDDLE_FREE:
+        point = object->model->points;
+        /* @hack spelling: i = 0 ahead of kept, which keeps R11 for the constant
+         * 0 and R12 for PUDDLE_MAKE's point (0x8c0fc064, 0x8c0fc0b2); the other
+         * way round, the two trade and 25 of 410 words differ */
+        i = 0;
+        kept = puddle_points;
+        /* @hack spelling: i = i + 1, which loads puddle_ground's address into
+         * R10 ahead of the MOVA at 0x8c0fc2d4 (0x8c0fc2d2); as i++, the two
+         * trade and 18 of 410 words differ */
+        for (; i < count; i++) {
+            *point++ = kept->pos;
+            kept++;
+        }
+        heap_free(puddle_points);
+        break;
+    }
+}
+#endif
 
 void chaos_draw_axes(Float scale, NJS_COLOR *color)
 {

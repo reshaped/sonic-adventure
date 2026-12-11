@@ -63,8 +63,13 @@ extern NJS_MOTION cannon_s_motion;
 #define SE_AIM 162
 #define SE_FIRE 184
 /* the voice as it fires, for Sonic and for any other character */
+#if REGION <= REGION_JAPAN
 #define VOICE_SONIC_FIRE 1421
 #define VOICE_FIRE 1381
+#else
+#define VOICE_SONIC_FIRE 1399
+#define VOICE_FIRE 1363
+#endif
 
 /* the cannon's own layout of task_work */
 struct cannon_s_work {
@@ -213,12 +218,19 @@ static void cannon_s_run(struct task *task)
     if (work->mode) {
         work->timer++;
     }
+#if REGION <= REGION_JAPAN
     /* @hack redundant: never-run calls and tests, which SHC writes none of
      * but counts in choosing registers. they keep player_work's address in
      * R13, 0 in R12, sound_play's and pad_disable_player's addresses in R11
      * and R10, player_set_position's in R9, and in R8 the 2 that the hit test
      * and CANNON_AIM's store take (0x0c90da7e to 0x0c90da96); without them,
      * 81 of 462 words differ */
+#else
+    /* @hack redundant: never-run calls and tests, which SHC writes none of but
+     * counts in choosing registers; with them, SHC 5.1 keeps the 2 in R8 (MOV
+     * #2,R8 at 0x0c90cf50, in BT/S's delay slot), as the image does; without
+     * them, 186 of 627 words differ */
+#endif
     if (0) {
         player_set_position(0, 0.0F, 0.0F, 0.0F);
         if (player_work[1]) {
@@ -309,6 +321,15 @@ static void cannon_s_run(struct task *task)
             NJS_VECTOR line;
 
             line.x = 0.0F;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: the store again, never run, which has SHC 5.1
+             * deal 2.5F in FR14 and 5.0F in FR13 (FMOV.S @R0,FR14 at
+             * 0x0c90d214), as the image does; without it, 9 of 627 words
+             * differ */
+            if (0) {
+                line.y = 2.5F;
+            }
+#endif
             line.y = 2.5F;
             line.z = 5.0F;
             njUnitVector(&line);

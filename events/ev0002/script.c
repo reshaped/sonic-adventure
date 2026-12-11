@@ -16,6 +16,9 @@
 #include "shared/floor.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -24,6 +27,19 @@
 #define TEXT_2_LENGTH 48
 #define TEXT_3_LENGTH 23
 #define TEXT_4_LENGTH 2
+#if REGION > REGION_JAPAN
+#define TEXT_5_LENGTH 40
+#define TEXT_6_LENGTH 63
+#define TEXT_7_LENGTH 34
+#define TEXT_8_LENGTH 31
+#define TEXT_9_LENGTH 63
+#define TEXT_10_LENGTH 10
+#define TEXT_11_LENGTH 31
+#define TEXT_12_LENGTH 59
+#define TEXT_13_LENGTH 33
+#define TEXT_14_LENGTH 41
+#define TEXT_15_LENGTH 59
+#endif
 #include "ev0002/script/text.inc"
 
 /* the puddle task's work->mode: what its step does. a move or a vanish
@@ -67,6 +83,18 @@ extern NJS_ACTION dat_8c59d224; /* an action that moves eggman_object */
 
 extern NJS_ACTION ev0002_sonic_action;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0002_japanese_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+static const char *ev0002_english_messages[3] = {TEXT_5, TEXT_6, TEXT_7};
+static const char *ev0002_french_messages[3] = {TEXT_8, TEXT_9, TEXT_10};
+static const char *ev0002_spanish_messages[3] = {TEXT_11, TEXT_12, TEXT_13};
+static const char *ev0002_german_messages[3] = {TEXT_14, TEXT_15, TEXT_7};
+static const char **ev0002_messages[TEXT_LANGUAGES] = {
+    ev0002_japanese_messages, ev0002_english_messages, ev0002_french_messages,
+    ev0002_spanish_messages, ev0002_german_messages};
+
+#endif
 static struct task *ev0002_fade = NULL;
 static struct task *ev0002_floor = NULL;
 
@@ -229,6 +257,7 @@ static void ev0002_puddle_draw(struct task *task)
     struct task_work *work = ev0002_puddle->work;
     struct puddle_record *record = VARS(work)->record;
 
+#if REGION <= REGION_JAPAN
     /* @hack spelling: chaos_puddle read through its address. SHC loads that
      * address from the pool word that draw_tree's argument comes from
      * (0x0cb8031e, 0x0cb8035c), and reads model at offset 4 (MOV.L @(4,R2),R1
@@ -236,11 +265,18 @@ static void ev0002_puddle_draw(struct task *task)
      * model's address, the code runs 4 bytes long, and 12 of
      * ev0002_puddle_draw's 41 words differ */
     (&chaos_puddle)->model->mats->diffuse.argb.a = record->alpha;
+#else
+    chaos_puddle->model->mats->diffuse.argb.a = record->alpha;
+#endif
     njSetTexture(&chaos_surface_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     njScaleV(NULL, &work->scl);
+#if REGION <= REGION_JAPAN
     draw_tree(&chaos_puddle);
+#else
+    draw_tree(chaos_puddle);
+#endif
     njPopMatrix(1);
 }
 
@@ -303,8 +339,13 @@ void ev0002_script(int phase)
                           &sonic_texlist, 0.9F, 0, 4);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_4);
+#if REGION <= REGION_JAPAN
         event_voice_play(943);
         event_message_show(TEXT_1);
+#else
+        event_voice_play(411);
+        event_message_show(ev0002_messages[text_language][0]);
+#endif
         event_wait_motions(event_get_player(0));
         event_play_action(event_get_player(0), &sonic_run_action,
                           &sonic_texlist, 1.7F, EVENT_REPEAT, 1);
@@ -350,8 +391,13 @@ void ev0002_script(int phase)
         event_camera_set_pos(EVENT_EASE_LINEAR, 80, 99.92F, 139.3F, 427.535F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 80, 0xd704, 0xd705, 0x0650);
         event_wait(30);
+#if REGION <= REGION_JAPAN
         event_voice_play(945);
         event_message_show(TEXT_2);
+#else
+        event_voice_play(412);
+        event_message_show(ev0002_messages[text_language][1]);
+#endif
         event_wait(1);
         event_voice_wait();
         event_message_close();
@@ -363,8 +409,14 @@ void ev0002_script(int phase)
         event_camera_set_pos(EVENT_EASE_LINEAR, 50, 104.9677F, 135.535F,
                              422.3887F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 50, 0x1207, 0x3b05, 0xfe00);
+#if REGION <= REGION_JAPAN
         event_voice_play(946);
         event_message_show(TEXT_3);
+#else
+        event_voice_play(413);
+        event_message_show(ev0002_messages[text_language][2]);
+        event_wait(35);
+#endif
         event_wait(35);
         ev0002_fade = event_fade_create(1.0F / 60.0F, 0.1F, 0.0F, 0.0F, 0.0F);
         event_wait(40);

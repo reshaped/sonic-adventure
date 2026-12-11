@@ -4,6 +4,9 @@
 #include <shinobi.h>
 
 #include "progress/demo.h"
+#if REGION > REGION_JAPAN
+#include "system/pad.h"
+#endif
 #include "system/task.h"
 #include "vmu/vibration.h"
 
@@ -93,10 +96,19 @@ void vibration_start(int pad, int power, int freq, int time)
         return;
     }
 #endif
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a store of -2 to power that never runs, which has SHC
+     * keep 2 in R8 (MOV #2,R8 at 0x8c109ee0) rather than 0. without it, the
+     * function runs 2 bytes short and 40 of 153 words differ */
+    if (0) {
+        power = -2;
+    }
+#endif
     if (demo_playing) {
         return;
     }
     port = NO_PORT;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: socket, a counter apart from i, which the loop
      * compares with SOCKETS (MOV #2,R2 at 0x8c118f6e); with i alone, SHC
      * keeps its bound, pad * SOCKETS + SOCKETS, in the frame and 99 of 100
@@ -107,6 +119,20 @@ void vibration_start(int pad, int power, int freq, int time)
             break;
         }
     }
+#else
+    i = pad_ports[pad];
+    if (i != -1) {
+        /* @hack spelling: socket, a counter apart from i, which the loop
+         * compares with SOCKETS (CMP/GE R8,R2 at 0x8c109f06); with i alone
+         * against pad * SOCKETS + SOCKETS, 71 of 153 words differ */
+        for (socket = 0, i *= SOCKETS; socket < SOCKETS; i++, socket++) {
+            if (pdVibMxIsReady(vibration_ports[i])) {
+                port = vibration_ports[i];
+                break;
+            }
+        }
+    }
+#endif
     if (port == NO_PORT) {
         return;
     }
@@ -147,15 +173,31 @@ void vibration_start_fading(int pad, int power, int freq, int length)
     int i;
     int span;
     int flag;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: eight bytes nothing reads or writes, which make the
      * frame 12 bytes (ADD #-12,R15 at 0x8c119050); without them, it is 4 and
      * 2 of 98 words differ */
+#else
+    /* @hack redundant: eight bytes nothing reads or writes, which make the
+     * frame 12 bytes (ADD #-12,R15 at 0x8c109fee); without them, it is 4 and
+     * 2 of 147 words differ */
+#endif
     Uint8 unused[8];
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a store of -2 to power that never runs, as in
+     * vibration_start, which keeps 2 in R11 (MOV #2,R11 at 0x8c10a012), port
+     * in R10 and vibration_ports' address in R9. without it, the three
+     * trade registers and 9 of 147 words differ */
+    if (0) {
+        power = -2;
+    }
+#endif
     if (demo_playing) {
         return;
     }
     port = NO_PORT;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: socket, a counter apart from i, as in vibration_start;
      * with i alone, 85 of 98 words differ */
     for (socket = 0, i = pad * SOCKETS; socket < SOCKETS; socket++, i++) {
@@ -164,6 +206,19 @@ void vibration_start_fading(int pad, int power, int freq, int length)
             break;
         }
     }
+#else
+    i = pad_ports[pad];
+    if (i != -1) {
+        /* @hack spelling: socket, a counter apart from i, as in
+         * vibration_start; with i alone, 59 of 147 words differ */
+        for (socket = 0, i *= SOCKETS; socket < SOCKETS; i++, socket++) {
+            if (pdVibMxIsReady(vibration_ports[i])) {
+                port = vibration_ports[i];
+                break;
+            }
+        }
+    }
+#endif
     if (port == NO_PORT) {
         return;
     }

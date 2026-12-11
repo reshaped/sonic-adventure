@@ -513,7 +513,12 @@ static Bool camera_go_above(struct task_work *player, struct task_work *boss)
      * camera_go_above runs 4 bytes short, and 31 of its 34 words differ */
     if (x < 0.0F) {
     }
+#if REGION <= REGION_JAPAN
     pos.x = x + (camera_side == 0 ? 80.0F : -80.0F);
+#else
+    x += camera_side == 0 ? 80.0F : -80.0F;
+    pos.x = x;
+#endif
     pos.y = player->pos.y + 120.0F;
     pos.z = player->pos.z;
     return camera_move(&pos);

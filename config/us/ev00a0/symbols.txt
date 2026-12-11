@@ -1,0 +1,34 @@
+# EV00A0.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00a0_head
+0x0cb80020  ev00a0_script
+0x0cb80740  event_sound_destroy
+0x0cb80750  event_sound_step
+0x0cb807f2  event_sound_hold
+0x0cb80852  event_sound_move_volume
+0x0cb80878  event_sound_move_pan
+0x0cb8089e  event_sound_move_pitch
+0x0cb80920  event_sound_init
+0x0cb80948  event_sound_stop_all
+0x0cb809a6  event_sound_start
+0x0cb809e6  event_sound_stop
+0x0cb80a26  event_sound_fade_volume
+0x0cb80a80  event_sound_fade_pan
+0x0cb80aac  event_sound_fade_pitch
+0x0cb80ad8  event_sound_play
+0x0cb80b60  event_rays_create
+0x0cb80bf8  event_rays_kill
+0x0cb80c14  event_rays_init
+0x0cb80c22  event_rays_step
+0x0cb80c66  event_rays_destroy
+0x0cb80f98  ev00a0_textures
+0x0cb841c4  ev00a0_knuckles_action_0
+0x0cb86488  ev00a0_knuckles_action_1
+0x0cb88a10  dat_0cb88658
+0x0cb88b90  ev00a0_eggman_motion_0
+0x0cb88b9c  ev00a0_eggman_action_0
+0x0cb88ba4  event_sound_count
+0x0cb88ba8  event_sounds
+0x0cb88bac  event_sound_next
+0x0cb88bb0  event_rays

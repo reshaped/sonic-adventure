@@ -9,8 +9,13 @@
 #include "draw/tree.h"
 #include "effect/bomb.h"
 #include "object/models.h"
+#if REGION <= REGION_JAPAN
 #include "object/piece.h"
 #include "object/target.h"
+#else
+#include "object/target.h"
+#include "object/target_blink.h"
+#endif
 #include "player/lockon.h"
 #include "system/task.h"
 #include "system/texture.h"

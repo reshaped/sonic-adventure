@@ -20,7 +20,9 @@
 #include "draw/draw.h"
 #include "draw/model.h"
 #include "draw/tree.h"
+#if REGION <= REGION_JAPAN
 #include "effect/dust.h"
+#endif
 #include "object/common.h"
 #include "object/placement.h"
 #include "player/player.h"
@@ -241,7 +243,11 @@ static const struct found_animal *
 static void animal_start(struct task *task, enum animal_kind kind);
 static void animal_step(struct task *task);
 static void animal_garden_step(struct task *task);
+#if REGION <= REGION_JAPAN
 static void animal_draw_none(struct task *task);
+#else
+static void animal_task_draw(struct task *task);
+#endif
 #ifdef NONMATCHING
 static struct found_animal *animal_claim(const struct task *task);
 static const struct found_animal *animal_found(const struct task *task);
@@ -471,7 +477,11 @@ static void animal_start(struct task *task, enum animal_kind kind)
     }
     /* MODE_FOLLOW in a stage, and GARDEN_LOOSE in a garden */
     work->mode = 0;
+#if REGION <= REGION_JAPAN
     task->draw = animal_draw_none;
+#else
+    task->draw = animal_task_draw;
+#endif
     task->destructor = animal_destroy;
     work->collision->flags &= ~COLLISION_TARGET;
 }
@@ -514,6 +524,7 @@ static void animal_garden_step(struct task *task)
     animal_draw(animal, work);
 }
 
+#if REGION <= REGION_JAPAN
 /* the task's draw, which draws nothing: animal_step and animal_garden_step
  * draw the animal themselves */
 static void animal_draw_none(struct task *task)
@@ -527,6 +538,28 @@ static void animal_draw_none(struct task *task)
     }
 #endif
 }
+#else
+/* the task's draw, which task_draw_all runs while the game is paused:
+ * animal_step and animal_garden_step draw the animal themselves */
+static void animal_task_draw(struct task *task)
+{
+    struct task_work *work;
+    struct animal *animal;
+
+#ifdef NONMATCHING
+    /* a split frame is a frame of play shown as two pictures. the second
+     * picture calls a task's draw but not its step, so this side draws the
+     * animal there */
+    if (frame_redrawing) {
+        animal_draw_halfway(task, VARS(task->work)->animal, task->work);
+        return;
+    }
+#endif
+    work = task->work;
+    animal = VARS(work)->animal;
+    animal_draw(animal, work);
+}
+#endif
 
 #ifdef NONMATCHING
 /* room in the found store for task's animal, which animal_update claims on
@@ -1219,6 +1252,9 @@ static void animal_fly(struct animal *animal, struct task_work *work)
     NJS_POINT3 point;
     NJS_VECTOR pull;
     int step;
+#if REGION > REGION_JAPAN
+    Float x;
+#endif
 
     if (FLAGS(work) & ANIMAL_BARRIER) {
         step = ((animal->seed & 3) + 1) * ANGLE_PER_DEGREE;
@@ -1257,6 +1293,7 @@ static void animal_fly(struct animal *animal, struct task_work *work)
             animal->target.y += FLEE_RISE;
         }
     }
+#if REGION <= REGION_JAPAN
     if (animal->kind == ANIMAL_TUBA && !(FLAGS(work) & ANIMAL_BARRIER)) {
         VECTOR_DIFF(&pull, &point, &work->pos);
         VECTOR_SCALE(&pull, &pull, SWALLOW_PULL);
@@ -1266,6 +1303,24 @@ static void animal_fly(struct animal *animal, struct task_work *work)
         VECTOR_SCALE(&pull, &pull, PULL);
         VECTOR_ADD(&animal->accel, &pull);
     }
+#else
+    /* the point's x is read once, ahead of the test, for both arms (US
+     * 0x8c016bb0) */
+    x = point.x;
+    if (animal->kind == ANIMAL_TUBA && !(FLAGS(work) & ANIMAL_BARRIER)) {
+        pull.x = x - work->pos.x;
+        pull.y = point.y - work->pos.y;
+        pull.z = point.z - work->pos.z;
+        VECTOR_SCALE(&pull, &pull, SWALLOW_PULL);
+        VECTOR_ADD(&animal->accel, &pull);
+    } else {
+        pull.x = x - work->pos.x;
+        pull.y = point.y - work->pos.y;
+        pull.z = point.z - work->pos.z;
+        VECTOR_SCALE(&pull, &pull, PULL);
+        VECTOR_ADD(&animal->accel, &pull);
+    }
+#endif
 }
 
 /* push the animal off the walls of the world objects within COLLIDE_RANGE,
@@ -1624,6 +1679,10 @@ static void animal_draw_barrier(struct animal *animal, struct task_work *work,
     }
 }
 
+#if REGION > REGION_JAPAN
+/* work out where the animal's feet kick dust up and which way it flies.
+ * nothing makes the dust: US 1.005 leaves the call to dust_create out */
+#endif
 static void animal_kick_dust(struct animal *animal, struct task_work *work)
 {
     NJS_POINT3 pos;
@@ -1635,7 +1694,9 @@ static void animal_kick_dust(struct animal *animal, struct task_work *work)
     speed.x = -(animal->speed.z * 0.8F);
     speed.z = -(animal->speed.x * 0.8F);
     speed.y = 0.0001F;
+#if REGION <= REGION_JAPAN
     dust_create(&pos, &speed, 0.005F);
+#endif
 }
 
 /* pull each axis of the barrier's scale toward the mean of the other two,

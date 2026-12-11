@@ -1,0 +1,7 @@
+datum  loader_suffixes  D  0x00000000  32
+datum  loader_last_story_suffix  D  0x00000020  4
+datum  loader_file  B  0x00000000  4
+datum  read_queue_file  B  0x00000004  4
+datum  read_queue  B  0x00000008  640
+datum  read_queue_current  B  0x00000288  4
+text  TEXT_1  C  0x000004d0  15

@@ -92,8 +92,13 @@ struct tornado_pose {
 #define FACE_AHEAD 2
 
 /* the voices as its fall ends, in act 1 and act 2 */
+#if REGION <= REGION_JAPAN
 #define VOICE_DOWN_ACT1 0x404
 #define VOICE_DOWN_ACT2 0x42f
+#else
+#define VOICE_DOWN_ACT1 0x1ea
+#define VOICE_DOWN_ACT2 0x211
+#endif
 
 extern NJS_ACTION dat_0c966f1c;
 extern NJS_ACTION dat_0c969c28;
@@ -278,6 +283,12 @@ void shooting_player_step(struct task *task)
         tornado_fire_bullets(task);
         tornado_animate(task);
         break;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: case TORNADO_STILL, which only breaks, keeps the image's
+     * CMP/EQ #3 at 0x0c90163a; without it, 216 of 283 words differ */
+    case TORNADO_STILL:
+        break;
+#endif
     case TORNADO_EVENT:
         work->pos.x = 0.0F;
         work->pos.y = 0.0F;
@@ -317,9 +328,13 @@ void shooting_player_step(struct task *task)
             player_down(0);
         }
         break;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: case TORNADO_STILL, which only breaks, keeps the image's
      * CMP/EQ #3 at 0x0c9016fe; without it, 216 of 283 words differ */
     case TORNADO_STILL:
+#else
+    default:
+#endif
         break;
     }
     task_step_children(task);

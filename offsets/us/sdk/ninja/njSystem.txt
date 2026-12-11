@@ -1,0 +1,11 @@
+datum  _nj_version  CSG  0x00000000  4
+datum  copyright  DSG  0x00000000  4
+datum  version  DSG  0x00000004  4
+datum  _nj_blank_count_  DSG  0x00000008  4
+datum  _nj_vertex_2v_type_  DSG  0x0000000c  4
+datum  _NJ_GO_TO_LOOP  DSG  0x00000010  4
+datum  _nj_img  DSG  0x00000014  4
+datum  last_rect  DSG  0x00000018  16
+datum  vsync_handle  BSG  0x00000000  4
+datum  blank_handle  BSG  0x00000004  4
+text  TEXT_1  CSG  0x00000198  48

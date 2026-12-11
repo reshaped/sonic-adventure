@@ -59,6 +59,9 @@ SDE_ERR sdModuleOpenPort(SDHANDLE **handle, Sint32 type)
     } else {
         err = SDE_ERR_HANDLE_NO_ENOUGH;
         *handle = NULL;
+#if REGION > REGION_JAPAN
+        goto error;
+#endif
     }
 
 error:

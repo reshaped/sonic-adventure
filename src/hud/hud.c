@@ -1,5 +1,8 @@
 /* the hud's rings, lives, time and score. score_step runs the screen that
  * ends a stage: an act's tally, the boss trial's times, or a minigame's */
+#if REGION > REGION_JAPAN
+#include <mathf.h>
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
@@ -24,6 +27,9 @@
 #include "stage/stage.h"
 #include "stg00/mole.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texlists.h"
@@ -53,6 +59,26 @@
 #define COMBO_WAIT 120
 #define COMBO_MOST 500 /* the most points a combo holds */
 
+#if REGION > REGION_JAPAN
+/* where the text isn't Japanese, the score screens load their labels from
+ * other files. the files' names are disc data */
+#define TEXT_1_LENGTH 12
+#define TEXT_2_LENGTH 12
+#define TEXT_3_LENGTH 11
+#define TEXT_4_LENGTH 14
+#define TEXT_5_LENGTH 13
+#define TEXT_6_LENGTH 13
+#define TEXT_7_LENGTH 12
+#include "hud/hud/text.inc"
+#define PVM_BOSS_ENGLISH TEXT_1
+#define PVM_MOLE_ENGLISH TEXT_2
+#define PVM_ACT_ENGLISH TEXT_3
+#define PVM_RESULT_ENGLISH TEXT_4
+#define PVM_BOARD_ENGLISH TEXT_5
+#define PVM_SHOOT_ENGLISH TEXT_6
+#define PVM_CART_ENGLISH TEXT_7
+
+#endif
 /* a show task's last step: the lives or the rings show for 181 steps */
 #define SHOW_LAST 180
 
@@ -63,6 +89,7 @@
 
 /* the characters' voices as a score screen ends: for a record, for a
  * mission cleared, and for one failed */
+#if REGION <= REGION_JAPAN
 #define VOICE_SONIC_RECORD 0x57e
 #define VOICE_SONIC_CLEARED 0x580
 #define VOICE_SONIC_FAILED 0x57d
@@ -78,6 +105,23 @@
 #define VOICE_BIG_RECORD 0x513
 #define VOICE_BIG_CLEARED 0x515
 #define VOICE_BIG_FAILED 0x512
+#else
+#define VOICE_SONIC_RECORD 0x56b
+#define VOICE_SONIC_CLEARED 0x56d
+#define VOICE_SONIC_FAILED 0x56a
+#define VOICE_TAILS_RECORD 0x546
+#define VOICE_TAILS_CLEARED 0x548
+#define VOICE_TAILS_FAILED 0x545
+#define VOICE_KNUCKLES_RECORD 0x539
+#define VOICE_KNUCKLES_CLEARED 0x53b
+#define VOICE_KNUCKLES_FAILED 0x538
+#define VOICE_AMY_RECORD 0x502
+#define VOICE_AMY_CLEARED 0x501
+#define VOICE_AMY_FAILED 0x4ff
+#define VOICE_BIG_RECORD 0x50e
+#define VOICE_BIG_CLEARED 0x510
+#define VOICE_BIG_FAILED 0x50d
+#endif
 
 /* the points a boss adds to an act's points bonus */
 #define BOSS_BONUS 1000.0F
@@ -250,7 +294,11 @@ struct trial_work {
     Uint8 unk_02[6];
     Uint32 wait;
     Sint32 total; /* every boss's time, in steps */
+#if REGION <= REGION_JAPAN
     Sint32 unk_10; /* a copy of total, which this file never reads */
+#else
+    Sint32 hundredths; /* every boss's frames, as hundredths of a second */
+#endif
 };
 
 /* a show task's extra: the steps it has run */
@@ -352,9 +400,15 @@ static NJS_SPRITE hud_sprite = {
 static NJS_SPRITE digit_sprite = {
 #include "hud/hud/digit_sprite.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_SPRITE mission_sprites[3] = {
 #include "hud/hud/mission_sprites.inc"
 };
+#else
+static NJS_SPRITE mission_sprites[4] = {
+#include "hud/hud/mission_sprites.inc"
+};
+#endif
 
 /* the rings' label alone, which a field draws in place of HUD_LABELS */
 static NJS_TEXANIM field_label_texanims[1] = {
@@ -606,11 +660,18 @@ void lives_add(Sint16 count)
         sound_play(SE_EXTRA_LIFE, 0, 0, 0);
     }
     lives += (Sint8)count;
+#if REGION <= REGION_JAPAN
     /* a Sint8 past 127 wraps below 0, as does a loss at 0. either way the
      * lives become 127 */
     if (lives < 0) {
         lives = 127;
     }
+#else
+    /* a Sint8 past 127 wraps below 0: the lives become 127 */
+    if (lives < 0 && count > 0) {
+        lives = 127;
+    }
+#endif
     if (stage_group() == STAGE_GROUP_FIELD) {
         task_create(TASK_EXTRA, 6, lives_show_step);
     }
@@ -756,7 +817,13 @@ static void draw_rings_lives(void)
         sprite->p.x = 46.0F;
         sprite->p.y = 52.0F;
         if (rings == 0) {
+#if REGION <= REGION_JAPAN
             ring_blink += 0x400;
+#else
+            if (!stage_paused()) {
+                ring_blink += 0x400;
+            }
+#endif
             sine = njSin(ring_blink);
             bright = 1.0F - (sine * sine);
         } else {
@@ -1210,6 +1277,11 @@ static void score_draw_back(Float x, Float y, Float width, Float height)
     Float sx;
     Float sy;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     half_width = (width + 1.0F) * 16.0F;
     half_height = (height + 1.0F) * 16.0F;
     left = x - half_width;
@@ -1297,6 +1369,7 @@ static int save_stage_index(int character, int stage)
     return count;
 }
 
+#if REGION <= REGION_JAPAN
 /* whether the character cleared mission on an action stage. C is the
  * clear itself. B is 50 rings or more, or for Knuckles no hint taken, or
  * for Big a fish over 1000. A is a time in mission_times, or for Big a fish
@@ -1401,6 +1474,113 @@ static Bool mission_check_action(int character, int stage, int mission)
     }
     return result;
 }
+#else
+/* whether the character cleared mission on an action stage. C is the
+ * clear itself. B is 50 rings or more, or for Knuckles no hint taken, or
+ * for Big a fish of 1000 or more. A is a time in mission_times (Sonic's
+ * under it, the others' at most it), or for Big a fish of 2000 or more. Tails'
+ * A is his race, which he has won if this runs. Eggman and Tikal take Sonic's
+ * checks */
+static Bool mission_check_action(int character, int stage, int mission)
+{
+    int time;
+    int result;
+
+    switch (mission) {
+    case MISSION_A:
+        time = TIME(time_minutes, time_seconds) + time_frames;
+        /* @hack spelling: each of the four reads of mission_times stored
+         * in result before its test, which builds the read's address in R4,
+         * result's register, and loads through it (0x8c090140 to
+         * 0x8c090146); tested in place, the stage's offset and the table's
+         * address take R13 and R12, which the function then saves, and 94
+         * of 120 words differ */
+        switch (character) {
+        /* @hack spelling: default ahead of CHARACTER_SONIC, so that the chain
+         * of tests, matching no other character, runs on into Sonic's case
+         * (0x8c090140). with default after it, the chain ends in a BRA to
+         * that case, hud.c's code runs 96 bytes longer and 77 of 120 words
+         * differ */
+        default:
+        case CHARACTER_SONIC:
+            result = mission_times[TIMES_SONIC][stage];
+            if (time < result) {
+                result = TRUE;
+            } else {
+                result = FALSE;
+            }
+            break;
+        case CHARACTER_TAILS:
+            result = TRUE;
+            break;
+        case CHARACTER_KNUCKLES:
+            result = mission_times[TIMES_KNUCKLES][stage];
+            if (time <= result) {
+                result = TRUE;
+            } else {
+                result = FALSE;
+            }
+            break;
+        case CHARACTER_AMY:
+            result = mission_times[TIMES_AMY][stage];
+            if (time <= result) {
+                result = TRUE;
+            } else {
+                result = FALSE;
+            }
+            break;
+        case CHARACTER_E102:
+            result = mission_times[TIMES_E102][stage];
+            if (time <= result) {
+                result = FALSE;
+            } else {
+                result = TRUE;
+            }
+            break;
+        case CHARACTER_BIG:
+            if (biggest_fish >= 2000) {
+                result = TRUE;
+            } else {
+                result = FALSE;
+            }
+            break;
+        }
+        break;
+    case MISSION_B:
+        switch (character) {
+        default:
+            if (rings < 50) {
+                result = FALSE;
+            } else {
+                result = TRUE;
+            }
+            break;
+        case CHARACTER_BIG:
+            if (biggest_fish >= 1000) {
+                result = TRUE;
+            } else {
+                result = FALSE;
+            }
+            break;
+        case CHARACTER_KNUCKLES:
+            if (hints_used != 0) {
+                result = FALSE;
+            } else {
+                result = TRUE;
+            }
+            break;
+        }
+        break;
+    case MISSION_C:
+        result = TRUE;
+        break;
+    default:
+        result = FALSE;
+        break;
+    }
+    return result;
+}
+#endif
 
 /* whether the character cleared mission on a minigame. the boards and the
  * cart have checks of their own. elsewhere B is any score. A is a score of
@@ -1464,6 +1644,7 @@ static Bool mission_check(int character, int stage, int mission)
  * outside a minigame, it shows that mission with whether the run cleared
  * it. the character's voice says how the run went, and a mission cleared
  * wins its emblem and shows the count. it ends in SCORE_WAIT */
+#if REGION <= REGION_JAPAN
 static void score_mission(struct task *task)
 {
     struct mission_work *work = (struct mission_work *)task->work;
@@ -1700,6 +1881,250 @@ static void score_mission(struct task *task)
         break;
     }
 }
+#else
+static void score_mission(struct task *task)
+{
+    struct mission_work *work = (struct mission_work *)task->work;
+    int character;
+    int stage;
+    int mission;
+    Bool cleared;
+    Bool record;
+    NJS_ARGB color;
+
+    switch (work->step) {
+    case STEP_INIT:
+        character = get_character();
+        stage = stage_get_stage_act() >> 8;
+        record = FALSE;
+        if (work->record > 0.0F) {
+            record = TRUE;
+        }
+        /* a minigame's missions stop at B */
+        switch (stage) {
+        case STAGE_PRACTICE:
+        case STAGE_CART:
+        case STAGE_SHOOTING1:
+        case STAGE_SHOOTING2:
+        case STAGE_SUNABOARD:
+            mission = MISSION_B;
+            break;
+        default:
+            mission = MISSION_C;
+            break;
+        }
+        switch (mission) {
+        default:
+        case MISSION_C:
+            if (emblem_check_mission(&saves[save_slot], character, stage,
+                                     mission) == 0) {
+                break;
+            }
+            mission--;
+            /* fall through */
+        case MISSION_B:
+            if (emblem_check_mission(&saves[save_slot], character, stage,
+                                     mission) == 0) {
+                break;
+            }
+            mission--;
+            /* fall through */
+        case MISSION_A:
+            if (emblem_check_mission(&saves[save_slot], character, stage,
+                                     mission) != 0) {
+                mission--;
+            }
+        }
+        work->wait = mission;
+        if (mission < 0) {
+            work->step = STEP_END;
+            mission = 0;
+        } else {
+            work->step = STEP_SHOW;
+            work->timer = 0;
+            mission_card_create_score();
+            /* with a mission shown, the voice says whether the run cleared
+             * it, not that it set a record */
+            record = FALSE;
+        }
+        switch (stage) {
+        case STAGE_PRACTICE:
+        case STAGE_SHOOTING1:
+        case STAGE_SHOOTING2:
+        case STAGE_CART:
+        case STAGE_SUNABOARD:
+            cleared = mission_check(character, stage, mission);
+            break;
+        default:
+            cleared = mission_check_action(character, stage, mission);
+            break;
+        }
+        /* the voice says how the run went: a record, a mission cleared, or
+         * one failed. Sky Chase's first act, the cart and the Hedgehog
+         * Hammer play none, and E-102 has none */
+        if (stage != STAGE_SHOOTING1 && stage != STAGE_CART &&
+            stage != STAGE_PRACTICE) {
+            /* @hack spelling: record compared with TRUE, CMP/EQ #1
+             * (0x8c090496). record is set only to FALSE or TRUE above; as a
+             * plain test, 3 of 498 words differ */
+            if (record == TRUE) {
+                switch (character) {
+                case CHARACTER_SONIC:
+                    sound_play(VOICE_SONIC_RECORD, 0, 0, 0);
+                    break;
+                case CHARACTER_TAILS:
+                    sound_play(VOICE_TAILS_RECORD, 0, 0, 0);
+                    break;
+                case CHARACTER_KNUCKLES:
+                    sound_play(VOICE_KNUCKLES_RECORD, 0, 0, 0);
+                    break;
+                case CHARACTER_AMY:
+                    sound_play(VOICE_AMY_RECORD, 0, 0, 0);
+                    break;
+                case CHARACTER_BIG:
+                    sound_play(VOICE_BIG_RECORD, 0, 0, 0);
+                    break;
+                case CHARACTER_E102:
+                    break;
+                }
+                /* @hack spelling: cleared compared with TRUE, CMP/EQ #1
+                 * (0x8c090562). the mission checks return only TRUE or
+                 * FALSE; as a plain test, 35 of 498 words differ */
+            } else if (cleared == TRUE) {
+                switch (character) {
+                case CHARACTER_SONIC:
+                    sound_play(VOICE_SONIC_CLEARED, 0, 0, 0);
+                    break;
+                case CHARACTER_TAILS:
+                    sound_play(VOICE_TAILS_CLEARED, 0, 0, 0);
+                    break;
+                case CHARACTER_KNUCKLES:
+                    sound_play(VOICE_KNUCKLES_CLEARED, 0, 0, 0);
+                    break;
+                case CHARACTER_AMY:
+                    sound_play(VOICE_AMY_CLEARED, 0, 0, 0);
+                    break;
+                case CHARACTER_BIG:
+                    sound_play(VOICE_BIG_CLEARED, 0, 0, 0);
+                    break;
+                case CHARACTER_E102:
+                    break;
+                }
+            } else {
+                switch (character) {
+                case CHARACTER_SONIC:
+                    sound_play(VOICE_SONIC_FAILED, 0, 0, 0);
+                    break;
+                case CHARACTER_TAILS:
+                    sound_play(VOICE_TAILS_FAILED, 0, 0, 0);
+                    break;
+                case CHARACTER_KNUCKLES:
+                    sound_play(VOICE_KNUCKLES_FAILED, 0, 0, 0);
+                    break;
+                case CHARACTER_AMY:
+                    sound_play(VOICE_AMY_FAILED, 0, 0, 0);
+                    break;
+                case CHARACTER_E102:
+                    break;
+                case CHARACTER_BIG:
+                    sound_play(VOICE_BIG_FAILED, 0, 0, 0);
+                    break;
+                }
+            }
+        }
+        /* @hack spelling: cleared compared with TRUE, CMP/EQ #1
+         * (0x8c09068c). the mission checks return only TRUE or FALSE; as a
+         * plain test, 22 of 498 words differ */
+        /* @bug logic: mission >= 0 always holds, since a run with no
+         * mission left sets mission to 0 above (CMP/PZ R13 at 0x8c090690).
+         * such a run sets mission A's emblem again, which it has won */
+        if (cleared == TRUE && mission >= 0) {
+            emblem_set_mission(&saves[save_slot], character, stage, mission);
+        }
+        work->cleared = cleared;
+        work->timer = 0;
+        break;
+    case STEP_SHOW:
+        cleared = work->cleared;
+        switch (stage_get_stage_act() >> 8) {
+        case STAGE_CART:
+        case STAGE_SHOOTING1:
+        case STAGE_SHOOTING2:
+        case STAGE_SUNABOARD:
+        case STAGE_PRACTICE:
+            work->timer = 150;
+            break;
+        default:
+            mission = work->wait;
+            color.a = -0.5F;
+            color.r = color.g = color.b = 1.0F;
+            njSetConstantMaterial(&color);
+            njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+            njColorBlendingMode(NJD_DESTINATION_COLOR,
+                                NJD_COLOR_BLENDING_INVSRCALPHA);
+            njDrawSprite2D(&mission_sprites[0], 0, -1.15F,
+                           NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+            njDrawSprite2D(&mission_sprites[1], mission + 1, -1.15F,
+                           NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+            /* the cleared or failed stamp, in Japanese or in English */
+            if (text_language == TEXT_JAPANESE) {
+                njDrawSprite2D(&mission_sprites[2], cleared + 4, -1.15F,
+                               NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+            } else {
+                njDrawSprite2D(&mission_sprites[3], cleared + 4, -1.15F,
+                               NJD_SPRITE_ALPHA | NJD_SPRITE_ANGLE);
+            }
+            color.a = 0.0F;
+            color.r = color.g = color.b = 0.0F;
+            njSetConstantMaterial(&color);
+            score_draw_back(SCREEN_MIDDLE_X, SCREEN_MIDDLE_Y, 10.0F, 7.0F);
+            break;
+        }
+        /* @hack type: 150.0F, a float, which converts the timer and
+         * compares it in FR3 (FLOAT FPUL,FR3 at 0x8c0907da, FCMP/GT at
+         * 0x8c0907dc); against 150, 241 of 498 words differ */
+        if (++work->timer > 150.0F) {
+            switch (cleared) {
+            default:
+            case FALSE:
+                work->step = STEP_END;
+                break;
+            case TRUE:
+                work->step = STEP_EMBLEM;
+                work->timer = 0;
+                stream_destroy();
+                emblem_start_count_display();
+                stream_reset();
+                break;
+            }
+        }
+        break;
+    case STEP_EMBLEM:
+        /* @hack type: 30.0F, a float, which converts the timer and compares
+         * it in FR3 (FLOAT FPUL,FR3 at 0x8c09081a, FCMP/GT at 0x8c09081c);
+         * against 30, hud.c's code runs 32 bytes shorter and 66 of 498
+         * words differ */
+        if (++work->timer > 30.0F) {
+            work->step = STEP_WAIT;
+            work->timer = 0;
+        }
+        break;
+    case STEP_WAIT:
+        if (++work->timer > 60) {
+            work->step = STEP_END;
+            work->timer = 0;
+        }
+        break;
+    case STEP_END:
+        work->mode = SCORE_WAIT;
+        work->wait = 2;
+        break;
+    default:
+        work->mode = SCORE_END;
+        break;
+    }
+}
+#endif
 
 /* draw the boss trial's screen: a row for each of the character's
  * bosses, and the total's row, with no times */
@@ -1967,7 +2392,11 @@ static void trial_draw_total(struct task *task)
     time.minutes = work->total / 3600;
     rest = work->total % 3600;
     time.seconds = rest / 60;
+#if REGION <= REGION_JAPAN
     time.hundredths = rest % 60 * (100.0F / 60.0F);
+#else
+    time.hundredths = work->hundredths % 100;
+#endif
     time.x = 288.0F;
     time.y = 384.0F;
     score_draw_time(time);
@@ -1978,6 +2407,7 @@ static void trial_draw_total(struct task *task)
  * after the last, the times' total takes its place among the save's best
  * totals for the character, least first, or for E-102 most left first. the
  * screen then shows each time and the total */
+#if REGION <= REGION_JAPAN
 static void score_trial_step(struct task *task)
 {
     struct trial_work *work = (struct trial_work *)task->work;
@@ -2242,6 +2672,286 @@ static void score_trial_step(struct task *task)
         break;
     }
 }
+#else
+static void score_trial_step(struct task *task)
+{
+    struct trial_work *work = (struct trial_work *)task->work;
+    struct save *save;
+    struct save_times *best;
+    struct save_time *time;
+    int times[SAVE_BEST + 1]; /* the save's best, then this run's */
+    int index;
+    int count;
+    int rest;
+    int seconds;
+    int swap;
+    int i;
+
+    if ((per_info[0]->on & SKIP_BUTTONS) && work->wait > SKIP_WAIT &&
+        work->mode > TRIAL_SAVE && work->mode < SCORE_WAIT) {
+        work->wait = SKIP_WAIT;
+    }
+    switch (work->mode) {
+    case TRIAL_INIT:
+        /* NOLINTBEGIN(bugprone-signed-char-misuse) */
+        trial_times[trial_count].minutes = time_minutes;
+        trial_times[trial_count].seconds = time_seconds;
+        trial_times[trial_count].frames = time_frames;
+        /* NOLINTEND(bugprone-signed-char-misuse) */
+        trial_count++;
+        work->wait = 180;
+        work->hundredths = 0;
+        work->mode = TRIAL_WAIT;
+        work->character = get_character();
+        vmu_request(VMU_REQUEST_CLEAR);
+        stream_destroy();
+        texture_load_pvm("SCORE_BACK", &score_back_texlist);
+        if (text_language == TEXT_JAPANESE) {
+            texture_load_pvm("SCORE_BOSS", &score_boss_texlist);
+        } else {
+            texture_load_pvm(PVM_BOSS_ENGLISH, &score_boss_texlist);
+        }
+        stream_reset();
+        break;
+    case TRIAL_WAIT:
+        /* @hack spelling: the rest of the wait inside the if, not after an if
+         * that breaks. without the join label after that if, the 0 of the
+         * compare stays known in R2 and the default case copies it
+         * (0x8c08c26c); as if (work->wait-- > 0) break;, 5 of 847 words differ
+         */
+        if (work->wait-- <= 0) {
+            /* how many bosses each character fights */
+            switch (work->character) {
+            case CHARACTER_SONIC:
+                count = 5;
+                break;
+            case CHARACTER_TAILS:
+            case CHARACTER_KNUCKLES:
+                count = 3;
+                break;
+            case CHARACTER_E102:
+                count = 2;
+                break;
+            case CHARACTER_AMY:
+            case CHARACTER_BIG:
+                count = 1;
+                break;
+            default:
+                count = 0;
+                break;
+            }
+            if (trial_count < count) {
+                work->mode = SCORE_END;
+                break;
+            }
+            stream_request_music(MUSIC_RNDCLEAR);
+            work->mode = TRIAL_SAVE;
+            work->wait = 60;
+        }
+        break;
+    case TRIAL_SAVE:
+        work->mode = TRIAL_BOSSES;
+        work->wait = 60;
+        times[SAVE_BEST] = 0;
+        for (i = 0; i < TRIAL_TIMES; i++) {
+            times[SAVE_BEST] +=
+                TIME(trial_times[i].minutes, trial_times[i].seconds) +
+                trial_times[i].frames;
+            work->hundredths += (int)(trial_times[i].frames * (100.0F / 60.0F));
+        }
+        /* the total's frames are its hundredths' rest, rounded up */
+        seconds = times[SAVE_BEST] / 60;
+        times[SAVE_BEST] =
+            (seconds * 60) +
+            (int)ceilf((work->hundredths % 100) * (60.0F / 100.0F));
+        work->total = times[SAVE_BEST];
+        /* the save's trial times skip Eggman and Tikal, who have no trial */
+        index = work->character; /* NOLINT(bugprone-signed-char-misuse) */
+        save = &saves[save_slot];
+        if (work->character >= CHARACTER_TAILS) {
+            index--;
+        }
+        if (work->character >= CHARACTER_AMY) {
+            index--;
+        }
+        best = &save->trial_times[index];
+        for (i = 0; i < SAVE_BEST; i++) {
+            time = &best->time[i];
+            times[i] = TIME(time->minutes, time->seconds) + time->frames;
+        }
+        for (i = SAVE_BEST; i > 0; i--) {
+            if (work->character == CHARACTER_E102) {
+                if (times[i - 1] < times[i]) {
+                    swap = times[i - 1];
+                    times[i - 1] = times[i];
+                    times[i] = swap;
+                }
+            } else {
+                if (times[i - 1] > times[i]) {
+                    swap = times[i - 1];
+                    times[i - 1] = times[i];
+                    times[i] = swap;
+                }
+            }
+        }
+        for (i = 0; i < SAVE_BEST; i++) {
+            time = &best->time[i];
+            time->minutes = times[i] / 3600;
+            rest = times[i] % 3600;
+            time->seconds = rest / 60;
+            time->frames = rest % 60;
+        }
+        break;
+    case TRIAL_BOSSES:
+        if (work->wait-- <= 0) {
+            switch (work->character) {
+            default:
+            case CHARACTER_SONIC:
+                work->mode = TRIAL_SONIC1;
+                break;
+            case CHARACTER_TAILS:
+                work->mode = TRIAL_SONIC2;
+                break;
+            case CHARACTER_KNUCKLES:
+                work->mode = TRIAL_KNUCKLES1;
+                break;
+            case CHARACTER_AMY:
+                work->mode = TRIAL_AMY1;
+                break;
+            case CHARACTER_E102:
+                work->mode = TRIAL_E102_1;
+                break;
+            case CHARACTER_BIG:
+                work->mode = TRIAL_SONIC4;
+                break;
+            }
+            work->wait = 30;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw(task);
+        break;
+    case TRIAL_SONIC1:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_SONIC2;
+            work->wait = 30;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_sonic1(task);
+        break;
+    case TRIAL_SONIC2:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_SONIC3;
+            work->wait = 30;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_sonic2(task);
+        break;
+    case TRIAL_SONIC3:
+        if (work->wait-- <= 0) {
+            switch (work->character) {
+            default:
+            case CHARACTER_SONIC:
+            case CHARACTER_KNUCKLES:
+                work->mode = TRIAL_SONIC4;
+                break;
+            case CHARACTER_TAILS:
+                work->mode = TRIAL_TAILS3;
+                break;
+            }
+            work->wait = 30;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_sonic3(task);
+        break;
+    case TRIAL_SONIC4:
+        if (work->wait-- <= 0) {
+            switch (work->character) {
+            default:
+                work->mode = TRIAL_SONIC5;
+                work->wait = 30;
+                break;
+            case CHARACTER_BIG:
+            case CHARACTER_KNUCKLES:
+                work->mode = TRIAL_TOTAL;
+                work->wait = 60;
+                break;
+            }
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_sonic4(task);
+        break;
+    case TRIAL_SONIC5:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_TOTAL;
+            work->wait = 60;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_sonic5(task);
+        break;
+    case TRIAL_TAILS3:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_TOTAL;
+            work->wait = 60;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_tails3(task);
+        break;
+    case TRIAL_KNUCKLES1:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_SONIC3;
+            work->wait = 30;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_knuckles1(task);
+        break;
+    case TRIAL_AMY1:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_TOTAL;
+            work->wait = 60;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_amy1(task);
+        break;
+    case TRIAL_E102_1:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_E102_2;
+            work->wait = 30;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_e102_1(task);
+        break;
+    case TRIAL_E102_2:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_TOTAL;
+            work->wait = 60;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        trial_draw_e102_2(task);
+        break;
+    case TRIAL_TOTAL:
+        if (work->wait-- <= 0) {
+            work->mode = TRIAL_HOLD;
+            work->wait = 60;
+        }
+        trial_draw_total(task);
+        break;
+    case TRIAL_HOLD:
+        trial_draw_total(task);
+        /* fall through */
+    case SCORE_WAIT:
+        if (work->wait-- <= 0) {
+            work->mode = SCORE_END;
+        }
+        break;
+    case SCORE_END:
+        njReleaseTexture(&score_back_texlist);
+        njReleaseTexture(&score_boss_texlist);
+        stage_end(STAGE_END_CLEAR);
+        task_kill(task);
+        break;
+    }
+}
+#endif
 
 /* draw the Hedgehog Hammer's score screen. its rows are the points from
  * the 100s and the 500s hit, what hits on Eggman took, and the score */
@@ -2343,7 +3053,15 @@ static void score_mole_step(struct task *task)
         work->mode = MOLE_WAIT;
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#if REGION <= REGION_JAPAN
         texture_load_pvm("SCORE_MOLE", &score_mole_texlist);
+#else
+        if (text_language == TEXT_JAPANESE) {
+            texture_load_pvm("SCORE_MOLE", &score_mole_texlist);
+        } else {
+            texture_load_pvm(PVM_MOLE_ENGLISH, &score_mole_texlist);
+        }
+#endif
         stream_reset();
         vmu_request(VMU_REQUEST_CLEAR);
         break;
@@ -2586,6 +3304,7 @@ static Float rings_bonus(void)
  * rings bonus count into the score, then the act's own points. an action
  * stage saves the run's score, time and rings, each where it beats the
  * save's best */
+#if REGION <= REGION_JAPAN
 static void score_act_step(struct task *task)
 {
     struct tally_work *work = (struct tally_work *)task->work;
@@ -2887,6 +3606,321 @@ static void score_act_step(struct task *task)
         break;
     }
 }
+#else
+static void score_act_step(struct task *task)
+{
+    struct tally_work *work = (struct tally_work *)task->work;
+    struct save *save;
+    struct save_time *best;
+    int stage;
+    int character;
+    int index;
+    int saved;
+    int current;
+    int old;
+
+    if ((per_info[0]->on & SKIP_BUTTONS) && work->wait > SKIP_WAIT &&
+        work->mode > ACT_SAVE && work->mode < ACT_MISSION) {
+        work->wait = SKIP_WAIT;
+        work->score += work->total;
+        work->total = 0.0F;
+        work->mode = ACT_MISSION;
+    }
+    switch (work->mode) {
+    case ACT_INIT:
+        work->wait = 180;
+        work->bonus1 = points_bonus();
+        stage = stage_get_stage_act() >> 8;
+        if (stage > STAGE_ACTION_LAST && stage <= STAGE_BOSS_LAST) {
+            work->bonus1 += BOSS_BONUS;
+        }
+        /* on the stages below, while Sonic or Tails lacks mission C's
+         * emblem there, each run's time gets ten seconds more. score_mission
+         * wins that emblem after this, so the run that first clears the
+         * stage gets them too. the time bonus, the clock and the best time
+         * saved all count them */
+        switch (get_character()) {
+        case CHARACTER_BIG:
+            work->bonus2 = fishing_score + 500.0F;
+            break;
+        case CHARACTER_SONIC:
+            switch (stage) {
+            case STAGE_BEACH:
+            case STAGE_WINDY:
+            case STAGE_CASINO:
+            case STAGE_ICECAP:
+            case STAGE_RUIN:
+            case STAGE_FINAL:
+                if (emblem_check_mission(&saves[save_slot], CHARACTER_SONIC,
+                                         stage, MISSION_C) == 0) {
+                    time_add_seconds(10);
+                }
+                /* a break here would add a jump to a shared call of
+                 * time_bonus, and 40 of 819 words would differ */
+            }
+            work->bonus2 = time_bonus();
+            break;
+        case CHARACTER_TAILS:
+            switch (stage) {
+            case STAGE_WINDY:
+            case STAGE_CASINO:
+            case STAGE_ICECAP:
+                if (emblem_check_mission(&saves[save_slot], CHARACTER_TAILS,
+                                         stage, MISSION_C) == 0) {
+                    time_add_seconds(10);
+                }
+            }
+            work->bonus2 = time_bonus();
+            break;
+        default:
+            work->bonus2 = time_bonus();
+            break;
+        }
+        work->bonus3 = rings_bonus();
+        work->total = work->bonus1 + work->bonus2 + work->bonus3 + score;
+        /* @hack type: the total converted as a Uint32, which tests it
+         * against 2^31 before its FTRC (FCMP/GT at 0x8c092602, FTRC at
+         * 0x8c09260a); converted as an int, 92 of 819 words differ */
+        score = (Uint32)work->total;
+        work->score = 0.0F;
+        work->mode = ACT_WAIT;
+        stream_destroy();
+        texture_load_pvm("SCORE_BACK", &score_back_texlist);
+        if (text_language == TEXT_JAPANESE) {
+            texture_load_pvm("SCORE_ACT", &score_act_texlist);
+            texture_load_pvm("SCORE_RESULT", &score_result_texlist);
+        } else {
+            texture_load_pvm(PVM_ACT_ENGLISH, &score_act_texlist);
+            texture_load_pvm(PVM_RESULT_ENGLISH, &score_result_texlist);
+        }
+        stream_reset();
+        vmu_request(VMU_REQUEST_CLEAR);
+        break;
+    case ACT_WAIT:
+        if (work->wait-- <= 0) {
+            /* Tails lost his race: the stage ends with STAGE_END_RETRY,
+             * with no score and no mission */
+            if (get_character() == CHARACTER_TAILS &&
+                race_outcome() != RACE_WON) {
+                /* @hack redundant: a call of stage_get_stage_act, which has
+                 * no effect, and whose result nothing reads (JSR at
+                 * 0x8c092678). the call shapes the registers from the
+                 * function's start, where per_info's address takes R7
+                 * (0x8c0923cc); without it, R3 takes it and 254 of 819 words
+                 * differ */
+                stage_get_stage_act();
+                njReleaseTexture(&score_back_texlist);
+                njReleaseTexture(&score_act_texlist);
+                njReleaseTexture(&score_result_texlist);
+                stage_end(STAGE_END_RETRY);
+                task_kill(task);
+                /* @hack spelling: a return where a break would do, which gives
+                 * this arm an exit of its own, ending in a JMP to task_kill
+                 * (0x8c092694 to 0x8c0926aa); as a break, the arm shares
+                 * SCORE_END's exit, hud.c's code runs 32 bytes shorter and
+                 * 560 of 819 words differ */
+                return;
+            } else {
+                work->mode = ACT_SAVE;
+                work->wait = 60;
+            }
+        }
+        break;
+    case ACT_SAVE:
+        work->mode = ACT_BACK;
+        stage = stage_get_stage_act() >> 8;
+        /* a shorter time beats the saved one, or for E-102 more time left.
+         * the save keeps no time of Big's */
+        if (stage != STAGE_PRACTICE && stage <= STAGE_ACTION_LAST) {
+            save = &saves[save_slot];
+            character = get_character();
+            /* @hack redundant: two calls of save_stage_index that never run,
+             * kept for SHC's code alone. without it, the US build no longer
+             * matches; count unmeasured */
+            if (0) {
+                save_stage_index(character, stage);
+                save_stage_index(character, stage);
+            }
+            index = save_stage_index(character, stage);
+            old = save->stage_scores[index];
+            if (old < score) {
+                work->record = 1.0F;
+                save->stage_scores[index] = score;
+            } else {
+                work->record = 0.0F;
+            }
+            if (character != CHARACTER_BIG) {
+                best = &save->stage_times[index];
+                saved = TIME(best->minutes, best->seconds) + best->frames;
+                current = TIME(time_minutes, time_seconds) + time_frames;
+                if (character == CHARACTER_E102) {
+                    if (saved < current) {
+                        best->minutes = time_minutes;
+                        best->seconds = time_seconds;
+                        best->frames = time_frames;
+                    }
+                } else if (saved > current) {
+                    best->minutes = time_minutes;
+                    best->seconds = time_seconds;
+                    best->frames = time_frames;
+                }
+            }
+            old = save->stage_rings[index];
+            if (old < rings) {
+                save->stage_rings[index] = rings;
+            }
+            /* @hack redundant: a call of score_draw_clock and a break that
+             * never run. SHC drops the block, but it still shapes the step's
+             * registers: sound_play's address takes R10, score's R11 and
+             * njReleaseTexture's R9 (0x8c092412 to 0x8c09241e), and the rest
+             * follow. without it, 45 of 819 words differ */
+            if (0) {
+                score_draw_clock(SCREEN_MIDDLE_X, 320.0F);
+                break;
+            }
+        }
+        break;
+    case ACT_BACK:
+        if (work->wait-- <= 0) {
+            work->mode = ACT_TIME;
+            work->wait = 20;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        act_draw(task);
+        break;
+    case ACT_TIME:
+        if (work->wait-- <= 0) {
+            work->mode = ACT_RINGS;
+            work->wait = 20;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        /* @hack spelling: the two calls in one comma expression, which has the
+         * case call score_draw_clock with a JSR, then branch to the step's
+         * shared exit (0x8c0928ac, 0x8c0928b0). as two statements, the case
+         * ends in a JMP to score_draw_clock and an exit of its own, hud.c's
+         * code runs 32 bytes longer and 368 of 819 words differ */
+        act_draw(task), score_draw_clock(288.0F, 96.0F);
+        break;
+    case ACT_RINGS:
+        if (work->wait-- <= 0) {
+            work->mode = ACT_BONUS1;
+            work->wait = 20;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        act_draw_rings(task);
+        break;
+    case ACT_BONUS1:
+        if (work->wait-- <= 0) {
+            work->mode = ACT_BONUS2;
+            work->wait = 20;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        act_draw_bonus1(task);
+        break;
+    case ACT_BONUS2:
+        if (work->wait-- <= 0) {
+            work->mode = ACT_BONUS3;
+            work->wait = 20;
+            sound_play(SE_TICK, 0, 0, 0);
+        }
+        if (get_character() == CHARACTER_BIG) {
+            act_draw_bonus2_big(task);
+        } else {
+            act_draw_bonus2(task);
+        }
+        break;
+    case ACT_BONUS3:
+        if (work->wait-- <= 0) {
+            work->mode = ACT_COUNT;
+            work->wait = 60;
+            work->score = 0.0F;
+        }
+        act_draw_bonus3(task);
+        break;
+    case ACT_COUNT:
+        /* a step moves points from the first bonus left. once none is
+         * left, the rest of total, the act's own points, goes in at once.
+         * the loop's test of the skip buttons never holds: the skip test
+         * above reads them first, and ends the count */
+        if (work->total > 0.0F) {
+            do {
+                if (work->bonus1 != 0.0F) {
+                    if (work->bonus1 < TALLY_STEP) {
+                        work->score += work->bonus1;
+                        work->total -= work->bonus1;
+                        work->bonus1 = 0.0F;
+                        break;
+                    } else {
+                        work->score += TALLY_STEP;
+                        work->total -= TALLY_STEP;
+                        work->bonus1 -= TALLY_STEP;
+                    }
+                } else if (work->bonus2 != 0.0F) {
+                    if (work->bonus2 < TALLY_TIME_STEP) {
+                        work->score += work->bonus2;
+                        work->total -= work->bonus2;
+                        work->bonus2 = 0.0F;
+                        break;
+                    } else {
+                        work->score += TALLY_TIME_STEP;
+                        work->total -= TALLY_TIME_STEP;
+                        work->bonus2 -= TALLY_TIME_STEP;
+                    }
+                } else if (work->bonus3 != 0.0F) {
+                    if (work->bonus3 < TALLY_RINGS_STEP) {
+                        work->score += work->bonus3;
+                        work->total -= work->bonus3;
+                        work->bonus3 = 0.0F;
+                        break;
+                    } else {
+                        work->score += TALLY_RINGS_STEP;
+                        work->total -= TALLY_RINGS_STEP;
+                        work->bonus3 -= TALLY_RINGS_STEP;
+                    }
+                } else {
+                    work->wait = 60;
+                    work->mode = ACT_MISSION;
+                    work->score += work->total;
+                    work->total = 0.0F;
+                    break;
+                }
+            } while (per_info[0]->on & SKIP_BUTTONS);
+            /* @bug logic: the beep waits for wait to reach a multiple of
+             * 8, but the count holds wait at 60, and its end sets 60 again.
+             * the tally never beeps (TST #7,R0 at 0x8c092b18) */
+            if (!(work->wait & 7)) {
+                sound_play(SE_BEEP, 0, 0, 0);
+            }
+        } else if (work->wait-- <= 0) {
+            work->wait = 60;
+            work->mode = ACT_MISSION;
+        }
+        act_draw_score(task);
+        break;
+    case ACT_MISSION:
+        stage = stage_get_stage_act() >> 8;
+        /* a boss has no missions */
+        if (stage > STAGE_ACTION_LAST && stage <= STAGE_BOSS_LAST) {
+            work->mode = SCORE_WAIT;
+        } else {
+            score_mission(task);
+        }
+        break;
+    case SCORE_WAIT:
+        if (work->wait-- <= 0) {
+            work->mode = SCORE_END;
+        }
+        break;
+    case SCORE_END:
+        stage_end(STAGE_END_CLEAR);
+        njReleaseTexture(&score_back_texlist);
+        njReleaseTexture(&score_act_texlist);
+        njReleaseTexture(&score_result_texlist);
+        task_kill(task);
+        break;
+    }
+}
+#endif
 
 /* draw a board's score screen: rows for the score, the time bonus, the
  * rings bonus, and the total */
@@ -3006,8 +4040,18 @@ static void score_board_step(struct task *task)
         work->mode = BOARD_BACK;
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#if REGION <= REGION_JAPAN
         texture_load_pvm("SCORE_BOARD", &score_board_texlist);
         texture_load_pvm("SCORE_RESULT", &score_result_texlist);
+#else
+        if (text_language == TEXT_JAPANESE) {
+            texture_load_pvm("SCORE_BOARD", &score_board_texlist);
+            texture_load_pvm("SCORE_RESULT", &score_result_texlist);
+        } else {
+            texture_load_pvm(PVM_BOARD_ENGLISH, &score_board_texlist);
+            texture_load_pvm(PVM_RESULT_ENGLISH, &score_result_texlist);
+        }
+#endif
         stream_reset();
         vmu_request(VMU_REQUEST_CLEAR);
         break;
@@ -3243,7 +4287,15 @@ static void score_shoot_step(struct task *task)
         vmu_request(VMU_REQUEST_CLEAR);
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#if REGION <= REGION_JAPAN
         texture_load_pvm("SCORE_SHOOT", &score_shoot_texlist);
+#else
+        if (text_language == TEXT_JAPANESE) {
+            texture_load_pvm("SCORE_SHOOT", &score_shoot_texlist);
+        } else {
+            texture_load_pvm(PVM_SHOOT_ENGLISH, &score_shoot_texlist);
+        }
+#endif
         stream_reset();
         work->wait = 60;
         work->bonus1 = score;
@@ -3434,7 +4486,15 @@ static void score_cart_step(struct task *task)
     case CART_INIT:
         stream_destroy();
         texture_load_pvm("SCORE_BACK", &score_back_texlist);
+#if REGION <= REGION_JAPAN
         texture_load_pvm("SCORE_CART", &score_cart_texlist);
+#else
+        if (text_language == TEXT_JAPANESE) {
+            texture_load_pvm("SCORE_CART", &score_cart_texlist);
+        } else {
+            texture_load_pvm(PVM_CART_ENGLISH, &score_cart_texlist);
+        }
+#endif
         stream_reset();
         work->wait = 120;
         work->mode = CART_WAIT;

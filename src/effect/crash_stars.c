@@ -8,6 +8,9 @@
 #include "effect/crash_stars.h"
 #include "object/models.h"
 #include "player/player.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -26,6 +29,9 @@ enum star_mode { STAR_START, STAR_FLY, STAR_END };
 static void crash_stars_place(struct task_work *work);
 static void crash_stars_burst(struct task_work *from);
 static void crash_star_step(struct task *task);
+#if REGION > REGION_JAPAN
+static void crash_star_draw(struct task *task);
+#endif
 static void crash_star_fly(struct task_work *work);
 
 void crash_stars_step(struct task *task)
@@ -105,6 +111,9 @@ static void crash_star_step(struct task *task)
     switch (work->mode) {
     case STAR_START:
         work->mode = STAR_FLY;
+#if REGION > REGION_JAPAN
+        task->draw = crash_star_draw;
+#endif
         break;
     case STAR_FLY:
         crash_star_fly(work);
@@ -121,15 +130,31 @@ static void crash_star_step(struct task *task)
     }
 }
 
+#if REGION > REGION_JAPAN
+static void crash_star_draw(struct task *task)
+{
+    crash_star_fly(task->work);
+}
+
+#endif
 static void crash_star_fly(struct task_work *work)
 {
     NJS_VECTOR ahead;
     NJS_VECTOR move;
 
+#if REGION <= REGION_JAPAN
     if (TASK_TIMER(work)++ >= STAR_STEPS) {
         work->mode = STAR_END;
         return;
     }
+#else
+    if (!stage_paused()) {
+        if (TASK_TIMER(work)++ >= STAR_STEPS) {
+            work->mode = STAR_END;
+            return;
+        }
+    }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, camera_work->ang.y);
@@ -148,6 +173,7 @@ static void crash_star_fly(struct task_work *work)
     TURN(njRotateY, work->ang.y);
     njCalcVector(NULL, &ahead, &move);
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the sums spelled out, which read move.y from the frame
      * with FMOV.S @(R0,R15),FR3 (0x8c04771a to 0x8c04771e); with +=, SHC
      * forms the address first, the function runs 6 bytes long and 25 of 122
@@ -156,4 +182,16 @@ static void crash_star_fly(struct task_work *work)
     work->pos.y = work->pos.y + move.y;
     work->pos.z = work->pos.z + move.z;
     work->ang.z += NJM_DEG_ANG(22.5);
+#else
+    if (!stage_paused()) {
+        /* @hack spelling: the sums spelled out, which read move.y from the
+         * frame with FMOV.S @(R0,R15),FR3 (0x8c04771a to 0x8c04771e); with
+         * +=, SHC forms the address first, the function runs 6 bytes long
+         * and 25 of 122 words differ */
+        work->pos.x = work->pos.x + move.x;
+        work->pos.y = work->pos.y + move.y;
+        work->pos.z = work->pos.z + move.z;
+        work->ang.z += NJM_DEG_ANG(22.5);
+    }
+#endif
 }

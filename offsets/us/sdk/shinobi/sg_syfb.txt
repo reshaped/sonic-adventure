@@ -1,0 +1,6 @@
+datum  sygFbrBuild  CSG  0x00000000  4
+datum  sygFbrMaxFiber  DSG  0x00000000  4
+datum  sygFbrCurrent  DSG  0x00000004  4
+datum  sygFbrISRstack  DSG  0x00000008  4
+datum  sygFbrTblPtr  BSG  0x00000000  4
+text  TEXT_1  CSG  0x00000004  44

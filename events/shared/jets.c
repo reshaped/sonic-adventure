@@ -712,6 +712,7 @@ static void jets_step(struct task *task)
 
 /* draw the flames and their glows at the hornet's tail and wings, as it
  * bobs, heads and banks */
+#if REGION <= REGION_JAPAN
 static void jets_draw(struct task *task)
 {
     struct task *hornet = event_hornet_task;
@@ -792,6 +793,91 @@ static void jets_draw(struct task *task)
     }
     njPopMatrix(1);
 }
+#else
+static void jets_draw(struct task *task)
+{
+    struct task *hornet = event_hornet_task;
+    struct jets *jets;
+    struct task_work *work;
+    struct task_work *body;
+    struct hornet_flight *flight;
+    Angle ang;
+    /* @hack redundant: 64 bytes of frame that no code reads, of a type unknown,
+     * declared as a matrix. the image's ADD #-68,R15 reserves them (0x0cb83bfc
+     * in EV0007); without them, it reserves 4 and 2 of 219 words differ */
+    NJS_MATRIX unused;
+    Float wing_x;
+    Float wing_y;
+    Float wing_z;
+
+    if (hornet == NULL) {
+        return;
+    }
+    jets = task->extra;
+    /* the hornet the jets were made for places them, and the flight of
+     * event_hornet_task's hornet banks them */
+    work = hornet->work;
+    flight = HORNET(work)->flight;
+    /* @hack spelling: body through task->extra, not jets, which loads the
+     * hornet's task into R12 from R14 (MOV.L @(R0,R14),R12 at 0x0cb83c12 in
+     * EV0007); without it, 21 of 219 words differ */
+    body = ((struct jets *)task->extra)->hornet->work;
+    if (flight == NULL) {
+        return;
+    }
+    njPushMatrix(NULL);
+    njTranslate(NULL, body->pos.x,
+                body->pos.y +
+                    njSin((Angle)(HORNET(body)->bob * ANGLE_PER_DEGREE)),
+                body->pos.z);
+    TURN_VIA(njRotateY, body->ang.y, ang);
+    TURN_VIA(njRotateZ, flight->bank, ang);
+    /* @hack spelling: the wing flames' y and z, and the minus wing's x,
+     * through locals, which SHC keeps in FR14, FR15 and FR12 across the
+     * calls and loads x first (0x0cb841a2 and 0x0cb841a6 in EV0007); without
+     * them, 32 of 225 words differ */
+    wing_x = -JET_WING_X;
+    wing_y = JET_WING_Y;
+    wing_z = JET_WING_Z;
+    if (jets->scale > 0.0F) {
+        njSetTexture(&event_jet_texlist);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, JET_TAIL_Y, JET_TAIL_Z);
+        njScale(NULL, jets->scale, jets->scale, jets->scale);
+        draw_tree(&jet_ring_object);
+        draw_tree(&jet_cone_object);
+        draw_tree(&jet_core_object);
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        njTranslate(NULL, JET_WING_X, wing_y, wing_z);
+        njScale(NULL, jets->scale, jets->scale, jets->scale);
+        draw_tree(&jet_plus_x_object);
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        njTranslate(NULL, wing_x, wing_y, wing_z);
+        njScale(NULL, jets->scale, jets->scale, jets->scale);
+        draw_tree(&jet_minus_x_object);
+        njPopMatrix(1);
+    }
+    if (jets->scale > JET_GLOW_SCALE) {
+        njSetTexture(&event_jet_glow_texlist);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, JET_TAIL_Y, JET_TAIL_Z);
+        njDrawSprite3D(&jet_glow, jets->glow_frame[0],
+                       NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE);
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        njTranslate(NULL, JET_WING_X, wing_y, wing_z);
+        njDrawSprite3D(&jet_glow, jets->glow_frame[1],
+                       NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE);
+        njPopMatrix(1);
+        njTranslate(NULL, wing_x, wing_y, wing_z);
+        njDrawSprite3D(&jet_glow, jets->glow_frame[2],
+                       NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE);
+    }
+    njPopMatrix(1);
+}
+#endif
 
 static void jets_destroy(struct task *task)
 {

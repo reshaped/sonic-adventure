@@ -86,6 +86,12 @@ Float shadow_draw_slope(struct task_work *work, Float scale,
  * it draws the shadow on the surface below, when that is less than 20000
  * down */
 void shadow_update(struct task_work *work, struct shadow *shadow);
+#if REGION > REGION_JAPAN
+/* draw a character's shadow on the surface shadow_update last found below
+ * it, for a draw that runs while the character's step doesn't. it draws
+ * nothing when that surface is more than 20000 down */
+void shadow_draw_found(struct task_work *work, struct shadow *shadow);
+#endif
 #ifdef NONMATCHING
 /* here each shadow function hands its shadow to port.h's
  * present_shadow, which says when it draws */

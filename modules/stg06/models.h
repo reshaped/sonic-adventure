@@ -8,6 +8,7 @@
 
 #include "system/task.h"
 
+#if REGION <= REGION_JAPAN
 struct sky_deck_model {
     NJS_OBJECT *object; /* drawn, or null */
     NJS_OBJECT *world; /* put in the world, or null */
@@ -15,9 +16,26 @@ struct sky_deck_model {
     NJS_OBJECT *shadow;
     Uint8 unk_0c[4]; /* 0 in every row */
 };
+#else
+/* a row's words: the objects a set piece uses, each of which may be null */
+enum sky_deck_model_column {
+    MODEL_OBJECT, /* drawn */
+    MODEL_WORLD, /* put in the world */
+    /* drawn under it, 1360 below sky_deck_sky_pos */
+    MODEL_SHADOW,
+    MODEL_UNUSED, /* null in every row */
+    MODEL_COLUMNS
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 /* the rows, by work->submode */
 extern struct sky_deck_model sky_deck_models[81];
+#else
+/* the rows, by work->submode, one after another: row n's MODEL_OBJECT is
+ * sky_deck_models[(n * MODEL_COLUMNS) + MODEL_OBJECT] */
+extern NJS_OBJECT *sky_deck_models[81 * MODEL_COLUMNS];
+#endif
 
 /* a set piece's vars */
 struct sky_deck_model_vars {

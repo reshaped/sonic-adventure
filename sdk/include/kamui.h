@@ -2025,7 +2025,11 @@ struct kmi_global_parameter {
     KMDWORD texture;
     KMDWORD data[12];
 };
+#if REGION <= REGION_JAPAN
 extern struct kmi_global_parameter kmiGlobalWork;
+#else
+extern struct kmi_global_parameter kmiGlobalWork[1];
+#endif
 
 /* the vertex buffer member's zeroed globals. SHC, the compiler, lays such
  * globals out in the order of their first declarations, and an included
@@ -2041,8 +2045,27 @@ extern PKMDWORD *kmiCurrentVertexBuff;
 extern PKMDWORD *kmiDstVertexBuffer;
 /* each bank's row of kmi_list_bases, which a descriptor's ppBuffer gets */
 extern PKMDWORD *kmi_banks[2];
+#if REGION <= REGION_JAPAN
 /* each bank's list bases, by ListType */
 extern PKMDWORD kmi_list_bases[2][5];
+#else
+/* a bank's list bases, by ListType */
+struct kmi_list_bases {
+    PKMDWORD opaque;
+    PKMDWORD opaque_modifier;
+    PKMDWORD translucent;
+    PKMDWORD translucent_modifier;
+    PKMDWORD punchthrough;
+};
+/* each bank's list bases. KAMUI 1.06's vertex buffer member holds them as
+ * records, and defines KMI_LIST_BASE_RECORDS; SDK 1.20J's (the loader's) as
+ * rows of an array */
+#ifdef KMI_LIST_BASE_RECORDS
+extern struct kmi_list_bases kmi_list_bases[2];
+#else
+extern PKMDWORD kmi_list_bases[2][5];
+#endif
+#endif
 /* the write pointers kmiCurrentVertexBuff and a descriptor's pCurrentPtr point
  * at */
 extern PKMDWORD kmi_write_pointers[5];

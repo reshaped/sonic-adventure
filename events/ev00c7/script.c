@@ -8,6 +8,9 @@
 #include "event/event.h"
 #include "event/play.h"
 #include "player/textures.h"
+#if REGION > REGION_JAPAN
+#include "shared/bird.h"
+#endif
 #include "shared/dome.h"
 #include "shared/dust.h"
 #include "shared/fade.h"
@@ -123,6 +126,7 @@ void ev00c7_script(int phase)
         event_clear_motions(event_get_player(0));
         event_play_action(event_get_player(0), &e102_slide_stand_action,
                           &e102_texlist, 0.4F, EVENT_REPEAT, 8);
+#if REGION <= REGION_JAPAN
         event_place_actor(&ev00c7_gray_bird, -100.0F, 5.5F, -5.5F, 0, 0x2000,
                           0);
         event_set_flags(ev00c7_gray_bird, EVENT_IGNORE_GROUND);
@@ -130,6 +134,19 @@ void ev00c7_script(int phase)
         event_set_flags(ev00c7_unseen, EVENT_IGNORE_GROUND);
         event_place_actor(&ev00c7_pink_bird, -100.0F, 0.5F, -5.5F, 0, 0x2000,
                           0);
+#else
+        ev00c7_gray_bird = event_family_bird_a_create();
+        event_set_pos(ev00c7_gray_bird, -100.0F, 5.5F, -5.5F);
+        event_set_ang(ev00c7_gray_bird, 0, 0x2000, 0);
+        event_set_flags(ev00c7_gray_bird, EVENT_IGNORE_GROUND);
+        ev00c7_unseen = event_bird_create();
+        event_set_pos(ev00c7_unseen, -100.0F, 0.5F, -5.5F);
+        event_set_ang(ev00c7_unseen, 0, 0x2000, 0);
+        event_set_flags(ev00c7_unseen, EVENT_IGNORE_GROUND);
+        ev00c7_pink_bird = event_family_bird_b_create();
+        event_set_pos(ev00c7_pink_bird, -100.0F, 0.5F, -5.5F);
+        event_set_ang(ev00c7_pink_bird, 0, 0x2000, 0);
+#endif
         event_set_flags(ev00c7_pink_bird, EVENT_IGNORE_GROUND);
         event_place_actor(&ev00c7_e101, -108.23F, 747.3F, -306.56F, 0x01d0,
                           0x20fb, 0x028b);
@@ -282,6 +299,13 @@ void ev00c7_script(int phase)
         event_play_action(event_get_player(0), &ev00c7_e102_action_6,
                           &e102_texlist, 0.6F, EVENT_REPEAT, 6);
         event_wait(30);
+#if REGION > REGION_JAPAN
+        /* @hack redundant: an empty test that never runs, which has SHC 5.1
+         * deal FR15 and FR14 as the image does (FMOV FR15,FR6 at 0x0cb80242);
+         * without it, they trade and 16 of 3878 words differ */
+        if (0) {
+        }
+#endif
         event_camera_follow(event_get_player(0));
         event_move(ev00c7_gray_bird, -39.1F, 780.84F, -263.0F, -39.1F, 800.84F,
                    -280.0F, 60);
@@ -527,7 +551,9 @@ void ev00c7_script(int phase)
         break;
     case EVENT_END:
         event_camera_release();
+#if REGION <= REGION_JAPAN
         event_pads_on();
+#endif
         event_move_stop_all();
         event_reset_player(0);
         event_kill_task(&ev00c7_e101);

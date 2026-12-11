@@ -338,15 +338,31 @@ static void jets_draw(struct task *task)
 {
     struct jets *jets = task->extra;
     struct task *hornet = jets->hornet;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: njPushMatrix called through push, which SHC keeps in R13
      * (MOV.L at 0x0c903ebc); called by name, 17 of 190 words differ */
+#else
+    /* @hack spelling: njPushMatrix called through push, which SHC keeps in R13
+     * (MOV.L at 0x0c903a54); called by name, 36 of 196 words differ */
+#endif
     Bool (*push)(NJS_MATRIX *) = njPushMatrix;
     NJS_MATRIX matrix;
 
+#if REGION <= REGION_JAPAN
     /* @hack type: volatile on a discarded read of the boss's work through
      * hornet, which keeps the read (MOV.L @R3,R3 at 0x0c903ec2); as
      * (void)hornet->work, SHC drops the read, the function runs 6 bytes
      * shorter and 172 of 190 words differ */
+#else
+    /* @hack redundant: a discarded read of njPopMatrix, which makes SHC keep
+     * its address in R12 (MOV.L at 0x0c903a94); without it, 12 of 196 words
+     * differ */
+    (void)njPopMatrix;
+    /* @hack type: volatile on a discarded read of the boss's work through
+     * hornet, which keeps the read (MOV.L @R3,R3 at 0x0c903a5c); as
+     * (void)hornet->work, SHC drops the read, the function runs 6 bytes
+     * shorter and 176 of 196 words differ */
+#endif
     (void)((volatile struct task *)hornet)->work;
     push(NULL);
     egg_hornet_place(jets->hornet);
@@ -367,6 +383,14 @@ static void jets_draw(struct task *task)
         draw_tree(&jet_plus_x_object);
         njPopMatrix(1);
         push(NULL);
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a never-run second call, which makes SHC keep
+         * njTranslate's address in R11 (MOV.L at 0x0c903a90); without it,
+         * 51 of 196 words differ */
+        if (0) {
+            njTranslate(NULL, -WING_X, WING_Y, WING_Z);
+        }
+#endif
         njTranslate(NULL, -WING_X, WING_Y, WING_Z);
         njScale(NULL, jets->scale, jets->scale, jets->scale);
         draw_tree(&jet_minus_x_object);

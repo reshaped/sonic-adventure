@@ -1,0 +1,12 @@
+datum  hand_frame_rate  D  0x00000000  4
+datum  dat_0cb14bdc  D  0x00000004  4
+datum  dat_0cb14be0  D  0x00000008  4
+datum  hand_grip_gap  D  0x0000000c  4
+datum  hand_open_gap  D  0x00000010  4
+datum  hand_jaw_length  D  0x00000014  4
+datum  dat_0cb14bf0  D  0x00000018  4
+datum  hand_burst_rise  D  0x0000001c  4
+datum  hand_ring_spread  D  0x00000020  4
+datum  hand_ring_scale  D  0x00000024  4
+datum  hand_burst_rings  D  0x00000028  4
+datum  hand_shapes  D  0x0000002c  104

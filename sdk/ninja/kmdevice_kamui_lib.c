@@ -87,11 +87,19 @@ KMSTATUS kmSetDisplayMode(KMDISPLAYMODE nDisplayMode, KMBPPMODE nBpp,
     fDither = kmiGetProfileInt("KAMUI", "Dither", fDither);
     kmiDeviceExtension.video_mode = nDisplayMode & VIDEO_OUTPUT;
     switch (nBpp) {
+#if REGION <= REGION_JAPAN
     case KM_DSPBPP_RGB565:
     case KM_DSPBPP_RGB555:
     case KM_DSPBPP_ARGB1555:
     case KM_DSPBPP_RGB888:
     case KM_DSPBPP_ARGB8888:
+#else
+    case KM_DSPBPP_ARGB8888:
+    case KM_DSPBPP_RGB888:
+    case KM_DSPBPP_ARGB1555:
+    case KM_DSPBPP_RGB555:
+    case KM_DSPBPP_RGB565:
+#endif
         break;
     default:
         status = KMSTATUS_INVALID_DISPLAY_MODE;

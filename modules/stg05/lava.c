@@ -192,7 +192,9 @@ void lava_step(struct task *task)
             work->mode = LAVA_RISE;
         }
         collision_register(work);
+#if REGION <= REGION_JAPAN
         break;
+#endif
     }
     /* @hack spelling: the model read through the object's address, whose pool
      * word lava_draw shares (0x0c90595a, 0x0c905978). read from the object

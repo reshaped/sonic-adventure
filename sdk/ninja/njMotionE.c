@@ -1,3 +1,4 @@
+#if REGION <= REGION_JAPAN
 /* the easy motion draws, which draw each model with njEasyDrawModel. their
  * steps are this file's own. they interpolate the motion and the shape motion
  * linearly, whatever interpolation each names, and blend each angle straight,
@@ -8,6 +9,18 @@
 #ifdef NONMATCHING
 #include "ninja/njmotion_zam.h"
 #endif
+#endif
+#else
+/* the easy motion draws, which draw each model with njEasyDrawModel. their
+ * steps are this file's own. they interpolate the motion and the shape motion
+ * linearly, whatever interpolation each names, and blend each angle straight,
+ * not the short way round. the March 1999 Ninja's: each interpolation divides
+ * by the span between its keys, and the steps find their key inline */
+#include <ninja.h>
+#include <sg_xpt.h>
+
+/* the squared length a blended normal must pass to be scaled to length 1 */
+#define MIN_LENGTH2 0.00001F
 #endif
 
 static void translate_keys(NJS_OBJECT *object);
@@ -39,9 +52,14 @@ static Uint16 motion_count;
 static Uint16 motion_type;
 /* what the shape motion moves: SHAPE_POINTS, SHAPE_NORMALS or SHAPE_BOTH */
 static Uint16 shape_parts;
+#if REGION <= REGION_JAPAN
 /* the shape motion's type, which this file stores and never reads */
+#else
+/* the shape motion's type */
+#endif
 static Uint16 shape_type;
 
+#if REGION <= REGION_JAPAN
 /* set up the shape motion at frame, and choose its shape node step by what it
  * moves. with a null shape motion, each node's model is drawn as it is.
  * returns 1, with nothing set up, when frame is not below the shape motion's
@@ -180,7 +198,22 @@ static void find_shape_key(NJS_MKEY_P *keys, Uint32 count, Uint32 *index)
     }
     *index = low;
 }
+#else
+/* set lower to the index of the last key at keys whose keyframe is at most
+ * frame. lower must start at 0, and upper at the count of keys, which must lie
+ * in keyframe order */
+#define FIND_KEY(keys, frame, lower, upper, middle)                            \
+    while ((upper) - (lower) > 1) {                                            \
+        (middle) = ((lower) + (upper)) >> 1;                                   \
+        if ((frame) >= (keys)[middle].keyframe) {                              \
+            (lower) = (middle);                                                \
+        } else {                                                               \
+            (upper) = (middle);                                                \
+        }                                                                      \
+    }
+#endif
 
+#if REGION <= REGION_JAPAN
 /* interpolate key index's three values linearly toward the next key's, into
  * out. the key after the last is the first. the weight t is the motion's frame
  * less the key's keyframe. where span, the next keyframe less the key's, is
@@ -241,7 +274,32 @@ static void sample_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
     *--out = y;
     *--out = x;
 }
+#else
+/* interpolate key index's three values linearly toward the next key's, into
+ * out. the key after the last is the first. the weight t is the motion's frame
+ * less the key's keyframe, over the span to the next keyframe where that span
+ * is above 0 */
+static void sample_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 nb, Float *out)
+{
+    /* @hack spelling: the divisor picked from an array of 1 and the span,
+     * where a conditional would do */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_F *key = &keys[index];
+    NJS_MKEY_F *next = &keys[(index + 1) % nb];
+    Float t;
+    Float s;
 
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_motion_data_info_.frame - (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    s = 1.0F - t;
+    out[0] = (key->key[0] * s) + (next->key[0] * t);
+    out[1] = (key->key[1] * s) + (next->key[1] * t);
+    out[2] = (key->key[2] * s) + (next->key[2] * t);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* sample_vector for angles, each blended as a Float and truncated */
 static void sample_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
                           Angle *out)
@@ -273,7 +331,28 @@ static void sample_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 count,
     out[1] = (Angle)(((Float)key->key[1] * rest) + ((Float)next->key[1] * t));
     out[2] = (Angle)(((Float)key->key[2] * rest) + ((Float)next->key[2] * t));
 }
+#else
+/* sample_vector for angles, each blended straight as a Float and truncated */
+static void sample_angles(NJS_MKEY_A *keys, Uint32 index, Uint32 nb, Angle *out)
+{
+    /* @hack spelling: as in sample_vector */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_A *key = &keys[index];
+    NJS_MKEY_A *next = &keys[(index + 1) % nb];
+    Float t;
+    Float s;
 
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_motion_data_info_.frame - (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    s = 1.0F - t;
+    out[0] = (Angle)(((Float)key->key[0] * s) + ((Float)next->key[0] * t));
+    out[1] = (Angle)(((Float)key->key[1] * s) + ((Float)next->key[1] * t));
+    out[2] = (Angle)(((Float)key->key[2] * s) + ((Float)next->key[2] * t));
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* translate_keys, scale_keys, rotate_keys_xyz and rotate_keys_zxy, the keyed
  * steps. each reads the motion's next factor for the node: it moves the
  * current matrix by the factor's keys at the motion's frame, or by the node's
@@ -303,7 +382,42 @@ static void translate_keys(NJS_OBJECT *object)
     njTranslate(NULL, x, y, z);
     info->factor = factor + 1;
 }
+#else
+/* the factor steps. where the motion's current factor has keys, each
+ * interpolates them at the frame, wrapped to the motion's length, and moves
+ * the matrix by the result. else it moves the matrix by the node's own values.
+ * then it moves on to the next factor */
+#define KEY_STEP(KEY, sample, call, own)                                       \
+    KEY *keys;                                                                 \
+    Uint32 nb;                                                                 \
+    Uint32 frame;                                                              \
+    Uint32 lower;                                                              \
+    Uint32 upper;                                                              \
+    Uint32 middle;                                                             \
+                                                                               \
+    keys = _nj_motion_data_info_.p[_nj_motion_data_info_.factor];              \
+    if (keys) {                                                                \
+        nb = _nj_motion_data_info_.nb[_nj_motion_data_info_.factor];           \
+        lower = 0;                                                             \
+        upper = nb;                                                            \
+        frame = (Uint32)_nj_motion_data_info_.frame;                           \
+        frame %= _nj_motion_data_info_.nbFrame;                                \
+        FIND_KEY(keys, frame, lower, upper, middle);                           \
+        sample(keys, lower, nb, value);                                        \
+        call(NULL, value[0], value[1], value[2]);                              \
+    } else {                                                                   \
+        call(NULL, (own)[0], (own)[1], (own)[2]);                              \
+    }                                                                          \
+    _nj_motion_data_info_.factor++;
 
+static void translate_keys(NJS_OBJECT *object)
+{
+    Float value[3];
+    KEY_STEP(NJS_MKEY_F, sample_vector, njTranslate, object->pos)
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void scale_keys(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -328,7 +442,15 @@ static void scale_keys(NJS_OBJECT *object)
     njScale(NULL, x, y, z);
     info->factor = factor + 1;
 }
+#else
+static void scale_keys(NJS_OBJECT *object)
+{
+    Float value[3];
+    KEY_STEP(NJS_MKEY_F, sample_vector, njScale, object->scl)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void rotate_keys_xyz(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -353,7 +475,15 @@ static void rotate_keys_xyz(NJS_OBJECT *object)
     njRotateXYZ(NULL, x, y, z);
     info->factor = factor + 1;
 }
+#else
+static void rotate_keys_xyz(NJS_OBJECT *object)
+{
+    Angle value[3];
+    KEY_STEP(NJS_MKEY_A, sample_angles, njRotateXYZ, object->ang)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void rotate_keys_zxy(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -378,7 +508,15 @@ static void rotate_keys_zxy(NJS_OBJECT *object)
     njRotateZXY(NULL, x, y, z);
     info->factor = factor + 1;
 }
+#else
+static void rotate_keys_zxy(NJS_OBJECT *object)
+{
+    Angle value[3];
+    KEY_STEP(NJS_MKEY_A, sample_angles, njRotateZXY, object->ang)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 /* set pair[0] and pair[1] to the points or normals of key index and the next
  * key. the key after the last is the first. returns t, the weight of the next
  * key, as sample_vector forms it at the shape motion's frame */
@@ -411,7 +549,28 @@ static Float sample_shape(NJS_MKEY_P *keys, Uint32 index, Uint32 count,
     *--pair = key->key;
     return t;
 }
+#else
+/* set out[0] and out[1] to the points or normals of key index and the next
+ * key. the key after the last is the first. returns t, the weight of the next
+ * key, as sample_vector forms it at the shape motion's frame */
+static Float sample_shape(NJS_MKEY_P *keys, Uint32 index, Uint32 nb, void **out)
+{
+    /* @hack spelling: as in sample_vector */
+    Float divisor[2] = {1.0F, 1.0F};
+    NJS_MKEY_P *key = &keys[index];
+    NJS_MKEY_P *next = &keys[(index + 1) % nb];
+    Float t;
 
+    divisor[1] = (Float)(next->keyframe - key->keyframe);
+    t = (_nj_shape_data_info_.frame - (Float)key->keyframe) /
+        divisor[(Sint32)(next->keyframe - key->keyframe) > 0];
+    out[0] = key->key;
+    out[1] = next->key;
+    return t;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* NOLINTNEXTLINE(clang-diagnostic-undefined-internal) */
 static Float squared_length(Float x, Float y, Float z, Float w);
 
@@ -484,7 +643,38 @@ static void blend_normal(Float *a, Float *b, Float *out, Float t)
     *--out = y;
     *--out = x;
 }
+#else
+/* blend v1 and v2, rate of the way to v2, into out. out is scaled to unit
+ * length by FSRRA's approximate 1 / sqrt. a blend whose squared length is not
+ * above MIN_LENGTH2 becomes (0, 0, 1) */
+/* @hack type: out a Float *, where an NJS_VECTOR * would do */
+static void blend_normal(NJS_VECTOR *v1, NJS_VECTOR *v2, Float *out, Float rate)
+{
+    Float s = 1.0F - rate;
+    Float length2;
 
+    /* @hack spelling: s first in x's product, where v1->x * s as in y's and
+     * z's would do */
+    out[0] = (s * v1->x) + (v2->x * rate);
+    out[1] = (v1->y * s) + (v2->y * rate);
+    out[2] = (v1->z * s) + (v2->z * rate);
+    length2 = (out[0] * out[0]) + (out[1] * out[1]) + (out[2] * out[2]);
+    if (length2 > MIN_LENGTH2) {
+        /* @hack spelling: length2 reused for 1 over its square root, where a
+         * scale of its own would do */
+        length2 = _builtin_fsrra(length2);
+        out[0] *= length2;
+        out[1] *= length2;
+        out[2] *= length2;
+    } else {
+        out[0] = 0.0F;
+        out[1] = 0.0F;
+        out[2] = 1.0F;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* blend a and b, t of the way to b, into out */
 static void blend_point(Float *a, Float *b, Float *out, Float t)
 {
@@ -537,7 +727,22 @@ static void get_shape_points(Sint32 *found, Float *t, NJS_POINT3 **pair)
         *found += SHAPE_POINTS;
     }
 }
+#else
+/* blend p1 and p2, rate of the way to p2, into out */
+static void blend_point(NJS_POINT3 *p1, NJS_POINT3 *p2, NJS_POINT3 *out,
+                        Float rate)
+{
+    Float s = 1.0F - rate;
 
+    /* @hack spelling: s first in x's product, where p1->x * s as in y's and
+     * z's would do */
+    out->x = (s * p1->x) + (p2->x * rate);
+    out->y = (p1->y * s) + (p2->y * rate);
+    out->z = (p1->z * s) + (p2->z * rate);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* get_shape_points for normals, which adds SHAPE_NORMALS to *found */
 static void get_shape_normals(Sint32 *found, Float *t, NJS_POINT3 **pair)
 {
@@ -553,7 +758,23 @@ static void get_shape_normals(Sint32 *found, Float *t, NJS_POINT3 **pair)
         *found += SHAPE_NORMALS;
     }
 }
+#else
+/* where the shape motion's current factor has keys, set keys_out and t as
+ * sample_shape does, and add part to found */
+#define SAMPLE_SHAPE(keys_out, t, part)                                        \
+    keys = _nj_shape_data_info_.p[_nj_shape_data_info_.factor];                \
+    if (keys) {                                                                \
+        nb = _nj_shape_data_info_.nb[_nj_shape_data_info_.factor];             \
+        lower = 0;                                                             \
+        upper = nb;                                                            \
+        frame = (Uint32)_nj_shape_data_info_.frame;                            \
+        FIND_KEY(keys, frame, lower, upper, middle);                           \
+        (t) = sample_shape(keys, lower, nb, (keys_out));                       \
+        found += (part);                                                       \
+    }
+#endif
 
+#if REGION <= REGION_JAPAN
 /* set the first count points of _nj_shape_buf_ by blend_point, each from the
  * same point of pair[0] and pair[1] at t, and set model->points to them. count
  * must be at least 1 */
@@ -673,7 +894,98 @@ static void draw_morphed_model(NJS_OBJECT *object)
     model->points = points;
     model->normals = normals;
 }
+#else
+/* draw object's model, its points and normals blended from the shape
+ * motion's keys into _nj_shape_buf_ where it has them, then restore them */
+static void draw_morphed_model(NJS_OBJECT *object)
+{
+    NJS_POINT3 *points;
+    NJS_VECTOR *normals;
+    Sint32 nbpoint;
+    Uint32 found;
+    Float point_t;
+    Float normal_t;
+    void *point_keys[2];
+    void *normal_keys[2];
+    NJS_MKEY_P *keys;
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    /* @hack type: the buffer and the keys' vertices as floats, three to a
+     * vertex, where NJS_POINT3 and NJS_VECTOR pointers would do */
+    Float *buf;
+    Float *normal_buf;
+    Float *p1;
+    Float *p2;
+    Float *n1;
+    Float *n2;
+    Sint32 i;
 
+    found = 0;
+    if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        points = object->model->points;
+        normals = object->model->normals;
+        nbpoint = object->model->nbPoint;
+        switch (shape_parts) {
+        case SHAPE_POINTS:
+            SAMPLE_SHAPE(point_keys, point_t, SHAPE_POINTS)
+            break;
+        case SHAPE_NORMALS:
+            SAMPLE_SHAPE(normal_keys, normal_t, SHAPE_NORMALS)
+            break;
+        case SHAPE_BOTH:
+            SAMPLE_SHAPE(point_keys, point_t, SHAPE_POINTS)
+            _nj_shape_data_info_.factor++;
+            SAMPLE_SHAPE(normal_keys, normal_t, SHAPE_NORMALS)
+            break;
+        }
+        buf = _nj_shape_buf_;
+        switch (found) {
+        case SHAPE_POINTS:
+            p1 = point_keys[0];
+            p2 = point_keys[1];
+            for (i = 0; i < nbpoint; i++) {
+                blend_point((NJS_POINT3 *)&p1[i * 3], (NJS_POINT3 *)&p2[i * 3],
+                            (NJS_POINT3 *)&buf[i * 3], point_t);
+            }
+            object->model->points = (NJS_POINT3 *)buf;
+            break;
+        case SHAPE_NORMALS:
+            normal_buf = buf;
+            n1 = normal_keys[0];
+            n2 = normal_keys[1];
+            for (i = 0; i < nbpoint; i++) {
+                blend_normal((NJS_VECTOR *)&n1[i * 3], (NJS_VECTOR *)&n2[i * 3],
+                             &normal_buf[i * 3], normal_t);
+            }
+            object->model->normals = (NJS_VECTOR *)normal_buf;
+            break;
+        case SHAPE_BOTH:
+            normal_buf = &buf[nbpoint * 3];
+            p1 = point_keys[0];
+            p2 = point_keys[1];
+            n1 = normal_keys[0];
+            n2 = normal_keys[1];
+            for (i = 0; i < nbpoint; i++) {
+                blend_point((NJS_POINT3 *)&p1[i * 3], (NJS_POINT3 *)&p2[i * 3],
+                            (NJS_POINT3 *)&buf[i * 3], point_t);
+                blend_normal((NJS_VECTOR *)&n1[i * 3], (NJS_VECTOR *)&n2[i * 3],
+                             &normal_buf[i * 3], normal_t);
+            }
+            object->model->points = (NJS_POINT3 *)buf;
+            object->model->normals = (NJS_VECTOR *)normal_buf;
+            break;
+        }
+        njEasyDrawModel(object->model);
+        object->model->points = points;
+        object->model->normals = normals;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* translate_object, rotate_object_xyz, rotate_object_zxy and scale_object,
  * the steps that move the current matrix by the node's own pos, ang or scl,
  * for a factor the motion's type lacks */
@@ -689,7 +1001,14 @@ static void translate_object(NJS_OBJECT *object)
     z = *pos;
     njTranslate(NULL, x, y, z);
 }
+#else
+static void translate_object(NJS_OBJECT *object)
+{
+    njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void rotate_object_xyz(NJS_OBJECT *object)
 {
     Angle *ang = object->ang;
@@ -702,7 +1021,14 @@ static void rotate_object_xyz(NJS_OBJECT *object)
     z = ang[2];
     njRotateXYZ(NULL, x, y, z);
 }
+#else
+static void rotate_object_xyz(NJS_OBJECT *object)
+{
+    njRotateXYZ(NULL, object->ang[0], object->ang[1], object->ang[2]);
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void rotate_object_zxy(NJS_OBJECT *object)
 {
     Angle *ang = object->ang;
@@ -715,7 +1041,14 @@ static void rotate_object_zxy(NJS_OBJECT *object)
     z = ang[2];
     njRotateZXY(NULL, x, y, z);
 }
+#else
+static void rotate_object_zxy(NJS_OBJECT *object)
+{
+    njRotateZXY(NULL, object->ang[0], object->ang[1], object->ang[2]);
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void scale_object(NJS_OBJECT *object)
 {
     Float *scl = object->scl;
@@ -728,12 +1061,20 @@ static void scale_object(NJS_OBJECT *object)
     z = *scl;
     njScale(NULL, x, y, z);
 }
+#else
+static void scale_object(NJS_OBJECT *object)
+{
+    njScale(NULL, object->scl[0], object->scl[1], object->scl[2]);
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 /* motion_node_0 to motion_node_4, the node steps, by the motion's factor
  * count. each runs the position, angle and scale steps on the node. with a
  * count above 0, a step first points the motion at the node's record, an
  * NJS_MDATA1 to NJS_MDATA4 by the count, from its first factor, and after the
  * three steps moves the motion's mdata to the next node's record */
+#endif
 static void motion_node_0(NJS_OBJECT *object)
 {
     _nj_motion_translate_(object);
@@ -741,6 +1082,7 @@ static void motion_node_0(NJS_OBJECT *object)
     _nj_motion_scale_(object);
 }
 
+#if REGION <= REGION_JAPAN
 static void motion_node_1(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -754,7 +1096,30 @@ static void motion_node_1(NJS_OBJECT *object)
     _nj_motion_scale_(object);
     info->mdata = record + 1;
 }
+#else
+/* take the node's entry from the motion, run the steps on the node, and move
+ * on to the next node's entry */
+#define MOTION_NODE(object, ENTRY)                                             \
+    ENTRY *entry = _nj_motion_data_info_.mdata;                                \
+                                                                               \
+    _nj_motion_data_info_.p = entry->p;                                        \
+    _nj_motion_data_info_.nb = entry->nb;                                      \
+    _nj_motion_data_info_.factor = 0;                                          \
+    _nj_motion_translate_(object);                                             \
+    _nj_motion_rotate_(object);                                                \
+    _nj_motion_scale_(object);                                                 \
+    /* @hack spelling: entry stepped on, then stored, where a store of         \
+     * entry + 1 would do */                                                   \
+    entry++;                                                                   \
+    _nj_motion_data_info_.mdata = entry;
 
+static void motion_node_1(NJS_OBJECT *object)
+{
+    MOTION_NODE(object, NJS_MDATA1)
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void motion_node_2(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -768,7 +1133,14 @@ static void motion_node_2(NJS_OBJECT *object)
     _nj_motion_scale_(object);
     info->mdata = record + 1;
 }
+#else
+static void motion_node_2(NJS_OBJECT *object)
+{
+    MOTION_NODE(object, NJS_MDATA2)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void motion_node_3(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -782,7 +1154,14 @@ static void motion_node_3(NJS_OBJECT *object)
     _nj_motion_scale_(object);
     info->mdata = record + 1;
 }
+#else
+static void motion_node_3(NJS_OBJECT *object)
+{
+    MOTION_NODE(object, NJS_MDATA3)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void motion_node_4(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -796,7 +1175,14 @@ static void motion_node_4(NJS_OBJECT *object)
     _nj_motion_scale_(object);
     info->mdata = record + 1;
 }
+#else
+static void motion_node_4(NJS_OBJECT *object)
+{
+    MOTION_NODE(object, NJS_MDATA4)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 /* shape_node_0 to shape_node_2, the shape node steps, by what the shape
  * motion moves. with neither points nor normals, the step draws the node's
  * model as it is, with njEasyDrawModel, unless the model is null or under
@@ -804,6 +1190,7 @@ static void motion_node_4(NJS_OBJECT *object)
  * record, an NJS_MDATA1 for one part or an NJS_MDATA2 for both, from its first
  * factor. it runs draw_morphed_model, then moves the shape motion's mdata to
  * the next node's record */
+#endif
 static void shape_node_0(NJS_OBJECT *object)
 {
     if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
@@ -811,6 +1198,7 @@ static void shape_node_0(NJS_OBJECT *object)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void shape_node_1(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_shape_data_info_;
@@ -822,7 +1210,26 @@ static void shape_node_1(NJS_OBJECT *object)
     draw_morphed_model(object);
     info->mdata = record + 1;
 }
+#else
+/* MOTION_NODE for the shape motion, whose step draws the node's model */
+#define SHAPE_NODE(object, ENTRY)                                              \
+    ENTRY *entry = _nj_shape_data_info_.mdata;                                 \
+                                                                               \
+    _nj_shape_data_info_.p = entry->p;                                         \
+    _nj_shape_data_info_.nb = entry->nb;                                       \
+    _nj_shape_data_info_.factor = 0;                                           \
+    draw_morphed_model(object);                                                \
+    /* @hack spelling: as in MOTION_NODE */                                    \
+    entry++;                                                                   \
+    _nj_shape_data_info_.mdata = entry;
 
+static void shape_node_1(NJS_OBJECT *object)
+{
+    SHAPE_NODE(object, NJS_MDATA1)
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void shape_node_2(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_shape_data_info_;
@@ -834,7 +1241,14 @@ static void shape_node_2(NJS_OBJECT *object)
     draw_morphed_model(object);
     info->mdata = record + 1;
 }
+#else
+static void shape_node_2(NJS_OBJECT *object)
+{
+    SHAPE_NODE(object, NJS_MDATA2)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void draw_easy_motion_tree(NJS_OBJECT *object)
 {
     do {
@@ -897,7 +1311,44 @@ static void draw_easy_motion_tree(NJS_OBJECT *object)
         object = object->sibling;
     } while (object);
 }
+#else
+/* pose a node with NJD_EVAL_SKIP by its own pos, ang and scl */
+#define POSE_OWN(object)                                                       \
+    njTranslate(NULL, (object)->pos[0], (object)->pos[1], (object)->pos[2]);   \
+    if ((object)->evalflags & NJD_EVAL_ZXY_ANG) {                              \
+        njRotateZXY(NULL, (object)->ang[0], (object)->ang[1],                  \
+                    (object)->ang[2]);                                         \
+    } else {                                                                   \
+        njRotateXYZ(NULL, (object)->ang[0], (object)->ang[1],                  \
+                    (object)->ang[2]);                                         \
+    }                                                                          \
+    njScale(NULL, (object)->scl[0], (object)->scl[1], (object)->scl[2]);
 
+static void draw_easy_motion_tree(NJS_OBJECT *object)
+{
+    njPushMatrix(NULL);
+    if (!(object->evalflags & NJD_EVAL_SKIP)) {
+        _nj_motion_data_func_(object);
+    } else {
+        POSE_OWN(object)
+    }
+    if (_nj_motion_callback_) {
+        _nj_motion_callback_(object);
+    }
+    if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        njEasyDrawModel(object->model);
+    }
+    if (object->child) {
+        draw_easy_motion_tree(object->child);
+    }
+    njPopMatrix(1);
+    if (object->sibling) {
+        draw_easy_motion_tree(object->sibling);
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void draw_easy_shape_tree(NJS_OBJECT *object)
 {
     do {
@@ -952,20 +1403,127 @@ static void draw_easy_shape_tree(NJS_OBJECT *object)
         object = object->sibling;
     } while (object);
 }
+#else
+static void draw_easy_shape_tree(NJS_OBJECT *object)
+{
+    njPushMatrix(NULL);
+    if (!(object->evalflags & NJD_EVAL_SKIP)) {
+        _nj_motion_data_func_(object);
+    } else {
+        POSE_OWN(object)
+    }
+    if (_nj_motion_callback_) {
+        _nj_motion_callback_(object);
+    }
+    if (!(object->evalflags & NJD_EVAL_SHAPE_SKIP)) {
+        _nj_shape_data_func_(object);
+    } else if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        njEasyDrawModel(object->model);
+    }
+    if (object->child) {
+        draw_easy_shape_tree(object->child);
+    }
+    njPopMatrix(1);
+    if (object->sibling) {
+        draw_easy_shape_tree(object->sibling);
+    }
+}
+
+/* start the motion at frame: set _nj_motion_data_info_, the factor count and
+ * the type. a null motion has no factors and no type. the draw returns, with
+ * nothing set up, when frame is not below the motion's nbFrame */
+#define START_EASY_MOTION(motion, frame)                                       \
+    if (motion) {                                                              \
+        if ((frame) >= (Float)(motion)->nbFrame) {                             \
+            return;                                                            \
+        }                                                                      \
+        motion_count = (motion)->inp_fn & ~NJD_MTYPE_MASK;                     \
+        motion_type = (motion)->type;                                          \
+        _nj_motion_data_info_.mdata = (motion)->mdata;                         \
+        _nj_motion_data_info_.nbFrame = (motion)->nbFrame;                     \
+    } else {                                                                   \
+        motion_count = 0;                                                      \
+        motion_type = 0;                                                       \
+    }                                                                          \
+    _nj_motion_data_info_.frame = (frame);                                     \
+    _nj_motion_data_info_.factor = 0;                                          \
+    _nj_motion_data_info_.m = 0;
+
+/* start the shape motion at frame, and choose its shape node step by what it
+ * moves */
+#define START_EASY_SHAPE(shape, frame)                                         \
+    if (shape) {                                                               \
+        if ((frame) >= (Float)(shape)->nbFrame) {                              \
+            return;                                                            \
+        }                                                                      \
+        shape_type = (shape)->type;                                            \
+        _nj_shape_data_info_.mdata = (shape)->mdata;                           \
+        _nj_shape_data_info_.nbFrame = (shape)->nbFrame;                       \
+    } else {                                                                   \
+        shape_type = 0;                                                        \
+    }                                                                          \
+    _nj_shape_data_info_.frame = (frame);                                      \
+    _nj_shape_data_info_.factor = 0;                                           \
+    _nj_shape_data_info_.m = 0;                                                \
+    shape_parts = 0;                                                           \
+    if (shape_type & NJD_MTYPE_VERT_4) {                                       \
+        shape_parts += SHAPE_POINTS;                                           \
+    }                                                                          \
+    if (shape_type & NJD_MTYPE_NORM_5) {                                       \
+        shape_parts += SHAPE_NORMALS;                                          \
+    }                                                                          \
+    _nj_shape_data_func_ = shape_steps[shape_parts];
+
+/* choose the node step by the motion's factor count, and the position, angle
+ * and scale steps by its type. the angle step turns every node in the order
+ * object's NJD_EVAL_ZXY_ANG gives */
+#define SELECT_EASY_STEPS(object)                                              \
+    _nj_motion_data_func_ = motion_steps[motion_count];                        \
+    if (motion_type & NJD_MTYPE_POS_0) {                                       \
+        _nj_motion_translate_ = translate_keys;                                \
+    } else {                                                                   \
+        _nj_motion_translate_ = translate_object;                              \
+    }                                                                          \
+    if (motion_type & NJD_MTYPE_ANG_1) {                                       \
+        if ((object)->evalflags & NJD_EVAL_ZXY_ANG) {                          \
+            _nj_motion_rotate_ = rotate_keys_zxy;                              \
+        } else {                                                               \
+            _nj_motion_rotate_ = rotate_keys_xyz;                              \
+        }                                                                      \
+    } else if ((object)->evalflags & NJD_EVAL_ZXY_ANG) {                       \
+        _nj_motion_rotate_ = rotate_object_zxy;                                \
+    } else {                                                                   \
+        _nj_motion_rotate_ = rotate_object_xyz;                                \
+    }                                                                          \
+    if (motion_type & NJD_MTYPE_SCL_2) {                                       \
+        _nj_motion_scale_ = scale_keys;                                        \
+    } else {                                                                   \
+        _nj_motion_scale_ = scale_object;                                      \
+    }
+#endif
 
 void njEasyAction(NJS_ACTION *action, Float frame)
 {
     NJS_MOTION *motion = action->motion;
     NJS_OBJECT *object = action->object;
 
+#if REGION <= REGION_JAPAN
     if (start_easy_motion(motion, frame) == 0) {
         select_easy_steps(object);
         njGetkmPointer();
         draw_easy_motion_tree(object);
         njSetkmPointer();
     }
+#else
+    START_EASY_MOTION(motion, frame)
+    SELECT_EASY_STEPS(object)
+    njGetkmPointer();
+    draw_easy_motion_tree(object);
+    njSetkmPointer();
+#endif
 }
 
+#if REGION <= REGION_JAPAN
 void njEasyDrawMotion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
 {
     if (start_easy_motion(motion, frame) == 0) {
@@ -975,7 +1533,18 @@ void njEasyDrawMotion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
         njSetkmPointer();
     }
 }
+#else
+void njEasyDrawMotion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
+{
+    START_EASY_MOTION(motion, frame)
+    SELECT_EASY_STEPS(object)
+    njGetkmPointer();
+    draw_easy_motion_tree(object);
+    njSetkmPointer();
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njEasyDrawShapeMotion(NJS_OBJECT *object, NJS_MOTION *motion,
                            NJS_MOTION *shape, Float frame)
 {
@@ -987,3 +1556,15 @@ void njEasyDrawShapeMotion(NJS_OBJECT *object, NJS_MOTION *motion,
         njSetkmPointer();
     }
 }
+#else
+void njEasyDrawShapeMotion(NJS_OBJECT *object, NJS_MOTION *motion,
+                           NJS_MOTION *shape, Float frame)
+{
+    START_EASY_MOTION(motion, frame)
+    START_EASY_SHAPE(shape, frame)
+    SELECT_EASY_STEPS(object)
+    njGetkmPointer();
+    draw_easy_shape_tree(object);
+    njSetkmPointer();
+}
+#endif

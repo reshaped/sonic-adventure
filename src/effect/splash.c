@@ -10,7 +10,11 @@
 #include "effect/pools.h"
 #include "effect/splash.h"
 #include "object/models.h"
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
+#include "system/frame.h"
+#endif
+#else
 #include "system/frame.h"
 #endif
 #include "system/task.h"
@@ -179,6 +183,7 @@ static void ripple_step(struct task *task)
         task_kill(task);
         break;
     }
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
     /* the second picture's pass draws the ripple by ripple_draw. a split
      * frame's later steps draw none, so that the picture adds the ripple
@@ -186,6 +191,7 @@ static void ripple_step(struct task *task)
     if (frame_split && frame_step != 0) {
         return;
     }
+#endif
 #endif
     ripple_draw(task);
 }
@@ -198,6 +204,11 @@ static void ripple_draw(struct task *task)
      * Float, it takes FR14, the frame is 4 bytes and 81 of 85 words differ */
     NJS_ARGB color;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     texture_set_regular();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

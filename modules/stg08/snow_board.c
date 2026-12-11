@@ -9,6 +9,9 @@
 #include "object/common.h"
 #include "object/placement.h"
 #include "player/player.h"
+#if REGION > REGION_JAPAN
+#include "player/sonic.h"
+#endif
 #include "sound/sound.h"
 #include "stage/stage.h"
 #include "stg08/icecap.h"
@@ -64,6 +67,7 @@ struct snow_board_vars {
 #define PIECES_HEIGHT(work) ((work)->scl.x)
 #define PIECES_RISE(work) ((work)->scl.y)
 
+#if REGION <= REGION_JAPAN
 /* a box around the stand: 20 units along its own x, 90 tall and 160 along
  * its z. its three-quarter turn about y lays the 160 along the stand's x */
 static struct collision_shape snow_board_shape = {
@@ -78,6 +82,19 @@ static struct collision_shape snow_board_shape = {
     0,
     NULL,
 };
+#else
+#include "stg08/snow_board/values.inc"
+
+/* a box around the stand. US 1.005 gives it another place, size and turn
+ * than Japan's (a box 20 along its own x, 90 tall and 160 along its z,
+ * turned three quarters about y): its kind, push, centre, sizes and angles
+ * come from the disc, through values.inc */
+/* clang-format off */
+static struct collision_shape snow_board_shape = {
+    VALUE_1, 0, VALUE_2, {VALUE_3, VALUE_4, VALUE_5}, VALUE_6, VALUE_7,
+    VALUE_8, {VALUE_9, VALUE_10, VALUE_11}, 0, NULL};
+/* clang-format on */
+#endif
 
 static void snow_board_destroy(struct task *task)
 {
@@ -99,6 +116,7 @@ static void snow_board_piece(Float rise, Angle ang, Float x, Float y,
     njPopMatrix(1);
 }
 
+#if REGION <= REGION_JAPAN
 /* the stand's step and its draw. the pieces move in the draw too, so they
  * fall on while the game is paused. a player's touch takes the board. the
  * run then stops player 0 and takes away its pad. it also stores
@@ -170,11 +188,119 @@ static void snow_board_run(struct task *task)
         object_clear_touch(work, NULL);
     }
 }
+#else
+/* the stand's step and its draw. the pieces move in the draw too, so they
+ * fall on while the game is paused. until the board is taken, Sonic is kept
+ * within 30 units of the stand's middle and in front of it once he comes
+ * near. a player's touch takes the board. the run then stops player 0,
+ * uncurls it and takes away its pad. it also stores ICECAP_BOARD_TAKEN in
+ * the stage task's work->flags */
+static void snow_board_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float height = PIECES_HEIGHT(work);
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    texture_set_stage();
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateY, work->ang.y);
+    snow_board_piece(PIECES_RISE(work), VARS(work)->turn * 4, -20.0F,
+                     height + ROW_TOP, &snow_board_post_model);
+    snow_board_piece(PIECES_RISE(work), -VARS(work)->turn * 4, 20.0F,
+                     height + ROW_TOP, &snow_board_post_model);
+    snow_board_piece(PIECES_RISE(work), VARS(work)->turn * 3, -15.0F,
+                     height + ROW_MIDDLE, &snow_board_plank_model);
+    snow_board_piece(PIECES_RISE(work), -VARS(work)->turn * 3, 15.0F,
+                     height + ROW_MIDDLE, &snow_board_plank_model);
+    snow_board_piece(PIECES_RISE(work), VARS(work)->turn * 5, -25.0F,
+                     height + ROW_MIDDLE, &snow_board_plank_model);
+    snow_board_piece(PIECES_RISE(work), -VARS(work)->turn * 5, 25.0F,
+                     height + ROW_MIDDLE, &snow_board_plank_model);
+    snow_board_piece(PIECES_RISE(work), VARS(work)->turn * 2, -10.0F,
+                     height + ROW_TOP, &snow_board_sign_top_1_model);
+    snow_board_piece(PIECES_RISE(work), VARS(work)->turn, -5.0F,
+                     height + ROW_TOP, &snow_board_sign_top_2_model);
+    snow_board_piece(PIECES_RISE(work), VARS(work)->turn, -5.0F,
+                     height + ROW_BOTTOM, &snow_board_sign_bottom_1_model);
+    /* the top row's middle piece shows only until the board is taken */
+    if (!(work->flags & BOARD_TAKEN)) {
+        snow_board_piece(PIECES_RISE(work), 0, 0.0F, height + ROW_TOP,
+                         &snow_board_sign_top_3_model);
+    }
+    snow_board_piece(PIECES_RISE(work), 0, 0.0F, height + ROW_BOTTOM,
+                     &snow_board_sign_bottom_2_model);
+    snow_board_piece(PIECES_RISE(work), -VARS(work)->turn, 5.0F,
+                     height + ROW_TOP, &snow_board_sign_top_4_model);
+    snow_board_piece(PIECES_RISE(work), -VARS(work)->turn, 5.0F,
+                     height + ROW_BOTTOM, &snow_board_sign_bottom_3_model);
+    snow_board_piece(PIECES_RISE(work), -VARS(work)->turn * 2, 10.0F,
+                     height + ROW_TOP, &snow_board_sign_top_5_model);
+    njPopMatrix(1);
+    if (!(work->flags & BOARD_TAKEN) && get_character() == CHARACTER_SONIC) {
+        NJS_POINT3 pos;
+
+        pos = player_work[0]->pos;
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, work->ang.y);
+        njInvertMatrix(NULL);
+        njCalcPoint(NULL, &pos, &pos);
+        if (pos.z < 20.0F) {
+            if (pos.x > 30.0F) {
+                pos.x = 30.0F;
+            }
+            if (pos.x < -30.0F) {
+                pos.x = -30.0F;
+            }
+            if (pos.z < 0.5F) {
+                pos.z = 0.5F;
+            }
+        }
+        njInvertMatrix(NULL);
+        njCalcPoint(NULL, &pos, &pos);
+        player_set_position(0, pos.x, pos.y, pos.z);
+        njPopMatrix(1);
+    }
+    if (work->flags & BOARD_TAKEN) {
+        if (PIECES_RISE(work) < PIECES_GONE) {
+            placement_kill(task);
+        } else {
+            VARS(work)->turn += PIECES_TURN;
+            PIECES_RISE(work) -= PIECES_ACCEL;
+            height += PIECES_RISE(work);
+            PIECES_HEIGHT(work) = height;
+        }
+    } else if ((work->collision->flags & COLLISION_HIT) &&
+               work->collision->hit->kind == COLLISION_PLAYER) {
+        /* BOARD_TAKEN is clear here, so the add sets it */
+        work->flags += BOARD_TAKEN;
+        pad_disable_player(0);
+        player_clear_speed(player_motion[0], player_get(0));
+        sonic_uncurl(player_work[0], player_get(0));
+        player_work[0]->flags &= ~SONIC_CHARGED;
+        stage_task->work->flags = ICECAP_BOARD_TAKEN;
+        sound_play(SE_BOARD_TAKEN, 0, 0, 0);
+    }
+    if (!(work->flags & BOARD_TAKEN) && !placement_editing(task)) {
+        collision_register(work);
+        object_clear_touch(work, NULL);
+    }
+}
+#endif
 
 void snow_board_step(struct task *task)
 {
     struct task_work *work = task->work;
 
+#if REGION > REGION_JAPAN
+    if (stage_task->work->flags & ICECAP_BOARD_TAKEN) {
+        task_kill(task);
+        return;
+    }
+#endif
     collision_init(task, &snow_board_shape, COLLISION_OBJECT, 1, 1);
     work->flags &= ~BOARD_TAKEN;
     VARS(work)->turn = 0;

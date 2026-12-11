@@ -252,9 +252,15 @@ int _fmtout(int mode, int (*put)(int c, FILE *stream), void *destination,
                 length = strlen(text);
                 break;
             }
+#if REGION <= REGION_JAPAN
             case 'e':
             case 'E':
             case 'f':
+#else
+            case 'f':
+            case 'e':
+            case 'E':
+#endif
             case 'g':
             case 'G':
                 _xtostr(&arguments, buffer, *format, parts);

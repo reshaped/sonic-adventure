@@ -35,6 +35,11 @@ static void script_tails_mobile1_windy_step(int seq)
     struct task_work *work;
 
     switch (seq) {
+#if REGION > REGION_JAPAN
+    case 0:
+        story_save();
+        break;
+#endif
     case 1:
         if (!story_wait_at(STAGE_MYSTIC_RUINS, MYSTIC_RUINS_STATION)) {
             return;
@@ -56,7 +61,9 @@ static void script_tails_mobile1_windy_step(int seq)
         }
         story_play_event(52);
         break;
+#if REGION <= REGION_JAPAN
     case 0:
+#endif
     case 4:
         story_save();
         break;

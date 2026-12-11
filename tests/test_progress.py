@@ -19,19 +19,19 @@ FIRST_CODE = [(0x8C010000, 0x8C010030), (0x8C0100A0, 0x8C0101A0), (0x8C0101B0, 0
               (0x8C11A580, 0x8C1283CC), (0x8C6143E0, 0x8C6785EC)]
 FIRST_SECTIONS = ['DSGLH', 'P', 'P', 'P', 'PSG']
 SEAM = dict(MODULE, **{
-    'config/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
+    'config/jp/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
                              'modules/mod/a.c  P  0x0c900000  0x0c900030\n'
                              'modules/mod/b.src  P  0x0c900040  0x0c900100\n'),
 })
 TAIL = dict(SEAM, **{
-    'config/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
+    'config/jp/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
                              'D  0x0c900100  0x0c900200\n'
                              'modules/mod/a.c  P  0x0c900000  0x0c900030\n'
                              'modules/mod/b.src  P  0x0c900040  0x0c9000fc\n'
                              'modules/mod/a.c  D  0x0c900100  0x0c900140\n'),
 })
 # SEAM with main.c's code over FIRST_CODE too, so that its placements and fill write every image's code
-WHOLE = dict(SEAM, **{'config/1st_read/splits.txt': ''.join(
+WHOLE = dict(SEAM, **{'config/jp/1st_read/splits.txt': ''.join(
     f'src/main.c  P  0x{start:08x}  0x{end:08x}\n' for start, end in FIRST_CODE + [(0x8C0101A0, 0x8C0101B0)])})
 
 
@@ -48,7 +48,7 @@ class Progress(unittest.TestCase):
 
     def test_counts_only_code_not_generated_data(self):
         files = dict(SEAM, **{
-            'config/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
+            'config/jp/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
                                      'PSG  0x0c900100  0x0c900140\n'
                                      'D  0x0c900140  0x0c900200\n'
                                      'modules/mod/a.c  P  0x0c900000  0x0c900040\n'
@@ -76,22 +76,22 @@ class Progress(unittest.TestCase):
     def test_counts_fill_before_a_section_no_object_starts(self):
         # data from the disc starts D, and a.c's data stands in for its first object: on 8, D starts where b.src's
         # code ends, rounded up
-        rows = TAIL['config/mod/splits.txt'].replace('modules/mod/a.c  D  0x0c900100  0x0c900140',
+        rows = TAIL['config/jp/mod/splits.txt'].replace('modules/mod/a.c  D  0x0c900100  0x0c900140',
                                                     'gen/mod/d_0c900100.c  D  0x0c900100  0x0c900120\n'
                                                     'modules/mod/a.c  D  0x0c900120  0x0c900140')
         for alignment, expected in ((8, []), (4, [(0x0C9000FC, 0x0C900100)])):
-            with self.subTest(alignment=alignment), tree(dict(TAIL, **{'config/mod/splits.txt': rows})):
+            with self.subTest(alignment=alignment), tree(dict(TAIL, **{'config/jp/mod/splits.txt': rows})):
                 progress.section = lambda source, section: (None, alignment if section == 'D' else 32)
                 self.assertEqual(left(progress.survey()[1]), expected)
 
     def test_counts_entry_code_but_not_library_handles(self):
         progress.PROGRAMS = 3
         files = dict(SEAM, **{
-            'config/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS),
-            'config/loader/symbols.txt': '',
+            'config/jp/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS),
+            'config/jp/loader/symbols.txt': '',
             'sdk/shinobi/ov_main.c': '',
         })
-        files['config/1st_read/splits.txt'] += 'sdk/shinobi/ov_main.c  DSGLH  0x8c010060  0x8c010080\n'
+        files['config/jp/1st_read/splits.txt'] += 'sdk/shinobi/ov_main.c  DSGLH  0x8c010060  0x8c010080\n'
         with tree(files):
             images = progress.survey()
             self.assertEqual([left(config)[:2] for config in images[:2]],
@@ -100,12 +100,12 @@ class Progress(unittest.TestCase):
 
     def test_requires_every_program(self):
         progress.PROGRAMS = 3
-        with tree(SEAM), self.assertRaisesRegex(SystemExit, 'config/ has 2 binaries, and progress expects 3'):
+        with tree(SEAM), self.assertRaisesRegex(SystemExit, 'config/jp/ has 2 binaries, and progress expects 3'):
             progress.survey()
 
     def test_surveys_no_motion_file(self):
         # hero's only section, D, holds no code, so hero is a motion file
-        files = dict(SEAM, **{'config/hero/splits.txt': 'D  0x0cc00000  0x0cc00100\n', 'config/hero/symbols.txt': ''})
+        files = dict(SEAM, **{'config/jp/hero/splits.txt': 'D  0x0cc00000  0x0cc00100\n', 'config/jp/hero/symbols.txt': ''})
         with tree(files):
             self.assertEqual([config.name for config in progress.survey()], ['1st_read', 'mod'])
 
@@ -158,7 +158,7 @@ class Progress(unittest.TestCase):
         with tree(SEAM), contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as raised:
             progress.main(REPORT)
         self.assertEqual([line.split(': ', 1)[1] for line in str(raised.exception).splitlines()],
-                         [f'config/1st_read/splits.txt: no source or fill writes 0x{start:08x} to 0x{end:08x}, code in {section}'
+                         [f'config/jp/1st_read/splits.txt: no source or fill writes 0x{start:08x} to 0x{end:08x}, code in {section}'
                           for (start, end), section in zip(FIRST_CODE, FIRST_SECTIONS)])
         self.assertEqual(out.getvalue(), '')
 
@@ -169,7 +169,7 @@ class Progress(unittest.TestCase):
             self.assertEqual(sum(code_ranges.written(config, progress.section, set(), set(), set())[0].values()), 256)
             gaps = [('P', 0x0C900000, 0x0C900010), ('P', 0x0C900030, 0x0C900040)]
             with mock.patch.object(Config, 'linker_fill', lambda config, section: gaps), \
-                    self.assertRaisesRegex(SystemExit, r'config/mod/splits\.txt: the categories count 272 of the '
+                    self.assertRaisesRegex(SystemExit, r'config/jp/mod/splits\.txt: the categories count 272 of the '
                                                        r"image's 256 code bytes"):
                 code_ranges.written(config, progress.section, set(), set(), set())
 
@@ -284,6 +284,22 @@ def b_listing(source=B_SRC):
                     for line, text in enumerate(source.split('\n')[:-1], 1)])
 
 
+class Rows(unittest.TestCase):
+    def test_reads_a_line_asmsh_assembles_in_a_conditional_s_group(self):
+        # asmsh marks such a line with a C before its text, as it does a line of an .AIF that tests REGION
+        text = listing([(0, '', 1, '          .AIF        \\&REGION LE \\&REGION_JAPAN'), (0, '0009', 2, '          NOP'),
+                        (2, '', 3, '          .AENDI'), (2, '000B', 4, '          RTS')])
+        marked = text.replace('    2               NOP', '    2 C             NOP')
+        self.assertNotEqual(marked, text)
+        with tree({'a.lis': marked.encode('latin-1')}):
+            found = progress.rows(Path('a.lis'))
+        self.assertEqual([(offset, code, line) for _, offset, code, line, _ in found],
+                         [(0, '', 1), (0, '0009', 2), (2, '', 3), (2, '000B', 4)])
+        with tree({'a.lis': marked.replace(' C ', ' D ').encode('latin-1')}), \
+                self.assertRaisesRegex(SystemExit, r"a\.lis:5: not a row of asmsh's listing"):
+            progress.rows(Path('a.lis'))
+
+
 class Numbers(unittest.TestCase):
     def setUp(self):
         patch = mock.patch.multiple(progress, PROGRAMS=2, AREAS=AREAS, MEASURED={},
@@ -350,6 +366,14 @@ class Numbers(unittest.TestCase):
             finally:
                 self.assertEqual(Path('README.md').read_text(), NUMBERED['README.md'])
 
+    def test_rewrites_the_build_s_region_s_numbers_alone(self):
+        # README.md holds a pair of markers for each region, and another region's lines stay as they are
+        other = '<!-- progress us -->\ntheirs\n<!-- /progress -->\n'
+        text = f'{other}# Title\n<!-- progress -->\nold\n<!-- /progress -->\n{other.replace("us", "eu")}'
+        self.assertEqual(progress.rewritten(text, ['new']), text.replace('old', 'new'))
+        with self.assertRaisesRegex(SystemExit, 'README.md: its numbers go between one <!-- progress --> line'):
+            progress.rewritten(other, ['new'])
+
     def test_fails_without_one_pair_of_markers(self):
         for text in ('# Title\n', '<!-- progress -->\n', '<!-- /progress -->\n<!-- progress -->\n',
                      '<!-- progress -->\n<!-- progress -->\n<!-- /progress -->\n',
@@ -363,7 +387,7 @@ class Numbers(unittest.TestCase):
         for areas, found in ((AREAS[:2] + (('Stages', ('stg*',)),), 'no row'),
                              ((('Main executable', ('1st_read', 'm*')),) + AREAS[1:], 'Main executable and Stages')):
             with self.subTest(found=found), self.built(), mock.patch.object(progress, 'AREAS', areas), \
-                    self.assertRaisesRegex(SystemExit, f'config/mod: in {found} of AREAS'):
+                    self.assertRaisesRegex(SystemExit, f'config/jp/mod: in {found} of AREAS'):
                 progress.main(['--write', *NUMBERS])
 
     def test_counts_a_body_at_each_copy_and_its_pool_word_once(self):
@@ -408,7 +432,7 @@ class Numbers(unittest.TestCase):
         short = B_SRC.replace('174,0', '158,0')
         with self.built(files={'modules/mod/b.src': short, 'build/modules/mod/b.lis': b_listing(short),
                                'build/modules/mod/b.obj': obj(0xB0, 32)}), self.assertRaisesRegex(
-                    SystemExit, r'config/mod/splits\.txt: the listings give its \.src sources 176 of its code bytes, '
+                    SystemExit, r'config/jp/mod/splits\.txt: the listings give its \.src sources 176 of its code bytes, '
                                 r'and its rows 192'):
             progress.main(['--write', *NUMBERS])
 

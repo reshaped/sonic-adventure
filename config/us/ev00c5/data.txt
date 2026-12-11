@@ -1,0 +1,50 @@
+# EV00C5.PRS: each definition of its gen/ ranges, by address.
+# A definition is a kind or a C type, with [COUNT] for an array. Both
+# builds write each row (TOOLCHAIN.md#generated-ranges).
+#
+# address   definition
+0x0cb81310  mkey_a[58]
+0x0cb816b0  mkey_a[58]
+0x0cb81a50  mkey_a[58]
+0x0cb81df0  mkey_a[58]
+0x0cb82190  mkey_a[58]
+0x0cb82530  mkey_a[58]
+0x0cb828d0  mkey_a[58]
+0x0cb82c70  mkey_a[58]
+0x0cb83010  mkey_a[58]
+0x0cb833b0  mkey_a[57]
+0x0cb83740  mkey_a[57]
+0x0cb83ad0  mkey_a[60]
+0x0cb83e90  mkey_a[51]
+0x0cb841c0  mkey_a[57]
+0x0cb84550  mkey_a[57]
+0x0cb848e0  mkey_a[60]
+0x0cb84ca0  mkey_a[60]
+0x0cb85060  mdata2[77]
+0x0cb85530  motion
+0x0cb8553c  action
+0x0cb85544  mkey_f[30]
+0x0cb85724  mkey_a[30]
+0x0cb85904  mkey_a[30]
+0x0cb85ae4  mkey_a[27]
+0x0cb85c94  mkey_a[27]
+0x0cb85e44  mkey_a[30]
+0x0cb86024  mkey_a[30]
+0x0cb86204  mkey_a[30]
+0x0cb863e4  mkey_a[29]
+0x0cb865b4  mkey_a[29]
+0x0cb86784  mkey_a[30]
+0x0cb86964  mkey_a[16]
+0x0cb86a64  mkey_a[30]
+0x0cb86c44  mkey_a[30]
+0x0cb86e24  mkey_a[30]
+0x0cb87004  mkey_a[30]
+0x0cb871e4  mkey_a[30]
+0x0cb873c4  mkey_a[30]
+0x0cb875a4  mkey_a[30]
+0x0cb87784  mkey_a[30]
+0x0cb87964  mkey_a[30]
+0x0cb87b44  mkey_a[30]
+0x0cb87d24  mdata2[77]
+0x0cb881f4  motion
+0x0cb88200  action

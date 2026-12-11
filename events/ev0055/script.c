@@ -95,7 +95,11 @@ void ev0055_script(int phase)
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x0af3, 0xdf42, 0);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_1);
+#if REGION <= REGION_JAPAN
         event_voice_play(1255);
+#else
+        event_voice_play(731);
+#endif
         event_white_start_hold(60, 30, 0);
         event_sound_start(0, SE_TIKAL_CHIME, 1800);
         event_sound_fade_volume(0, -120, 120);

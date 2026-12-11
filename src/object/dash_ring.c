@@ -233,12 +233,28 @@ static Bool dash_ring_carry(struct task *task)
     struct task_work *work = task->work;
     struct task *player_task = CARRIER(work)->player_task;
     Angle phase = CARRIER(work)->phase;
+#if REGION <= REGION_JAPAN
     struct task_work *carried = player_task->work;
+#else
+    struct task_work *carried;
+#endif
     int player = CARRIER(work)->player;
     Float z;
     NJS_POINT3 pos;
 
+#if REGION <= REGION_JAPAN
     phase += PHASE_STEP;
+#else
+    /* @hack spelling: carried set here, not where it is declared, which
+     * has SHC 5.1 read player_task->work after the carrier's fields (MOV.L
+     * @(32,R4),R11 at 0x8c05a70e), as the image does; as an initializer,
+     * 2 of 183 words differ */
+    carried = player_task->work;
+    /* @hack spelling: phase = phase + PHASE_STEP for phase += PHASE_STEP,
+     * which deals US's registers (the function at 0x8c05a6f2); as
+     * phase += PHASE_STEP, 14 of 183 words differ */
+    phase = phase + PHASE_STEP;
+#endif
     z = -(work->scl.x * njSin(phase));
     CARRIER(work)->phase = phase;
     scratch_vector.x = 0.0F;

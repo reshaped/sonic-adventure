@@ -18,18 +18,27 @@
 #include "effect/explosion.h"
 #include "effect/panlight.h"
 #include "enemy/enemy.h"
+#if REGION > REGION_JAPAN
+#include "object/models.h"
+#endif
 #include "object/placement.h"
 #include "path/path.h"
 #include "player/knuckles.h"
 #include "player/lockon.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg04/paths.h"
 #include "stg04/police.h"
 #include "stg04/traffic.h"
 #include "system/frame.h"
 #include "system/task.h"
 #include "system/texlists.h" /* NOLINT(misc-include-cleaner) */
+#if REGION > REGION_JAPAN
+#include "system/texture.h"
+#endif
 #include "system/util.h"
 
 #define TEXT_1_LENGTH 9
@@ -773,6 +782,7 @@ static void police_accelerate(struct task_work *work,
  * of it. it then sets POLICE_CHASING. otherwise it aims at home, and a car
  * that isn't waiting goes to POLICE_RETURN within RETURN_NEAR of home. out
  * of the chase range, the car aims at home and clears POLICE_CHASING */
+#if REGION <= REGION_JAPAN
 static void police_choose_target(struct task_work *work,
                                  struct lockon_target *record)
 {
@@ -798,10 +808,36 @@ static void police_choose_target(struct task_work *work,
         work->flags &= ~POLICE_CHASING;
     }
 }
+#else
+static void police_choose_target(struct task_work *work,
+                                 struct lockon_target *record)
+{
+    struct task_work *player = player_work[0];
+
+    if (enemy_home_distance2(work, record) <
+        (work->scl.z + CHASE_RANGE) * (work->scl.z + CHASE_RANGE)) {
+        if (enemy_player_distance2(work, 0) < PLAYER_RANGE) {
+            work->flags |= POLICE_CHASING;
+            record->target = player->pos;
+        } else {
+            record->target = record->home;
+            if (work->mode != POLICE_WAIT &&
+                enemy_home_distance2(work, record) <
+                    RETURN_NEAR * RETURN_NEAR) {
+                ENEMY_SET_MODE(work, record, POLICE_RETURN);
+            }
+        }
+    } else {
+        record->target = record->home;
+        work->flags &= ~POLICE_CHASING;
+    }
+}
+#endif
 
 /* push the car up when it touches an object, by TOUCH_LIFT or
  * TOUCH_LIFT_NEAR. a touch that enemy_take_hit counts as a hit beats the
  * car, and sets POLICE_HIT */
+#if REGION <= REGION_JAPAN
 static void police_touch(struct task_work *work, struct lockon_target *record)
 {
     struct task_work *player = player_work[0];
@@ -840,6 +876,48 @@ static void police_touch(struct task_work *work, struct lockon_target *record)
         }
     }
 }
+#else
+static void police_touch(struct task_work *work, struct lockon_target *record)
+{
+    struct task_work *player = player_work[0];
+    struct collision_work *collision;
+    struct collision_work *hit;
+    struct task_work *other;
+    /* @hack spelling: x's difference through a local, which keeps player 0's
+     * work in R4 and the other's in R6, loaded at 0x0c90cf2c and 0x0c90cf46;
+     * without it, the two trade, and 10 of 72 words differ */
+    Float dx;
+
+    /* @hack redundant: a read of hit_shape, which the image loads at 0x0c90cf32
+     * and never uses; without it, 70 of 72 words differ */
+    (void)work->collision->hit_shape;
+    collision = work->collision;
+    hit = collision->hit;
+    if (collision->flags & COLLISION_HIT) {
+        other = hit->owner->work;
+        if (hit->kind == COLLISION_OBJECT) {
+            dx = player->pos.x - other->pos.x;
+            if ((dx * dx) +
+                    ((player->pos.y - other->pos.y) *
+                     (player->pos.y - other->pos.y)) +
+                    ((player->pos.z - other->pos.z) *
+                     (player->pos.z - other->pos.z)) <
+                TOUCH_NEAR * TOUCH_NEAR) {
+                record->motion.accel.y += TOUCH_LIFT_NEAR;
+            } else {
+                record->motion.accel.y += TOUCH_LIFT;
+            }
+        }
+    }
+    if (enemy_take_hit(work, record)) {
+        if (work->mode != POLICE_HIT) {
+            work->mode = POLICE_HIT;
+            ENEMY_MARK_BEATEN(work);
+        }
+        work->flags &= ~COLLISION_DAMAGED;
+    }
+}
+#endif
 
 /* add drag and gravity to the speed, and the speed to pos. while the squared
  * speed across grows by more than 0.01 a step, the car pitches one way.
@@ -1063,6 +1141,7 @@ static void police_draw_lights(struct task_work *work,
         njDrawSprite3D(&police_spot, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
         njPopMatrix(1);
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: i = i + 1, which keeps two frame slots, R15+4 and
      * R15+8, as stored at 0x0c90d8f0 and 0x0c90d8f2; without it, the two
      * trade, and 10 of 1806 words differ */
@@ -1181,11 +1260,163 @@ static void police_draw_lights(struct task_work *work,
             (0.8F + (POLICE_THROTTLE(record) * 1.5F)) * POLICE_GLOW(record);
         panlight_create(&police_exhaust_low);
     }
+#else
+    for (i = 0; i < 4; i++) {
+        direction.x = 1.0F;
+        direction.y = 0.0F;
+        direction.z = 0.0F;
+#ifdef NONMATCHING
+        zam_vec3_turn_y(POLICE_SIREN(record) + police_lamp_phases[i],
+                        &direction, &facing);
+#else
+        njPushMatrix(&_unit_matrix_);
+        TURN(njRotateY, POLICE_SIREN(record) + police_lamp_phases[i]);
+        njCalcVector(NULL, &direction, &facing);
+        njPopMatrix(1);
+#endif
+        dot = -njInnerProduct(&facing, &view);
+        if (dot < 0.0F) {
+            dot *= -1.0F;
+        }
+        brightness = (dot * dot * dot) + 0.1F;
+        brightness *= POLICE_GLOW(record);
+        scale = brightness * 1.8F;
+        origin.x = origin.y = origin.z = 0.0F;
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        TURN(njRotateY, work->ang.y);
+        TURN(njRotateZ, POLICE_PITCH(record));
+        TURN(njRotateX, POLICE_BANK(record));
+        njTranslateV(NULL, &police_lamps[i]);
+        njCalcPoint(NULL, &origin, &point);
+        njPopMatrix(1);
+        direction.x = camera_work->pos.x - point.x;
+        direction.y = camera_work->pos.y - point.y;
+        direction.z = camera_work->pos.z - point.z;
+        njUnitVector(&direction);
+        glow.x = point.x + (direction.x * 2.0F);
+        glow.y = point.y + (direction.y * 2.0F);
+        glow.z = point.z + (direction.z * 2.0F);
+        draw_set_material(brightness, 1.0F, 0.4F, 0.3F);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &glow);
+        TURN(njRotateY, camera_work->ang.y);
+        TURN(njRotateX, camera_work->ang.x);
+        njScale(NULL, scale, scale, scale);
+        njFogDisable();
+        njDrawSprite3D(&police_glow, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+        njFogEnable();
+        njPopMatrix(1);
+    }
+    /* the exhaust's panlights move on by themselves, so a paused car makes
+     * none */
+    if (!stage_paused()) {
+        NJS_POINT3 emission;
+        NJS_VECTOR velocity;
+        /* @hack redundant: 64 bytes of frame that no code reads, of a type
+         * unknown, declared as a Uint8[64]. they make the frame the image's
+         * 216 bytes (ADD R0,R15 at 0x0c90d35a, R0 -216); without them, the
+         * object's code runs 256 bytes short, and 1692 of the 1806 words of
+         * police_draw_lights differ */
+        Uint8 unused[64];
+
+        direction.x = -1.0F;
+        direction.y = 0.0F;
+        direction.z = 0.0F;
+        njCalcVector(&police_rotation, &direction, &velocity);
+        velocity.x *= 1.4F;
+        velocity.y *= 1.4F;
+        velocity.z *= 1.4F;
+        origin.x = origin.y = origin.z = 0.0F;
+        njPushMatrix(&police_matrix);
+        TURN(njRotateY, record->turn_speed);
+        njTranslate(NULL, -10.5F, 5.6F, 0.0F);
+        njCalcPoint(NULL, &origin, &emission);
+        njPopMatrix(1);
+        police_exhaust.pos = emission;
+        police_exhaust.speed.x =
+            velocity.x + record->motion.speed.x +
+            (njSin(work->ang.y) * record->turn_speed * (360.0F / 65536.0F));
+        police_exhaust.speed.y = velocity.y + record->motion.speed.y;
+        police_exhaust.speed.z =
+            velocity.z + record->motion.speed.z -
+            (njCos(work->ang.y) * record->turn_speed * (360.0F / 65536.0F));
+        police_exhaust.color.a =
+            (1.0F + (POLICE_THROTTLE(record) * 1.5F)) * POLICE_GLOW(record);
+#ifdef NONMATCHING
+        /* the panlights' steps read the growth. the second picture's pass
+         * makes no panlight, so it leaves the growth as the steps set it */
+        if (!frame_redrawing) {
+            police_exhaust.growth = (-POLICE_THROTTLE(record) + 2.0F) * 0.5F;
+        }
+#else
+        police_exhaust.growth = (-POLICE_THROTTLE(record) + 2.0F) * 0.5F;
+#endif
+        panlight_create(&police_exhaust);
+        direction.x = -1.6F;
+        direction.y = -0.6F;
+        direction.z = 0.0F;
+        njCalcVector(&police_rotation, &direction, &velocity);
+        velocity.x *= 0.6F;
+        velocity.y *= 0.6F;
+        velocity.z *= 0.6F;
+        origin.x = origin.y = origin.z = 0.0F;
+        njPushMatrix(&police_matrix);
+        njTranslate(NULL, -9.7F, 2.3F, 0.0F);
+        njCalcPoint(NULL, &origin, &emission);
+        njPopMatrix(1);
+        police_exhaust_low.pos = emission;
+        police_exhaust_low.speed.x = velocity.x + record->motion.speed.x;
+        police_exhaust_low.speed.y = velocity.y + record->motion.speed.y;
+        police_exhaust_low.speed.z = velocity.z + record->motion.speed.z;
+        police_exhaust_low.color.a =
+            (0.8F + (POLICE_THROTTLE(record) * 1.5F)) * POLICE_GLOW(record);
+        panlight_create(&police_exhaust_low);
+    }
+#endif
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
 }
 
+#if REGION > REGION_JAPAN
+/* draw the car's shadow on the floor below it while the game is paused.
+ * enemy_collide_ground draws it while the car steps */
+static void police_draw_shadow(struct task_work *work,
+                               struct lockon_target *record)
+{
+    Float bottom;
+    struct surface *floor;
+    Float width;
+    Float length;
+
+    if (!stage_paused()) {
+        return;
+    }
+    bottom = record->ground.pos.y + record->bottom;
+    floor = &record->ground.sides[SIDE_BELOW];
+    if (!(record->flags & ENEMY_SHADOW)) {
+        return;
+    }
+    width = record->shadow_size /
+            (1.0F + (0.03F * _builtin_fabsf(bottom - floor->level)));
+    length = record->shadow_size * record->shadow_ratio;
+    texture_set_regular();
+    draw_set_material(-0.05F, 0.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
+    njTranslate(NULL, work->pos.x, floor->level + 0.2F, work->pos.z);
+    TURN(njRotateZ, floor->ang_z);
+    TURN(njRotateX, floor->ang_x);
+    TURN(njRotateY, work->ang.y);
+    njScale(NULL, width, width, length);
+    njSimpleDrawObject(shadow_object);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+}
+
+#endif
 /* draw the car at its action's frame, the driver on it, and then the
  * lights. the driver looks POLICE_LOOK from the car's heading. a car out of
  * view draws nothing */
@@ -1223,7 +1454,13 @@ static void police_draw_car(struct task_work *work,
         }
     }
 #else
+#if REGION <= REGION_JAPAN
     enemy_spring_scale(work, record);
+#else
+    if (!stage_paused()) {
+        enemy_spring_scale(work, record);
+    }
+#endif
 #endif
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njSetTexture(&police_texlist);
@@ -1252,6 +1489,9 @@ static void police_draw_car(struct task_work *work,
     draw_tree(&police_driver_object);
     njPopMatrix(1);
     police_draw_lights(work, record);
+#if REGION > REGION_JAPAN
+    police_draw_shadow(work, record);
+#endif
 }
 
 static void police_draw(struct task *task)
@@ -1490,7 +1730,9 @@ static void police_wait(struct task_work *work, struct lockon_target *record)
 static void police_start(struct task_work *work, struct lockon_target *record)
 {
     record->turn_speed = 80;
+#if REGION <= REGION_JAPAN
     police_touch(work, record);
+#endif
     police_hover(work, record);
     police_turn(work, record);
     police_fly(work, record);
@@ -1524,7 +1766,9 @@ static void police_chase(struct task_work *work, struct lockon_target *record)
         enemy_target_near_player(work, record, 0, POLICE_SPOT(record));
     }
     police_choose_target(work, record);
+#if REGION <= REGION_JAPAN
     police_touch(work, record);
+#endif
     police_hover(work, record);
     police_turn_hard(work, record);
     police_accelerate(work, record);
@@ -1548,7 +1792,9 @@ static void police_return(struct task_work *work, struct lockon_target *record)
 {
     record->turn_speed = 80;
     police_choose_target(work, record);
+#if REGION <= REGION_JAPAN
     police_touch(work, record);
+#endif
     police_hover(work, record);
     work->ang.y = angle_approach(work->ang.y, record->heading, 0x200);
     POLICE_BANK(record) = angle_approach(POLICE_BANK(record), 0, 0x60);
@@ -1579,7 +1825,9 @@ static void police_return(struct task_work *work, struct lockon_target *record)
 /* the beaten car flies on for 12 steps, then blows up */
 static void police_hit(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     police_touch(work, record);
+#endif
     police_fly(work, record);
     police_hover(work, record);
     police_draw_car(work, record);
@@ -1651,6 +1899,9 @@ static void police_step(struct task *task)
         work->timer = 2;
     } else {
     }
+#if REGION > REGION_JAPAN
+    police_touch(work, record);
+#endif
     enemy_save_pos(work, record);
     knuckles_find_piece(POLICE_PIECE(record), &work->pos);
     POLICE_SIREN(record) += SIREN_SPEED;

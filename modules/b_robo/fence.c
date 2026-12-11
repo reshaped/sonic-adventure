@@ -264,6 +264,7 @@ static void posts_raise(struct task *task)
  * chain_ends[4] at the next. neither end is turned with its post. their x
  * offsets cancel, so the point lies 0.28 further along z than the posts'
  * midpoint */
+#if REGION <= REGION_JAPAN
 static void shapes_place(struct task *task)
 {
     struct fence *fence = task->extra;
@@ -337,6 +338,78 @@ static void shapes_place(struct task *task)
         /* NOLINTEND(clang-diagnostic-pointer-bool-conversion) */
     }
 }
+#else
+static void shapes_place(struct task *task)
+{
+    struct fence *fence = task->extra;
+    struct collision_shape *shape = task->work->collision->shapes;
+    struct fence_post *post = fence->posts;
+    struct fence_post *next = post + 1;
+    int i = 0;
+    NJS_POINT3 end;
+    NJS_POINT3 next_end;
+    NJS_POINT3 sum;
+    NJS_VECTOR out;
+
+    do {
+        if (next >= fence->posts + FENCE_POSTS) {
+            next = fence->posts;
+        }
+        njPushMatrix(&_unit_matrix_);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &post->pos);
+        njCalcPoint(NULL, (NJS_POINT3 *)&chain_ends[0], &end);
+        njPopMatrix(1);
+        njTranslateV(NULL, &next->pos);
+        njCalcPoint(NULL, (NJS_POINT3 *)&chain_ends[4], &next_end);
+        njPopMatrix(1);
+        /* @hack spelling: end, next_end and sum through their addresses,
+         * which has SHC store sum and read it back from the frame (FMOV.S
+         * FR2,@(R0,R15) at 0x0c906380, read at 0x0c906392); as plain
+         * members, 144 of 194 words differ */
+        (&sum)->x = (&end)->x + (&next_end)->x;
+        (&sum)->z = (&end)->z + (&next_end)->z;
+        shape->center.x = (&sum)->x * 0.5F;
+        shape->center.z = (&sum)->z * 0.5F;
+        shape->center.y = DECK_FLOOR_Y;
+        shape->ang.y = -((Uint16)(post->ang_y + next->ang_y) >> 1);
+        /* @hack spelling: the upper box written shape + FENCE_POSTS at each
+         * use, not held in a local, which has SHC 5.1 load njCalcPoint's
+         * address into R10 at 0x0c906300, as the image does; through a
+         * local, 102 of 194 words differ */
+        (shape + FENCE_POSTS)->center.x = shape->center.x;
+        (shape + FENCE_POSTS)->center.y = shape->center.y;
+        (shape + FENCE_POSTS)->center.z = shape->center.z;
+        out.x = DECK_MIDDLE_X - shape->center.x;
+        out.z = DECK_MIDDLE_Z - shape->center.z;
+        vector_unit_across(&out, &out);
+        out.x *= INSET;
+        out.z *= INSET;
+        shape->center.x = shape->center.x + out.x;
+        shape->center.z = shape->center.z + out.z;
+        (shape + FENCE_POSTS)->center.y += UPPER_RISE;
+        (shape + FENCE_POSTS)->ang.y = shape->ang.y;
+        i++;
+        post++;
+        next++;
+        shape++;
+    } while (i < FENCE_POSTS);
+    /* @hack redundant: tests of next, njTranslateV and njCalcPoint that
+     * never run. they keep next in R13 (0x0c90633a), njTranslateV's address
+     * in R9 (0x0c906312) and njCalcPoint's in R10 (0x0c906300); without
+     * them, 23 of 194 words differ */
+    if (0) {
+        if (next) {
+        }
+        /* NOLINTBEGIN(clang-diagnostic-pointer-bool-conversion) */
+        if (njTranslateV) {
+        }
+        if (njCalcPoint) {
+        }
+        /* NOLINTEND(clang-diagnostic-pointer-bool-conversion) */
+    }
+}
+#endif
 
 static void fence_destroy(struct task *task)
 {

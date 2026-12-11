@@ -15,5 +15,13 @@ void njReleaseCacheTextureAll(void)
                 njFreeTexMemList(&_nj_texmemlist[i]);
             }
         }
+#if REGION > REGION_JAPAN
+        /* a record in use that holds no copy of its texture is freed too */
+        if (_nj_texmemlist[i].globalIndex != (Uint32)-1) {
+            if (_nj_texmemlist[i].texaddr == 0) {
+                njFreeTexMemList(&_nj_texmemlist[i]);
+            }
+        }
+#endif
     }
 }

@@ -1,0 +1,29 @@
+# M_SBMOT.PRS: every name another image takes from it, by address.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cadd738  dat_0cadd73c
+0x0cae020c  dat_0cae0210
+0x0cae1c40  dat_0cae1c44
+0x0cae3654  dat_0cae3658
+0x0cae4a28  dat_0cae4a2c
+0x0cae63dc  dat_0cae63e0
+0x0cae8c10  dat_0cae8c14
+0x0caea6b4  dat_0caea6b8
+0x0caec158  dat_0caec15c
+0x0caeec4c  dat_0caeec50
+0x0caf25a0  dat_0caf25a4
+0x0caf5dc4  dat_0caf5dc8
+0x0caf8838  dat_0caf883c
+0x0cb0258c  dat_0cb02590
+0x0cb025a0  tails_board_texlist
+0x0cb029c4  tails_board_object
+0x0cb02a34  dat_0cb02a38
+0x0cb02b78  dat_0cb02b7c
+0x0cb02ccc  dat_0cb02cd0
+0x0cb02f10  dat_0cb02f14
+0x0cb03134  dat_0cb03138
+0x0cb03358  dat_0cb0335c
+0x0cb0359c  dat_0cb035a0
+0x0cb03840  dat_0cb03844
+0x0cb039c4  dat_0cb039c8
+0x0cb04568  dat_0cb0456c

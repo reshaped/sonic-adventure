@@ -349,6 +349,9 @@ static void item_box_air_draw(struct task *task)
 static struct item_box_air *item_box_air_alloc(void)
 {
     struct item_box_air *box;
+#if REGION > REGION_JAPAN
+    Uint8 *bytes;
+#endif
     int i;
 
     /* @hack redundant: the new record tested to no effect, which keeps the
@@ -356,10 +359,17 @@ static struct item_box_air *item_box_air_alloc(void)
      * bytes short and 17 of its 23 words differ */
     if ((box = heap_alloc(sizeof(*box))) != NULL) {
     }
+#if REGION <= REGION_JAPAN
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*box); i++) {
         ((Uint8 *)box)[i] = 0;
     }
+#else
+    bytes = (Uint8 *)box;
+    for (i = 0; i < (int)sizeof(*box); i++) {
+        bytes[i] = 0;
+    }
+#endif
     return box;
 }
 
@@ -400,10 +410,18 @@ static void item_box_air_panel_draw(NJS_OBJECT *object)
     draw_model(object->model);
 }
 
+#if REGION <= REGION_JAPAN
 /* grow the box in. once it has grown, a player's or an attack's touch
  * bursts it. the item is given when player 0 burst the box. in E-102's
  * game, or with Tails as player 0 and player 1 not Sonic, it is given
  * whatever burst the box */
+#else
+/* grow the box in. once it has grown, a player's or an attack's touch
+ * bursts it. the item is given when player 0 burst the box. in E-102's,
+ * Big's or Sonic's game, with Sonic as player 0 and Tails as player 1, or
+ * with Tails as player 0 and player 1 not Sonic, it is given whatever
+ * burst the box */
+#endif
 static void item_box_air_wait(struct task *task)
 {
     struct task_work *work = task->work;
@@ -419,6 +437,7 @@ static void item_box_air_wait(struct task *task)
             pos = work->pos;
             pos.y += 15.0F;
             snow_create(&pos, &item_box_air_puff_speed, 1.2F);
+#if REGION <= REGION_JAPAN
             if (item_kinds[item_box_air_current->kind].give != NULL &&
                 (work->collision->hit->owner == player_get_task(0) ||
                  get_character() == CHARACTER_E102 ||
@@ -427,6 +446,20 @@ static void item_box_air_wait(struct task *task)
                 item_kinds[item_box_air_current->kind].give(work);
                 item_show(item_box_air_current->kind);
             }
+#else
+            if (item_kinds[item_box_air_current->kind].give != NULL &&
+                (work->collision->hit->owner == player_get_task(0) ||
+                 get_character() == CHARACTER_E102 ||
+                 get_character() == CHARACTER_BIG ||
+                 get_character() == CHARACTER_SONIC ||
+                 (player_get_character(1) == CHARACTER_TAILS &&
+                  player_get_character(0) == CHARACTER_SONIC) ||
+                 (player_get_character(0) == CHARACTER_TAILS &&
+                  player_get_character(1) != CHARACTER_SONIC))) {
+                item_kinds[item_box_air_current->kind].give(work);
+                item_show(item_box_air_current->kind);
+            }
+#endif
             lockon_release(task);
             collision_free(work);
             /* @bug memory: the burst's shape reads 36 bytes past

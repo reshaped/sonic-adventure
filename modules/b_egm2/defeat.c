@@ -35,7 +35,18 @@ static void defeat_blast(struct task_work *work);
 void egg_walker_defeat(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION > REGION_JAPAN
+    struct egg_walker *boss = task->extra;
+#endif
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a never-run store through the boss's record, which
+     * keeps the image's unused load of task->extra (0x0c90340c); without
+     * it, 40 of 45 words differ */
+    if (0) {
+        boss->health = 0.0F;
+    }
+#endif
     switch (work->submode) {
     case DEFEAT_START:
         work->submode = DEFEAT_WAIT;

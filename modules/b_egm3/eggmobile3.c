@@ -267,6 +267,7 @@ static void eggmobile3_create_floor(void)
             task->work->pos.z = floor_pos[row][column].z;
             task->work->ang.y = floor_ang[row][column];
             task->force = heap_calloc(TASK_FORCES, sizeof(struct task_force));
+#if REGION <= REGION_JAPAN
             panel = task->extra = heap_alloc(sizeof(struct floor_panel));
             /* @hack redundant: a call of add_solid that never runs. SHC
              * drops the call, but counts its use of task first, which keeps
@@ -276,6 +277,10 @@ static void eggmobile3_create_floor(void)
             if (0) {
                 add_solid(task, NULL);
             }
+#else
+            task->extra = heap_alloc(sizeof(struct floor_panel));
+            panel = task->extra;
+#endif
             if (floor_kinds[row][column] == FLOOR_PANEL) {
                 panel->object = floor_panel_objects[FLOOR_PANEL];
                 panel->solid =

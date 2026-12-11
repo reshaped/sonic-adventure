@@ -8,6 +8,7 @@
 /* bank 0's bank_limit, which nothing reads. bank 1's lies BANK_STEP lower */
 #define BANK0_LIMIT 0x7d0000
 
+#if REGION <= REGION_JAPAN
 /* @hack type: kmiGetProfileInt under a second name, declared with a KMDWORD
  * fallback. 1ST_READ's symbols.txt gives both names one address. called
  * through this name, SHC loads kmiInitializeDriver's local zero straight into
@@ -19,10 +20,20 @@
 extern KMINT32 kmi_profile_unsigned_fallback(const char *section,
                                              const char *key, KMDWORD fallback);
 
+#endif
 static char driver_notice[621] = {
 #include "ninja/internal_kamui_lib/driver_notice.inc"
 };
 
+#if REGION > REGION_JAPAN
+/* US 1.005's build banner, from the disc. the member exports the name, though
+ * no header of the SDK declares it */
+#define TEXT_1_LENGTH 43
+#include "ninja/internal_kamui_lib/text.inc"
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+const char *const kmiBtBuild = TEXT_1;
+
+#endif
 /* the pointer itself is volatile: kmiInitializeDriver stores it, then reads
  * it back for memset's argument (0x8c6633ca) */
 volatile struct kmi_device_extension *volatile kmiHardwareResource = 0;
@@ -40,6 +51,7 @@ KMSTATUS kmiInitTimer(void)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 void kmiInitializeDriver(void)
 {
     KMDWORD region_size;
@@ -182,6 +194,115 @@ void kmiInitializeDriver(void)
         kmiInitRenderer();
     } while (0);
 }
+#else
+void kmiInitializeDriver(void)
+{
+    KMDWORD object_offset;
+    KMDWORD isp_offset;
+    KMDWORD tsp_offset;
+    KMDWORD region_size;
+    KMDWORD object_size;
+    KMDWORD isp_size;
+    KMDWORD tsp_size;
+    int i;
+
+    if (!kmiHardwareResource) {
+        kmiHardwareResource = &kmiDeviceExtension;
+        /* memset's parameter isn't volatile, so the cast drops the qualifier */
+        memset((void *)kmiHardwareResource, 0, sizeof(kmiDeviceExtension));
+    } else {
+        /* @hack redundant: an empty else */
+    }
+    kmiVersionInfo.major = 3;
+    kmiVersionInfo.minor = 2;
+    kmiVersionInfo.revision = 6;
+    kmiVersionInfo.build = 2;
+    kmiVersionInfo.copyright = driver_notice;
+    kmiDeviceExtension.version = &kmiVersionInfo;
+    kmiDeviceExtension.strip_buffer = 0;
+    kmiDeviceExtension.level_adjust = 0;
+    kmiDeviceExtension.skip_lines = 0;
+    kmiDeviceExtension.offset_x = 0;
+    kmiDeviceExtension.offset_y = 0;
+    kmiInitCallback();
+    kmiDeviceExtension.render_busy = 0;
+    kmiDeviceExtension.ta_busy = 0;
+    kmiDeviceExtension.vsync_wait =
+        kmiGetProfileInt("RENDER", "VSYNCCount", 1) - 1;
+    kmiDeviceExtension.vsync_remaining = kmiDeviceExtension.vsync_wait;
+    kmiDeviceExtension.memory_alignment = 0x10000;
+    kmiDeviceExtension.texture_memory_size = 0x800000;
+    kmiDeviceExtension.unk_01c = 0x800000;
+    kmiDeviceExtension.global_clip = 0;
+    kmiDeviceExtension.presort = 0;
+    kmiDeviceExtension.regions_stale = 0;
+    kmiDeviceExtension.strip_length = 3;
+    kmiDeviceExtension.display_changed = 1;
+    kmiInitializeBackGroundPlane();
+
+    region_size = kmiGetProfileInt("RENDER", "RegionSize", 0x6000);
+    object_size = kmiGetProfileInt("RENDER", "ObjListSize", 0x7a000);
+    isp_size = kmiGetProfileInt("RENDER", "ISPParamSize", 0x180000);
+    tsp_size = kmiGetProfileInt("RENDER", "TSPParamSize", 0x180000);
+    region_size = (region_size >> 11) << 11;
+    object_size = (object_size >> 11) << 11;
+    isp_size = (isp_size >> 11) << 11;
+    tsp_size = (tsp_size >> 11) << 11;
+    kmiDeviceExtension.isp_size = isp_size;
+    kmiDeviceExtension.tsp_size = tsp_size;
+    object_offset = region_size;
+    isp_offset = object_offset + object_size;
+    tsp_offset = isp_offset + isp_size;
+    for (i = 0; i < 2; i++) {
+        kmiDeviceExtension.ta_layout[i].region_array = i * BANK_STEP;
+        kmiDeviceExtension.ta_layout[i].object_list =
+            object_offset + (i * BANK_STEP);
+        kmiDeviceExtension.ta_layout[i].isp_params =
+            isp_offset + (i * BANK_STEP);
+        kmiDeviceExtension.ta_layout[i].tsp_params =
+            tsp_offset + (i * BANK_STEP);
+        kmiDeviceExtension.bank_limit[i] = BANK0_LIMIT - (i * BANK_STEP);
+    }
+
+    kmiDeviceExtension.latency_model = KM_LATENCYMODEL_3V;
+    kmiDeviceExtension.vertex_buffer_model = 0;
+    kmiDeviceExtension.slot_state[0] = 0;
+    kmiDeviceExtension.slot_state[1] = SLOT_FREE;
+    kmiDeviceExtension.slot_state[2] = SLOT_FREE;
+    kmiDeviceExtension.slot_state[3] = SLOT_FREE;
+    kmiDeviceExtension.write_slot = 0;
+    kmiDeviceExtension.render_slot = 0;
+    kmiDeviceExtension.ta_slot = 0;
+    kmiDeviceExtension.frame_dma = 0;
+    kmiDeviceExtension.common_modifier = 0;
+    kmiDeviceExtension.frame_dma_wait = 1;
+    kmiDeviceExtension.vertex_base =
+        kmiGetProfileInt("VertexBuffer", "BufferBase", 0xacc00000);
+    kmiDeviceExtension.vertex_size =
+        kmiGetProfileInt("VertexBuffer", "BufferSize", 0x400000);
+    kmiDeviceExtension.polling_ta =
+        kmiGetProfileInt("RENDER", "PoolingTAStatus", 0);
+    kmiDeviceExtension.render_timeout =
+        kmiGetProfileInt("RENDER", "RenderTimeOut", 10);
+    kmiDeviceExtension.vertex_timeout =
+        kmiGetProfileInt("RENDER", "VertexTimeOut", 10);
+    kmiDeviceExtension.vsync_timeout =
+        kmiGetProfileInt("RENDER", "VSYNCTimeOut", 10);
+    kmiDeviceExtension.another_modifier = 0;
+    kmiDeviceExtension.another_modifier_list = 1;
+    kmiDeviceExtension.ta_options = 15;
+    /* @hack redundant: an OR of 0 into ta_options. kmiDeviceExtension is
+     * volatile, so the OR reads the field back and stores it unchanged */
+    kmiDeviceExtension.ta_options |= 0;
+    kmiDeviceExtension.field_offset[0] = 0;
+    kmiDeviceExtension.field_offset[1] = 0;
+    kmiInitTimer();
+    /* @hack redundant: the call in a loop of one pass, which keeps it a JSR */
+    do {
+        kmiInitRenderer();
+    } while (0);
+}
+#endif
 
 void kmiReleaseHardware(void)
 {

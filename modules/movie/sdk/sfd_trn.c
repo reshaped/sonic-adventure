@@ -203,21 +203,37 @@ static void sftrn_BuildUser(struct sfd_handle *hn, const struct sfd_trif **trif)
 static void sftrn_ConnTrnBuf0(struct sfd_handle *hn, Sint32 trno, Sint32 bufno)
 {
     sftrn_ConnTrnBuf(hn, trno, 0, bufno);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: SHC 5.1 keeps the BRA after the tail call */
+    return; /* NOLINT(readability-redundant-control-flow) */
+#endif
 }
 
 static void sftrn_ConnTrnBufV(struct sfd_handle *hn, Sint32 trno, Sint32 bufno)
 {
     sftrn_ConnTrnBuf(hn, trno, SFD_SYS_VIDEO, bufno);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: SHC 5.1 keeps the BRA after the tail call */
+    return; /* NOLINT(readability-redundant-control-flow) */
+#endif
 }
 
 static void sftrn_ConnTrnBufA(struct sfd_handle *hn, Sint32 trno, Sint32 bufno)
 {
     sftrn_ConnTrnBuf(hn, trno, SFD_SYS_AUDIO, bufno);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: SHC 5.1 keeps the BRA after the tail call */
+    return; /* NOLINT(readability-redundant-control-flow) */
+#endif
 }
 
 static void sftrn_ConnTrnBufU(struct sfd_handle *hn, Sint32 trno, Sint32 bufno)
 {
     sftrn_ConnTrnBuf(hn, trno, SFD_SYS_USER, bufno);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: SHC 5.1 keeps the BRA after the tail call */
+    return; /* NOLINT(readability-redundant-control-flow) */
+#endif
 }
 
 static void sftrn_ConnTrnBuf(struct sfd_handle *hn, Sint32 trno, Sint32 out,
@@ -252,6 +268,7 @@ static void sftrn_ConnBufTrn(struct sfd_handle *hn, Sint32 bufno, Sint32 trno)
     trn->ibuf = bufno;
 }
 
+#if REGION <= REGION_JAPAN
 /* call slot of each of the handle's stages, with hn, until one returns an
  * error. the video decoder, post-decoder and output stages are skipped while
  * SFD_COND_VIDEO is 0, and the audio ones while SFD_COND_AUDIO is. returns
@@ -296,6 +313,34 @@ Sint32 SFTRN_CallTrSetup(struct sfd_handle *hn, Sint32 slot)
     }
     return err;
 }
+#else
+/* call slot of each of the handle's stages, with hn, until one returns an
+ * error. returns that error or 0 */
+Sint32 SFTRN_CallTrSetup(struct sfd_handle *hn, Sint32 slot)
+{
+    Sint32 err = 0;
+    Sint32 i;
+    struct sfd_trn *trns;
+    struct sfd_trn *trn;
+    const struct sfd_trif *trif;
+    const sfd_trfn *fn;
+
+    trns = hn->trntbl.trn;
+    trn = trns;
+    for (i = 0; i < SFD_TR_MAX; i++, trn++) {
+        trif = trn->trif;
+        if (trif == NULL) {
+            continue;
+        }
+        fn = trif->fn;
+        err = fn[slot](hn, 0, 0, 0);
+        if (err != 0) {
+            break;
+        }
+    }
+    return err;
+}
+#endif
 
 /* call slot of stage trno with hn, arg1 and arg2, and return its result. for a
  * stage the handle lacks, it returns 0 */
@@ -359,3 +404,19 @@ Bool SFTRN_GetTermFlg(struct sfd_handle *hn, Sint32 trno)
     trn = &trntbl->trn[trno];
     return trn->term;
 }
+
+#if REGION > REGION_JAPAN
+Bool SFTRN_IsSetup(struct sfd_handle *hn, Sint32 trno)
+{
+    struct sftrn_tbl *trntbl;
+    struct sfd_trn *trn;
+
+    trntbl = &hn->trntbl;
+    trn = &trntbl->trn[trno];
+    if (trn->trif == NULL) {
+        return FALSE;
+    }
+    return TRUE;
+}
+
+#endif

@@ -14,8 +14,13 @@
 #include "system/texture.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT burning_bow_object;
 extern NJS_OBJECT burning_bow_arrow_object;
+#else
+extern NJS_OBJECT burning_bow_object[];
+extern NJS_OBJECT burning_bow_arrow_object[];
+#endif
 
 /* an arrow's extra */
 struct arrow_extra {
@@ -147,11 +152,15 @@ static void burning_bow_arrow_draw(struct task *task)
     njTranslateV(NULL, &work->pos);
     texture_set_stage();
     TURN_VIA(njRotateY, work->ang.y, ang);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the model read through the object's address, which the
      * pool holds, with MOV.L @(4,R4),R4 at 0x0c90729a. as
      * burning_bow_arrow_object.model, the pool holds the field's address,
      * and 6 of 33 words differ */
     draw_model((&burning_bow_arrow_object)->model);
+#else
+    draw_model(burning_bow_arrow_object->model);
+#endif
     njPopMatrix(1);
 }
 
@@ -172,11 +181,15 @@ static void burning_bow_draw(struct task *task)
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateY, work->ang.y, ang);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the model read through the object's address, which the
      * pool holds, with MOV.L @(4,R4),R4 at 0x0c907356. as
      * burning_bow_object.model, the pool holds the field's address, and 6 of
      * 32 words differ */
     draw_model((&burning_bow_object)->model);
+#else
+    draw_model(burning_bow_object->model);
+#endif
     njPopMatrix(1);
 }
 

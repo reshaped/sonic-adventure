@@ -300,6 +300,14 @@ static void gacha_machine_launch(struct task *task)
     launch.ang_y = work->ang.y;
     launch.ground = FLOOR(work);
     njCalcPoint(NULL, &launch.pos, &launch.pos);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a dead copy of the call puts njCalcVector in r11 and
+     * njCalcPoint in r10 (US 0x0c90f87a); without it, 12 of 289 words
+     * differ */
+    if (0) {
+        njCalcVector(NULL, &launch.speed, &launch.speed);
+    }
+#endif
     njCalcVector(NULL, &launch.speed, &launch.speed);
     gacha_robot_launch(task, &launch);
     ang = RANDOM_ANGLE();

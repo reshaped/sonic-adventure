@@ -89,14 +89,33 @@ void MPVCMC_InitObj(struct mpv_obj *mpv)
 {
     MPVMC_Init(&mpv->mc);
     mpvcmc_InitMcOiTa(mpv);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: SHC 5.1 keeps the BRA to the function's end after the
+     * call (BRA at 0x8cedaa0e) */
+    return; /* NOLINT(readability-redundant-control-flow) */
+#endif
 }
 
+#if REGION > REGION_JAPAN
+/* the sub_at of an output: from the Y blocks on with MPV_COND_Y16 set, none
+ * otherwise */
+#define SUB_AT(mpv) ((mpv)->cond[MPV_COND_Y16] == 0 ? -1 : 4)
+
+#endif
 /* aim every ta destination at mb_work's first 64 bytes, rows 8 apart */
 static void mpvcmc_InitMcOiTa(struct mpv_obj *mpv)
 {
+#if REGION <= REGION_JAPAN
     struct mpv_out_block *out = mpv->ta;
+#else
+    struct mpv_out *ta = &mpv->ta;
+    struct mpv_out_block *out = ta->blk;
+#endif
     Uint8 *pred = mpv->mb_work;
 
+#if REGION > REGION_JAPAN
+    ta->sub_at = SUB_AT(mpv);
+#endif
     out[0].start = pred;
     out[1].start = pred;
     out[2].start = pred;
@@ -113,11 +132,19 @@ static void mpvcmc_InitMcOiTa(struct mpv_obj *mpv)
 
 void MPVCMC_InitMcOiRt(struct mpv_obj *mpv)
 {
+#if REGION <= REGION_JAPAN
     struct mpv_out_block *out = mpv->rt;
+#else
+    struct mpv_out *rt = &mpv->rt;
+    struct mpv_out_block *out = rt->blk;
+#endif
     struct mpv_request *request = &mpv->request;
     struct mpv_frame *frame = &request->second;
     Sint32 pitch;
 
+#if REGION > REGION_JAPAN
+    rt->sub_at = SUB_AT(mpv);
+#endif
     pitch = frame->c_pitch;
     out[0].pitch = pitch;
     out[1].pitch = pitch;
@@ -128,6 +155,18 @@ void MPVCMC_InitMcOiRt(struct mpv_obj *mpv)
     out[5].pitch = pitch;
 }
 
+#if REGION > REGION_JAPAN
+void MPVCMC_SetCcnt(struct mpv_obj *mpv)
+{
+    struct mpv_out *ta = &mpv->ta;
+    struct mpv_out *rt = &mpv->rt;
+    Sint32 sub_at = SUB_AT(mpv);
+
+    ta->sub_at = sub_at;
+    rt->sub_at = sub_at;
+}
+
+#endif
 /* the code goes in section PSGSFD00, beside the assembly it calls */
 #pragma section SFD00
 
@@ -138,6 +177,9 @@ void MPVCMC_IntraRt(struct mpv_obj *mpv)
     struct mpv_request *request;
     struct mpv_frame *frame;
     struct mpv_mb_offset ofs;
+#if REGION > REGION_JAPAN
+    struct mpv_out *rt;
+#endif
     struct mpv_out_block *out;
     Sint32 y_pitch;
 
@@ -146,8 +188,14 @@ void MPVCMC_IntraRt(struct mpv_obj *mpv)
     (void)&write;
     set_imask(IMASK_ALL);
     request = &mpv->request;
+#if REGION <= REGION_JAPAN
     out = mpv->rt;
     frame = &request->second;
+#else
+    frame = &request->second;
+    rt = &mpv->rt;
+    out = rt->blk;
+#endif
     write = request->output;
     request->output = write + MPV_MB_BYTES;
     SQ_REDIRECT(write);
@@ -162,7 +210,11 @@ void MPVCMC_IntraRt(struct mpv_obj *mpv)
     out[3].start = out[2].start + 8;
     out[4].start = out[2].start + (y_pitch * 8);
     out[5].start = out[4].start + 8;
+#if REGION <= REGION_JAPAN
     MPVACMC_OutputIntra6blk(mpv->blocks[0], write, out, mpv->clip);
+#else
+    MPVACMC_OutputIntra6blk(mpv->blocks[0], write, rt, mpv->clip);
+#endif
     set_imask(imask);
 }
 
@@ -180,7 +232,11 @@ void MPVCMC_IntraTa(struct mpv_obj *mpv)
     write = request->output;
     request->output = write + MPV_MB_BYTES;
     SQ_REDIRECT(write);
+#if REGION <= REGION_JAPAN
     MPVACMC_OutputIntra6blk(mpv->blocks[0], write, mpv->ta, mpv->clip);
+#else
+    MPVACMC_OutputIntra6blk(mpv->blocks[0], write, &mpv->ta, mpv->clip);
+#endif
     set_imask(imask);
 }
 

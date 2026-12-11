@@ -320,9 +320,15 @@ KMINT32 kmiFBControl(KMINT32 width, KMINT32 height, KMBPPMODE bpp,
                 setup.modulus = (width * bits / 32) + 1;
                 setup.lines -= 2;
                 break;
+#if REGION <= REGION_JAPAN
             case 0:
             case KM_DSPMODE_INTERLACE:
             case KM_DSPMODE_HEIGHT_480:
+#else
+            case KM_DSPMODE_HEIGHT_480:
+            case 0:
+            case KM_DSPMODE_INTERLACE:
+#endif
                 kmiDeviceExtension.field_offset[0] = 0;
                 kmiDeviceExtension.field_offset[1] = 0;
                 setup.vscale = 0x800;

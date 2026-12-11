@@ -9,11 +9,24 @@
 #include "shared/light.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 58
 #define TEXT_2_LENGTH 54
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 69
+#define TEXT_4_LENGTH 51
+#define TEXT_5_LENGTH 69
+#define TEXT_6_LENGTH 55
+#define TEXT_7_LENGTH 49
+#define TEXT_8_LENGTH 47
+#define TEXT_9_LENGTH 63
+#define TEXT_10_LENGTH 36
+#endif
 #include "ev016b/script/text.inc"
 
 /* @hack type: ev016b_knuckles_action_0 declared as an array, which script.c
@@ -32,6 +45,18 @@ static struct event_path_point ev016b_light_points[483] = {
 
 static struct event_path ev016b_light_path = {483, ev016b_light_points};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev016b_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev016b_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev016b_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev016b_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev016b_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev016b_messages[TEXT_LANGUAGES] = {
+    ev016b_japanese_messages, ev016b_english_messages, ev016b_french_messages,
+    ev016b_spanish_messages, ev016b_german_messages};
+
+#endif
 static struct task *ev016b_light = NULL;
 
 void ev016b_script(int phase)
@@ -65,8 +90,13 @@ void ev016b_script(int phase)
                                   0.0F, 4.5F, 0.0F, 0);
         event_camera_orbit(EVENT_EASE_LINEAR, 250, event_get_player(0), 8.0F, 0,
                            0x5555, 0, 0, -0xc71b, 0, 16.0F, 16.0F);
+#if REGION <= REGION_JAPAN
         event_voice_play(475);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1625);
+        event_message_wait(0, ev016b_messages[text_language][0]);
+#endif
         ev016b_light =
             event_light_create(event_get_player(0)->work->pos.x + 7.535F,
                                event_get_player(0)->work->pos.y + 27.0F,
@@ -87,7 +117,11 @@ void ev016b_script(int phase)
         event_camera_set_pos(EVENT_EASE_SMOOTH, 150, 1308.79F, 8.46F, -288.44F);
         event_camera_set_ang(EVENT_EASE_SMOOTH, 150, 0xfa3a, 0x38e4, 0);
         event_wait(30);
+#if REGION <= REGION_JAPAN
         event_message_wait(0, TEXT_2);
+#else
+        event_message_wait(0, ev016b_messages[text_language][1]);
+#endif
         event_wait(5);
         event_sound_start(0, SE_TIKAL_CHIME, 1800);
         event_sound_fade_volume(0, -80, 80);

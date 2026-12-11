@@ -23,6 +23,9 @@
 #include "progress/progress.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/loader.h"
 #include "system/math.h"
 #include "system/task.h"
@@ -307,12 +310,72 @@ static struct walker_kind walker_kinds[2] = {
     {WALKER_MOVE_SET, 7.15F, 11.8F, 0.3F, WALKER_SHAPE(7.0F, 3.8F, 5.1F)},
 };
 
+#if REGION <= REGION_JAPAN
 /* each character's message file, by character number. Eggman and Tikal have
  * none */
 static char *message_files[CHARACTER_COUNT] = {
     "mr_mes_s.bin", NULL,           "mr_mes_m.bin", "mr_mes_k.bin",
     NULL,           "mr_mes_a.bin", "mr_mes_e.bin", "mr_mes_b.bin",
 };
+#else
+#define TEXT_1_LENGTH 14
+#define TEXT_2_LENGTH 14
+#define TEXT_3_LENGTH 14
+#define TEXT_4_LENGTH 14
+#define TEXT_5_LENGTH 14
+#define TEXT_6_LENGTH 14
+#define TEXT_7_LENGTH 14
+#define TEXT_8_LENGTH 14
+#define TEXT_9_LENGTH 14
+#define TEXT_10_LENGTH 14
+#define TEXT_11_LENGTH 14
+#define TEXT_12_LENGTH 14
+#define TEXT_13_LENGTH 14
+#define TEXT_14_LENGTH 14
+#define TEXT_15_LENGTH 14
+#define TEXT_16_LENGTH 14
+#define TEXT_17_LENGTH 14
+#define TEXT_18_LENGTH 14
+#define TEXT_19_LENGTH 14
+#define TEXT_20_LENGTH 14
+#define TEXT_21_LENGTH 14
+#define TEXT_22_LENGTH 14
+#define TEXT_23_LENGTH 14
+#define TEXT_24_LENGTH 14
+#define TEXT_25_LENGTH 14
+#define TEXT_26_LENGTH 14
+#define TEXT_27_LENGTH 14
+#define TEXT_28_LENGTH 14
+#define TEXT_29_LENGTH 14
+#define TEXT_30_LENGTH 14
+#define TEXT_31_LENGTH 14
+#define TEXT_32_LENGTH 14
+#define TEXT_33_LENGTH 14
+#define TEXT_34_LENGTH 14
+#define TEXT_35_LENGTH 14
+#include "adv02/crowd/text.inc"
+
+/* each character's message file in each text language, by character number.
+ * the Last Story's file takes Eggman's place, and Tikal has none */
+#define MESSAGE_FILE_LAST_STORY CHARACTER_EGGMAN
+static char *message_files[TEXT_LANGUAGES][CHARACTER_COUNT] = {
+    {TEXT_1, TEXT_2, TEXT_3, TEXT_4, NULL, TEXT_5, TEXT_6, TEXT_7},
+    {TEXT_8, TEXT_9, TEXT_10, TEXT_11, NULL, TEXT_12, TEXT_13, TEXT_14},
+    {TEXT_15, TEXT_16, TEXT_17, TEXT_18, NULL, TEXT_19, TEXT_20, TEXT_21},
+    {TEXT_22, TEXT_23, TEXT_24, TEXT_25, NULL, TEXT_26, TEXT_27, TEXT_28},
+    {TEXT_29, TEXT_30, TEXT_31, TEXT_32, NULL, TEXT_33, TEXT_34, TEXT_35},
+};
+
+/* the field's script table in each text language, which
+ * mystic_ruins_messages_load hands to script_set_table */
+static struct script_row *script_tables[TEXT_LANGUAGES] = {
+    (struct script_row *)mystic_ruins_script_table[TEXT_JAPANESE],
+    (struct script_row *)mystic_ruins_script_table[TEXT_ENGLISH],
+    (struct script_row *)mystic_ruins_script_table[TEXT_FRENCH],
+    (struct script_row *)mystic_ruins_script_table[TEXT_SPANISH],
+    (struct script_row *)mystic_ruins_script_table[TEXT_GERMAN],
+};
+#endif
 
 static char *jungle_path_file = "path_mr.bin";
 
@@ -323,15 +386,25 @@ void mystic_ruins_messages_load(void)
     struct task *task;
     struct crowd *crowd;
 
+#if REGION <= REGION_JAPAN
     message_file = event_flags[FLAG_LAST_STORY]
                        ? "mr_mes_l.bin"
                        : message_files[get_character()];
+#else
+    message_file = event_flags[FLAG_LAST_STORY]
+                       ? message_files[text_language][MESSAGE_FILE_LAST_STORY]
+                       : message_files[text_language][get_character()];
+#endif
     if (loader_read_file(message_file, &field_messages) != -1) {
         script_set_lines_table(field_messages.table);
     } else {
         script_set_lines_table(NULL);
     }
+#if REGION <= REGION_JAPAN
     script_set_table((struct script_row *)mystic_ruins_script_table);
+#else
+    script_set_table(script_tables[text_language]);
+#endif
     if ((task = task_create(0, 1, crowd_step)) != NULL) {
         crowd = heap_calloc(1, sizeof(struct crowd));
         if (crowd) {
@@ -703,8 +776,13 @@ static int walker_find_point(struct walker_work *work, NJS_POINT3 *out,
 static void walker_start_walking(struct task *task, struct walker_place *place,
                                  NJS_POINT3 *points, int point)
 {
+#if REGION <= REGION_JAPAN
     struct walker_work *work = WALKER(task);
     struct walker *walker = task->extra;
+#else
+    struct walker *walker = task->extra;
+    struct walker_work *work = WALKER(task);
+#endif
 
     work->pos = points[point];
     walker_aim(place, point, &points[point], &work->pos, place->along,
@@ -757,6 +835,7 @@ static struct walker_place *walker_create(struct task *task, NJS_POINT3 *points,
  * first step only. on a frame's later steps, and on the step it reverses at
  * an end, it returns TRUE. on any other, it returns FALSE once player 0 is
  * beyond the walker's reach, and TRUE otherwise */
+#if REGION <= REGION_JAPAN
 static Bool walker_walk(struct task *task)
 {
     struct walker_work *work = WALKER(task);
@@ -821,6 +900,76 @@ static Bool walker_walk(struct task *task)
     }
     return TRUE;
 }
+#else
+static Bool walker_walk(struct task *task)
+{
+    struct walker_work *work = WALKER(task);
+    struct walker *walker = task->extra;
+    struct walker_kind *kind;
+    struct walker_place *place;
+    struct walker_move *move;
+    NJS_POINT3 *points;
+    NJS_POINT3 pos;
+    Float speed;
+    Float pace;
+    Float distance2;
+    int point;
+    int next;
+    Float along;
+
+    if (frame_step) {
+        return TRUE;
+    }
+    place = walker->place;
+    /* @hack redundant: a never-run store of the stride, which loads the
+     * stride's 1.0F into FR13 ahead of the kind's speed (FLDI1 FR13 at
+     * 0x0c91262e); without it, the FLDI1 follows the speed's load and 14 of
+     * 210 words differ */
+    if (0) {
+        walker->kind->speed = WALK_STRIDE;
+    }
+    kind = walker->kind;
+    speed = kind->speed * WALK_STRIDE;
+    point = place->point;
+    move = &walker->kind->moves[walker->move];
+    points = work->points;
+    if ((place->way == 1 && place->along >= point) ||
+        (place->way != 1 && point >= place->along)) {
+        if ((next = walk_next_point(point, place->way, work->count)) < 0) {
+            place->way = -place->way;
+            along = place->along + place->way;
+            walker_head_for(work, place, walker, along);
+            return TRUE;
+        }
+        walker_aim(place, next, &points[next], &work->pos, place->along, speed);
+        place->point = next;
+    }
+    pace = place->pace;
+    /* @hack redundant: a never-run test of pace, which gives pace FR15 and
+     * speed FR14 (0x0c9126be, 0x0c912632), as the image has them; without it,
+     * the two trade and 15 of 210 words differ */
+    if (0) {
+        if (pace) {
+        }
+    }
+    walker_go(&work->pos, &place->target, &work->ang_y, speed * pace,
+              pace * place->advance);
+    if ((work->frame += MOVE_TIME * (pace * move->speed)) >
+        (Float)move->motion->nbFrame - 1.0F) {
+        work->frame = 0.0F;
+    }
+    place->along += pace * place->advance;
+    player_get_history(0, 0, &pos, NULL);
+    /* @hack spelling: distance2 set through its address, which puts it at sp+4
+     * through R8 (MOV R2,R8 at 0x0c912732, FMOV.S FR0,@R8 at 0x0c91273c);
+     * plain, the function is 34 bytes shorter, and 191 of 210 words differ */
+    *&distance2 = point_distance_squared_across(&pos, &work->pos);
+    if (distance2 > work->reach2) {
+        return FALSE;
+    }
+    return TRUE;
+}
+#endif
 
 /* the next point index in direction way, or -1 past either end of the path */
 static int walk_next_point(int point, int way, int count)
@@ -871,10 +1020,17 @@ static void walker_go(NJS_POINT3 *pos, NJS_POINT3 *target, Angle *ang,
     pos->x -= speed * cosine;
     pos->y += advance * target->y;
     ground = ground_below(pos->x, pos->y + SETTLE_ABOVE, pos->z, &slope);
+#if REGION <= REGION_JAPAN
     if ((ground - pos->y >= 0.0F ? ground - pos->y : pos->y - ground) <
         SETTLE_REACH) {
         pos->y = ground;
     }
+#else
+    if ((ground - pos->y >= 0.0F ? ground - pos->y : -(ground - pos->y)) <
+        SETTLE_REACH) {
+        pos->y = ground;
+    }
+#endif
     pos->z += speed * sine;
     *ang = turned;
 }
@@ -1104,10 +1260,21 @@ static Bool walker_talk(struct task *task)
         work->frame = 0.0F;
     }
     move = &walker->kind->moves[walker->move];
+#if REGION <= REGION_JAPAN
     if ((work->frame += MOVE_TIME * move->speed) >
         (Float)move->motion->nbFrame - 1.0F) {
         work->frame = 0.0F;
     }
+#else
+    /* @hack spelling: the wrap as a ?: with a (void)0 arm, as Station
+     * Square's walker_talk has it, which has SHC load 0.0F for its store
+     * (FLDI0 FR3 at 0x0c912da0); as an if, SHC keeps 0.0F in FR15 for the
+     * function's two stores of it, and 63 of 67 words differ */
+    ((work->frame += MOVE_TIME * move->speed) >
+     (Float)move->motion->nbFrame - 1.0F)
+        ? (void)(work->frame = 0.0F)
+        : (void)0;
+#endif
     return TRUE;
 }
 

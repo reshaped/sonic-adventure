@@ -332,6 +332,7 @@ static void beach_school_destroy(struct task *task)
  * along its speed. one whose speed along z is 0 keeps its old targets. a fish
  * whose schedule is a multiple of 8 decides its course once its timer has
  * run out */
+#if REGION <= REGION_JAPAN
 static void beach_school_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -680,6 +681,369 @@ static void beach_school_run(struct task *task)
     }
     TASK_TIMER(work)++;
 }
+#else
+static void beach_school_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    /* @hack redundant: 12 bytes of frame at sp+68 that no instruction reads or
+     * writes, of a type unknown, declared as a Uint8[12]. they fill out the
+     * frame's 128 bytes, with 48 of saved registers (0x0c9079a4 to 0x0c9079ba)
+     * and 68 of the values the code keeps at sp+0 to sp+67; without them, 3 of
+     * 664 words differ */
+    Uint8 unused[12];
+    Float distance;
+    Float density;
+    int count;
+    struct school_fish *fish;
+    Float player_x;
+    Float player_y;
+    Float player_z;
+    Float camera_x;
+    Float camera_y;
+    Float camera_z;
+    Float limit_x;
+    Float limit_y;
+    Float limit_z;
+    Float x;
+    Float y;
+    Float z;
+    Float vx;
+    Float vy;
+    Float vz;
+    Float squared;
+    Float factor;
+    Float abs_z;
+    Float delta_x;
+    Float delta_y;
+    Float delta_z;
+    int schedule;
+    Sint16 timer;
+    Sint16 pitch_delta;
+    Sint16 yaw_delta;
+    Sint16 heading_delta;
+    struct school_vars *vars;
+    int pitch_step;
+    int yaw_step;
+    Float origin_z;
+#ifdef NONMATCHING
+    struct found_fish *found;
+#endif
+
+    if (placement_try_leave_by(task, LEAVE_RANGE_SQUARED(work))) {
+        return;
+    }
+    if (placement_editing(task)) {
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_ANG_Z), "cnt:");
+        njPrintD(NJM_LOCATION(24, EDITOR_ROW_ANG_Z), (Uint8)work->ang.z, 4);
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_X), "Suisou Scale.x");
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_Y), "Suisou Scale.y");
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_Z), "Suisou Scale.z");
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, work->ang.y);
+        beach_school_draw_tank(&work->scl);
+        njPopMatrix(1);
+        return;
+    }
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z,
+                      njScalor(&work->scl) + 16.0F)) {
+        return;
+    }
+    distance = njDistanceP2P(&camera_work->pos, &work->pos);
+    if (distance > VARS(work)->extent + ALL_WITHIN) {
+        density = (VARS(work)->extent - distance + NONE_FROM) /
+                  ((VARS(work)->extent + NONE_FROM) -
+                   (VARS(work)->extent + ALL_WITHIN));
+        if (density < 0.0F) {
+            density = 0.0F;
+        }
+        vars = VARS(work);
+        /* @hack spelling: the product held in distance, which gives it
+         * distance's FR4 and moves density to FR2 (0x0c907b48 to
+         * 0x0c907b54); as (int)(vars->count * density), 250 of 664 words
+         * differ */
+        /* @hack redundant: active read and dropped, a use the allocator counts,
+         * which gives two of the camera and limit frame slots US's offsets
+         * (0x0c9077e6 to 0x0c9077f4); without it, 81 of 790 words differ */
+        (void)vars->active;
+        distance = vars->count * density;
+        vars->active = (int)distance;
+    } else {
+        vars = VARS(work);
+        vars->active = vars->count;
+    }
+    beach_school_draw(task);
+    if (VARS(work)->active > 0) {
+        count = VARS(work)->active;
+        /* @bug logic: player 0's and the camera's offsets from the
+         * tank's center are in the world's axes (0x0c907b88 to 0x0c907bc6).
+         * the tests below compare them with a fish's pos, in the tank's axes,
+         * unturned. the two agree only while ang.y is 0 */
+        /* @hack spelling: pos.z through a local and pos.x and pos.y read in
+         * place, which gives pos.x, pos.y and pos.z FR6, FR5 and FR4
+         * (0x0c9077e6, 0x0c9077f2, 0x0c9077fe); with pos.x and pos.y through
+         * locals as well, 30 of 790 words differ */
+        player_x = player_work[0]->pos.x - work->pos.x;
+        player_y = player_work[0]->pos.y - work->pos.y;
+        origin_z = work->pos.z;
+        player_z = player_work[0]->pos.z - origin_z;
+        camera_x = camera_work->pos.x - work->pos.x;
+        camera_y = camera_work->pos.y - work->pos.y;
+        camera_z = camera_work->pos.z - origin_z;
+        limit_x = work->scl.x;
+        limit_y = work->scl.y;
+        limit_z = work->scl.z;
+        fish = VARS(work)->fish;
+#ifdef NONMATCHING
+        found = beach_school_claim(task, count);
+#endif
+        /* @hack redundant: a store never run, a use the allocator counts, which
+         * keeps the loop 1580 bytes long as US's; without it, 431 of 790 words
+         * differ */
+        if (0) {
+            VARS(work)->active = count;
+        }
+        /* @hack redundant: self-assignments, reads the allocator counts,
+         * which create the six records of these values here, in this order,
+         * and give each a frame frequency of 3: player_z, player_y,
+         * player_x, limit_x, limit_z and limit_y then take sp+52 down to
+         * sp+32 as US's (0x0c9077e8 to 0x0c90783e); without them, 8 of 790
+         * words differ */
+        /* NOLINTBEGIN(clang-diagnostic-self-assign) */
+        player_z = player_z;
+        player_y = player_y;
+        limit_y = limit_y;
+        limit_z = limit_z;
+        limit_x = limit_x;
+        player_x = player_x;
+        /* NOLINTEND(clang-diagnostic-self-assign) */
+        while (count--) {
+            Float *position;
+            Float *velocity;
+
+#ifdef NONMATCHING
+            if (found != NULL) {
+                found->pos = fish->pos;
+                found->heading = fish->heading;
+                found->yaw = fish->yaw;
+                found->pitch = fish->pitch;
+                found++;
+            }
+#endif
+            /* @hack spelling: the timer before the count; as count +
+             * TASK_TIMER(work), 241 of 790 words differ */
+            schedule = TASK_TIMER(work) + count;
+            /* @hack spelling: the timer loaded, then decremented, which keeps
+             * pos.x in FR5 and the position cursor in R4 (0x0c907b82,
+             * 0x0c907c02); in one statement, 96 of 664 words differ */
+            timer = fish->timer;
+            timer = timer - 1;
+            if (timer <= 0) {
+                timer = 0;
+            }
+            /* @hack spelling: the position and the speed read and written
+             * through cursors, here and below, as the image walks the floats
+             * (0x0c907c0a to 0x0c907c6c, 0x0c907c7c, 0x0c907d3c,
+             * 0x0c907f14); through the members, 47 to 151 of 664 words
+             * differ at each */
+            position = VECTOR_FLOATS(&fish->pos);
+            velocity = VECTOR_FLOATS(&fish->speed);
+            x = *position++;
+            vx = *velocity++;
+            x += vx;
+            y = *position++;
+            vy = *velocity++;
+            y += vy;
+            vz = *velocity;
+            z = *position;
+            z += vz;
+            /* at a wall of the tank, a fish steps back and reverses along
+             * that axis */
+            /* @hack spelling: x = x - vx beside y -= vy, and below y =
+             * y - camera_y beside z -= camera_z, which give y FR5 and z FR6
+             * where a fish decides its course (0x0c90792c, 0x0c907a94 to
+             * 0x0c907aa4); as x -= vx, 24 of 790 words differ, and as y -=
+             * camera_y, 36 */
+            if (_builtin_fabsf(x) >= limit_x) {
+                x = x - vx;
+                vx = -vx;
+            }
+            if (_builtin_fabsf(y) >= limit_y) {
+                y -= vy;
+                vy = -vy;
+            }
+            /* @hack spelling: z = z - vz beside y -= vy, which keeps x, y
+             * and z in FR8, FR9 and FR7 (0x0c907870 to 0x0c907898); as z -=
+             * vz, 34 of 790 words differ */
+            if (_builtin_fabsf(z) >= limit_z) {
+                z = z - vz;
+                vz = -vz;
+            }
+            vy = (vy + LIFT) * DRAG_Y;
+            vz *= DRAG;
+            vx *= DRAG;
+            *velocity = vz;
+            *--velocity = vy;
+            *--velocity = vx;
+            *position = z;
+            *--position = y;
+            *--position = x;
+            /* a far fish stops being far once it is inside CAMERA_NEAR of
+             * the camera. until then, it skips the rest of its step when its
+             * schedule is a multiple of 8. on its other steps, the tests
+             * below read its schedule shifted right by 3 */
+            if (fish->flags & FISH_FAR) {
+                Float dx;
+                Float dy;
+                Float dz;
+
+                position = VECTOR_FLOATS(&fish->pos);
+                dx = camera_x - *position++;
+                dy = camera_y - *position++;
+                dz = camera_z - *position;
+                if ((dx * dx) + (dy * dy) + (dz * dz) < CAMERA_NEAR) {
+                    fish->flags &= ~FISH_FAR;
+                } else if (!(schedule & 7)) {
+                    fish->timer = timer;
+                    fish++;
+                    continue;
+                } else {
+                    schedule >>= 3;
+                }
+            }
+            if (!(schedule & 7)) {
+                position = VECTOR_FLOATS(&fish->pos);
+                x = *position++;
+                y = *position++;
+                z = *position;
+                velocity = VECTOR_FLOATS(&fish->speed);
+                vx = *velocity++;
+                vy = *velocity++;
+                vz = *velocity;
+                if (!timer) {
+                    delta_x = x - player_x;
+                    delta_y = y - player_y;
+                    delta_z = z - player_z;
+                    squared = (delta_x * delta_x) + (delta_y * delta_y) +
+                              (delta_z * delta_z);
+                    /* @hack redundant: a test never run, a read of
+                     * squared the allocator counts twice in the loop,
+                     * which puts squared at sp+16 below camera_y as US's
+                     * (0x0c907974); without it, 5 of 790 words differ */
+                    if (0U) {
+                        if (squared) {
+                        }
+                    }
+                    if (squared < FLEE_RANGE) {
+                        timer = (int)(rand() * (FLEE_WAIT * RAND_SCALE));
+                        /* @hack spelling: factor assigned inside delta_x's
+                         * product, which keeps delta_x at sp+12 and delta_z
+                         * at sp+8 (0x0c90794a to 0x0c9079ca); set in its own
+                         * statement, they trade slots and 12 of 790 words
+                         * differ */
+                        delta_x =
+                            delta_x * (factor = FLEE_SPEED / njSqrt(squared));
+                        delta_y *= factor;
+                        delta_z *= factor;
+                        vx = delta_x;
+                        vy = delta_y;
+                        vz = delta_z;
+                    } else {
+                        Float norm = (vx * vx) + (vy * vy) + (vz * vz);
+
+                        /* a still fish pushes off in a random direction. a
+                         * moving one keeps its course, and becomes far
+                         * outside CAMERA_NEAR of the camera */
+                        if (norm <= STILL_SPEED * STILL_SPEED) {
+                            timer = (int)(rand() * (DECIDE_WAIT * RAND_SCALE));
+                            vx += ((rand() * RAND_SCALE) - 0.5F) * PUSH;
+                            vy += ((rand() * RAND_SCALE) - 0.5F) * PUSH;
+                            vz += ((rand() * RAND_SCALE) - 0.5F) * PUSH;
+                        } else {
+                            /* @hack spelling: x = x - camera_x beside
+                             * z -= camera_z (see the wall tests above); as
+                             * x -= camera_x, 24 of 790 words differ */
+                            x = x - camera_x;
+                            y = y - camera_y;
+                            z -= camera_z;
+                            norm = (x * x) + (y * y) + (z * z);
+                            if (norm > CAMERA_NEAR) {
+                                fish->flags |= FISH_FAR;
+                            }
+                        }
+                    }
+                    /* one decision in fifteen also nudges its speed */
+                    if (rand() * RAND_SCALE < 1.0F / 15.0F) {
+                        vx += ((rand() * RAND_SCALE) - 0.5F) * 0.04F;
+                        vy += ((rand() * RAND_SCALE) - 0.5F) * 0.02F;
+                        vz += ((rand() * RAND_SCALE) - 0.5F) * 0.04F;
+                    }
+                }
+                /* @hack spelling: each store, then the cursor's step, which
+                 * keeps x, y and z in FR9, FR8 and FR7 (0x0c907c0e to
+                 * 0x0c907c18); as *velocity++ stores, 59 of 664 words
+                 * differ */
+                /* @hack redundant: stores never run, two uses each of vx and
+                 * vy the allocator counts, which deal vy FR13 and spill vz
+                 * (0x0c9079c4, 0x0c907a6e, 0x0c907b0e); without them, 77 of
+                 * 790 words differ */
+                if (0U) {
+                    fish->speed.x = vx;
+                    fish->speed.y = vy;
+                }
+                velocity = VECTOR_FLOATS(&fish->speed);
+                *velocity = vx;
+                velocity++;
+                *velocity = vy;
+                velocity++;
+                *velocity = vz;
+            }
+            velocity = VECTOR_FLOATS(&fish->speed);
+            vx = *velocity++;
+            vy = *velocity++;
+            vz = *velocity;
+            abs_z = _builtin_fabsf(vz);
+            if (abs_z > 0.0F && !(schedule & 3)) {
+                fish->target_pitch =
+                    -(int)(atan2f(vy, abs_z) * ANGLE_PER_RADIAN);
+                fish->target_yaw = (int)(atan2f(vx, vz) * ANGLE_PER_RADIAN);
+            }
+            /* @hack spelling: each turn's step worked out in factor, a
+             * statement at a time, both differences first (0x0c907f5c,
+             * 0x0c907f64); as one expression each, 22 of 664 words differ, and
+             * for the heading, 6 */
+            pitch_delta = fish->target_pitch - fish->pitch;
+            yaw_delta = fish->target_yaw - fish->yaw;
+            factor = pitch_delta;
+            factor *= TURN_SHARE;
+            pitch_step = (int)factor;
+            factor = yaw_delta;
+            factor *= TURN_SHARE;
+            yaw_step = (int)factor;
+            fish->pitch += pitch_step;
+            fish->yaw += yaw_step;
+            if (!(schedule & 3)) {
+                heading_delta =
+                    beach_school_heading(&fish->pos, work) - fish->heading;
+                factor = heading_delta;
+                factor *= HEADING_SHARE;
+                fish->heading += (int)factor;
+            }
+            fish->timer = timer;
+            fish++;
+        }
+        /* @hack redundant: a test never run, a read of camera_y the
+         * allocator counts, which gives camera_y sp+20 and camera_x sp+24 as
+         * US's (0x0c907818, 0x0c90780c); without it, 7 of 790 words
+         * differ */
+        if (0U) {
+            if (camera_y) {
+            }
+        }
+    }
+    TASK_TIMER(work)++;
+}
+#endif
 
 /* draw the active fish on a frame's first step, while the tank is in view.
  * each fish turns from its yaw a fifth of the way toward showing the camera

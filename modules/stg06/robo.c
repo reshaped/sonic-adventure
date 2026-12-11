@@ -46,6 +46,14 @@ extern NJS_ACTION robo_b_action;
 #define RADIUS(work) ((work)->scl.z)
 #define ROBO_RADIUS 10.0F
 #define BUKET_RADIUS 5.58F
+#if REGION > REGION_JAPAN
+/* the count of a prop's one collision shape, from its address to its end */
+/* @hack spelling: the count of a prop's one shape written as the distance
+ * from its address to its end, which SHC folds to 1 only after it has given
+ * the step's 1s a register, so each call loads a 1 of its own for
+ * collision_init (MOV #1,R1 at 0x0c90bc10); as 1, 258 of 832 words differ */
+#define ONE_SHAPE(shape) (&(shape) + 1 - &(shape))
+#endif
 
 /* a robot's beat runs from home out to the set file's scale x one way. it runs
  * out to the set file's scale y the other way. O ROBO A's beat runs across its
@@ -669,6 +677,7 @@ void buket_step(struct task *task)
             MODEL(work)->object = &buket_object;
             task->destructor = robo_destroy;
             task->draw = prop_draw;
+#if REGION <= REGION_JAPAN
             /* NOLINTBEGIN(*-redundant-expression,*-literal-conversion) */
             /* @hack redundant: the kind as a select whose condition is
              * constant, which loads collision_init's address just before the
@@ -682,6 +691,10 @@ void buket_step(struct task *task)
                            2.0F ? COLLISION_OBJECT : COLLISION_OBJECT, 1,
                            1.0F ? 1 : 1);
             /* NOLINTEND(*-redundant-expression,*-literal-conversion) */
+#else
+            collision_init(task, &buket_shape, COLLISION_OBJECT,
+                           ONE_SHAPE(buket_shape), ONE_SHAPE(buket_shape));
+#endif
             work->scl.y = work->pos.y;
             if (RADIUS(work) > 0.0F) {
                 SIDE(work) = 1;
@@ -761,6 +774,7 @@ enum box_mode {
 /* O BOX's step. the box slides without tumbling. once the deck is level
  * after a slide, it rights any tilt the set file gave it. it keeps the height
  * it starts at, which the init saves in scl.y */
+#if REGION <= REGION_JAPAN
 void box_step(struct task *task)
 {
     /* @hack redundant: register on work, which gives collision_register's
@@ -862,6 +876,92 @@ void box_step(struct task *task)
         work->pos.y = work->scl.y;
     }
 }
+#else
+void box_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    Angle ang;
+    /* @hack spelling: world_gravity_ang_x read through tilt_x, which loads its
+     * address into R10 ahead of the switch (0x0c90c850); read by name, 206 of
+     * 211 words and 75 of 77 other words differ, and the function ends 32
+     * bytes early */
+    Angle *tilt_x;
+
+    if (placement_try_leave_by(task, BOX_RANGE)) {
+        return;
+    }
+    if (edit_mode) {
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN_VIA(njRotateZ, work->ang.z, ang);
+        TURN_VIA(njRotateX, work->ang.x, ang);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        texture_set_stage();
+        njEasyDrawObject(&box_object);
+        njPopMatrix(1);
+    } else {
+        tilt_x = &world_gravity_ang_x;
+        switch (work->mode) {
+        case BOX_INIT:
+            work->mode = BOX_REST;
+            MODEL(work)->object = &box_object;
+            task->destructor = robo_destroy;
+            task->draw = prop_draw;
+            collision_init(task, &box_shape, COLLISION_OBJECT,
+                           ONE_SHAPE(box_shape), ONE_SHAPE(box_shape));
+            work->scl.y = work->pos.y;
+            if (RADIUS(work) > 0.0F) {
+                SIDE(work) = 1;
+            }
+            RADIUS(work) = BOX_RADIUS;
+            break;
+        case BOX_REST:
+            if (*tilt_x || world_gravity_ang_z) {
+                work->mode = BOX_SLIDE;
+            }
+            prop_draw(task);
+            collision_register(work);
+            break;
+        case BOX_SLIDE:
+            if (!*tilt_x && !world_gravity_ang_z) {
+                work->mode = BOX_RIGHT;
+            } else {
+                work->pos.x += world_gravity.x;
+                work->pos.z += world_gravity.z;
+            }
+            prop_draw(task);
+            collision_register(work);
+            break;
+        case BOX_RIGHT:
+            /* @hack redundant: a never-run copy of the rest mode's store,
+             * a side and the collision call, whose uses put
+             * collision_register in R12 (0x0c90bdee) and 1 in R11
+             * (0x0c90bdf6); without it, 8 of 273 words differ */
+            if (0) {
+                work->mode = BOX_REST;
+                SIDE(work) = 1;
+                collision_register(work);
+            }
+            work->ang.x = angle_approach(work->ang.x, 0, RIGHT_BOX);
+            work->ang.z = angle_approach(work->ang.z, 0, RIGHT_BOX);
+            if (!work->ang.x && !work->ang.z) {
+                work->mode = BOX_REST;
+            }
+            if (*tilt_x || world_gravity_ang_z) {
+                work->mode = BOX_SLIDE;
+            }
+            prop_draw(task);
+            collision_register(work);
+            break;
+        case BOX_STOP:
+        default:
+            break;
+        }
+        robo_keep_in_lane(task);
+        work->pos.y = work->scl.y;
+    }
+}
+#endif
 
 /* the square of the distance from the camera or player 0 within which O UEKI
  * stays */
@@ -919,6 +1019,7 @@ void ueki_step(struct task *task)
             work->mode = UEKI_REST;
             MODEL(work)->object = &ueki_object;
             task->destructor = robo_destroy;
+#if REGION <= REGION_JAPAN
             /* NOLINTBEGIN(*-redundant-expression,*-literal-conversion) */
             /* @hack redundant: the draw as a select whose condition is
              * constant, which loads the call's 1 after the draw's address
@@ -930,6 +1031,11 @@ void ueki_step(struct task *task)
              * mode's in R12; as 1, 57 of 172 words differ */
             collision_init(task, &ueki_shape, COLLISION_OBJECT, 1, 1.0F && 1);
             /* NOLINTEND(*-redundant-expression,*-literal-conversion) */
+#else
+            task->draw = prop_draw;
+            collision_init(task, &ueki_shape, COLLISION_OBJECT,
+                           ONE_SHAPE(ueki_shape), ONE_SHAPE(ueki_shape));
+#endif
             work->scl.y = work->pos.y;
             if (RADIUS(work) > 0.0F) {
                 SIDE(work) = 1;

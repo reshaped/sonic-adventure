@@ -239,12 +239,21 @@ static Bool in_garden(void)
     /* @hack spelling: event_in_control compared with TRUE, CMP/EQ #1
      * (0x8c1178d0). it returns a comparison, 0 or 1. as a plain test, SHC
      * writes TST and 2 of 48 words differ */
+#if REGION <= REGION_JAPAN
     if (player_work[0] != NULL && event_in_control() != TRUE &&
         vmu.game_mode == GAME_MODE_FIELD &&
         (IN_STAGE(STAGE_ALIFE_SS) || IN_STAGE(STAGE_ALIFE_EG) ||
          IN_STAGE(STAGE_ALIFE_MR))) {
         return TRUE;
     }
+#else
+    if (player_work[0] != NULL && event_in_control() != TRUE &&
+        vmu.game_mode == GAME_MODE_FIELD &&
+        (IN_STAGE(STAGE_ALIFE_SS) || IN_STAGE(STAGE_ALIFE_EG) ||
+         IN_STAGE(STAGE_ALIFE_MR) || IN_STAGE(STAGE_ALIFE_RACE))) {
+        return TRUE;
+    }
+#endif
     return FALSE;
 }
 
@@ -574,6 +583,7 @@ static Sint8 puzzle_find_blank(struct vmu_screen *screen)
 
 /* slide the tiles between cell and the blank toward the blank, when the two
  * share a row or a column. TRUE when they slid */
+#if REGION <= REGION_JAPAN
 static Bool puzzle_slide(struct vmu_screen *screen, Sint8 cell)
 {
     Sint8 col;
@@ -625,6 +635,52 @@ static Bool puzzle_slide(struct vmu_screen *screen, Sint8 cell)
     }
     return FALSE;
 }
+#else
+static Bool puzzle_slide(struct vmu_screen *screen, Sint8 cell)
+{
+    Sint8 col;
+    Sint8 row;
+    Sint8 blank;
+    Sint8 blank_col;
+    Sint8 blank_row;
+    Sint8 i;
+
+    col = cell % PUZZLE_SIDE;
+    row = cell / PUZZLE_SIDE;
+    blank = puzzle_find_blank(screen);
+    blank_col = blank % PUZZLE_SIDE;
+    blank_row = blank / PUZZLE_SIDE;
+    if (col == blank_col && row == blank_row) {
+        return FALSE;
+    }
+    if (col == blank_col) {
+        if (row < blank_row) {
+            for (i = blank; i > cell; i -= PUZZLE_SIDE) {
+                screen->tiles[i] = screen->tiles[i - PUZZLE_SIDE];
+            }
+        } else {
+            for (i = blank; i < cell; i += PUZZLE_SIDE) {
+                screen->tiles[i] = screen->tiles[i + PUZZLE_SIDE];
+            }
+        }
+        screen->tiles[i] = screen->blank;
+        return TRUE;
+    } else if (row == blank_row) {
+        if (col < blank_col) {
+            for (i = blank; i > cell; i--) {
+                screen->tiles[i] = screen->tiles[i - 1];
+            }
+        } else {
+            for (i = blank; i < cell; i++) {
+                screen->tiles[i] = screen->tiles[i + 1];
+            }
+        }
+        screen->tiles[i] = screen->blank;
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 /* move the cursor by the pad's presses, and slide from its cell on A. any
  * of BUTTONS_PLAY restarts the countdown */
@@ -807,6 +863,7 @@ static Bool puzzle_timeout(struct vmu_screen *screen)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 static void screen_read_pad(struct vmu_screen *screen)
 {
     int port;
@@ -826,6 +883,39 @@ static void screen_read_pad(struct vmu_screen *screen)
     screen->held = now;
     screen->pressed = (old ^ now) & now;
 }
+#else
+/* the pad port that holds screen's pack, or -1 */
+static int screen_find_port(struct vmu_screen *screen)
+{
+    int port;
+
+    port = 0;
+    while (port < SCREENS && pad_ports[port] != screen->port) {
+        port++;
+    }
+    if (port == SCREENS) {
+        return -1;
+    }
+    return port;
+}
+
+static void screen_read_pad(struct vmu_screen *screen)
+{
+    int port;
+    Sint32 old;
+    Sint32 now;
+
+    old = screen->held;
+    port = screen_find_port(screen);
+    if (port == -1) {
+        now = 0;
+    } else {
+        now = per_info[port]->on;
+    }
+    screen->held = now;
+    screen->pressed = (old ^ now) & now;
+}
+#endif
 
 /* @hack spelling: puzzle_begin, a helper SHC expands, whose parameter keeps
  * a copy of screen in the frame across screen_seed's call (MOV.L R14,@R15 at
@@ -858,6 +948,7 @@ static void screen_step(struct vmu_screen *screen)
         }
         break;
     case SCREEN_CHOOSE:
+#if REGION <= REGION_JAPAN
         /* port a's screen shows the game, and c's and d's the puzzle once
          * start is pressed. b's shows nothing */
         switch (screen->port) {
@@ -888,6 +979,36 @@ static void screen_step(struct vmu_screen *screen)
             }
         }
         return;
+#else
+        /* the first pad's screen shows the game, and c's and d's the puzzle
+         * once start is pressed. a's and b's otherwise show nothing */
+        if (pad_ports[0] == screen->port) {
+            if (garden_enter(screen)) {
+                return;
+            }
+            if (chao_enter(screen)) {
+                return;
+            }
+            if (logo_show(screen)) {
+                return;
+            }
+            return;
+        }
+        switch (screen->port) {
+        case PORT_A:
+            return;
+        case PORT_B:
+            return;
+        case PORT_C:
+        case PORT_D:
+            if (screen->pressed & PDD_DGT_ST) {
+                vmu_clear(screen->pixels[0]);
+                screen->mode = PUZZLE_TITLE;
+            }
+            return;
+        }
+        /* @bug logic: a port past d falls into SCREEN_LOGO */
+#endif
     case SCREEN_LOGO:
         if (chao_enter(screen)) {
             break;

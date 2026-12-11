@@ -107,6 +107,9 @@ static void windy_swirl_piece_step(struct task *task)
         work->pos.x = 0.0F;
         work->pos.z = 0.0F;
         PIECE(work)->angle = (int)(random * 360.0F);
+#if REGION > REGION_JAPAN
+        task->draw = windy_swirl_piece_draw;
+#endif
         break;
     case SWIRL_RUN:
         if (draw_in_view(work->pos.x, work->pos.y, work->pos.z, 3.0F)) {

@@ -748,6 +748,7 @@ static void warp_draw_at(struct task_work *work)
     } else {
         if (work->flags & WARP_OPEN) {
             draw_tree(VARS(work)->emblem);
+#if REGION <= REGION_JAPAN
             if (work->flags & WARP_GLOW) {
                 work->flags &= ~WARP_GLOW;
                 draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
@@ -755,6 +756,19 @@ static void warp_draw_at(struct task_work *work)
                 work->flags |= WARP_GLOW;
                 draw_set_material(-0.5F, 0.0F, 0.0F, 0.0F);
             }
+#else
+            if (work->flags & WARP_GLOW) {
+                if (!stage_paused()) {
+                    work->flags &= ~WARP_GLOW;
+                }
+                draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+            } else {
+                if (!stage_paused()) {
+                    work->flags |= WARP_GLOW;
+                }
+                draw_set_material(-0.5F, 0.0F, 0.0F, 0.0F);
+            }
+#endif
             draw_tree(VARS(work)->glow);
         }
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);

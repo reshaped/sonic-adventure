@@ -109,8 +109,13 @@ static void act_menu_step(struct task *task)
     case DEBUG_MENU_MOVE:
         break;
     case DEBUG_MENU_DONE:
+#if REGION <= REGION_JAPAN
     case DEBUG_MENU_CLOSE:
     case DEBUG_MENU_START:
+#else
+    case DEBUG_MENU_START:
+    case DEBUG_MENU_CLOSE:
+#endif
         task_kill(task);
         break;
     }

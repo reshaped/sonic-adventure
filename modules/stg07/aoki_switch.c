@@ -241,6 +241,11 @@ static void aoki_switch_run(struct task *task)
     }
     if (!placement_editing(task)) {
         switch (VARS(work)->kind) {
+#if REGION > REGION_JAPAN
+        case SWITCH_TOGGLE:
+            aoki_switch_toggle(task);
+            break;
+#endif
         case SWITCH_PUSH:
             aoki_switch_push(task);
             break;
@@ -250,7 +255,9 @@ static void aoki_switch_run(struct task *task)
         case SWITCH_ON_ONLY:
             aoki_switch_on_only(task);
             break;
+#if REGION <= REGION_JAPAN
         case SWITCH_TOGGLE:
+#endif
         default:
             aoki_switch_toggle(task);
             break;

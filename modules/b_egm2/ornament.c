@@ -412,6 +412,7 @@ static void lamps_draw(struct task *task)
     draw_control_save();
     draw_attr_save();
     object = &lamps_object;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run block of tests of object, which gives object
      * the image's register, R14 (0x0c907efe, 0x0c907f16); without it, R12, R13
      * and R14 rotate and 16 of 330 words differ */
@@ -423,6 +424,7 @@ static void lamps_draw(struct task *task)
         if (object) {
         }
     }
+#endif
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x - ornament_object.pos[0],
                 work->pos.y - ornament_object.pos[1],

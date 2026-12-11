@@ -1,0 +1,52 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0047.PRS, Tails' story: Tails takes off in the Tornado 2 to join Sonic
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb872dc
+C          0x0cb872dc  0x0cb87e5c
+D          0x0cb87e5c  0x0cba78a4
+B          0x0cba78a4  0x0cba78dc
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0047/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0047/script.c                 P        0x0cb80020  0x0cb80ec0
+events/ev0047/script.c                 C        0x0cb872dc  0x0cb879e0
+events/ev0047/script.c                 D        0x0cb87e5c  0x0cb9ab30
+events/ev0047/script.c                 B        0x0cba78a4  0x0cba78dc
+events/shared/sprite.c                 P        0x0cb80ec0  0x0cb817a0
+events/shared/sprite.c                 C        0x0cb879f0  0x0cb87a6f
+events/shared/sprite.c                 D        0x0cba70a0  0x0cba7340
+events/shared/move.c                   P        0x0cb817a0  0x0cb82a00
+events/shared/move.c                   D        0x0cba7340  0x0cba7368
+# retarget: not placed: events/shared/mover.c                 P        0x0cb820b0  0x0cb82848
+events/shared/fade.c                   P        0x0cb82a00  0x0cb82bc0
+events/shared/fade.c                   D        0x0cba7368  0x0cba7388
+# follows fade.c with no fill; as one file, the code runs 4 bytes shorter. 9,875 of its 11,772 bytes differ
+events/shared/path_editor.c            P        0x0cb82bc0  0x0cb85aa0
+events/shared/path_editor.c            C        0x0cb87a70  0x0cb87e40
+events/shared/path_editor.c            D        0x0cba7388  0x0cba7894
+# follows path_editor.c with no fill; as one file, the code runs 4 bytes longer. 931 of its first 12,340 bytes differ
+events/shared/sound.c                  P        0x0cb85aa0  0x0cb85ec0
+events/shared/sound.c                  D        0x0cba7894  0x0cba78a0
+events/shared/stopwatch.c              P        0x0cb85ec0  0x0cb860a0
+events/shared/stopwatch.c              C        0x0cb87e40  0x0cb87e59
+events/shared/stopwatch.c              D        0x0cba78a0  0x0cba78a4
+events/shared/sdk/sscanf.c             P        0x0cb860a0  0x0cb860dc
+events/shared/sdk/strchr.c             P        0x0cb860dc  0x0cb860f8
+events/shared/sdk/_fmtin.c             P        0x0cb860f8  0x0cb86f78
+events/shared/sdk/_stf.c               P        0x0cb86f78  0x0cb87004
+events/shared/sdk/_calcfpow.c          P        0x0cb87004  0x0cb871c4
+events/shared/sdk/_calcint.c           P        0x0cb871c4  0x0cb87270
+events/shared/sdk/_packf.c             P        0x0cb87270  0x0cb872dc
+# the names of the textures that the texture name table at 0x0cba3bec in this object's data names: the table at 0x0cba3bec starts off 8, straight after an action at 0x0cba3be4, so it shares that item's object. the names and the data from 0x0cba3bd8 to 0x0cba3bf8 in D are the least those joins make one object's, and this source holds no more. script.c's code reads ev0047_emerald_texlist, which names the table at 0x0cba3bec. they start on 8 after script.c's constants, 4 bytes past where script.c's next string would start on 4, and end 1 byte short of sprite.c's constants, which begin on 8 where the names' next string would. they are script.c's, whose code reads ev0047_tails_action_4, were the 4 bytes before them and the data from its own data to the table its too; head.c's, whose object holds the event's head, were that object to hold them too; or an object's of data alone, as built here. sprite.c can't hold them: it links in events without them. the 4 bytes of 0xff before them are script.c's padding or data, or the linker's fill; the byte of 0xff after them is this object's data or the linker's fill: not padding, as its next item on 4 would start where sprite.c's constants do. nothing points into the 4 bytes before them and the byte after them, and the fill rule takes them as the linker's fill
+events/ev0047/tails_action_4.c         C        0x0cb879e0  0x0cb879ef
+# its data, from 0x0cba3bd8 to 0x0cba3bf8: the table that names its constants and the items the note on them joins, typed as the generated rows had them, with bodies. it starts on 8 straight after the generated data. it ends on 8 straight before the generated data, so the bytes don't say whether its object runs on into the generated data before it and the generated data after it. the generated data after it names this source's ev0047_emerald_textures through symbols.txt
+events/ev0047/tails_action_4.c         D        0x0cba45a0  0x0cba45c0
+#
+# generated data ranges
+gen/ev0047/d_0cb9ab30.c                D        0x0cb9ab30  0x0cba45a0
+gen/ev0047/d_0cba45c0.c                D        0x0cba45c0  0x0cba70a0

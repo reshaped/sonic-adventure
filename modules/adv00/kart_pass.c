@@ -21,10 +21,26 @@
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/texture.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 59
 #define TEXT_2_LENGTH 34
+#else
+#define TEXT_1_LENGTH 60
+#define TEXT_2_LENGTH 35
+#define TEXT_3_LENGTH 51
+#define TEXT_4_LENGTH 28
+#define TEXT_5_LENGTH 55
+#define TEXT_6_LENGTH 30
+#define TEXT_7_LENGTH 57
+#define TEXT_8_LENGTH 32
+#define TEXT_9_LENGTH 49
+#define TEXT_10_LENGTH 31
+#endif
 #include "adv00/kart_pass/text.inc"
 
 extern NJS_OBJECT kart_pass_object;
@@ -32,6 +48,11 @@ extern NJS_OBJECT kart_pass_object;
 /* player 0's held kind while carrying the pass */
 #define HELD_KART_PASS 4
 
+#if REGION > REGION_JAPAN
+/* the steps each line of the line on finding the pass shows */
+#define FOUND_LINE_STEPS 180
+
+#endif
 /* music played when the pass opens a way */
 #define MUSIC_OPENED MUSIC_ITEM1
 
@@ -88,6 +109,7 @@ static struct collision_shape kart_pass_shapes[] = {
 };
 /* clang-format on */
 
+#if REGION <= REGION_JAPAN
 static char *kart_pass_found[] = {
     TEXT_1,
     NULL,
@@ -96,6 +118,29 @@ static char *kart_pass_welcome[] = {
     TEXT_2,
     NULL,
 };
+#else
+/* the line on finding the pass, and the circuit's welcome, in each
+ * language */
+static char *kart_pass_found_japanese[] = {TEXT_1, NULL};
+static char *kart_pass_welcome_japanese[] = {TEXT_2, NULL};
+static char *kart_pass_found_english[] = {TEXT_3, NULL};
+static char *kart_pass_welcome_english[] = {TEXT_4, NULL};
+static char *kart_pass_found_french[] = {TEXT_5, NULL};
+static char *kart_pass_welcome_french[] = {TEXT_6, NULL};
+static char *kart_pass_found_spanish[] = {TEXT_7, NULL};
+static char *kart_pass_welcome_spanish[] = {TEXT_8, NULL};
+static char *kart_pass_found_german[] = {TEXT_9, NULL};
+static char *kart_pass_welcome_german[] = {TEXT_10, NULL};
+static char **kart_pass_found[TEXT_LANGUAGES] = {
+    kart_pass_found_japanese, kart_pass_found_english, kart_pass_found_french,
+    kart_pass_found_spanish,  kart_pass_found_german,
+};
+static char **kart_pass_welcome[TEXT_LANGUAGES] = {
+    kart_pass_welcome_japanese, kart_pass_welcome_english,
+    kart_pass_welcome_french,   kart_pass_welcome_spanish,
+    kart_pass_welcome_german,
+};
+#endif
 
 /* once Sonic, Amy and Big have all cleared Twinkle Park, set the
  * CART_PASSPORT flags of Tails, Knuckles and E-102. then return TRUE for those
@@ -216,6 +261,12 @@ static void kart_pass_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#if REGION > REGION_JAPAN
+    /* nothing draws once player 0's task has stopped */
+    if (player_get_task(0)->step == NULL) {
+        return;
+    }
+#endif
     texture_set_stage();
     draw_attr_save();
     draw_attr_set(0, NJD_FLAG_USE_ALPHA);
@@ -235,6 +286,7 @@ static void kart_pass_destroy(struct task *task)
     task->placement->flags &= ~PLACEMENT_HELD;
 }
 
+#if REGION <= REGION_JAPAN
 static void kart_pass_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -380,6 +432,149 @@ static void kart_pass_step(struct task *task)
         }
     }
 }
+#else
+static void kart_pass_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    Uint16 act;
+    int character;
+    int act_copy;
+    Float x;
+    Float z;
+    Float distance;
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    if (placement_editing(task)) {
+        kart_pass_draw(task);
+    } else {
+        act = (Uint8)stage_get_stage_act();
+        character = player_get_character(0);
+        switch (work->mode) {
+        case PASS_PLACED:
+        case PASS_DROPPED:
+            carry_step_small(task);
+            work->ang.y += PASS_SPIN;
+            kart_pass_draw(task);
+            if (work->flags & CARRY_HELD) {
+                player_set_held_kind(0, HELD_KART_PASS);
+                work->mode = PASS_HELD;
+                message_show_timed_for(kart_pass_found[text_language],
+                                       FOUND_LINE_STEPS);
+            }
+            if (work->mode == PASS_DROPPED) {
+                ++work->timer;
+                if (TASK_TIMER(work) > PASS_WAIT) {
+                    task_kill(task);
+                }
+            }
+            kart_pass_draw(task);
+            break;
+        case PASS_HELD:
+            work->ang.y = -player_work[0]->ang.y;
+            carry_step_small(task);
+            kart_pass_draw(task);
+            if (!(work->flags & CARRY_HELD)) {
+                player_set_held_kind(0, 0);
+                work->mode = PASS_DROPPED;
+                task->placement->flags &= ~PLACEMENT_HELD;
+            } else {
+                placement_hold(task);
+                /* @hack spelling: a copy of act, for which SHC keeps act on
+                 * the stack (MOV.W R0,@(4,R15) at 0x0c90de7c) and widens the
+                 * copy once, in R10 (EXTU.W R10,R10 at 0x0c90dfca). tested
+                 * itself, act stays in R10, each test widens it again, and
+                 * 180 of 405 words differ */
+                act_copy = act;
+                if (!kart_pass_circuit_open(character) &&
+                    act_copy == STATION_SQUARE_TWINKLE) {
+                    x = work->pos.x - CIRCUIT_X;
+                    z = work->pos.z - CIRCUIT_Z;
+                    distance = (x * x) + (z * z);
+                    if (distance < CIRCUIT_REACH * CIRCUIT_REACH) {
+                        kart_pass_open_circuit(character);
+                        message_show_timed(kart_pass_welcome[text_language]);
+                        stream_request_interlude(MUSIC_OPENED);
+                        work->timer = 0;
+                    }
+                }
+                if (!kart_pass_elevator_open(character) &&
+                    act_copy == STATION_SQUARE_STATION) {
+                    x = work->pos.x - ELEVATOR_X;
+                    z = work->pos.z - ELEVATOR_Z;
+                    distance = (x * x) + (z * z);
+                    if (distance < ELEVATOR_REACH * ELEVATOR_REACH) {
+                        kart_pass_open_elevator(character);
+                        stream_request_interlude(MUSIC_OPENED);
+                        /* only PASS_SWELLING reads tick and swell_speed, and
+                         * nothing sets that mode, so these stores go unread */
+                        work->tick = 0;
+                        VARS(work)->swell_speed = 0.1F;
+                    }
+                }
+            }
+            kart_pass_draw(task);
+            break;
+        case PASS_SWELLING:
+            work->scl.y += VARS(work)->swell_speed;
+            if (VARS(work)->swell_speed > 0.0F) {
+                if (work->scl.y > 2.0F) {
+                    VARS(work)->swell_speed *= -1.0F;
+                    ++work->tick;
+                }
+            } else if (work->scl.y <= 1.0F) {
+                VARS(work)->swell_speed *= -1.0F;
+                ++work->tick;
+            }
+            if (work->tick > 10) {
+                work->tick = 0;
+                work->scl.y = 1.0F;
+                work->mode = PASS_HELD;
+            }
+            kart_pass_draw(task);
+            break;
+        case PASS_FADING:
+            work->ang.y += 2 * PASS_SPIN;
+            work->scl.y += 0.02F;
+            work->scl.x = 2.0F - work->scl.x;
+            VARS(work)->fade -= 0.005F;
+            if (VARS(work)->fade <= -1.0F) {
+                VARS(work)->fade = -1.0F;
+                work->mode = PASS_GONE;
+            }
+            work->pos.y += 0.15F;
+            kart_pass_draw(task);
+            ++work->timer;
+            if (TASK_TIMER(work) > 6) {
+                NJS_VECTOR speed = {0.0F, 0.0F, 0.0F};
+                Float y;
+
+                speed.x = ((rand() * RAND_SCALE) - 0.5F) * 2.0F;
+                speed.y = ((rand() * RAND_SCALE) - 0.5F) * 2.0F;
+                speed.z = ((rand() * RAND_SCALE) - 0.5F) * 2.0F;
+                y = work->pos.y;
+                work->pos.y += 8.0F;
+                sparkle_create(&work->pos, &speed, 0.3F, 0x38e);
+                work->pos.y = y;
+                work->timer = 0;
+            }
+            break;
+        case PASS_ALREADY_HELD:
+            break;
+        case PASS_GONE:
+            placement_kill(task);
+            break;
+        case PASS_HIDDEN:
+            if (kart_pass_grant_and_check()) {
+                work->mode = PASS_PLACED;
+                task->draw = kart_pass_draw;
+            }
+            break;
+        }
+    }
+}
+#endif
 
 void kart_pass_init(struct task *task)
 {

@@ -487,6 +487,7 @@ static void panel_spark_draw(struct task *task)
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
 }
 
+#if REGION <= REGION_JAPAN
 static void panel_spark_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -497,6 +498,19 @@ static void panel_spark_step(struct task *task)
         panel_spark_draw(task);
     }
 }
+#else
+static void panel_spark_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    /* US ends the spark a step sooner than Japan */
+    if (++work->tick >= (SPARK_FRAMES * 2) - 1) {
+        task_kill(task);
+    } else {
+        panel_spark_draw(task);
+    }
+}
+#endif
 
 static void panel_spark_start(struct task *task)
 {

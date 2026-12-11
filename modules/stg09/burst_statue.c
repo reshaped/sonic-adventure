@@ -820,7 +820,13 @@ static void burst_statue_run(struct task *task)
          * 0x0c916772. through work, SHC increments the mode through R14, an
          * instruction shorter, and 74 of 905 words differ */
         task->work->mode++;
+#if REGION <= REGION_JAPAN
         break;
+#else
+        /* @hack spelling: the switch's last case ends without a break, which
+         * has SHC call collision_register through R3. with one, the call
+         * goes through R2, and 2 of 912 words differ */
+#endif
     }
     collision_register(work);
     if (work->flags & WORLD_TESTED) {

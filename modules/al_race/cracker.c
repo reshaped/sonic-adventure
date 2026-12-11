@@ -247,13 +247,20 @@ static void cracker_step(struct task *task)
         break;
     case CRACKER_FIRE:
         switch (cracker_kind) {
+#if REGION <= REGION_JAPAN
         case CRACKER_NONE:
             break;
+#endif
         case CRACKER_STREAMERS:
             cracker_fire_streamers(task);
             /* fallthrough */
         case CRACKER_CONFETTI:
             cracker_fire_confetti(task);
+#if REGION > REGION_JAPAN
+            /* fallthrough */
+        case CRACKER_NONE:
+            break;
+#endif
         }
         ++work->mode;
         break;

@@ -1,0 +1,12 @@
+datum  ev00bd_japanese_messages  D  0x00000000  4
+datum  ev00bd_english_messages  D  0x00000004  4
+datum  ev00bd_french_messages  D  0x00000008  4
+datum  ev00bd_spanish_messages  D  0x0000000c  4
+datum  ev00bd_german_messages  D  0x00000010  4
+datum  ev00bd_messages  D  0x00000014  20
+datum  ev00bd_floor  D  0x00000028  4
+datum  ev00bd_fade  D  0x0000002c  4
+datum  ev00bd_textures  D  0x00000030  16
+text  TEXT_1  C  0x0000000c  12
+text  TEXT_2  C  0x00000018  7
+text  TEXT_3  C  0x00000020  8

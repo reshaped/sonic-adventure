@@ -3,6 +3,7 @@
 
 #include "enemy/sai_textures.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 5
 #define TEXT_2_LENGTH 5
 #define TEXT_3_LENGTH 5
@@ -30,7 +31,9 @@
 #define TEXT_25_LENGTH 10
 #define TEXT_26_LENGTH 10
 #include "enemy/sai_textures/text.inc"
+#endif
 
+#if REGION <= REGION_JAPAN
 NJS_TEXNAME e_sai_textures[26] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -40,6 +43,9 @@ NJS_TEXNAME e_sai_textures[26] = {
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0}, {TEXT_24, 0, 0},
     {TEXT_25, 0, 0}, {TEXT_26, 0, 0},
 };
+#else
+NJS_TEXNAME e_sai_textures[26] = {0};
+#endif
 NJS_TEXLIST e_sai_texlist = {
 #include "enemy/sai_textures/e_sai_texlist.inc"
 };

@@ -1,0 +1,36 @@
+# EV0169.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0169_head
+0x0cb80020  ev0169_script
+0x0cb803e0  event_light_destroy
+0x0cb803e6  event_light_draw
+0x0cb803ea  event_light_step
+0x0cb8045c  event_light_create
+0x0cb80540  event_sound_destroy
+0x0cb80550  event_sound_step
+0x0cb805f2  event_sound_hold
+0x0cb80652  event_sound_move_volume
+0x0cb80678  event_sound_move_pan
+0x0cb8069e  event_sound_move_pitch
+0x0cb80720  event_sound_init
+0x0cb80748  event_sound_stop_all
+0x0cb807a6  event_sound_start
+0x0cb807e6  event_sound_stop
+0x0cb80826  event_sound_fade_volume
+0x0cb80880  event_sound_fade_pan
+0x0cb808ac  event_sound_fade_pitch
+0x0cb808d8  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0169/script.c:D at +0x0: 0x0cb808e0  ev0169_light_points
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0169/script.c:D at +0x1d80: 0x0cb82660  ev0169_light_path
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0169/script.c:D at +0x1d88: 0x0cb82668  ev0169_light
+0x0cb82938  ev0169_textures
+0x0cb82940  dat_0cb82678
+0x0cb84b5c  ev0169_tails_action_0
+0x0cb86ec0  ev0169_tails_action_1
+0x0cb89788  dat_0cb894c0
+0x0cb89bc8  ev0169_tails_motion_2
+0x0cb89bd4  ev0169_tails_action_2
+0x0cb89bdc  event_sound_count
+0x0cb89be0  event_sounds
+0x0cb89be4  event_sound_next

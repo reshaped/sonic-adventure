@@ -108,6 +108,7 @@ enum shot_mode { SHOT_INIT, SHOT_FLY };
 
 static void cannon_shot_step(struct task *task);
 
+#if REGION <= REGION_JAPAN
 static struct collision_shape cannon_shapes[] = {
     {SHAPE_RECTANGLE,
      0,
@@ -220,6 +221,133 @@ static struct collision_shape cannon_shapes[] = {
      0,
      NULL},
 };
+#else
+#include "adv0100/cannon/values.inc"
+static struct collision_shape cannon_shapes[12] = {
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {3.802F, 17.0F, 9.178F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0x1000, 0},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {9.178F, 17.0F, 3.802F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0x3000, 0},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {9.178F, 17.0F, -3.802F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0x5000, 0},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {3.802F, 17.0F, -9.178F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0x7000, 0},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {-3.802F, 17.0F, -9.178F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0x9000, 0},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {-9.178F, 17.0F, -3.802F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0xb000, 0},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {-9.178F, 17.0F, 3.802F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0xd000, 0},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {-3.802F, 17.0F, 9.178F},
+     5.358F,
+     17.0F,
+     3.0F,
+     {0, 0xf000, 0},
+     0,
+     NULL},
+    {SHAPE_CAPSULE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {0.0F, 27.0F, -20.0F},
+     5.8F,
+     3.0F,
+     0.0F,
+     {0x4000, 0, 0},
+     0,
+     NULL},
+    {SHAPE_CAPSULE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {0.0F, 36.0F, -13.0F},
+     3.0F,
+     5.0F,
+     0.0F,
+     {0, 0, 0x4000},
+     0,
+     NULL},
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_FIRM(PUSH_ALL) | PUSH_ALL,
+     {0.0F, 44.0F, 14.0F},
+     7.0F,
+     7.0F,
+     0.001F,
+     {0, 0, 0},
+     0,
+     NULL},
+    /* a twelfth shape, which all but Sonic collide with: its values come
+     * from the disc */
+    {VALUE_1,
+     VALUE_2,
+     VALUE_3,
+     {VALUE_4, VALUE_5, VALUE_6},
+     VALUE_7,
+     VALUE_8,
+     VALUE_9,
+     {VALUE_10, VALUE_11, VALUE_12},
+     VALUE_13,
+     NULL},
+};
+#endif
 static struct cannon_preset cannon_presets[] = {
     {2, 0, 0x1000, 2.0F, 0},
     {5, 0x8000, 0x2000, 3.0F, 1},
@@ -353,11 +481,19 @@ static void cannon_load_settings(struct task *task)
     struct cannon_work *work = CANNON(task);
     struct cannon_settings *settings = work->settings;
     struct cannon_preset *preset;
+#if REGION <= REGION_JAPAN
     int id;
+#endif
 
+#if REGION <= REGION_JAPAN
     for (preset = cannon_presets; (id = preset->id) != -1 && id != work->ang.z;
          preset++) {
     }
+#else
+    for (preset = cannon_presets; preset->id != -1 && preset->id != work->ang.z;
+         preset++) {
+    }
+#endif
     settings->setting[1].heading = preset->heading;
     settings->setting[1].elevation = preset->elevation;
     settings->setting[1].speed = preset->speed;
@@ -424,7 +560,12 @@ static int cannon_raise_barrel(struct task *task)
     }
     work = CANNON(task);
     limit = work->settings->setting[index].elevation;
+#if REGION <= REGION_JAPAN
     ang = work->object->child->ang[0] + BARREL_STEP;
+#else
+    ang = work->object->child->ang[0];
+    ang += BARREL_STEP;
+#endif
     if (ang > limit) {
         ang = limit;
         done = 1;
@@ -842,7 +983,15 @@ void egg_carrier_cannon_step(struct task *task)
         work->scl.y = 0.0F;
         work->scl.z = 0.0F;
         cannon_start_wait(task);
+#if REGION <= REGION_JAPAN
         collision_init(task, cannon_shapes, COLLISION_OBJECT, 1, 11);
+#else
+        if (get_character() == CHARACTER_SONIC) {
+            collision_init(task, cannon_shapes, COLLISION_OBJECT, 1, 11);
+        } else {
+            collision_init(task, cannon_shapes, COLLISION_OBJECT, 1, 12);
+        }
+#endif
     }
     task->destructor = cannon_destroy;
     task->step = cannon_run;

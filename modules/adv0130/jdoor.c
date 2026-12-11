@@ -122,8 +122,10 @@ void egg_carrier_jdoor_step(struct task *task)
             sound_play(SE_ICE_BREAK, 0, 0, 0);
         }
         break;
+#if REGION <= REGION_JAPAN
     case JDOOR_DONE:
         break;
+#endif
     case JDOOR_SHAKE:
         VARS(work)->shake += SHAKE_STEP;
         if (VARS(work)->shake > SHAKE_END) {
@@ -149,6 +151,11 @@ void egg_carrier_jdoor_step(struct task *task)
             work->mode = JDOOR_DONE;
         }
         work->collision->shapes->center.y = VARS(work)->height + 25.0F;
+#if REGION > REGION_JAPAN
+        break;
+    case JDOOR_DONE:
+        break;
+#endif
     }
     jdoor_draw_work(work);
     collision_register(work);

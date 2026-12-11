@@ -1,4 +1,7 @@
 /* hardware initialization and shutdown */
+#if REGION > REGION_JAPAN
+#include <machine.h>
+#endif
 #include <mpdrv.h>
 #include <sg_chain.h>
 #include <sg_sq.h>
@@ -114,9 +117,19 @@ struct register_setting {
 #define CCR_CB 0x004 /* copy-back in P1 */
 #define CCR_ICE 0x100 /* instruction cache enable */
 #define CCR_ICI 0x800 /* instruction cache invalidate */
+#if REGION <= REGION_JAPAN
 #define OC_ADDRESS ((volatile Uint32 *)0xf4000000UL)
 #define OC_ENTRIES 512
 #define OC_ENTRY_WORDS 8
+#else
+/* @hack type: the array's address as a signed integer, which makes SHC end
+ * the stepped address with CMP/GE (0x8c602564); as unsigned, CMP/HS */
+#define OC_ADDRESS_ARRAY ((Sint32)0xf4000000)
+#define OC_ENTRIES 512
+#define OC_LINE_SHIFT 5
+#define OC_ENTRY(i)                                                            \
+    (*(volatile Uint32 *)(OC_ADDRESS_ARRAY + ((i) << OC_LINE_SHIFT)))
+#endif
 
 /* the interrupt controller's control register, and its priority registers
  * A to C */
@@ -128,7 +141,13 @@ struct register_setting {
 /* code at its P2 address runs uncached */
 #define P2(address) ((Uint32)(address) | 0xa0000000UL)
 
+#if REGION <= REGION_JAPAN
 const char sygHwBuild[] = "\nsyHw Ver 1.03 Build:Oct 30 1998 12:20:48\n";
+#else
+const char sygHwBuild[43] = {
+#include "shinobi/syhw/sygHwBuild.inc"
+};
+#endif
 const Uint32 sygCacheForm = CCR_ICE | CCR_CB | CCR_OCE;
 #ifdef NONMATCHING
 /* mwsfdini.c writes sygIntMode, through a declaration without const, before
@@ -256,11 +275,24 @@ void syHwInit2(void)
     syG2SysInit(NULL);
 }
 
+#if REGION <= REGION_JAPAN
 void syHwFinish(void)
 {
     sySqFinish();
     syHwCacheFinish();
 }
+#else
+void syHwFinish(void)
+{
+    Sint32 mask;
+
+    mask = get_imask();
+    set_imask(IMASK_ALL);
+    sySqFinish();
+    syHwCacheFinish();
+    set_imask(mask);
+}
+#endif
 
 /* turn the caches off, running from P2 */
 void syHwCacheFinish(void)
@@ -276,14 +308,22 @@ void syHwCacheFinish(void)
 
 static void disable_caches(void)
 {
+#if REGION <= REGION_JAPAN
     /* @hack redundant: register on i, which gives the count R4, the address
      * R5 and the zero R6 (0x8c11a6f2 to 0x8c11a6fe); without it, 9 of 15 words
      * differ */
     register int i;
+#else
+    int i;
+#endif
 
     CCR = 0;
     for (i = 0; i < OC_ENTRIES; i++) {
+#if REGION <= REGION_JAPAN
         OC_ADDRESS[i * OC_ENTRY_WORDS] = 0;
+#else
+        OC_ENTRY(i) = 0;
+#endif
     }
     CCR = CCR_ICI;
     CCR = 0;

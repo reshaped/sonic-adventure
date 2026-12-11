@@ -21,10 +21,18 @@
 extern NJS_OBJECT egg_lift_solid_object;
 extern NJS_ACTION egg_lift_action;
 
+#if REGION <= REGION_JAPAN
 /* player 0 boards the lift by standing on it more than BOARD_STEPS steps.
  * the lift rises LIFT_SPEED action frames a step, to LIFT_TOP, just short of
  * its action's last frame, 100 */
 #define BOARD_STEPS 30
+#else
+/* player 0 boards the lift by standing on it within BOARD_RADIUS of its
+ * middle and BOARD_HEIGHT above it. the lift rises LIFT_SPEED action frames a
+ * step, to LIFT_TOP, just short of its action's last frame, 100 */
+#define BOARD_RADIUS 10.0F
+#define BOARD_HEIGHT 20.0F
+#endif
 #define LIFT_SPEED 0.3F
 #define LIFT_TOP 99.99F
 
@@ -91,6 +99,7 @@ void egg_carrier_egg_lift_step(struct task *task)
 
     if (!placement_try_leave(task) && egg_lift_open()) {
         switch (work->mode) {
+#if REGION <= REGION_JAPAN
         /* @hack redundant: the empty default, which has to stand ahead of
          * LIFT_INIT, keeps LIFT_INIT's first load of VARS(work)->from in R2,
          * not R3 (MOV.L @(12,R14),R2 at 0x0c925c3a); without it, 2 of 234
@@ -99,6 +108,7 @@ void egg_carrier_egg_lift_step(struct task *task)
             break;
         case LIFT_GONE:
             break;
+#endif
         case LIFT_INIT:
             egg_lift_solid_init(task, work);
             work->pos.x = VARS(work)->from->pos[0];
@@ -166,6 +176,10 @@ void egg_carrier_egg_lift_step(struct task *task)
             force->turn.y = 0;
             work->mode = LIFT_CLEAR;
             break;
+#if REGION > REGION_JAPAN
+        case LIFT_GONE:
+            break;
+#endif
         }
         work->flags &= ~WORLD_TESTED;
         if (player_in_range(&work->pos, TESTED_NEAR) != 0) {
@@ -261,6 +275,7 @@ static void egg_lift_puff(struct task_work *work)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* count the steps player 0 stands on the lift in TASK_TIMER(work), from 0
  * again each time it steps off. once the count passes BOARD_STEPS, stop both
  * players' pads, run player 0 toward the lift's middle, and return TRUE.
@@ -278,6 +293,21 @@ static Bool egg_lift_take_aboard(struct task *task, struct task_work *work)
     }
     return FALSE;
 }
+#else
+/* once player 0 stands on the lift within BOARD_RADIUS of its middle, stop
+ * both players' pads, end player 0's event action, and return TRUE. FALSE
+ * before then */
+static Bool egg_lift_take_aboard(struct task *task, struct task_work *work)
+{
+    if (player_stands_on(0, task) == TRUE &&
+        player_in_cylinder(&work->pos, BOARD_RADIUS, BOARD_HEIGHT)) {
+        pad_disable_player(BOTH_PADS);
+        player_event_stop(0);
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 /* run player 0 toward the lift's middle. TRUE once it is within 1 of the
  * middle in x and z, else FALSE */

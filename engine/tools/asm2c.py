@@ -37,6 +37,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+from regions import viewed  # noqa: E402
+
 # the shim's: their pools carry a sign test that lives on P1's addresses, or
 # they are drawing's
 SKIP = {
@@ -758,7 +761,7 @@ def src_wrappers(text):
 
 def read_src(source, program):
     path, _, only = source.partition(':')
-    text = Path(path).read_text(errors='replace')
+    text = viewed(path, errors='replace')
     unit = Unit(re.sub(r'\W', '_', Path(path).stem))
     translate(unit, program, split_units(text), src_wrappers(text), {f'_{name}' for name in only.split(',') if name})
 
@@ -775,7 +778,7 @@ def inline_bodies(text):
 
 
 def read_inline(path, program):
-    for name, sig, assembly in inline_bodies(Path(path).read_text(errors='replace')):
+    for name, sig, assembly in inline_bodies(viewed(path, errors='replace')):
         sm = re.search(r'([\w\s\*]*?[\s\*])' + name + r'\s*\((.*)\)', sig, re.S)
         wrapper = parse_signature(sm[1], sm[2]) if sm else None
         translate(Unit(name), program, split_units(assembly), {'_' + name: wrapper})
@@ -894,7 +897,7 @@ def prescan(source, program):
     """see a source's functions, and number its BRAF tables, before its code
     names them: each text as its translation reads it, so a label has one
     scope in both"""
-    text = Path(source).read_text(errors='replace')
+    text = viewed(source, errors='replace')
     for text in [text] if '.src' in source else [assembly for _, _, assembly in inline_bodies(text)]:
         text = scoped(text)
         program.code.update(m[1] for m in re.finditer(r'^(_\w+):', text, re.M))

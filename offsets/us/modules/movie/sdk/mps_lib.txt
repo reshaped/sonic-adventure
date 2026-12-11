@@ -1,0 +1,4 @@
+datum  MPSLIB_libwork  BSG  0x00000000  4
+datum  mpslib_hn_last  BSG  0x00000004  4
+text  TEXT_1  CSG  0x00000000  28
+text  TEXT_2  CSG  0x0000001c  28

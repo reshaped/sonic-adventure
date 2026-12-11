@@ -104,6 +104,9 @@ static void cone_run(struct task *task)
     Angle heading;
     Float ground;
     Float speed;
+#if REGION > REGION_JAPAN
+    Float slope; /* ground_below's slope, of which it holds only x */
+#endif
 
     if (placement_try_leave(task)) {
         if (SPEED_UP(work) != 0.0F || SPEED_ACROSS(work) != 0.0F) {
@@ -113,10 +116,17 @@ static void cone_run(struct task *task)
     }
     if (SPEED_UP(work) != 0.0F || SPEED_ACROSS(work) != 0.0F) {
         heading = VARS(work)->heading;
+#if REGION <= REGION_JAPAN
         /* @bug memory: ground_below writes the slope's x and z through
          * &speed, a lone Float. the z lands 8 bytes past it, on the FR15 the
          * frame saved, and the return hands the caller that z in FR15 (JSR at
          * 0x0c9006d8, FMOV.S @R15+,FR15 at 0x0c900864) */
+#else
+        /* @bug memory: ground_below writes the slope's x and z through
+         * &slope, a lone Float. the z lands 8 bytes past it, on the FR15 the
+         * frame saved, and the return hands the caller that z in FR15 (JSR at
+         * 0x0c9006d8, FMOV.S @R15+,FR15 at 0x0c900864) */
+#endif
 #ifdef NONMATCHING
         /* keeps the shipped play the tag names where ground_below finds a
          * floor. the slope goes to a record of its own. the cone clears
@@ -133,7 +143,11 @@ static void cone_run(struct task *task)
             stage_limit_cleared = TRUE;
         }
 #else
+#if REGION <= REGION_JAPAN
         ground = ground_below(pos->x, pos->y, pos->z, (struct angles *)&speed);
+#else
+        ground = ground_below(pos->x, pos->y, pos->z, (struct angles *)&slope);
+#endif
 #endif
         pos->x -= njSin(heading) * SPEED_ACROSS(work);
         pos->y += SPEED_UP(work);

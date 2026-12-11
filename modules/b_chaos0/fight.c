@@ -201,11 +201,16 @@ void chaos0_arm_pose(struct task_work *work, struct chaos *record)
         /* his motion's pace is how far the punch has stretched, from 0 to
          * 1 */
         scale = 1.0F + (record->motion.pace * chaos->reach * 0.125F);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: each node through its address, which SHC pools and
          * stores scl through at offset 32 in R0 (MOV #32,R0 at 0x0c9031c6);
          * without it, 127 of 256 words differ */
         (&chaos0_stretch_arm)->scl[0] = scale;
         (&dat_0c9262bc)->scl[0] = (&dat_0c926514)->scl[0] = 1.0F / scale;
+#else
+        chaos0_stretch_arm->scl[0] = scale;
+        dat_0c9262bc->scl[0] = dat_0c926514->scl[0] = 1.0F / scale;
+#endif
         chaos->facing =
             -(Angle)(atan2f(shoulder.x, chaos->reach) * ANGLE_PER_RADIAN);
         njPushMatrix(NULL);
@@ -268,6 +273,7 @@ void chaos0_set_shapes(struct task_work *work, int row)
         chaos0_shape_row = row;
     }
     for (i = 0; i < BOSS_SHAPES; ++i) {
+#if REGION <= REGION_JAPAN
         /* @hack type: the row's offset narrowed to a Sint8 (EXTS.B at
          * 0x0c903414). rows run to SHAPES_NONE, 6, so the offset is at most 30
          * and the Sint8 holds it; without the cast, the code is 32 bytes
@@ -277,6 +283,13 @@ void chaos0_set_shapes(struct task_work *work, int row)
         } else {
             work->collision->shapes[i].flags |= SHAPE_OFF;
         }
+#else
+        if (chaos0_shape_rows[(row * BOSS_SHAPES) + i] == 1) {
+            work->collision->shapes[i].flags &= ~SHAPE_OFF;
+        } else {
+            work->collision->shapes[i].flags |= SHAPE_OFF;
+        }
+#endif
     }
     switch (row) {
     case SHAPES_SPIN:

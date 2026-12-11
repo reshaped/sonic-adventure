@@ -62,6 +62,20 @@ class Sources(unittest.TestCase):
         self.assertIn('extern Uint32 dat_0c000004;', text)
         self.assertIn('Uint32 dat_0c000004 = 0x00000000;', text)
 
+    def test_avoids_placeholder_collision_with_shifted_symbol_names(self):
+        # When another address already owns dat_<addr> (e.g. a Japan label kept at a shifted US/EU address),
+        # Writer picks a non-colliding placeholder without leaking state across Writer instances.
+        image = Image('TEST.BIN', words(BASE + 4, 0), BASE, (), (window(BASE),))
+        items = Items(image, [Item(BASE, BASE + 4, 'pointers'), Item(BASE + 4, BASE + 8, 'words', array=False)],
+                      [(BASE, BASE + 8)], {})
+        names = {BASE + 0x100: 'dat_0c000004'}
+        text = Writer(items, names).source('shifted').text
+        self.assertIn('extern Uint32 dat_0c000004_alt;', text)
+        self.assertIn('Uint32 dat_0c000004_alt = 0x00000000;', text)
+        # A subsequent Writer without the collision still uses the plain placeholder.
+        plain = Writer(items, {}).source('plain').text
+        self.assertIn('Uint32 dat_0c000004 = 0x00000000;', plain)
+
     def test_a_consumer_writes_c_without_the_tree(self):
         # TREE's C, written in a directory that holds no table or source,
         # with none of config, csource, data and tags imported

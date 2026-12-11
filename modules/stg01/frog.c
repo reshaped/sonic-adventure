@@ -93,7 +93,9 @@ void beach_frog_step(struct task *task)
 static void beach_frog_draw_nodes(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT **nodes;
+#endif
     NJS_OBJECT *node;
     Angle ang;
     int i;
@@ -104,6 +106,7 @@ static void beach_frog_draw_nodes(struct task *task)
     TURN_VIA(njRotateX, work->ang.x, ang);
     TURN_VIA(njRotateY, work->ang.y, ang);
     njSetTexture(&big_kaeru_texlist);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the cursor nodes, which reads each node by MOV.L @R8+,R3
      * at 0x0c90d97c. as beach_frog_nodes[i], 40 of 156 words differ */
     for (i = 0, nodes = beach_frog_nodes; i < FROG_NODES; i++) {
@@ -113,6 +116,15 @@ static void beach_frog_draw_nodes(struct task *task)
         draw_model(node->model);
         njPopMatrix(1);
     }
+#else
+    for (i = 0; i < FROG_NODES; i++) {
+        node = beach_frog_nodes[i];
+        njPushMatrix(NULL);
+        njTranslate(NULL, node->pos[0], node->pos[1], node->pos[2]);
+        draw_model(node->model);
+        njPopMatrix(1);
+    }
+#endif
     njSetTexture(&al_barria_texlist);
     TURN_VIA(njRotateY, (Angle)(TASK_TIMER(work) * ANGLE_PER_DEGREE), ang);
     draw_tree(&al_barria_object);

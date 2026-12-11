@@ -1,0 +1,37 @@
+# EV00F6.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00f6_head
+0x0cb80020  ev00f6_script
+0x0cb80400  event_fade_draw
+0x0cb804b4  event_fade_step
+0x0cb804d6  event_fade_destroy
+0x0cb804da  event_fade_init
+0x0cb804e8  event_fade_create
+0x0cb80542  event_fade_set_speed
+0x0cb805a0  event_fade_set_alpha
+0x0cb805a8  event_fade_set_color
+0x0cb805b8  event_fade_set_depth
+0x0cb805c0  event_sound_destroy
+0x0cb805d0  event_sound_step
+0x0cb80672  event_sound_hold
+0x0cb806d2  event_sound_move_volume
+0x0cb806f8  event_sound_move_pan
+0x0cb8071e  event_sound_move_pitch
+0x0cb807a0  event_sound_init
+0x0cb807c8  event_sound_stop_all
+0x0cb80826  event_sound_start
+0x0cb80866  event_sound_stop
+0x0cb808a6  event_sound_fade_volume
+0x0cb80900  event_sound_fade_pan
+0x0cb8092c  event_sound_fade_pitch
+0x0cb80958  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00f6/script.c:D at +0x0: 0x0cb80958  ev00f6_white
+0x0cb80b84  ev00f6_textures
+0x0cb80b8c  dat_0cb80968
+0x0cb82b48  ev00f6_sonic_action_0
+0x0cb84abc  ev00f6_sonic_action_1
+0x0cb84ac4  event_fade_corners
+0x0cb84ae4  event_sound_count
+0x0cb84ae8  event_sounds
+0x0cb84aec  event_sound_next

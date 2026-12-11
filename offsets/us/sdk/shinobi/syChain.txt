@@ -1,0 +1,5 @@
+datum  sygChainBuild  CSG  0x00000000  4
+datum  sygChainVer  CSG  0x00000004  4
+datum  isrPool  BSG  0x00000000  4096
+datum  keyTbl  BSG  0x00001000  768
+text  TEXT_1  CSG  0x00000008  46

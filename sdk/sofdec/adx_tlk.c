@@ -25,14 +25,32 @@
 #define ADXT_SCT_SIZE 2048
 /* pmode for a stream from the caller's joint */
 #define ADXT_PMODE_SJ 3
+#if REGION > REGION_JAPAN
+/* the empty passes of the loop ADXT_Pause spins after it turns the sound
+ * output's play off */
+#define PAUSE_WAIT 500000
+/* ADXT_SetPauseBuf's result. the call sets no buffer */
+#define PAUSE_BUF_RESULT 0x4000
+#endif
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 42
 #define TEXT_2_LENGTH 41
+#else
+/* mw_rna.c exports it, though no header of the SDK declares it */
+void mwRnaAdjustBuf(MWRNA rna);
+
+/* US 1.005's member has no sfa_build, and no banner for it: its constants
+ * are the one error text, and its data the server counts */
+#define TEXT_1_LENGTH 42
+#endif
 #include "sofdec/adx_tlk/text.inc"
 
+#if REGION <= REGION_JAPAN
 /* the SFA library's version and build */
 const char *sfa_build = TEXT_2;
 
+#endif
 /* the syTmr counts that the last ADXT_ExecServer took. adxt_svrcnt times the
  * whole pass, and adxt_svrcnt_hndl its loop over the handles. each of the
  * others times the server it names */
@@ -125,6 +143,9 @@ ADXT ADXT_Create(long maxnch, void *work, long worksize)
     adxt->edeccnt = 0;
     adxt->eshrtcnt = 0;
     adxt->autorcvr = ADXT_RMODE_STOP;
+#if REGION > REGION_JAPAN
+    adxt->pause_flag = 0;
+#endif
     adxt->used = 1;
     return adxt;
 }
@@ -334,6 +355,7 @@ long ADXT_IsCompleted(ADXT adxt)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 void ADXT_ExecServer(void)
 {
     /* @hack redundant: register on t0, t1, t3, t4, t5 and adxt, which keeps
@@ -378,6 +400,44 @@ void ADXT_ExecServer(void)
     adxt_svrcnt_hndl = syTmrDiffCount(t4, t5);
     adxt_svrcnt = syTmrDiffCount(t0, t5);
 }
+#else
+void ADXT_ExecServer(void)
+{
+    register long t0;
+    register long t1;
+    long t2;
+    long t3;
+    register long t4;
+    register long t5;
+    long now;
+    ADXT adxt;
+    long i;
+
+    now = syTmrGetCount();
+    t0 = now;
+    ADXSJD_ExecServer();
+    t1 = syTmrGetCount();
+    adxt_svrcnt_sjd = syTmrDiffCount(t0, t1);
+    ADXRNA_ExecServer();
+    t2 = syTmrGetCount();
+    adxt_svrcnt_rna = syTmrDiffCount(t1, t2);
+    ADXF_ExecServer();
+    t3 = syTmrGetCount();
+    adxt_svrcnt_adxf = syTmrDiffCount(t2, t3);
+    ADXSTM_ExecServer();
+    t4 = syTmrGetCount();
+    adxt_svrcnt_adxstm = syTmrDiffCount(t3, t4);
+    for (i = 0; i < ADXT_MAX_OBJ; i++) {
+        adxt = &adxt_obj[i];
+        if (adxt->used == 1) {
+            ADXT_ExecHndl(adxt);
+        }
+    }
+    t5 = syTmrGetCount();
+    adxt_svrcnt_hndl = syTmrDiffCount(t4, t5);
+    adxt_svrcnt = syTmrDiffCount(t0, t5);
+}
+#endif
 
 long ADXT_GetErrCode(ADXT adxt)
 {
@@ -387,6 +447,11 @@ long ADXT_GetErrCode(ADXT adxt)
 void ADXT_ClearErrCode(ADXT adxt)
 {
     adxt->ercode = 0;
+#if REGION > REGION_JAPAN
+    adxt->edecpos = 0;
+    adxt->edeccnt = 0;
+    adxt->eshrtcnt = 0;
+#endif
 }
 
 long ADXT_GetLpCnt(ADXT adxt)
@@ -414,6 +479,31 @@ long ADXT_IsReadyPlayStart(ADXT adxt)
     return adxt->pstready_flag;
 }
 
+#if REGION > REGION_JAPAN
+/* sw 1 pauses a playing stream: it turns the sound output's play off, waits
+ * PAUSE_WAIT empty passes, and adjusts the output's buffer. sw 0 turns play
+ * back on. a stream in no state of ADXT_STAT_PLAYING and ADXT_STAT_DECEND
+ * only keeps sw */
+void ADXT_Pause(ADXT adxt, long sw)
+{
+    long stat;
+    long i;
+
+    stat = ADXT_GetStat(adxt);
+    adxt->pause_flag = sw;
+    if (stat == ADXT_STAT_PLAYING || stat == ADXT_STAT_DECEND) {
+        if (sw == 1) {
+            ADXRNA_SetPlaySw(adxt->rna, 0);
+            for (i = 0; i < PAUSE_WAIT; i++) {
+            }
+            mwRnaAdjustBuf(adxt->rna);
+        } else {
+            ADXRNA_SetPlaySw(adxt->rna, 1);
+        }
+    }
+}
+
+#endif
 void ADXT_SetFx(ADXT adxt, long fxch, long fxlvl)
 {
     mwRnaSetFx(adxt->rna, fxch, fxlvl);
@@ -448,3 +538,27 @@ void ADXT_EntryErrFunc(void (*func)(void *obj, char *msg), void *obj)
 {
     ADXERR_EntryErrFunc(func, obj);
 }
+
+#if REGION > REGION_JAPAN
+/* sets no buffer, and returns PAUSE_BUF_RESULT */
+long ADXT_SetPauseBuf(void)
+{
+    return PAUSE_BUF_RESULT;
+}
+
+/* drops up to nsmpl samples from a paused stream's sound output, then runs
+ * the server once. returns the samples dropped, or 0 for a stream not
+ * paused */
+long ADXT_DiscardSmpl(ADXT adxt, long nsmpl)
+{
+    long ndiscard;
+
+    if (adxt->pause_flag == 0) {
+        return 0;
+    }
+    ndiscard = ADXRNA_DiscardData(adxt->rna, nsmpl);
+    ADXT_ExecServer();
+    return ndiscard;
+}
+
+#endif

@@ -133,6 +133,9 @@ static void leaf_blown_step(struct task *task)
         LEAF_SIZE(work) = (Uint8)(RANDOM(1.0F, 3.0F) * 16.0F);
         work->mode = LEAF_FLY;
         LEAF(work)->model = (int)(rand() * (10.0F * RAND_SCALE)) % 3;
+#if REGION > REGION_JAPAN
+        task->draw = leaf_draw;
+#endif
         break;
     case LEAF_FLY:
         if (--LEAF_LIFE(work) == 0) {
@@ -245,6 +248,9 @@ static void leaf_rise_step(struct task *task)
         LEAF_SIZE(work) = (Uint8)(RANDOM(1.0F, 3.0F) * 16.0F);
         work->mode = LEAF_DRIFT;
         LEAF(work)->model = (int)(choice * 10.0F) % 3;
+#if REGION > REGION_JAPAN
+        task->draw = leaf_draw;
+#endif
         break;
     case LEAF_DRIFT:
         if (frame_step) {
@@ -309,6 +315,9 @@ static void leaf_swarm_step(struct task *task)
         LEAF_SIZE(work) = (Uint8)(RANDOM(1.0F, 3.0F) * 16.0F);
         work->mode = LEAF_DRIFT;
         LEAF(work)->model = (int)(choice * 10.0F) % 3;
+#if REGION > REGION_JAPAN
+        task->draw = leaf_draw;
+#endif
         break;
     case LEAF_DRIFT:
         LEAF_SPEED(work).x += njSin(work->ang.y) * accel;
@@ -405,6 +414,59 @@ static void windy_path_leaf_halfway(struct task_work *work)
 }
 
 #endif
+#if REGION > REGION_JAPAN
+/* a path leaf's draw. past the root of EXPIRE_RANGE from the camera, it
+ * kills the leaf instead */
+static void path_leaf_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float distance;
+    Float scale;
+
+    distance = polygon_point_distance2(&camera_work->pos, &work->pos);
+    if (distance > EXPIRE_RANGE) {
+        task_kill(task);
+    } else if (distance > DRAW_RANGE) {
+        return;
+    } else {
+        texture_set_stage();
+        njPushMatrix(NULL);
+#ifdef NONMATCHING
+        if (frame_step != 0 && FRAME_DRAWS() && work->mode == LEAF_FLY) {
+            present_untimed(TRUE);
+            windy_path_leaf_halfway(work);
+            present_untimed(FALSE);
+        } else {
+            njTranslateV(NULL, &work->pos);
+            TURN(njRotateX, work->ang.x);
+            TURN(njRotateY, work->ang.y);
+        }
+#else
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateX, work->ang.x);
+        TURN(njRotateY, work->ang.y);
+#endif
+        scale = LEAF_SIZE(work) * 0.0625F;
+        njScale(NULL, scale, scale, scale);
+        switch (PATH_LEAF(work)->model) {
+        case 0:
+            draw_tree(&dat_0c9bfa2c);
+            break;
+        case 2:
+            draw_tree(&dat_0c9bfc34);
+            break;
+        case 1:
+            draw_tree(&dat_0c9bfb30);
+            break;
+        default:
+            draw_tree(&dat_0c9bfb30);
+            break;
+        }
+        njPopMatrix(1);
+    }
+}
+
+#endif
 /* a path leaf first gathers on its point, then flies along the path. it
  * starts behind the point, set back along the unit vector to the next point.
  * each axis takes GATHER_SETBACK times its own roll from 0.1 to 1.1. for
@@ -417,6 +479,7 @@ static void windy_path_leaf_halfway(struct task_work *work)
  * while the leaf gathers, ang.z sets how fast it tumbles. while it flies,
  * ang.z holds its speed along the path in 256ths. submode then counts a
  * frame's later steps */
+#if REGION <= REGION_JAPAN
 void windy_path_leaf_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -666,6 +729,231 @@ void windy_path_leaf_step(struct task *task)
         njPopMatrix(1);
     }
 }
+#else
+void windy_path_leaf_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct path_sample sample;
+    NJS_POINT3 origin_data;
+    NJS_VECTOR direction_data;
+    NJS_POINT3 *origin;
+    NJS_VECTOR *direction;
+    Float magnitude;
+    Float choice;
+    Float spread;
+    Float speed;
+    Float distance;
+    Float scale;
+    Float dx;
+    Float dy;
+    int index;
+#ifdef NONMATCHING
+    /* TRUE where the leaf flew as the step began. one that step 1 sends
+     * flying from its gather stands where that step placed it, and its draw
+     * there takes no half move */
+    int flying = work->mode == LEAF_FLY;
+#endif
+
+    /* @bug memory: the start reads points[index] and points[index + 1]
+     * (0x0c9078b0, 0x0c9078b6), and index reaches the path's count at phase 20.
+     * a leaf takes that phase once windy_wind_path_step's task_create fails at
+     * phases 16 to 19 in a row. that step raises the phase before each try
+     * (0x0c90939e). it sets the phase back to 0 only after a leaf takes a phase
+     * past 15 (0x0c9093a8 to 0x0c9093c0) */
+    if (PATH_LEAF(work)->phase) {
+        int count = PATH_LEAF(work)->path->count;
+        index = count * PATH_LEAF(work)->phase / 20;
+#ifdef NONMATCHING
+        /* repairs the reads the tag names: points[index + 1] is at most the
+         * last point */
+        if (index > count - 2) {
+            index = count - 2;
+        }
+#endif
+    } else {
+        index = 0;
+    }
+    switch (work->mode) {
+    case LEAF_START:
+        /* @hack spelling: origin and direction reached through pointers, which
+         * keep their addresses in R10 and R12 (0x0c9078a4, 0x0c9078aa); with
+         * origin by name, R8 goes unsaved (0x0c907810) and the function is 2
+         * bytes shorter, and with direction by name, 40 of 789 words differ */
+        origin = &origin_data;
+        direction = &direction_data;
+        direction->x = PATH_LEAF(work)->path->points[index + 1].pos.x -
+                       (origin->x = PATH_LEAF(work)->path->points[index].pos.x);
+        direction->y = PATH_LEAF(work)->path->points[index + 1].pos.y -
+                       (origin->y = PATH_LEAF(work)->path->points[index].pos.y);
+        direction->z = PATH_LEAF(work)->path->points[index + 1].pos.z -
+                       (origin->z = PATH_LEAF(work)->path->points[index].pos.z);
+        dx = direction->x;
+        dy = direction->y;
+        magnitude = (dx * dx) + (dy * dy) + (direction->z * direction->z);
+        magnitude = njSqrt(magnitude);
+        direction->x /= magnitude;
+        direction->y /= magnitude;
+        direction->z /= magnitude;
+        work->pos.x = origin->x - (((rand() * RAND_SCALE) + 0.1F) *
+                                   direction->x * GATHER_SETBACK);
+        work->pos.y = origin->y - (((rand() * RAND_SCALE) + 0.1F) *
+                                   direction->y * GATHER_SETBACK);
+        work->pos.z = origin->z - (((rand() * RAND_SCALE) + 0.1F) *
+                                   direction->z * GATHER_SETBACK);
+        LEAF_SPEED(work).x = RANDOM(-0.5F, 0.5F);
+        LEAF_SPEED(work).y = RANDOM(-0.5F, 0.5F);
+        LEAF_SPEED(work).z = RANDOM(-0.5F, 0.5F);
+        choice = rand() * RAND_SCALE;
+        work->ang.x = (Angle)(choice * 65536.0F);
+        work->ang.y = RANDOM_ANGLE();
+        work->ang.z = RANDOM_ANGLE();
+        LEAF_SIZE(work) = (Uint8)(RANDOM(1.0F, 3.0F) * 16.0F);
+        LEAF_LIFE(work) = GATHER_STEPS;
+        work->mode = LEAF_GATHER;
+        PATH_LEAF(work)->model = (int)(choice * 10.0F) % 3;
+        task->draw = path_leaf_draw;
+        break;
+    case LEAF_GATHER:
+        /* @hack spelling: origin reached through a pointer, which keeps its
+         * address in R4 (0x0c907a24) for its stores and loads; by name, 26 of
+         * 789 words differ */
+        origin = &origin_data;
+        origin->x = PATH_LEAF(work)->path->points[index].pos.x;
+        origin->y = PATH_LEAF(work)->path->points[index].pos.y;
+        origin->z = PATH_LEAF(work)->path->points[index].pos.z;
+        if (work->pos.x < origin->x) {
+            LEAF_SPEED(work).x += CLOSE_ACCEL;
+        } else {
+            LEAF_SPEED(work).x -= CLOSE_ACCEL;
+        }
+        if (work->pos.y < origin->y) {
+            LEAF_SPEED(work).y += CLOSE_ACCEL;
+        } else {
+            LEAF_SPEED(work).y -= CLOSE_ACCEL;
+        }
+        if (work->pos.z < origin->z) {
+            LEAF_SPEED(work).z += CLOSE_ACCEL;
+        } else {
+            LEAF_SPEED(work).z -= CLOSE_ACCEL;
+        }
+        VECTOR_ADD(&work->pos, &LEAF_SPEED(work));
+        work->ang.x += work->ang.z >> 5;
+        work->ang.y += (work->ang.z * 4) >> 7;
+        if (--LEAF_LIFE(work) == 0) {
+            spread = FLY_SPREAD;
+            speed = FLY_SPEED;
+            if (rand() * RAND_SCALE < 0.05F) {
+                spread = STRAY_SPREAD;
+                speed = STRAY_SPEED;
+            }
+            work->pos.x = PATH_LEAF(work)->path->points[index].pos.x +
+                          (RANDOM(-0.5F, 0.5F) * spread);
+            work->pos.y = PATH_LEAF(work)->path->points[index].pos.y +
+                          (RANDOM(-0.5F, 0.5F) * spread);
+            work->pos.z = PATH_LEAF(work)->path->points[index].pos.z +
+                          (RANDOM(-0.5F, 0.5F) * spread);
+            path_get_distance(PATH_LEAF(work)->path, index,
+                              &PATH_LEAF(work)->distance);
+            LEAF_SPEED(work).x = RANDOM(-0.5F, 0.5F);
+            LEAF_SPEED(work).y = RANDOM(-0.5F, 0.5F);
+            LEAF_SPEED(work).z = RANDOM(-0.5F, 0.5F);
+            work->ang.z =
+                (Sint16)(((rand() * speed * RAND_SCALE) + 1.0F) * 256.0F);
+            work->mode = LEAF_FLY;
+        }
+        break;
+    case LEAF_FLY:
+        if (frame_step) {
+            work->submode++;
+            break;
+        }
+        if (work->submode > LATE_STEPS) {
+            task_kill(task);
+            return;
+        }
+        PATH_LEAF(work)->distance += work->ang.z * (1.0F / 256.0F);
+        sample.distance = PATH_LEAF(work)->distance;
+        if (path_sample(PATH_LEAF(work)->path, &sample) != TRUE) {
+            task_kill(task);
+            return;
+        }
+        if (work->pos.x < sample.pos.x) {
+            LEAF_SPEED(work).x += CLOSE_ACCEL;
+        } else {
+            LEAF_SPEED(work).x -= CLOSE_ACCEL;
+        }
+        if (work->pos.y < sample.pos.y) {
+            LEAF_SPEED(work).y += CLOSE_ACCEL;
+        } else {
+            LEAF_SPEED(work).y -= CLOSE_ACCEL;
+        }
+        if (work->pos.z < sample.pos.z) {
+            LEAF_SPEED(work).z += CLOSE_ACCEL;
+        } else {
+            LEAF_SPEED(work).z -= CLOSE_ACCEL;
+        }
+        VECTOR_ADD(&work->pos, &LEAF_SPEED(work));
+        work->ang.x += (Angle)((LEAF_SPEED(work).x + LEAF_SPEED(work).y +
+                                LEAF_SPEED(work).z) *
+                               1024.0F);
+        work->ang.y +=
+            (Angle)((LEAF_SPEED(work).x + LEAF_SPEED(work).z) * 1024.0F);
+        break;
+    }
+    distance = polygon_point_distance2(&camera_work->pos, &work->pos);
+    if (distance > EXPIRE_RANGE) {
+        task_kill(task);
+    } else if (distance > DRAW_RANGE) {
+        /* @hack spelling: an arm for 700 to 1400 away that returns where
+         * control returns anyway, which loads texture_set_stage's and
+         * njPushMatrix's addresses into R3 and R2 (0x0c907d8e, 0x0c907d94);
+         * with the draw under distance <= DRAW_RANGE instead, 9 of 692 words
+         * differ */
+        return;
+    } else {
+        texture_set_stage();
+        njPushMatrix(NULL);
+#ifdef NONMATCHING
+        if (frame_step != 0 && FRAME_DRAWS() && flying) {
+            present_untimed(TRUE);
+            windy_path_leaf_halfway(work);
+            present_untimed(FALSE);
+        } else {
+            njTranslateV(NULL, &work->pos);
+            TURN(njRotateX, work->ang.x);
+            TURN(njRotateY, work->ang.y);
+        }
+#else
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateX, work->ang.x);
+        TURN(njRotateY, work->ang.y);
+#endif
+        scale = LEAF_SIZE(work) * 0.0625F;
+        njScale(NULL, scale, scale, scale);
+        switch (PATH_LEAF(work)->model) {
+        case 0:
+            draw_tree(&dat_0c9bfa2c);
+            break;
+        /* @hack spelling: case 2 ahead of case 1, which puts model 2's call
+         * ahead of model 1's (0x0c907dfa, 0x0c907e00); in order, 3 of 789
+         * words differ */
+        case 2:
+            draw_tree(&dat_0c9bfc34);
+            break;
+        /* @hack redundant: a case for model 1, the default's own call, with its
+         * CMP/EQ #1 at 0x0c907de8. without it, the function is 10 bytes
+         * shorter, leaf_push after it moves, and 38 of 692 words differ */
+        case 1:
+            draw_tree(&dat_0c9bfb30);
+            break;
+        default:
+            draw_tree(&dat_0c9bfb30);
+            break;
+        }
+        njPopMatrix(1);
+    }
+}
+#endif
 
 #define PUSH_REACH 20.0F
 #define PUSH_SCALE 0.02F
@@ -1226,12 +1514,32 @@ struct column_wind_vars {
 #define COLUMN_PASSES 2
 #endif
 
+#if REGION > REGION_JAPAN
+/* draw the column's model, unless it is at MODEL_LOW or below */
+static void column_wind_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (COLUMN(work)->model_y > MODEL_LOW) {
+        texture_set_stage();
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, work->pos.y + COLUMN(work)->model_y,
+                    work->pos.z);
+        TURN(njRotateY, work->ang.y);
+        njScale(NULL, work->scl.x, 1.0F, work->scl.x);
+        draw_tree(&dat_0c9bfa2c);
+        njPopMatrix(1);
+    }
+}
+
+#endif
 /* work->tick is 1 on the steps the column lifts. on each of those steps, it
  * rolls for a rising leaf. on a pass, it sends a leaf up from a random point
  * near its axis. the point is within half the radius on x and on z. it lies
  * from work->pos up to COLUMN_FOOT above the top. the column also lifts a
  * player it finds in it. it may send a leaf to swarm about the player.
  * resting, its model sits within 1 below work->pos */
+#if REGION <= REGION_JAPAN
 void windy_column_wind_step(struct task *task)
 {
     struct task_work *work;
@@ -1489,6 +1797,262 @@ void windy_column_wind_step(struct task *task)
         njPopMatrix(1);
     }
 }
+#else
+void windy_column_wind_step(struct task *task)
+{
+    struct task_work *work;
+    struct task_work *player;
+    struct task_motion *motion;
+    struct player *record;
+    struct task *child;
+    struct task_work *leaf;
+    Float top;
+    Float bottom;
+    Float offset;
+    Float density;
+    Float lift;
+    Float distance;
+    Float radius;
+    Float slice_spacing;
+    Float limit;
+    Float nearest;
+    Uint8 i;
+    Sint8 side;
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    /* @hack spelling: work read from task after the range check, which loads it
+     * at 0x0c908908, past the check's return; read at its declaration, 7 of
+     * 898 words differ */
+    work = task->work;
+    top = work->pos.y + work->scl.y;
+    bottom = work->pos.y - COLUMN_FOOT;
+    if (work->mode == WIND_START || work->mode == WIND_EDIT) {
+        if (work->scl.x < 1.0F) {
+            work->scl.x = 1.0F;
+        } else if (work->scl.x > 100.0F) {
+            work->scl.x = 100.0F;
+        }
+        if (work->scl.y < 10.0F) {
+            work->scl.y = 10.0F;
+        } else if (work->scl.y > 100.0F) {
+            work->scl.y = 100.0F;
+        }
+        if (work->scl.z < 1.0F) {
+            work->scl.z = 1.0F;
+        } else if (work->scl.z > 10.0F) {
+            work->scl.z = 10.0F;
+        }
+        /* @hack redundant: a never-run store of 100, which keeps 100 in FR4,
+         * loaded once at 0x0c908930, for the radius's and the height's upper
+         * clamps; without it, 10 of 898 words differ */
+        if (0) {
+            work->scl.x = 100.0F;
+        }
+    }
+    /* @hack redundant: a never-run test of polygon_point_distance2's address,
+     * which keeps it in R11 and player_work's in R10 (0x0c90896e,
+     * 0x0c9089c2); without it, 21 of 898 words differ */
+    if (0) {
+        if (&polygon_point_distance2) {
+        }
+    }
+    switch (work->mode) {
+    case WIND_START:
+        work->tick = 0;
+        if (RISES(work)) {
+            COLUMN(work)->model_y = MODEL_LOW;
+            work->mode = WIND_LIFT;
+        } else {
+            COLUMN(work)->model_y = 0.0F;
+            work->mode = WIND_REST;
+        }
+        task->draw = column_wind_draw;
+        break;
+    case WIND_LIFT:
+        work->tick = 1;
+        radius = work->scl.x + MODEL_REACH;
+        nearest = limit = radius * radius;
+        /* @bug memory: the loop steps player from player 0's work by its
+         * own size, so the second pass reads the 64 bytes after that work, not
+         * player 1's: MOV.L @R10,R10 at 0x0c9089e0 loads player_work[0], and
+         * ADD #64,R10 at 0x0c908a5e steps it */
+        for (i = 0, player = player_work[0]; i < COLUMN_PASSES; i++, player++) {
+            if (!player) {
+                continue;
+            }
+            distance = polygon_point_distance2(&work->pos, &player->pos);
+            if (distance < nearest) {
+                nearest = distance;
+            }
+        }
+        if (nearest < limit) {
+            if ((COLUMN(work)->model_y += MODEL_RISE) > MODEL_REST) {
+                work->mode = WIND_REST;
+            }
+        } else {
+            if ((COLUMN(work)->model_y += -MODEL_SINK) < MODEL_LOW) {
+                COLUMN(work)->model_y = MODEL_LOW;
+            }
+        }
+        break;
+    case WIND_REST:
+        work->tick = 0;
+        COLUMN(work)->model_y = -(rand() * RAND_SCALE);
+        if (RISES(work)) {
+            nearest = limit = SQUARE(work->scl.x + MODEL_REACH);
+            /* @bug memory: the loop steps player from player 0's work
+             * by its own size, so the second pass reads the 64 bytes after
+             * that work, not player 1's: MOV.L @R10,R10 at 0x0c908aea loads
+             * player_work[0], and ADD #64,R10 at 0x0c908b0a steps it */
+            for (i = 0, player = player_work[0]; i < COLUMN_PASSES;
+                 i++, player++) {
+                if (!player) {
+                    continue;
+                }
+                distance = polygon_point_distance2(&work->pos, &player->pos);
+                if (distance < nearest) {
+                    nearest = distance;
+                }
+            }
+            if (!(nearest < limit)) {
+                work->mode = WIND_LIFT;
+            }
+        }
+        break;
+    /* @hack redundant: a case for mode 6, which no step of the column sets,
+     * with its CMP/EQ #6 at 0x0c90898c. without it, the function is 32 bytes
+     * shorter, box_wind_destroy after it moves, and 629 of 712 words
+     * differ */
+    case 6:
+        break;
+    case WIND_EDIT:
+        /* draw a unit cube at the position, the column, and for a column that
+         * rests, its model. then draw level slices of the column 128 apart,
+         * which rise by the power each step. then label the fields. the column
+         * starts again once the editor lets it go */
+        if (!placement_editing(task)) {
+            work->mode = WIND_START;
+        }
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        njDrawLine3D(&wind_origin, 12, 0);
+        njScale(NULL, work->scl.x, work->scl.y, work->scl.x);
+        for (side = 0; side < 8; side++) {
+            njRotateY(NULL, 0x2000);
+            njDrawLine3D(wind_wedge, 5, 0);
+        }
+        njPopMatrix(1);
+        if (!RISES(work)) {
+            /* @hack redundant: a never-run copy of the call below, which keeps
+             * bottom in FR14 and RAND_SCALE in FR13 (0x0c9082f4, 0x0c908350)
+             * and njRotateY's address in R9 (0x0c90857e); without it, 32 of
+             * 806 words differ */
+            if (0) {
+                texture_set_stage();
+            }
+            texture_set_stage();
+            njPushMatrix(NULL);
+            njTranslateV(NULL, &work->pos);
+            njScale(NULL, work->scl.x, 1.0F, work->scl.x);
+            draw_tree(&dat_0c9bfa2c);
+            njPopMatrix(1);
+        }
+        COLUMN(work)->slice_offset += (int)work->scl.z & 127;
+        /* NOLINTBEGIN(bugprone-float-loop-counter) */
+        for (offset = bottom + (COLUMN(work)->slice_offset & 127); offset < top;
+             offset += 128.0F) {
+            /* NOLINTEND(bugprone-float-loop-counter) */
+            njPushMatrix(NULL);
+            njTranslate(NULL, work->pos.x, offset, work->pos.z);
+            njScale(NULL, work->scl.x, 0.0F, work->scl.x);
+            for (side = 0; side < 8; side++) {
+                njRotateY(NULL, 0x2000);
+                njDrawLine3D(wind_wedge, 5, 0);
+            }
+            njPopMatrix(1);
+        }
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_ANG_X),
+                 "<- MODE 0:CONSTANG 1: UP DOWN");
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_ANG_Y), "<- RotateY");
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_X), "<- COLLISIZE RAD");
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Y), "<- COLLISIZE HEIGHT");
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Z), "<- POWER");
+        return;
+    /* @hack redundant: a default that only breaks, which calls
+     * placement_editing through R3 and sets WIND_EDIT through R3 (0x0c908d4a,
+     * 0x0c908d54); without it, 4 of 898 words differ */
+    default:
+        break;
+    }
+    if (placement_editing(task)) {
+        work->mode = WIND_EDIT;
+    }
+    if (work->tick == 1) {
+        density =
+            LEAF_ODDS + (work->scl.x * work->scl.x * work->scl.y * COLUMN_ODDS);
+        if (rand() * RAND_SCALE < density) {
+            if ((child = task_create(TASK_WORK, 6, leaf_rise_step)) != NULL) {
+                leaf = child->work;
+                LEAF(leaf)->around.top = top;
+                LEAF_SPEED(leaf).y = work->scl.z;
+                leaf->pos.x = (work->scl.x * RANDOM(-0.5F, 0.5F)) + work->pos.x;
+                leaf->pos.y =
+                    (rand() * (top - bottom) * RAND_SCALE) + work->pos.y;
+                leaf->pos.z = (work->scl.x * RANDOM(-0.5F, 0.5F)) + work->pos.z;
+            }
+        }
+        /* @bug memory: the loop steps player and motion from player 0's
+         * work and motion by their own sizes, so the second pass reads the 64
+         * bytes after each, not player 1's: MOV.L @R11,R11 at 0x0c908e0c and
+         * MOV.L @R3,R2 at 0x0c908e0a load player_work[0] and player_motion[0],
+         * and ADD #64 at 0x0c908f3c and 0x0c908f40 step them */
+        for (i = 0, player = player_work[0], motion = player_motion[0];
+             i < COLUMN_PASSES; i++, player++, motion++) {
+            /* @hack redundant: a never-run test of player, which keeps player
+             * in R11 and the index into dwell in R10 (0x0c908e0c,
+             * 0x0c908e22); without it, 14 of 898 words differ */
+            if (0) {
+                if (player) {
+                }
+            }
+            if (!player) {
+                continue;
+            }
+            if (player->pos.y > top || player->pos.y < bottom) {
+                COLUMN(work)->dwell[i] = 0;
+                continue;
+            }
+            distance = polygon_point_distance2_across(&work->pos, &player->pos);
+            radius = work->scl.x;
+            if (distance > radius * radius) {
+                COLUMN(work)->dwell[i] = 0;
+                continue;
+            }
+            if (++COLUMN(work)->dwell[i] > DWELL_MAX) {
+                COLUMN(work)->dwell[i] = DWELL_MAX;
+            }
+            record = motion->record;
+            if (COLUMN(work)->dwell[i] > DWELL_WAIT) {
+                lift = (work->scl.z - record->speed.y) * LIFT_SCALE;
+            } else {
+                lift = 0.0F;
+            }
+            player_updraft(i, 0.0F, lift, 0.0F);
+            if (rand() * RAND_SCALE < SWARM_ODDS) {
+                if ((child = task_create(TASK_WORK, 6, leaf_swarm_step)) !=
+                    NULL) {
+                    leaf = child->work;
+                    LEAF(leaf)->around.player = player;
+                    LEAF_SPEED(leaf).y = work->scl.z;
+                }
+            }
+        }
+    }
+    column_wind_draw(task);
+}
+#endif
 
 static void box_wind_destroy(struct task *task)
 {

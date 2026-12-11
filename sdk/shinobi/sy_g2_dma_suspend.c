@@ -12,7 +12,11 @@ SYE_G2_ERR syG2DmaSuspend(SYG2DMA handle)
             G2_DMA_CHANNEL_REGISTERS(channel->type);
 
         registers->suspend = 1;
+#if REGION <= REGION_JAPAN
         channel->unk_1c = 2;
+#else
+        channel->unk_18 = 2;
+#endif
     }
     return SYE_G2_ERR_NOTHING;
 }

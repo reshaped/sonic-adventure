@@ -1,0 +1,58 @@
+# EV0042.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0042_head
+0x0cb80020  ev0042_script
+0x0cb80940  find_slot
+0x0cb80960  event_move
+0x0cb80a80  event_move_turn_degrees
+0x0cb80c1c  event_move_turn
+0x0cb80d80  event_follow
+0x0cb80e3c  event_follow_turn
+0x0cb80f42  event_follow_angles
+0x0cb81040  event_follow_facing
+0x0cb81168  event_follow_weld0
+0x0cb81212  event_follow_weld1
+0x0cb812e0  event_move_stop
+0x0cb8133e  event_move_stop_all
+0x0cb81388  event_mover_init
+0x0cb813c0  event_mover_step
+0x0cb81b62  event_mover_draw
+0x0cb81b66  event_mover_destroy
+0x0cb81ba0  event_sound_destroy
+0x0cb81bb0  event_sound_step
+0x0cb81c52  event_sound_hold
+0x0cb81cb2  event_sound_move_volume
+0x0cb81cd8  event_sound_move_pan
+0x0cb81cfe  event_sound_move_pitch
+0x0cb81d80  event_sound_init
+0x0cb81da8  event_sound_stop_all
+0x0cb81e06  event_sound_start
+0x0cb81e46  event_sound_stop
+0x0cb81e86  event_sound_fade_volume
+0x0cb81ee0  event_sound_fade_pan
+0x0cb81f0c  event_sound_fade_pitch
+0x0cb81f38  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0042/script.c:D at +0x0: 0x0cb81fd0  ev0042_frog
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0042/script.c:D at +0x4: 0x0cb81fd4  ev0042_emerald
+0x0cb821ec  ev0042_textures
+0x0cb84480  ev0042_tails_action
+0x0cb92b24  dat_0cb92910
+0x0cb92f64  dat_0cb92d50
+0x0cb92f70  dat_0cb92d5c
+0x0cb92f78  ev0042_frog_textures
+0x0cb92fd8  ev0042_frog_texlist
+0x0cb92fe0  dat_0cb92dcc
+0x0cb97548  ev0042_frog_action_0
+0x0cb98f9c  ev0042_frog_action_1
+0x0cb98fa4  ev0042_emerald_textures
+0x0cb98fb0  ev0042_emerald_texlist
+0x0cb98fb8  dat_0cb98da4
+0x0cb99d98  dat_0cb99b84
+0x0cb99eec  dat_0cb99cd8
+0x0cb99f64  ev0042_emerald_motion
+0x0cb99f70  ev0042_emerald_action
+0x0cb99f78  event_movers
+0x0cb99fa0  event_sound_count
+0x0cb99fa4  event_sounds
+0x0cb99fa8  event_sound_next

@@ -66,6 +66,10 @@ struct script_lines {
 
 /* show lines, which end at a null, 60 steps each */
 void message_show_timed(char **lines);
+#if REGION > REGION_JAPAN
+/* show lines, which end at a null, steps each */
+void message_show_timed_for(char **lines, int steps);
+#endif
 /* the next message started sets *shown to 1 at once, and to 0 as it ends */
 void message_set_shown(Uint8 *shown);
 /* set the field's table of lines, and the table script_pick runs for a

@@ -8,6 +8,9 @@
 
 #include "animal/kinds.h"
 #include "collision/collision.h"
+#if REGION > REGION_JAPAN
+#include "collision/polygon.h"
+#endif
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "draw/pose.h"
@@ -15,15 +18,24 @@
 #include "effect/explosion.h"
 #include "enemy/enemy.h"
 #include "hud/hud.h"
+#if REGION > REGION_JAPAN
+#include "object/models.h"
+#endif
 #include "object/placement.h"
 #include "player/lockon.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg03/buyon.h"
 #include "stg03/buyon_shapes.h"
 #include "stg03/buyon_textures.h"
 #include "system/frame.h"
 #include "system/task.h"
+#if REGION > REGION_JAPAN
+#include "system/texture.h"
+#endif
 #include "system/util.h"
 #include "vmu/vibration.h"
 
@@ -157,6 +169,7 @@ static NJS_MATRIX buyon_inverse_matrix;
 static NJS_MATRIX buyon_world_matrix;
 static NJS_MATRIX buyon_pose_matrix;
 
+#if REGION <= REGION_JAPAN
 extern NJS_ACTION buyon_part_0_wander;
 extern NJS_ACTION buyon_part_3_wander;
 extern NJS_ACTION buyon_part_2_wander;
@@ -166,7 +179,20 @@ extern NJS_ACTION buyon_part_2_chase;
 extern NJS_ACTION buyon_part_0_grow;
 extern NJS_ACTION buyon_part_3_grow;
 extern NJS_ACTION buyon_part_2_grow;
+#else
+/* each action is an array of one, as Ninja's exported models are */
+extern NJS_ACTION buyon_part_0_wander[];
+extern NJS_ACTION buyon_part_3_wander[];
+extern NJS_ACTION buyon_part_2_wander[];
+extern NJS_ACTION buyon_part_0_chase[];
+extern NJS_ACTION buyon_part_3_chase[];
+extern NJS_ACTION buyon_part_2_chase[];
+extern NJS_ACTION buyon_part_0_grow[];
+extern NJS_ACTION buyon_part_3_grow[];
+extern NJS_ACTION buyon_part_2_grow[];
+#endif
 
+#if REGION <= REGION_JAPAN
 extern NJS_ACTION buyon_part_4_wander;
 extern NJS_ACTION buyon_part_1_grow;
 extern NJS_ACTION buyon_part_1_chase;
@@ -177,6 +203,18 @@ extern NJS_ACTION buyon_part_3_shrink;
 extern NJS_ACTION buyon_part_4_grow;
 extern NJS_ACTION buyon_part_4_chase;
 extern NJS_ACTION buyon_part_4_shrink;
+#else
+extern NJS_ACTION buyon_part_4_wander[];
+extern NJS_ACTION buyon_part_1_grow[];
+extern NJS_ACTION buyon_part_1_chase[];
+extern NJS_ACTION buyon_part_0_shrink[];
+extern NJS_ACTION buyon_part_1_shrink[];
+extern NJS_ACTION buyon_part_2_shrink[];
+extern NJS_ACTION buyon_part_3_shrink[];
+extern NJS_ACTION buyon_part_4_grow[];
+extern NJS_ACTION buyon_part_4_chase[];
+extern NJS_ACTION buyon_part_4_shrink[];
+#endif
 
 /* the points of part 1's model that buyon_deformed_draw bends, by index into
  * its points. they lie in 6 rows of 6. each row closes, so column 5
@@ -233,6 +271,40 @@ static void buyon_part_draw(struct task *task)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* the buyon's own draw, which draws its shadow on the floor below it while
+ * the game is paused. enemy_collide_ground draws it while the buyon steps */
+static void buyon_draw(struct task *task)
+{
+    if (stage_paused()) {
+        struct task_work *work = task->work;
+        struct lockon_target *record = (struct lockon_target *)task->motion;
+        Float bottom = record->ground.pos.y + record->bottom;
+        struct surface *floor = &record->ground.sides[SIDE_BELOW];
+        Float width;
+        Float length;
+
+        if (!(record->flags & ENEMY_SHADOW)) {
+            return;
+        }
+        width = record->shadow_size /
+                (1.0F + (0.03F * _builtin_fabsf(bottom - floor->level)));
+        length = record->shadow_size * record->shadow_ratio;
+        texture_set_regular();
+        draw_set_material(-0.05F, 0.0F, 0.0F, 0.0F);
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, floor->level + 0.2F, work->pos.z);
+        TURN(njRotateZ, floor->ang_z);
+        TURN(njRotateX, floor->ang_x);
+        TURN(njRotateY, work->ang.y);
+        njScale(NULL, width, width, length);
+        njSimpleDrawObject(shadow_object);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    }
+}
+
+#endif
 /* draw the part, then advance its frame at its parent's RATE. the frame goes
  * back to 0 once it reaches the motion's nbFrame */
 static void buyon_part_advance(struct task *task)
@@ -390,6 +462,7 @@ static void buyon_update_collision(struct task *task)
 
     switch (work->mode) {
     case BUYON_GROW:
+#if REGION <= REGION_JAPAN
         first = &buyon_part_0_grow;
         second = &buyon_part_3_grow;
         third = &buyon_part_2_grow;
@@ -403,6 +476,21 @@ static void buyon_update_collision(struct task *task)
         first = &buyon_part_0_wander;
         second = &buyon_part_3_wander;
         third = &buyon_part_2_wander;
+#else
+        first = buyon_part_0_grow;
+        second = buyon_part_3_grow;
+        third = buyon_part_2_grow;
+        break;
+    case BUYON_CHASE:
+        first = buyon_part_0_chase;
+        second = buyon_part_3_chase;
+        third = buyon_part_2_chase;
+        break;
+    default:
+        first = buyon_part_0_wander;
+        second = buyon_part_3_wander;
+        third = buyon_part_2_wander;
+#endif
         break;
     }
     if (pose_action(&_unit_matrix_, first, VARS(work)->frame, 0,
@@ -430,6 +518,7 @@ static void buyon_update_collision(struct task *task)
  * player's touch on shape 2 or 3 throws player 0 off. the throw points from
  * the shape's center to player 0, 2 long. the buyon's speed along x and z
  * adds to it. a downward throw turns up, and the whole then doubles */
+#if REGION <= REGION_JAPAN
 static void buyon_push_player(struct task *task)
 {
     struct task_work *work = task->work;
@@ -489,6 +578,69 @@ static void buyon_push_player(struct task *task)
         vibration_start(0, 4, 15, 0);
     }
 }
+#else
+static void buyon_push_player(struct task *task)
+{
+    struct lockon_target *record = (struct lockon_target *)task->motion;
+    struct task_work *work = task->work;
+    struct collision_work *collision = work->collision;
+    struct collision_work *contact = collision->hit;
+    NJS_VECTOR velocity;
+    velocity = buyon_zero_velocity;
+    /* @hack spelling: the test of contact's kind nested inside the test of
+     * COLLISION_DAMAGED, which gives BUYON_BURST's 6 R2 (MOV #6,R2 at
+     * 0x0c908eda); as one test with &&, R3 takes it and 6 of 190 words
+     * differ */
+    if (work->flags & COLLISION_DAMAGED) {
+        if (contact->kind == COLLISION_PLAYER) {
+            velocity.y = 2.0F;
+            work->tick |= BOUNCE_DUE;
+            work->submode = work->mode;
+            work->mode = BUYON_BURST;
+        }
+    }
+    switch (work->mode) {
+    case BUYON_GROW:
+    case BUYON_SHRINK:
+    case BUYON_CHASE:
+        /* hit_shape is -1 for no touch */
+        if (collision->shapes[2].hit_shape > -1 &&
+            contact->kind == COLLISION_PLAYER) {
+            velocity = collision->shapes[2].center;
+        } else if (collision->shapes[3].hit_shape > -1 &&
+                   contact->kind == COLLISION_PLAYER) {
+            velocity = collision->shapes[3].center;
+        } else {
+            break;
+        }
+        njAddVector(&velocity, &work->pos);
+        njSubVector(&velocity, &player_work[0]->pos);
+        njUnitVector(&velocity);
+        velocity.x *= -2.0F;
+        velocity.y *= -2.0F;
+        velocity.z *= -2.0F;
+        velocity.x += record->motion.speed.x;
+        velocity.z -= record->motion.speed.z;
+        if (velocity.y < 0.0F) {
+            velocity.y *= -1.0F;
+        }
+        velocity.x *= 2.0F;
+        velocity.y *= 2.0F;
+        velocity.z *= 2.0F;
+        collision->shapes[2].hit_shape = -1;
+        work->tick |= BOUNCE_DUE;
+        break;
+    }
+    if (work->tick & BOUNCE_DUE) {
+        int player = PLAYER_VARS(contact->owner->work)->player;
+
+        player_set_speed(player, velocity.x, velocity.y, velocity.z);
+        work->tick &= ~BOUNCE_DUE;
+        sound_play(SE_BOUNCE, 0, 0, 0);
+        vibration_start(player, 4, 15, 0);
+    }
+}
+#endif
 
 /* 1 while player 0 is near the buyon, else 0 */
 static int buyon_player_near(struct task *task)
@@ -674,6 +826,7 @@ static void buyon_push_vertices(struct task *task)
  * the buyon grows, chases or shrinks. rows 0 to 2 of buyon_vertices hang
  * from part 0's pose. rows 1 and 2 don't early in the growth or late in the
  * shrink. player 0 near the buyon dents the model */
+#if REGION <= REGION_JAPAN
 static void buyon_deformed_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -816,6 +969,132 @@ static void buyon_deformed_draw(struct task *task)
         buyon_part_draw(task);
     }
 }
+#else
+static void buyon_deformed_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_ACTION *action;
+    NJS_POINT3 saved[6][6];
+    NJS_POINT3 transformed;
+    NJS_POINT3 point;
+    Float height[6][6];
+    Float dx;
+    Float dy;
+    Float dz;
+    int row;
+    int column;
+#ifdef NONMATCHING
+    /* part 1 draws its frame, then adds its parent's rate to it, as
+     * buyon_part_draw says. present_drawing holds only while the pass calls
+     * the task's own callback, and part 1's callback is this */
+    if (present_drawing(task) && !present_rewound(task) &&
+        VARS(work)->frame >= RATE(task->parent->work)) {
+        VARS(work)->frame -= RATE(task->parent->work);
+    }
+#endif
+    if (frame_step) {
+        return;
+    }
+    switch (work->mode) {
+    case BUYON_GROW:
+        action = buyon_part_0_grow;
+        break;
+    case BUYON_CHASE:
+        action = buyon_part_0_chase;
+        break;
+    case BUYON_SHRINK:
+        action = buyon_part_0_shrink;
+        break;
+    default:
+        return;
+    }
+
+    if (pose_action(NULL, VARS(work)->animation.action, VARS(work)->frame, 0,
+                    &buyon_world_matrix)) {
+        njSetMatrix(&buyon_inverse_matrix, &buyon_world_matrix);
+        njInvertMatrix(&buyon_inverse_matrix);
+        if (pose_action(NULL, action, VARS(work)->frame, 0,
+                        &buyon_pose_matrix)) {
+            pose_get_matrix(0, &buyon_pose_matrix);
+            for (row = 0; row < 6; row++) {
+                for (column = 0; column < 6; column++) {
+                    saved[row][column] =
+                        VARS(work)
+                            ->animation.action->object->model
+                            ->points[buyon_vertices[row][column]];
+                    height[row][column] = saved[row][column].y;
+                    switch (row) {
+                    case 2: {
+                        /* @hack spelling: the mode read into an int, which
+                         * keeps it in R4 for the second test (MOV R0,R4 at
+                         * 0x0c909706, MOV R4,R0 at 0x0c909714); as
+                         * work->mode in both tests, 279 of 511 words differ */
+                        int mode = (int)work->mode;
+                        if (mode == BUYON_GROW &&
+                            VARS(work)->frame < HANG_2_FROM) {
+                            break;
+                        }
+                        if (mode == BUYON_SHRINK &&
+                            VARS(work)->frame > HANG_2_UNTIL) {
+                            break;
+                        }
+                        /* fall through */
+                    }
+                    case 1: {
+                        /* @hack spelling: the mode read into an int, which
+                         * keeps it in R4 for the second test (MOV R0,R4 at
+                         * 0x0c90972c, MOV R4,R0 at 0x0c90973a); as
+                         * work->mode in both tests, 261 of 511 words differ */
+                        int mode = (int)work->mode;
+                        if (mode == BUYON_GROW &&
+                            VARS(work)->frame < HANG_1_FROM) {
+                            break;
+                        }
+                        if (mode == BUYON_SHRINK &&
+                            VARS(work)->frame > HANG_1_UNTIL) {
+                            break;
+                        }
+                        /* fall through */
+                    }
+                    case 0:
+                        saved[row][column].y -= HANG_DROP;
+                        njCalcPoint(&buyon_pose_matrix, &saved[row][column],
+                                    &transformed);
+                        njCalcPoint(&buyon_inverse_matrix, &transformed,
+                                    &point);
+                        VARS(work)
+                            ->animation.action->object->model
+                            ->points[buyon_vertices[row][column]] = point;
+                    }
+                }
+            }
+            dx = player_work[0]->pos.x - work->pos.x;
+            dy = player_work[0]->pos.y - work->pos.y;
+            dz = player_work[0]->pos.z - work->pos.z;
+            if (dy > -DENT_BELOW && dy < DENT_ABOVE) {
+                Float squared = (dx * dx) + (dz * dz);
+                if (njSqrt(squared) < GROWN_RADIUS) {
+                    buyon_push_vertices(task);
+                }
+            }
+            buyon_part_draw(task);
+            for (row = 0; row < 6; row++) {
+                for (column = 0; column < 6; column++) {
+                    saved[row][column].y = height[row][column];
+                    VARS(work)
+                        ->animation.action->object->model
+                        ->points[buyon_vertices[row][column]] =
+                        saved[row][column];
+                }
+            }
+        } else {
+            buyon_part_draw(task);
+        }
+    } else {
+        buyon_part_draw(task);
+    }
+}
+#endif
 
 /* buyon_part_advance for part 1, which draws it bent */
 static void buyon_deformed_advance(struct task *task)
@@ -829,6 +1108,7 @@ static void buyon_deformed_advance(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void buyon_part_0_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -887,7 +1167,63 @@ void buyon_part_0_step(struct task *task)
     }
     VARS(parent)->animation.part_frame = VARS(work)->frame;
 }
+#else
+void buyon_part_0_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *parent = task->parent->work;
+    work->pos = parent->pos;
+    work->ang = parent->ang;
+    switch (work->mode) {
+    case BUYON_INIT:
+        work->mode = BUYON_WANDER;
+        work->scl.x = work->scl.y = work->scl.z = 1.0F;
+        VARS(work)->animation.action = buyon_part_0_wander;
+        task->destructor = buyon_part_destroy;
+        task->draw = buyon_part_draw;
+        break;
+    case BUYON_WANDER:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_GROW) {
+            work->mode = BUYON_GROW;
+            VARS(work)->animation.action = buyon_part_0_grow;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_GROW:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_CHASE) {
+            work->mode = BUYON_CHASE;
+            VARS(work)->animation.action = buyon_part_0_chase;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_CHASE:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_SHRINK) {
+            work->mode = BUYON_SHRINK;
+            VARS(work)->animation.action = buyon_part_0_shrink;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_SHRINK:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_WANDER || parent->mode == BUYON_TURN) {
+            work->mode = BUYON_WANDER;
+            VARS(work)->animation.action = buyon_part_0_wander;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_TURN:
+        break;
+    case BUYON_INACTIVE:
+        break;
+    }
+    VARS(parent)->animation.part_frame = VARS(work)->frame;
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void buyon_part_1_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -941,7 +1277,63 @@ void buyon_part_1_step(struct task *task)
         break;
     }
 }
+#else
+void buyon_part_1_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_ACTION *initial = buyon_part_1_grow;
+    struct task_work *parent = task->parent->work;
+    work->pos = parent->pos;
+    work->ang = parent->ang;
+    switch (work->mode) {
+    case BUYON_INIT:
+        work->mode = BUYON_WANDER;
+        VARS(work)->animation.action = initial;
+        task->destructor = buyon_part_destroy;
+        work->scl.x = work->scl.y = work->scl.z = 0.0F;
+        break;
+    case BUYON_WANDER:
+        if (parent->mode == BUYON_GROW) {
+            work->mode = BUYON_GROW;
+            VARS(work)->animation.action = initial;
+            task->draw = buyon_deformed_draw;
+            VARS(work)->frame = 0.0F;
+            work->scl.y = 0.0F;
+        }
+        break;
+    case BUYON_GROW:
+        buyon_deformed_advance(task);
+        if (parent->mode == BUYON_CHASE) {
+            work->mode = BUYON_CHASE;
+            VARS(work)->animation.action = buyon_part_1_chase;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_CHASE:
+        buyon_deformed_advance(task);
+        if (parent->mode == BUYON_SHRINK) {
+            work->mode = BUYON_SHRINK;
+            VARS(work)->animation.action = buyon_part_1_shrink;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_SHRINK:
+        buyon_deformed_advance(task);
+        if (parent->mode == BUYON_WANDER || parent->mode == BUYON_TURN) {
+            work->mode = BUYON_WANDER;
+            task->draw = NULL;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_TURN:
+        break;
+    case BUYON_INACTIVE:
+        break;
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void buyon_part_2_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -998,7 +1390,61 @@ void buyon_part_2_step(struct task *task)
         break;
     }
 }
+#else
+void buyon_part_2_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_ACTION *initial = buyon_part_2_grow;
+    struct task_work *parent = task->parent->work;
+    work->pos = parent->pos;
+    work->ang = parent->ang;
+    switch (work->mode) {
+    case BUYON_INIT:
+        work->mode = BUYON_WANDER;
+        VARS(work)->animation.action = initial;
+        task->destructor = buyon_part_destroy;
+        break;
+    case BUYON_WANDER:
+        if (parent->mode == BUYON_GROW) {
+            work->mode = BUYON_GROW;
+            VARS(work)->animation.action = initial;
+            task->draw = buyon_part_draw;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_GROW:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_CHASE) {
+            work->mode = BUYON_CHASE;
+            VARS(work)->animation.action = buyon_part_2_chase;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_CHASE:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_SHRINK) {
+            work->mode = BUYON_SHRINK;
+            VARS(work)->animation.action = buyon_part_2_shrink;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_SHRINK:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_WANDER || parent->mode == BUYON_TURN) {
+            work->mode = BUYON_WANDER;
+            task->draw = NULL;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_TURN:
+        break;
+    case BUYON_INACTIVE:
+        break;
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void buyon_part_3_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -1054,7 +1500,60 @@ void buyon_part_3_step(struct task *task)
         break;
     }
 }
+#else
+void buyon_part_3_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *parent = task->parent->work;
+    work->pos = parent->pos;
+    work->ang = parent->ang;
+    switch (work->mode) {
+    case BUYON_INIT:
+        work->mode = BUYON_WANDER;
+        work->scl.x = work->scl.y = work->scl.z = 1.0F;
+        task->destructor = buyon_part_destroy;
+        break;
+    case BUYON_WANDER:
+        if (parent->mode == BUYON_GROW) {
+            work->mode = BUYON_GROW;
+            VARS(work)->animation.action = buyon_part_3_grow;
+            task->draw = buyon_part_draw;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_GROW:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_CHASE) {
+            work->mode = BUYON_CHASE;
+            VARS(work)->animation.action = buyon_part_3_chase;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_CHASE:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_SHRINK) {
+            work->mode = BUYON_SHRINK;
+            VARS(work)->animation.action = buyon_part_3_shrink;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_SHRINK:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_WANDER || parent->mode == BUYON_TURN) {
+            work->mode = BUYON_WANDER;
+            task->draw = NULL;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_TURN:
+        break;
+    case BUYON_INACTIVE:
+        break;
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void buyon_part_4_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -1113,6 +1612,61 @@ void buyon_part_4_step(struct task *task)
     }
     VARS(parent)->frame = VARS(work)->frame;
 }
+#else
+void buyon_part_4_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *parent = task->parent->work;
+    work->pos = parent->pos;
+    work->ang = parent->ang;
+    switch (work->mode) {
+    case BUYON_INIT:
+        work->mode = BUYON_WANDER;
+        work->scl.x = work->scl.y = work->scl.z = 1.0F;
+        VARS(work)->animation.action = buyon_part_4_wander;
+        task->destructor = buyon_part_destroy;
+        task->draw = buyon_part_draw;
+        break;
+    case BUYON_WANDER:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_GROW) {
+            work->mode = BUYON_GROW;
+            VARS(work)->animation.action = buyon_part_4_grow;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_GROW:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_CHASE) {
+            work->mode = BUYON_CHASE;
+            VARS(work)->animation.action = buyon_part_4_chase;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_CHASE:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_SHRINK) {
+            work->mode = BUYON_SHRINK;
+            VARS(work)->animation.action = buyon_part_4_shrink;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_SHRINK:
+        buyon_part_advance(task);
+        if (parent->mode == BUYON_WANDER || parent->mode == BUYON_TURN) {
+            work->mode = BUYON_WANDER;
+            VARS(work)->animation.action = buyon_part_4_wander;
+            VARS(work)->frame = 0.0F;
+        }
+        break;
+    case BUYON_TURN:
+        break;
+    case BUYON_INACTIVE:
+        break;
+    }
+    VARS(parent)->frame = VARS(work)->frame;
+}
+#endif
 
 void buyon_step(struct task *task)
 {
@@ -1129,6 +1683,7 @@ void buyon_step(struct task *task)
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, work->ang.y, angle);
         njSetTexture(&buyon_texlist);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: part 4's object read as
          * (&buyon_part_4_wander)->object, which loads the action's address into
          * R4, draw_tree's argument (0x0c90a0c6). as buyon_part_4_wander.object,
@@ -1140,6 +1695,11 @@ void buyon_step(struct task *task)
          * 0x0c90a0da). as buyon_part_0_wander.object, these and njPopMatrix's
          * address take other registers, and 6 of 605 words differ */
         draw_tree((&buyon_part_0_wander)->object);
+#else
+        draw_tree(buyon_part_4_wander->object);
+        njTranslate(NULL, 0.0F, 4.7656F, 0.0F);
+        draw_tree(buyon_part_0_wander->object);
+#endif
         njPopMatrix(1);
         return;
     }
@@ -1162,6 +1722,9 @@ void buyon_step(struct task *task)
             work->collision->shapes[2].flags |= SHAPE_OFF;
             work->collision->shapes[3].flags |= SHAPE_OFF;
             task->destructor = buyon_destroy;
+#if REGION > REGION_JAPAN
+            task->draw = buyon_draw;
+#endif
             task_create_children(buyon_parts, task);
             record = enemy_alloc_record(task, work);
             record->sight_angle = NJM_DEG_ANG(30);

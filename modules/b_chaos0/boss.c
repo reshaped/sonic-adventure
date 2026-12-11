@@ -42,16 +42,28 @@
 extern struct weld chaos0_welds[];
 extern struct ribbon chaos0_ribbon;
 /* his body's tree, and the node in it that chaos_effect_pulse pulses */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos0_body_object;
+#else
+extern NJS_OBJECT chaos0_body_object[];
+#endif
 extern NJS_OBJECT chaos0_pulse_node;
 /* the punching arm's node, its hand and the hand's sibling, then the other
  * arm's three. each of the other arm's nodes mirrors the punching arm's in
  * the same place */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos0_punch_arm;
 extern NJS_OBJECT chaos0_punch_hand;
 extern NJS_OBJECT dat_0c92139c;
 extern NJS_OBJECT chaos0_other_arm;
 extern NJS_OBJECT chaos0_other_hand;
+#else
+extern NJS_OBJECT chaos0_punch_arm[];
+extern NJS_OBJECT chaos0_punch_hand[];
+extern NJS_OBJECT dat_0c92139c[];
+extern NJS_OBJECT chaos0_other_arm[];
+extern NJS_OBJECT chaos0_other_hand[];
+#endif
 extern NJS_OBJECT dat_0c92046c;
 
 /* the rest of the punching arm's nodes that the stretched arm hides */
@@ -220,6 +232,12 @@ static void land_show_low(int shown);
 /* where the brain sits from the point it follows, in the camera's frame */
 #pragma section HEAD
 static NJS_POINT3 brain_offset = {0.0F, 1.0F, 5.0F};
+#if REGION > REGION_JAPAN
+/* US 1.005's head data has 32 zero bytes after brain_offset (0x0c900260),
+ * which nothing points into, before P starts on 32 at 0x0c900280: brain_offset
+ * ends on 32 there, so they are no fill. whose they are the bytes don't say */
+static Uint8 head_zeros[32] = {0};
+#endif
 #pragma section
 
 static const Uint8 shape_count = BOSS_SHAPES;
@@ -231,8 +249,13 @@ static const NJS_VECTOR barrier_push = {-1.2F, 1.2F, 0.0F};
 
 /* the nodes that hide while the stretched arm shows */
 static NJS_OBJECT *stretch_hides[] = {
+#if REGION <= REGION_JAPAN
     &dat_0c920a40, &dat_0c920c30, &dat_0c92158c, &chaos0_punch_hand,
     &dat_0c92139c, &dat_0c920c64, NULL,
+#else
+    &dat_0c920a40, &dat_0c920c30, &dat_0c92158c, chaos0_punch_hand,
+    dat_0c92139c,  &dat_0c920c64, NULL,
+#endif
 };
 /* two spheres of his body, a sphere round him that only guards, the
  * stretched hand, and a cylinder round him that his modes resize. all but
@@ -271,6 +294,7 @@ static NJS_POINT3 tether_center = {270.0F, 13.0F, 315.0F};
 static struct task *tether = NULL;
 /* the arms' six nodes and the stretched arm's three, whose scale counts once
  * he sets up */
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT *scaled_nodes[] = {
     &chaos0_punch_arm,   &chaos0_punch_hand,
     &dat_0c92139c,       &chaos0_other_arm,
@@ -278,6 +302,15 @@ static NJS_OBJECT *scaled_nodes[] = {
     &chaos0_stretch_arm, &dat_0c9262bc,
     &dat_0c926514,       NULL,
 };
+#else
+static NJS_OBJECT *scaled_nodes[] = {
+    chaos0_punch_arm,   chaos0_punch_hand,
+    dat_0c92139c,       chaos0_other_arm,
+    chaos0_other_hand,  &dat_0c92046c,
+    chaos0_stretch_arm, dat_0c9262bc,
+    dat_0c926514,       NULL,
+};
+#endif
 /* how high over its start each jump peaks, by his vars' jump */
 static Float jump_heights[5] = {30.0F, 10.0F, 140.0F, 20.0F, 30.0F};
 
@@ -338,6 +371,7 @@ static void arm_beads_hide(Bool hidden)
 
 /* stretch chaos0_punch_arm along x by scale, and shrink its hand and the
  * hand's sibling by as much, so they keep their size */
+#if REGION <= REGION_JAPAN
 static void punch_arm_scale(Float scale)
 {
     /* @hack spelling: each node through its address, which SHC pools and stores
@@ -346,21 +380,36 @@ static void punch_arm_scale(Float scale)
     (&chaos0_punch_arm)->scl[0] = scale;
     (&chaos0_punch_hand)->scl[0] = (&dat_0c92139c)->scl[0] = 1.0F / scale;
 }
+#else
+static void punch_arm_scale(Float scale)
+{
+    chaos0_punch_arm->scl[0] = scale;
+    chaos0_punch_hand->scl[0] = dat_0c92139c->scl[0] = 1.0F / scale;
+}
+#endif
 
 /* stretch chaos0_other_arm along x by scale, and shrink its hand by as
  * much */
 static void other_arm_scale(Float scale)
 {
+#if REGION <= REGION_JAPAN
     /* @hack spelling: each node through its address, which SHC pools and stores
      * scl through at offset 32 in R0 (MOV #32,R0 at 0x0c900372); without it,
      * the code is 32 bytes shorter and 8 of 10 words differ */
     (&chaos0_other_arm)->scl[0] = scale;
+#else
+    chaos0_other_arm->scl[0] = scale;
+#endif
     /* @bug logic: the second 1.0F / scale goes to the punching arm's
      * dat_0c92139c (MOV.L at 0x0c900370), not to dat_0c92046c, its mirror
      * under this arm. scaled_nodes lists dat_0c92046c, but nothing sets its
      * scale, so as the spin stretches this arm, dat_0c92046c stretches with
      * it */
+#if REGION <= REGION_JAPAN
     (&chaos0_other_hand)->scl[0] = (&dat_0c92139c)->scl[0] = 1.0F / scale;
+#else
+    chaos0_other_hand->scl[0] = dat_0c92139c->scl[0] = 1.0F / scale;
+#endif
 }
 
 /* the pole nearest pos, in chaos0_poles */
@@ -411,6 +460,7 @@ static Angle aim_across(struct task_work *work, void *extra)
 }
 
 /* he walks after player 0, up onto what's ahead or down off it */
+#if REGION <= REGION_JAPAN
 static void chaos0_walk(struct task_work *work, struct task_motion *motion,
                         struct chaos *extra)
 {
@@ -525,6 +575,126 @@ static void chaos0_walk(struct task_work *work, struct task_motion *motion,
         }
     }
 }
+#else
+static void chaos0_walk(struct task_work *work, struct task_motion *motion,
+                        struct chaos *extra)
+{
+    /* @hack spelling: a second pointer to the record, for which SHC keeps the
+     * record in R9 and in R11 (MOV R6,R9 and MOV R6,R11 at 0x0c900526 and
+     * 0x0c900528); with extra alone, the function runs 32 bytes short and
+     * 320 of 386 words differ */
+    struct chaos *chaos = extra;
+    Float x;
+    Float z;
+    struct angles slope;
+    Float ground;
+
+    /* @hack redundant: x's address taken, which keeps x in the frame: SHC
+     * stores it (FMOV.S FR2,@R15 at 0x0c9006b6) and reads it back for
+     * ground_below (0x0c9006d4), and 5.0F, no longer beside x, is loaded once
+     * (0x0c9006a4); without it, the function runs 32 bytes short and 253 of
+     * 386 words differ */
+    (void)&x;
+    switch (work->submode) {
+    case 0:
+        chaos0_set_shapes(work, SHAPES_FORMED);
+        boss_attack_checks = 0;
+        extra->motion.wanted = ACTION_WALK;
+        motion_flags = 0;
+        walk_sound_wait = 0;
+        work->submode = 1;
+    case 1:
+        motion_flags = 0;
+        if (extra->motion.current == ACTION_WALK) {
+            work->submode = 2;
+        }
+        break;
+    case 3:
+    case 4:
+    case 2:
+        work->pos.x += njCos(work->ang.y) * WALK_SPEED;
+        work->pos.z += njSin(work->ang.y) * WALK_SPEED;
+        chaos_travel += WALK_SPEED;
+        if (!(chaos->steps & SPLASH_MASK)) {
+            chaos_effect_splash(work, 8, 0.5F, 1.0F);
+            chaos0_wobble_push(0.7F);
+        }
+        break;
+    }
+    ground = ground_below(work->pos.x, work->pos.y + GROUND_PROBE, work->pos.z,
+                          &slope);
+    /* @hack redundant: a store of 0.0F that never runs, which deals 4.0F
+     * FR12 and 0.0F and 5.0F FR13 (0x0c9005d6, 0x0c9005f4, 0x0c9006a4);
+     * without it, the two trade and 9 of 386 words differ */
+    if (0) {
+        ground = 0.0F;
+    }
+    ground = ground > 0.0F ? ground : 0.0F;
+    /* @hack redundant: a never-run block of steps of ground and a read of
+     * motion's speed, whose uses put motion in R12 and walk_sound_wait's
+     * address in R10 (0x0c900524, 0x0c90051e); without it, the function runs
+     * 32 bytes short and 320 of 386 words differ */
+    if (0) {
+        ground += 1.0F;
+        ground += 1.0F;
+        jump_speed = motion->speed.y;
+    }
+    switch (work->submode) {
+    case 2:
+        chaos->flags |= CHAOS0_CAN_ATTACK;
+        chaos_face_player(work, extra);
+        if (work->pos.y - STEP_HEIGHT > ground) {
+            work->submode = 3;
+            motion->speed.y = 0.0F;
+            chaos->flags &= ~CHAOS0_CAN_ATTACK;
+        } else {
+            x = work->pos.x + (njCos(work->ang.y) * LOOK_AHEAD);
+            z = work->pos.z + (njSin(work->ang.y) * LOOK_AHEAD);
+            ground_ahead =
+                ground_below(x, work->pos.y + GROUND_PROBE, z, &slope);
+            ground_ahead = ground_ahead > 0.0F ? ground_ahead : 0.0F;
+            if (ground_ahead > work->pos.y + STEP_HEIGHT) {
+                work->timer = CLIMB_STEPS;
+                motion->speed.y =
+                    (ground_ahead - work->pos.y) / TASK_TIMER(work);
+                work->submode = 4;
+                chaos->flags &= ~CHAOS0_CAN_ATTACK;
+            } else {
+                work->pos.y = ground;
+            }
+        }
+        break;
+    case 3:
+        /* @hack spelling: -WALK_FALL added, an FADD at 0x0c900734; with -=,
+         * SHC subtracts, and 1 of 313 words and a pool word differ */
+        motion->speed.y += -WALK_FALL;
+        work->pos.y += motion->speed.y;
+        if (work->pos.y <= ground) {
+            work->pos.y = ground;
+            work->submode = 2;
+            chaos_effect_splash(work, 8, 1.0F, 0.0F);
+            chaos0_wobble_push(1.5F);
+        }
+        break;
+    case 4:
+        work->pos.y += motion->speed.y;
+        work->timer--;
+        if (work->pos.y >= ground_ahead) {
+            work->pos.y = ground_ahead;
+            work->submode = 2;
+        }
+        break;
+    }
+    if (work->submode != MODE_DONE) {
+        walk_sound_wait++;
+        if (walk_sound_wait > SLOSH_WAIT) {
+            walk_sound_wait = 0;
+            sound_play_at(SE_SLOSH, 0, 0, 0, work->pos.x, work->pos.y,
+                          work->pos.z);
+        }
+    }
+}
+#endif
 
 /* he winds up and stretches his arm out at player 0, as many times as
  * boss_repeats says. the motion's pace is how far the arm has gone */
@@ -638,6 +808,7 @@ static void chaos0_punch(struct task_work *work, struct chaos *chaos,
 
 /* his arms stretched out, he spins up, goes after player 0 for SPIN_STEPS
  * steps, and slows again */
+#if REGION <= REGION_JAPAN
 static void chaos0_spin(struct task_work *work, struct task_motion *motion,
                         struct chaos *extra)
 {
@@ -747,6 +918,97 @@ static void chaos0_spin(struct task_work *work, struct task_motion *motion,
         extra->motion.wanted = ACTION_STAND;
     }
 }
+#else
+static void chaos0_spin(struct task_work *work, struct task_motion *motion,
+                        struct chaos *extra)
+{
+    struct angles slope;
+    Float ground;
+    Float rise;
+    Float scale;
+    Float height;
+    int i;
+
+    switch (work->submode) {
+    case 0:
+        chaos0_set_shapes(work, SHAPES_SPIN);
+        extra->motion.wanted = ACTION_SPIN;
+        motion_flags &= ~MOTION_ENDED;
+        work->submode = 1;
+    case 1:
+        if (motion_flags & MOTION_HOLDING) {
+            spin_speed = SPIN_START;
+            work->timer = SPIN_STEPS;
+            extra->motion.pace = 0.0F;
+            work->submode = 2;
+            chaos0_wobble_push(1.5F);
+        }
+        break;
+    case 2:
+        extra->motion.pace = extra->motion.pace + SPREAD_STEP < 1.0F
+                                 ? extra->motion.pace + SPREAD_STEP
+                                 : 1.0F;
+        spin_speed += SPIN_GAIN;
+        chaos0_body_object->ang[1] += spin_speed;
+        if (spin_speed >= SPIN_TOP) {
+            work->submode = 3;
+        }
+        break;
+    case 3:
+        chaos_face_player(work, extra);
+        work->pos.x += njCos(work->ang.y) * WALK_SPEED;
+        work->pos.z += njSin(work->ang.y) * WALK_SPEED;
+        ground = ground_below(work->pos.x, work->pos.y + GROUND_PROBE,
+                              work->pos.z, &slope);
+        height = ground > 0.0F ? ground : 0.0F;
+        /* @hack spelling: the rise clamped by nested selects, with rise
+         * assigned inside the first test. as an if and else if chain,
+         * boss.c's object no longer matches; count unmeasured */
+        /* NOLINTBEGIN(readability-avoid-nested-conditional-operator) */
+        rise = (rise = height - work->pos.y) < -SPIN_CLIMB ? -SPIN_CLIMB
+               : rise > SPIN_CLIMB                         ? SPIN_CLIMB
+                                                           : rise;
+        /* NOLINTEND(readability-avoid-nested-conditional-operator) */
+        work->pos.y += rise;
+        chaos0_wobble_push(1.5F);
+        chaos0_body_object->ang[1] += spin_speed;
+        work->timer--;
+        if (!work->timer) {
+            work->submode = 4;
+        }
+        break;
+    case 4:
+        extra->motion.pace = extra->motion.pace - SPREAD_STEP > 0.0F
+                                 ? extra->motion.pace - SPREAD_STEP
+                                 : 0.0F;
+        spin_speed -= SPIN_GAIN;
+        chaos0_body_object->ang[1] += spin_speed;
+        if (spin_speed <= SPIN_START) {
+            work->submode = MODE_DONE;
+        }
+        break;
+    }
+    scale = 1.0F + (extra->motion.pace * ARM_SPREAD);
+    other_arm_scale(scale);
+    punch_arm_scale(scale);
+    work->collision->shapes[SHAPE_AROUND].radius = scale * SPIN_RADIUS;
+    if (work->submode >= 2 && work->submode <= 4) {
+        for (i = 0; i < 2; i++) {
+            chaos_effect_trail(&chaos0_hands[i], &chaos0_hands_last[i], 1);
+        }
+        sound_play_at_for(SE_WHIRL, (int)work, 1, 0, work->pos.x, work->pos.y,
+                          work->pos.z, 30);
+    }
+    if (work->submode == MODE_DONE) {
+        other_arm_scale(1.0F);
+        punch_arm_scale(1.0F);
+        chaos0_body_object->ang[1] = 0;
+        motion_flags &= ~MOTION_HOLDING;
+        extra->motion.state = MOTION_CHANGE;
+        extra->motion.wanted = ACTION_STAND;
+    }
+}
+#endif
 
 /* he leaps as his vars' jump says, then takes to the pole he lands on, or
  * walks once he's down */
@@ -758,6 +1020,10 @@ static void chaos0_jump(struct task_work *work, struct task_motion *motion,
      * record in R12 and in R13 (MOV R6,R12 and MOV R6,R13 at 0x0c900f26 and
      * 0x0c900f2c); with extra alone, 155 of 445 words differ */
     struct chaos *chaos = extra;
+#if REGION > REGION_JAPAN
+    Float x;
+    Float z;
+#endif
     struct angles slope;
     NJS_POINT3 *point;
     Float old_y;
@@ -772,8 +1038,13 @@ static void chaos0_jump(struct task_work *work, struct task_motion *motion,
         chaos->jump_from.y = work->pos.y;
         chaos->flags &= ~CHAOS0_CAN_ATTACK;
         switch (CHAOS0_VARS(work)->jump) {
+#if REGION <= REGION_JAPAN
         case 0:
         case JUMP_AT_PLAYER:
+#else
+        case JUMP_AT_PLAYER:
+        case 0:
+#endif
             chaos->target.x =
                 work->pos.x + ((player->pos.x - work->pos.x) * 0.5F);
             chaos->target.z =
@@ -971,6 +1242,7 @@ static void arms_restore(void)
 
 /* struck, he loses a point of health and melts into the puddle, to flow
  * off in it. his last hit leaves blobs and clears the stage */
+#if REGION <= REGION_JAPAN
 static void chaos0_hit(struct task *task, struct task_motion *motion,
                        struct chaos *extra)
 {
@@ -1088,6 +1360,127 @@ static void chaos0_hit(struct task *task, struct task_motion *motion,
         deform_step(body_deform);
     }
 }
+#else
+static void chaos0_hit(struct task *task, struct task_motion *motion,
+                       struct chaos *extra)
+{
+    struct task_work *work = task->work;
+    /* @hack spelling: a second pointer to the record, for which SHC keeps the
+     * record in R10 and in R11 (MOV R6,R10 and MOV R6,R11 at 0x0c90143e and
+     * 0x0c901446); with extra alone, 128 of 291 words differ */
+    struct chaos *chaos = extra;
+    /* @hack spelling: 0 in a local, for the stores below that take it,
+     * which SHC keeps in R13 (US 0x0c9013ba); with register on it, 21 of 291
+     * instructions change */
+    int inactive = 0;
+
+    /* @hack redundant: a test of 0.0F, which SHC drops only after it has
+     * given out registers: inactive keeps R13, and hit_time's and
+     * body_deform's addresses R8 and R9 (0x0c90143c, 0x0c901440); without
+     * it, 85 of 291 words differ */
+    if (0.0F) {
+        inactive = -1;
+    }
+    switch (work->submode) {
+    case 0:
+        chaos0_set_shapes(work, SHAPES_NONE);
+        brain_shown = inactive;
+        extra->motion.wanted = ACTION_HIT;
+        chaos->health -= 1.0F;
+        sound_play_at(SE_HIT, 0, 0, 0, work->pos.x, work->pos.y, work->pos.z);
+        splash_due = 1;
+        body_deform->mode = DEFORM_MELT;
+        work->submode = 1;
+        break;
+    case 1:
+        if (extra->motion.current != ACTION_HIT) {
+            break;
+        }
+        work->submode = 2;
+        chaos->figures |= (Sint16)(FIGURE_MELTING | FIGURE_PUDDLE);
+        chaos->scale.x = chaos->scale.y = chaos->scale.z = 0.0F;
+        chaos_effect_splash(work, 64, 1.5F, 0.0F);
+        if (chaos->health <= 0.0F) {
+            chaos_effect_splash(work, 15, 3.5F, 1.0F);
+            chaos_effect_splash(work, 15, 2.5F, 2.0F);
+            chaos_effect_splash(work, 15, 0.5F, 2.5F);
+            /* blob_place doesn't read its second argument. the image passes
+             * the record there (0x0c901568) */
+            blob_place(work, (int)chaos, 8);
+            chaos->puddle_mode = PUDDLE_RESET;
+            chaos_puddle_deform(work, chaos, chaos_puddle);
+        }
+        extra->motion.pace = hit_time = 0.0F;
+        break;
+    case 2:
+        /* @hack redundant: a never-run register local, whose weight in the
+         * allocator's ranks, here where 0.5 is held and 1.0 is not, puts 1.0
+         * in FR14 and 0.5 in FR13 (US 0x0c9013c0, 0x0c9013c8); without it, 87
+         * of 291 instructions change, and without register on it, 79 do */
+        if (0) {
+            register Sint8 spare = inactive;
+            splash_due = spare;
+        }
+        hit_time += MELT_END / HIT_STEPS;
+        extra->motion.pace = njSqrt(hit_time) * MELT_PACE;
+        if (extra->motion.pace > 0.5F && splash_due) {
+            sound_play_at(SE_SPLASH, 0, 0, 0, work->pos.x, work->pos.y,
+                          work->pos.z);
+            splash_due = inactive;
+        }
+        if (extra->motion.pace > 0.5F) {
+            /* @hack redundant: a jump to the next line, which loads
+             * chaos0_blink's address into R3 for this call (0x0c90162e);
+             * without it, 2 of 291 words differ */
+            goto unblink;
+        unblink:
+            chaos0_blink(inactive);
+        } else {
+            chaos0_blink(chaos->steps);
+        }
+        if (hit_time >= MELT_END) {
+            /* @hack redundant: a read of boss_return_mode, which SHC drops,
+             * so that its address takes R4 ahead of boss_last_mode's R5 and
+             * boss_next_mode's R6 (US 0x0c901582 to 0x0c90158e); without it,
+             * 5 of 291 instructions change and 3 move */
+            (void)boss_return_mode;
+            work->submode = MODE_DONE;
+            switch ((int)chaos->health) {
+            case 0:
+                fight_camera = inactive;
+                work->submode = 3;
+                stage_clear();
+                task_kill(task);
+                return;
+            case 1:
+                if (work->mode != BOSS_FLOW_AFTER) {
+                    boss_next_mode = BOSS_FLOW_AFTER;
+                    boss_last_mode = boss_return_mode = work->mode;
+                }
+                break;
+            case 2:
+                if (work->mode != BOSS_FLOW_ACROSS) {
+                    boss_next_mode = BOSS_FLOW_ACROSS;
+                    boss_last_mode = boss_return_mode = work->mode;
+                }
+                break;
+            }
+        }
+        body_deform->scale = extra->motion.pace;
+        chaos->scale.x = chaos->scale.y = chaos->scale.z =
+            (0.5F + (extra->motion.pace * 0.5F)) * PUDDLE_SIZE;
+        break;
+    case 3:
+        break;
+    }
+    if (work->submode == MODE_DONE) {
+        chaos->figures &= ~(FIGURE_MELTING | FIGURE_BODY);
+        arms_restore();
+        body_deform->mode = DEFORM_RESTORE;
+        deform_step(body_deform);
+    }
+}
+#endif
 
 /* he melts down into the puddle over MELT_STEPS steps */
 static void chaos0_melt(struct task_work *work, struct task_motion *motion,
@@ -1347,6 +1740,10 @@ static void chaos0_fall(struct task_work *work, struct task_motion *motion,
      * at 0x0c901e90 and 0x0c901e94); with extra alone, 139 of 145 words
      * differ */
     struct chaos *chaos = extra;
+#if REGION > REGION_JAPAN
+    Float x;
+    Float z;
+#endif
     struct angles slope;
     Angle ang;
     Float ground;
@@ -1422,13 +1819,22 @@ static void chaos0_setup_nodes(void)
     NJS_MATERIAL *material;
 
     body_nodes = (NJS_OBJECT **)heap_alloc(BODY_LIST * sizeof(NJS_OBJECT *));
+#if REGION <= REGION_JAPAN
     chaos_list_nodes(&chaos0_body_object, body_nodes);
+#else
+    chaos_list_nodes(chaos0_body_object, body_nodes);
+#endif
     objects = chaos0_alpha_nodes;
     while ((object = *objects++) != 0) {
         object_set_alpha(object, chaos_params->alpha);
     }
+#if REGION <= REGION_JAPAN
     object_set_alpha(&chaos_puddle, chaos_params->alpha);
     object_set_alpha(&chaos_blob, chaos_params->alpha);
+#else
+    object_set_alpha(chaos_puddle, chaos_params->alpha);
+    object_set_alpha(chaos_blob, chaos_params->alpha);
+#endif
     object_set_alpha(&chaos_sphere, chaos_params->alpha);
     list = (NJS_OBJECT **)heap_alloc(STRETCH_LIST * sizeof(NJS_OBJECT *));
     chaos_list_nodes(&chaos0_stretch_object, list);
@@ -1441,7 +1847,11 @@ static void chaos0_setup_nodes(void)
     /* @hack spelling: the wobbling node through its address, which SHC pools to
      * read the model at offset 4 (0x0c90213c); without it, 12 of 83 words
      * differ */
+#if REGION <= REGION_JAPAN
     material = (&chaos0_wobble_node)->model->mats;
+#else
+    material = chaos0_wobble_node->model->mats;
+#endif
     /* the material stops blinking and draws in the second color. the mask
      * clears 0x4 too, a bit nothing in the module reads */
     material->attrflags &= ~(MATERIAL_BLINKS | MATERIAL_SECOND_COLOR | 0x4);
@@ -1545,7 +1955,11 @@ static void chaos0_destroy(struct task *task)
     chaos_light_delete();
     njSetMotionCallback(NULL);
     chaos->puddle_mode = PUDDLE_FREE;
+#if REGION <= REGION_JAPAN
     chaos_puddle_deform(work, chaos, &chaos_puddle);
+#else
+    chaos_puddle_deform(work, chaos, chaos_puddle);
+#endif
     record->state = MOTION_FREE;
     motion_step(work, record);
     record->weld_mode = PLAYER_WELD_FREE;
@@ -1627,7 +2041,11 @@ static void chaos0_boss_step(struct task *task)
         /* @hack spelling: the figure through its address, which loads
          * chaos0_wobble_step's address ahead of the color stores
          * (0x0c902616); without it, 18 of 467 words differ */
+#if REGION <= REGION_JAPAN
         (&chaos0_body_object)->evalflags &= ~NJD_EVAL_UNIT_ANG;
+#else
+        chaos0_body_object->evalflags &= ~NJD_EVAL_UNIT_ANG;
+#endif
         boss_next_mode = work->mode;
         record->colors[0].a = 0.0F;
         record->colors[0].r = 0.0F;
@@ -1639,13 +2057,21 @@ static void chaos0_boss_step(struct task *task)
         arms_restore();
         ribbon_init(work, record, &chaos0_ribbon);
         record->puddle_mode = PUDDLE_MAKE;
+#if REGION <= REGION_JAPAN
         chaos_puddle_deform(work, record, &chaos_puddle);
+#else
+        chaos_puddle_deform(work, record, chaos_puddle);
+#endif
         chaos_setup(work, record, CHAOS_0);
         chaos_light_create(LIGHT_RANGE);
         chaos0_setup_nodes();
         motion_step(work, &record->motion);
         motion_weld(work, &record->motion);
+#if REGION <= REGION_JAPAN
         body_deform = deform_create(&chaos0_body_object, work);
+#else
+        body_deform = deform_create(chaos0_body_object, work);
+#endif
         chaos_effect_pulse(&chaos0_pulse_node, task);
         land_show_low(1);
         task->draw = chaos0_draw;
@@ -1791,6 +2217,7 @@ static void chaos0_draw(struct task *task)
         /* event_is_playing doesn't read its argument. the image passes 2
          * (0x0c902bc4) */
         if (chaos->health > 0.0F || event_is_playing(2)) {
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
             /* the puddle's trail and its ease to the ground advance in this
              * draw. the second picture's pass draws again, and leaves them
@@ -1804,6 +2231,21 @@ static void chaos0_draw(struct task *task)
             njPushMatrix(NULL);
             njScaleV(NULL, &chaos->scale);
             draw_tree(&chaos_puddle);
+#else
+#ifdef NONMATCHING
+            /* the puddle's trail and its ease to the ground advance in this
+             * draw. the second picture's pass draws again, and leaves them
+             * as the steps did, so they advance as at 30 fps */
+            if (!frame_redrawing) {
+                chaos_puddle_deform(work, chaos, chaos_puddle);
+            }
+#else
+            chaos_puddle_deform(work, chaos, chaos_puddle);
+#endif
+            njPushMatrix(NULL);
+            njScaleV(NULL, &chaos->scale);
+            draw_tree(chaos_puddle);
+#endif
             njPopMatrix(1);
         } else {
             blob_draw(work, chaos);

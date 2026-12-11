@@ -7,6 +7,9 @@
 #include "draw/screen.h"
 #include "summary/tutorial.h"
 #include "summary/tutorial_back.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/math.h"
 #include "system/task.h"
 #include "system/texture.h"
@@ -228,10 +231,15 @@ static void tutorial_back_draw(struct task *task)
     int titles[2] = {TITLE_CONTROLS, TITLE_GAME}; /* by page */
     Uint32 shown_color;
     Uint32 before_color;
+#if REGION <= REGION_JAPAN
     Float x;
     Float y;
     Float z = 100.0F;
     Float band_y;
+#else
+    Float z = 100.0F;
+    Float temp11;
+#endif
 
     screen_blend_alpha();
     argb.a = back->blend;
@@ -256,6 +264,7 @@ static void tutorial_back_draw(struct task *task)
                           work->pos.z);
     }
     njSetTexture(&tutorial_title_texlist);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: x, y and band_y, locals that hold 32, 42 and 32. x and y
      * place the titles, and band_y and y give the band's top and height. SHC
      * keeps 32 in FR12, 42 in FR14 and z in FR13 (0x8c9013c0, 0x8c9013c4 and
@@ -275,6 +284,25 @@ static void tutorial_back_draw(struct task *task)
     screen_quad_color(0xffffffff);
     screen_quad_draw(TITLE_BAR, 288.0F, 400.0F, z);
     screen_band_draw(0.0F, band_y, z, 565.0F, y);
+#else
+    if (back->blend >= 1.0F) {
+        screen_quad_color(0xffffffff);
+        screen_quad_draw(titles[back->shown], 32.0F, 42.0F, z - 10.0F);
+    } else {
+        screen_quad_color(shown_color);
+        screen_quad_draw(titles[back->shown], 32.0F, 42.0F, z - 10.0F);
+        screen_quad_color(before_color);
+        temp11 = z - 20.0F;
+        screen_quad_draw(titles[back->before], 32.0F, 42.0F, temp11);
+    }
+    screen_quad_color(0xffffffff);
+    if (text_language == TEXT_JAPANESE) {
+        screen_quad_draw(TITLE_BAR, 288.0F, 400.0F, z);
+    } else {
+        screen_quad_draw(TITLE_BAR, 265.0F, 410.0F, z);
+    }
+    screen_band_draw(0.0F, 32.0F, z, 565.0F, 42.0F);
+#endif
 }
 
 static void tutorial_back_step(struct task *task)

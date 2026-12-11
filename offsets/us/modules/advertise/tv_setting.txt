@@ -1,0 +1,15 @@
+datum  note_scale_x  D  0x00000000  4
+datum  note_scale_y  D  0x00000004  4
+datum  note_box_x  D  0x00000008  4
+datum  note_box_y  D  0x0000000c  4
+datum  note_box_width  D  0x00000010  4
+datum  note_box_height  D  0x00000014  4
+datum  count_size  D  0x00000018  4
+datum  count_growth  D  0x0000001c  4
+datum  count_x  D  0x00000020  4
+datum  count_y  D  0x00000024  4
+datum  note_50hz_lines  D  0x00000028  24
+datum  note_60hz_lines  D  0x00000040  24
+datum  note_test_lines  D  0x00000058  48
+datum  tv_notes  D  0x00000088  60
+datum  tv_setting_task  DEND  0x00000000  4

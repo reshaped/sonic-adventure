@@ -6,10 +6,16 @@
 
 /* the cache control register, and its bit that invalidates the instruction
  * cache */
+#if REGION <= REGION_JAPAN
 /* @hack type: CCR not volatile, which lets SHC load syIntMastISR's address
  * between its read and its write, as the image does (0x8c65f51c in
  * 1ST_READ.BIN, 0x8ce0cbf0 in LOADER.BIN); as volatile, 3 of 191 words differ
  * in each image */
+#else
+/* @hack type: CCR not volatile, which lets SHC load syIntMastISR's address
+ * between its read and its write, as the image does (0x8c645dfe in
+ * 1ST_READ.BIN); as volatile, 6 of 207 words differ */
+#endif
 #define CCR (*(Uint32 *)0xff00001cUL)
 #define CCR_ICI 0x800
 
@@ -25,11 +31,18 @@
 
 /* the stubs' bounds, labels in syIntIsr.src. a stub runs from its top to its
  * bottom, the word after its last */
+#if REGION <= REGION_JAPAN
 /* @hack type: the bounds declared as single words, so SHC loads each one's
  * address at each use, as bottom's in each pass of the copy (0x8c65f55c). it
  * pools a stub's length as one word, 0x34 (0x8c65f5ac, and 0x8ce0cc80 in
  * LOADER.BIN); as arrays, syIntInit is 12 bytes shorter and 181 of 191 words
  * differ */
+#else
+/* @hack type: the bounds declared as single words, so SHC loads each one's
+ * address at each use, as bottom's in each pass of the copy (0x8c645e3e in
+ * 1ST_READ.BIN); as arrays, syIntInit is 2 bytes shorter and 177 of 207 words
+ * differ */
+#endif
 extern Uint32 syIntExpISRTop;
 extern Uint32 syIntExpISRBottom;
 extern Uint32 syIntISRTop;
@@ -45,8 +58,18 @@ extern void syIntMasterISR_2(void);
 extern Sint32 syIntNestCount;
 extern void *syIntIntStack;
 
+#if REGION <= REGION_JAPAN
 const char *const sygIntBuild = "\nsyInt Ver 1.03 Build:Oct 30 1998 11:07:49\n";
 const Uint16 sygIntVer[2] = {1, 3};
+#else
+#define TEXT_1_LENGTH 43
+#include "shinobi/syIntCtrl/text.inc"
+
+const char *const sygIntBuild = TEXT_1;
+const Uint16 sygIntVer[2] = {
+#include "shinobi/syIntCtrl/sygIntVer.inc"
+};
+#endif
 
 /* the inline bodies below. Clang never sees them, so it finds these static
  * functions undefined */
@@ -55,6 +78,7 @@ static void purge_lines(void *address, Sint32 bytes);
 static void unblock_exceptions(void);
 /* NOLINTEND(clang-diagnostic-undefined-internal) */
 
+#if REGION <= REGION_JAPAN
 /* copy a stub to VBR + offset, from top's word through bottom's, and call
  * purge_lines. to C, top and bottom each address one word, so the walk past
  * top and the length's subtraction are undefined. SHC compiles them as plain
@@ -73,6 +97,26 @@ static void unblock_exceptions(void);
         }                                                                      \
         purge_lines((Uint32 *)get_vbr() + (offset), (bottom) - (top));         \
     } while (0)
+#else
+/* copy a stub to VBR + offset, from top's word through bottom's, and call
+ * purge_lines. to C, top and bottom each address one word, so the walk past
+ * top is undefined. SHC compiles it as plain address arithmetic. the body
+ * is a plain block; as a do-while (0), the vector loop below loads its
+ * bound first */
+/* @bug logic: purge_lines misses the copy. the address it gets scales
+ * offset as longs, to VBR + 4 * offset (0x400, 0x1000 and 0x1800). the
+ * length it gets is the bytes copied */
+#define INSTALL_STUB(top, bottom, offset)                                      \
+    {                                                                          \
+        Uint32 *to = (Uint32 *)((char *)get_vbr() + (offset));                 \
+        Uint32 *from = (top);                                                  \
+        while (from <= (bottom)) {                                             \
+            *to++ = *from++;                                                   \
+        }                                                                      \
+        purge_lines((Uint32 *)get_vbr() + (offset),                            \
+                    (char *)to - ((char *)get_vbr() + (offset)));              \
+    }
+#endif
 
 /* clang-format off */
 #ifdef DREAMCAST

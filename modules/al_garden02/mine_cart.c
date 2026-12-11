@@ -14,13 +14,22 @@
 #include "player/player.h"
 #include "save/card.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/pad.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
 extern NJS_TEXLIST mine_cart_texlist;
+#if REGION <= REGION_JAPAN
 extern NJS_ACTION mine_cart_actions[];
 extern NJS_OBJECT mine_cart_wheel_object;
 extern NJS_OBJECT mine_cart_floor_objects[];
+#else
+extern NJS_ACTION mine_cart_actions;
+extern NJS_OBJECT mine_cart_wheel_object;
+extern NJS_OBJECT mine_cart_floor_objects;
+#endif
 
 /* the frame of the cart's action, kept in the work's scl. the cart waits at
  * the action's last frame, and plays it back to 0 before it rolls.
@@ -96,6 +105,7 @@ void mine_cart_step(struct task *task)
         task->destructor = mine_cart_destroy;
         break;
     case CART_WAIT:
+#if REGION <= REGION_JAPAN
         FRAME(work) = mine_cart_actions[0].motion->nbFrame - 1;
         if (work->collision->flags & COLLISION_HIT) {
             work->collision->flags &= ~COLLISION_HIT;
@@ -107,6 +117,22 @@ void mine_cart_step(struct task *task)
                 alife_save();
             }
         }
+#else
+        FRAME(work) = mine_cart_actions.motion->nbFrame - 1;
+        if (work->collision->flags & COLLISION_HIT &&
+            (get_character() == CHARACTER_E102 ||
+             work->collision->hit_shape == 0)) {
+            work->collision->flags &= ~COLLISION_HIT;
+            player = player_get_task(0);
+            if (work->collision->hit->owner == player) {
+                work->mode = CART_CLOSE;
+                player_set_mode(0, PLAYER_MODE_STILL);
+                garden_camera_still = TRUE;
+                pad_disable();
+                alife_save();
+            }
+        }
+#endif
         floor_move(task);
         mine_cart_draw(task);
         collision_register(work);
@@ -151,7 +177,11 @@ static void mine_cart_draw(struct task *task)
     TURN_VIA(njRotateZ, work->ang.z, ang);
     TURN_VIA(njRotateX, work->ang.x, ang);
     TURN_VIA(njRotateY, work->ang.y, ang);
+#if REGION <= REGION_JAPAN
     draw_action(mine_cart_actions, FRAME(work));
+#else
+    draw_action(&mine_cart_actions, FRAME(work));
+#endif
     njPushMatrix(NULL);
     njTranslate(NULL, front.x, front.y, front.z);
     TURN_VIA(njRotateZ, (Angle)(TASK_TIMER(work) * ANGLE_PER_DEGREE), ang);
@@ -181,7 +211,11 @@ static void floor_add(struct task *task)
     floor->pos[0] = work->pos.x;
     floor->pos[1] = work->pos.y;
     floor->pos[2] = work->pos.z;
+#if REGION <= REGION_JAPAN
     floor->model = mine_cart_floor_objects[0].model;
+#else
+    floor->model = mine_cart_floor_objects.model;
+#endif
     floor->child = NULL;
     floor->sibling = NULL;
     world_add(FLOOR_FLAGS, task, floor);

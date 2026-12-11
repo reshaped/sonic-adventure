@@ -528,6 +528,7 @@ static Bool final_path_camera_walk(int *index, int first, int skip,
     *index = i;
     *out = nearest;
     if (to_start + to_end > length) {
+#if REGION <= REGION_JAPAN
         if (to_start > to_end) {
             *index = i + 1;
             if (*index < last) {
@@ -544,6 +545,27 @@ static Bool final_path_camera_walk(int *index, int first, int skip,
             }
         }
         return TRUE;
+#else
+        if (to_start > to_end) {
+            *index = i + 1;
+            if (*index < last) {
+                *out = at_end;
+                return TRUE;
+            }
+        } else {
+            /* @hack redundant: an empty block, which puts the clamped index
+             * in R3 (0x0c91632c), so that only the copies' last store is
+             * shared (BRA at 0x0c916324); without it, 12 of 226 words
+             * differ */
+            if (0) {
+            }
+            *index = i > first ? i - 1 : first;
+            if (*index > first) {
+                *out = at_start;
+                return TRUE;
+            }
+        }
+#endif
     }
     return FALSE;
 }
@@ -845,11 +867,27 @@ static Bool final_path_camera_follow(struct final_path_camera_work *work,
             *diff = *from - *by;
         }
         if (world_sweep_all_hit(&to, &way, NULL, work->camera->height)) {
+#if REGION <= REGION_JAPAN
             /* @hack spelling: from_player = place - the player's pos through
              * floats_diff, the same way; through the members, 225 of 638 words
              * differ */
             floats_diff(VECTOR_FLOATS(&from_player), VECTOR_FLOATS(&place),
                         VECTOR_FLOATS(&player_work[0]->pos));
+#else
+            /* @hack spelling: from_player = place - the player's pos through
+             * cursors, the same way; through the members, 225 of 638 words
+             * differ, and through floats_diff the second load of place comes
+             * a slot late (0x0c9169a0) */
+            {
+                Float *diff = VECTOR_FLOATS(&from_player);
+                Float *from = VECTOR_FLOATS(&place);
+                Float *by = VECTOR_FLOATS(&player_work[0]->pos);
+
+                *diff++ = *from++ - *by++;
+                *diff++ = *from++ - *by++;
+                *diff = *from - *by;
+            }
+#endif
             above =
                 njInnerProduct(&player_get(0)->contact->normal, &from_player);
             if (above > -0.1F) {

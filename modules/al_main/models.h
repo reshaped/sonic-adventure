@@ -35,7 +35,11 @@ extern NJS_OBJECT alife_cocoon_object;
 /* the egg, and the eggs a record's CHAO_GOLD, CHAO_PAL and CHAO_BEGG pick
  * in that order, each with the bottom and top its shell breaks into */
 extern NJS_OBJECT alife_egg_object;
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT alife_egg_bottom_object;
+#else
+extern NJS_OBJECT alife_egg_bottom_object[];
+#endif
 extern NJS_OBJECT alife_egg_top_object;
 extern NJS_OBJECT alife_gold_egg_object;
 extern NJS_OBJECT alife_gold_egg_bottom_object;

@@ -2,11 +2,28 @@
 #include "ev00d1/script.h"
 #include "event/play.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 7
 #define TEXT_2_LENGTH 48
 #define TEXT_3_LENGTH 26
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 21
+#define TEXT_5_LENGTH 39
+#define TEXT_6_LENGTH 49
+#define TEXT_7_LENGTH 21
+#define TEXT_8_LENGTH 26
+#define TEXT_9_LENGTH 42
+#define TEXT_10_LENGTH 20
+#define TEXT_11_LENGTH 46
+#define TEXT_12_LENGTH 47
+#define TEXT_13_LENGTH 19
+#define TEXT_14_LENGTH 47
+#define TEXT_15_LENGTH 46
+#endif
 #include "ev00d1/script/text.inc"
 
 /* Big's walk, by the stick alone. he walks from keys 0, 77 and 211, and stops
@@ -86,6 +103,18 @@ static const struct event_pad_key ev00d1_walk_keys[336] = {
 static const struct event_pad_recording ev00d1_walk = {
     ev00d1_walk_keys, sizeof(ev00d1_walk_keys) / sizeof(ev00d1_walk_keys[0])};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00d1_japanese_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+static const char *ev00d1_english_messages[3] = {TEXT_4, TEXT_5, TEXT_6};
+static const char *ev00d1_french_messages[3] = {TEXT_7, TEXT_8, TEXT_9};
+static const char *ev00d1_spanish_messages[3] = {TEXT_10, TEXT_11, TEXT_12};
+static const char *ev00d1_german_messages[3] = {TEXT_13, TEXT_14, TEXT_15};
+static const char **ev00d1_messages[TEXT_LANGUAGES] = {
+    ev00d1_japanese_messages, ev00d1_english_messages, ev00d1_french_messages,
+    ev00d1_spanish_messages, ev00d1_german_messages};
+
+#endif
 void ev00d1_script(int phase)
 {
     switch (phase) {
@@ -109,14 +138,24 @@ void ev00d1_script(int phase)
         event_play_pad(0, &ev00d1_walk);
         event_camera_follow(event_get_player(0));
         event_talk_stop(event_get_player(0));
+#if REGION <= REGION_JAPAN
         event_voice_play(1816);
         event_message_show(TEXT_1);
+#else
+        event_voice_play(1323);
+        event_message_show(ev00d1_messages[text_language][0]);
+#endif
         event_wait(30);
         event_message_clear();
         event_voice_wait();
         event_wait(20);
+#if REGION <= REGION_JAPAN
         event_voice_play(1817);
         event_message_show(TEXT_2);
+#else
+        event_voice_play(1324);
+        event_message_show(ev00d1_messages[text_language][1]);
+#endif
         event_wait(90);
         event_voice_wait();
         event_message_clear();
@@ -126,8 +165,13 @@ void ev00d1_script(int phase)
         event_camera_set_pos(EVENT_EASE_SMOOTH, 120, 99.194F, 22.656F,
                              1513.755F);
         event_talk_stop(event_get_player(0));
+#if REGION <= REGION_JAPAN
         event_voice_play(1818);
         event_message_show(TEXT_3);
+#else
+        event_voice_play(1325);
+        event_message_show(ev00d1_messages[text_language][2]);
+#endif
         event_wait(240);
         event_message_clear();
         event_message_close();

@@ -3,6 +3,7 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
+#if REGION <= REGION_JAPAN
 /* set up the motion at frame, with its factor count, interpolation and type.
  * a null motion has no factors and no type, so each node gives its own pos,
  * ang and scl. returns 1, with nothing set up, when frame is not below the
@@ -36,11 +37,49 @@ static int start_motion_data(NJS_MOTION *motion, Float frame)
     _nj_mot_data_type_ = type;
     return 0;
 }
+#else
+/* set lower to the index of the last key at keys whose keyframe is at most
+ * frame. lower must start at 0, and upper at the count of keys, which must lie
+ * in keyframe order */
+#define FIND_KEY(keys, frame, lower, upper, middle)                            \
+    while ((upper) - (lower) > 1) {                                            \
+        (middle) = ((lower) + (upper)) >> 1;                                   \
+        if ((frame) >= (keys)[middle].keyframe) {                              \
+            (lower) = (middle);                                                \
+        } else {                                                               \
+            (upper) = (middle);                                                \
+        }                                                                      \
+    }
+
+/* start reading motion at frame: set _nj_motion_data_info_ and the factor
+ * count, interpolation and type. a null motion has no factors and no type, so
+ * each node gives its own pos, ang and scl. the caller returns, with nothing
+ * set up, when frame is not below the motion's nbFrame */
+#define START_MOTION_DATA(motion, frame)                                       \
+    if (motion) {                                                              \
+        if ((frame) >= (Float)(motion)->nbFrame) {                             \
+            return;                                                            \
+        }                                                                      \
+        _nj_mot_data_cnt_ = (motion)->inp_fn & ~NJD_MTYPE_MASK;                \
+        _nj_mot_spline_cnt_ = ((motion)->inp_fn & NJD_MTYPE_MASK) > 0;         \
+        _nj_mot_data_type_ = (motion)->type;                                   \
+        _nj_motion_data_info_.mdata = (motion)->mdata;                         \
+        _nj_motion_data_info_.nbFrame = (motion)->nbFrame;                     \
+    } else {                                                                   \
+        _nj_mot_data_cnt_ = 0;                                                 \
+        _nj_mot_spline_cnt_ = 0;                                               \
+        _nj_mot_data_type_ = 0;                                                \
+    }                                                                          \
+    _nj_motion_data_info_.frame = (frame);                                     \
+    _nj_motion_data_info_.factor = 0;                                          \
+    _nj_motion_data_info_.m = 0;
+#endif
 
 /* choose the node step by the motion's factor count. each of the position,
  * angle and scale steps reads keys where the motion's type has that factor,
  * and the node's own pos, ang or scl otherwise. the interpolations follow
  * _nj_mot_spline_cnt_ */
+#if REGION <= REGION_JAPAN
 static void select_data_steps(void)
 {
     Uint32 type = _nj_mot_data_type_;
@@ -88,7 +127,61 @@ static void find_key(void *keys, Uint32 end, Uint32 *index)
     }
     *index = begin;
 }
+#else
+#define SELECT_DATA_STEPS()                                                    \
+    _nj_motion_data_func_ = _nj_motion_data_func_table_[_nj_mot_data_cnt_];    \
+    if (_nj_mot_data_type_ & NJD_MTYPE_POS_0) {                                \
+        _nj_motion_translate_ = njGetMotionIntTranslate;                       \
+    } else {                                                                   \
+        _nj_motion_translate_ = njGetMotionObjTranslate;                       \
+    }                                                                          \
+    if (_nj_mot_data_type_ & NJD_MTYPE_ANG_1) {                                \
+        _nj_motion_rotate_ = njGetMotionIntRotate;                             \
+    } else {                                                                   \
+        _nj_motion_rotate_ = njGetMotionObjRotate;                             \
+    }                                                                          \
+    if (_nj_mot_data_type_ & NJD_MTYPE_SCL_2) {                                \
+        _nj_motion_scale_ = njGetMotionIntScale;                               \
+    } else {                                                                   \
+        _nj_motion_scale_ = njGetMotionObjScale;                               \
+    }                                                                          \
+    _nj_motion_int_f_func_ =                                                   \
+        _nj_motion_int_f_func_table_[_nj_mot_spline_cnt_];                     \
+    _nj_motion_int_a_func_ = _nj_motion_int_a_func_table_[_nj_mot_spline_cnt_];
 
+/* a factor step: where the motion's current factor has keys, interpolate them
+ * at the frame, wrapped to the motion's length, into buf. else copy the node's
+ * own three values. buf moves past the three either way */
+#define INT_STEP(object, field, buf, func, KEY)                                \
+    {                                                                          \
+        /* KEY is a type, which parentheses can't enclose */                   \
+        /* NOLINTNEXTLINE(bugprone-macro-parentheses) */                       \
+        KEY *keys = _nj_motion_data_info_.p[_nj_motion_data_info_.factor];     \
+        Uint32 nb;                                                             \
+        Uint32 frame;                                                          \
+        Uint32 lower;                                                          \
+        Uint32 upper;                                                          \
+        Uint32 middle;                                                         \
+                                                                               \
+        if (keys) {                                                            \
+            nb = _nj_motion_data_info_.nb[_nj_motion_data_info_.factor];       \
+            lower = 0;                                                         \
+            upper = nb;                                                        \
+            frame = (Uint32)_nj_motion_data_info_.frame;                       \
+            frame %= _nj_motion_data_info_.nbFrame;                            \
+            FIND_KEY(keys, frame, lower, upper, middle);                       \
+            (func)(keys, lower, nb, buf);                                      \
+            (buf) += 3;                                                        \
+        } else {                                                               \
+            *(buf)++ = (object)->field[0];                                     \
+            *(buf)++ = (object)->field[1];                                     \
+            *(buf)++ = (object)->field[2];                                     \
+        }                                                                      \
+        _nj_motion_data_info_.factor++;                                        \
+    }
+#endif
+
+#if REGION <= REGION_JAPAN
 void njGetMotionIntTranslate(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -117,7 +210,15 @@ void njGetMotionIntTranslate(NJS_OBJECT *object)
     _nj_mot_pos_buf_ptr_ += 3;
     info->factor = factor + 1;
 }
+#else
+void njGetMotionIntTranslate(NJS_OBJECT *object)
+{
+    INT_STEP(object, pos, _nj_mot_pos_buf_ptr_, _nj_motion_int_f_func_,
+             NJS_MKEY_F)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njGetMotionIntScale(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -146,7 +247,15 @@ void njGetMotionIntScale(NJS_OBJECT *object)
     _nj_mot_scl_buf_ptr_ += 3;
     info->factor = factor + 1;
 }
+#else
+void njGetMotionIntScale(NJS_OBJECT *object)
+{
+    INT_STEP(object, scl, _nj_mot_scl_buf_ptr_, _nj_motion_int_f_func_,
+             NJS_MKEY_F)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njGetMotionIntRotate(NJS_OBJECT *object)
 {
     struct nj_motion_info *info = &_nj_motion_data_info_;
@@ -175,7 +284,15 @@ void njGetMotionIntRotate(NJS_OBJECT *object)
     _nj_mot_ang_buf_ptr_ += 3;
     info->factor = factor + 1;
 }
+#else
+void njGetMotionIntRotate(NJS_OBJECT *object)
+{
+    INT_STEP(object, ang, _nj_mot_ang_buf_ptr_, _nj_motion_int_a_func_,
+             NJS_MKEY_A)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njGetMotionObjTranslate(NJS_OBJECT *object)
 {
     Float *source = object->pos;
@@ -190,7 +307,16 @@ void njGetMotionObjTranslate(NJS_OBJECT *object)
     *--destination = y;
     *--destination = x;
 }
+#else
+void njGetMotionObjTranslate(NJS_OBJECT *object)
+{
+    *_nj_mot_pos_buf_ptr_++ = object->pos[0];
+    *_nj_mot_pos_buf_ptr_++ = object->pos[1];
+    *_nj_mot_pos_buf_ptr_++ = object->pos[2];
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njGetMotionObjRotate(NJS_OBJECT *object)
 {
     Angle *source = object->ang;
@@ -205,7 +331,16 @@ void njGetMotionObjRotate(NJS_OBJECT *object)
     *--destination = y;
     *--destination = x;
 }
+#else
+void njGetMotionObjRotate(NJS_OBJECT *object)
+{
+    *_nj_mot_ang_buf_ptr_++ = object->ang[0];
+    *_nj_mot_ang_buf_ptr_++ = object->ang[1];
+    *_nj_mot_ang_buf_ptr_++ = object->ang[2];
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njGetMotionObjScale(NJS_OBJECT *object)
 {
     Float *source = object->scl;
@@ -220,10 +355,19 @@ void njGetMotionObjScale(NJS_OBJECT *object)
     *--destination = y;
     *--destination = x;
 }
+#else
+void njGetMotionObjScale(NJS_OBJECT *object)
+{
+    *_nj_mot_scl_buf_ptr_++ = object->scl[0];
+    *_nj_mot_scl_buf_ptr_++ = object->scl[1];
+    *_nj_mot_scl_buf_ptr_++ = object->scl[2];
+}
+#endif
 
 /* write the position, angles and scale of each node from object on, each node
  * before its children and they before its siblings. the node step gives them,
  * or under NJD_EVAL_SKIP the node's own pos, ang and scl */
+#if REGION <= REGION_JAPAN
 static void gather_motion_data(NJS_OBJECT *object)
 {
     do {
@@ -273,6 +417,32 @@ static void gather_motion_data(NJS_OBJECT *object)
         object = object->sibling;
     } while (object);
 }
+#else
+static void gather_motion_data(NJS_OBJECT *object)
+{
+    njPushMatrix(NULL);
+    if (!(object->evalflags & NJD_EVAL_SKIP)) {
+        _nj_motion_data_func_(object);
+    } else {
+        *_nj_mot_pos_buf_ptr_++ = object->pos[0];
+        *_nj_mot_pos_buf_ptr_++ = object->pos[1];
+        *_nj_mot_pos_buf_ptr_++ = object->pos[2];
+        *_nj_mot_ang_buf_ptr_++ = object->ang[0];
+        *_nj_mot_ang_buf_ptr_++ = object->ang[1];
+        *_nj_mot_ang_buf_ptr_++ = object->ang[2];
+        *_nj_mot_scl_buf_ptr_++ = object->scl[0];
+        *_nj_mot_scl_buf_ptr_++ = object->scl[1];
+        *_nj_mot_scl_buf_ptr_++ = object->scl[2];
+    }
+    if (object->child) {
+        gather_motion_data(object->child);
+    }
+    njPopMatrix(1);
+    if (object->sibling) {
+        gather_motion_data(object->sibling);
+    }
+}
+#endif
 
 void njGetAction(NJS_ACTION *action, NJS_MOTION_DATA *data, Float frame)
 {
@@ -282,10 +452,16 @@ void njGetAction(NJS_ACTION *action, NJS_MOTION_DATA *data, Float frame)
     _nj_mot_pos_buf_ptr_ = data->pos;
     _nj_mot_ang_buf_ptr_ = data->ang;
     _nj_mot_scl_buf_ptr_ = data->scl;
+#if REGION <= REGION_JAPAN
     if (start_motion_data(motion, frame) == 0) {
         select_data_steps();
         gather_motion_data(object);
     }
+#else
+    START_MOTION_DATA(motion, frame)
+    SELECT_DATA_STEPS()
+    gather_motion_data(object);
+#endif
 }
 
 void njGetDrawMotion(NJS_OBJECT *object, NJS_MOTION *motion,
@@ -294,8 +470,14 @@ void njGetDrawMotion(NJS_OBJECT *object, NJS_MOTION *motion,
     _nj_mot_pos_buf_ptr_ = data->pos;
     _nj_mot_ang_buf_ptr_ = data->ang;
     _nj_mot_scl_buf_ptr_ = data->scl;
+#if REGION <= REGION_JAPAN
     if (start_motion_data(motion, frame) == 0) {
         select_data_steps();
         gather_motion_data(object);
     }
+#else
+    START_MOTION_DATA(motion, frame)
+    SELECT_DATA_STEPS()
+    gather_motion_data(object);
+#endif
 }

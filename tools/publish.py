@@ -473,7 +473,7 @@ def write_images(images_of, out, terms, paths):
         extents[image.name] = extent(image, found, terms, end, size, packed)
         if image.name in memory.STARTUP:
             problems += [f'{image.name}: {problem}' for problem in startup_problems(found)]
-        if image.name == MOVIE.name:
+        if image.name == MOVIE:
             problems += [f'{image.name}: {problem}' for problem in sequence_problems(found)]
     problems += memory.check(terms, extents)
     if problems:

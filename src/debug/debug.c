@@ -1,11 +1,18 @@
+#if REGION <= REGION_JAPAN
 /* the debug flag, debug axes and lines, and the names of frame files and
  * stages */
+#else
+/* the debug flag, debug axes and lines, and the emptied frame and stage
+ * names */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 
 #include "debug/debug.h"
 #include "draw/light.h"
+#if REGION <= REGION_JAPAN
 #include "stage/stage.h"
+#endif
 #include "system/task.h"
 
 #define ORANGE 0xffff8000
@@ -58,9 +65,11 @@ static NJS_POINT3COL debug_axes = {
 #include "debug/debug/debug_axes.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static char frame_file_name[] = "frame0000.bmp";
 static char hex_digits[] = "0123456789ABCDEF";
 static Uint16 frame_file_count = 0;
+#endif
 
 /* the light menu's list and its edit menu, which nothing reads */
 static struct menu_entry light_entries[] = {
@@ -78,6 +87,7 @@ static struct edit_item light_items[] = {
 static struct edit_menu light_menu = {
     6, 0x1000, {108, 3, 200, 16}, light_items};
 
+#if REGION <= REGION_JAPAN
 /* a row of fewer than STAGE_ACTS names leaves its last acts null */
 static const char *stage_names[STAGE_COUNT][STAGE_ACTS] = {
     {"PRACTICE 1", "PRACTICE 2", "PRACTICE 3", "NO", "NO", "NO", "NO", "NO"},
@@ -133,6 +143,7 @@ static const char *stage_names[STAGE_COUNT][STAGE_ACTS] = {
     {"ALIFE MR", "NO", "NO", "NO", "NO", "NO", "NO", "NO"},
     {"ALIFE RACE", "NO", "NO", "NO", "NO", "NO", "NO", "NO"},
 };
+#endif
 
 Bool debug_set_flag(Sint16 on)
 {
@@ -184,6 +195,7 @@ void debug_draw_line(NJS_POINT3 *pos, NJS_VECTOR *dir, Float length)
     njPopMatrix(1);
 }
 
+#if REGION <= REGION_JAPAN
 void debug_name_frame(void)
 {
     frame_file_name[5] = hex_digits[(frame_file_count >> 12) & 0xf];
@@ -196,11 +208,22 @@ void debug_name_frame(void)
 void fun_8c035f18(void)
 {
 }
+#else
+void debug_name_frame(void)
+{
+}
+#endif
 
+#if REGION > REGION_JAPAN
+/* US 1.005 has three empty functions here, where Japan 1.007 has four:
+ * Japan's fun_8c035f18, which nothing called, is gone, and the light menu's
+ * entry names the second, light_choose (0x8c034dae) */
+#endif
 static void light_choose(void)
 {
 }
 
+#if REGION <= REGION_JAPAN
 void debug_print_stage_name(Int loc, Sint16 stage_act)
 {
     Uint8 stage;
@@ -216,3 +239,8 @@ void debug_print_stage_name(Int loc, Sint16 stage_act)
         njPrintC(loc, stage_names[stage][act]);
     }
 }
+#else
+void debug_print_stage_name(Int loc, Sint16 stage_act)
+{
+}
+#endif

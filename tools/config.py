@@ -14,13 +14,13 @@ from pathlib import Path
 
 from images import (ALONE, CONFIG, EVENT_CONVERSIONS, EVENT_RUNTIME, EXTENTS, FIRST, FIRST_BASE, FIRST_CODE_SECTIONS,
                     FIRST_EMPTY, FIRST_FILE_END, FIRST_GAME_CODE, FIRST_SDK_CODE, FIRST_TAILS, LOADER, LOADER_GAME_CODE,
-                    LOADER_SDK_CODE, ZEROED, images)
+                    LOADER_SDK_CODE, SECTION_ALIGNMENTS, ZEROED, home, images)
 from tables import (BYTE, DEFINITION, GENERATED, NAME, SECTION, SOURCE, VOUCHED, address, aligned, boundaries, hexa,
                     interval, named, rows, spell)
 from tool import fail
 
 # the definitions 1ST_READ.BIN takes from the images that load beside it
-IMPORTS = FIRST / 'imports.txt'
+IMPORTS = home(FIRST) / 'imports.txt'
 # the word that marks a hand-off row. In IMPORTS the row's reason follows
 # it, and in config/imports.txt the row's reason opens with it. In a
 # hand-off, the image that takes the name reads its provider's file and then
@@ -54,7 +54,7 @@ def imports():
     known = set(images())
     if not IMPORTS.exists():
         return []
-    own = {name for _, name in named(FIRST / 'symbols.txt')}
+    own = {name for _, name in named(home(FIRST) / 'symbols.txt')}
     form = f'not a row: NAME IMAGE [SYMBOL] [{HANDOFF} REASON]'
     tables, found, seen = {}, [], {}
     for where, row in rows(IMPORTS):
@@ -66,17 +66,17 @@ def imports():
             fail(f'{where}: {form}')
         if image not in known:
             fail(f'{where}: {image}: no such image, a directory in {CONFIG}/')
-        if CONFIG / image == FIRST:
+        if image == FIRST:
             fail(f'{where}: {name}: an import from 1ST_READ.BIN itself')
         if name in seen:
             fail(f'{where}: {name} has a row already, at {seen[name]}')
         if name in own:
-            fail(f'{where}: {name} has a row in {FIRST / "symbols.txt"} already')
+            fail(f'{where}: {name} has a row in {home(FIRST) / "symbols.txt"} already')
         seen[name] = where
         if image not in tables:
-            tables[image] = {label: address for address, label in named(CONFIG / image / 'symbols.txt')}
+            tables[image] = {label: address for address, label in named(home(image) / 'symbols.txt')}
         if symbol not in tables[image]:
-            fail(f'{where}: {CONFIG / image / "symbols.txt"} gives {symbol} no address')
+            fail(f'{where}: {home(image) / "symbols.txt"} gives {symbol} no address')
         found.append((name, image, symbol, tables[image][symbol], where))
     return found
 
@@ -95,7 +95,7 @@ class Config:
     """One image's sections, placements, fill byte and names, checked as they're read."""
 
     def __init__(self, name):
-        self.path = CONFIG / name
+        self.path = home(name)
         self.name = self.path.name
         self.splits = self.path / 'splits.txt'
         self.sections, self.placements, fills, at, rowed = [], [], [], {}, {}
@@ -108,7 +108,7 @@ class Config:
                     fail(f'{where}: {row[1]}: not a byte, 0x and two lowercase hex digits')
                 fills.append((where, int(row[1], 16)))
             elif len(row) == 3 and SECTION.fullmatch(row[0]):
-                if self.path == FIRST:
+                if self.name == FIRST:
                     fail(f"{where}: a section row, and tools/images.py fixes 1ST_READ.BIN's sections")
                 if row[0] in rowed:
                     fail(f'{where}: a second row for section {row[0]}, after {rowed[row[0]]}')
@@ -137,7 +137,7 @@ class Config:
         self.check(at)
 
     def check(self, at):
-        if not self.sections and self.path != FIRST:
+        if not self.sections and self.name != FIRST:
             fail(f'{self.splits}: no section rows')
         game, sdk = self.code()
         ordered = sorted(self.sections, key=lambda row: row[1])
@@ -206,7 +206,7 @@ class Config:
         start, end) in link order: EXTENTS's entry for the image, or () for an
         image EXTENTS doesn't name. D's or DSG's end is None where D32 or DSG32
         follows it."""
-        return EXTENTS.get(self.path, ())
+        return EXTENTS.get(self.name, ())
 
     def bounds(self):
         """The (start, end) of each section the extents give, by name. Each is
@@ -234,7 +234,7 @@ class Config:
         and PSG as FIRST_CODE_SECTIONS gives them, and C and CSG. C and CSG
         start where P and PSG end, and each runs to the start of the next
         section that holds bytes."""
-        if self.path != FIRST:
+        if self.name != FIRST:
             return sorted(self.sections, key=lambda row: row[1])
         found = [(name, low, high) for name, (low, high) in self.bounds().items() if low < high]
         for name, low, high, later in FIRST_CODE_SECTIONS:
@@ -266,9 +266,9 @@ class Config:
         name starts with PSG, and game code otherwise. An event's runtime() is
         SDK code too, so the game code of the P that holds the runtime ends
         where the runtime starts."""
-        if self.path == FIRST:
+        if self.name == FIRST:
             return FIRST_GAME_CODE, FIRST_SDK_CODE
-        if self.path == LOADER:
+        if self.name == LOADER:
             return LOADER_GAME_CODE, LOADER_SDK_CODE
         code = [(name, start, end) for name, start, end in self.sections if name.startswith('P')]
         game = [(start, end) for name, start, end in code if not name.startswith('PSG')]
@@ -292,8 +292,9 @@ class Config:
         row. The gap is the linker's fill where the next row is another
         source's first in the section, and no source has rows in the section
         both before and after the gap. Such a source's object's section would
-        run across it. The alignment of the later source's object must also
-        round the end up to that row's start.
+        run across it. The alignment of the later source's object, or the one
+        SECTION_ALIGNMENTS gives its section, must also round the end up to
+        that row's start.
 
         A gen/ range's bytes give neither its object's end nor its alignment.
         Its boundary declarations stand in for them: end for the end of its
@@ -351,7 +352,8 @@ class Config:
         only boundary declarations bound a gap. Such a gap runs from a source's
         last row in the section, or from a gen/ range that declares end. It
         runs to the next row, which is one of:
-        - a source's first row in the section, on its object's alignment;
+        - a source's first row in the section, on its object's alignment, or
+          the one SECTION_ALIGNMENTS gives its section;
         - a gen/ range that declares start N or continues N, on N.
         A range that declares continues N continues the object of the source
         before it, so no gap runs to one from a gen/ range.
@@ -395,7 +397,7 @@ class Config:
             if label != name or (later, label) == (source, name) or first[(later, label)] != start or reach[name] > end:
                 continue
             if not GENERATED.fullmatch(source) and not GENERATED.fullmatch(later):
-                if end < start == aligned(end, section(later, label)[1]):
+                if end < start == aligned(end, SECTION_ALIGNMENTS.get((later, label)) or section(later, label)[1]):
                     gaps.append((name, end, start))
                 continue
             before = self.declared.get(source, (None, {}))[1]
@@ -405,7 +407,7 @@ class Config:
                 continue
             if GENERATED.fullmatch(source) and ('end' not in before or kind == 'continues'):
                 continue
-            alignment = after[kind] if kind else section(later, label)[1]
+            alignment = after[kind] if kind else SECTION_ALIGNMENTS.get((later, label)) or section(later, label)[1]
             bounding = [(source, 'end')] * bool(GENERATED.fullmatch(source)) + [(later, kind)] * bool(kind)
             where = ' and '.join(self.declared[each][0] for each, _ in bounding)
             if end == start:
@@ -420,7 +422,7 @@ class Config:
                 if (source, declaration[0]) not in used:
                     fail(f'{where}: {source} declares {spell(declaration)}, and no gap uses it')
         bounds = self.bounds()
-        if self.path == FIRST:
+        if self.name == FIRST:
             ends = [(name, top, later, top) for name, _, top, later in FIRST_CODE_SECTIONS]
             for name, later in FIRST_TAILS:
                 if later not in bounds:
@@ -470,9 +472,9 @@ class Config:
             if label == name and not GENERATED.fullmatch(source):
                 own[source] = min(start, own.get(source, start))
         sources = [source for source, start in own.items() if start == at] or list(own)
-        if not sources and self.path == FIRST and name in FIRST_EMPTY:
+        if not sources and self.name == FIRST and name in FIRST_EMPTY:
             sources = [FIRST_EMPTY[name]]
-        found = {section(source, name)[1] for source in sources}
+        found = {SECTION_ALIGNMENTS.get((source, name)) or section(source, name)[1] for source in sources}
         return found or (set() if name.startswith('P') else {4, 8})
 
     def runtime(self):
@@ -550,7 +552,7 @@ class Config:
         held = {}
         for source, name, start, end in self.placements:
             ranges = held.setdefault(source, [])
-            if self.path != FIRST or name not in ZEROED:
+            if self.name != FIRST or name not in ZEROED:
                 ranges.append((name, start, end))
         return held
 
@@ -562,13 +564,13 @@ class Config:
         follow. A row of 1ST_READ.BIN's is left out where it lies inside the
         image's span(), or where the image's own rows give its name."""
         own = named(self.path / 'symbols.txt')
-        if self.path == FIRST:
+        if self.name == FIRST:
             return own + [(address, name) for name, _, _, address, _ in imports()]
-        if self.path in ALONE:
+        if self.name in ALONE:
             return own
         low, high = self.span()
         given = {name for _, name in own}
-        return own + [(address, name) for address, name in named(FIRST / 'symbols.txt')
+        return own + [(address, name) for address, name in named(home(FIRST) / 'symbols.txt')
                       if not low <= address < high and name not in given]
 
 

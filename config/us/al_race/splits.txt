@@ -1,0 +1,199 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# AL_RACE.PRS, the Chao race
+#
+# section  start       end
+PHEAD      0x0cb80000  0x0cb800a0
+CHEAD      0x0cb800a0  0x0cb800e0
+DHEAD      0x0cb800e0  0x0cb80ee0
+P          0x0cb80ee0  0x0cb98120
+B          0x0cb98120  0x0cb98544
+C          0x0cb98544  0x0cb9ad64
+D          0x0cb9ad64  0x0cbd3f94
+#
+# source                        section  start       end
+modules/al_race/sky.c                  PHEAD    0x0cb80000  0x0cb80040
+modules/al_race/sky.c                  P        0x0cb92020  0x0cb92200
+modules/al_race/sky.c                  C        0x0cb9967c  0x0cb996ac
+modules/al_race/sky.c                  D        0x0cb9bfdc  0x0cb9c670
+modules/al_race/menu.c                 P        0x0cb92200  0x0cb93820
+modules/al_race/menu.c                 C        0x0cb99e00  0x0cb9a378
+modules/al_race/menu.c                 D        0x0cbd2d38  0x0cbd2d40
+# the action of the coconut on the palm, which coconut_palm.c's palm names, and its motion: the action follows the motion off 8, so the two are one object's. the motion starts on 8 straight after its motion data, generated, where one file or two build the same. menu.c's data starts on 8, 4 bytes past the action, where this object's next item would start on 4. the zero word is the linker's fill, as the fill rule takes it, or a last word of this object nothing reads, and either builds the same. coconut_palm.c's data lies elsewhere, so the object is one of data alone, the generated data's before it, menu.c's, were the zero word its, though its code doesn't read it, or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+modules/al_race/coconut_motion.c       D        0x0cbd2d24  0x0cbd2d38
+modules/al_race/race.c                 PHEAD    0x0cb80040  0x0cb800a0
+# only 1ST_READ.BIN's stage_pools reads it, to its null. the act 0 land's entries start on 8 at 0x0cb800f0, past where this object's next item would start on 4, and nothing points into the four zero bytes between: as one file with act0_land.c, the land ends at 0x0cb8029c. the bytes don't say whether the four bytes are the linker's fill, as the fill rule takes them, or a second null of this list, which could then share the land's object
+modules/al_race/pools.c                DHEAD    0x0cb800e0  0x0cb800e4
+# the land starts off 8 at 0x0cb8027c, straight after its entries, so they share an object, with the name of its pvm. the act 1 land's name starts on 8 at 0x0cb800b0, past where this object's next string would start on 4: as one file, the two lands' constants end at 0x0cb800b4. the bytes don't say whether its entries' objects and texlist, in D's generated range, share its object
+modules/al_race/act0_land.c            CHEAD    0x0cb800a0  0x0cb800aa
+modules/al_race/act0_land.c            DHEAD    0x0cb800e4  0x0cb80294
+# the pvm names after its own start on 8 at 0x0cb800c0, past where its next string would start on 4, and the object list on 8 at 0x0cb80e98, past where its next item would start on 4: as one file with object_list.c, the list ends at 0x0cb80e9c. the bytes don't say whether its entries' objects and texlist, in D's generated range, share its object
+modules/al_race/act1_land.c            CHEAD    0x0cb800ac  0x0cb800b6
+modules/al_race/act1_land.c            DHEAD    0x0cb80294  0x0cb80e88
+# only 1ST_READ.BIN's object_lists reads it. it meets the pvm list on 8 with no fill; one file or two build the same. the bytes don't say whether its kinds at 0x0cbd4a30, and their names in C, share its object. in B_EGM3, whose kinds lie in DHEAD, the list starts off 8 at 0x0c9588cc, straight after its kinds, so there they share one, which is consistent with their sharing one here
+modules/al_race/object_list.c          DHEAD    0x0cb80e88  0x0cb80e90
+modules/al_race/pvms.c                 CHEAD    0x0cb800b8  0x0cb800e0
+modules/al_race/pvms.c                 DHEAD    0x0cb80e90  0x0cb80ed0
+modules/al_race/race.c                 P        0x0cb98020  0x0cb98120
+modules/al_race/entrant_chao.c         P        0x0cb80ee0  0x0cb813c0
+# retarget: not placed: modules/al_race/body.c          P        0x0cb81400  0x0cb81800
+# follows body.c with no fill; one file or two build the same
+modules/al_race/race_chao.c            P        0x0cb813c0  0x0cb86260
+modules/al_race/race_chao.c            C        0x0cb98544  0x0cb9856c
+modules/al_race/race_chao.c            D        0x0cb9bca0  0x0cb9bcf4
+# the last text the race's script pages name, which follows the text before it on 8 with no fill, where one file or two build the same. the texts are the scripts' object's strings, so this is consistent with that object. race_chao.c's data starts on 8, 4 bytes past it, where this object's next item would start. the zero word is the linker's fill, as the fill rule takes it, or a last word of this object nothing reads, and either builds the same. the object is one of data alone, the generated scripts', entrant_chao.c's or body.c's, which link ahead of race_chao.c with no row in D, though their code doesn't read it, race_chao.c's, were the zero word its, act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone, or that whose storage dat_0cb999a0.c holds, which can link between
+# retarget: not placed: modules/al_race/dat_0cb9c820.c  D        0x0cb9c820  0x0cb9c86c
+modules/al_race/racer.c                P        0x0cb86260  0x0cb87bdc
+modules/al_race/racer.c                C        0x0cb9856c  0x0cb98978
+modules/al_race/tune.c                 P        0x0cb87be0  0x0cb87d20
+modules/al_race/tune.c                 B        0x0cb98130  0x0cb98184
+modules/al_race/fade.c                 P        0x0cb87d20  0x0cb87ebc
+modules/al_race/fade.c                 B        0x0cb98184  0x0cb98194
+modules/al_race/fade.c                 D        0x0cb9bcf4  0x0cb9bd28
+modules/al_race/race_camera.c          P        0x0cb87ec0  0x0cb89b40
+modules/al_race/race_camera.c          C        0x0cb98978  0x0cb989dd
+modules/al_race/cycle.c                P        0x0cb89b40  0x0cb89c00
+modules/al_race/cycle.c                C        0x0cb989e0  0x0cb98a38
+modules/al_race/item.c                 P        0x0cb89c00  0x0cb89d60
+modules/al_race/item.c                 C        0x0cb98e70  0x0cb98e88
+modules/al_race/entrant.c              P        0x0cb89d60  0x0cb8a140
+modules/al_race/spray.c                P        0x0cb8a140  0x0cb8a620
+modules/al_race/spray.c                C        0x0cb98e88  0x0cb98f28
+modules/al_race/game.c                 P        0x0cb8a620  0x0cb8af80
+modules/al_race/game.c                 C        0x0cb98f28  0x0cb98f86
+modules/al_race/debug.c                P        0x0cb8af80  0x0cb8b000
+modules/al_race/scenery.c              P        0x0cb8b000  0x0cb8b1e0
+modules/al_race/scenery.c              C        0x0cb98f88  0x0cb98fc4
+modules/al_race/scenery.c              D        0x0cb9bd28  0x0cb9bd2c
+modules/al_race/race_game.c            P        0x0cb8b1e0  0x0cb8f5c0
+modules/al_race/race_game.c            C        0x0cb98fc4  0x0cb9932c
+modules/al_race/race_game.c            D        0x0cb9bd2c  0x0cb9bd44
+modules/al_race/race_rival.c           P        0x0cb8f5c0  0x0cb8fc20
+modules/al_race/race_rival.c           C        0x0cb9932c  0x0cb99354
+modules/al_race/race_path.c            P        0x0cb8fc20  0x0cb90020
+modules/al_race/race_path.c            C        0x0cb99354  0x0cb99359
+# 40 bytes on 8, 3 bytes past race_kind_paths, the last of race_path.c's constants, which nothing points into, here, in AL_MAIN.BIN or in 1ST_READ.BIN, and which run to scoreboard.c's constants on 8 with no gap. they start where race_path.c's next constant would start on 4, and on 8, so the 3 bytes before them are padding of race_path.c's object or the linker's fill, as the fill rule takes them, and the 40 are constants of race_path.c's, scoreboard.c's, guide.c's, which links between with no row in C, or an object's of data alone or of head data alone, which the bytes leave open. no reader gives them a type, an extent or a role: they are placed as one of data alone, of unknown type
+modules/al_race/dat_0cb9abd8.c         C        0x0cb9935c  0x0cb99384
+modules/al_race/guide.c                P        0x0cb90020  0x0cb90280
+# standings_draw starts on 32 at 0x0cb92080 with no fill; split there, 1,021 of 6,848 code bytes differ
+modules/al_race/scoreboard.c           P        0x0cb90280  0x0cb91c40
+# dat_0cb9abd8.c's 40 bytes, in NJS_TEXANIM's shape, to which no word in AL_RACE, AL_MAIN, the gardens or 1ST_READ.BIN points, meet these constants on 8, so neither the fill nor the build says whose they are
+modules/al_race/scoreboard.c           C        0x0cb99384  0x0cb99644
+modules/al_race/scoreboard.c           D        0x0cb9bd44  0x0cb9bfd8
+# follows scoreboard.c with no fill; as one file, 460 of 7,284 code bytes differ
+modules/al_race/deal.c                 P        0x0cb91c40  0x0cb91e00
+modules/al_race/deal.c                 B        0x0cb98198  0x0cb98288
+modules/al_race/deal.c                 C        0x0cb99644  0x0cb9965c
+modules/al_race/deal.c                 D        0x0cb9bfd8  0x0cb9bfdb
+modules/al_race/cards.c                P        0x0cb91e00  0x0cb92020
+modules/al_race/cards.c                C        0x0cb9965c  0x0cb9967c
+modules/al_race/bow_chao.c             P        0x0cb93820  0x0cb93a00
+modules/al_race/bow_chao.c             C        0x0cb9a378  0x0cb9a3a6
+modules/al_race/bow_chao.c             D        0x0cbd2d40  0x0cbd2d74
+modules/al_race/bugle.c                P        0x0cb93a00  0x0cb93c60
+modules/al_race/bugle.c                C        0x0cb9a3a8  0x0cb9a3d6
+modules/al_race/bugle.c                D        0x0cbd2d74  0x0cbd2da8
+modules/al_race/butterfly.c            P        0x0cb93c60  0x0cb941e0
+modules/al_race/butterfly.c            C        0x0cb9a3d8  0x0cb9a401
+modules/al_race/gate.c                 P        0x0cb941e0  0x0cb94620
+modules/al_race/gate.c                 B        0x0cb98288  0x0cb98289
+modules/al_race/gate.c                 C        0x0cb9a404  0x0cb9a4ca
+modules/al_race/gate.c                 D        0x0cbd2da8  0x0cbd2e10
+modules/al_race/cheer_chao.c           P        0x0cb94620  0x0cb947e0
+modules/al_race/cheer_chao.c           C        0x0cb9a4cc  0x0cb9a4fa
+modules/al_race/cheer_chao.c           D        0x0cbd2e10  0x0cbd2e44
+modules/al_race/coconut.c              P        0x0cb947e0  0x0cb94a00
+modules/al_race/coconut.c              C        0x0cb9a4fc  0x0cb9a540
+modules/al_race/coconut.c              D        0x0cbd2e44  0x0cbd2e78
+modules/al_race/confetti.c             P        0x0cb94a00  0x0cb950e0
+modules/al_race/confetti.c             C        0x0cb9a540  0x0cb9a5da
+modules/al_race/confetti.c             D        0x0cbd2e78  0x0cbd2e7c
+modules/al_race/cracker.c              P        0x0cb950e0  0x0cb95640
+modules/al_race/cracker.c              B        0x0cb9828c  0x0cb98290
+modules/al_race/cracker.c              C        0x0cb9a5dc  0x0cb9a5e8
+modules/al_race/cracker.c              D        0x0cbd2e7c  0x0cbd2e98
+modules/al_race/entry_button.c         P        0x0cb95640  0x0cb95aa0
+modules/al_race/entry_button.c         C        0x0cb9a5e8  0x0cb9a62e
+modules/al_race/entry_button.c         D        0x0cbd2e98  0x0cbd2ecc
+modules/al_race/flag.c                 P        0x0cb95aa0  0x0cb95bc0
+modules/al_race/flag.c                 C        0x0cb9a630  0x0cb9a64c
+modules/al_race/flower.c               P        0x0cb95bc0  0x0cb95d00
+modules/al_race/flower.c               C        0x0cb9a64c  0x0cb9a66c
+modules/al_race/door.c                 P        0x0cb95d00  0x0cb960aa
+modules/al_race/door.c                 C        0x0cb9a66c  0x0cb9a696
+modules/al_race/door.c                 D        0x0cbd2ecc  0x0cbd2f38
+modules/al_race/sign.c                 P        0x0cb960c0  0x0cb961e0
+modules/al_race/sign.c                 C        0x0cb9a698  0x0cb9a6c4
+# follows sign.c with no fill; as one file, the code runs 16 bytes shorter. 411 of its 692 bytes differ
+modules/al_race/lamps.c                P        0x0cb961e0  0x0cb96380
+modules/al_race/lamps.c                C        0x0cb9a6c4  0x0cb9a7fc
+modules/al_race/palm.c                 P        0x0cb96380  0x0cb96440
+modules/al_race/palm.c                 C        0x0cb9a7fc  0x0cb9a818
+modules/al_race/scoop.c                P        0x0cb96440  0x0cb966a0
+modules/al_race/scoop.c                C        0x0cb9a818  0x0cb9a846
+modules/al_race/scoop.c                D        0x0cbd2f38  0x0cbd2f6c
+modules/al_race/course_model.c         P        0x0cb966a0  0x0cb96740
+modules/al_race/course_model.c         C        0x0cb9a848  0x0cb9a864
+# follows course_model.c with no fill; as one file, the code runs 10 bytes shorter. 266 of its 362 bytes differ
+modules/al_race/props.c                P        0x0cb96740  0x0cb96820
+modules/al_race/props.c                C        0x0cb9a864  0x0cb9a888
+modules/al_race/streamer.c             P        0x0cb96820  0x0cb96f40
+modules/al_race/streamer.c             B        0x0cb98290  0x0cb984c0
+modules/al_race/streamer.c             D        0x0cbd2f6c  0x0cbd2f8c
+modules/al_race/ball.c                 P        0x0cb96f40  0x0cb97300
+modules/al_race/ball.c                 C        0x0cb9a888  0x0cb9a91a
+modules/al_race/ball.c                 D        0x0cbd2f8c  0x0cbd2fd8
+modules/al_race/palm_coconut.c         P        0x0cb97300  0x0cb97740
+# only its pool words (0x0cb98b58, 0x0cb98ccc) point into this bss
+modules/al_race/palm_coconut.c         B        0x0cb984c0  0x0cb98520
+modules/al_race/palm_coconut.c         C        0x0cb9a91c  0x0cb9a968
+modules/al_race/palm_coconut.c         D        0x0cbd2fd8  0x0cbd303c
+modules/al_race/coconut_palm.c         P        0x0cb97740  0x0cb97ba0
+# only its pool words (0x0cb993c8, 0x0cb993cc) and its motion data (0x0cb9c1a8) point into this bss, njGetAction's output
+modules/al_race/coconut_palm.c         B        0x0cb98520  0x0cb98544
+modules/al_race/coconut_palm.c         C        0x0cb9a968  0x0cb9aa14
+modules/al_race/coconut_palm.c         D        0x0cbd303c  0x0cbd308c
+modules/al_race/stream.c               P        0x0cb97ba0  0x0cb97d00
+modules/al_race/stream.c               C        0x0cb9aa14  0x0cb9aa48
+modules/al_race/watering_can.c         P        0x0cb97d00  0x0cb97f60
+modules/al_race/watering_can.c         C        0x0cb9aa48  0x0cb9aa76
+modules/al_race/watering_can.c         D        0x0cbd308c  0x0cbd30c0
+modules/al_race/zone.c                 P        0x0cb97f60  0x0cb98020
+modules/al_race/zone.c                 C        0x0cb9aa78  0x0cb9aa9e
+modules/al_race/zone.c                 D        0x0cbd30c0  0x0cbd30f4
+# the race's paths, which race_path.c, racer.c and race_camera.c read through race_paths: the two other paths and the course, each its points and the path, then race_paths, of three entries, as its readers take it. from the first path on, each follows the item before off 8, so they are one object's. the points start on 8, 4 bytes past zone.c's data, where that object's next item would start on 4. the zero word is the linker's fill, as the fill rule takes it, or a last word of zone.c's object nothing reads, and either builds the same. race_paths ends on 8, and dat_0cbd4a28.c holds the 8 zero bytes after it. the object is one of data alone, zone.c's, were the zero word its, though its code doesn't read it, race.c's, which links between with no row in D, though its code doesn't read it, or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+modules/al_race/paths.c                D        0x0cbd30f4  0x0cbd3e14
+# 8 zero bytes nothing points into, here, in AL_MAIN.BIN or in 1ST_READ.BIN, between race_paths, whose readers take three entries, and the kinds, which start on 8 and so leave them no fill. they are the paths' object's, two more null entries were race_paths five long, the kinds', race.c's, which links between with no row in D, or an object's of data alone or of head data alone (act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's), which the bytes leave open. with no code reading them, they are placed as one of data alone, of unknown type
+modules/al_race/dat_0cbd4a28.c         D        0x0cbd3e14  0x0cbd3e18
+# 16 zero bytes from B's start that nothing points into, here, in AL_MAIN.BIN or in 1ST_READ.BIN, and tune.c's B starts on 8 straight after them. they aren't fill. B starts on 8 where P ends, and the linker leaves at most 7 bytes before an object on 8, so they are the storage of one object or more: the B of entrant_chao.c, body.c, race_chao.c or racer.c, which link ahead of tune.c with no row in B, though no code of these reads them, of tune.c, whose B meets them on 8 with no fill, or of act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's or an object of data alone, which the bytes leave open. with no code reading them, they are placed as one object of data alone, storage with no initializer and no type, as STG01's are
+modules/al_race/dat_0cb999a0.c         B        0x0cb98120  0x0cb98130
+# 8 zero bytes between fade.c's B and deal.c's, each on 8, that nothing points into. they are no fill, as fade.c's B ends on 8, so they are the storage of an object nothing reads: fade.c's, deal.c's, that of one of the objects that link between with no row in B (race_camera.c, cycle.c, item.c, entrant.c, spray.c, game.c, debug.c, scenery.c, race_game.c, race_rival.c, race_path.c, guide.c or scoreboard.c), or one of data alone, course.c's, act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's. they are placed as one object of data alone, storage with no initializer and no type
+modules/al_race/dat_0cb99a18.c         B        0x0cb98194  0x0cb98198
+# the course, which racer.c, race_camera.c, race_game.c and guide.c read through race_course: each kind's start positions and distance, the sections and the targets, then race_course itself, and the origin race_chao.c poses a node's position from. the sections, the targets and race_course each start off 8 straight after the item before, so they and the distances are one object's. the distances start on 8 straight after the starts, which race_course names, where one file or two build the same. the origin starts on 8 straight after race_course, where one file or two build the same. the bytes don't say whether it shares the course's object, item.c's, were the 36 bytes after it item.c's too, or one of its own, and it is placed with the course. the starts meet cycle.c's constants on 8 with no fill. the object is one of data alone, cycle.c's or item.c's, though their code doesn't read it, or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between. nothing points into the 36 bytes after the origin, to item.c's constants on 8, here, in AL_MAIN.BIN or in 1ST_READ.BIN, and no reader gives them a type, an extent or a role. the source holds them as bytes. their first word follows the origin off 8 and isn't zero, so it is data of the origin's object. the other 32 start on 8. they are the origin's object's too, as placed, item.c's constants, though its code doesn't read them, those of act0_land.c, act1_land.c, object_list.c, pools.c or pvms.c, objects of head data alone, or of the object whose storage dat_0cb99a18.c holds, which can link between, or an object's of data alone, which the bytes leave open
+modules/al_race/course.c               C        0x0cb98a38  0x0cb98e70
+# the act 0 land's 23 textures, race_act0_land_texlist, which act0_land.c names, and the first materials of the model after them, which its generated meshsets name. the texlist follows the textures off 8 and the materials follow the texlist off 8, so they are one object's. the textures start on 8, 4 bytes past sky.c's data, which ends where its next item would start on 4, and the fill rule verifies the 4 bytes. the model's strips start on 8 straight after the materials, at 0x0cb9d3a0, where one file or two build the same. the names start on 8 straight after sky.c's constants, with no fill, where one file or two build the same. act 1's names start on 8 4 bytes past the last, which ends where this object's next string would start on 4. that is consistent with separate objects. sky.c's code doesn't read them. the object is one of its own, sky.c's, or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+modules/al_race/act0_textures.c        D        0x0cb9c670  0x0cb9c7c8
+modules/al_race/act0_textures.c        C        0x0cb996ac  0x0cb99768
+# the act 1 land's 69 textures, race_act1_land_texlist, which act1_land.c names, and the first material of the model after them, which its generated meshsets name. the texlist follows the textures off 8 and the material follows the texlist off 8, so they are one object's. the textures start on 8 straight after a generated object, and the model's strips start on 8 straight after the material, at 0x0cba4f18. one file or two build the same at each, and the bytes don't say whether the generated data either side shares this object. the names start on 8 4 bytes past act 0's, and texlists.c's start on 8 4 bytes past the last. each object before ends where it would start its next string on 4. that is consistent with separate objects. the object is one of its own or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+modules/al_race/act1_textures.c        D        0x0cba3fe8  0x0cba4340
+modules/al_race/act1_textures.c        C        0x0cb99768  0x0cb999d4
+# the node race_act1_land's last entry names. it starts on 8 straight after the generated node at 0x0cbc0314, which names the same model, at 0x0cbb9cc8, generated too. one file or two build the same there. texlists.c's data starts on 8, 4 bytes past it, where this object's next item would start on 4. the zero word is the linker's fill, as the fill rule takes it, or a last word of this object nothing reads, and either builds the same. the object is one of data alone, the generated data's before it, texlists.c's, were the zero word its, or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+modules/al_race/dat_0cbc0348.c         D        0x0cbbf770  0x0cbbf7a4
+# the race's 109 textures, dat_0cbc089c, which pvms.c, scoreboard.c, menu.c, butterfly.c, confetti.c and cracker.c name, and the first materials and strips of the model after them, which its generated meshsets name. the texlist follows the textures off 8, and the materials and strips each follow the item before off 8, so they are one object's. the textures start on 8, 4 bytes past dat_0cbc0348.c's node, past a zero word nothing reads, which is the linker's fill, as the fill rule takes it, or a last word of the node's object. a model's colors start on 8 straight after the strips, at 0x0cbc0968, where one file or two build the same. the names start on 8 4 bytes past act 1's, which is consistent with separate objects, and menu.c's constants start on 8 5 bytes past the last, which the fill rule verifies. the readers' data lies elsewhere, so the object is one of its own, the node's, were the zero word that object's, or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+modules/al_race/texlists.c             D        0x0cbbf7a4  0x0cbbfd8c
+modules/al_race/texlists.c             C        0x0cb999d4  0x0cb99dff
+# the 19 kinds the object list names, which placement.c reads by a set entry's id, and their names, which the kinds point at, in values and texts; no code here reads them. a literal is its own file's, so the names and the kinds are one object. the kinds end D, and start on 8 straight after dat_0cbd4a28.c's zero bytes, where one file or two build the same. the names start on 8, 2 bytes past zone.c's constants, where its next string would start on 4, so the bytes don't part them there, and the fill rule verifies the 2 bytes. they end C 6 bytes short of D, which starts on 8, as the rule verifies too. the bytes leave the kinds to an object of their own, the object list's, as B_EGM3's list shares its kinds' object, the zero bytes' or the paths', which zone.c's object could hold were the 4 bytes after its data and that data its, race.c's, which links after the other code with no row in C or D, though its code doesn't read them, or act0_land.c's, act1_land.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+modules/al_race/kinds.c                C        0x0cb9aaa0  0x0cb9ab72
+modules/al_race/kinds.c                D        0x0cbd3e18  0x0cbd3f94
+#
+# generated data ranges
+gen/al_race/d_0cb9c7c8.c               D        0x0cb9c7c8  0x0cba3fe8
+# ends where dat_0cbc0348.c's node starts on 8, straight after the node at 0x0cbc0314, which names the same model
+gen/al_race/d_0cba4340.c               D        0x0cba4340  0x0cbbf770
+# ends where coconut_motion.c's motion starts on 8, straight after its motion data
+gen/al_race/d_0cbbfd8c.c               D        0x0cbbfd8c  0x0cbd2d24
+# the race's scripts: their pages, the scripts, the runs, race_script_table, which race_game.c reads, and the pages' texts, all in D. the table names the scripts and runs, and the runs the pages, which point at the texts after the table: one object's, as the texts are its strings. no source writes the pages, scripts and runs with values, so they are a generated row. it opens D, and ends where dat_0cb9c820.c's text, the last, starts on 8 straight after the text before it. the object is entrant_chao.c's or body.c's, which link ahead of race_chao.c with no row in D, though their code doesn't read it, one of its own, or act0_land.c's, act1_land.c's, object_list.c's, pools.c's or pvms.c's, objects of head data alone that can link between
+gen/al_race/d_0cb9ad64.c               D        0x0cb9ad64  0x0cb9bca0
+# the race's help pages, a run for each text language, which the last row of each language's script table in D
+# names: US 1.005 lays them in C, at its end, where Japan 1.007 had one run in D with the scripts. no code reads
+# them. they start on 4, two bytes past kinds.c's last name
+gen/al_race/d_0cb9ab74.c               C        0x0cb9ab74  0x0cb9ad64  start 4

@@ -1,0 +1,56 @@
+# EV009A.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev009a_head
+0x0cb80020  ev009a_light_idle
+0x0cb80024  ev009a_light_destroy
+0x0cb8002c  ev009a_light_init
+0x0cb80098  ev009a_shadow_create
+0x0cb80116  ev009a_shadow_init
+0x0cb80142  ev009a_shadow_step
+0x0cb80200  ev009a_shadow_draw
+0x0cb80266  ev009a_shadow_destroy
+0x0cb80278  ev009a_script
+0x0cb809e0  event_rays_create
+0x0cb80a78  event_rays_kill
+0x0cb80a94  event_rays_init
+0x0cb80aa2  event_rays_step
+0x0cb80ae6  event_rays_destroy
+0x0cb80b40  event_white_start
+0x0cb80ba2  event_white_start_hold
+0x0cb80c08  event_white_kill
+0x0cb80c24  event_white_init
+0x0cb80c5e  event_white_step
+0x0cb80d3e  event_white_draw
+0x0cb80dd4  event_white_destroy
+0x0cb80e00  event_sound_destroy
+0x0cb80e10  event_sound_step
+0x0cb80eb2  event_sound_hold
+0x0cb80f12  event_sound_move_volume
+0x0cb80f38  event_sound_move_pan
+0x0cb80f5e  event_sound_move_pitch
+0x0cb80fe0  event_sound_init
+0x0cb81008  event_sound_stop_all
+0x0cb81066  event_sound_start
+0x0cb810a6  event_sound_stop
+0x0cb810e6  event_sound_fade_volume
+0x0cb81140  event_sound_fade_pan
+0x0cb8116c  event_sound_fade_pitch
+0x0cb81198  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev009a/script.c:C at +0x0: 0x0cb810c8  ev009a_run_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev009a/script.c:C at +0x108: 0x0cb811d0  ev009a_run
+0x0cb816bc  ev009a_light_diffuse
+0x0cb816c0  ev009a_light_ambient
+0x0cb816c4  ev009a_light_task
+0x0cb816c8  ev009a_shadow
+0x0cb816cc  ev009a_textures
+0x0cb848f0  ev009a_knuckles_action_0
+0x0cb86bb4  ev009a_knuckles_action_1
+0x0cb8b5c8  ev009a_knuckles_action_2
+0x0cb8d70c  ev009a_knuckles_action_3
+0x0cb8d714  event_rays
+0x0cb8d718  event_white
+0x0cb8d71c  event_sound_count
+0x0cb8d720  event_sounds
+0x0cb8d724  event_sound_next
+0x0cb8d728  ev009a_light

@@ -1,0 +1,5 @@
+datum  SFLIB_version_str  CSG  0x00000000  49
+datum  SFLIB_libwork  BSG  0x00000000  376
+datum  sfd_hn_last  BSG  0x00000178  4
+text  TEXT_1  CSG  0x00000034  28
+text  TEXT_2  CSG  0x00000050  28

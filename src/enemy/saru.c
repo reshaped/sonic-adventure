@@ -1908,6 +1908,7 @@ static struct dust_params saru_dust = {
     {0.5F, 0.9F, 0.9F, 1.0F},
 };
 
+#if REGION <= REGION_JAPAN
 static void saru_dust_ring(struct task_work *work, struct lockon_target *record)
 {
     NJS_POINT3 offset = {1.0F, -2.0F, 0.0F};
@@ -1929,6 +1930,28 @@ static void saru_dust_ring(struct task_work *work, struct lockon_target *record)
         dust_create_from(&saru_dust);
     }
 }
+#else
+static void saru_dust_ring(struct task_work *work, struct lockon_target *record)
+{
+    NJS_POINT3 offset = {1.0F, -2.0F, 0.0F};
+    NJS_POINT3 pos;
+    NJS_VECTOR speed = {0.5F, 0.0F, 0.0F};
+    NJS_VECTOR out;
+    Angle ang;
+
+    for (ang = 0; ang < 0x10000; ang += 0x2000) {
+        njPushMatrix(&_unit_matrix_);
+        TURN(njRotateY, ang);
+        njCalcVector(NULL, &speed, &out);
+        njCalcPoint(NULL, &offset, &pos);
+        njPopMatrix(1);
+        saru_dust.speed = out;
+        njAddVector(&pos, &work->pos);
+        saru_dust.pos = pos;
+        dust_create_from(&saru_dust);
+    }
+}
+#endif
 
 static void saru_bomb_move(struct task_work *work, struct lockon_target *record)
 {
@@ -1981,10 +2004,35 @@ static void saru_blast_step(struct task *task)
     collision_register(work);
 }
 
+#if REGION > REGION_JAPAN
+/* draw the blast's dome. the blast's task keeps this as its draw, so the
+ * dome stays on screen while the game is paused */
+static void saru_blast_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    njPushMatrix(NULL);
+    blast_dome_scroll(BLAST(work)->scroll);
+    blast_dome_blend(work->scl.z);
+    blast_dome_set_alpha(work->scl.z);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateY, work->ang.y);
+    njScale(NULL, work->scl.x, work->scl.x, work->scl.x);
+    njSetTexture(&blast_dome_texlist);
+    blast_dome_draw();
+    njPopMatrix(1);
+}
+
+#endif
 static void saru_blast_create(NJS_POINT3 *pos)
 {
     struct task *task = task_create(TASK_WORK, 5, saru_blast_step);
 
+#if REGION > REGION_JAPAN
+    /* @bug memory: the draw is stored before the test for NULL, so a full
+     * task list has this write to address 20 */
+    task->draw = saru_blast_draw;
+#endif
     if (task != NULL) {
         struct task_work *work = task->work;
 
@@ -2117,7 +2165,11 @@ static void saru_bomb_touch(struct task_work *work,
                             struct lockon_target *record)
 {
     struct collision_work *collision = work->collision;
+#if REGION <= REGION_JAPAN
     int flags = work->flags;
+#else
+    int flags;
+#endif
     int kind;
 
     /* @bug logic: these tests read submode as what was thrown, but a
@@ -2125,11 +2177,20 @@ static void saru_bomb_touch(struct task_work *work,
      * at 0x8c109930). while the gap is 1, which is SARU_TOGEBALL's value,
      * the lying bomb goes off as a ball would (CMP/EQ #1 at 0x8c1097ba,
      * 0x8c1097c6) */
+#if REGION <= REGION_JAPAN
     if (((flags & CARRY_GROUND) && work->submode == SARU_TOGEBALL) ||
         ((flags & COLLISION_TOUCHING) && work->submode == SARU_TOGEBALL) ||
         (flags & COLLISION_DAMAGED)) {
         BOMB_EXPLODE(work, record);
     }
+#else
+    if (((work->flags & CARRY_GROUND) && work->submode == SARU_TOGEBALL) ||
+        ((work->flags & COLLISION_TOUCHING) &&
+         work->submode == SARU_TOGEBALL) ||
+        (work->flags & COLLISION_DAMAGED)) {
+        BOMB_EXPLODE(work, record);
+    }
+#endif
     flags = work->flags;
     if ((flags & BOMB_WAS_HELD) && (flags & COLLISION_TOUCHING)) {
         kind = collision->hit->kind;
@@ -2300,6 +2361,7 @@ static void saru_bomb_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void saru_bomb_start(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2364,6 +2426,96 @@ static void saru_bomb_start(struct task *task)
     task->destructor = saru_bomb_destroy;
     task->step = saru_bomb_step;
 }
+#else
+static void saru_bomb_task_draw(struct task *task);
+
+static void saru_bomb_start(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record;
+    NJS_VECTOR speed;
+
+    collision_init(task, saru_bomb_shapes, COLLISION_ENEMY, 1, 3);
+    /* @hack spelling: work->collision reached through task->work, not work,
+     * which reloads task->work for each of the three (MOV.L @(32,R12),R3 at
+     * 0x8c109e22, 0x8c109e36, 0x8c109e44); through work, the function runs
+     * 26 bytes long and 185 of 204 words differ */
+    task->work->collision->flags &= ~COLLISION_TARGET;
+    if (work->submode == SARU_BOMB) {
+        task->work->collision->shapes[0].flags &= ~SHAPE_OFF;
+    }
+    task->work->collision->radius = 40.0F;
+    record = enemy_alloc_record(task, work);
+    record->flags |= ENEMY_SHADOW;
+    speed.x = njSqrt(enemy_player_distance2(work, 0)) * 0.013F;
+    speed.y = 2.0F;
+    speed.z = 0.0F;
+    if (speed.x > 1.2F) {
+        speed.x = 1.2F;
+    }
+    carry_set_kind(work, task->motion, CARRY_KIND_SMALL);
+    work->flags &= ~BOMB_WAS_HELD;
+#ifdef NONMATCHING
+    zam_vec3_turn_y(work->ang.x + work->ang.y, &speed, &record->motion.speed);
+#else
+    njPushMatrix(&_unit_matrix_);
+    TURN(njRotateY, work->ang.x + work->ang.y);
+    njCalcVector(NULL, &speed, &record->motion.speed);
+    njPopMatrix(1);
+#endif
+    work->scl.x = 1.0F;
+    work->scl.y = 1.0F;
+    work->scl.z = 0.0F;
+    work->tick = 0;
+    work->timer = 0;
+    /* @hack redundant: the fuse set to 0, which the 1.0F below replaces
+     * before any read. it keeps the image's store of FR15 (0x8c109ef2);
+     * without it, the function runs 28 bytes long and 78 of 204 words
+     * differ */
+    FUSE(record) = 0.0F;
+    record->turn_speed = 0xe0;
+    work->ang.x = (Angle)(rand() * RAND_SCALE * 360.0F * ANGLE_PER_DEGREE);
+    work->ang.z = (Angle)(rand() * RAND_SCALE * 360.0F * ANGLE_PER_DEGREE);
+    record->aim_y = work->ang.y;
+    record->frame = 0.0F;
+    VECTOR_CLEAR(&record->probe_offset);
+    record->top = 3.0F;
+    record->radius = 3.0F;
+    record->bottom = -3.0F;
+    record->wall_bounce = 0.7F;
+    record->floor_bounce = 0.68F;
+    record->friction = 0.5F;
+    record->unk_c4 = 0.7F;
+    record->shadow_size = 0.7F;
+    record->shadow_ratio = 1.0F;
+    FUSE(record) = 1.0F;
+    enemy_set_home(work, record);
+    task->destructor = saru_bomb_destroy;
+    task->step = saru_bomb_step;
+    task->draw = saru_bomb_task_draw;
+}
+
+/* the bomb's draw while the game is paused, by its mode */
+static void saru_bomb_task_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+
+    switch (work->mode) {
+    case BOMB_FLY:
+        saru_bomb_draw(work, record);
+        break;
+    case BOMB_LIE:
+        saru_bomb_draw_lying(work, record);
+        break;
+    case BOMB_BLAST:
+        saru_bomb_blast(work, record);
+        break;
+    case BOMB_END:
+        break;
+    }
+}
+#endif
 
 /* put the saru on its circle: scl.z from home, at the angle ang.x round
  * it. its height stays as it is */
@@ -2782,6 +2934,7 @@ static void saru_break(struct task_work *work, struct lockon_target *record)
  * player 0 more than scl.z + 140 from home, the heading is random. within
  * scl.z + 20, it is the circle's point furthest from player 0, and between
  * the two, the nearest */
+#if REGION <= REGION_JAPAN
 static void saru_choose_heading(struct task_work *work,
                                 struct lockon_target *record)
 {
@@ -2812,6 +2965,33 @@ static void saru_choose_heading(struct task_work *work,
         }
     }
 }
+#else
+static void saru_choose_heading(struct task_work *work,
+                                struct lockon_target *record)
+{
+    struct task_work *player = player_work[0];
+    NJS_VECTOR way;
+    Float distance;
+
+    way = player->pos;
+    njSubVector(&way, &record->home);
+    distance = (way.x * way.x) + (way.y * way.y) + (way.z * way.z);
+    if (distance > (work->scl.z + 140.0F) * (work->scl.z + 140.0F)) {
+        record->heading =
+            (Angle)(rand() * RAND_SCALE * 360.0F * ANGLE_PER_DEGREE);
+    } else if (distance > (work->scl.z + 20.0F) * (work->scl.z + 20.0F)) {
+        record->heading = (Angle)(atan2f(player->pos.x - record->home.x,
+                                         player->pos.z - record->home.z) *
+                                  ANGLE_PER_RADIAN) -
+                          0x4000;
+    } else {
+        record->heading = (Angle)(atan2f(player->pos.x - record->home.x,
+                                         player->pos.z - record->home.z) *
+                                  ANGLE_PER_RADIAN) +
+                          0x4000;
+    }
+}
+#endif
 
 /* the saru's reaction to player 0. within 25 of it, the saru picks a
  * heading and hops round to walk to it. further off, while SARU_HIT_PLAYER
@@ -2916,7 +3096,9 @@ static void saru_wait(struct task_work *work, struct lockon_target *record)
 
 static void saru_hop(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     saru_take_hit(work, record);
+#endif
     saru_draw_standing(work, record);
     if (saru_react(work, record)) {
         return;
@@ -2935,7 +3117,9 @@ static void saru_hop(struct task_work *work, struct lockon_target *record)
 
 static void saru_fidget(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     saru_take_hit(work, record);
+#endif
     saru_draw_standing(work, record);
     if (!(record->flags & ENEMY_BLENDING)) {
         record->frame += 0.28F;
@@ -2948,6 +3132,7 @@ static void saru_fidget(struct task_work *work, struct lockon_target *record)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void saru_turn_on(struct task_work *work, struct lockon_target *record)
 {
     saru_take_hit(work, record);
@@ -2965,7 +3150,25 @@ static void saru_turn_on(struct task_work *work, struct lockon_target *record)
         BLEND_TO(record, &saru_walk_action, 0.3F, 0.0F);
     }
 }
+#else
+static void saru_turn_on(struct task_work *work, struct lockon_target *record)
+{
+    saru_draw_standing(work, record);
+    if (!(record->flags & ENEMY_BLENDING)) {
+        record->frame += 0.45F;
+        work->ang.y = angle_approach(work->ang.y, 0x4000, 0x400);
+        if (record->frame >= (Float)record->action->motion->nbFrame) {
+            record->frame = (Float)record->action->motion->nbFrame - 0.1F;
+            saru_dust_ring(work, record);
+            work->tick = (rand() * RAND_SCALE * 30.0F) + 10.0F;
+            ENEMY_SET_MODE(work, record, SARU_WALK_ON);
+            BLEND_TO(record, &saru_walk_action, 0.3F, 0.0F);
+        }
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void saru_turn_back(struct task_work *work, struct lockon_target *record)
 {
     saru_take_hit(work, record);
@@ -2983,10 +3186,29 @@ static void saru_turn_back(struct task_work *work, struct lockon_target *record)
         BLEND_TO(record, &saru_walk_action, 0.3F, 0.0F);
     }
 }
+#else
+static void saru_turn_back(struct task_work *work, struct lockon_target *record)
+{
+    saru_draw_standing(work, record);
+    if (!(record->flags & ENEMY_BLENDING)) {
+        record->frame += 0.45F;
+        work->ang.y = angle_approach(work->ang.y, 0xc000, 0x400);
+        if (record->frame >= (Float)record->action->motion->nbFrame) {
+            record->frame = (Float)record->action->motion->nbFrame - 0.1F;
+            saru_dust_ring(work, record);
+            work->tick = (rand() * RAND_SCALE * 30.0F) + 10.0F;
+            ENEMY_SET_MODE(work, record, SARU_WALK_BACK);
+            BLEND_TO(record, &saru_walk_action, 0.3F, 0.0F);
+        }
+    }
+}
+#endif
 
 static void saru_face(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     saru_take_hit(work, record);
+#endif
     enemy_aim_at_player(work, record, 0);
     if (!(record->flags & ENEMY_BLENDING)) {
         record->frame += 0.45F;
@@ -3025,7 +3247,9 @@ static void saru_face(struct task_work *work, struct lockon_target *record)
 
 static void saru_walk_on(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     saru_take_hit(work, record);
+#endif
     saru_draw_walking(work, record);
     if (!(record->flags & ENEMY_BLENDING)) {
         record->frame += 0.8F;
@@ -3057,7 +3281,9 @@ static void saru_walk_on(struct task_work *work, struct lockon_target *record)
 
 static void saru_walk_back(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     saru_take_hit(work, record);
+#endif
     saru_draw_walking(work, record);
     if (!(record->flags & ENEMY_BLENDING)) {
         record->frame += 1.2F;
@@ -3091,7 +3317,9 @@ static void saru_walk_back(struct task_work *work, struct lockon_target *record)
 
 static void saru_cheer(struct task_work *work, struct lockon_target *record)
 {
+#if REGION <= REGION_JAPAN
     saru_take_hit(work, record);
+#endif
     saru_draw_standing(work, record);
     if (!(record->flags & ENEMY_BLENDING)) {
         record->frame += 0.4F;
@@ -3114,7 +3342,9 @@ static void saru_throw(struct task *task, struct lockon_target *record)
 {
     struct task_work *work = task->work;
 
+#if REGION <= REGION_JAPAN
     saru_take_hit(work, record);
+#endif
     saru_draw_throwing(task, record);
     if (!(record->flags & ENEMY_BLENDING)) {
         record->frame += 0.3F;
@@ -3201,6 +3431,13 @@ static void saru_step(struct task *task)
     default:
         break;
     }
+#if REGION > REGION_JAPAN
+    saru_take_hit(work, record);
+    if (enemy_take_hit(work, record)) {
+        work->mode = SARU_BREAK;
+        ENEMY_MARK_BEATEN(work);
+    }
+#endif
     enemy_save_pos(work, record);
     knuckles_find_piece(PIECE(record), &work->pos);
     work->timer++;

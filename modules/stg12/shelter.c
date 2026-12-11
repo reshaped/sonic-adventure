@@ -135,8 +135,16 @@ void shelter_step(struct task *task)
              * FALSE. as a plain test, SHC writes TST, and 2 of 219 words
              * differ */
             if (switch_is_on(EVENT_SWITCH) == TRUE) {
+#if REGION <= REGION_JAPAN
                 event_load(EVENT_BIG);
                 event_start();
+#else
+                /* the event plays only the first time */
+                if (!event_was_played(EVENT_BIG)) {
+                    event_load(EVENT_BIG);
+                    event_start();
+                }
+#endif
                 work->mode = SHELTER_BIG_EVENT;
             }
         } else {

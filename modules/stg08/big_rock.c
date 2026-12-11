@@ -192,6 +192,9 @@ static void big_rock_draw(struct task *task)
     Float across;
     Float *component;
     Angle yaw;
+#if REGION > REGION_JAPAN
+    NJS_VECTOR *temp;
+#endif
     Angle pitch;
 
     if (!placement_try_leave(task)) {
@@ -233,6 +236,7 @@ static void big_rock_draw(struct task *task)
  * a hit faster than big_rock_impact_speed throws snow and streaks, and
  * plays SE_ROCK_HIT. it doesn't while player 0 is under water. nor does it
  * within SNOW_REST moves of the last throw, hold, edit or start */
+#if REGION <= REGION_JAPAN
 static int big_rock_roll(struct task *task, NJS_VECTOR *up)
 {
     struct task_work *work = task->work;
@@ -546,3 +550,310 @@ static int big_rock_roll(struct task *task, NJS_VECTOR *up)
     object_clear_touch(work, motion);
     return work->flags & ROCK_HIT_WORLD;
 }
+#else
+static int big_rock_roll(struct task *task, NJS_VECTOR *up)
+{
+    struct task_work *work = task->work;
+    struct task_motion *motion = task->motion;
+    NJS_VECTOR velocity;
+    NJS_VECTOR normal;
+    NJS_VECTOR sweep;
+    NJS_VECTOR offset;
+    NJS_POINT3 hit;
+    NJS_POINT3 moved;
+    struct angles ang;
+    Float *component;
+    Float speed;
+    Float across;
+    Float gravity;
+    Float damping;
+    Float stride; /* how many velocities a move covers */
+    Float least; /* the speed across below which a roll is pushed on */
+    Float bottom;
+    Float factor;
+    Float travel;
+    Angle roll;
+    Angle yaw;
+    NJS_VECTOR *temp;
+
+    if (frame_step) {
+        if (!(work->flags & CARRY_HELD) && !placement_editing(task)) {
+            collision_register(work);
+        } else {
+            /* @hack spelling: speed cleared in one chain, which steers the
+             * spills' frame slots from 0x0c90d422 to 0x0c90d5e0; as three
+             * stores from x to z, 9 of 1009 words differ */
+            motion->speed.z = motion->speed.y = motion->speed.x = 0.0F;
+            /* @hack spelling: accel cleared in one chain, as speed is; as three
+             * stores, 11 of 1009 words differ */
+            motion->accel.x = motion->accel.y = motion->accel.z = 0.0F;
+            /* @hack spelling: velocity cleared in one chain, as speed is; as
+             * three stores from x to z, 9 of 1009 words differ */
+            velocity.z = velocity.y = velocity.x = 0.0F;
+            /* @hack spelling: up written through VECTOR_FLOATS, which keeps up
+             * in R10 and the 0 in R12 (0x0c90ce22, 0x0c90ce26); through the
+             * members, up takes R12, the registers after it shift down one,
+             * and 101 of 1009 words differ */
+            component = VECTOR_FLOATS(up);
+            *component++ = 0.0F;
+            *component++ = 1.0F;
+            *component = 0.0F;
+            SNOW_WAIT(work) = 0;
+            work->timer = 0;
+        }
+        object_clear_touch(work, motion);
+        return 1;
+    }
+    if (player_get(0)->shadow.last_above_flags & WORLD_WATER) {
+        damping = 0.9F;
+        least = 1.0F;
+        stride = 1.0F;
+        gravity = 0.25F;
+    } else {
+        stride = 2.0F;
+        least = 2.0F;
+        gravity = 0.5F;
+        damping = 1.0F;
+    }
+    normal.x = 0.0F;
+    normal.y = 1.0F;
+    normal.z = 0.0F;
+    work->ang.x = 0;
+    work->ang.y = 0;
+    work->ang.z = 0;
+    work->flags &= ~(ROCK_HIT_WORLD | ROCK_HIT_OBJECT);
+    if ((work->flags & CARRY_HELD) || placement_editing(task)) {
+        motion->speed.x = 0.0F;
+        motion->speed.y = 0.0F;
+        motion->speed.z = 0.0F;
+        /* @hack spelling: accel cleared in one chain, which steers the spills'
+         * frame slots from 0x0c90d422 to 0x0c90d5e0; as three stores, 11 of
+         * 1009 words differ */
+        motion->accel.x = motion->accel.y = motion->accel.z = 0.0F;
+        velocity.x = 0.0F;
+        velocity.y = 0.0F;
+        velocity.z = 0.0F;
+        /* @hack spelling: up written through VECTOR_FLOATS again; through the
+         * members, 79 of 1009 words differ */
+        component = VECTOR_FLOATS(up);
+        *component++ = 0.0F;
+        *component++ = 1.0F;
+        *component = 0.0F;
+        SNOW_WAIT(work) = 0;
+        work->timer = 0;
+    } else {
+        velocity = motion->speed;
+        if ((work->collision->flags & COLLISION_HIT) &&
+            work->collision->hit->kind == COLLISION_OBJECT_MUTUAL &&
+            work->collision->own_shape == ROCK_SPHERE) {
+            work->flags |= ROCK_HIT_OBJECT;
+        }
+        moved = hit = work->pos;
+        sweep.x = velocity.x * 2.0F;
+        sweep.y = velocity.y * 2.0F;
+        sweep.z = velocity.z * 2.0F;
+        ang = work->ang;
+        offset.x = 0.0F;
+        offset.y = ROCK_CENTER;
+        offset.z = 0.0F;
+        njAddVector(&hit, &offset);
+        if (world_sweep_ball_hit(&hit, &sweep, &ang, WORLD_WATER,
+                                 ROCK_RADIUS)) {
+            njPushMatrix(&_unit_matrix_);
+            TURN(njRotateZ, ang.z);
+            TURN(njRotateX, ang.x);
+            njCalcVector(NULL, &normal, &normal);
+            njPopMatrix(1);
+            moved.x = hit.x + sweep.x;
+            moved.y = hit.y + sweep.y;
+            moved.z = hit.z + sweep.z;
+            if (sweep.y != motion->speed.y) {
+                work->flags |= ROCK_HIT_WORLD;
+            }
+            offset.x = 0.0F;
+            offset.y = ROCK_CENTER;
+            offset.z = 0.0F;
+            njSubVector(&moved, &offset);
+            velocity.x = (moved.x - work->pos.x) * 0.5F;
+            velocity.y = (moved.y - work->pos.y) * 0.5F;
+            velocity.z = (moved.z - work->pos.z) * 0.5F;
+        }
+        if (SNOW_WAIT(work) <= SNOW_REST) {
+            SNOW_WAIT(work)++;
+        }
+        if (work->flags & (ROCK_HIT_WORLD | ROCK_HIT_OBJECT)) {
+            if (SNOW_WAIT(work) > SNOW_REST &&
+                (speed = njScalor(&motion->speed)) > big_rock_impact_speed &&
+                !(player_get(0)->shadow.last_above_flags & WORLD_WATER)) {
+                sweep.x = motion->speed.x * 0.3F;
+                sweep.y = motion->speed.y * 0.1F;
+                sweep.z = motion->speed.z * 0.3F;
+                offset.x =
+                    work->pos.x + work->collision->shapes[ROCK_SPHERE].center.x;
+                offset.y =
+                    work->pos.y +
+                    (work->collision->shapes[ROCK_SPHERE].center.y * 0.6F);
+                offset.z =
+                    work->pos.z + work->collision->shapes[ROCK_SPHERE].center.z;
+                big_rock_snow(&offset, &sweep, big_rock_snow_scale * speed,
+                              work->collision->shapes[ROCK_SPHERE].radius +
+                                  8.0F);
+                sweep.y = speed * 0.8F;
+                streaks_ring(&work->pos, &sweep, big_rock_streak_spread * speed,
+                             big_rock_streak_count, 15.0F);
+                SNOW_WAIT(work) = 0;
+                sound_play_at(SE_ROCK_HIT, 0, 0, (int)speed, work->pos.x,
+                              work->pos.y, work->pos.z);
+            }
+            bottom = work->pos.y + work->collision->shapes->center.y -
+                     (work->collision->shapes->size_y * 0.7F);
+            work->pos.y += velocity.y * stride;
+            work->pos.x += velocity.x * stride;
+            work->pos.z += velocity.z * stride;
+            if (work->flags & ROCK_HIT_OBJECT) {
+                motion->speed.x = velocity.x;
+                motion->speed.z = velocity.z;
+            } else if (bottom > player_work[0]->pos.y &&
+                       _builtin_fabsf(bottom - player_work[0]->pos.y) <
+                           ROLL_ABOVE &&
+                       (across = njSqrt((velocity.x * velocity.x) +
+                                        (velocity.z * velocity.z))) < least &&
+                       normal.y < ROLL_SLOPE) {
+                /* a slow rock that hit the world alone speeds up to least
+                 * across. with almost no speed across, it heads for player
+                 * 0 */
+                if (across > 0.001F) {
+                    across = least / across;
+                    motion->speed.x = velocity.x * across;
+                    motion->speed.z = velocity.z * across;
+                } else {
+                    motion->speed.x = player_work[0]->pos.x - work->pos.x;
+                    motion->speed.z = player_work[0]->pos.z - work->pos.z;
+                    across =
+                        least / njSqrt((motion->speed.x * motion->speed.x) +
+                                       (motion->speed.z * motion->speed.z));
+                    motion->speed.x *= across;
+                    motion->speed.z *= across;
+                }
+            } else {
+                motion->speed.y = motion->speed.y * damping * 0.83F;
+                motion->speed.x = velocity.x * damping * 0.83F;
+                motion->speed.z = velocity.z * damping * 0.83F;
+            }
+            if (_builtin_fabsf(motion->speed.y) < gravity) {
+                motion->speed.y = 0.0F;
+            }
+            if (motion->speed.y < 0.0F) {
+                speed = njSqrt((motion->speed.x * motion->speed.x) +
+                               (motion->speed.z * motion->speed.z));
+                if (((work->flags & ROCK_HIT_OBJECT) && speed > least) ||
+                    (!(work->flags & ROCK_HIT_OBJECT) && speed > gravity)) {
+                    factor = 1.0F +
+                             (_builtin_fabsf(motion->speed.y * 0.85F / speed) *
+                              damping * 0.91F);
+                    /* @hack redundant: a never-run square of factor. SHC
+                     * writes no code for it, but the use of factor still
+                     * steers the float registers; without it, the damping
+                     * products trade FR13 and FR1 from 0x0c90c9d8 and 14 of
+                     * 1258 words differ */
+                    if (0) {
+                        factor *= factor;
+                    }
+                    if ((work->flags & ROCK_HIT_WORLD) ||
+                        speed > gravity * 7.0F) {
+                        /* @hack spelling: the jump into the else arm, which
+                         * keeps player_work's address in R12 for the test at
+                         * 0x0c90d518; as one test with &&, the test loads it
+                         * from a pool word of its own, and 24 of 1009 words
+                         * and 5 pool words differ */
+                        if (bottom > player_work[0]->pos.y) {
+                            goto undamped;
+                        }
+                        motion->speed.x *= damping * factor * 0.955F;
+                        motion->speed.z *= damping * factor * 0.955F;
+                    } else {
+                    undamped:
+                        motion->speed.x *= factor;
+                        motion->speed.z *= factor;
+                    }
+                } else if (work->flags & ROCK_HIT_OBJECT) {
+                    if (speed < least * 0.01F) {
+                        motion->speed.x = player_work[0]->pos.x - work->pos.x;
+                        motion->speed.z = player_work[0]->pos.z - work->pos.z;
+                        speed = njSqrt((motion->speed.x * motion->speed.x) +
+                                       (motion->speed.z * motion->speed.z));
+                        speed = least * 0.99F / speed;
+                        motion->speed.x *= speed;
+                        motion->speed.z *= speed;
+                    } else {
+                        speed = least * 0.99F / speed;
+                        motion->speed.x *= speed;
+                        motion->speed.z *= speed;
+                    }
+                } else if (work->flags & ROCK_HIT_WORLD) {
+                    motion->speed.x = 0.0F;
+                    motion->speed.z = 0.0F;
+                }
+                motion->speed.y *= -0.15F;
+                work->pos.y +=
+                    (motion->speed.y > 0.5F ? 0.5F : motion->speed.y) * stride;
+            }
+        } else {
+            work->pos.y += velocity.y * stride;
+            work->pos.x += velocity.x * stride;
+            work->pos.z += velocity.z * stride;
+            /* @hack spelling: the subtraction spelled out; as -=, SHC gives
+             * the function a frame 4 bytes smaller, and 984 of its 1009
+             * words differ */
+            motion->speed.y = motion->speed.y - gravity;
+            motion->speed.x = velocity.x;
+            motion->speed.z = velocity.z;
+        }
+        collision_register(work);
+    }
+    velocity.y = 0.0F;
+    /* @hack spelling: velocity's address through temp, which puts travel
+     * in FR5 (FMOV.S FR0,FR5 at 0x0c90cab0) and orders the spills' frame
+     * slots from 0x0c90c80c; with njScalor(&velocity), 11 of 1258 words
+     * differ */
+    temp = &velocity;
+    travel = njScalor(temp);
+    if (travel > gravity) {
+        /* the rock turns 0.9 of a turn per circumference of travel while it
+         * hits something, and 0.4 otherwise. each factor is grouped so that
+         * SHC folds it to the image's pool word, at 0x0c90d710 and
+         * 0x0c90d7c4. SHC converts each literal to a Float toward zero. it
+         * rounds each step of the folding toward zero too. the words are
+         * two and three below 0.9F * 65536.0F and 0.4F * 65536.0F in the
+         * last place */
+        Float circumference = ROCK_RADIUS * 2.0F * 3.14F;
+
+        if (work->flags & (ROCK_HIT_WORLD | ROCK_HIT_OBJECT)) {
+            roll = (Angle)((travel / circumference) *
+                           ((2.0F * 3.141592F * 0.9F) *
+                            (65536.0F / (2.0F * 3.141592F))));
+        } else {
+            roll = (Angle)((travel / circumference) *
+                           ((2.0F * 3.141592F) *
+                            (0.4F * (65536.0F / (2.0F * 3.141592F)))));
+        }
+        yaw = (Angle)(atan2f(velocity.z, velocity.x) * ANGLE_PER_RADIAN);
+        njPushMatrix(&_unit_matrix_);
+        if (yaw) {
+            njRotateY(NULL, yaw);
+        }
+        /* @hack spelling: the empty arm, which with the plain if above, not
+         * TURN, gives njRotateX's address R2 at 0x0c90d75a; as if (roll), it
+         * takes R3 and 2 of 1009 words differ */
+        if (!roll) {
+        } else {
+            njRotateX(NULL, roll);
+        }
+        TURN(njRotateY, -yaw);
+        njCalcVector(NULL, up, up);
+        njPopMatrix(1);
+    }
+    object_clear_touch(work, motion);
+    return work->flags & ROCK_HIT_WORLD;
+}
+#endif

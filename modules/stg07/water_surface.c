@@ -101,6 +101,19 @@ static void water_surface_destroy(struct task *task)
     return; /* NOLINT(readability-redundant-control-flow) */
 }
 
+#if REGION > REGION_JAPAN
+static void water_switch_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    texture_set_stage();
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    draw_tree(&water_switch_object);
+    njPopMatrix(1);
+}
+
+#endif
 /* a switch's step, which draws it too. the switch is pressed while
  * something touches it and player 0 is within SWITCH_REACH */
 static void water_switch_step(struct task *task)
@@ -115,11 +128,15 @@ static void water_switch_step(struct task *task)
     work = task->work;
     water = task->parent->work;
     extra = task->extra;
+#if REGION <= REGION_JAPAN
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     draw_tree(&water_switch_object);
     njPopMatrix(1);
+#else
+    water_switch_draw(task);
+#endif
     pos = &player_work[0]->pos;
     middle.x = work->pos.x;
     middle.z = work->pos.z;
@@ -143,15 +160,35 @@ static void water_switch_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* the water's step and draw. the three switches share one button model, so
  * a press pushes every button down. the water moves toward the height asked
  * for. its plane in the world follows the camera across */
+#else
+static void water_surface_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_OBJECT *object = &water_surface_object;
+
+    njSetTexture(&ruin01_texlist);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    draw_model(object->model);
+    njPopMatrix(1);
+}
+
+/* the water's step, which draws it too. the three switches share one button
+ * model, so a press pushes every button down. the water moves toward the
+ * height asked for. its plane in the world follows the camera across */
+#endif
 static void water_surface_run(struct task *task)
 {
     struct task_work *work = task->work;
     NJS_OBJECT *plane = VARS(work)->plane;
     NJS_POINT3 middle = {5597.0F, -2639.0F, 1348.0F};
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = &water_surface_object;
+#endif
 
     if (placement_try_leave(task)) {
         return;
@@ -161,11 +198,15 @@ static void water_surface_run(struct task *task)
     } else {
         work->flags &= ~WORLD_TESTED;
     }
+#if REGION <= REGION_JAPAN
     njSetTexture(&ruin01_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     draw_model(object->model);
     njPopMatrix(1);
+#else
+    water_surface_draw(task);
+#endif
     work->flags &= ~WATER_PRESSED;
     task_step_children(task);
     /* @bug logic: the else's test of BUTTON_UP reads as meant to pass over
@@ -202,6 +243,7 @@ static void water_surface_run(struct task *task)
 }
 
 /* put the water and its plane in place, and create the three switches */
+#if REGION <= REGION_JAPAN
 void water_surface_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -254,3 +296,60 @@ void water_surface_step(struct task *task)
     task->draw = water_surface_run;
     task->destructor = water_surface_destroy;
 }
+#else
+void water_surface_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_OBJECT *plane;
+    struct task *child;
+    struct task_work *child_work;
+    struct water_switch_extra *extra;
+
+    work->pos.x = WATER_X;
+    WATER_TARGET(work) = ruin_water_level = WATER_START;
+    work->pos.y = WATER_TARGET(work);
+    work->pos.z = WATER_Z;
+    plane = VARS(work)->plane =
+        object_add_world(&water_plane_object, task, WORLD_MOVES | WORLD_WATER);
+    plane->scl[0] = PLANE_SCALE;
+    plane->scl[1] = 1.0F;
+    plane->scl[2] = PLANE_SCALE;
+
+    child = task_create_child(TASK_MOTION | TASK_WORK | TASK_FORCE | TASK_EXTRA,
+                              water_switch_step, task);
+    child_work = child->work;
+    extra = child->extra;
+    child_work->pos.x = 5343.0F;
+    child_work->pos.y = -2610.0F;
+    child_work->pos.z = 1052.0F;
+    extra->pressed = 0.0F;
+    collision_init(child, &water_switch_shapes[0], COLLISION_OBJECT, 1, 1);
+    child->draw = water_switch_draw;
+
+    child = task_create_child(TASK_MOTION | TASK_WORK | TASK_FORCE | TASK_EXTRA,
+                              water_switch_step, task);
+    child_work = child->work;
+    extra = child->extra;
+    child_work->pos.x = 5220.0F;
+    child_work->pos.y = -2545.0F;
+    child_work->pos.z = 1477.0F;
+    extra->pressed = 0.0F;
+    collision_init(child, &water_switch_shapes[0], COLLISION_OBJECT, 1, 1);
+    child->draw = water_switch_draw;
+
+    child = task_create_child(TASK_MOTION | TASK_WORK | TASK_FORCE | TASK_EXTRA,
+                              water_switch_step, task);
+    child_work = child->work;
+    extra = child->extra;
+    child_work->pos.x = 5308.0F;
+    child_work->pos.y = -2479.0F;
+    child_work->pos.z = 1084.0F;
+    extra->pressed = 0.0F;
+    collision_init(child, &water_switch_shapes[0], COLLISION_OBJECT, 1, 1);
+    child->draw = water_switch_draw;
+
+    task->step = water_surface_run;
+    task->draw = water_surface_draw;
+    task->destructor = water_surface_destroy;
+}
+#endif

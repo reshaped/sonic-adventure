@@ -11,7 +11,7 @@ import unittest
 
 import sh4
 import test_ld
-from support import ROOT, tree
+from support import REGION_CPP, ROOT, tree
 from test_zam import STACK
 
 
@@ -272,6 +272,7 @@ class RetailFixes(unittest.TestCase):
                 'bin/sh-elf-gcc',
                 *test_ld.flags(),
                 '-DNONMATCHING',
+                *REGION_CPP,
                 '-O2',
                 f'-I{root}',
                 '-Isdk/include',
@@ -298,6 +299,7 @@ class RetailFixes(unittest.TestCase):
                 'bin/sh-elf-gcc',
                 *test_ld.flags(),
                 '-DNONMATCHING',
+                *REGION_CPP,
                 '-DDREAMCAST',
                 '-O2',
                 '-Isdk/include',
@@ -357,6 +359,7 @@ class RetailFixes(unittest.TestCase):
                 'bin/sh-elf-gcc',
                 *test_ld.flags(),
                 '-DNONMATCHING',
+                *REGION_CPP,
                 '-DDREAMCAST',
                 '-O2',
                 '-Isdk/include',

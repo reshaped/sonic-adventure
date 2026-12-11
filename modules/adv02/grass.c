@@ -82,9 +82,15 @@ void grass_step(struct task *task)
         VARS(work)->frame += RUSTLE_SPEED;
         if (VARS(work)->frame >= RUSTLE_END) {
             work->tick--;
+#if REGION <= REGION_JAPAN
             if (!work->tick) {
                 work->mode = GRASS_STILL;
             }
+#else
+            if (work->tick == 0) {
+                work->mode = GRASS_STILL;
+            }
+#endif
             VARS(work)->frame = 0.0F;
         }
         break;

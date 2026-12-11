@@ -26,7 +26,14 @@ static struct mng_err_func {
 } err_func;
 static char err_msg[256];
 
+#if REGION <= REGION_JAPAN
 char *mwg_mng_build = "\nmwMng Ver.1.04 Build:Nov 11 1998 21:18:39\n";
+#else
+/* US 1.005's banner, from the disc */
+#define TEXT_1_LENGTH 43
+#include "movie/sdk/mwmng/text.inc"
+char *mwg_mng_build = TEXT_1;
+#endif
 SYCHAIN mwg_mng_chain = 0;
 /* the number of mwMngInit calls less the number of mwMngFinish calls */
 Sint32 mwg_mng_init_level = 0;

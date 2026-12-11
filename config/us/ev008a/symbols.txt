@@ -1,0 +1,45 @@
+# EV008A.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev008a_head
+0x0cb80020  ev008a_script
+0x0cb81160  find_slot
+0x0cb81180  event_move
+0x0cb812a0  event_move_turn_degrees
+0x0cb8143c  event_move_turn
+0x0cb815a0  event_follow
+0x0cb8165c  event_follow_turn
+0x0cb81762  event_follow_angles
+0x0cb81860  event_follow_facing
+0x0cb81988  event_follow_weld0
+0x0cb81a32  event_follow_weld1
+0x0cb81b00  event_move_stop
+0x0cb81b5e  event_move_stop_all
+0x0cb81ba8  event_mover_init
+0x0cb81be0  event_mover_step
+0x0cb82382  event_mover_draw
+0x0cb82386  event_mover_destroy
+0x0cb823c0  event_shapes_set_firm
+0x0cb823ec  event_shapes_clear_firm_players
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev008a/script.c:C at +0x0: 0x0cb82250  ev008a_punch_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev008a/script.c:C at +0x94: 0x0cb822e4  ev008a_punch
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev008a/script.c:D at +0x0: 0x0cb82428  ev008a_emerald
+0x0cb82b40  ev008a_textures
+0x0cb82b60  dat_0cb82450
+0x0cb83cac  ev008a_sonic_action_0
+0x0cb87774  ev008a_sonic_action_1
+0x0cb89728  ev008a_sonic_action_2
+0x0cb8c34c  ev008a_sonic_action_3
+0x0cb919a0  ev008a_sonic_action_4
+0x0cb95368  ev008a_sonic_action_5
+0x0cb977cc  ev008a_knuckles_action_0
+0x0cb9a730  ev008a_knuckles_action_1
+0x0cb9c7d4  ev008a_knuckles_action_2
+0x0cb9ea60  ev008a_emerald_textures
+0x0cb9ea6c  ev008a_emerald_texlist
+0x0cb9ea74  dat_0cb9e364
+0x0cb9f854  dat_0cb9f144
+0x0cb9f9a8  dat_0cb9f298
+0x0cb9fa20  ev008a_emerald_motion
+0x0cb9fa2c  ev008a_emerald_action
+0x0cb9fa34  event_movers

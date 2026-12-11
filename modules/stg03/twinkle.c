@@ -38,6 +38,10 @@
 
 /* the coaster's held sound in act 0 */
 #define SE_COASTER 937
+#if REGION > REGION_JAPAN
+/* a barrel's fuse, which act 1 can leave sounding as Amy enters the hall */
+#define SE_FUSE 939
+#endif
 
 /* steps the music task waits; it requests the act's music on the step
  * after */
@@ -52,6 +56,7 @@ enum twinkle_mode {
     TWINKLE_DONE
 };
 
+#if REGION <= REGION_JAPAN
 /* where Sonic starts act 1 when he comes off the coaster */
 static const NJS_POINT3 act1_arrival = {520.0F, 975.0F, 1620.0F};
 /* the gates. coaster_gate, at the coaster's end, leads to act 1, and act1_gate
@@ -59,6 +64,18 @@ static const NJS_POINT3 act1_arrival = {520.0F, 975.0F, 1620.0F};
  * mirrors_return_gate back */
 static const NJS_POINT3 coaster_gate = {-6550.0F, -6720.0F, 23320.0F};
 static const NJS_POINT3 act1_gate = {-170.0F, 0.0F, -1000.0F};
+#else
+#include "stg03/twinkle/values.inc"
+
+/* where Sonic starts act 1 when he comes off the coaster */
+static const NJS_POINT3 act1_arrival = {520.0F, 975.0F, 1620.0F};
+/* the gates. coaster_gate, at the coaster's end, leads to act 1, and act1_gate
+ * brings act 1's far clip in. mirrors_gate leads Amy to act 2, and
+ * mirrors_return_gate back. US 1.005 moves act1_gate: its place comes from
+ * the disc, through values.inc */
+static const NJS_POINT3 coaster_gate = {-6550.0F, -6720.0F, 23320.0F};
+static const NJS_POINT3 act1_gate = {VALUE_1, VALUE_2, VALUE_3};
+#endif
 static const NJS_POINT3 mirrors_gate = {80.0F, 0.0F, -300.0F};
 static const NJS_POINT3 mirrors_return_gate = {350.0F, 100.0F, 550.0F};
 
@@ -149,8 +166,13 @@ static void twinkle_music_wait_step(struct task *task)
 static void twinkle_set_fog(Uint8 mode)
 {
     switch (mode) {
+#if REGION <= REGION_JAPAN
     case TWINKLE_COASTER:
     case TWINKLE_ACT1_FAR:
+#else
+    case TWINKLE_ACT1_FAR:
+    case TWINKLE_COASTER:
+#endif
         njSetFogColor(0);
         njGenerateFogTable3(twinkle_fog, -2000.0F, -3000.0F);
         njSetFogTable(twinkle_fog);
@@ -204,11 +226,19 @@ static void twinkle_act_start(struct task *task)
                 npc_enable();
             }
             break;
+#if REGION <= REGION_JAPAN
         case CHARACTER_AMY:
+#else
+        case CHARACTER_BIG:
+#endif
             work->mode = TWINKLE_ACT1_NEAR;
             njClipZ(-3.0F, -1000.0F);
             break;
+#if REGION <= REGION_JAPAN
         case CHARACTER_BIG:
+#else
+        case CHARACTER_AMY:
+#endif
             work->mode = TWINKLE_ACT1_NEAR;
             njClipZ(-3.0F, -1000.0F);
         }
@@ -332,6 +362,9 @@ static void act1_near_step(struct task *task)
         music = task_create(TASK_WORK, 0, twinkle_music_wait_step);
         music->work->mode = MUSIC_TWNKLPK3;
         music->work->timer = MUSIC_DELAY;
+#if REGION > REGION_JAPAN
+        sound_stop(SE_FUSE);
+#endif
     }
 }
 

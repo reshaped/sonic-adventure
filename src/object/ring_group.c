@@ -209,13 +209,23 @@ static void ring_group_line_pos(NJS_POINT3 *pos, struct task_work *work,
                                 int ring)
 {
     NJS_VECTOR offset = {0.0F, 0.0F, 0.0F};
+#if REGION <= REGION_JAPAN
     Float number = ring;
+#endif
 
+#if REGION <= REGION_JAPAN
     if (ring % 2) {
         offset.z = RING_GROUP_SPACING(work) * ceilf(number * 0.5F);
     } else {
         offset.z = -(RING_GROUP_SPACING(work) * number * 0.5F);
     }
+#else
+    if (ring % 2) {
+        offset.z = RING_GROUP_SPACING(work) * ceilf(ring * 0.5F);
+    } else {
+        offset.z = -(RING_GROUP_SPACING(work) * ring * 0.5F);
+    }
+#endif
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateZ, work->ang.z);

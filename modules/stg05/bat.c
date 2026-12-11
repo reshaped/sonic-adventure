@@ -267,16 +267,28 @@ static void bat_flap(struct task *task, struct task_work *work)
 static struct bat *bat_alloc(void)
 {
     struct bat *record;
+#if REGION > REGION_JAPAN
+    Uint8 *bytes;
+#endif
     int i;
 
     /* @hack redundant: an empty test of the record, which writes TST R0,R0 at
      * 0x0c90431c with no branch after it; without it, 19 of 25 words differ */
+#if REGION <= REGION_JAPAN
     if (!(record = heap_alloc(sizeof(struct bat)))) {
     }
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(struct bat); i++) {
         ((char *)record)[i] = 0;
     }
+#else
+    if ((record = heap_alloc(sizeof(struct bat))) == NULL) {
+    }
+    bytes = (Uint8 *)record;
+    for (i = 0; i < (int)sizeof(*record); i++) {
+        bytes[i] = 0;
+    }
+#endif
     return record;
 }
 

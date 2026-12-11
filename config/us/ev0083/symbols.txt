@@ -1,0 +1,43 @@
+# EV0083.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0083_head
+0x0cb80020  ev0083_script
+0x0cb80460  event_fade_draw
+0x0cb80514  event_fade_step
+0x0cb80536  event_fade_destroy
+0x0cb8053a  event_fade_init
+0x0cb80548  event_fade_create
+0x0cb805a2  event_fade_set_speed
+0x0cb80600  event_fade_set_alpha
+0x0cb80608  event_fade_set_color
+0x0cb80618  event_fade_set_depth
+0x0cb80620  event_light_destroy
+0x0cb80626  event_light_draw
+0x0cb8062a  event_light_step
+0x0cb8069c  event_light_create
+0x0cb80780  event_sound_destroy
+0x0cb80790  event_sound_step
+0x0cb80832  event_sound_hold
+0x0cb80892  event_sound_move_volume
+0x0cb808b8  event_sound_move_pan
+0x0cb808de  event_sound_move_pitch
+0x0cb80960  event_sound_init
+0x0cb80988  event_sound_stop_all
+0x0cb809e6  event_sound_start
+0x0cb80a26  event_sound_stop
+0x0cb80a66  event_sound_fade_volume
+0x0cb80ac0  event_sound_fade_pan
+0x0cb80aec  event_sound_fade_pitch
+0x0cb80b18  event_sound_play
+0x0cb80ba0  ev0083_light_points
+0x0cb816c0  ev0083_light_path
+0x0cb816c8  ev0083_light
+0x0cb816cc  ev0083_fade
+0x0cb816d0  ev0083_textures
+0x0cb860e4  ev0083_knuckles_action_0
+0x0cb88228  ev0083_knuckles_action_1
+0x0cb88230  event_fade_corners
+0x0cb88250  event_sound_count
+0x0cb88254  event_sounds
+0x0cb88258  event_sound_next

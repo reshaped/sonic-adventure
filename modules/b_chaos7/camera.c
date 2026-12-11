@@ -104,6 +104,7 @@ void chaos7_camera_entry(struct camera_view *view)
  * shot's from, and the target from_height above Chaos. each step
  * chaos7_shot_held is clear, it moves both a step on. once the progress passes
  * 1, it sets chaos7_shot_done. under SHOT_ONCE it then holds the shot's end */
+#if REGION <= REGION_JAPAN
 static void chaos7_shot_step(struct camera_view *view)
 {
     struct chaos7_shot *shot = shot_playing;
@@ -205,6 +206,70 @@ static void chaos7_shot_step(struct camera_view *view)
     camera_state->pos.y = (*(Float(*)[3])(&shot_pos))[1];
     camera_state->pos.z = (*(Float(*)[3])(&shot_pos))[2];
 }
+#else
+static void chaos7_shot_step(struct camera_view *view)
+{
+    struct chaos7_shot *shot = shot_playing;
+
+    if (shot_mode == SHOT_FIXED) {
+        camera_state->target.x = shot_fixed_target.x;
+        camera_state->target.y = shot_fixed_target.y;
+        camera_state->target.z = shot_fixed_target.z;
+        camera_state->pos.x = shot_fixed_pos.x;
+        camera_state->pos.y = shot_fixed_pos.y;
+        camera_state->pos.z = shot_fixed_pos.z;
+        return;
+    }
+    if (shot_progress == 0.0F) {
+        chaos7_shot_done = 0;
+        shot_rate = 1.0F / shot->steps;
+        shot_target = boss_work->pos;
+        shot_target.y += shot->from_height;
+        shot_rise = (shot->to_height - shot->from_height) * shot_rate;
+        shot_pos.vector = shot->from;
+        shot_move.vector = shot->to;
+        /* @hack type: shot_move passed as a cast of its address and its
+         * components read as an array of three, which reloads its address
+         * after the call (0x0c91ad58) and that of [1] from the pool
+         * (0x0c91ad5e);
+         * through shot_move.vector or shot_move.component, SHC keeps the
+         * address in R9, saved, and 188 of 192 words differ */
+        njSubVector((NJS_VECTOR *)&shot_move, &shot->from);
+        (*(Float(*)[3]) & shot_move)[0] *= shot_rate;
+        (*(Float(*)[3]) & shot_move)[1] *= shot_rate;
+        /* @hack redundant: an empty never-run block, which has SHC step the
+         * address of [1] by 4 to reach [2] (ADD #4,R3 at 0x0c91ad6c); without
+         * it, 3 of 192 words differ */
+        if (0) {
+        }
+        (*(Float(*)[3]) & shot_move)[2] *= shot_rate;
+    }
+    if (!chaos7_shot_held) {
+        shot_progress += shot_rate;
+        if (shot_progress > 1.0F) {
+            chaos7_shot_done = 1;
+            shot_progress = 1.0F;
+            if (shot_mode == SHOT_LOOP) {
+                shot_progress = 0.0F;
+            }
+        } else {
+            shot_target.y += shot_rise;
+            njAddVector(&shot_pos.vector, &shot_move.vector);
+        }
+    }
+    camera_state->target.x = shot_target.x;
+    camera_state->target.y = shot_target.y;
+    camera_state->target.z = shot_target.z;
+    /* @hack type: shot_pos read as an array of three, which loads each
+     * component's own address from the pool (0x0c91adbc, 0x0c91adc8,
+     * 0x0c91ade6); without it, SHC keeps shot_pos's address in a saved
+     * register, the function runs 2 bytes longer, and 177 of 192 words
+     * differ */
+    camera_state->pos.x = (*(Float(*)[3])(&shot_pos))[0];
+    camera_state->pos.y = (*(Float(*)[3])(&shot_pos))[1];
+    camera_state->pos.z = (*(Float(*)[3])(&shot_pos))[2];
+}
+#endif
 
 void chaos7_shot_start(struct chaos7_shot *shot)
 {

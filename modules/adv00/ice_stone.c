@@ -17,9 +17,20 @@
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/texture.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 63
+#else
+#define TEXT_1_LENGTH 64
+#define TEXT_2_LENGTH 78
+#define TEXT_3_LENGTH 77
+#define TEXT_4_LENGTH 71
+#define TEXT_5_LENGTH 59
+#endif
 #include "adv00/ice_stone/text.inc"
 
 extern NJS_ACTION ice_stone_action;
@@ -55,11 +66,28 @@ static struct collision_shape ice_stone_shapes[] = {
 };
 /* clang-format on */
 
+#if REGION <= REGION_JAPAN
 static char *ice_stone_found[] = {
     TEXT_1,
     NULL,
 };
+#else
+/* the line on finding the stone in each language */
+static char *ice_stone_found_japanese[] = {TEXT_1, NULL};
+static char *ice_stone_found_english[] = {TEXT_2, NULL};
+static char *ice_stone_found_french[] = {TEXT_3, NULL};
+static char *ice_stone_found_spanish[] = {TEXT_4, NULL};
+static char *ice_stone_found_german[] = {TEXT_5, NULL};
+static char **ice_stone_found[TEXT_LANGUAGES] = {
+    ice_stone_found_japanese, ice_stone_found_english, ice_stone_found_french,
+    ice_stone_found_spanish,  ice_stone_found_german,
+};
+#endif
 
+#if REGION > REGION_JAPAN
+/* the steps each line of ice_stone_found shows */
+#define FOUND_LINE_STEPS 180
+#endif
 /* the stone lies for Sonic and Tails in the casino act, and for Big in the
  * station act. TRUE there while the character's SS_ICE_STONE flag is set and
  * its MR_ICE_STONE flag isn't */
@@ -114,6 +142,12 @@ static void ice_stone_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#if REGION > REGION_JAPAN
+    /* nothing draws once player 0's task has stopped */
+    if (player_get_task(0)->step == NULL) {
+        return;
+    }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateY, work->ang.y, ang);
@@ -170,7 +204,12 @@ static void ice_stone_step(struct task *task)
             if (work->flags & CARRY_HELD) {
                 player_set_held_kind(0, HELD_ICE_STONE);
                 work->mode = STONE_HELD;
+#if REGION <= REGION_JAPAN
                 message_show_timed(ice_stone_found);
+#else
+                message_show_timed_for(ice_stone_found[text_language],
+                                       FOUND_LINE_STEPS);
+#endif
             }
             break;
         case STONE_HELD:

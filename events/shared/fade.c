@@ -4,6 +4,9 @@
 #include <sg_xpt.h>
 
 #include "shared/fade.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 /* the fade's view of its task_work, whose first 32 bytes it never reads. the
@@ -34,6 +37,11 @@ static void event_fade_draw(struct task *task)
     red = work->r * 255.0F;
     green = work->g * 255.0F;
     blue = work->b * 255.0F;
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     if (alpha > 0) {
         polygon.p = event_fade_corners;
         polygon.col = colors;

@@ -4,7 +4,9 @@
         .IMPORT     __INIT
         .EXPORT     _START_SYS
         .EXPORT     _crt0
+        .AIF        \&REGION LE \&REGION_JAPAN
         .EXPORT     _jump_to_init
+        .AENDI
 ; the bounds strt2.c and sbinit.c read
         .EXPORT     __D_ROM
         .EXPORT     __D_BGN
@@ -23,7 +25,12 @@
 ; void START_SYS(void)
 ; the program's entry. it sets CCR.ICI, which invalidates the instruction
 ; cache, and clears the bits CCR doesn't define. it then jumps to _INIT
+        .AIF        \&REGION LE \&REGION_JAPAN
 ; through jump_to_init. its code lies in DSGLH, a data section, before the
+        .AELSE
+; (US 1.005's member has no jump_to_init: its word names _INIT, strt2.c's
+; code at 0x8c0100a0). its code lies in DSGLH, a data section, before the
+        .AENDI
 ; start record's ID at 0x8c010030
 ; @asm open: no inspect rule reads its code in the DATA section DSGLH
 _START_SYS:
@@ -55,7 +62,11 @@ ccr_address:
 ccr_defined_bits:
         .DATA.L     H'000089AF          ; every bit CCR defines
 jump_to_init_address:
+        .AIF        \&REGION LE \&REGION_JAPAN
         .DATA.L     _jump_to_init
+        .AELSE
+        .DATA.L     __INIT
+        .AENDI
 ; the start record's ID, which ovMdlEntryTbl finds at the module's offset
 ; 0x30. the library handles follow it, up to the end record
         .SDATA      "Lib Handle Start"
@@ -68,6 +79,7 @@ jump_to_init_address:
 
         .SECTION    P,CODE,ALIGN=4
 
+        .AIF        \&REGION LE \&REGION_JAPAN
 ; void jump_to_init(void)
 ; @asm open: every instruction is one SHC writes for C
 _jump_to_init:
@@ -78,6 +90,7 @@ _jump_to_init:
 init_address:
         .DATA.L     __INIT
 
+        .AENDI
         .SECTION    C,DATA,ALIGN=4
 
 ; Uint8 *_D_ROM
@@ -147,6 +160,12 @@ __DSG32_BGN:
 ; Uint8 *_DSG_END
 ; RSG32's end, where _INITSCT's copy from DSG stops
 __DSG_END:
+        .AIF        \&REGION GT \&REGION_JAPAN
+        .DATA.L     (STARTOF RSG32)+(SIZEOF RSG32)
+; US 1.005's member has a word more here, which no code names or reads. in
+; the linked program it holds RSG32's end again (B's start, as RSG and RSG32
+; are empty), the value this expression gives
+        .AENDI
         .DATA.L     (STARTOF RSG32)+(SIZEOF RSG32)
 ; Uint8 *_BSG_BGN
 ; BSG's start, where _INITSCT's zeroing of BSG through BSG32 starts

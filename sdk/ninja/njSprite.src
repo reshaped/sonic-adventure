@@ -466,6 +466,7 @@ _sprite_emit_billboard:
         FMOV.S      FR2,FR12
         FMOV.S      FR3,FR13
 ?placed:
+        .AIF        \&REGION LE \&REGION_JAPAN
         ; move the corners to where the point lands on the screen
         FMOV.S      @R15+,FR3
         FMOV.S      @R15+,FR7
@@ -476,6 +477,31 @@ _sprite_emit_billboard:
         FADD        FR3,FR8
         FADD        FR7,FR9
         FADD        FR3,FR12
+        .AELSE
+        ; scale the corners by the screen's aspect, and move them to where
+        ; the point lands on the screen
+        FMOV.S      @R15+,FR3
+        FMOV.S      @R15+,FR7
+        MOV.L       #__nj_scr_aspect_x_,R0
+        FMOV.S      @R0,FR6
+        MOV.L       #__nj_scr_aspect_y_,R1
+        FMOV.S      @R1,FR10
+        FMUL        FR6,FR0
+        FADD        FR3,FR0
+        FMUL        FR10,FR1
+        FADD        FR7,FR1
+        FMUL        FR6,FR4
+        FADD        FR3,FR4
+        FMUL        FR10,FR5
+        FADD        FR7,FR5
+        FMUL        FR6,FR8
+        FADD        FR3,FR8
+        FMUL        FR10,FR9
+        FADD        FR7,FR9
+        FMUL        FR6,FR12
+        FADD        FR3,FR12
+        FMUL        FR10,FR13
+        .AENDI
         FADD        FR7,FR13
         ; R1 takes a corner's outcode: a bit for each edge of _nj_2d_clip_
         ; the corner lies past. R2 takes the AND of the four outcodes, which

@@ -99,6 +99,7 @@ static NJS_POINT3 box_switch_places[BOX_SWITCHES] = {
 #include "stg12/box_switch/box_switch_places.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static struct collision_shape box_switch_shape = {
     SHAPE_RECTANGLE,
     0,
@@ -111,6 +112,20 @@ static struct collision_shape box_switch_shape = {
     0,
     NULL,
 };
+#else
+#include "stg12/box_switch/values.inc"
+
+/* the box, and a second shape that US 1.005 adds. their kinds, pushes,
+ * centres, sizes and angles come from the disc, through values.inc */
+/* clang-format off */
+static struct collision_shape box_switch_shapes[2] = {
+    {VALUE_1, 0, VALUE_2, {VALUE_3, VALUE_4, VALUE_5}, VALUE_6, VALUE_7,
+     VALUE_8, {VALUE_9, VALUE_10, VALUE_11}, 0, NULL},
+    {VALUE_12, 0, VALUE_13, {VALUE_14, VALUE_15, VALUE_16}, VALUE_17, VALUE_18,
+     VALUE_19, {VALUE_20, VALUE_21, VALUE_22}, 0, NULL},
+};
+/* clang-format on */
+#endif
 
 /* each box's switch, set once the box has sunk into its place.
  * box_switch_reset clears them as act 1 starts */
@@ -198,7 +213,11 @@ static void box_switch_init(struct task *task)
     VARS(work)->box &= BOX_SWITCHES - 1;
     task->draw = box_switch_draw;
     task->destructor = box_switch_destroy;
+#if REGION <= REGION_JAPAN
     collision_init(task, &box_switch_shape, COLLISION_OBJECT_MUTUAL, 1, 1);
+#else
+    collision_init(task, box_switch_shapes, COLLISION_OBJECT_MUTUAL, 1, 2);
+#endif
     carry_set_kind(work, task->motion, CARRY_KIND_SMALL);
     down = box_switch_on[VARS(work)->box];
     if (down) {

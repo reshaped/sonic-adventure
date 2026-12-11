@@ -1,0 +1,74 @@
+# EV0024.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# B_EGM3.PRS is in the stage slot as the event plays, and the names its
+# sources take from there are here too.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0c90a280  egg_viper_event_create
+0x0c90a398  egg_viper_event_kill
+0x0c90a3f2  egg_viper_event_open
+0x0c90a3fe  egg_viper_event_talk
+0x0c90a408  egg_viper_event_hush
+0x0c90a412  egg_viper_event_shut
+0x0c90a480  egg_viper_event_fly
+0x0cb80000  ev0024_head
+0x0cb80020  ev0024_script
+0x0cb81480  wreckage_destroy
+0x0cb8149c  wreckage_draw
+0x0cb8151c  wreckage_step
+0x0cb81728  wreckage_init
+0x0cb81780  wreckage_create
+0x0cb81878  wreckage_smoke
+0x0cb81940  drop_destroy
+0x0cb8195c  drop_piece
+0x0cb81a46  drop_step
+0x0cb81a82  drop_init
+0x0cb81b44  wreckage_drop_create
+0x0cb81be0  event_fade_draw
+0x0cb81c94  event_fade_step
+0x0cb81cb6  event_fade_destroy
+0x0cb81cba  event_fade_init
+0x0cb81cc8  event_fade_create
+0x0cb81d22  event_fade_set_speed
+0x0cb81d80  event_fade_set_alpha
+0x0cb81d88  event_fade_set_color
+0x0cb81d98  event_fade_set_depth
+0x0cb81da0  event_sound_destroy
+0x0cb81db0  event_sound_step
+0x0cb81e52  event_sound_hold
+0x0cb81eb2  event_sound_move_volume
+0x0cb81ed8  event_sound_move_pan
+0x0cb81efe  event_sound_move_pitch
+0x0cb81f80  event_sound_init
+0x0cb81fa8  event_sound_stop_all
+0x0cb82006  event_sound_start
+0x0cb82046  event_sound_stop
+0x0cb82086  event_sound_fade_volume
+0x0cb820e0  event_sound_fade_pan
+0x0cb8210c  event_sound_fade_pitch
+0x0cb82138  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0024/script.c:C at +0x0: 0x0cb81f98  ev0024_run_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0024/script.c:C at +0x7c: 0x0cb82014  ev0024_run
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0024/script.c:D at +0x0: 0x0cb82110  ev0024_fade
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0024/script.c:D at +0x4: 0x0cb82114  ev0024_drop_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0024/script.c:D at +0x8: 0x0cb82118  ev0024_drop_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0024/script.c:D at +0xc: 0x0cb8211c  ev0024_drop_2
+0x0cb8256c  ev0024_textures
+0x0cb8408c  dat_0cb83c40
+0x0cb8451c  ev0024_sonic_motion
+0x0cb84528  ev0024_sonic_action
+0x0cb84530  wreckage_objects
+0x0cb84550  wreckage_puff
+0x0cb8458c  ev0024_wreckage_textures
+0x0cb84604  ev0024_wreckage_texlist
+0x0cb84944  ev0024_wreckage_0
+0x0cb84f54  ev0024_wreckage_1
+0x0cb85168  ev0024_wreckage_2
+0x0cb85350  ev0024_wreckage_3
+0x0cb85538  ev0024_wreckage_4
+0x0cb8574c  ev0024_wreckage_5
+0x0cb85af0  ev0024_wreckage_6
+0x0cb86098  ev0024_wreckage_7
+0x0cb860cc  event_fade_corners
+0x0cb860ec  event_sound_count
+0x0cb860f0  event_sounds
+0x0cb860f4  event_sound_next

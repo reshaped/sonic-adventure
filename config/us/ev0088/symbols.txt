@@ -1,0 +1,56 @@
+# EV0088.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0088_head
+0x0cb80020  ev0088_puddle_create
+0x0cb800a0  ev0088_puddle_kill
+0x0cb800dc  ev0088_puddle_move
+0x0cb80128  ev0088_puddle_vanish
+0x0cb80162  ev0088_puddle_init
+0x0cb80170  ev0088_puddle_step
+0x0cb80380  ev0088_puddle_draw
+0x0cb803aa  ev0088_puddle_destroy
+0x0cb80400  ev0088_script
+0x0cb80f20  event_fade_draw
+0x0cb80fd4  event_fade_step
+0x0cb80ff6  event_fade_destroy
+0x0cb80ffa  event_fade_init
+0x0cb81008  event_fade_create
+0x0cb81062  event_fade_set_speed
+0x0cb810c0  event_fade_set_alpha
+0x0cb810c8  event_fade_set_color
+0x0cb810d8  event_fade_set_depth
+0x0cb810e0  event_sound_destroy
+0x0cb810f0  event_sound_step
+0x0cb81192  event_sound_hold
+0x0cb811f2  event_sound_move_volume
+0x0cb81218  event_sound_move_pan
+0x0cb8123e  event_sound_move_pitch
+0x0cb812c0  event_sound_init
+0x0cb812e8  event_sound_stop_all
+0x0cb81346  event_sound_start
+0x0cb81386  event_sound_stop
+0x0cb813c6  event_sound_fade_volume
+0x0cb81420  event_sound_fade_pan
+0x0cb8144c  event_sound_fade_pitch
+0x0cb81478  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0088/script.c:C at +0x0: 0x0cb81390  ev0088_eggman_walk_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0088/script.c:C at +0x148: 0x0cb814d8  ev0088_eggman_walk
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in events/ev0088/script.c:D at +0x0: 0x0cb81708  ev0088_fade
+0x0cb82134  ev0088_puddle
+0x0cb82138  ev0088_textures
+0x0cb85374  ev0088_knuckles_action_0
+0x0cb87638  ev0088_knuckles_action_1
+0x0cb89a9c  ev0088_knuckles_action_2
+0x0cb906d8  ev0088_knuckles_action_3
+0x0cb9277c  ev0088_knuckles_action_4
+0x0cb95680  ev0088_knuckles_action_5
+0x0cb99de8  dat_0cb993c0
+0x0cb99f68  ev0088_eggman_motion
+0x0cb99f74  ev0088_eggman_action
+0x0cb99f7c  event_chaos0_water_textures
+0x0cb99f88  event_chaos0_water_texlist
+0x0cb99f90  event_fade_corners
+0x0cb99fb0  event_sound_count
+0x0cb99fb4  event_sounds
+0x0cb99fb8  event_sound_next

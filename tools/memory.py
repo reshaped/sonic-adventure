@@ -190,7 +190,7 @@ from pathlib import Path
 
 import csource
 from config import Config
-from images import ZEROED, files
+from images import ZEROED, files, home
 from tables import aligned, hexa, named
 from tool import fail
 
@@ -952,9 +952,10 @@ def contract(images):
     anchored = {}
     for image, (_, size) in MESSAGES.items():
         if image in images:
-            table = {name: address for address, name in named(Path('config', image, 'symbols.txt'))}
+            symbols = home(image) / 'symbols.txt'
+            table = {name: address for address, name in named(symbols)}
             if 'field_messages' not in table:
-                fail(f'config/{image}/symbols.txt: gives no address for field_messages, an anchor of the memory '
+                fail(f'{symbols}: gives no address for field_messages, an anchor of the memory '
                      'contract')
             anchored[image] = {'field_messages': table['field_messages']}
             start = physical(table['field_messages'])

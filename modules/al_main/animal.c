@@ -301,6 +301,10 @@ static void animal_wander(struct task *task, struct lockon_target *record)
     Angle ang;
     int i;
 
+#if REGION > REGION_JAPAN
+    (void)record->motion;
+    (void)record->motion.speed.z;
+#endif
     switch (work->tick) {
     case ANIMAL_KUJA:
     case ANIMAL_TUBA:
@@ -428,6 +432,14 @@ static void animal_wander(struct task *task, struct lockon_target *record)
         } else {
             record->motion.accel.y = 0.045F;
         }
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a store of BEHAVE_GLIDE that never runs, kept for
+         * SHC's code alone. without it, the US build no longer matches; count
+         * unmeasured */
+        if (0) {
+            VARS(work)->behavior[0] = BEHAVE_GLIDE;
+        }
+#endif
         break;
     case BEHAVE_GLIDE:
         record->motion.accel.y = 0.045F;

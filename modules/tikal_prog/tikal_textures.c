@@ -1,9 +1,16 @@
+#if REGION <= REGION_JAPAN
 /* Tikal's 18 textures and tikal_texlist, which texture_load_character fills
  * from the PVM TIKAL.PRS */
+#else
+/* Tikal's 18 textures and tikal_texlist, which texture_load_character fills
+ * from the PVM TIKAL.PRS. In US 1.005 the table names no texture: its 18
+ * entries are zero in D, and the image holds none of Japan's 18 names */
+#endif
 #include <ninja.h>
 
 #include "tikal_prog/tikal.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 6
 #define TEXT_2_LENGTH 6
 #define TEXT_3_LENGTH 6
@@ -31,6 +38,9 @@ static NJS_TEXNAME tikal_textures[18] = {
     {TEXT_13, 0, 0}, {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0},
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0},
 };
+#else
+static NJS_TEXNAME tikal_textures[18] = {0};
+#endif
 NJS_TEXLIST tikal_texlist = {
 #include "tikal_prog/tikal_textures/tikal_texlist.inc"
 };

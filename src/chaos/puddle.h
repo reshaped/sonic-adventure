@@ -9,8 +9,13 @@ struct task;
 struct task_work;
 
 /* the models of a Chaos's puddle and of a blob of its water */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos_puddle;
 extern NJS_OBJECT chaos_blob;
+#else
+extern NJS_OBJECT chaos_puddle[];
+extern NJS_OBJECT chaos_blob[];
+#endif
 /* a sphere's model, which Chaos 0 fades along with them */
 extern NJS_OBJECT chaos_sphere;
 

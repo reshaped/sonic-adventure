@@ -360,10 +360,17 @@ void chaos7_tentacle_step(struct task *task)
     } else {
         switch (work->mode) {
         case TENTACLE_INIT:
+#if REGION <= REGION_JAPAN
             /* @hack redundant: two of the three stores of TENTACLE_WAITING,
              * which SHC drops, but which load its 1 into R4 early (MOV #1,R4 in
              * the BT/S slot at 0x0c91d31c); with one store, 26 of 211 words
              * differ */
+#else
+            /* @hack redundant: two of the three stores of TENTACLE_WAITING,
+             * which SHC drops, but which make its 1 a register loaded at the
+             * switch (MOV #1,R4 at 0x0c91d00e); with one store, 25 of 307
+             * words differ */
+#endif
             work->mode = TENTACLE_WAITING;
             work->mode = TENTACLE_WAITING;
             work->mode = TENTACLE_WAITING;
@@ -381,6 +388,15 @@ void chaos7_tentacle_step(struct task *task)
             if (njDistanceP2P(&work->pos, &player_work[0]->pos) <
                 TENTACLE_NEAR) {
                 work->mode = TENTACLE_FADING_IN;
+#if REGION > REGION_JAPAN
+                /* @hack redundant: a never-run copy of the store of -1.0F,
+                 * which loads the 1 of TENTACLE_WAITING at the switch before
+                 * the -1.0F (MOV #1,R4 at 0x0c91d00e, FNEG FR15 in the BT/S
+                 * slot at 0x0c91d016); without it, 2 of 307 words differ */
+                if (0) {
+                    TENTACLE_ALPHA(work) = -1.0F;
+                }
+#endif
                 TENTACLE_ALPHA(work) = -1.0F;
                 VARS(work)->frame = 0.0F;
             }
@@ -390,6 +406,16 @@ void chaos7_tentacle_step(struct task *task)
                 work->mode = TENTACLE_LASHING;
                 TENTACLE_ALPHA(work) = 1.0F;
             }
+#if REGION > REGION_JAPAN
+            /* @hack redundant: two never-run fades, which make TENTACLE_FADE
+             * the first constant SHC gives a register, so that the switch
+             * loads it first and 0.0F second (MOVA, FLDI0 FR14 at
+             * 0x0c91d004); without them, 5 of 307 words differ */
+            if (0) {
+                TENTACLE_ALPHA(work) += TENTACLE_FADE;
+                TENTACLE_ALPHA(work) += TENTACLE_FADE;
+            }
+#endif
             tentacle_draw(task);
             break;
         case TENTACLE_LASHING:

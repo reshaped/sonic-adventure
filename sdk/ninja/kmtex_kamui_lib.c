@@ -765,6 +765,10 @@ static int texture_level(int width, int height)
         return 1;
     case KM_MAPSIZE_4:
         return 2;
+#if REGION > REGION_JAPAN
+    case KM_MAPSIZE_8:
+        return 3;
+#endif
     case KM_MAPSIZE_16:
         return 4;
     case KM_MAPSIZE_32:
@@ -779,7 +783,9 @@ static int texture_level(int width, int height)
         return 9;
     case KM_MAPSIZE_1024:
         return 10;
+#if REGION <= REGION_JAPAN
     case KM_MAPSIZE_8:
+#endif
     default:
         return 3;
     }

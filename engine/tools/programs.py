@@ -31,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-from images import images  # noqa: E402
+from images import FIRST, home, images  # noqa: E402
 from memory import contract  # noqa: E402
 
 # the rest of the slice, as a reader: 1ST_READ.BIN's objects and the host's
@@ -100,7 +100,7 @@ def main():
             readers[name].add(p)
     imports, renamed = {}, collections.defaultdict(list)
     keep = collections.defaultdict(set)
-    for line in (ROOT / 'config/1st_read/imports.txt').read_text().splitlines():
+    for line in (ROOT / home(FIRST) / 'imports.txt').read_text().splitlines():
         fields = line.split()
         if fields and not line.startswith('#'):
             imports[fields[0]] = fields[1]

@@ -109,11 +109,24 @@ static void move_walk(struct task_work *work, struct alife_chao *chao)
 
         chao->accel.x =
             (accel * cosine) - (chao->speed.x * _builtin_fabsf(sine) * 0.03F);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the absolute cosine in a statement of its own, which
          * takes FR5 (FABS FR5 at 0x0c915d62); inline in the product, it takes
          * FR4, and 7 of 279 words differ */
         cosine = _builtin_fabsf(cosine);
         chao->accel.z = (-sine * accel) - (chao->speed.z * cosine * 0.03F);
+#else
+        chao->accel.z =
+            (-sine * accel) - (chao->speed.z * _builtin_fabsf(cosine) * 0.03F);
+        /* @hack redundant: a never-run test of accel ranks it above cosine,
+         * so accel takes FR4 and cosine FR5 (FABS FR5 at 0x0c915068); as a
+         * loop, its jump temp leaves njScalor's address to r2 after the switch.
+         * without it, 7 of 338 words differ */
+        while (0) {
+            if (accel) {
+            }
+        }
+#endif
     } break;
     }
     limit = (chao->record->skills.run + 4000) * 0.000006F;
@@ -132,6 +145,7 @@ static void move_walk(struct task_work *work, struct alife_chao *chao)
     chao->terrain.query_height = 4.5F;
     if (run < 1000 && chao->motion.current != 46 &&
         chao->motion.current != 47) {
+#if REGION <= REGION_JAPAN
         if (TASK_TIMER(work) > (run * 2) + 300) {
             if (rand() * RAND_SCALE < (1000 - run) * 0.000001F) {
                 work->timer = 0;
@@ -140,6 +154,15 @@ static void move_walk(struct task_work *work, struct alife_chao *chao)
                 chao->mode_timer = 0;
             }
         }
+#else
+        if (TASK_TIMER(work) > (run * 2) + 300 &&
+            rand() * RAND_SCALE < (1000 - run) * 0.000001F) {
+            work->timer = 0;
+            chao->move = MOVE_STOP;
+            work->submode = 0;
+            chao->mode_timer = 0;
+        }
+#endif
     }
 }
 

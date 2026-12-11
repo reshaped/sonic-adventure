@@ -666,7 +666,11 @@ static void path_editor_preview_draw(struct task *task)
     NJS_POINT3COL polygon;
     NJS_COLOR colors[8];
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     unsigned int i;
+#else
+    int i;
+#endif
     int j;
     struct marker *marker;
 
@@ -677,6 +681,7 @@ static void path_editor_preview_draw(struct task *task)
     TURN(njRotateZ, work->ang.z);
     TURN(njRotateX, work->ang.x);
     TURN(njRotateY, -work->ang.y + 0x8000);
+#if REGION <= REGION_JAPAN
     for (i = 0; i < 2; ++i) {
         marker = &path_editor_markers[i];
         for (j = 0; j < marker->count; ++j) {
@@ -687,6 +692,24 @@ static void path_editor_preview_draw(struct task *task)
         njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
         njDrawPolygon3D(&polygon, marker->count, NJD_FILL | NJD_TRANSPARENT);
     }
+#else
+    /* the count is sizeof's, unsigned, and so is the compare with i. with i
+     * unsigned, as Japan's is, the US build no longer matches */
+    /* NOLINTBEGIN(clang-diagnostic-sign-compare) */
+    for (i = 0;
+         i < sizeof(path_editor_markers) / sizeof(path_editor_markers[0]);
+         ++i) {
+        marker = &path_editor_markers[i];
+        for (j = 0; j < marker->count; ++j) {
+            colors[j].color = marker->color;
+        }
+        polygon.p = marker->points;
+        polygon.num = marker->count;
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+        njDrawPolygon3D(&polygon, marker->count, NJD_FILL | NJD_TRANSPARENT);
+    }
+    /* NOLINTEND(clang-diagnostic-sign-compare) */
+#endif
     njPopMatrix(1);
 }
 
@@ -1544,7 +1567,11 @@ static void path_editor_subdivide(NJS_POINT3 *points, int count, int first,
         *(Float *)(to -= sizeof(Float)) = *(Float *)(from -= sizeof(Float));
     }
     to = (unsigned char *)(points + (first + (segments * subdivisions)));
+#if REGION <= REGION_JAPAN
     from = (unsigned char *)(points + (first + segments)) + (2 * sizeof(Float));
+#else
+    from = (unsigned char *)(points + (first + segments + 1)) - sizeof(Float);
+#endif
     z = *(Float *)from;
     y = *(Float *)(from -= sizeof(Float));
     x = *(Float *)(from -= sizeof(Float));
@@ -1691,6 +1718,7 @@ static int path_editor_shortcut(struct editor_shortcut *shortcuts, int count,
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 void path_editor_run(const char *name)
 {
     NJS_POINT3 *points = heap_alloc(KEYS * sizeof(*points));
@@ -2176,3 +2204,490 @@ void path_editor_run(const char *name)
     heap_free(points);
     heap_free(angles);
 }
+#else
+void path_editor_run(const char *name)
+{
+    NJS_POINT3 *points = heap_alloc(KEYS * sizeof(*points));
+    union key_angles *angles = heap_alloc(KEYS * sizeof(*angles));
+    int count;
+    int running = 1;
+    /* @hack spelling: one result for both states' blocks, the menu's choice
+     * in each and the load's count, which keeps the frame slots of dy and
+     * dz; with a result in each block, 16 of 1428 words differ */
+    int result;
+    int show_values = 1;
+    Float speed = 1.0F;
+    int state = STATE_NORMAL;
+    int normal_choice = 0;
+    int selected_choice = 0;
+    int order = ORDER_ZXY;
+    int menu_open = NO_MENU;
+    int first;
+    int last;
+    int lower; /* the lower of first and last */
+    int span; /* the segments between keys first and last */
+    struct editor_menu_state menu;
+    int commands[CHOICES];
+    struct task_work *player = player_work[0];
+    Float x = player->pos.x;
+    Float y = player->pos.y + 10.0F;
+    Float z = player->pos.z;
+    Float dx = event_camera.pos.x - x;
+    Float dy;
+    Float dz;
+    Float distance;
+    Angle pitch;
+    Angle yaw;
+    /* @hack spelling: one horizontal for both camera blocks, which keeps the
+     * frame slots of dy and dz; declared in each block, 21 of 1428 words
+     * differ */
+    Float horizontal;
+
+    /* @hack spelling: dy and dz each read, then differenced, so x, y and z
+     * take FR15, FR14 and FR13, and dy FR12, as in the image (0x0cb840e6 to
+     * 0x0cb840f0 in EV001E). as one subtraction each, the registers and
+     * frame slots move, and 91 of 1428 words differ */
+    dy = event_camera.pos.y;
+    dy = dy - y;
+    dz = event_camera.pos.z;
+    dz = dz - z;
+    distance = njSqrt((dx * dx) + (dy * dy) + (dz * dz));
+    pitch = -event_camera.ang.x;
+    yaw = event_camera.ang.y;
+    /* put the camera on its orbit about the cursor. it keeps its distance
+     * from the cursor, its pitch and its yaw */
+    {
+        Float cp;
+        Float sp;
+        Float cy;
+        Float sy;
+        Float camera_x;
+        Float camera_y;
+        Float camera_z;
+
+        cp = njCos(pitch);
+        sp = njSin(pitch);
+        cy = njCos(yaw);
+        sy = njSin(yaw);
+        camera_z = z + (distance * cp * cy);
+        camera_x = x + (distance * cp * sy);
+        camera_y = y + (distance * sp);
+        event_camera_set_pos(EVENT_EASE_LINEAR, 0, camera_x, camera_y,
+                             camera_z);
+        event_camera_set_ang(EVENT_EASE_LINEAR, 0, -pitch, yaw, 0);
+    }
+    count = 0;
+    do {
+        thread_yield();
+        /* with L held, left and right turn the camera about the cursor. up
+         * and down tilt it, or with R held move it nearer and farther. with
+         * keys selected and X held, left and right move the cursor along
+         * them. otherwise, outside the menus, the pad moves the cursor in the
+         * camera's frame. with R held, up and down move it vertically */
+        if (per_info[0]->on & PDD_DGT_TL) {
+            Float cp;
+            Float sp;
+            Float cy;
+            Float sy;
+            Float camera_x;
+            Float camera_y;
+            Float camera_z;
+
+            if (per_info[0]->on & PDD_DGT_KR) {
+                yaw -= ANGLE_STEP;
+            }
+            if (per_info[0]->on & PDD_DGT_KL) {
+                yaw += ANGLE_STEP;
+            }
+            if (per_info[0]->on & PDD_DGT_TR) {
+                if (per_info[0]->on & PDD_DGT_KU) {
+                    distance -= 1.0F;
+                }
+                if (per_info[0]->on & PDD_DGT_KD) {
+                    distance += 1.0F;
+                }
+            } else {
+                if (per_info[0]->on & PDD_DGT_KU) {
+                    pitch += ANGLE_STEP;
+                }
+                if (per_info[0]->on & PDD_DGT_KD) {
+                    pitch -= ANGLE_STEP;
+                }
+            }
+            cp = njCos(pitch);
+            sp = njSin(pitch);
+            cy = njCos(yaw);
+            sy = njSin(yaw);
+            horizontal = distance * cp;
+            camera_z = z + (horizontal * cy);
+            camera_x = x + (horizontal * sy);
+            camera_y = y + (distance * sp);
+            event_camera_set_pos(EVENT_EASE_LINEAR, 0, camera_x, camera_y,
+                                 camera_z);
+            event_camera_set_ang(EVENT_EASE_LINEAR, 0, -pitch, yaw, 0);
+        } else if (state == STATE_SELECTED && (per_info[0]->on & PDD_DGT_TX)) {
+            Float cp;
+            Float sp;
+            Float cy;
+            Float sy;
+            Float camera_x;
+            Float camera_y;
+            Float camera_z;
+
+            if (per_info[0]->press & PDD_DGT_KL) {
+                if (--last < 0) {
+                    last = 0;
+                }
+            }
+            if (per_info[0]->press & PDD_DGT_KR) {
+                if (++last >= count) {
+                    last = count - 1;
+                }
+            }
+            x = points[last].x;
+            y = points[last].y;
+            z = points[last].z;
+            cp = njCos(pitch);
+            sp = njSin(pitch);
+            cy = njCos(yaw);
+            sy = njSin(yaw);
+            /* @hack spelling: horizontal assigned inside camera_z's sum,
+             * which keeps the selected state's command at sp+132 and
+             * normal_choice at sp+128 (the store at 0x0cb84772 in EV001E).
+             * as a statement of its own, the two trade, and 7 of 1428 words
+             * differ */
+            camera_z = z + ((horizontal = distance * cp) * cy);
+            camera_x = x + (horizontal * sy);
+            camera_y = y + (distance * sp);
+            event_camera_set_pos(EVENT_EASE_LINEAR, 0, camera_x, camera_y,
+                                 camera_z);
+        } else if (menu_open == NO_MENU) {
+            Float cp;
+            Float sp;
+            Float cy;
+            Float sy;
+            Float camera_x;
+            Float camera_y;
+            Float camera_z;
+
+            dx = 0.0F;
+            dy = 0.0F;
+            dz = 0.0F;
+            if (per_info[0]->on & PDD_DGT_KL) {
+                dx = -1.0F;
+            }
+            /* @hack spelling: +1.0F for 1.0F in the three steps, which SHC
+             * loads once before the loop and keeps at sp+36 (the fldi1 at
+             * 0x0cb84186 and its store at 0x0cb8419e in EV001E); as 1.0F,
+             * 1251 of 1428 words differ */
+            if (per_info[0]->on & PDD_DGT_KR) {
+                dx = +1.0F;
+            }
+            if (per_info[0]->on & PDD_DGT_TR) {
+                if (per_info[0]->on & PDD_DGT_KU) {
+                    dy = +1.0F;
+                }
+                if (per_info[0]->on & PDD_DGT_KD) {
+                    dy = -1.0F;
+                }
+            } else {
+                if (per_info[0]->on & PDD_DGT_KU) {
+                    dz = -1.0F;
+                }
+                if (per_info[0]->on & PDD_DGT_KD) {
+                    dz = +1.0F;
+                }
+            }
+            cp = njCos(pitch);
+            sp = njSin(pitch);
+            cy = njCos(yaw);
+            sy = njSin(yaw);
+            z += (dz * cy) - (dx * sy);
+            x += (dz * sy) + (dx * cy);
+            y += dy;
+            camera_z = z + (distance * cp * cy);
+            camera_x = x + (distance * cp * sy);
+            camera_y = y + (distance * sp);
+            event_camera_set_pos(EVENT_EASE_LINEAR, 0, camera_x, camera_y,
+                                 camera_z);
+        }
+        switch (state) {
+        case STATE_NORMAL: {
+            int command;
+
+            command = NORMAL_NONE;
+            if (menu_open == NORMAL_MENU_OPEN) {
+                result = path_editor_menu_run(&menu);
+                switch (result) {
+                case CHOICE_MADE:
+                    normal_choice = command = commands[0];
+                    /* fall through */
+                case CHOICE_CANCELLED:
+                    menu_open = NO_MENU;
+                    break;
+                case CHOICE_PENDING:
+                    break;
+                }
+            } else if (path_editor_shortcut(
+                           path_editor_normal_shortcuts,
+                           LENGTH(path_editor_normal_shortcuts), commands)) {
+                command = commands[0];
+            }
+            switch (command) {
+            case NORMAL_ADD:
+                path_editor_add(points, angles, count, x, y, z);
+                /* @hack spelling: count = count + 1 for ++count, which steers
+                 * the frame's deal; as ++count, dx and dz trade slots, the
+                 * camera blocks' cp, sp and cy move, and 31 of 1428 words
+                 * differ */
+                count = count + 1;
+                break;
+            case NORMAL_SELECT:
+                if (count > 0) {
+                    state = STATE_SELECTED;
+                    if (commands[1] == SELECT_NEAREST) {
+                        first = last =
+                            path_editor_nearest(points, count, x, y, z);
+                    } else {
+                        first = 0;
+                        last = count - 1;
+                    }
+                    x = points[last].x;
+                    y = points[last].y;
+                    z = points[last].z;
+                }
+                break;
+            case NORMAL_ROT_EDIT:
+                /* @bug memory: with no keys, heap_alloc(0) gives null, so
+                 * path_editor_edit_angles reads key 0 through null, and A
+                 * with up or down writes there (the call at 0x0cb843be in
+                 * EV001E) */
+                path_editor_rot_edit(points, angles, count, order);
+                break;
+            case NORMAL_ORDER:
+                order = commands[1];
+                break;
+            case NORMAL_PREVIEW:
+                /* @bug memory: with no keys, the preview's path has null
+                 * points, and its one step reads key 0 through null (the
+                 * call at 0x0cb843d6 in EV001E) */
+                path_editor_play(points, angles, count, speed);
+                break;
+            case NORMAL_INFO:
+                switch (commands[1]) {
+                case INFO_SHOW:
+                    show_values = 1;
+                    break;
+                case INFO_HIDE:
+                    show_values = 0;
+                    break;
+                case INFO_TOGGLE:
+                    show_values = !show_values;
+                    break;
+                }
+                break;
+            case NORMAL_FILE:
+                switch (commands[1]) {
+                case FILE_SAVE:
+                    path_editor_save(points, angles, count, name, commands[2],
+                                     x, y, z);
+                    break;
+                case FILE_LOAD:
+                    result = path_editor_load(points, angles, name, commands[2],
+                                              x, y, z);
+                    if (result < 0) {
+                        /* @bug mismatched-call: the format's %s has no
+                         * argument. the call pushes the format, so %s reads the
+                         * stack word above it, sp+0, where the image keeps
+                         * &commands[1] (the format's push at 0x0cb8444e, and
+                         * the read of sp+0 at 0x0cb8445c, in EV001E). the
+                         * name shown is commands[1]'s bytes: LOAD's 1, then
+                         * a 0, which ends it */
+                        event_message_wait_printf(
+                            60, "\t%s \202\252\212J\202\257\202\334\202\271"
+                                "\202\361\202\305\202\265\202\275\201B");
+                    } else {
+                        count = result;
+                    }
+                    break;
+                }
+                break;
+            /* @hack spelling: NORMAL_SPEED's case after NORMAL_FILE's, where
+             * the image has its code (from 0x0cb84698 in EV001E), since SHC
+             * lays the cases out in the source's order. between
+             * NORMAL_PREVIEW's and NORMAL_INFO's, as the enum orders them,
+             * 140 of 1428 words differ */
+            case NORMAL_SPEED:
+                speed = path_editor_speeds[commands[1]];
+                break;
+            case NORMAL_EXIT:
+                if (commands[1] == CONFIRM_SURE) {
+                    running = 0;
+                }
+                break;
+            case NORMAL_MENU:
+                menu_open = NORMAL_MENU_OPEN;
+                menu.menu = &path_editor_normal_menu;
+                menu.x = 1;
+                menu.y = 2;
+                menu.width = path_editor_menu_width(&path_editor_normal_menu);
+                menu.child = NULL;
+                menu.selection = commands;
+                commands[0] = normal_choice;
+                break;
+            }
+            break;
+        }
+        case STATE_SELECTED: {
+            int command;
+
+            command = SELECTED_NONE;
+            if (first < last) {
+                lower = first;
+                span = last - first;
+            } else {
+                lower = last;
+                span = first - last;
+            }
+            if (menu_open == SELECTED_MENU_OPEN) {
+                result = path_editor_menu_run(&menu);
+                switch (result) {
+                case CHOICE_MADE:
+                    command = selected_choice = commands[0];
+                    menu_open = NO_MENU;
+                    break;
+                case CHOICE_CANCELLED:
+                    selected_choice = commands[0];
+                    menu_open = NO_MENU;
+                    break;
+                case CHOICE_PENDING:
+                    break;
+                }
+            } else if (path_editor_shortcut(
+                           path_editor_selected_shortcuts,
+                           LENGTH(path_editor_selected_shortcuts), commands)) {
+                command = commands[0];
+            }
+            switch (command) {
+            case SELECTED_SELECT:
+                switch (commands[1]) {
+                case SELECTION_NONE:
+                    state = STATE_NORMAL;
+                    break;
+                case SELECTION_ALL:
+                    first = 0;
+                    last = count - 1;
+                    x = points[last].x;
+                    y = points[last].y;
+                    z = points[last].z;
+                    break;
+                }
+                break;
+            case SELECTED_DELETE:
+                path_editor_delete(points, angles, count, first, last);
+                count -= span + 1;
+                state = STATE_NORMAL;
+                break;
+            case SELECTED_INTERPOLATE:
+                switch (commands[1]) {
+                case INTERPOLATE_LINEAR:
+                    if (span > 0) {
+                        int subdivisions = path_editor_divisions[commands[2]];
+
+                        path_editor_subdivide(points, count, lower, span,
+                                              subdivisions);
+                        count += (subdivisions - 1) * span;
+                        state = STATE_NORMAL;
+                    }
+                    break;
+                case INTERPOLATE_CURVE:
+                    /* the curve reads a key past each end of a segment.
+                     * so the cut leaves the selection's two end segments as
+                     * they are */
+                    if (span > 2) {
+                        int subdivisions = path_editor_divisions[commands[2]];
+
+                        ++lower;
+                        span -= 2;
+                        path_editor_subdivide_curve(points, count, lower, span,
+                                                    subdivisions);
+                        count += (subdivisions - 1) * span;
+                        state = STATE_NORMAL;
+                    }
+                    break;
+                }
+                break;
+            case SELECTED_SPACE:
+                if (span > 1) {
+                    path_editor_space(points + lower, span + 1);
+                }
+                break;
+            case SELECTED_ROT_EDIT:
+                if (span > 0) {
+                    path_editor_rot_edit(points + lower, angles + lower,
+                                         span + 1, order);
+                }
+                break;
+            case SELECTED_PREVIEW:
+                if (span > 0) {
+                    /* span keys: the selection less its last key */
+                    path_editor_play(points + lower, angles + lower, span,
+                                     speed);
+                }
+                break;
+            case SELECTED_SPEED:
+                speed = path_editor_speeds[commands[1]];
+                break;
+            case SELECTED_MENU:
+                menu_open = SELECTED_MENU_OPEN;
+                menu.menu = &path_editor_selected_menu;
+                menu.x = 1;
+                menu.y = 2;
+                menu.width = path_editor_menu_width(&path_editor_selected_menu);
+                menu.child = NULL;
+                menu.selection = commands;
+                commands[0] = selected_choice;
+                break;
+            }
+            if (state != STATE_SELECTED) {
+                first = last = 0;
+            }
+            break;
+        }
+        }
+        if (show_values) {
+            njPrintC(NJM_LOCATION(24, 2), "X  :");
+            njPrintF(NJM_LOCATION(28, 2), x, 4);
+            njPrintC(NJM_LOCATION(24, 3), "Y  :");
+            njPrintF(NJM_LOCATION(28, 3), y, 4);
+            njPrintC(NJM_LOCATION(24, 4), "Z  :");
+            njPrintF(NJM_LOCATION(28, 4), z, 4);
+            njPrintC(NJM_LOCATION(24, 5), "NUM:");
+            njPrintD(NJM_LOCATION(28, 5), count, 4);
+            njPrintC(NJM_LOCATION(24, 6), "ROT:");
+            njPrintC(NJM_LOCATION(28, 6), path_editor_order_items[order].label);
+            njPrintC(NJM_LOCATION(24, 7), "SPD:");
+            njPrintF(NJM_LOCATION(28, 7), speed, 4);
+        }
+        switch (state) {
+        case STATE_NORMAL:
+            path_editor_cursor(x, y, z);
+            path_editor_draw(points, count, -1, -1);
+            break;
+        case STATE_SELECTED:
+            path_editor_selection_cursor(x, y, z);
+            path_editor_move(points, first, last, x, y, z);
+            path_editor_draw(points, count, first, last);
+            if (show_values) {
+                njPrintC(NJM_LOCATION(24, 8), "SEL:   -");
+                njPrintD(NJM_LOCATION(28, 8), first, 3);
+                njPrintD(NJM_LOCATION(32, 8), last, 3);
+            }
+            break;
+        }
+    } while (running);
+    thread_yield();
+    heap_free(points);
+    heap_free(angles);
+}
+#endif

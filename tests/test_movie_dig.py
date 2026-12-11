@@ -5,8 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from support import REGION_CPP
+
 # engine/engine.mk's flags for build/engine/tests/movie_dig, less -g and the dependency file it writes
-FLAGS = ['-std=gnu17', '-Wall', '-Wextra', '-Werror', '-DNONMATCHING', '-include', 'engine/native/prelude.h',
+FLAGS = ['-std=gnu17', '-Wall', '-Wextra', '-Werror', '-DNONMATCHING', *REGION_CPP, '-include', 'engine/native/prelude.h',
          '-Iengine/include', '-Isrc', '-Imodules', '-I.', '-idirafter', 'sdk/include']
 
 

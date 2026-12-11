@@ -8,6 +8,9 @@
 #include "b_chaos2/blight_model.h"
 #include "b_chaos2/textures.h"
 #include "draw/draw.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -58,6 +61,11 @@ static void blight_draw(struct task *task)
     struct task_work *work = task->work;
     Float done = VARS(work)->frame * (1.0F / BLIGHT_FRAMES);
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     blight_materials[0].attr_texId =
         VARS(work)->texture.count[1] + FIRST_TEXTURE;
     draw_control_save();

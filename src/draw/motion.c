@@ -566,11 +566,24 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
  * and finds a factor's count factors words past its keys */
 static void motion_blend_free(struct task_work *work, struct motion *motion)
 {
+#if REGION <= REGION_JAPAN
     NJS_MOTION *blend = motion->blend->motion;
+#else
+    /* @hack redundant: action, a local nothing reads, whose address is taken
+     * so that it lives in the frame: the blend's action is stored there on
+     * its way to its motion (MOV.L R4,@R15 at 0x8c018d88) and the frame is
+     * 4 bytes; without it, 70 of 89 words differ */
+    NJS_ACTION *action;
+    NJS_MOTION *blend = (action = motion->blend)->motion;
+#endif
     void **data = (void **)blend->mdata;
     Uint16 factors = blend->inp_fn;
     int i;
 
+#if REGION > REGION_JAPAN
+    (void)&action;
+
+#endif
     for (i = motion->actions[motion->wanted].nodes; i > 0; i--) {
         if (*data != NULL) {
             heap_free(*data);

@@ -1,0 +1,12 @@
+datum  blink_texlist  D  0x00000000  8
+datum  blink_texanims  D  0x00000008  40
+datum  blink_sprite  D  0x00000030  32
+datum  blink_speed  D  0x00000050  4
+datum  blink_pulse  D  0x00000054  4
+datum  dat_8c1d03b8  D  0x00000058  4
+datum  blink_size  D  0x0000005c  4
+datum  blink_drop_phase  D  0x00000060  4
+datum  blink_alpha  D  0x00000064  4
+datum  blink_red  D  0x00000068  4
+datum  blink_green  D  0x0000006c  4
+datum  blink_blue  D  0x00000070  4

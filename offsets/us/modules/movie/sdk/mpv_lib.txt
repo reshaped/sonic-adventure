@@ -1,0 +1,12 @@
+datum  mpvlib_default_cond  CSG  0x00000000  36
+datum  mpvlib_siz_mpvwork  CSG  0x00000024  4
+datum  mpvlib_siz_mpvobj  CSG  0x00000028  4
+datum  mpvlib_siz_mpvobj_mbpos  CSG  0x0000002c  4
+datum  mpvlib_siz_mpvobj_dmy1  CSG  0x00000030  4
+datum  mpvlib_siz_mpvixa  CSG  0x00000034  4
+datum  mpvlib_libwork  BSG  0x00000000  120
+datum  mpvlib_iix  BSG  0x00000078  4
+datum  mpvlib_oix  BSG  0x0000007c  4
+datum  mpvlib_mpvobj  BSG  0x00000080  4
+text  TEXT_1  CSG  0x00000038  28
+text  TEXT_2  CSG  0x00000054  28

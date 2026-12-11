@@ -255,8 +255,9 @@ import elf
 import gcclink
 from csource import blanked, nonmatching_side
 from dwarf import FLAGS, REFERENCES, STRINGS, Ate, At, Form, Tag, Unread
+from regions import viewed
 from tables import rows
-from tool import content, fail
+from tool import fail
 
 DECLARATIONS = Path('config/declarations.txt')
 # the bytes of a general register
@@ -1387,7 +1388,7 @@ class Check:
         if file is None or line is None or os.path.isabs(file) or file.startswith(UNHELD):
             return False
         if file not in self.nonmatching_sides:
-            lines = blanked(content(file).decode('latin-1')).split('\n') if Path(file).is_file() else None
+            lines = blanked(viewed(file, 'latin-1')).split('\n') if Path(file).is_file() else None
             self.nonmatching_sides[file] = None if lines is None else ({at + 1 for at in nonmatching_side(lines)},
                                                                        len(lines))
         if self.nonmatching_sides[file] is None:

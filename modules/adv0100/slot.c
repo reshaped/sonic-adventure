@@ -181,12 +181,17 @@ static void slot_play(struct task *task)
     case PLAY_SETTLE:
         /* turn is first how far the drum has turned past its last face, and
          * then how far it has left to turn to the next */
+#if REGION <= REGION_JAPAN
         turn = (VARS(work)->drum - DRUM_FIRST_FACE) & (DRUM_FACE - 1);
         /* @hack spelling: the turn negated, then DRUM_FACE added, which keeps
          * the image's NEG at 0x0c927754; as one subtraction, 4 of 213 words
          * differ */
         turn = -turn;
         turn += DRUM_FACE;
+#else
+        turn = DRUM_FACE -
+               ((VARS(work)->drum - DRUM_FIRST_FACE) & (DRUM_FACE - 1));
+#endif
         if (turn <= DRUM_SETTLE) {
             VARS(work)->drum += turn;
             work->submode = PLAY_RELEASE;

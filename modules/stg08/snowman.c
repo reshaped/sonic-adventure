@@ -7,6 +7,9 @@
 #include "animal/kinds.h"
 #include "collision/collision.h"
 #include "collision/ground.h"
+#if REGION > REGION_JAPAN
+#include "collision/polygon.h"
+#endif
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "draw/model.h"
@@ -16,12 +19,18 @@
 #include "effect/particle.h"
 #include "effect/pools.h"
 #include "enemy/enemy.h"
+#if REGION > REGION_JAPAN
+#include "object/models.h"
+#endif
 #include "object/placement.h"
 #include "player/lockon.h"
 #include "player/player.h"
 #include "sound/sound.h"
 #include "stg08/snowman.h"
 #include "system/task.h"
+#if REGION > REGION_JAPAN
+#include "system/texture.h"
+#endif
 #include "system/util.h"
 
 #define TEXT_1_LENGTH 8
@@ -1286,10 +1295,43 @@ static void snowman_run(struct task *task)
     collision_register(work);
 }
 
+#if REGION <= REGION_JAPAN
 static void snowman_draw(struct task *task)
 {
     snowman_show(task->work, LOCKON_TARGET(task));
 }
+#else
+/* draw the snowman, then its shadow on the floor below it, as
+ * enemy_collide_ground sizes and lays it */
+static void snowman_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+    Float bottom = record->ground.pos.y + record->bottom;
+    struct surface *floor = &record->ground.sides[SIDE_BELOW];
+    Float width;
+    Float length;
+
+    snowman_show(work, record);
+    if (!(record->flags & ENEMY_SHADOW)) {
+        return;
+    }
+    width = record->shadow_size /
+            (1.0F + (0.03F * _builtin_fabsf(bottom - floor->level)));
+    length = record->shadow_size * record->shadow_ratio;
+    texture_set_regular();
+    draw_set_material(-0.05F, 0.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
+    njTranslate(NULL, work->pos.x, floor->level + 0.2F, work->pos.z);
+    TURN(njRotateZ, floor->ang_z);
+    TURN(njRotateX, floor->ang_x);
+    TURN(njRotateY, work->ang.y);
+    njScale(NULL, width, width, length);
+    njSimpleDrawObject(shadow_object);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+}
+#endif
 
 static void snowman_show(struct task_work *work, struct lockon_target *record)
 {
@@ -1605,6 +1647,7 @@ static void snowman_head_run(struct task *task)
     collision_register(work);
 }
 
+#if REGION <= REGION_JAPAN
 static void snowman_head_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -1615,6 +1658,43 @@ static void snowman_head_draw(struct task *task)
         snowman_body_show(work, record);
     }
 }
+#else
+/* draw the head and, until it bursts, the body, then the shadow as
+ * snowman_draw does */
+static void snowman_head_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+    Float bottom;
+    struct surface *floor;
+    Float width;
+    Float length;
+
+    snowman_head_show(work, record);
+    if (!(work->flags & SNOWMAN_BURST)) {
+        snowman_body_show(work, record);
+    }
+    bottom = record->ground.pos.y + record->bottom;
+    floor = &record->ground.sides[SIDE_BELOW];
+    if (!(record->flags & ENEMY_SHADOW)) {
+        return;
+    }
+    width = record->shadow_size /
+            (1.0F + (0.03F * _builtin_fabsf(bottom - floor->level)));
+    length = record->shadow_size * record->shadow_ratio;
+    texture_set_regular();
+    draw_set_material(-0.05F, 0.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
+    njTranslate(NULL, work->pos.x, floor->level + 0.2F, work->pos.z);
+    TURN(njRotateZ, floor->ang_z);
+    TURN(njRotateX, floor->ang_x);
+    TURN(njRotateY, work->ang.y);
+    njScale(NULL, width, width, length);
+    njSimpleDrawObject(shadow_object);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+}
+#endif
 
 static void snowman_head_show(struct task_work *work,
                               struct lockon_target *record)

@@ -1486,6 +1486,48 @@ static NJS_OBJECT *mesh_add_tree(NJS_OBJECT *object, Sint32 flags,
     return object->sibling;
 }
 
+#if REGION > REGION_JAPAN
+/* polygon_distance2's work, its sum of squares taken by FIPR. no code in
+ * 1ST_READ.BIN calls it */
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+Float polygon_fipr_distance2(Float *from, Float *to)
+{
+    return polygon_distance2(from, to);
+}
+#else
+/* clang-format off */
+/* @asm operand: fipr-registers, FIPR FV4,FV4 at 0x8c028bd4 squares the
+ * difference in the registers the loads and subtractions leave it in */
+#pragma inline_asm(polygon_fipr_distance2)
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+Float polygon_fipr_distance2(Float *from, Float *to)
+{
+        FMOV.S      @R4+,FR4
+        FMOV.S      @R5+,FR3
+        FMOV.S      @R4+,FR5
+        FMOV.S      @R5+,FR0
+        FMOV.S      @R4,FR6
+        FSUB        FR3,FR4
+        FMOV.S      @R5,FR3
+        FSUB        FR0,FR5
+        FSUB        FR3,FR6
+        FLDI0       FR7
+        FIPR        FV4,FV4
+        FMOV.S      FR7,FR0
+}
+/* clang-format on */
+#endif
+#else
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+Float polygon_fipr_distance2(Float *from, Float *to)
+{
+    return polygon_distance2(from, to);
+}
+#endif
+
+#endif
 Float polygon_distance2(Float *from, Float *to)
 {
     Float x;
@@ -1655,11 +1697,19 @@ int polygon_collect_near(struct polygon_ball *ball)
     Float low;
     Float high;
     Float z;
+#if REGION <= REGION_JAPAN
     Float dx;
     Float dy;
     Float dz;
     Float distance2;
     Float limit;
+#else
+    Float diff;
+    Float distance2;
+    Float limit;
+    Float *from;
+    Float *to;
+#endif
 
     near_polygon_count = 0;
     near = near_polygons;
@@ -1695,6 +1745,7 @@ int polygon_collect_near(struct polygon_ball *ball)
             for (; polygon != NULL && polygon->center.z < high;
                  polygon = polygon->next) {
                 limit = (reach2 + polygon->radius) * NEAR_SCALE;
+#if REGION <= REGION_JAPAN
                 dx = polygon->center.x;
                 dy = polygon->center.y;
                 dz = polygon->center.z;
@@ -1705,6 +1756,22 @@ int polygon_collect_near(struct polygon_ball *ball)
                 if (distance2 > limit) {
                     continue;
                 }
+#else
+                from = &polygon->center.x;
+                to = &ball->pos.x;
+                diff = *from++ - *to++;
+                if ((distance2 = diff * diff) > limit) {
+                    continue;
+                }
+                diff = *from++ - *to++;
+                if ((distance2 += diff * diff) > limit) {
+                    continue;
+                }
+                diff = *from - *to;
+                if ((distance2 += diff * diff) > limit) {
+                    continue;
+                }
+#endif
                 if (!mesh->near) {
                     mesh->near = near;
                 }
@@ -1723,6 +1790,7 @@ int polygon_collect_near(struct polygon_ball *ball)
             for (polygon = last; polygon->center.z > low && polygon != NULL;
                  polygon = polygon->prev) {
                 limit = (reach2 + polygon->radius) * NEAR_SCALE;
+#if REGION <= REGION_JAPAN
                 dx = polygon->center.x;
                 dy = polygon->center.y;
                 dz = polygon->center.z;
@@ -1733,6 +1801,22 @@ int polygon_collect_near(struct polygon_ball *ball)
                 if (distance2 > limit) {
                     continue;
                 }
+#else
+                from = &polygon->center.x;
+                to = &ball->pos.x;
+                diff = *from++ - *to++;
+                if ((distance2 = diff * diff) > limit) {
+                    continue;
+                }
+                diff = *from++ - *to++;
+                if ((distance2 += diff * diff) > limit) {
+                    continue;
+                }
+                diff = *from - *to;
+                if ((distance2 += diff * diff) > limit) {
+                    continue;
+                }
+#endif
                 if (!mesh->near) {
                     mesh->near = near;
                 }
@@ -3737,6 +3821,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
 }
 #else
 
+#if REGION <= REGION_JAPAN
 /* polygon_sweep's WEIGH uses give &tri[1] and &tri[2] R9 and R8 (0x8c02a5dc
  * to 0x8c02a5e4), and x0 and y0 FR4 and FR5 (0x8c02a630, 0x8c02a636).
  * without them all, each pair trades and 69 of 1121 words differ. without
@@ -4064,6 +4149,344 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     }
     return TRUE;
 }
+#else
+/* polygon_sweep: target, a copy of object, gives US its own web loaded into R6
+ * before the mesh loop. the WEIGH uses order the register deal. without the
+ * two of mesh, 90 of 1121 words differ; without y0's, 67; z0's, 31; and
+ * &atan2f's, 10. &njGetMatrix's puts njGetMatrix's &touch_matrix temp at
+ * R15+36 and njPushMatrix's at R15+32 (MOV.L R3,@(36,R15) at 0x8c029bda);
+ * without it, the two trade and 4 words differ. listed's gives listed R6 and
+ * touched R14 in the copy to polygon_contacts (0x8c02a486 to 0x8c02a4a6);
+ * without it, the two trade and 6 words differ */
+Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
+{
+    struct collision_mesh *mesh;
+    NJS_OBJECT *target;
+    struct polygon **near;
+    struct touch_polygon *touch;
+    struct polygon_contact *hit_contact;
+    struct touch_polygon *touched;
+    struct polygon_contact *listed;
+    Bool found;
+    int count;
+    Bool hit;
+    Bool more;
+    Uint32 two_sided;
+    int nearest;
+    int i;
+    Float length;
+    Float spacing;
+    Float travelled;
+    Float radius;
+    Float height;
+    Float scale;
+    Float e1;
+    Float e2;
+    Float e3;
+    NJS_POINT3 tri[3];
+    NJS_POINT3 pos;
+    NJS_VECTOR speed;
+    NJS_VECTOR normal;
+    NJS_VECTOR stride;
+    NJS_POINT3 at;
+    struct polygon_contact contact;
+    NJS_VECTOR part;
+
+    /* @hack redundant: a never-run store that adds one int record to the
+     * register sort; it gives the second edge's x and z FR8 and FR9
+     * (0x8c029c2e to 0x8c029c38); without it, 10 of 1121 words differ */
+    if (0) {
+        *(int *)0x12300 = 0x12300;
+    }
+    if (ball->radius <= 0.0F) {
+        return FALSE;
+    }
+    touch_polygon_count = 0;
+    length = njScalor(&ball->speed);
+    spacing = ball->radius * 0.5F;
+    touch = touch_polygons;
+    found = FALSE;
+    target = object;
+    for (mesh = collision_mesh_list; mesh != NULL; mesh = mesh->next) {
+        if (mesh->object == target) {
+            found = TRUE;
+            break;
+        }
+        WEIGH(mesh);
+        WEIGH(mesh);
+    }
+    if (!found) {
+        return FALSE;
+    }
+    for (count = mesh->near_count, near = mesh->near; count > 0;
+         count--, near++) {
+        Float *v0;
+        Float *v1;
+        Float *v2;
+        Float *edge;
+        Float x0;
+        Float y0;
+        Float z0;
+        Float x;
+        Float y;
+        Float z;
+        NJS_POINT3 *vertex;
+
+        tri[0].x = tri[0].y = tri[0].z = 0.0F;
+        vertex = &(*near)->vertex[0];
+        /* @hack spelling: Float cursors stepped across the three vertices'
+         * members; as vertex[0] to vertex[2]'s members, 94 of 1121 words
+         * differ */
+        v0 = &vertex->x;
+        v1 = &vertex[1].x;
+        v2 = &vertex[2].x;
+        x0 = *v0++;
+        x = *v1++ - x0;
+        y0 = *v0++;
+        y = *v1++;
+        z0 = *v0;
+        y -= y0;
+        z = *v1 - z0;
+        /* @hack spelling: tri[1] written through a Float cursor stepped down
+         * from past its z; through its members, 114 of 1121 words differ */
+        edge = &tri[1].x + 3;
+        *--edge = z;
+        *--edge = y;
+        *--edge = x;
+        x = *v2++ - x0;
+        y = *v2++;
+        z = *v2 - z0;
+        y -= y0;
+        /* @hack spelling: tri[2] written the same way; through its members, 62
+         * of 1121 words differ */
+        edge = &tri[2].x + 3;
+        *--edge = z;
+        *--edge = y;
+        *--edge = x;
+        WEIGH(y0);
+        WEIGH(z0);
+        pos.x = ball->pos.x - x0;
+        pos.y = ball->pos.y - y0;
+        pos.z = ball->pos.z - z0;
+        speed = ball->speed;
+        njPushMatrix(&_unit_matrix_);
+        /* @hack type: each point's x converted back to its NJS_POINT3, as in
+         * sweep_model; as (const char *)&tri[0] and so on, 111 of 1121 words
+         * differ */
+        triangle_normal((const char *)(NJS_POINT3 *)&tri[0].x,
+                        (const char *)(NJS_POINT3 *)&tri[1].x,
+                        (const char *)(NJS_POINT3 *)&tri[2].x, &normal);
+        /* @hack redundant: the unit normal in a loop of one pass, which has
+         * SHC load ANGLE_PER_RADIAN into FR14, njCalcPoint's address into R11
+         * and 0.0F into FR15 only once the loop over near has passed its
+         * first test (0x8c029bea to 0x8c029bf4); without it, 17 of 1121
+         * words differ */
+        do {
+            UNIT_NORMAL(&normal);
+        } while (0);
+        TURN_IF(njRotateX, -(Angle)(acosf(normal.y) * ANGLE_PER_RADIAN));
+        TURN_IF(njRotateY,
+                -(Angle)(atan2f(normal.x, normal.z) * ANGLE_PER_RADIAN));
+        njCalcPoint(NULL, &tri[1], &tri[1]);
+        njCalcPoint(NULL, &tri[2], &tri[2]);
+        njCalcPoint(NULL, &pos, &pos);
+        njCalcPoint(NULL, &speed, &speed);
+        radius = ball->radius;
+        if ((two_sided = (*near)->attr & NJD_FLAG_DOUBLE_SIDE) != 0) {
+            if (pos.y < 0.0F) {
+                radius *= -1.0F;
+            }
+        } else {
+            /* @hack redundant: an empty else, which has the copy of speed into
+             * stride take speed's address in R3 and its words in R2
+             * (0x8c029db2, 0x8c029db6); without it, the two trade and 12 of
+             * 1121 words differ */
+        }
+        hit = FALSE;
+        stride = speed;
+        UNIT_VECTOR(&stride);
+        stride.x *= spacing;
+        stride.y *= spacing;
+        stride.z *= spacing;
+        travelled = 0.0F;
+        at = pos;
+        for (;;) {
+            more = TRUE;
+            if (travelled >= length) {
+                more = FALSE;
+                /* @hack redundant: a copy of pos into at, which the sums
+                 * below overwrite (0x8c029e90 to 0x8c029e9c); without it, the
+                 * function runs 20 bytes short and 10 of 1121 words
+                 * differ */
+                at = pos;
+                at.x = pos.x + speed.x;
+                at.y = pos.y + speed.y;
+                at.z = pos.z + speed.z;
+            }
+            if (njAbs(at.y) <= ball->radius) {
+                e1 = EDGE_SIDE(&tri[0], &tri[1], &at, z, x);
+                e2 = EDGE_SIDE(&tri[1], &tri[2], &at, z, x);
+                e3 = EDGE_SIDE(&tri[2], &tri[0], &at, z, x);
+                if (e1 * e2 >= 0.0F && e2 * e3 >= 0.0F && e1 * e3 >= 0.0F) {
+                    hit = TRUE;
+                    break;
+                }
+            }
+            if (!more) {
+                break;
+            }
+            at.x += stride.x;
+            at.y += stride.y;
+            at.z += stride.z;
+            travelled += spacing;
+        }
+        if (hit) {
+            if (debug_hidden >= 0) {
+                touch_points[0] = (*near)->vertex[0];
+                touch_points[1] = (*near)->vertex[1];
+                touch_points[2] = (*near)->vertex[2];
+                touch_points[0].x += normal.x;
+                touch_points[1].x += normal.x;
+                touch_points[2].x += normal.x;
+                touch_points[0].y += normal.y;
+                touch_points[1].y += normal.y;
+                touch_points[2].y += normal.y;
+                touch_points[0].z += normal.z;
+                touch_points[1].z += normal.z;
+                touch_points[2].z += normal.z;
+                njGetMatrix(&touch_matrix);
+                njPopMatrix(1);
+                njDrawTriangle3D(&touch_triangle, 3, NJD_FILL);
+                njPushMatrix(&touch_matrix);
+            }
+            contact.height = pos.y;
+            contact.height_after = pos.y + speed.y;
+            contact.hit.front = normal;
+            if (two_sided) {
+                if (pos.y >= 0.0F) {
+                    contact.hit.normal = normal;
+                } else {
+                    contact.hit.normal.x = -normal.x;
+                    contact.hit.normal.y = -normal.y;
+                    contact.hit.normal.z = -normal.z;
+                }
+            } else {
+                contact.hit.normal = normal;
+            }
+            contact.hit.ang_z =
+                -(Angle)(atan2f(contact.hit.normal.x, contact.hit.normal.y) *
+                         ANGLE_PER_RADIAN);
+            contact.hit.ang_x =
+                (Angle)(asinf(contact.hit.normal.z) * ANGLE_PER_RADIAN);
+            njInvertMatrix(NULL);
+            stride.x = pos.x;
+            stride.y = 0.0F;
+            stride.z = pos.z;
+            njCalcPoint(NULL, &stride, &at);
+            contact.hit.point.x = at.x + (*near)->vertex[0].x;
+            contact.hit.point.y = at.y + (*near)->vertex[0].y;
+            contact.hit.point.z = at.z + (*near)->vertex[0].z;
+            stride.y = radius;
+            njCalcPoint(NULL, &stride, &at);
+            contact.hit.pos.x = at.x + (*near)->vertex[0].x;
+            contact.hit.pos.y = at.y + (*near)->vertex[0].y;
+            contact.hit.pos.z = at.z + (*near)->vertex[0].z;
+            part = speed;
+            /* @hack redundant: the negation of part.y, which the store of
+             * 0.0F below overwrites (FMOV.S FR4,@(R0,R15) at 0x8c02a27c and
+             * 0x8c02a2cc, then FMOV.S FR15,@(R0,R15) at 0x8c02a2e0, each R0
+             * 52); without it, the function runs 24 bytes short and 203 of
+             * 1121 words differ */
+            if (two_sided) {
+                if (pos.y * speed.y < 0.0F) {
+                    part.y = -speed.y;
+                }
+            } else if (radius * speed.y < 0.0F) {
+                part.y = -speed.y;
+            }
+            part.x = speed.x;
+            part.y = 0.0F;
+            part.z = speed.z;
+            njCalcPoint(NULL, &part, &at);
+            contact.hit.speed = at;
+            part.x = 0.0F;
+            part.y = speed.y;
+            part.z = 0.0F;
+            njCalcPoint(NULL, &part, &at);
+            contact.hit.normal_speed = at;
+            touch->polygon = **near;
+            touch->contact = contact;
+            touch++;
+            if (++touch_polygon_count == POLYGON_CONTACTS) {
+                if (debug_hidden >= 0) {
+                    njPrintC(NJM_LOCATION(2, 22),
+                             "WARNING: TOUCH-poly buf is FULL");
+                }
+                /* @bug logic: the break leaves this triangle's matrix pushed.
+                 * at the 16th touch (CMP/EQ #16,R0 at 0x8c02a392), BF at
+                 * 0x8c02a39e and BRA at 0x8c02a3aa leave the loop past
+                 * njPopMatrix's JSR at 0x8c02a402 */
+                break;
+            }
+        }
+        njPopMatrix(1);
+        WEIGH(&atan2f);
+        WEIGH(&njGetMatrix);
+    }
+    count = touch_polygon_count;
+    if (count < 1) {
+        return FALSE;
+    }
+    nearest = 0;
+    height = touch_polygons[0].contact.height_after;
+    for (i = 1, touched = &touch_polygons[1]; i < count; i++, touched++) {
+        if (height > touched->contact.height_after) {
+            height = touched->contact.height_after;
+            nearest = i;
+        }
+    }
+    for (i = count, touched = touch_polygons, listed = polygon_contacts; i > 0;
+         i--, touched++, listed++) {
+        *listed = touched->contact;
+    }
+    ball->count = touch_polygon_count;
+    ball->hit_index = nearest;
+    hit_contact = &touch_polygons[nearest].contact;
+    ball->hit.ang_x = hit_contact->hit.ang_x;
+    ball->hit.ang_z = hit_contact->hit.ang_z;
+    ball->hit.front = hit_contact->hit.front;
+    ball->hit.normal = hit_contact->hit.normal;
+    ball->hit.speed = hit_contact->hit.speed;
+    ball->hit.normal_speed = hit_contact->hit.normal_speed;
+    if (touch_polygon_count == 1) {
+        ball->hit.point = hit_contact->hit.point;
+        ball->hit.pos = hit_contact->hit.pos;
+    } else {
+        touched = touch_polygons;
+        ball->hit.point = touched->contact.hit.point;
+        ball->hit.pos = touched->contact.hit.pos;
+        touched++;
+        for (i = touch_polygon_count - 1; i > 0; i--) {
+            ball->hit.point.x += touched->contact.hit.point.x;
+            ball->hit.point.y += touched->contact.hit.point.y;
+            ball->hit.point.z += touched->contact.hit.point.z;
+            ball->hit.pos.x += touched->contact.hit.pos.x;
+            ball->hit.pos.y += touched->contact.hit.pos.y;
+            ball->hit.pos.z += touched->contact.hit.pos.z;
+            touched++;
+        }
+        scale = 1.0F / (Float)touch_polygon_count;
+        ball->hit.point.x *= scale;
+        ball->hit.point.y *= scale;
+        ball->hit.point.z *= scale;
+        ball->hit.pos.x *= scale;
+        ball->hit.pos.y *= scale;
+        ball->hit.pos.z *= scale;
+    }
+    WEIGH(listed);
+    return TRUE;
+}
+#endif
 #endif
 
 Bool polygon_cast_ray(struct ray_query *query)

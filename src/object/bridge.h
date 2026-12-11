@@ -119,6 +119,13 @@ void bridge_init(struct task *task);
  * the bridge, it destroys itself on its next step */
 void bridge_step_whole(struct task *task);
 void bridge_step_broken(struct task *task);
+#if REGION > REGION_JAPAN
+/* the draw of a bridge whose planks have fallen, for a stage that keeps
+ * its own step */
+void bridge_broken_draw(struct task *task);
+/* draw a plank that bridge_collapse drops. it is also the plank's draw */
+void bridge_plank_draw(struct task *task);
+#endif
 /* the step of a plank that bridge_collapse drops. the plank stays where it
  * is for work->tick + 1 steps, then falls for 92 steps and is killed */
 void bridge_plank_step(struct task *task);

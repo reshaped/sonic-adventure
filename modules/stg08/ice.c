@@ -9,6 +9,9 @@
 #include "object/common.h"
 #include "object/placement.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg08/ice.h"
 #include "system/cache.h"
 #include "system/task.h"
@@ -148,10 +151,19 @@ static void icecap_ice_burst_1(struct task *task)
         placement_kill(task);
         return;
     }
+#if REGION <= REGION_JAPAN
     VARS(work)->spread += ICE_SPREAD;
     VARS(work)->spin += ICE_SPIN;
     VARS(work)->rise -= ICE_SLOW;
     work->pos.y += VARS(work)->rise;
+#else
+    if (!stage_paused()) {
+        VARS(work)->spread += ICE_SPREAD;
+        VARS(work)->spin += ICE_SPIN;
+        VARS(work)->rise -= ICE_SLOW;
+        work->pos.y += VARS(work)->rise;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -198,10 +210,19 @@ static void icecap_ice_burst_2(struct task *task)
         placement_kill(task);
         return;
     }
+#if REGION <= REGION_JAPAN
     VARS(work)->spread += ICE_SPREAD;
     VARS(work)->spin += ICE_SPIN;
     VARS(work)->rise -= ICE_SLOW;
     work->pos.y += VARS(work)->rise;
+#else
+    if (!stage_paused()) {
+        VARS(work)->spread += ICE_SPREAD;
+        VARS(work)->spin += ICE_SPIN;
+        VARS(work)->rise -= ICE_SLOW;
+        work->pos.y += VARS(work)->rise;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -260,10 +281,19 @@ static void icecap_ice_burst_3(struct task *task)
         placement_kill(task);
         return;
     }
+#if REGION <= REGION_JAPAN
     VARS(work)->spread += ICE_SPREAD;
     VARS(work)->spin += ICE_SPIN;
     VARS(work)->rise -= ICE_SLOW;
     work->pos.y += VARS(work)->rise;
+#else
+    if (!stage_paused()) {
+        VARS(work)->spread += ICE_SPREAD;
+        VARS(work)->spin += ICE_SPIN;
+        VARS(work)->rise -= ICE_SLOW;
+        work->pos.y += VARS(work)->rise;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

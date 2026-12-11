@@ -3,6 +3,9 @@
 #include <shinobi.h>
 
 #include "draw/model.h"
+#if REGION > REGION_JAPAN
+#include "draw/text.h"
+#endif
 #include "movie/movie.h"
 #include "progress/movie.h"
 #include "sound/stream.h"
@@ -20,6 +23,17 @@
 #define MOVIE_LOAD ((void *)movie_entry)
 
 int movie_request;
+#if REGION > REGION_JAPAN
+/* the display MOVIE.BIN leaves for movie_restore_display: its mode, frame
+ * buffer format and count, and the mode of the game's own display. MOVIE.BIN's
+ * modules/movie/movie.c sets them, through declarations of its own */
+/* NOLINTBEGIN(misc-use-internal-linkage) */
+int movie_display_mode;
+int movie_display_frame;
+int movie_display_count;
+int movie_game_display_mode;
+/* NOLINTEND(misc-use-internal-linkage) */
+#endif
 
 /* the vsync function is loader_poll_drive while the movie plays. a failed
  * read of MOVIE.BIN goes unchecked: the call runs whatever is at
@@ -56,3 +70,26 @@ int movie_play(int list)
     movie_request = 0;
     return result;
 }
+
+#if REGION > REGION_JAPAN
+/* for MOVIE.BIN: release the textures and print, start the display again,
+ * as the movie's own if game is 0 or as the game's if not, and set print up
+ * on it */
+void movie_restore_display(int game)
+{
+    njReleaseTextureAll();
+    njExitPrint();
+    if (game == 0) {
+        njChangeSystem(movie_display_mode, movie_display_frame,
+                       movie_display_count);
+        njInitVertexBuffer(-1, 0, 20000, 0, 0);
+    } else {
+        njChangeSystem(movie_game_display_mode, NJD_FRAMEBUFFER_MODE_RGB565, 1);
+        njInitVertexBuffer(-1, 0, 0x20000, 0, 0x8000);
+    }
+    njInitPrint(NULL, 0, 0);
+    text_style_init(NULL, 0, 0);
+    njPrintSize(16);
+}
+
+#endif

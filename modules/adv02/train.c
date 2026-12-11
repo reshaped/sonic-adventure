@@ -11,10 +11,16 @@
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "draw/model.h"
+#if REGION > REGION_JAPAN
+#include "event/play.h"
+#endif
 #include "object/placement.h"
 #include "player/player.h"
 #include "progress/progress.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "sound/stream.h"
+#endif
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/util.h"
@@ -26,7 +32,11 @@
  * train_car_collide's 206 words and 5 of train_start's 135 differ */
 extern NJS_ACTION mystic_ruins_train_action[];
 /* a car as the collision world holds it */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT train_car_object;
+#else
+extern NJS_OBJECT train_car_object[];
+#endif
 
 /* sound of the doors shutting */
 #define SE_DOORS 586
@@ -37,7 +47,12 @@ extern NJS_OBJECT train_car_object;
 
 /* a car's flags in the collision world, which tests it only while a player is
  * within NEAR_MARGIN past its model's radius */
+#if REGION <= REGION_JAPAN
 #define CAR_WORLD_FLAGS (WORLD_MEDIUM | WORLD_SOLID)
+#else
+#define CAR_WORLD_FLAGS                                                        \
+    (WORLD_MEDIUM | WORLD_MOVES | WORLD_UNCLIMBABLE | WORLD_SOLID)
+#endif
 #define NEAR_MARGIN 20.0F
 
 /* player 0 is in a car while in a box about the car's position. the box
@@ -46,6 +61,10 @@ extern NJS_OBJECT train_car_object;
 #define INSIDE_LENGTH 48.0F
 #define INSIDE_WIDTH 10.0F
 #define INSIDE_HEIGHT 20.0F
+#if REGION > REGION_JAPAN
+/* player 0 is above a car's roof once ROOF_HEIGHT over its position */
+#define ROOF_HEIGHT 26.5F
+#endif
 
 /* a shut inner door's center lies DOOR_INNER_X from the car's position along
  * the car's x, either way, and a shut outer door's DOOR_OUTER_X. each doorway
@@ -86,6 +105,17 @@ extern NJS_OBJECT train_car_object;
 #define STAND_STEPS 16
 #define ARRIVE_EASE (0.05F / 256.0F)
 
+#if REGION > REGION_JAPAN
+/* once player 0 has stayed out of VOICE_RANGE of the train, outside an event,
+ * for more than VOICE_DELAY steps, a voice speaks of the train: VOICE_OPEN
+ * when it runs, VOICE_SHUT when it does not. it speaks once while the act
+ * stays Mystic Ruins' station */
+#define VOICE_RANGE 200.0F
+#define VOICE_DELAY 60
+#define VOICE_OPEN 1655
+#define VOICE_SHUT 1657
+
+#endif
 /* the train's modes, which start from 1. train_start sets the one the train
  * starts in */
 enum train_mode {
@@ -137,6 +167,11 @@ static void train_car_destroy(struct task *task);
 static void train_car_start(struct task *task);
 static void train_destroy(struct task *task);
 static void train_step(struct task *task);
+#if REGION > REGION_JAPAN
+static void train_voice_destroy(struct task *task);
+static void train_voice_stay(struct task *task);
+static void train_voice_wait(struct task *task);
+#endif
 
 /* a car's shapes, by index: 0-3 the doors, two to each doorway, 4-5 a block
  * sealing each doorway, and 6-9 the posts beside them */
@@ -243,6 +278,11 @@ static struct collision_shape train_car_shapes[10] = {
      NULL},
 };
 
+#if REGION > REGION_JAPAN
+/* TRUE once the train's voice has spoken */
+static Bool train_voice_spoken = FALSE;
+
+#endif
 /* TRUE once player 0's character has its train flag set. Eggman and Tikal have
  * none, and get FALSE */
 static Bool train_open(void)
@@ -315,6 +355,9 @@ static void train_car_collide(struct task *task)
     NJS_OBJECT *object;
     struct collision_shape *shapes;
     Float open;
+#if REGION > REGION_JAPAN
+    NJS_POINT3 pos;
+#endif
 
     if (player_in_range(&work->pos,
                         VARS(work)->object->model->r + NEAR_MARGIN)) {
@@ -329,6 +372,16 @@ static void train_car_collide(struct task *task)
     object->ang[0] = work->ang.x;
     object->ang[1] = work->ang.y;
     object->ang[2] = work->ang.z;
+#if REGION > REGION_JAPAN
+    /* the car's model is drawn double-sided unless player 0 is above its
+     * roof */
+    player_get_history(0, 0, &pos, NULL);
+    if (pos.y - work->pos.y > ROOF_HEIGHT) {
+        train_car_object->model->mats->attrflags &= ~NJD_FLAG_DOUBLE_SIDE;
+    } else {
+        train_car_object->model->mats->attrflags |= NJD_FLAG_DOUBLE_SIDE;
+    }
+#endif
     open = VARS(train)->frame * DOOR_SLIDE /
            (mystic_ruins_train_action->motion->nbFrame - 1);
     shapes = work->collision->shapes;
@@ -437,9 +490,15 @@ static void train_car_start(struct task *task)
     object->pos[0] = work->pos.x;
     object->pos[1] = work->pos.y;
     object->pos[2] = work->pos.z;
+#if REGION <= REGION_JAPAN
     object->model = train_car_object.model;
     object->child = train_car_object.child;
     object->sibling = train_car_object.sibling;
+#else
+    object->model = train_car_object->model;
+    object->child = train_car_object->child;
+    object->sibling = train_car_object->sibling;
+#endif
     world_add(CAR_WORLD_FLAGS, task, object);
     task->destructor = train_car_destroy;
     collision_init(task, train_car_shapes, COLLISION_OBJECT, 1, 10);
@@ -560,6 +619,40 @@ static void train_step(struct task *task)
     task_step_children(task);
 }
 
+#if REGION > REGION_JAPAN
+static void train_voice_destroy(struct task *task)
+{
+    train_voice_spoken = FALSE;
+}
+
+/* once the voice has spoken, the task stays until the act changes */
+static void train_voice_stay(struct task *task)
+{
+    if (stage_get_stage_act() != STAGE_ACT(STAGE_MYSTIC_RUINS, 0)) {
+        task_destroy(task);
+    }
+}
+
+static void train_voice_wait(struct task *task)
+{
+    if (train_voice_spoken == TRUE ||
+        player_in_range(&task->work->pos, VOICE_RANGE) || event_in_control()) {
+        task_destroy(task);
+        return;
+    }
+    if (TASK_TIMER(task->work)++ > VOICE_DELAY) {
+        if (train_open()) {
+            stream_request_voice(VOICE_OPEN);
+        } else {
+            stream_request_voice(VOICE_SHUT);
+        }
+        train_voice_spoken = TRUE;
+        task->step = train_voice_stay;
+        task->destructor = train_voice_destroy;
+    }
+}
+
+#endif
 void train_start(struct task *task)
 {
     struct task_work *work = task->work;
@@ -578,6 +671,9 @@ void train_start(struct task *task)
         njPopMatrix(1);
     } else {
         int place;
+#if REGION > REGION_JAPAN
+        struct task *voice;
+#endif
 
         for (place = -1; place < 2; place++) {
             struct task *car = task_create_child(TASK_WORK | TASK_FORCE,
@@ -595,6 +691,10 @@ void train_start(struct task *task)
             work->mode = TRAIN_SHUT;
             VARS(work)->frame = 0.0F;
         }
+#if REGION > REGION_JAPAN
+        voice = task_create(TASK_WORK, 0, train_voice_wait);
+        voice->work->pos = task->work->pos;
+#endif
         task->step = train_step;
         task->destructor = train_destroy;
     }

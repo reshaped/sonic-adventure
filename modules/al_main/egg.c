@@ -41,7 +41,11 @@ static NJS_OBJECT *shell_tops[] = {
     &alife_begg_egg_top_object,
 };
 static NJS_OBJECT *shell_bottoms[] = {
+#if REGION <= REGION_JAPAN
     &alife_egg_bottom_object,
+#else
+    alife_egg_bottom_object,
+#endif
     &alife_gold_egg_bottom_object,
     &alife_pal_egg_bottom_object,
     &alife_begg_egg_bottom_object,
@@ -221,6 +225,9 @@ static void egg_init(struct task *task)
     work->ang.z = 0;
     chao->spin = 0;
     chao->unk_080 = 0;
+#if REGION > REGION_JAPAN
+    chao->unk_084 = 0;
+#endif
     chao->v_pos = chao->record->v_pos;
     chao->h_pos = chao->record->h_pos;
     chao->growth = chao->record->growth;
@@ -285,11 +292,15 @@ static void egg_show(struct task_work *work, struct alife_chao *chao)
     njScale(NULL, width, height, width);
     draw_set_material(0.0F, 1.5F, 1.5F, 1.5F);
     if (work->flags & EGG_HATCHED) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the model read through the object's address, which
          * pools the object and loads the model from 4 past it (0x0c9079cc);
          * as alife_egg_bottom_object.model, the pool holds the member's
          * address, and 2 of 158 words differ */
         njSimpleDrawModel((&alife_egg_bottom_object)->model);
+#else
+        njSimpleDrawModel(alife_egg_bottom_object->model);
+#endif
     } else if (record->flags & CHAO_GOLD) {
         draw_tree(&alife_gold_egg_object);
     } else if (record->flags & CHAO_PAL) {
@@ -316,6 +327,7 @@ static void egg_draw(struct task *task)
  * Chao whose like for player 0's character is 50. thrown as it waits, it
  * hatches once it lands, into one whose like is -50. while edit_mode is
  * set, a free egg does nothing */
+#if REGION <= REGION_JAPAN
 static void egg_free(struct task *task)
 {
     struct task_work *work = task->work;
@@ -523,6 +535,222 @@ static void egg_free(struct task *task)
         }
     }
 }
+#else
+static void egg_free(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct alife_chao *chao = (struct alife_chao *)task->motion;
+    struct chao *record;
+    struct task *born;
+    struct task_work *child_work;
+    struct alife_chao *born_chao;
+    struct task *piece;
+    struct task_work *piece_work;
+
+    if (!edit_mode) {
+        switch (work->mode) {
+        case EGG_WAIT:
+            VARS(work)->wait--;
+            if (VARS(work)->wait < 100 || (work->flags & EGG_SHAKEN)) {
+                work->mode = EGG_STIR;
+                work->submode = 0;
+                work->timer = 0;
+            }
+            if (work->flags & EGG_THROWN) {
+                work->mode = EGG_LAND;
+                work->submode = 0;
+                work->timer = 0;
+            }
+            break;
+        case EGG_STIR:
+            if (TASK_TIMER(work) > 120 && (work->flags & CHAO_ON_GROUND)) {
+                work->mode = EGG_HOP_1;
+                work->submode = 0;
+                work->timer = 0;
+                sound_play_at(SE_HOP, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+                chao->speed.y = 0.5F;
+                chao->scale_speed = 0.16F;
+            }
+            break;
+        case EGG_HOP_1:
+            if (TASK_TIMER(work) > 60 && (work->flags & CHAO_ON_GROUND)) {
+                work->mode = EGG_HOP_2;
+                work->submode = 0;
+                work->timer = 0;
+                sound_play_at(SE_HOP, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+                chao->speed.y = 0.5F;
+                chao->scale_speed = 0.16F;
+            }
+            break;
+        case EGG_HOP_2:
+            if (TASK_TIMER(work) > 30 && (work->flags & CHAO_ON_GROUND)) {
+                work->mode = EGG_HOP_3;
+                work->submode = 0;
+                work->timer = 0;
+                sound_play_at(SE_HOP, 0, 0, -20, work->pos.x, work->pos.y,
+                              work->pos.z);
+                chao->speed.y = 0.5F;
+                chao->scale_speed = 0.16F;
+            }
+            break;
+        case EGG_HOP_3:
+            if (TASK_TIMER(work) > 40 && (work->flags & CHAO_ON_GROUND)) {
+                work->mode = EGG_HATCH;
+                work->submode = 0;
+                work->timer = 0;
+            }
+            break;
+        case EGG_HATCH:
+            if (TASK_TIMER(work) > 30) {
+                record = chao->record;
+                record->type = CHAO_CHILD;
+                chao->record->user_like = 50;
+                chao->record->likes[alife_character].like = 50;
+                born = alife_chao_create(chao->record);
+                child_work = born->work;
+                born_chao = (struct alife_chao *)born->motion;
+                born_chao->record->pos = work->pos;
+                child_work->pos = work->pos;
+                /* 13 is fun_0c911680's mode, one of those choose_play
+                 * gives a glad Chao */
+                child_work->mode = 13;
+                sound_play_at(SE_CHAO_SQUEAK, 0, 0, -20, work->pos.x,
+                              work->pos.y, work->pos.z);
+                piece = task_create(TASK_MOTION | TASK_WORK, 3, shell_top_step);
+                piece->work->pos = work->pos;
+                piece->motion->speed.x = ((rand() * RAND_SCALE) - 0.5F) * 0.6F;
+                piece->motion->speed.y = 0.8F;
+                piece->motion->speed.z = ((rand() * RAND_SCALE) - 0.5F) * 0.6F;
+                chao_list_add(alife_garden, chao->record);
+                /* @hack redundant: a second, never-run listing of the
+                 * record, which deals born and child_work R5 and R4 in
+                 * EGG_CRACK (0x0c907d9a to 0x0c907dd0); without it, 11 of
+                 * 830 words differ */
+                if (0) {
+                    chao_list_add(alife_garden, chao->record);
+                }
+                chao->record->garden = alife_garden;
+                piece_work = piece->work;
+                if (record->flags & CHAO_GOLD) {
+                    piece_work->tick = SHELL_GOLD;
+                } else if (record->flags & CHAO_PAL) {
+                    piece_work->tick = SHELL_PAL;
+                } else if (record->flags & CHAO_BEGG) {
+                    piece_work->tick = SHELL_BEGG;
+                } else {
+                    piece_work->tick = SHELL_PLAIN;
+                }
+                piece =
+                    task_create(TASK_MOTION | TASK_WORK, 3, shell_bottom_step);
+                piece->work->pos = work->pos;
+                piece->motion->speed.x = 0.0F;
+                piece->motion->speed.y = 0.0F;
+                piece->motion->speed.z = 0.6F;
+                piece_work = piece->work;
+                if (record->flags & CHAO_GOLD) {
+                    piece_work->tick = SHELL_GOLD;
+                } else if (record->flags & CHAO_PAL) {
+                    piece_work->tick = SHELL_PAL;
+                } else if (record->flags & CHAO_BEGG) {
+                    piece_work->tick = SHELL_BEGG;
+                } else {
+                    piece_work->tick = SHELL_PLAIN;
+                }
+                work->flags |= EGG_HATCHED;
+                work->mode = EGG_GONE;
+                work->submode = 0;
+                work->timer = 0;
+            }
+            break;
+        case EGG_LAND:
+            if (work->flags & CHAO_ON_GROUND) {
+                work->mode = EGG_CRACK;
+                work->submode = 0;
+                work->timer = 0;
+            }
+            break;
+        case EGG_CRACK:
+            record = chao->record;
+            /* @hack redundant: the record read again and dropped, which
+             * schedules the VARS offset `add #88,r9` a slot later at the
+             * head (0x0c9079ce); without it, 3 of 830 words differ */
+            (void)chao->record;
+            record->type = CHAO_CHILD;
+            chao->record->user_like = -50;
+            chao->record->likes[alife_character].like = -50;
+            born = alife_chao_create(chao->record);
+            child_work = born->work;
+            born_chao = (struct alife_chao *)born->motion;
+            born_chao->record->pos = work->pos;
+            child_work->pos = work->pos;
+            born_chao->speed = chao->speed;
+            child_work->mode = MODE_NEWBORN;
+            chao_list_add(alife_garden, chao->record);
+            chao->record->garden = alife_garden;
+            piece = task_create(TASK_MOTION | TASK_WORK, 3, shell_top_step);
+            piece->work->pos = work->pos;
+            piece->motion->speed.x = ((rand() * RAND_SCALE) - 0.5F) * 0.6F;
+            piece->motion->speed.y = 0.8F;
+            piece->motion->speed.z = ((rand() * RAND_SCALE) - 0.5F) * 0.6F;
+            piece_work = piece->work;
+            if (record->flags & CHAO_GOLD) {
+                piece_work->tick = SHELL_GOLD;
+            } else if (record->flags & CHAO_PAL) {
+                piece_work->tick = SHELL_PAL;
+            } else if (record->flags & CHAO_BEGG) {
+                piece_work->tick = SHELL_BEGG;
+            } else {
+                piece_work->tick = SHELL_PLAIN;
+            }
+            piece = task_create(TASK_MOTION | TASK_WORK, 3, shell_bottom_step);
+            piece->work->pos = work->pos;
+            piece->motion->speed.x = 0.0F;
+            piece->motion->speed.y = 0.0F;
+            piece->motion->speed.z = 0.6F;
+            piece_work = piece->work;
+            if (record->flags & CHAO_GOLD) {
+                piece_work->tick = SHELL_GOLD;
+            } else if (record->flags & CHAO_PAL) {
+                piece_work->tick = SHELL_PAL;
+            } else if (record->flags & CHAO_BEGG) {
+                piece_work->tick = SHELL_BEGG;
+            } else {
+                piece_work->tick = SHELL_PLAIN;
+            }
+            work->mode = EGG_GONE;
+            work->submode = 0;
+            work->timer = 0;
+            break;
+        case EGG_GONE:
+            task_kill(task);
+            break;
+        }
+        if (work->flags & CHAO_ON_GROUND) {
+            chao->accel.x = -(chao->speed.x * 0.8F);
+            chao->accel.z = -(chao->speed.z * 0.8F);
+            chao->accel.y = 0.0F;
+            if (chao->speed.y < -0.3F) {
+                chao->scale_speed = 0.16F;
+            }
+        }
+        alife_apply_speed(work, chao);
+        alife_collide_terrain(work, chao);
+        if (work->flags & CARRY_HELD) {
+            struct alife_entry *entry = task->extra;
+
+            entry->flags &= ~ENTRY_LET_GO;
+            chao->handling = HANDLING_HELD;
+            work->submode = 0;
+            work->timer = 0;
+            status_raise_like(work, chao, 1);
+        } else if (!(chao->flags & 0x40)) {
+            collision_register(work);
+        }
+    }
+}
+#endif
 
 /* in player 0's hands. past 10 shakes, it stirs as soon as it is free.
  * dropped, it is thrown if it moves fast enough, sits on the VMS if that is
@@ -628,6 +856,11 @@ static void egg_thrown(struct task *task)
         }
     }
     if (work->flags & CARRY_HELD) {
+#if REGION > REGION_JAPAN
+        struct alife_entry *entry = task->extra;
+
+        entry->flags &= ~ENTRY_LET_GO;
+#endif
         chao->handling = HANDLING_HELD;
         work->submode = 0;
         work->timer = 0;

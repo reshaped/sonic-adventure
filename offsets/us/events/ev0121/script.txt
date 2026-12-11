@@ -1,0 +1,13 @@
+datum  ev0121_japanese_messages  D  0x00000000  4
+datum  ev0121_english_messages  D  0x00000004  4
+datum  ev0121_french_messages  D  0x00000008  4
+datum  ev0121_spanish_messages  D  0x0000000c  4
+datum  ev0121_german_messages  D  0x00000010  4
+datum  ev0121_messages  D  0x00000014  20
+datum  ev0121_textures  D  0x00000028  8
+text  TEXT_1  C  0x00000008  30
+text  TEXT_2  C  0x00000000  7
+text  TEXT_3  C  0x00000028  38
+text  TEXT_4  C  0x00000050  36
+text  TEXT_5  C  0x00000074  44
+text  TEXT_6  C  0x000000a0  38

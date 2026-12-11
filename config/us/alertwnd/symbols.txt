@@ -1,0 +1,34 @@
+# ALERTWND.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x8c900000  alertwnd_entries
+0x8c900020  card_notice_start
+0x8c900096  card_notice_end
+0x8c9000a6  card_notice_step
+0x8c9001c0  pad_choose_pressed
+0x8c9001d0  pad_back_pressed
+0x8c900220  advertise_font_load
+0x8c90023e  advertise_font_release
+0x8c900258  advertise_font_init
+0x8c9002aa  advertise_font_use
+0x8c9002d6  advertise_font_set_color
+0x8c9002e2  advertise_font_set_colors
+0x8c900320  advertise_font_draw_char
+0x8c90042c  advertise_font_draw_string
+0x8c9004aa  advertise_font_string_width
+0x8c900520  dialog_place
+0x8c90063e  dialog_step
+0x8c900732  dialog_destroy
+0x8c90074c  dialog_create
+0x8c90092e  dialog_mode
+0x8c900936  dialog_close
+0x8c90094e  dialog_pixels_size
+0x8c9014a0  pal_choice_start
+0x8c9015c0  pal_choice_end
+0x8c9015d8  pal_choice_step
+0x8c901e8c  staffroll_font
+0x8c901eb4  dialog_sample_lines
+0x8c901ec8  dialog_sample
+0x8c902170  advertise_font_loaded
+0x8c902174  advertise_font_current
+0x8c90219c  dialog_pixels

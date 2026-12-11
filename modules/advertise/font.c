@@ -122,6 +122,7 @@ void advertise_font_set_colors(Uint32 top_left, Uint32 bottom_left,
     advertise_font_current.colors[3] = bottom_right;
 }
 
+#if REGION <= REGION_JAPAN
 int advertise_font_draw_char(char character, Float x, Float y, Float z)
 {
     struct advertise_font *font = &advertise_font_current;
@@ -241,6 +242,93 @@ int advertise_font_draw_char(char character, Float x, Float y, Float z)
     }
     return (int)font->cell_width;
 }
+#else
+int advertise_font_draw_char(char character, Float x, Float y, Float z)
+{
+    struct advertise_font *font = &advertise_font_current;
+    NJS_TEXTURE_VTX vertices[4];
+    NJS_TEXTURE_VTX *vertex;
+    Float u0;
+    Float u1;
+    Float v0;
+    Float v1;
+    Float column;
+    Float row;
+    Float bottom;
+    Float cell_width;
+    Float cell_height;
+    /* @hack spelling: glyph, a copy of character, which SHC keeps in R12 (MOV
+     * R4,R12 at 0x8c90bd4e). without it, the function runs 4 bytes short, the
+     * functions after it move, and 130 of 134 words differ */
+    char glyph = character;
+    Uint32 texture;
+
+    z = 1.0F / njAbs(z);
+    column = glyph & (COLUMNS - 1);
+    /* NOLINTNEXTLINE(bugprone-integer-division) */
+    row = glyph / COLUMNS;
+    /* @hack spelling: cell_width assigned within u0's product. SHC then reads
+     * texture_width ahead of it (FMOV.S @(R0,R14),FR11 at 0x8c90bd78).
+     * assigned first, the products take other registers, and 26 of 134 words
+     * differ */
+    u0 = column * (cell_width = font->cell_width) / font->texture_width;
+    u1 = (column + 1.0F) * cell_width / font->texture_width;
+    /* @hack redundant: a store of 1.0F to u1 that never runs, which weighs u1
+     * in SHC's choice of registers. without it, the function runs 2 bytes
+     * short, the functions after it move, and 75 of 134 words differ */
+    if (0) {
+        u1 = 1.0F;
+    }
+    /* @hack redundant: a discarded read of cell_height, with which SHC 5.1
+     * deals cell_width to FR15 and texture_width to FR11 (FMOV.S @R14,FR15 at
+     * 0x8c90bd7c); without it, 14 of 134 words differ */
+    (void)font->cell_height;
+    /* @hack spelling: cell_height assigned within v0's product. SHC then reads
+     * it third of the four sizes, into FR0 (FMOV.S @(R0,R14),FR0 at
+     * 0x8c90bd82). assigned first, 19 of 134 words differ */
+    v0 = row * (cell_height = font->cell_height) / font->texture_height;
+    v1 = (row + 1.0F) * cell_height / font->texture_height;
+    /* @hack redundant: a store of 6.0F to v1 that never runs, which weighs v1
+     * in SHC's choice of registers. without it, 14 of 134 words differ */
+    if (0) {
+        v1 = 6.0F;
+    }
+    vertex = &vertices[0];
+    vertex->x = x;
+    vertex->y = y;
+    vertex->z = z;
+    vertex->u = u0;
+    vertex->v = v0;
+    vertex->col = font->colors[0];
+    vertex = &vertices[1];
+    vertex->x = x;
+    vertex->y = bottom = y + cell_height;
+    vertex->z = z;
+    vertex->u = u0;
+    vertex->v = v1;
+    vertex->col = font->colors[1];
+    vertex = &vertices[2];
+    vertex->x = x + cell_width;
+    vertex->y = y;
+    vertex->z = z;
+    vertex->u = u1;
+    vertex->v = v0;
+    vertex->col = font->colors[2];
+    vertex = &vertices[3];
+    vertex->x = x + cell_width;
+    vertex->y = bottom;
+    vertex->z = z;
+    vertex->u = u1;
+    vertex->v = v1;
+    vertex->col = font->colors[3];
+    texture = screen_texture_index(font->texlist, 0);
+    njDrawTexture(vertices, 4, texture, 1);
+    if (font->widths) {
+        return font->widths[(int)glyph] + 2;
+    }
+    return (int)font->cell_width;
+}
+#endif
 
 void advertise_font_draw_string(const char *text, Float x, Float y, Float z)
 {

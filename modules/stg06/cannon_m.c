@@ -429,13 +429,23 @@ static void cannon_m_run(struct task *task)
     } break;
     case CANNON_RETURN:
         if (_builtin_fabsf(work->recoil_speed) <= SETTLED) {
+#if REGION <= REGION_JAPAN
             /* @hack spelling: the halves read through aim, from R4 at work + 8
              * (0x0c90fb6e to 0x0c90fb76), and stored through work; read
              * through work, 96 of 853 words differ */
             struct cannon_m_aim *aim = &work->aim;
             Sint32 tilt;
             Sint32 turn;
+#else
+            /* @hack spelling: the halves read through aim, from R4 at work + 8
+             * (0x0c90ef4e to 0x0c90ef56), and stored through work; read
+             * through work, 93 of 1037 words differ */
+            struct cannon_m_aim *aim = &work->aim;
+            Sint16 tilt;
+            Sint16 turn;
+#endif
 
+#if REGION <= REGION_JAPAN
             /* @hack spelling: the pitch read, then -PITCH_LEVEL added, which
              * copies the half to R5 and adds -15473 from R3 (0x0c90fb72 to
              * 0x0c90fb7c); in one statement, SHC adds the half to the
@@ -461,6 +471,27 @@ static void cannon_m_run(struct task *task)
                 work->mode = CANNON_CLOSE;
                 work->timer = 0;
             }
+#else
+            tilt = aim->pitch - PITCH_LEVEL;
+            turn = aim->yaw - work->ang.y;
+            if (tilt >= RETURN_SPEED) {
+                work->aim.pitch -= RETURN_SPEED;
+            }
+            if (tilt <= -RETURN_SPEED) {
+                work->aim.pitch += RETURN_SPEED;
+            }
+            if (turn >= RETURN_SPEED) {
+                work->aim.yaw -= RETURN_SPEED;
+            }
+            if (turn <= -RETURN_SPEED) {
+                work->aim.yaw += RETURN_SPEED;
+            }
+            if (tilt > -RETURN_SPEED && tilt < RETURN_SPEED &&
+                turn > -RETURN_SPEED && turn < RETURN_SPEED) {
+                work->mode = CANNON_CLOSE;
+                work->timer = 0;
+            }
+#endif
         }
         break;
     case CANNON_HOLD:

@@ -73,6 +73,13 @@ static void spotlight_start(struct task_work *work)
     if (player) {
         work->pos = player->pos;
         work->ang = player->ang;
+#if REGION > REGION_JAPAN
+        /* @hack spelling: a return before the else, which gives the else's
+         * store R2 (MOV #0,R2 at 0x0c9000de) and a BRA with a NOP; without
+         * it, the store moves into the BRA's slot, and 3 of 114 words
+         * differ */
+        return;
+#endif
     } else {
         work->mode = SPOTLIGHT_INIT;
     }

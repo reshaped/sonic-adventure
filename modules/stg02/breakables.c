@@ -486,6 +486,7 @@ static void windy_breakable_piece_destroy(struct task *task)
  * CUBE_BREAK_SPEED. only a break the flag sets off plays SE_BREAK. while
  * player 0 moves that fast and the cube stands, the step registers its record
  * twice */
+#if REGION <= REGION_JAPAN
 static void windy_breakable_cube_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -585,6 +586,101 @@ static void windy_breakable_cube_run(struct task *task)
         }
     }
 }
+#else
+static void windy_breakable_cube_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task *pieces;
+    /* @hack spelling: collision_register through a pointer, which SHC holds in
+     * R10, saved at 0x0c90b5e8; without it, 240 of 244 words differ */
+    struct task_work *pieces_work;
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    if (placement_editing(task)) {
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_X), "<- PARTS");
+        if (get_character() == CHARACTER_E102) {
+            njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Y), "<- DYNAMAITE ID");
+        }
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Z), "<- BROKEN ID");
+        windy_breakable_cube_draw(task);
+    } else {
+        switch (work->mode) {
+        case BREAKABLE_STAND:
+            if (get_character() == CHARACTER_E102) {
+                if (target_cleared((int)work->scl.y)) {
+                    NJS_POINT3 pos;
+
+                    sound_play(SE_BREAK, 0, 0, 0);
+                    pos.x = work->pos.x;
+                    pos.y = work->pos.y + PUFF_HEIGHT;
+                    pos.z = work->pos.z;
+                    bomb_create(&pos, PUFF_SCALE);
+                    work->mode = BREAKABLE_BROKEN;
+                    pieces = task_create(TASK_WORK | TASK_MOTION, 3,
+                                         windy_breakable_pieces_step);
+                    pieces_work = pieces->work;
+                    pieces_work->tick = CUBE_SPAN;
+                    pieces_work->submode = CUBE_FIRST;
+                    pieces_work->mode = PIECES_START;
+                    pieces_work->ang.y = work->ang.y;
+                    pieces_work->pos.x = work->pos.x;
+                    pieces_work->pos.y = work->pos.y;
+                    pieces_work->pos.z = work->pos.z;
+                } else {
+                    collision_register(work);
+                }
+            } else {
+                int id = (int)work->scl.z;
+                struct player *player = player_get(0);
+                NJS_VECTOR speed;
+                Float pace;
+
+                speed.x = player->speed.x;
+                speed.y = player->speed.y;
+                speed.z = player->speed.z;
+                pace = njScalor(&speed);
+                if (pace > CUBE_BREAK_SPEED) {
+                    if (enemy_take_hit(work, LOCKON_TARGET(task)) ||
+                        windy_breakable_cube_broken[id] == TRUE) {
+                        NJS_POINT3 pos;
+
+                        if (windy_breakable_cube_broken[id] == TRUE) {
+                            sound_play(SE_BREAK, 0, 0, 0);
+                        }
+                        windy_breakable_cube_broken[id] = TRUE;
+                        pos.x = work->pos.x;
+                        pos.y = work->pos.y + PUFF_HEIGHT;
+                        pos.z = work->pos.z;
+                        bomb_create(&pos, PUFF_SCALE);
+                        work->mode = BREAKABLE_BROKEN;
+                        pieces = task_create(TASK_WORK | TASK_MOTION, 3,
+                                             windy_breakable_pieces_step);
+                        pieces_work = pieces->work;
+                        pieces_work->tick = CUBE_SPAN;
+                        pieces_work->submode = CUBE_FIRST;
+                        pieces_work->mode = PIECES_START;
+                        pieces_work->ang.y = work->ang.y;
+                        pieces_work->pos.x = work->pos.x;
+                        pieces_work->pos.y = work->pos.y;
+                        pieces_work->pos.z = work->pos.z;
+                    } else {
+                        collision_register(work);
+                    }
+                } else {
+                    collision_register(work);
+                }
+            }
+            windy_breakable_cube_draw(task);
+            break;
+        case BREAKABLE_BROKEN:
+            placement_kill(task);
+            break;
+        }
+    }
+}
+#endif
 
 /* draw the cube scl.x picks. the draw pops one matrix more than it pushes */
 static void windy_breakable_cube_draw(struct task *task)

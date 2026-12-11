@@ -42,6 +42,7 @@
 #define TEXT_12_LENGTH 12
 #include "player/race/text.inc"
 
+#if REGION <= REGION_JAPAN
 /* @hack type: pad_jump_buttons under a second name, a Sint32 the link
  * places at its address. at GOAL_ARRIVE, SHC then loads the 0 for
  * aim->jumps into R2 before the store to press (MOV #0,R2 at 0x8c08553c);
@@ -49,6 +50,7 @@
  * and 3 of race_sonic_drive's 706 words differ */
 extern Sint32 pad_jump_buttons_signed;
 
+#endif
 enum course {
     COURSE_WINDY, /* Windy Valley's third act, against Sonic */
     COURSE_HIGHWAY, /* Speed Highway's first, against Eggman */
@@ -1271,6 +1273,7 @@ static const Sint32 race_sticks[4] = {
     STICK(0, 128),
 };
 
+#if REGION <= REGION_JAPAN
 /* each saying's two voices, at 2 * say and 2 * say + 1.
  * race_sonic_voices are for the races against Sonic, and
  * race_eggman_voices for Speed Highway's */
@@ -1282,6 +1285,25 @@ static const int race_eggman_voices[16] = {
     221, 221, 222, 222, 223, 224, 225, 226,
     227, 228, 229, 229, 230, 230, 220, 220,
 };
+#else
+#include "player/race/values.inc"
+
+/* each saying's two voices, at 2 * say and 2 * say + 1.
+ * race_sonic_voices are for the races against Sonic, and
+ * race_eggman_voices for Speed Highway's. US 1.005 numbers the voices 4
+ * lower than Japan's: the numbers come from the disc, through
+ * values.inc */
+static const int race_sonic_voices[16] = {
+    VALUE_1,  VALUE_2,  VALUE_3,  VALUE_4,  VALUE_5,  VALUE_6,
+    VALUE_7,  VALUE_8,  VALUE_9,  VALUE_10, VALUE_11, VALUE_12,
+    VALUE_13, VALUE_14, VALUE_15, VALUE_16,
+};
+static const int race_eggman_voices[16] = {
+    VALUE_17, VALUE_18, VALUE_19, VALUE_20, VALUE_21, VALUE_22,
+    VALUE_23, VALUE_24, VALUE_25, VALUE_26, VALUE_27, VALUE_28,
+    VALUE_29, VALUE_30, VALUE_31, VALUE_32,
+};
+#endif
 
 static NJS_TEXNAME race_textures[12] = {
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
@@ -2152,14 +2174,28 @@ static void race_sonic_drive(struct task_work *work, struct task_work *sonic,
                 work->submode = GOAL_DONE;
             } else {
                 work->submode = GOAL_JUMP;
+#if REGION <= REGION_JAPAN
                 pad_records[1].press |= pad_jump_buttons_signed;
+#else
+                pad_records[1].press |= pad_jump_buttons;
+                /* @hack redundant: a store to aim's jumps that never runs, kept
+                 * for SHC's code alone. without it, the US build no longer
+                 * matches; count unmeasured */
+                if (0) {
+                    aim->jumps = 0;
+                }
+#endif
                 aim->jumps = 0;
             }
             break;
         case GOAL_JUMP:
             pad_sticks[1].ang = race_sonic_heading(work, sonic, aim);
             pad_sticks[1].stroke = race_stroke(ahead, EASE_REACH, 0.6F);
+#if REGION <= REGION_JAPAN
             pad_records[1].on |= pad_jump_buttons_signed;
+#else
+            pad_records[1].on |= pad_jump_buttons;
+#endif
             if (sonic->flags & PLAYER_ON_GROUND) {
                 work->submode = GOAL_LANDED;
                 TASK_TIMER(work) = 0;
@@ -2744,15 +2780,31 @@ static void race_draw_bar(Float player, Float player_last, Float racer,
     } else {
         njDrawSprite2D(&race_sprite, RACE_SONIC, -2.001F, NJD_SPRITE_ALPHA);
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the 184 added to player in a statement of its own, ahead
      * of the store to p.x. it keeps player in FR15 and racer in FR14
      * (FMOV.S FR4,FR15 at 0x8c08630c, FMOV.S FR6,FR14 at 0x8c086312); added
      * in the store, the two trade and 12 of race_draw_bar's 111 words
      * differ */
+#else
+    /* @hack spelling: the 184 added to player in a statement of its own, ahead
+     * of the store to p.x. it keeps player in FR15 and racer in FR14
+     * (FMOV.S FR4,FR15 at 0x8c0817f2, FMOV.S FR6,FR14 at 0x8c0817f8); added
+     * in the store, the two trade and 15 of race_draw_bar's 116 words
+     * differ */
+#endif
     player += 184.0F;
     race_sprite.p.x = player;
     race_sprite.p.y = 416.0F;
     njDrawSprite2D(&race_sprite, RACE_TAILS, -2.0F, NJD_SPRITE_ALPHA);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a store of 416 that never runs. its use of 416.0F
+     * keeps it in FR14 (FMOV.S @R0,FR14 at 0x8c08186e) and -2.001 in FR12;
+     * without it, 8 of 116 words differ */
+    if (0) {
+        race_sprite.p.y = 416.0F;
+    }
+#endif
 }
 
 void race_set_course(Sint32 course)

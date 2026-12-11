@@ -66,6 +66,12 @@ static NJS_TEXANIM sky_frame[1] = {
 static NJS_TEXLIST sky_texlist = {
 #include "shooting/scenery/sky_texlist.inc"
 };
+#if REGION > REGION_JAPAN
+/* 4 zero bytes no code reads, after the texture list and before carrier.c's
+ * data, in US 1.005 alone. they could as well be a first word of carrier.c's
+ * data: the bytes build the same either way */
+static Sint32 sky_unread = 0;
+#endif
 
 void shooting_scenery_step(struct task *task)
 {
@@ -227,13 +233,19 @@ static void cloud_drift(struct task_work *work)
 static void cloud_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     Angle ang;
+#endif
 
     njFogDisable();
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y + CLOUD_HEIGHT, work->pos.z);
     njScale(NULL, 24.0F, 1.0F, 24.0F);
+#if REGION <= REGION_JAPAN
     TURN_VIA(njRotateY, player_work[0]->ang.y, ang);
+#else
+    TURN(njRotateY, player_work[0]->ang.y);
+#endif
     draw_attr_save();
     draw_attr_set(0, NJD_FLAG_USE_ALPHA);
     draw_set_material(-0.7F, 0.0F, 0.0F, 0.0F);
@@ -253,7 +265,11 @@ static void cloud_draw(struct task *task)
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
     njScale(NULL, 24.0F, 1.0F, 24.0F);
+#if REGION <= REGION_JAPAN
     TURN_VIA(njRotateY, player_work[0]->ang.y, ang);
+#else
+    TURN(njRotateY, player_work[0]->ang.y);
+#endif
     switch (shooting_act) {
     case 0:
         njSetTexture(&shooting1_texlist);

@@ -9,14 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class Uses(unittest.TestCase):
     def uses(self, rows):
-        with tree({**MODULE, 'config/1st_read/uses.txt': rows}):
+        with tree({**MODULE, 'config/jp/1st_read/uses.txt': rows}):
             return uses()
 
     def test_reads_each_rows_place_image_and_reason(self):
         rows = '# by source\nsrc/main.c  main  mod  the reason\nsrc/main.c  steps[12]  mod  a row\'s reason\n'
-        self.assertEqual(self.uses(rows), [('src/main.c', 'main', None, 'mod', 'the reason', 'config/1st_read/uses.txt:2'),
+        self.assertEqual(self.uses(rows), [('src/main.c', 'main', None, 'mod', 'the reason', 'config/jp/1st_read/uses.txt:2'),
                                            ('src/main.c', 'steps', 12, 'mod', "a row's reason",
-                                            'config/1st_read/uses.txt:3')])
+                                            'config/jp/1st_read/uses.txt:3')])
 
     def test_has_none_without_the_table(self):
         with tree(MODULE):
@@ -25,16 +25,16 @@ class Uses(unittest.TestCase):
     def test_rejects_a_row_out_of_form(self):
         for row, problem in (('src/main.c  main  mod', 'not a row: SOURCE PLACE IMAGE REASON'),
                              ('src/main.c  steps[01]  mod  a reason', r'steps\[01\]: not a place, a name or NAME\[N\]'),
-                             ('src/main.c  main  three  a reason', 'three: no such image, a directory in config/'),
+                             ('src/main.c  main  three  a reason', 'three: no such image, a directory in config/jp/'),
                              ('src/main.c  main  mod  a reason\nsrc/main.c  main  mod  another',
-                              'src/main.c main mod has a row already, at config/1st_read/uses.txt:1')):
-            with self.subTest(row=row), self.assertRaisesRegex(SystemExit, r'config/1st_read/uses\.txt:\d: ' + problem):
+                              'src/main.c main mod has a row already, at config/jp/1st_read/uses.txt:1')):
+            with self.subTest(row=row), self.assertRaisesRegex(SystemExit, r'config/jp/1st_read/uses\.txt:\d: ' + problem):
                 self.uses(f'{row}\n')
 
 
 class Stages(unittest.TestCase):
     # a second image, two, and the stages' numbers, one with a comment after it, as stage.h writes some
-    FILES = {**MODULE, 'config/two/splits.txt': 'P  0x0c900000  0x0c900100\n',
+    FILES = {**MODULE, 'config/jp/two/splits.txt': 'P  0x0c900000  0x0c900100\n',
              'src/stage/stage.h': '#define STAGE_ONE 1\n#define STAGE_TWO 2 /* the second */\n#define STAGE_THREE 3\n'}
 
     def stages(self, cases):

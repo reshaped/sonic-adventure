@@ -39,6 +39,10 @@ extern NJS_MESHSET gold_heap_meshsets[5];
 
 /* the rings deposited that fill the heap. the wall stands while fewer are */
 #define GOLD_FULL 400
+#if REGION > REGION_JAPAN
+/* the most rings gold_heap_get_rings counts */
+#define GOLD_MOST 9999
+#endif
 /* the rings deposited that raise the Sonic statue to levels 1 to 4 */
 #define GOLD_LEVEL_1 200
 #define GOLD_LEVEL_2 1000
@@ -247,6 +251,12 @@ static void gold_heap_draw(struct task *task)
 int gold_heap_get_rings(void)
 {
     if (gold_heap_keeper) {
+#if REGION > REGION_JAPAN
+        /* a count below 0 or past GOLD_MOST reads as GOLD_MOST */
+        if (casino_rings_deposited < 0 || casino_rings_deposited > GOLD_MOST) {
+            return GOLD_MOST;
+        }
+#endif
         return casino_rings_deposited;
     }
     return 0;

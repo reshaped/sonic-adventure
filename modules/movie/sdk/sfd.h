@@ -67,8 +67,13 @@ enum sfd_stat {
     SFD_STAT_FIN
 };
 
+#if REGION <= REGION_JAPAN
 /* the indexes of a handle's conditions, in cond, that the player's members
  * name. sfd_ply.c's sfply_cond_dfl holds each new handle's conditions */
+#else
+/* the indexes of a handle's conditions, in cond, that the player's members
+ * name. sfd_ply.c's SFPLY_cond_dfl holds each new handle's conditions */
+#endif
 /* whether the handle decodes I, P and B pictures */
 #define SFD_COND_DEC_I 2
 #define SFD_COND_DEC_P 3
@@ -92,16 +97,40 @@ enum sfd_stat {
  * or hn->prm.unk_2c[0] if fewer */
 #define SFD_COND_PREP_PICS 23
 #define SFD_COND_END_OUT 25 /* an SFD_END_OUT_* */
+#if REGION > REGION_JAPAN
+/* whether the ADX decoder stage reports its player's errors, and the
+ * player's server frequency */
+#define SFD_COND_ADXT_ERR 26
+#define SFD_COND_ADXT_SVRFREQ 27
+#endif
 /* the sfd_picfn for each picture decoded, and for each one skipped, or NULL */
 #define SFD_COND_DEC_PIC_FN 36
 #define SFD_COND_SKIP_PIC_FN 37
+#if REGION <= REGION_JAPAN
 #define SFD_COND_SKIP_LATE 38 /* whether a late picture is skipped */
+#else
+#define SFD_COND_SKIP_LATE                                                     \
+    38 /* the late pictures skipped in a row, at most                          \
+        */
+#endif
 #define SFD_COND_DEC_ALL 39 /* whether no picture is skipped */
 /* the time a picture takes to decode, in units of 1/SFD_COND_DEC_TUNIT
  * second */
 #define SFD_COND_DEC_TIME 42
 #define SFD_COND_DEC_TUNIT 43
+#if REGION <= REGION_JAPAN
 #define SFD_COND_MAX 44
+#else
+/* how far ahead of a picture's time it is due, in ticks of the library's
+ * clock */
+#define SFD_COND_DISP_DELAY 44
+/* the same for a picture SFD_IsDrawTime is asked about */
+#define SFD_COND_DRAW_DELAY 45
+/* under SFTIM_SRC_AUDIO, how near now a picture's time is judged again, in
+ * units of 1/10000 second */
+#define SFD_COND_DRAW_MARGIN 46
+#define SFD_COND_MAX 47
+#endif
 
 /* SFD_COND_END_OUT values: the outputs whose end ends a handle */
 #define SFD_END_OUT_BOTH 0
@@ -172,6 +201,12 @@ struct sfd_mvinf {
     Sint32 mb_width; /* the width in macroblocks */
     Sint32 mb_height; /* the height in macroblocks */
     Sint32 bitrate;
+#if REGION > REGION_JAPAN
+    Sint32 pic_rate;
+    Sint32 mux_rate;
+    Bool fixed;
+    Sint32 unk_20[8];
+#endif
 };
 
 /* a handle's playback counts: the pictures decoded and skipped, and
@@ -181,6 +216,9 @@ struct sfd_plyinf {
     Sint32 nskip;
     Sint32 dctcnt0;
     Sint32 dctcnt1;
+#if REGION > REGION_JAPAN
+    Sint32 unk_10[12];
+#endif
 };
 
 /* the function a handle calls for each picture decoded or skipped, set through
@@ -209,6 +247,7 @@ struct sftim_tcode {
     Sint32 nadd; /* frames added to the timecode */
 };
 
+#if REGION <= REGION_JAPAN
 struct sftim {
     sfd_timefn timefn; /* the source in use */
     sfd_timefn srcfn[SFTIM_SRC_MAX]; /* each source, by SFTIM_SRC_* */
@@ -224,9 +263,43 @@ struct sftim {
     Sint32 nvsync; /* the vsyncs counted while playing */
     Sint32 tunit;
 };
+#else
+struct sftim {
+    sfd_timefn timefn; /* the source in use */
+    sfd_timefn srcfn[SFTIM_SRC_MAX]; /* each source, by SFTIM_SRC_* */
+    sfd_skipfn skipfn;
+    struct sftim_tcode tcode;
+    Sint32 bound_time;
+    Sint32 bound_tunit;
+    /* the time a playing handle ends at, and the time now, or -5 while unset */
+    Sint32 end_time;
+    Sint32 end_tunit;
+    Sint32 now_time;
+    Sint32 now_tunit;
+    Sint32 itime;
+    Sint32 interval; /* the time between pictures, as SFTIM_UpdateItime finds */
+    Sint32 max_delta;
+    Sint32 min_delta;
+    Sint32 nufrm; /* the frames the caller has reported */
+    volatile Sint32 nvsync; /* the vsyncs counted while playing */
+    Sint32 tunit;
+    Sint32 disp_count;
+    Sint32 disp_time;
+    Sint32 disp_tunit;
+    Sint32 hold_count;
+    Float last_exec;
+    Sint32 last_result;
+    Float judged_exec;
+    Sint32 vblank_time;
+};
+#endif
 
 struct sftim_clock {
+#if REGION <= REGION_JAPAN
     Sint32 nvsync;
+#else
+    volatile Sint32 nvsync;
+#endif
     Sint32 unk_04;
     Sint32 tunit;
 };
@@ -245,6 +318,9 @@ struct sfbuf_ring {
     char *wp;
     char *rp;
     char *dlm;
+#if REGION > REGION_JAPAN
+    char *scan; /* where the video stage's search for dlm stands */
+#endif
     char *dlm_end;
     Sint32 dlm_len;
     Sint32 written;
@@ -358,6 +434,7 @@ struct sfadxt_para {
 };
 
 /* the ADX decoder stage's state */
+#if REGION <= REGION_JAPAN
 struct sfadxt {
     struct sfadxt_para para;
     ADXT adxt;
@@ -366,6 +443,25 @@ struct sfadxt {
     Sint32 time;
     Sint32 tunit;
 };
+#else
+struct sfadxt {
+    ADXT adxt;
+    SJ sj; /* the joint the player reads */
+    struct sfadxt_para para;
+    /* the latest time the player gave, in units of 1/tunit second */
+    Sint32 time;
+    Sint32 tunit;
+    Bool wait_start; /* TRUE while the player waits for SFADXT_Start */
+    /* the samples a step still has to drop from the player's output */
+    Sint32 discard;
+};
+
+/* the audio output stage's state: the ADX decoder stage's player's
+ * converter */
+struct sfaoap {
+    ADXRNA rna;
+};
+#endif
 
 /* the video decoder's frames, as SFD_SetMpvPara sets them for the next handle:
  * in rfb, two reference frames of two c_width by c_height chroma planes and a
@@ -403,14 +499,25 @@ struct sfmpv_frm {
 
 /* the video decoder stage's state */
 struct sfmpv {
+#if REGION <= REGION_JAPAN
     struct sfmpv_para para;
     struct mpv_obj *dec;
+#else
+    struct mpv_obj *dec;
+    struct sfmpv_para para;
+#endif
     struct sfmpv_frm *held; /* the picture handed out, until it is released */
     Sint32 defect; /* an SFMPV_DEFECT_* */
     Bool term; /* the stream has ended: no picture follows */
+#if REGION <= REGION_JAPAN
     /* TRUE from a picture skipped as late until the next picture decodes.
      * while it is TRUE, no picture is judged late */
     Bool late;
+#else
+    /* the pictures skipped as late since the last picture decoded. once it
+     * reaches SFD_COND_SKIP_LATE, no picture is judged late */
+    Sint32 late;
+#endif
     /* the indexes in rfb of the frames a decode request takes as its first and
      * its second. each I or P picture swaps them */
     Sint32 first;
@@ -430,12 +537,21 @@ struct sfmpv {
 /* a stage of a handle: its state, the functions it runs, and the buffers it
  * reads and writes. a buffer is an SFD_BUF_*, or SFD_BUF_MAX for none */
 struct sfd_trn {
+#if REGION <= REGION_JAPAN
     Sint32 unk_00[2];
+#endif
     Bool prep; /* TRUE once the stage is ready */
     Bool term; /* TRUE once the stage has ended */
     union {
+#if REGION <= REGION_JAPAN
         struct mps_handle *mps;
         struct sfadxt adxt;
+#else
+        void *hn; /* the decoder's own handle, which SFD_GetTrHn gives */
+        struct mps_handle *mps;
+        struct sfadxt adxt;
+        struct sfaoap aoap;
+#endif
         struct sfmpv mpv;
     } u;
     const struct sfd_trif *trif;
@@ -458,6 +574,9 @@ struct sfd_handle {
     void *work;
     Sint32 stat;
     Sint32 req;
+#if REGION > REGION_JAPAN
+    Bool pause; /* TRUE while the handle's time stands still */
+#endif
     struct sfd_mvinf mvinf;
     struct sfd_plyinf plyinf;
     struct sfd_err err;
@@ -484,6 +603,9 @@ struct sfbuf_work {
 struct sflib_work {
     char ver[32];
     char copyright[32];
+#if REGION > REGION_JAPAN
+    Sint32 cond[SFD_COND_MAX]; /* the conditions SFD_Create gives */
+#endif
     struct sfd_config config;
     /* the SFD_SVR_* SFPLY_DecideSvrStat last returned */
     /* @hack type: svrstat as Uint32, whose 0 sflib_InitLibWork loads into R3
@@ -506,6 +628,10 @@ struct sflib_work {
 #define SFD_SVR_FIN 2
 
 extern struct sflib_work SFLIB_libwork;
+#if REGION > REGION_JAPAN
+/* the conditions SFD_Init gives the library, then SFPLY_COND_GUARD */
+extern const Sint32 SFPLY_cond_dfl[SFD_COND_MAX + 1];
+#endif
 
 /* the stage function tables this player provides */
 extern const struct sfd_trif SFD_tr_in_mem;
@@ -527,6 +653,11 @@ Sint32 SFD_SetErrFn(struct sfd_handle *hn, sfd_errfn func, void *obj);
 Sint32 SFD_GetErrInf(struct sfd_handle *hn, struct sfd_err *err);
 /* 0 for a handle in use, and -1 for NULL or a free handle */
 Sint32 SFLIB_CheckHn(struct sfd_handle *hn);
+#if REGION > REGION_JAPAN
+/* mask every interrupt, and restore the mask */
+void SFLIB_LockCs(Sint32 *imask);
+void SFLIB_UnlockCs(Sint32 *imask);
+#endif
 
 /* the handles' server, and each handle's creation, playback and input
  * (sfd_ply.c) */
@@ -554,19 +685,36 @@ Sint32 SFD_GetHnStat(struct sfd_handle *hn);
 Sint32 SFD_SetCond(struct sfd_handle *hn, Sint32 no, Sint32 val);
 void SFSET_SetCond(struct sfd_handle *hn, Sint32 no, Sint32 val);
 Sint32 SFD_GetCond(struct sfd_handle *hn, Sint32 no, Sint32 *val);
+#if REGION > REGION_JAPAN
+Sint32 SFD_GetTrHn(struct sfd_handle *hn, Sint32 trno, void **trhn);
+#endif
 Sint32 SFSET_GetCond(struct sfd_handle *hn, Sint32 no);
 Sint32 SFD_GetMvInf(struct sfd_handle *hn, struct sfd_mvinf *mvinf);
 Sint32 SFD_GetPlyInf(struct sfd_handle *hn, struct sfd_plyinf *plyinf);
 Sint32 SFD_SetAutoVideo(struct sfd_handle *hn, Bool on);
 Sint32 SFD_SetAutoAudio(struct sfd_handle *hn, Bool on);
 
+#if REGION > REGION_JAPAN
+/* pause and standby, as callers set them (sfd_pl2.c) */
+Sint32 SFD_GetPaStat(struct sfd_handle *hn);
+Sint32 SFD_Pause(struct sfd_handle *hn, Bool pause);
+Sint32 SFD_Standby(struct sfd_handle *hn);
+Sint32 SFPL2_Standby(struct sfd_handle *hn);
+
+#endif
 /* the time sources, the vsync count and timecodes (sfd_tim.c) */
 void SFTIM_Init(struct sftim_clock *clock, Sint32 tunit);
 void SFTIM_Finish(struct sftim_clock *clock);
 void SFTIM_InitHn(struct sfd_handle *hn, struct sftim *tim);
 void SFTIM_UpdateItime(struct sftim *tim, Sint32 itime);
+#if REGION <= REGION_JAPAN
 Sint32 SFTIM_GetNextItime(struct sftim *tim);
 void SFTIM_CntupVbIn(void);
+#else
+Sint32 SFTIM_GetNextItime(struct sftim *tim, Sint32 time);
+void SFTIM_VbIn(void);
+Sint32 SFTIM_GetNowTime(struct sfd_handle *hn, Sint32 *time, Sint32 *tunit);
+#endif
 Sint32 SFD_GetTime(struct sfd_handle *hn, Sint32 *time, Sint32 *tunit);
 Sint32 SFTIM_GetTime(struct sfd_handle *hn, Sint32 *time, Sint32 *tunit);
 Bool SFTIM_ChkRegularTime(struct sfd_handle *hn, Sint32 *time, Sint32 *tunit);
@@ -577,6 +725,17 @@ Sint32 SFD_SetUsrTimeFn(struct sfd_handle *hn, sfd_timefn func);
 void SFTIM_SetTimeFn(struct sfd_handle *hn, sfd_timefn func, Sint32 src);
 void SFTIM_SetMasterTimeFn(struct sfd_handle *hn);
 void SFTIM_Tc2Time(struct sftim_tcode *tcode, Sint32 *time, Sint32 *tunit);
+#if REGION > REGION_JAPAN
+void SFTIM_IsExecTime(struct sfd_handle *hn, Sint32 time, Sint32 tunit,
+                      Bool *due, Sint32 delay);
+Bool SFTIM_IsVideoTerm(struct sfd_handle *hn);
+/* the modes SFTIM_Pause takes. SFD_STEP moves the handle's time on one
+ * picture */
+enum sfd_pause_mode { SFD_RESUME, SFD_PAUSE, SFD_STEP };
+void SFTIM_Pause(struct sfd_handle *hn, Sint32 mode);
+void SFTIM_GetTimeOneFrmVideo(struct sfd_handle *hn, Sint32 *time,
+                              Sint32 *tunit);
+#endif
 
 /* the buffers between the stages (sfd_buf.c) */
 void SFBUF_Init(struct sfbuf_work *work);
@@ -592,10 +751,18 @@ Sint32 SFBUF_RingAddWrite(struct sfd_handle *hn, Sint32 bufno, Sint32 len,
 Sint32 SFBUF_RingGetRead(struct sfd_handle *hn, Sint32 bufno,
                          struct sfbuf_ring_inf *inf);
 Sint32 SFBUF_RingAddRead(struct sfd_handle *hn, Sint32 bufno, Sint32 len);
+#if REGION <= REGION_JAPAN
 void SFBUF_RingGetDlm(struct sfd_handle *hn, Sint32 bufno, char **dlm,
                       Sint32 *dlm_len, char **dlm_end, Sint32 *margin);
 void SFBUF_RingSetDlm(struct sfd_handle *hn, Sint32 bufno, char *dlm,
                       Sint32 dlm_len, char *dlm_end);
+#else
+void SFBUF_RingGetDlm(struct sfd_handle *hn, Sint32 bufno, char **dlm,
+                      char **scan, Sint32 *dlm_len, char **dlm_end,
+                      Sint32 *margin);
+void SFBUF_RingSetDlm(struct sfd_handle *hn, Sint32 bufno, char *dlm,
+                      char *scan, Sint32 dlm_len, char *dlm_end);
+#endif
 Sint32 SFBUF_AringGetWrite(struct sfd_handle *hn, Sint32 bufno,
                            struct sfbuf_aring_inf *inf);
 Sint32 SFBUF_AringAddWrite(struct sfd_handle *hn, Sint32 bufno, Sint32 nsmpl);
@@ -625,6 +792,10 @@ void SFTRN_SetPrepFlg(struct sfd_handle *hn, Sint32 trno, Bool flag);
 Bool SFTRN_GetPrepFlg(struct sfd_handle *hn, Sint32 trno);
 void SFTRN_SetTermFlg(struct sfd_handle *hn, Sint32 trno, Bool flag);
 Bool SFTRN_GetTermFlg(struct sfd_handle *hn, Sint32 trno);
+#if REGION > REGION_JAPAN
+/* whether stage trno is set up */
+Bool SFTRN_IsSetup(struct sfd_handle *hn, Sint32 trno);
+#endif
 
 /* set the ADX decoder stage's parameters for the next handle created. rbuf
  * and work are rounded up to a 32-byte boundary, and their sizes kept. so the
@@ -674,5 +845,9 @@ Bool UTY_CmpPzSint64(struct uty_sint64 *a);
  * time2 * tunit1. the result is then wrong where both products are negative
  * with equal high words and unequal low words */
 Bool UTY_CmpTime(Sint32 time1, Sint32 tunit1, Sint32 time2, Sint32 tunit2);
+#if REGION > REGION_JAPAN
+/* a * b / c, through a 64-bit product */
+Sint32 UTY_MulAbDivC(Sint32 a, Sint32 b, Sint32 c);
+#endif
 
 #endif

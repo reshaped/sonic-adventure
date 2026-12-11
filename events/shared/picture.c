@@ -4,6 +4,9 @@
 #include <sg_xpt.h>
 
 #include "shared/picture.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 /* the picture's view of its task's work. from byte 8 on, its fields lie
@@ -54,6 +57,11 @@ static void event_picture_draw(struct task *task)
     struct picture_work *work = (struct picture_work *)task->work;
     NJS_ARGB color;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     color.a = work->alpha;
     color.r = work->r;
     color.g = work->g;

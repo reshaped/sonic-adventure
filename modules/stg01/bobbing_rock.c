@@ -15,11 +15,15 @@
 
 extern NJS_MODEL beach_bobbing_rock_model;
 /* the object of beach_bobbing_rock_model */
+#if REGION <= REGION_JAPAN
 /* @hack type: declared an array of one, not the one NJS_OBJECT it is, so SHC
  * pools its address and loads model 4 bytes past it, MOV.L @(4,R3),R2 at
  * 0x0c9023ce; as an object, 10 of beach_bobbing_rock_add_world's 49 words
  * and 1 pool word differ */
 extern NJS_OBJECT beach_bobbing_rock_object[1];
+#else
+extern NJS_OBJECT beach_bobbing_rock_object;
+#endif
 
 struct bobbing_rock_vars {
     NJS_OBJECT *world; /* the rock's object in the collision world */
@@ -131,7 +135,11 @@ static void beach_bobbing_rock_add_world(struct task *task)
     object->pos[0] = work->pos.x;
     object->pos[1] = work->pos.y;
     object->pos[2] = work->pos.z;
+#if REGION <= REGION_JAPAN
     object->model = beach_bobbing_rock_object[0].model;
+#else
+    object->model = beach_bobbing_rock_object.model;
+#endif
     object->child = NULL;
     object->sibling = NULL;
     world_add(WORLD_MEDIUM | WORLD_MOVES, task, object);

@@ -1,9 +1,16 @@
+#if REGION <= REGION_JAPAN
 /* common: what the menus chose, the game's calls on the npc, battles and
  * title cards, and the starts and steps the objects share */
+#else
+/* common: what the menus chose, and the game's calls on the npc, battles and
+ * title cards. the starts and steps the objects share are object_tasks.c's:
+ * in US they are an object of their own */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
 
+#if REGION <= REGION_JAPAN
 #include "collision/collision.h"
 #include "collision/world.h"
 #include "debug/editor.h"
@@ -27,7 +34,16 @@
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
+#else
+#include "object/common.h"
+#include "player/npc.h"
+#include "player/rival.h"
+#include "save/save.h"
+#include "system/math.h"
+#include "system/pad.h"
+#endif
 
+#if REGION <= REGION_JAPAN
 static void object_tree_destroy(struct task *task);
 static void object_tree_draw(struct task *task);
 static void model_destroy(struct task *task);
@@ -56,6 +72,7 @@ static void action_draw(struct task *task);
  * task has the world test the model */
 #define WORLD_MODEL_REACH 16.0F
 
+#endif
 /* the npc npc_start starts, an index into npc_names */
 static int npc_choice = 0;
 static char *npc_names[] = {
@@ -74,6 +91,7 @@ struct save menu_saves[SAVE_COUNT];
 struct task *npc_task;
 Bool npc_disabled;
 static enum battle_outcome battle_result;
+#if REGION <= REGION_JAPAN
 static Sint32 dat_8c794db4;
 /* the root of the tree that draws the world models' copies, in one
  * draw_tree with the stage's texlist. it draws nothing itself, and carries
@@ -81,6 +99,7 @@ static Sint32 dat_8c794db4;
 static NJS_OBJECT *object_tree;
 /* the root's last child, or the root while it has none */
 static NJS_OBJECT *object_tree_last;
+#endif
 
 void npc_choose(Uint32 loc)
 {
@@ -222,6 +241,7 @@ struct save *menu_get_save(void)
     return &menu_saves[menu_state.save];
 }
 
+#if REGION <= REGION_JAPAN
 Bool carry_set_kind(struct task_work *work, struct task_motion *motion,
                     enum carry_kind kind)
 {
@@ -1035,3 +1055,5 @@ NJS_OBJECT *object_add_world(NJS_OBJECT *model, struct task *task, Sint32 flags)
     world_add(flags, task, object);
     return object;
 }
+
+#endif

@@ -98,6 +98,7 @@ KMINT32 kmiCopyToFrameBuffer(KMDWORD offset, KMDWORD *src, KMDWORD size)
         mask == 0) {
         kmiPurgeMemory((KMDWORD)src, size);
         dma_size = size & ~(CACHE_LINE - 1);
+#if REGION <= REGION_JAPAN
         while (kmiDMAtoTARequest(offset + TA_VIEW_64BIT, src, dma_size,
                                  DMA_SECOND_QUEUE | DMA_SOURCE_UP,
                                  &handle) == DMA_QUEUE_FULL) {
@@ -116,6 +117,17 @@ KMINT32 kmiCopyToFrameBuffer(KMDWORD offset, KMDWORD *src, KMDWORD size)
         }
 #else
         kmiDeviceExtension.frame_dma = *handle;
+#endif
+#else
+        if (dma_size != 0) {
+            while (kmiDMAtoTARequest(offset + TA_VIEW_64BIT, src, dma_size,
+                                     DMA_SECOND_QUEUE | DMA_SOURCE_UP,
+                                     &handle) == DMA_QUEUE_FULL) {
+            }
+            kmiDeviceExtension.frame_dma = *handle;
+        } else {
+            kmiDeviceExtension.frame_dma = 0;
+        }
 #endif
         if (size & (CACHE_LINE - 1)) {
             offset += dma_size;

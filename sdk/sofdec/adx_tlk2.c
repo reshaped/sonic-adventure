@@ -17,6 +17,10 @@
 #define ACX_NFILE 1
 #define ACX_OFST(no) (((no) + 1) * 2)
 
+#if REGION > REGION_JAPAN
+void ADXT_StartMem2(ADXT adxt, void *adxdat, Sint32 datlen);
+
+#endif
 /* start file fid of partition patid, an AFS archive's file table */
 void ADXT_StartAfs(ADXT adxt, Sint32 patid, Sint32 fid)
 {
@@ -83,6 +87,7 @@ void ADXT_StartFname(ADXT adxt, char *fname)
     ADXCRS_Unlock();
 }
 
+#if REGION <= REGION_JAPAN
 void ADXT_StartMem(ADXT adxt, void *adxdat)
 {
     SJ sj;
@@ -102,12 +107,45 @@ void ADXT_StartMem(ADXT adxt, void *adxdat)
     }
     ADXCRS_Unlock();
 }
+#else
+void ADXT_StartMem(ADXT adxt, void *adxdat)
+{
+    ADXT_StartMem2(adxt, adxdat, ADXT_MAX_DATASIZE);
+}
+
+/* start the datlen bytes of ADX data at adxdat */
+void ADXT_StartMem2(ADXT adxt, void *adxdat, Sint32 datlen)
+{
+    SJ sj;
+
+    ADXT_Stop(adxt);
+    ADXCRS_Lock();
+    sj = SJMEM_Create(adxdat, datlen);
+    if (sj == NULL) {
+        /* @bug logic: a failed SJMEM_Create unlocks twice, here and after the
+         * if (JSR at 0x8c65be98, JMP at 0x8c65beb8), as ADXT_StartAfs does
+         * after a failed ADXSTM_OpenRange */
+        ADXCRS_Unlock();
+        ADXERR_CallErrFunc("E8101207: can't create sj (ADXT_StartMem)\n");
+    } else {
+        adxt_start_sj(adxt, sj);
+        adxt->pmode = ADXT_PMODE_MEM;
+    }
+    ADXCRS_Unlock();
+}
+#endif
 
 /* start file no of the ACX archive at acx. a no outside the archive's files
  * stops the stream and starts nothing */
 void ADXT_StartMemIdx(ADXT adxt, void *acx, Sint32 no)
 {
     Sint32 *idx = acx;
+#if REGION > REGION_JAPAN
+    /* @hack spelling: top, acx as bytes in a local, where acx cast in the sum
+     * would do. it orders the argument copies of the prologue (MOV.L R5,@R15
+     * and MOV R4,R12 before MOV R6,R13 at 0x8c644a56) */
+    char *top = acx;
+#endif
     Sint32 ofst;
     char *adr;
     SJ sj;
@@ -118,7 +156,11 @@ void ADXT_StartMemIdx(ADXT adxt, void *acx, Sint32 no)
     }
     ADXCRS_Lock();
     ofst = ADX_SWAP32(idx[ACX_OFST(no)]);
+#if REGION <= REGION_JAPAN
     adr = (char *)acx + ofst;
+#else
+    adr = top + ofst;
+#endif
     sj = SJMEM_Create(adr, ADXT_MAX_DATASIZE);
     if (sj == NULL) {
         /* @bug logic: a failed SJMEM_Create unlocks twice, here and after the
@@ -133,4 +175,11 @@ void ADXT_StartMemIdx(ADXT adxt, void *acx, Sint32 no)
     ADXCRS_Unlock();
 }
 
+#if REGION <= REGION_JAPAN
 char *adxt_build = "\nADXT Ver.5.34 Build:Dec 03 1998 17:58:47\n";
+#else
+#define TEXT_1_LENGTH 42
+#include "sofdec/adx_tlk2/text.inc"
+
+char *adxt_build = TEXT_1;
+#endif

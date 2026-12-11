@@ -475,9 +475,15 @@ Sint32 vmsfs_mount(Sint32 drive)
     if (_vm->dynamic_work == 1) {
         return vmsfs_mount2(drive);
     }
+#if REGION <= REGION_JAPAN
     if (!drv->has_work) {
         return BUD_ERR_NO_DISK;
     }
+#else
+    if (!buVmsDrive[drive].has_work) {
+        return BUD_ERR_NO_DISK;
+    }
+#endif
     drv->progress = 1;
     drv->progress_max = buProgMaxTbl[drv->capacity][BUD_OP_MOUNT];
     cmd = &buVmsCmd[drive];
@@ -547,9 +553,15 @@ Sint32 vmsfs_mount2(Sint32 drive)
     struct vmsfs_drive *drv = &buVmsDrive[drive];
     struct vmsfs_command *cmd;
 
+#if REGION <= REGION_JAPAN
     if (!drv->has_work) {
         return BUD_ERR_NO_DISK;
     }
+#else
+    if (!buVmsDrive[drive].has_work) {
+        return BUD_ERR_NO_DISK;
+    }
+#endif
     drv->progress = 1;
     drv->progress_max = buProgMaxTbl[drv->capacity][BUD_OP_MOUNT];
     cmd = &buVmsCmd[drive];
@@ -611,6 +623,7 @@ Sint32 vmsfs_fgetinfo(Sint32 drive, const char *fname, BUS_FILEINFO *finfo)
     return BUD_ERR_OK;
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 vmsfs_format(Sint32 drive, const Uint8 *volume, Sint32 icon,
                     const BUS_TIME *time, Sint32 erase)
 {
@@ -736,6 +749,139 @@ Sint32 vmsfs_format(Sint32 drive, const Uint8 *volume, Sint32 icon,
     drv->sys_cached = 0;
     return load_caches(drive);
 }
+#else
+Sint32 vmsfs_format(Sint32 drive, const Uint8 *volume, Sint32 icon,
+                    const BUS_TIME *time, Sint32 erase)
+{
+    Sint32 i;
+    Sint32 result;
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    Sint32 user_blocks;
+    Sint32 dir_size;
+    Sint32 dir_block;
+    Sint32 fat_block;
+    Uint8 *blank;
+    const Uint8 *text;
+    Uint8 bcd[TIME_SIZE];
+    struct vmsfs_drive *drv = &buVmsDrive[drive];
+
+    if (!buVmsDrive[drive].has_work) {
+        return BUD_ERR_NO_DISK;
+    }
+    if (erase) {
+        drv->progress = 1;
+        drv->progress_max = buProgMaxTbl[drv->capacity][BUD_OP_FORMATDISK];
+    } else {
+        drv->progress = 1;
+        drv->progress_max = buProgMaxTbl[drv->capacity][BUD_OP_FORMATDISK] / 10;
+    }
+    if (!vmsio_ismount(drive)) {
+        return BUD_ERR_NO_DISK;
+    }
+    if (!buVmsDrive[drive].mounted) {
+        return BUD_ERR_NO_DISK;
+    }
+    blank = blank_blocks + (drive * BLOCK_SIZE);
+    memset(drv->sys, 0, BLOCK_SIZE);
+    result = vmsfs_write_retry(drive, drv->media->system_block, drv->sys);
+    if (result < 0) {
+        /* @hack redundant: the else after the return, which loads the next two
+         * calls' addresses into R3 (0x8c11ee96, 0x8c11eea4). without it, R2
+         * takes them and 6 of 373 words differ */
+        if (result == (Sint32)BUD_ERR_WRITE_ERROR) {
+            return BUD_ERR_ILLEGAL_DISK;
+        } else {
+            return BUD_ERR_NO_DISK;
+        }
+    }
+    /* @hack redundant: the else after the return, which loads admit_media's
+     * address into R3 (0x8c11eea4). without it, R2 takes it and 4 of 373 words
+     * differ */
+    if (vmsfs_mediainfo_retry(drive, drv->media) < 0) {
+        return BUD_ERR_NO_DISK;
+    } else if (admit_media(drv) < 0) {
+        return BUD_ERR_UNKNOWN_DISK;
+    }
+    drv->media->user_blocks = drv->media->spare_block;
+    memset(drv->sys, 0, BLOCK_SIZE);
+    memset(drv->sys + SYS_VOLUME, ' ', VOLUME_SIZE);
+    text = volume;
+    for (i = 0; i < VOLUME_SIZE; i++, text++) {
+        drv->sys[i + SYS_VOLUME] = *text;
+    }
+    pack_time(bcd, time);
+    for (i = 0; i < TIME_SIZE; i++) {
+        drv->sys[i + SYS_TIME] = bcd[i];
+    }
+    fat_block = drv->media->fat_block;
+    dir_block = drv->media->dir_block;
+    _vm->set_word(drv->sys, SYS_PARTITION, drv->media->partition);
+    drv->sys[SYS_ICON] = icon;
+    drv->sys[SYS_ICON + 1] = 0;
+    _vm->set_word(drv->sys, SYS_LAST_BLOCK, drv->media->last_block);
+    _vm->set_word(drv->sys, SYS_DIR_BLOCK, dir_block);
+    _vm->set_word(drv->sys, SYS_FAT_BLOCK, fat_block);
+    _vm->set_word(drv->sys, SYS_DIR_SIZE, drv->media->dir_size);
+    _vm->set_word(drv->sys, SYS_FAT_SIZE, drv->media->fat_size);
+    _vm->set_word(drv->sys, SYS_SPARE_BLOCK, drv->media->spare_block);
+    _vm->set_word(drv->sys, SYS_SPARE_SIZE, drv->media->spare_size);
+    _vm->set_word(drv->sys, SYS_EXEC_BLOCK, drv->media->exec_block);
+    _vm->set_word(drv->sys, SYS_EXEC_SIZE, drv->media->exec_size);
+    _vm->set_word(drv->sys, SYS_SYSTEM_BLOCK, drv->media->last_block);
+    memset(blank, 0, BLOCK_SIZE);
+    for (i = 0; i < drv->media->last_block; i++) {
+        if (erase) {
+            result = vmsfs_write_retry(drive, i, blank);
+        } else {
+            result = BUD_ERR_OK;
+        }
+        switch (result) {
+        case BUD_ERR_NO_DISK:
+            return BUD_ERR_NO_DISK;
+        case BUD_ERR_WRITE_ERROR:
+            fat_store(drive, i, FAT_BAD);
+            break;
+        default:
+            fat_store(drive, i, FAT_FREE);
+        }
+    }
+    /* @hack redundant: user_blocks, read and never used, which keeps
+     * fat_block at @(4,R15) and dir_block at @(8,R15) (0x8c64878c,
+     * 0x8c648792); without it, 100 of 405 words differ */
+    user_blocks = drv->media->user_blocks;
+    dir_size = drv->media->dir_size;
+    memset(drv->dir, 0, dir_size * BLOCK_SIZE);
+    rechain_dir(drive);
+    fat_store(drive, drv->media->system_block, FAT_LAST);
+    for (i = 0; i < drv->media->fat_size; i++) {
+        fat_store(drive, drv->media->fat_block + i, FAT_LAST);
+    }
+    /* this pass repeats the one above, and changes nothing */
+    fat_store(drive, drv->media->system_block, FAT_LAST);
+    /* @hack spelling: the pass written as a jump to its test, which puts
+     * volume at @(8,R15), icon at @(12,R15) and drv at @(4,R15) (0x8c64863a
+     * to 0x8c648642); as a for loop, 9 of 405 words differ */
+    i = 0;
+    goto refill_test;
+refill:
+    fat_store(drive, drv->media->fat_block + i, FAT_LAST);
+    i++;
+refill_test:
+    if (i < drv->media->fat_size) {
+        goto refill;
+    }
+    write_fat(drive);
+    /* the cache holds the format mark only while the system block is
+     * written. load_caches then reads every cache back from the card */
+    memset(drv->sys, FORMATTED, FORMATTED_SIZE);
+    write_system(drive);
+    memset(drv->sys, 0, FORMATTED_SIZE);
+    drv->fat_cached = 0;
+    drv->dir_cached = 0;
+    drv->sys_cached = 0;
+    return load_caches(drive);
+}
+#endif
 
 /* the highest block whose FAT word is mark among the directory blocks, else
  * among the spare blocks, or -1. it takes the directory to be the dir_size
@@ -1148,12 +1294,21 @@ Sint32 vmsfs_fclose(BUFILE file, Sint32 report)
         _vm->set_word(dir, DIR_FIRST_BLOCK, file->first_block);
         _vm->set_word(dir, DIR_BLOCKS, file->written);
         _vm->set_word(dir, DIR_HDROFS, file->hdrofs);
+#if REGION <= REGION_JAPAN
         for (i = 0; i < FNAME_SIZE; i++) {
             dir->fname[i] = file->fname[i];
         }
         for (i = 0; i < TIME_SIZE; i++) {
             dir->time[i] = file->time[i];
         }
+#else
+        for (i = 0; i < FNAME_SIZE; i++) {
+            ((Uint8 *)dir)[i + DIR_FNAME] = file->fname[i];
+        }
+        for (i = 0; i < TIME_SIZE; i++) {
+            ((Uint8 *)dir)[i + DIR_TIME] = file->time[i];
+        }
+#endif
         dir_touch(drive, file->slot);
         if ((result = flush_dir(drive)) < 0) {
             goto done;
@@ -1460,9 +1615,15 @@ Sint32 vmsfs_findnext(Sint32 drive, char *fname)
     Sint32 found;
     Sint32 i;
 
+#if REGION <= REGION_JAPAN
     if (!drv->has_work) {
         return BUD_ERR_NO_DISK;
     }
+#else
+    if (!buVmsDrive[drive].has_work) {
+        return BUD_ERR_NO_DISK;
+    }
+#endif
     if (!vmsio_isready(drive)) {
         vmsfs_unmount(drive);
         return BUD_ERR_NO_DISK;
@@ -1564,9 +1725,15 @@ Sint32 vmsfs_findnext_ex(Sint32 drive, char *fname, BUS_FILEINFO *finfo)
     Sint32 i;
     struct file_entry entry;
 
+#if REGION <= REGION_JAPAN
     if (!drv->has_work) {
         return BUD_ERR_NO_DISK;
     }
+#else
+    if (!buVmsDrive[drive].has_work) {
+        return BUD_ERR_NO_DISK;
+    }
+#endif
     if (!vmsio_isready(drive)) {
         vmsfs_unmount(drive);
         return BUD_ERR_NO_DISK;
@@ -1682,7 +1849,9 @@ Sint32 vmsfs_fdelete_ex(Sint32 drive, const char **fnames, Sint32 nfiles)
     Sint32 result;
     Sint32 i;
     Sint32 missing;
+#if REGION <= REGION_JAPAN
     const char **each;
+#endif
 
     drv->progress = 1;
     drv->progress_max = buProgMaxTbl[drv->capacity][BUD_OP_DELETEFILEEX];
@@ -1702,6 +1871,7 @@ Sint32 vmsfs_fdelete_ex(Sint32 drive, const char **fnames, Sint32 nfiles)
     if (buIsFormat(drive) < 0) {
         return BUD_ERR_UNFORMAT;
     }
+#if REGION <= REGION_JAPAN
     for (i = 0, each = fnames; i < nfiles; i++, each++) {
         if (check_name(drive, *each) < 0) {
             return BUD_ERR_CANNOT_DELETE;
@@ -1713,6 +1883,21 @@ Sint32 vmsfs_fdelete_ex(Sint32 drive, const char **fnames, Sint32 nfiles)
             missing = 1;
         }
     }
+#else
+    for (i = 0; i < nfiles; i++) {
+        if (check_name(drive, fnames[i]) < 0) {
+            return BUD_ERR_CANNOT_DELETE;
+        }
+    }
+    missing = 0;
+    for (i = 0; i < nfiles; i++) {
+        /* @hack redundant: result stored in the test, which nothing reads
+         * (as SA2's source) */
+        if ((result = delete_file(drive, fnames[i])) < 0) {
+            missing = 1;
+        }
+    }
+#endif
     if ((result = flush_dir(drive)) < 0) {
         return result;
     }
@@ -1763,7 +1948,11 @@ Sint32 vmsfs_frename(Sint32 drive, const char *from, const char *to)
     }
     dir = (struct dir_entry *)dir_slot(drive, slot);
     for (i = 0; i < FNAME_SIZE; i++) {
+#if REGION <= REGION_JAPAN
         dir->fname[i] = to[i];
+#else
+        ((Uint8 *)dir)[i + DIR_FNAME] = to[i];
+#endif
     }
     dir_touch(drive, slot);
     return flush_dir(drive);
@@ -1962,9 +2151,15 @@ Sint32 vmsfs_isformat(Sint32 drive)
     struct vmsfs_drive *drv = &buVmsDrive[drive];
     Sint32 i;
 
+#if REGION <= REGION_JAPAN
     if (!drv->has_work) {
         return BUD_ERR_NO_DISK;
     }
+#else
+    if (!buVmsDrive[drive].has_work) {
+        return BUD_ERR_NO_DISK;
+    }
+#endif
     if (!vmsio_isready(drive)) {
         vmsfs_unmount(drive);
         return BUD_ERR_NO_DISK;
@@ -2116,9 +2311,15 @@ static Sint32 check_links(Sint32 drive)
     for (i = 0; i < drv->media->last_block + 1; i++) {
         link = fat_fetch(drive, i);
         switch (link) {
+#if REGION <= REGION_JAPAN
         case FAT_LAST:
         case FAT_FREE:
         case FAT_BAD:
+#else
+        case FAT_FREE:
+        case FAT_BAD:
+        case FAT_LAST:
+#endif
             break;
         default:
             if (i < drv->media->user_blocks) {
@@ -2253,7 +2454,9 @@ static Sint32 rechain_dir(Sint32 drive)
     Uint16 next;
     Uint16 first;
     Sint32 count;
+#if REGION <= REGION_JAPAN
     Sint32 last;
+#endif
     Sint32 i;
     Sint32 result;
 
@@ -2272,6 +2475,7 @@ static Sint32 rechain_dir(Sint32 drive)
         block = next;
     }
     block = first;
+#if REGION <= REGION_JAPAN
     for (i = 0, last = count - 1; i < count; i++) {
         for (;;) {
             result =
@@ -2302,6 +2506,38 @@ static Sint32 rechain_dir(Sint32 drive)
             block = next;
         }
     }
+#else
+    for (i = 0; i < count; i++) {
+        for (;;) {
+            result =
+                vmsfs_write_retry(drive, block, drv->dir + (i * BLOCK_SIZE));
+            if (result == BUD_ERR_OK) {
+                break;
+            }
+            if (result == (Sint32)BUD_ERR_NO_DISK) {
+                return result;
+            }
+            fat_store(drive, block, FAT_BAD);
+            /* @bug logic: with no free block left, the -1 this returns
+             * becomes block 0xffff, which the loop writes next (MOV R0,R12 at
+             * 0x8c1212e0, EXTU.W R12,R5 at 0x8c1212b2) */
+            block = fat_find_dir_or_spare(drive, FAT_FREE);
+        }
+        if (i == 0) {
+            first = block;
+        }
+        fat_store(drive, block, FAT_LAST);
+        if (i != count - 1) {
+            /* @bug logic: with no free block left, the -1 this returns
+             * becomes 0xffff. fat_store links block to it, FAT_BAD's value,
+             * and the loop writes block 0xffff next (MOV.W R0,@R15 at
+             * 0x8c121300, BSR fat_store at 0x8c121306) */
+            next = fat_find_dir_or_spare(drive, FAT_FREE);
+            fat_store(drive, block, next);
+            block = next;
+        }
+    }
+#endif
     if (first != drv->media->dir_block) {
         _vm->set_word(drv->sys, SYS_DIR_BLOCK, first);
         write_fat(drive);
@@ -2428,6 +2664,7 @@ static Sint32 name_equal(const char *a, const char *b)
     return 1;
 }
 
+#if REGION <= REGION_JAPAN
 static void unpack_entry(Uint8 *raw, struct file_entry *entry)
 {
     Sint32 i;
@@ -2449,6 +2686,25 @@ static void unpack_entry(Uint8 *raw, struct file_entry *entry)
     entry->copyflag = raw[DIR_COPYFLAG];
     entry->hdrofs = _vm->get_word(raw, DIR_HDROFS);
 }
+#else
+static void unpack_entry(Uint8 *raw, struct file_entry *entry)
+{
+    Sint32 i;
+
+    entry->type = raw[0];
+    for (i = 0; i < FNAME_SIZE; i++) {
+        entry->fname[i] = raw[i + DIR_FNAME];
+    }
+    entry->fname[FNAME_SIZE] = 0;
+    for (i = 0; i < TIME_SIZE; i++) {
+        entry->time[i] = raw[i + DIR_TIME];
+    }
+    entry->first_block = _vm->get_word(raw, DIR_FIRST_BLOCK);
+    entry->blocks = _vm->get_word(raw, DIR_BLOCKS);
+    entry->copyflag = raw[DIR_COPYFLAG];
+    entry->hdrofs = _vm->get_word(raw, DIR_HDROFS);
+}
+#endif
 
 /* the directory slot of the file named fname, or -1. a slot found also has
  * its entry unpacked into entry */
@@ -2464,14 +2720,22 @@ static Sint32 find_file(Sint32 drive, const char *fname,
     for (i = 0; i < drv->media->user_blocks; i++, raw += DIR_ENTRY_SIZE) {
         type = *raw;
         switch (type) {
+#if REGION <= REGION_JAPAN
         case DIR_NONE:
             break;
+#endif
         case DIR_FILE:
         case DIR_EXEC:
             if (name_equal(fname, (char *)raw + DIR_FNAME)) {
                 unpack_entry(raw, entry);
                 return i;
             }
+#if REGION > REGION_JAPAN
+            break;
+        case DIR_NONE:
+            break;
+        default:
+#endif
             break;
         }
     }

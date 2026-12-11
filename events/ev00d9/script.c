@@ -10,13 +10,38 @@
 #include "shared/move.h"
 #include "shared/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 19
 #define TEXT_2_LENGTH 24
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 23
+#define TEXT_4_LENGTH 29
+#define TEXT_5_LENGTH 21
+#define TEXT_6_LENGTH 38
+#define TEXT_7_LENGTH 26
+#define TEXT_8_LENGTH 31
+#define TEXT_9_LENGTH 22
+#define TEXT_10_LENGTH 35
+#endif
 #include "ev00d9/script/text.inc"
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00d9_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev00d9_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev00d9_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev00d9_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev00d9_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev00d9_messages[TEXT_LANGUAGES] = {
+    ev00d9_japanese_messages, ev00d9_english_messages, ev00d9_french_messages,
+    ev00d9_spanish_messages, ev00d9_german_messages};
+
+#endif
 static struct task *ev00d9_frog = NULL;
 
 void ev00d9_script(int phase)
@@ -67,8 +92,13 @@ void ev00d9_script(int phase)
         event_move(ev00d9_frog, 568.39F, 26.23F, -820.04F, 556.44F, 36.61F,
                    -810.39F, 150);
         stream_request_music(MUSIC_SHELTER1);
+#if REGION <= REGION_JAPAN
         event_voice_play(1844);
         event_message_wait(1, TEXT_1);
+#else
+        event_voice_play(1344);
+        event_message_wait(1, ev00d9_messages[text_language][0]);
+#endif
         event_set_pos(event_get_player(0), 717.07F, 2.0F, -647.96F);
         event_set_ang(event_get_player(0), 0, 0x9b2e, 0);
         event_wait(1);
@@ -79,8 +109,13 @@ void ev00d9_script(int phase)
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x0019, 0x98c4, 0);
         event_camera_set_pos(EVENT_EASE_LINEAR, 150, 707.19F, 15.07F, -660.78F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 150, 0x0019, 0x98c4, 0);
+#if REGION <= REGION_JAPAN
         event_voice_play(1845);
         event_message_wait(0, TEXT_2);
+#else
+        event_voice_play(1345);
+        event_message_wait(0, ev00d9_messages[text_language][1]);
+#endif
         event_move_stop_all();
         event_kill_task(&ev00d9_frog);
         event_wait(70);

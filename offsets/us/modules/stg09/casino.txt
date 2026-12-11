@@ -1,0 +1,10 @@
+datum  casino_request  D  0x00000000  4
+datum  casino_rings_deposited  D  0x00000004  4
+datum  casino_fog  D  0x00000008  512
+datum  balls_textures  D  0x00000208  12
+datum  balls_texlist  D  0x00000214  8
+datum  balls_texanim  D  0x0000021c  20
+datum  balls_number  D  0x00000230  32
+datum  balls_colon  D  0x00000250  32
+text  TEXT_1  C  0x00000040  14
+text  TEXT_2  C  0x00000018  13

@@ -11,6 +11,7 @@
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_MODEL rocket_base_model;
 extern NJS_OBJECT rocket_tier_0_object;
 extern NJS_OBJECT rocket_tier_1_object;
@@ -20,6 +21,21 @@ extern NJS_OBJECT rocket_tier_4_object;
 extern NJS_OBJECT rocket_tier_5_object;
 extern NJS_OBJECT rocket_tier_6_object;
 extern NJS_OBJECT rocket_arm_object;
+#else
+/* the tiers and the arm are arrays of one object, as Ninja's exported
+ * models are. SHC 5.1 loads such an object's address and reads a member at
+ * its offset (MOV.L @(4,R4),R4 at 0x0c91439a), where it folds the offset
+ * into a lone object's address */
+extern NJS_MODEL rocket_base_model;
+extern NJS_OBJECT rocket_tier_0_object[];
+extern NJS_OBJECT rocket_tier_1_object[];
+extern NJS_OBJECT rocket_tier_2_object[];
+extern NJS_OBJECT rocket_tier_3_object[];
+extern NJS_OBJECT rocket_tier_4_object[];
+extern NJS_OBJECT rocket_tier_5_object[];
+extern NJS_OBJECT rocket_tier_6_object[];
+extern NJS_OBJECT rocket_arm_object[];
+#endif
 
 /* the ride's range for placement_try_leave_by, squared */
 #define ROCKET_RANGE (1010.0F * 1010.0F)
@@ -121,6 +137,7 @@ void twinkle_rocket_step(struct task *task)
  *
  * the eight arms turn with the ride, at their height. the four at quarter
  * turns rock one way, and the four between them the other */
+#if REGION <= REGION_JAPAN
 static void twinkle_rocket_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -199,6 +216,69 @@ static void twinkle_rocket_draw(struct task *task)
     njPopMatrix(1);
     njPopMatrix(1);
 }
+#else
+static void twinkle_rocket_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct rocket_extra *extra = task->extra;
+    Angle turn = extra->angs[ROCKET_TURNED];
+    Angle half = turn >> 1;
+    Angle ang;
+    Angle rock;
+
+    if (frame_step != 0) {
+        return;
+    }
+    njSetTexture(&obj_shareobj_texlist);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateZ, work->ang.z, ang);
+    TURN_VIA(njRotateX, work->ang.x, ang);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    draw_model(&rocket_base_model);
+    njTranslateV(NULL, (NJS_VECTOR *)rocket_tier_0_object->pos);
+    njPushMatrix(NULL);
+    TURN(njRotateY, turn);
+    draw_model(rocket_tier_0_object->model);
+    njPopMatrix(1);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, (NJS_VECTOR *)rocket_tier_1_object->pos);
+    TURN_VIA(njRotateY, -half, ang);
+    draw_model(rocket_tier_1_object->model);
+    njPopMatrix(1);
+    /* @hack spelling: tier 2 turned by ang, which TURN_VIA set to -half. the
+     * image reads it back from the frame (MOV.L @(4,R15),R3 at 0x0c9143ce);
+     * turned by -half, 17 of 349 instructions differ */
+    TIER(rocket_tier_2_object, ang);
+    TIER(rocket_tier_3_object, 0);
+    TIER(rocket_tier_4_object, half);
+    TIER(rocket_tier_5_object, half);
+    TIER(rocket_tier_6_object, 0);
+    njPushMatrix(NULL);
+    njTranslate(NULL, 0.0F, ROCKET_HEIGHT(work), 0.0F);
+    TURN(njRotateY, turn);
+    njPushMatrix(NULL);
+    TURN_VIA(njRotateZ, extra->angs[ROCKET_ROCKED], rock);
+    draw_tree(rocket_arm_object);
+    njPopMatrix(1);
+    /* @hack spelling: the second arm written out, which loads njRotateY's
+     * address into R9 after the arm's njPushMatrix (0x0c9144c4); as ARM, the
+     * load moves ahead of that call and 1 of 349 instructions differs */
+    njPushMatrix(NULL);
+    njRotateY(NULL, NJM_DEG_ANG(90));
+    TURN_VIA(njRotateZ, extra->angs[ROCKET_ROCKED], rock);
+    draw_tree(rocket_arm_object);
+    njPopMatrix(1);
+    ARM(rocket_arm_object, NJM_DEG_ANG(180), extra->angs[ROCKET_ROCKED], rock);
+    ARM(rocket_arm_object, NJM_DEG_ANG(270), extra->angs[ROCKET_ROCKED], rock);
+    ARM(rocket_arm_object, NJM_DEG_ANG(45), -extra->angs[ROCKET_ROCKED], rock);
+    ARM(rocket_arm_object, NJM_DEG_ANG(135), -extra->angs[ROCKET_ROCKED], rock);
+    ARM(rocket_arm_object, NJM_DEG_ANG(225), -extra->angs[ROCKET_ROCKED], rock);
+    ARM(rocket_arm_object, NJM_DEG_ANG(315), -extra->angs[ROCKET_ROCKED], rock);
+    njPopMatrix(1);
+    njPopMatrix(1);
+}
+#endif
 
 static void twinkle_rocket_destroy(struct task *task)
 {

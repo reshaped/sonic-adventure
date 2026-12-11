@@ -132,9 +132,15 @@ static struct collision_shape roll_shape = {
     0,
     NULL,
 };
+#if REGION <= REGION_JAPAN
 NJS_POINT3 pinball_ring_places[PINBALL_RING_PLACES] = {
 #include "stg09/roll/pinball_ring_places.inc"
 };
+#else
+Float pinball_ring_places[PINBALL_RING_PLACES][3] = {
+#include "stg09/roll/pinball_ring_places.inc"
+};
+#endif
 /* the symbols round each reel, 0 to 5. SYMBOL_AT is the symbol a reel at
  * angle ang shows in row. row is 1 for the upper row, 0 for the center and
  * -1 for the lower */
@@ -327,9 +333,15 @@ static void roll_pay(struct task_work *work)
 
     if (work->flags & ROLL_UNSCORED) {
         work->flags &= ~ROLL_UNSCORED;
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the line read through its address, as in roll_draw
          * (ADD #16,R0 at 0x0c90408a). read as found.line, 36 of 348 words
          * differ */
+#else
+        /* @hack spelling: the line read through its address, as in roll_draw
+         * (ADD #16,R0 at 0x0c903c9c). read as found.line, 39 of 445 words
+         * differ */
+#endif
         if (*(const Sint8 *const)&VARS(work)->found.line != ROLL_NONE) {
             if (!(casino_flags & ACT2_COUNTDOWNS)) {
                 work->timer = WIN_STEPS;
@@ -379,9 +391,15 @@ static void roll_pay(struct task_work *work)
                         ring =
                             task_create_child(TASK_WORK, ring_step, countdown)
                                 ->work;
+#if REGION <= REGION_JAPAN
                         ring->pos.x = pinball_ring_places[i].x;
                         ring->pos.y = pinball_ring_places[i].y;
                         ring->pos.z = pinball_ring_places[i].z;
+#else
+                        ring->pos.x = pinball_ring_places[i][0];
+                        ring->pos.y = pinball_ring_places[i][1];
+                        ring->pos.z = pinball_ring_places[i][2];
+#endif
                     }
                     pinball_give_rings(15);
                     break;

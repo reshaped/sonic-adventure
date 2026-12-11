@@ -72,7 +72,7 @@ build/engine/tests/pace: $(PACE_TESTED) src/system/port.h src/system/frame.h src
 		src/progress/recorder.h src/stage/stage.h sdk/include/ninja.h sdk/include/njtypes.h sdk/include/sg_xpt.h \
 		engine/dc/dreamcast.h engine/dc/sa_dc.h $(ENGINE_INCLUDE)/sa_engine.h engine/engine.mk $(ENGINE_CC)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -DNONMATCHING -I$(ENGINE_INCLUDE) -Iengine/dc -Isrc \
+	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -DNONMATCHING $(REGION_CPP) -I$(ENGINE_INCLUDE) -Iengine/dc -Isrc \
 		-idirafter sdk/include -o $@ $(PACE_TESTED)
 engine-test: engine-pace
 engine-pace: build/engine/tests/pace
@@ -92,7 +92,7 @@ build/engine/tests/save: $(SAVE_TESTED) src/save/save.h src/save/card.h src/save
 		sdk/include/sg_xpt.h sdk/include/shinobi.h sdk/include/machine.h engine/dc/dreamcast.h engine/engine.mk \
 		$(ENGINE_CC)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -Wno-unused-variable -DNONMATCHING -Isrc -idirafter sdk/include \
+	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -Wno-unused-variable -DNONMATCHING $(REGION_CPP) -Isrc -idirafter sdk/include \
 		-o $@ $(SAVE_TESTED)
 engine-test: engine-save
 engine-save: build/engine/tests/save
@@ -116,7 +116,7 @@ TEXTURE_TESTED := engine/tests/texture.c src/system/texture.c
 TEXTURE_OBJ := $(TEXTURE_TESTED:%.c=build/engine/tests/texture-obj/%.o)
 $(TEXTURE_OBJ): build/engine/tests/texture-obj/%.o: %.c engine/engine.mk $(ENGINE_CC)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -Wno-unused-variable -fno-pie -DNONMATCHING -Isrc -Imodules \
+	$(Q)$(CC) -std=gnu17 -Wall -Wextra -Werror -Wno-unused-variable -fno-pie -DNONMATCHING $(REGION_CPP) -Isrc -Imodules \
 		-idirafter sdk/include -MD -MP -MF $(@:.o=.d) -c -o $@ $<
 -include $(TEXTURE_OBJ:.o=.d)
 build/engine/tests/texture: $(TEXTURE_OBJ)
@@ -171,7 +171,7 @@ build/engine/tests/present: engine/tests/present.c src/system/present.c src/syst
 		$(PRESENT_FADE_STUBS) $(NATIVE_PRELUDE) engine/engine.mk $(ENGINE_CLANG)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
-		-Wno-missing-field-initializers -Wno-unused-variable -DNONMATCHING -include engine/native/prelude.h \
+		-Wno-missing-field-initializers -Wno-unused-variable -DNONMATCHING $(REGION_CPP) -include engine/native/prelude.h \
 		-I$(ENGINE_INCLUDE) -Isrc -I. -Ibuild/stub/src -idirafter sdk/include -MD -MP -MF $@.d -o $@ $<
 -include build/engine/tests/present.d
 engine-test: engine-present
@@ -191,7 +191,7 @@ build/engine/tests/animal: engine/tests/animal.c src/animal/animal.c src/system/
 		engine/engine.mk $(ENGINE_CLANG)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-unused-variable \
-		-Wno-unused-parameter -DNONMATCHING -include engine/native/prelude.h -I$(ENGINE_INCLUDE) -Isrc -I. \
+		-Wno-unused-parameter -DNONMATCHING $(REGION_CPP) -include engine/native/prelude.h -I$(ENGINE_INCLUDE) -Isrc -I. \
 		-idirafter sdk/include -MD -MP -MF $@.d -o $@ $< -lm
 -include build/engine/tests/animal.d
 engine-test: engine-animal
@@ -207,7 +207,7 @@ engine-animal: build/engine/tests/animal
 build/engine/tests/movie_dig: engine/tests/movie_dig.c src/progress/movie.c src/player/knuckles.h \
 		$(NATIVE_PRELUDE) engine/engine.mk $(ENGINE_CLANG)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -DNONMATCHING -include engine/native/prelude.h \
+	$(Q)$(NATIVE_CC) -std=gnu17 -g -Wall -Wextra -Werror -DNONMATCHING $(REGION_CPP) -include engine/native/prelude.h \
 		-I$(ENGINE_INCLUDE) -Isrc -Imodules -I. -idirafter sdk/include -MD -MP -MF $@.d -o $@ $<
 -include build/engine/tests/movie_dig.d
 engine-test: engine-movie-dig

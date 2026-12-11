@@ -13,7 +13,14 @@
 #define PERMIT_BITS 5
 #define TM_BIT 4
 
+#if REGION <= REGION_JAPAN
 const char *syBtCfggBuild = "\nsyBtCfg Ver 1.00 Build:Sep 29 1998 15:00:47\n";
+#else
+#define TEXT_1_LENGTH 45
+#include "shinobi/sybtcfg/text.inc"
+
+const char *syBtCfggBuild = TEXT_1;
+#endif
 
 Sint32 syBtCfgSet(Sint32 permit, void *work)
 {
@@ -93,6 +100,11 @@ copy:
             to = (char *)((Uint32)to - 1);
             --settings;
         }
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a goto to the next statement, ahead of the write */
+        goto write;
+    write:
+#endif
         result = fmMngWrite(CFG_PACKET, packet);
         if (result != 0) {
             return SYD_BT_CFG_ERR;

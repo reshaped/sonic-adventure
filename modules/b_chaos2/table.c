@@ -11,6 +11,9 @@
 #include "draw/tree.h"
 #include "object/common.h"
 #include "object/placement.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -141,6 +144,11 @@ static void table_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     if (placement_try_leave(task)) {
         return;
     }

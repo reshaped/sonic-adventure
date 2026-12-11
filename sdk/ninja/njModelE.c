@@ -644,9 +644,15 @@ static struct vertex_packet *draw_tex_strips(NJS_MESHSET *meshset)
         if (0) {
             count_mask = pcw = left;
         }
+#if REGION <= REGION_JAPAN
         given += left;
         x = *field++;
         sent += left;
+#else
+        sent += left;
+        given += left;
+        x = *field++;
+#endif
         y = *field++;
         left--;
         reciprocal_z = *field++;
@@ -735,6 +741,13 @@ static struct vertex_packet *draw_tex_triangles(NJS_MESHSET *meshset)
             v = (uv++)->tex.v * TEX_SCALE;
             PUT_TEX(queue, KM_VERTEXPARAM_NORMAL, x, y, reciprocal_z, u, v,
                     intensity);
+#if REGION > REGION_JAPAN
+            /* @hack spelling: PUT_TEX written out for the second corner,
+             * its step over the packet taken before the corner is read, which
+             * schedules the corner's intensity (FMOV.S @R4,FR6 at 0x8c60f3a8)
+             * ahead of u's FMUL; through PUT_TEX, 2 of 162 words differ */
+            queue += 7;
+#endif
             field = (Float *)v1;
             x = *field++;
             y = *field++;
@@ -742,8 +755,21 @@ static struct vertex_packet *draw_tex_triangles(NJS_MESHSET *meshset)
             intensity = *field;
             u = uv->tex.u * TEX_SCALE;
             v = (uv++)->tex.v * TEX_SCALE;
+#if REGION <= REGION_JAPAN
             PUT_TEX(queue, KM_VERTEXPARAM_NORMAL, x, y, reciprocal_z, u, v,
                     intensity);
+#else
+            *--queue = intensity;
+            *--queue = v;
+            *--queue = u;
+            *--queue = reciprocal_z;
+            *--queue = y;
+            *--queue = x;
+            --queue;
+            *(Uint32 *)queue = KM_VERTEXPARAM_NORMAL;
+            prefetch(queue);
+            queue += 8;
+#endif
             field = (Float *)v2;
             x = *field++;
             y = *field++;
@@ -1103,6 +1129,7 @@ struct vertex_packet *njDrawNearClipTexture(struct projected_point *v0,
         for (; i < 3; last = i, i++) {
             previous = &input[last];
             current = &input[i];
+#if REGION <= REGION_JAPAN
             /* @hack redundant: a store to previous that never runs, which
              * forms previous's address in R13, then current's in R10
              * (0x8c62a508 to 0x8c62a526); without it, the two trade and 33 of
@@ -1128,6 +1155,30 @@ struct vertex_packet *njDrawNearClipTexture(struct projected_point *v0,
                     ((current->intensity - previous->intensity) * t);
                 count++;
             }
+#else
+            /* @hack spelling: the last corner's view_z read by its index, as
+             * in clip_solid_triangle, which forms input[last]'s address in
+             * R13 for the test (0x8c60fa50 to 0x8c60fa66 in 1ST_READ.BIN);
+             * through previous, 31 of 472 words differ */
+            if ((input[last].view_z <= 1.0F) ^ (current->view_z <= 1.0F)) {
+                t = (1.0F - previous->view_z) /
+                    (current->view_z - previous->view_z);
+                view_x = previous->view_x +
+                         ((current->view_x - previous->view_x) * t);
+                view_y = previous->view_y +
+                         ((current->view_y - previous->view_y) * t);
+                out = &output[count];
+                out->x = (view_x * calc.projection_x) + calc.center_x;
+                out->y = (view_y * calc.projection_y) + calc.center_y;
+                out->reciprocal_z = 1.0F;
+                out->u = previous->u + ((current->u - previous->u) * t);
+                out->v = previous->v + ((current->v - previous->v) * t);
+                out->intensity =
+                    previous->intensity +
+                    ((current->intensity - previous->intensity) * t);
+                count++;
+            }
+#endif
             /* @hack redundant: current set to &input[i] again, which forms its
              * address once more, in R13, ahead of the view_z test (0x8c62a5d4
              * to 0x8c62a5e2); without it, SHC keeps the one from the loop's
@@ -1196,6 +1247,16 @@ struct vertex_packet *njDrawNearClipTexture(struct projected_point *v0,
             intensity = corner->intensity;
             u = corner->u * TEX_SCALE;
             v = corner->v * TEX_SCALE;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: stores to y and x that never run, which load
+             * y, 1/z, u and intensity into FR5, FR6, FR7 and FR8 (0x8c60fba0
+             * to 0x8c60fbac); without them, intensity takes FR5 and 9 of 472
+             * words differ */
+            if (0) {
+                y = x;
+                x = reciprocal_z;
+            }
+#endif
             PUT_TEX(queue, KM_VERTEXPARAM_NORMAL, x, y, reciprocal_z, u, v,
                     intensity);
         }
@@ -1855,6 +1916,9 @@ void _njEasyDrawModel(NJS_MODEL *model)
     register Float color_scale;
     register Uint16 id;
     Float bound;
+#if REGION > REGION_JAPAN
+    Float screen_center_x;
+#endif
     register Uint32 area;
     register struct projected_point *points;
 
@@ -1873,7 +1937,16 @@ void _njEasyDrawModel(NJS_MODEL *model)
         projection_x = _nj_screen_.dist * _nj_scr_aspect_x_;
         projection_y = _nj_screen_.dist * _nj_scr_aspect_y_;
         inverse_z = 1.0F / (center.z + r);
+#if REGION <= REGION_JAPAN
         bound = (projection_x * (center.x - r) * inverse_z) + _nj_screen_.cx;
+#else
+        /* @hack spelling: screen_center_x set inside the first sum with a
+         * comma, as _njSimpleCalcModel does, and read by the right bound; with
+         * _nj_screen_.cx read in each sum, center.x and cx trade FR10 and FR9
+         * and 8 of its 444 instructions differ */
+        bound = (projection_x * (center.x - r) * inverse_z) +
+                (screen_center_x = _nj_screen_.cx, screen_center_x);
+#endif
         /* @hack redundant: a store to projection_x that never runs, which
          * loads center.x into FR10 and the screen's cx into FR9, and takes
          * this bound in FR8 (0x8c62b410, 0x8c62b420, 0x8c62b42c); without
@@ -1884,7 +1957,11 @@ void _njEasyDrawModel(NJS_MODEL *model)
         if (bound > _nj_2d_clip_[1].x) {
             return;
         }
+#if REGION <= REGION_JAPAN
         bound = (projection_x * (center.x + r) * inverse_z) + _nj_screen_.cx;
+#else
+        bound = (projection_x * (center.x + r) * inverse_z) + screen_center_x;
+#endif
         if (bound < _nj_2d_clip_[0].x) {
             return;
         }

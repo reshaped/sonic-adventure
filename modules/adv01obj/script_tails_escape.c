@@ -52,6 +52,9 @@ static void script_tails_escape_step(int seq)
         break;
     case 6:
         playable_unlock(CHARACTER_AMY);
+#if REGION > REGION_JAPAN
+        player_suspend(0);
+#endif
         break;
     case 7:
         playable_unlock(CHARACTER_E102);

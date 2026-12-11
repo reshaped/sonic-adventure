@@ -13,7 +13,13 @@ int staff_roll_start(void *unused);
  * ends, and OVERLAY_RESET on the pads' quit, as pad_quit_pressed reports
  * it. both ends run staff_roll_end */
 int staff_roll_step(void *unused);
+#if REGION <= REGION_JAPAN
 /* stop the music, destroy every task and release every texture */
 void staff_roll_end(void *unused);
+#else
+/* stop the music, destroy every task and release every texture. returns
+ * FALSE, the draw_off it leaves */
+int staff_roll_end(void *unused);
+#endif
 
 #endif

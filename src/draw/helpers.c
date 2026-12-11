@@ -89,6 +89,7 @@ void point_toward(NJS_POINT3 *start, NJS_POINT3 *target, Float distance,
     }
 }
 
+#if REGION <= REGION_JAPAN
 Bool spheres_overlap(NJS_POINT3 *center1, NJS_POINT3 *center2, Float radius1,
                      Float radius2)
 {
@@ -104,6 +105,23 @@ Bool spheres_overlap(NJS_POINT3 *center1, NJS_POINT3 *center2, Float radius1,
     spheres[1].r = radius2;
     return njCollisionCheckSS(&spheres[0], &spheres[1]);
 }
+#else
+Bool spheres_overlap(NJS_POINT3 *center1, Float radius1, NJS_POINT3 *center2,
+                     Float radius2)
+{
+    NJS_SPHERE spheres[2];
+
+    spheres[0].c.x = center1->x;
+    spheres[0].c.y = center1->y;
+    spheres[0].c.z = center1->z;
+    spheres[0].r = radius1;
+    spheres[1].c.x = center2->x;
+    spheres[1].c.y = center2->y;
+    spheres[1].c.z = center2->z;
+    spheres[1].r = radius2;
+    return njCollisionCheckSS(&spheres[0], &spheres[1]);
+}
+#endif
 
 Angle angle_forward_distance(Angle angle, Angle target)
 {

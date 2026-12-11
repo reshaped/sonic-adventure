@@ -316,6 +316,7 @@ static void up_arm_reset(struct task *task)
 /* play the arm's action out and back until it bursts, and move each shape to
  * its node. once a shape is hurt, release E-102's lock-on and burst. the
  * pieces fly for BURST_STEPS steps */
+#if REGION <= REGION_JAPAN
 static void up_arm_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -495,6 +496,160 @@ static void up_arm_run(struct task *task)
     }
     collision_register(work);
 }
+#else
+static void up_arm_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct collision_work *collision = work->collision;
+    Angle ang;
+    struct up_arm_burst *burst = VARS(work)->burst;
+    struct up_arm_piece *piece;
+    NJS_VECTOR point;
+    int i;
+
+    if (work->submode == ARM_GONE) {
+        return;
+    }
+    if (work->submode == ARM_OUT) {
+        VARS(work)->frame += FRAME_OUT_SPEED;
+        if (VARS(work)->frame >= FRAME_LAST) {
+            VARS(work)->frame = FRAME_LAST;
+            work->submode = ARM_AT_END;
+            work->timer = 0;
+            sound_play(SE_ARM, 0, 0, 0);
+        }
+    } else if (work->submode == ARM_AT_END) {
+        if (TASK_TIMER(work) > up_arm_end_hold) {
+            work->submode = ARM_BACK;
+        } else {
+            work->timer++;
+        }
+    } else if (work->submode == ARM_BACK) {
+        VARS(work)->frame -= FRAME_BACK_SPEED;
+        if (VARS(work)->frame < 0.0F) {
+            VARS(work)->frame = 0.0F;
+            work->submode = ARM_AT_START;
+            work->timer = 0;
+            sound_stop_id((int)task);
+        }
+    } else if (work->submode == ARM_AT_START) {
+        if (TASK_TIMER(work) > up_arm_start_hold) {
+            work->submode = ARM_OUT;
+        } else {
+            work->timer = work->timer + 1;
+        }
+    }
+    njPushMatrix(&_unit_matrix_);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    njScale(NULL, VARS(work)->scale, VARS(work)->scale, VARS(work)->scale);
+    pose_action(NULL, up_arm_action, VARS(work)->frame, NODE_LAST, NULL);
+    pose_get_matrix(NODE_HAND_PARENT, NULL);
+    /* @hack redundant: two calls that never run; without them, up_arm.c's
+     * code runs 32 bytes short */
+    if (0) {
+        njCalcPoint(NULL, &up_arm_node_point, &collision->shapes[0].center);
+        njCalcPoint(NULL, &up_arm_node_point, &collision->shapes[0].center);
+    }
+    njCalcPoint(NULL, &up_arm_node_point, &collision->shapes[0].center);
+    pose_get_matrix(NODE_CLAW_2, NULL);
+    njCalcPoint(NULL, &up_arm_node_point, &collision->shapes[1].center);
+    pose_get_matrix(NODE_CLAW_1, NULL);
+    njCalcPoint(NULL, &up_arm_node_point, &collision->shapes[2].center);
+    pose_get_matrix(NODE_CLAW_0, NULL);
+    njCalcPoint(NULL, &up_arm_node_point, &collision->shapes[3].center);
+    if ((work->flags & COLLISION_DAMAGED) && !(work->tick & ARM_BURST)) {
+        sound_stop_id((int)task);
+        lockon_release(task);
+        collision->shapes[0].levels |= SHAPE_GUARD;
+        work->tick |= ARM_BURST;
+        work->submode = ARM_BURSTING;
+        work->timer = 0;
+        burst->timer = 0;
+        collision->shapes[1].flags |= SHAPE_OFF;
+        collision->shapes[2].flags |= SHAPE_OFF;
+        collision->shapes[3].flags |= SHAPE_OFF;
+        bomb_create(&collision->shapes[0].center, VARS(work)->scale * 2.7F);
+        sound_play(SE_BURST, 0, 0, 0);
+        piece = burst->pieces;
+        (void)up_arm_parts->node;
+        do {
+        } while (0);
+        for (i = 0; i < PIECES; i++) {
+            pose_get_matrix(up_arm_parts[i].node, &piece->matrix);
+            piece->pos = up_arm_piece_start;
+            /* the hand flies up, spinning at random. each claw flies up too,
+             * and out along its offset from the hand, spinning about z */
+            if (i == 0) {
+                piece->speed.x = 0.0F;
+                piece->speed.y = VARS(work)->scale * PIECE_LIFT;
+                piece->speed.z = 0.0F;
+                piece->spin.x = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 1024.0F;
+                piece->spin.y = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 1024.0F;
+                piece->spin.z = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 1024.0F;
+            } else {
+                pose_get_matrix(up_arm_parts[0].node, NULL);
+                njCalcVector(NULL, (NJS_VECTOR *)up_arm_parts[i].object->pos,
+                             &point);
+                piece->speed.x = point.x * 0.07F;
+                piece->speed.y =
+                    (point.y * 0.07F) + (VARS(work)->scale * PIECE_LIFT);
+                piece->speed.z = point.z * 0.07F;
+                piece->spin.x = 0;
+                piece->spin.y = 0;
+                piece->spin.z = 0x400;
+            }
+            piece->ang = up_arm_piece_ang;
+            piece = piece + 1;
+        }
+    }
+    njPopMatrix(1);
+    if (work->submode == ARM_BURSTING) {
+        if (burst->timer == up_arm_blast_step) {
+            bomb_create(&collision->shapes[0].center, VARS(work)->scale * 2.1F);
+            /* @hack redundant: a call that never runs; without it, 431 words
+             * of up_arm.c's code differ */
+            if (0U) {
+                sound_play(SE_BLAST, 0, 0, 0);
+            }
+            sound_play(SE_BLAST, 0, 0, 0);
+        }
+        burst->timer++;
+        if (burst->timer >= BURST_STEPS) {
+            work->submode = ARM_GONE;
+        }
+        piece = burst->pieces;
+        for (i = 0; i < PIECES; i++) {
+            njAddVector(&piece->pos, &piece->speed);
+            piece->speed.y -= PIECE_GRAVITY;
+            piece->ang.x += piece->spin.x;
+            piece->ang.y += piece->spin.y;
+            piece->ang.z += piece->spin.z;
+            piece->speed.x *= PIECE_SPEED_KEPT;
+            piece->speed.y *= PIECE_SPEED_KEPT;
+            piece->speed.z *= PIECE_SPEED_KEPT;
+            piece->spin.x *= PIECE_SPIN_KEPT;
+            piece->spin.y *= PIECE_SPIN_KEPT;
+            piece->spin.z *= PIECE_SPIN_KEPT;
+            if (up_arm_smoke_odds > rand() * RAND_SCALE) {
+                njPushMatrix(&_unit_matrix_);
+                njTranslateV(NULL, &piece->pos);
+                memcpy(&up_arm_matrix, piece->matrix, sizeof(NJS_MATRIX));
+                njMultiMatrix(NULL, &up_arm_matrix);
+                njCalcPoint(NULL, &up_arm_smoke_point, &point);
+                njPopMatrix(1);
+                up_arm_smoke.scale = VARS(work)->scale * 5.0F;
+                up_arm_smoke.speed = piece->speed;
+                up_arm_smoke.pos = point;
+                dust_create_from(&up_arm_smoke);
+            }
+            piece++;
+        }
+        work->timer++;
+    }
+    collision_register(work);
+}
+#endif
 
 static void up_arm_draw(struct task *task)
 {

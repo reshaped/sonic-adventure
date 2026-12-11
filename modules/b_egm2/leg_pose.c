@@ -187,6 +187,7 @@ void egg_walker_leg_copies_init(void)
 
     for (i = 0; i < LEGS; i++) {
         copy = &leg_copies[i];
+#if REGION <= REGION_JAPAN
         copy->root = heap_alloc(sizeof(struct copy_node));
         copy_tree(copy->root, leg_models[i], 1);
         pose = &copy->pose;
@@ -194,6 +195,21 @@ void egg_walker_leg_copies_init(void)
         pose->ang1 = copy->root->child->child->ang;
         pose->ang2 = copy->root->child->child->child->sibling->child->ang;
         pose->pos = copy->root->child->child->child->sibling->child->child->pos;
+#else
+        /* @hack spelling: the root and the pose reached through
+         * leg_copies[i], not copy, which reaches the root through the loop's
+         * cursor (R14, 0x0c9048ce) and keeps copy in R10 (MOV R14,R10 at
+         * 0x0c9048c6); through copy, 18 of 156 words differ */
+        leg_copies[i].root = heap_alloc(sizeof(struct copy_node));
+        copy_tree(leg_copies[i].root, leg_models[i], 1);
+        pose = &leg_copies[i].pose;
+        pose->ang0 = leg_copies[i].root->child->ang;
+        pose->ang1 = leg_copies[i].root->child->child->ang;
+        pose->ang2 =
+            leg_copies[i].root->child->child->child->sibling->child->ang;
+        pose->pos =
+            leg_copies[i].root->child->child->child->sibling->child->child->pos;
+#endif
         for (j = 0; j < 3; j++) {
             pose->rest_ang0[j] = pose->ang0[j];
             pose->rest_ang1[j] = pose->ang1[j];
@@ -237,15 +253,27 @@ static void copy_tree(struct copy_node *node, NJS_OBJECT *object, int top)
 void egg_walker_leg_copies_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION > REGION_JAPAN
+    struct egg_walker *boss = task->extra;
+#endif
     Angle angle;
     int i;
     struct leg_copy *copy;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a never-run store through the boss's record, which
+     * keeps the image's unused load of task->extra (0x0c904b0e); without
+     * it, 113 of 118 words differ */
+    if (0) {
+        boss->health = 0.0F;
+    }
+#endif
     njPushMatrix(0);
     njTranslateV(0, &work->pos);
     TURN_VIA(njRotateY, 0x8000 - work->ang.y, angle);
     njPushMatrix(0);
     njMultiMatrix(0, egg_walker_body_matrix());
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run store of 0 to i, which keeps 0 in R10 across
      * both loops (0x0c904ecc); without it, the function saves one register
      * fewer, runs 6 bytes short, draw_copy after it moves, and 129 of 133 words
@@ -253,6 +281,7 @@ void egg_walker_leg_copies_draw(struct task *task)
     if (0) {
         i = 0;
     }
+#endif
     for (i = 0; i < LEGS; i++) {
         copy = &leg_copies[i];
         if (copy->shown) {
@@ -415,6 +444,16 @@ void egg_walker_leg_shapes_lift(struct task_work *work)
     rise = 0.0F;
 #endif
     switch (pose_mode) {
+#if REGION > REGION_JAPAN
+    case POSE_IDLE:
+        return;
+    case POSE_ALL:
+        return;
+        /* @hack redundant: a break after the return, which gives the rise's
+         * RAISE_STEPS - remaining R0 (MOV #40,R0 at 0x0c905226); without it,
+         * it takes R2 and 3 of 133 words differ */
+        break;
+#endif
     case POSE_RAISE:
         /* each rise multiplies by an inverse step count. SHC folds this
          * product to the image's 0.87499994, and LEG_RISE / RAISE_STEPS to
@@ -433,10 +472,12 @@ void egg_walker_leg_shapes_lift(struct task_work *work)
             rise = 0.0F;
         }
         break;
+#if REGION <= REGION_JAPAN
     case POSE_IDLE:
         return;
     case POSE_ALL:
         return;
+#endif
     }
     for (i = 0; i < LEGS; i++) {
         copy = &leg_copies[i];
@@ -506,12 +547,21 @@ static int choose_legs(struct egg_walker *boss)
     case 4:
         total = count = 1;
         break;
+#if REGION <= REGION_JAPAN
     case 2:
     case 3:
         total = count = 2;
         break;
     case 0:
     case 1:
+#else
+    case 3:
+    case 2:
+        total = count = 2;
+        break;
+    case 1:
+    case 0:
+#endif
         total = count = 3;
         break;
     }
@@ -675,12 +725,14 @@ void egg_walker_close(struct task *task)
         work->submode = CLOSE_RECOVERING;
         break;
     case CLOSE_RECOVERING:
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a never-run store of 1 to cockpit_hit, which gives
          * the constant 1, not 4, the image's R10 (0x0c9059c2, 0x0c9059c6);
          * without it, the two trade and 17 of 528 words differ */
         if (0) {
             cockpit_hit = 1;
         }
+#endif
         current_action = boss->motion.current;
         if (current_action == EGG_WALKER_ACTION_STAND) {
             work->submode = MODE_DONE;
@@ -709,6 +761,7 @@ void egg_walker_close(struct task *task)
         if (cockpit_hit) {
             if (boss->health <= 0.0F) {
                 if (work->mode != EGG_WALKER_DEFEAT) {
+#if REGION <= REGION_JAPAN
                     /* @hack spelling: boss_next_mode set inside the expression
                      * that sets boss_last_mode, which puts boss_next_mode's
                      * address in R11 and boss_last_mode's in R12, and their
@@ -716,6 +769,10 @@ void egg_walker_close(struct task *task)
                      * statements, the two trade and 10 of 528 words differ */
                     boss_last_mode =
                         (boss_next_mode = EGG_WALKER_DEFEAT, work->mode);
+#else
+                    boss_next_mode = EGG_WALKER_DEFEAT;
+                    boss_last_mode = work->mode;
+#endif
                 }
             } else {
                 if (boss->health == 1.0F) {
@@ -757,6 +814,14 @@ void egg_walker_close(struct task *task)
             }
         }
     }
+#if REGION > REGION_JAPAN
+    /* @hack redundant: an empty do-while (0), which gives both loops over
+     * the legs US's entry, their base worked out once from boss+0x90 and
+     * copied to the cursor (0x0c905774 to 0x0c90577e); without it, 156 of
+     * 692 words differ */
+    do {
+    } while (0);
+#endif
 }
 
 /* turn each glowing leg whose shape was hurt this step to LEG_FADE. each
@@ -776,10 +841,20 @@ static void take_leg_hits(struct task *task)
     motion = task->extra;
     boss = (struct egg_walker *)motion;
     for (i = 0; i < LEGS; i++) {
+#if REGION <= REGION_JAPAN
         hit = work->collision->shapes + i + PART_LEGS;
+#else
+        hit = &work->collision->shapes[i + PART_LEGS];
+#endif
         switch (boss->legs[i]) {
         case LEG_NONE:
             break;
+#if REGION > REGION_JAPAN
+        case LEG_SELECTED:
+            break;
+        case LEG_FADE:
+            break;
+#endif
         case LEG_GLOW:
             if (hit->levels & SHAPE_HURT) {
                 egg_walker_smoke_hold();
@@ -792,10 +867,12 @@ static void take_leg_hits(struct task *task)
                 boss->legs[i] = LEG_FADE;
             }
             break;
+#if REGION <= REGION_JAPAN
         case LEG_SELECTED:
             break;
         case LEG_FADE:
             break;
+#endif
         }
     }
 }
@@ -821,11 +898,18 @@ static int take_cockpit_hit(struct task *task)
         bomb_create(&player_work[0]->pos, 0.5F);
         player_turn_to_world(player_work[0], &bounce);
 
+#if REGION <= REGION_JAPAN
         /* @hack spelling: x read through bounce's address, which gives each
          * component a pool word of its own (0x0c906118 to 0x0c906120). read
          * as bounce.x, SHC holds the vector's address in R13 and 7 of 75
          * words differ */
         player_set_speed(0, (&bounce)->x, bounce.y, bounce.z);
+#else
+        /* @hack spelling: x read through a cast of bounce's address, which
+         * gives each component a pool word of its own. read as bounce.x,
+         * SHC 5.1 holds the vector's address in R13 */
+        player_set_speed(0, *(Float *)&bounce, bounce.y, bounce.z);
+#endif
         work->collision->shapes[PART_COCKPIT].levels &= ~SHAPE_GUARD;
         work->collision->shapes[PART_COCKPIT].levels |= SHAPE_GUARD;
         return 1;
@@ -886,8 +970,13 @@ void egg_walker_legs_rest(void)
     blend_left = BLEND_STEPS;
     for (i = 0; i < LEGS; i++) {
         copy = &leg_copies[i];
+#if REGION <= REGION_JAPAN
         copy->shown = 1;
         pose = &copy->pose;
+#else
+        pose = &copy->pose;
+        copy->shown = 1;
+#endif
         copy->blending = 1;
         clear_steps(pose);
         for (j = 0; j < 3; j++) {

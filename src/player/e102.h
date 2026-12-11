@@ -19,8 +19,13 @@ struct lockon_strip {
     NJS_POINT3COL lines; /* built from the tables, on the heap */
 };
 
+#if REGION <= REGION_JAPAN
 /* E-102's modes, in work->mode. e102_mode_names, in e102.c, names the
  * first 47 in this order */
+#else
+/* E-102's modes, in work->mode. e102_mode_names, in Japan's e102.c, names the
+ * first 47 in this order */
+#endif
 enum e102_mode {
     E102_INIT,
     E102_STAND,

@@ -10,11 +10,24 @@
 #include "minicart/e_cart.h"
 #include "minicart/shareobj_textures.h"
 #include "object/placement.h"
+#if REGION <= REGION_JAPAN
 #include "sound/sound.h"
+#else
+#include "player/player.h"
+#include "sound/sound.h"
+#include "sound/stream.h"
+#include "stage/stage.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT cart_jump_panel_object;
+#else
+/* as an array, as Ninja exports its objects, so the model is read at 4 past
+ * the object's address */
+extern NJS_OBJECT cart_jump_panel_object[];
+#endif
 
 /* a panel throws at scl.x, or at JUMP_SPEED where scl.x is below 0.1. it
  * throws up at scl.y times that, or at JUMP_RATE times it where scl.y is
@@ -30,6 +43,18 @@ extern NJS_OBJECT cart_jump_panel_object;
 /* the scroll wraps past SCROLL_WRAP, a texture's span in v */
 #define SCROLL_WRAP 256.0F
 
+#if REGION > REGION_JAPAN
+/* a throw of player 0 has the character call out, unless a call came
+ * within VOICE_GAP steps of the time before */
+#define VOICE_GAP 10.0F
+#define VOICE_SONIC 0x72f
+#define VOICE_TAILS 0x70a
+#define VOICE_KNUCKLES 0x6fd
+#define VOICE_AMY 0x6c4
+#define VOICE_E102 0x6e9
+#define VOICE_BIG 0x6e4
+
+#endif
 /* half a turn, in angle units */
 #define HALF_TURN 0x8000
 
@@ -85,6 +110,11 @@ static Sint16 cart_jump_panel_v[ARROW_UVS] = {
 
 /* the record of the panel whose step runs, which the scroll reads */
 static struct arrow_scroll *cart_jump_panel_arrows;
+#if REGION > REGION_JAPAN
+/* time_steps when a throw last had player 0 call out. US 1.005 gives it an
+ * initializer, which puts it in D */
+static int cart_jump_panel_voiced = 0;
+#endif
 
 void cart_jump_panel_step(struct task *task)
 {
@@ -155,7 +185,11 @@ static void cart_jump_panel_draw(struct task *task)
     TURN_VIA(njRotateX, work->ang.x, ang);
     TURN_VIA(njRotateY, work->ang.y, ang);
     njSetTexture(&obj_shareobj_texlist);
+#if REGION <= REGION_JAPAN
     draw_tree(&cart_jump_panel_object);
+#else
+    draw_tree(cart_jump_panel_object);
+#endif
     njPopMatrix(1);
 }
 
@@ -163,20 +197,31 @@ static void cart_jump_panel_draw(struct task *task)
 static struct arrow_scroll *cart_jump_panel_alloc(void)
 {
     struct arrow_scroll *scroll;
+#if REGION <= REGION_JAPAN
     /* @hack type: i, an int against sizeof's unsigned, which the NOLINT
      * below admits. the loop's cursor then starts as 0 plus the record, in R4
      * (0x0c9148f4, 0x0c9148f8); as a Uint32, R4 takes the record itself and
      * 16 of 23 words differ */
+#else
+    Uint8 *bytes;
+#endif
     int i;
 
     /* @hack redundant: the empty test, which writes the image's TST R0,R0
      * (0x0c9148fc); without it, 17 of 23 words differ */
     if ((scroll = heap_alloc(sizeof(*scroll))) == NULL) {
     }
+#if REGION <= REGION_JAPAN
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*scroll); i++) {
         ((Uint8 *)scroll)[i] = 0;
     }
+#else
+    bytes = (Uint8 *)scroll;
+    for (i = 0; i < (int)sizeof(*scroll); i++) {
+        bytes[i] = 0;
+    }
+#endif
     return scroll;
 }
 
@@ -185,6 +230,7 @@ static struct arrow_scroll *cart_jump_panel_alloc(void)
 static void cart_jump_panel_scroll(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the model read through the object's address, which pools
      * the object's address and reads the model 4 past it (0x0c914918,
      * 0x0c914926); as cart_jump_panel_object.model, SHC pools the address of
@@ -192,14 +238,20 @@ static void cart_jump_panel_scroll(struct task *task)
      * 11 pool words differ */
     NJS_COLOR *uv =
         (&cart_jump_panel_object)->model->meshsets[ARROW_MESHSET].vertuv;
+#endif
     int i;
 
     for (i = 0; i < ARROW_UVS; i++) {
+#if REGION <= REGION_JAPAN
         uv->tex.v = cart_jump_panel_v[i] + cart_jump_panel_arrows->offset;
         /* @hack spelling: uv = uv + 1, which keeps uv in R6 and
          * cart_jump_panel_arrows' address in R7 (0x0c914946, 0x0c914922); as
          * uv++, the two trade and 14 of 76 words differ */
         uv = uv + 1;
+#else
+        cart_jump_panel_object->model->meshsets[ARROW_MESHSET].vertuv[i].tex.v =
+            cart_jump_panel_v[i] + cart_jump_panel_arrows->offset;
+#endif
     }
     if (work->scl.x < 0.1F) {
         cart_jump_panel_arrows->offset += JUMP_SPEED * JUMP_SCROLL_PER_SPEED;
@@ -218,6 +270,7 @@ static void cart_jump_panel_scroll(struct task *task)
 
 /* throw player 0, or a cart, that hits the ramp. the throw is scl.x a step
  * toward the panel's -z, and scl.y times that along its y */
+#if REGION <= REGION_JAPAN
 static void cart_jump_panel_throw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -243,3 +296,82 @@ static void cart_jump_panel_throw(struct task *task)
     }
     collision_register(work);
 }
+#else
+static void cart_jump_panel_throw(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_VECTOR speed;
+    Angle ang;
+
+    /* @bug memory: a panel that started while the set editor held it has no
+     * collision record. this then reads the record's flags through null
+     * (0x0c914a2a) */
+    if ((work->collision->flags & COLLISION_HIT) &&
+        work->collision->own_shape <= JUMP_LAST_RAMP_SHAPE) {
+        speed.x = 0.0F;
+        speed.y = work->scl.y * work->scl.x;
+        speed.z = work->scl.x;
+        njPushMatrix(&_unit_matrix_);
+        TURN_VIA(njRotateZ, work->ang.z, ang);
+        TURN_VIA(njRotateX, work->ang.x, ang);
+        TURN_VIA(njRotateY, work->ang.y + HALF_TURN, ang);
+        njCalcVector(NULL, &speed, &speed);
+        njPopMatrix(1);
+        cart_push(work->collision->hit->owner, &speed);
+        sound_play_at(SE_DASH, 0, 0, 0, work->pos.x, work->pos.y, work->pos.z);
+        if (work->collision->hit->owner == player_get_task(0)) {
+            switch (get_character()) {
+            case CHARACTER_SONIC:
+                if (_builtin_fabsf(
+                        (Float)(time_steps - cart_jump_panel_voiced)) >
+                    VOICE_GAP) {
+                    stream_request_voice(VOICE_SONIC);
+                    cart_jump_panel_voiced = time_steps;
+                }
+                break;
+            case CHARACTER_TAILS:
+                if (_builtin_fabsf(
+                        (Float)(time_steps - cart_jump_panel_voiced)) >
+                    VOICE_GAP) {
+                    stream_request_voice(VOICE_TAILS);
+                    cart_jump_panel_voiced = time_steps;
+                }
+                break;
+            case CHARACTER_KNUCKLES:
+                if (_builtin_fabsf(
+                        (Float)(time_steps - cart_jump_panel_voiced)) >
+                    VOICE_GAP) {
+                    stream_request_voice(VOICE_KNUCKLES);
+                    cart_jump_panel_voiced = time_steps;
+                }
+                break;
+            case CHARACTER_AMY:
+                if (_builtin_fabsf(
+                        (Float)(time_steps - cart_jump_panel_voiced)) >
+                    VOICE_GAP) {
+                    stream_request_voice(VOICE_AMY);
+                    cart_jump_panel_voiced = time_steps;
+                }
+                break;
+            case CHARACTER_E102:
+                if (_builtin_fabsf(
+                        (Float)(time_steps - cart_jump_panel_voiced)) >
+                    VOICE_GAP) {
+                    stream_request_voice(VOICE_E102);
+                    cart_jump_panel_voiced = time_steps;
+                }
+                break;
+            case CHARACTER_BIG:
+                if (_builtin_fabsf(
+                        (Float)(time_steps - cart_jump_panel_voiced)) >
+                    VOICE_GAP) {
+                    stream_request_voice(VOICE_BIG);
+                    cart_jump_panel_voiced = time_steps;
+                }
+                break;
+            }
+        }
+    }
+    collision_register(work);
+}
+#endif

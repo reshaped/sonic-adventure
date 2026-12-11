@@ -23,9 +23,18 @@ struct sound_test_bank {
 
 #define SOUND_TEST_BANKS 40
 
+#if REGION <= REGION_JAPAN
 /* the name of each bank's file, and its groups, by the number the screen
  * shows for the bank */
 extern char *sound_test_bank_files[SOUND_TEST_BANKS];
 extern struct sound_test_bank *sound_test_banks[SOUND_TEST_BANKS];
+#else
+/* the name of each bank's file in Japanese, and its groups, by the number the
+ * screen shows for the bank */
+extern char *sound_test_bank_files[SOUND_TEST_BANKS];
+extern struct sound_test_bank *sound_test_banks[SOUND_TEST_BANKS];
+/* the name of each bank's file in the other languages */
+extern char *sound_test_english_bank_files[SOUND_TEST_BANKS];
+#endif
 
 #endif

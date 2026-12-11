@@ -54,11 +54,17 @@ static void bitmap_test_step(struct task *task)
 
     switch (work->mode) {
     case 0:
+#if REGION <= REGION_JAPAN
         bitmap = heap_calloc(1, sizeof(struct bitmap));
+#endif
         /* @bug memory: the first bitmap leaks, with its pixels, as the second
          * takes its place in task->extra (MOV.L R0,@(44,R13) at 0x8c900314).
          * no code calls bitmap_test_create, so this never runs */
+#if REGION <= REGION_JAPAN
         task->extra = bitmap;
+#else
+        bitmap = task->extra = heap_calloc(1, sizeof(struct bitmap));
+#endif
         bitmap_alloc(bitmap, 32, 240, 512, 128, 0x100000);
         task->destructor = bitmap_test_destroy;
         work->mode = 1;

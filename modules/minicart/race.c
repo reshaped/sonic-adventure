@@ -8,7 +8,13 @@
 #include "minicart/race.h"
 #include "minicart/score.h"
 #include "minicart/times.h"
+#if REGION <= REGION_JAPAN
 #include "sound/cue.h"
+#else
+#include "player/player.h"
+#include "sound/cue.h"
+#include "sound/stream.h"
+#endif
 #include "stage/stage.h"
 #include "system/frame.h"
 #include "system/pad.h"
@@ -30,6 +36,15 @@
 #define SE_LIGHT 662
 #define SE_GO 663
 #define SE_GOAL 664
+#if REGION > REGION_JAPAN
+/* what each character calls out at the goal */
+#define VOICE_GOAL_SONIC 0x72e
+#define VOICE_GOAL_TAILS 0x709
+#define VOICE_GOAL_KNUCKLES 0x6fc
+#define VOICE_GOAL_AMY 0x6c3
+#define VOICE_GOAL_E102 0x6e8
+#define VOICE_GOAL_BIG 0x6d2
+#endif
 
 /* the race's record, in its task's motion */
 struct cart_race {
@@ -326,11 +341,19 @@ static void cart_race_step(struct task *task)
     task_step_children(task);
 }
 
+#if REGION <= REGION_JAPAN
 /* on a frame's first step, unless hud_hidden is below 0, draw the lap and
  * the clock. the clock shows the run's time. in RACE_LAP, the finished
  * lap's split and its gap to the best blink in its place. once the race is
  * finished, the run's time stays, and in RACE_FINISH its gap to the best
  * blinks */
+#else
+/* on a frame's first step, unless hud_hidden is below 0, draw the lap and
+ * the clock. the clock shows the run's time. in RACE_LAP, the finished
+ * lap's split and its gap to the best blink in its place. once the race is
+ * finished, the run's time stays, and in RACE_FINISH its gap to the best
+ * blinks. the table of the laps shows in every mode */
+#endif
 static void cart_race_draw(struct task *task)
 {
     struct cart_race *race;
@@ -353,6 +376,9 @@ static void cart_race_draw(struct task *task)
     case RACE_GO:
     default:
         cart_time_draw(time);
+#if REGION > REGION_JAPAN
+        cart_time_draw_laps(race->lap, race->splits, race->best_splits);
+#endif
         break;
     case RACE_LAP:
         if (race->timer & BLINK) {
@@ -361,6 +387,9 @@ static void cart_race_draw(struct task *task)
             cart_time_draw(race->splits[lap]);
             cart_time_draw_gap(race->splits[lap], race->best_splits[lap]);
         }
+#if REGION > REGION_JAPAN
+        cart_time_draw_laps(race->lap, race->splits, race->best_splits);
+#endif
         break;
     case RACE_FINISH:
         if (race->timer & BLINK) {
@@ -368,6 +397,9 @@ static void cart_race_draw(struct task *task)
         }
     case RACE_OVER:
         cart_time_draw_final(time, race->best_time);
+#if REGION > REGION_JAPAN
+        cart_time_draw_laps(race->lap, race->splits, race->best_splits);
+#endif
         break;
     }
     njTextureFilterMode(NJD_TEXTUREFILTER_BILINEAR);
@@ -396,6 +428,7 @@ static void cart_race_count(struct cart_race *race)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* beep at the goal, and blink the gap to the best for SPLIT_STEPS. hand
  * cart_set_split and cart_set_lap each lap's split and own time, in
  * hundredths, then start the score */
@@ -420,3 +453,50 @@ static void cart_race_finish(struct cart_race *race)
     }
     cart_score_start();
 }
+#else
+/* beep at the goal, and blink the gap to the best for SPLIT_STEPS. hand
+ * cart_set_split and cart_set_lap each lap's split and own time, in
+ * hundredths. a lap's own time is its split less the one before, but the
+ * first lap's, and any once the clock has run out, come from its own clock.
+ * then start the score, and have player 0's character call out */
+static void cart_race_finish(struct cart_race *race)
+{
+    Sint8 i;
+    int *split;
+    int *steps;
+    int time;
+
+    sound_play_near(SE_GOAL, NULL, &cart_race_goal_falloff);
+    race->timer = SPLIT_STEPS;
+    race->mode = RACE_FINISH;
+    for (i = 0, split = race->splits, steps = race->lap_steps; i < CART_LAPS;
+         i++, split++, steps++) {
+        cart_set_split(i, *split);
+        time = (i == 0 || *split >= cart_hundredths_of(CLOCK_STEPS))
+                   ? cart_hundredths_of(*steps)
+                   : *split - split[-1];
+        cart_set_lap(i, time);
+    }
+    cart_score_start();
+    switch (get_character()) {
+    case CHARACTER_SONIC:
+        stream_request_voice(VOICE_GOAL_SONIC);
+        break;
+    case CHARACTER_TAILS:
+        stream_request_voice(VOICE_GOAL_TAILS);
+        break;
+    case CHARACTER_KNUCKLES:
+        stream_request_voice(VOICE_GOAL_KNUCKLES);
+        break;
+    case CHARACTER_AMY:
+        stream_request_voice(VOICE_GOAL_AMY);
+        break;
+    case CHARACTER_E102:
+        stream_request_voice(VOICE_GOAL_E102);
+        break;
+    case CHARACTER_BIG:
+        stream_request_voice(VOICE_GOAL_BIG);
+        break;
+    }
+}
+#endif

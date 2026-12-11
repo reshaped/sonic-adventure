@@ -53,7 +53,11 @@
 
 /* Big's voice line once the frog's catch has shown, at Twinkle Park and
  * Ice Cap */
+#if REGION <= REGION_JAPAN
 #define VOICE_FROG 0x727
+#else
+#define VOICE_FROG 0x536
+#endif
 
 /* Big's act of Ice Cap, where he fishes in pens */
 #define ICECAP_POND STAGE_ACT(STAGE_ICECAP, 3)
@@ -456,9 +460,15 @@ static void fishing_target_draw(struct task *task)
     ground = extra->ground;
     quad.p[0].y = quad.p[1].y = quad.p[2].y = quad.p[3].y = 0.0F;
     color = quad.col;
+#if REGION <= REGION_JAPAN
     for (i = 0; i < 4; i++) {
         color[i].color = 0x80ffffff;
     }
+#else
+    for (i = 0; i < 4; i++, color++) {
+        color->color = 0x80ffffff;
+    }
+#endif
     quad.tex = NULL;
     njSetTexture(&fishing_texlist);
     njPushMatrix(NULL);
@@ -469,6 +479,7 @@ static void fishing_target_draw(struct task *task)
     draw_tree(&fishing_target_mark);
     njPopMatrix(1);
     color = quad.col;
+#if REGION <= REGION_JAPAN
     for (i = 0; i < 4; i++) {
         color[i].color = 0x80ff0000;
     }
@@ -477,6 +488,11 @@ static void fishing_target_draw(struct task *task)
      * @(4,R14),R4 at 0x8c0f0d66 and 0x8c0f0de0); without it, 127 of 168 words
      * differ */
     color = colors;
+#else
+    for (i = 0; i < 4; i++, color++) {
+        color->color = 0x80ff0000;
+    }
+#endif
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
     TURN(njRotateY, work->ang.y);
@@ -1088,7 +1104,15 @@ static void fishing_draw_score(int score)
     number.max = 999;
     number.value = rings;
     number.pos.x = 46.0F;
+#if REGION <= REGION_JAPAN
     number.pos.y = (stage_group() == STAGE_GROUP_FIELD) ? 32.0F : 57.0F;
+#else
+    if (stage_group() == STAGE_GROUP_FIELD) {
+        number.pos.y = 32.0F;
+    } else {
+        number.pos.y = 57.0F;
+    }
+#endif
     if (rings == 0) {
 #ifdef NONMATCHING
         /* step 0's draw steps the blink on 0x400 and shows it. step 1's
@@ -1145,6 +1169,11 @@ static void fishing_lure_show(struct task *task)
     if (big_lure == NULL) {
         return;
     }
+#if REGION > REGION_JAPAN
+    if (player_get_task(0)->step != big_step) {
+        return;
+    }
+#endif
     fishing_line_end(&end);
     fishing_rod_tip(task, &tip);
     njSetTexture(&fishing_texlist);
@@ -1205,6 +1234,11 @@ static void fishing_lure_draw(struct task *task)
     NJS_POINT3 tip;
     NJS_POINT3 end;
 
+#if REGION > REGION_JAPAN
+    if (player_get_task(0)->step != big_step) {
+        return;
+    }
+#endif
     fishing_line_end(&end);
     fishing_rod_tip(task, &tip);
     njSetTexture(&fishing_texlist);
@@ -2088,6 +2122,7 @@ static void fishing_lure_leave_water(struct task *task)
         }
         if (fishing_flags & FISHING_HOOKED) {
             stream_restart_music();
+#if REGION <= REGION_JAPAN
             if (njDistanceP2P(&work->pos, &player->pos) < 150.0F) {
                 work->mode = LURE_CATCH;
                 camera_override(fishing_camera_step_point, 0, CAMERA_LOOK_AT);
@@ -2110,6 +2145,30 @@ static void fishing_lure_leave_water(struct task *task)
                     fishing_look_at_lure(task);
                 }
             }
+#else
+            if (njDistanceP2P(&work->pos, &player->pos) < 50.0F) {
+                work->mode = LURE_CATCH;
+                camera_override(fishing_camera_step_point, 0, CAMERA_LOOK_AT);
+                fishing_look_at_big(task);
+            } else {
+                work->mode = LURE_BACK;
+                if (big_catch != NULL) {
+                    task_kill(big_catch);
+                }
+                big_catch = NULL;
+                fishing_flags &=
+                    ~(FISHING_HOOKED | FISHING_LOST | FISHING_KICK);
+                if (IN_STAGE(STAGE_SHELTER)) {
+                    camera_override(fishing_camera_step_point, 0,
+                                    CAMERA_LOOK_AT);
+                    fishing_look_at_big(task);
+                } else {
+                    camera_override(camera_step_fishing_point, 0,
+                                    CAMERA_LOOK_AT);
+                    fishing_look_at_lure(task);
+                }
+            }
+#endif
         } else {
             work->mode = LURE_BACK;
             if (IN_STAGE(STAGE_SHELTER)) {
@@ -2385,7 +2444,13 @@ static void fishing_lure_step(struct task *task)
         }
         fishing_lure_show(task);
         if (big_lure != NULL && !(fishing_flags & FISHING_HOOKED)) {
+#if REGION <= REGION_JAPAN
             work->mode = LURE_IN_WATER;
+#else
+            if (work->mode == LURE_FISH) {
+                work->mode = LURE_IN_WATER;
+            }
+#endif
             stream_restart_music();
         } else if (big_not_fishing(task)) {
             fishing_lure_reset(task);
@@ -2419,6 +2484,7 @@ static void fishing_lure_home(struct task *task)
  * model's radius, times its largest scale, in x and z. the speed.y of that
  * task's force raises the object's surfaces. world_objects keeps the objects
  * it listed */
+#if REGION <= REGION_JAPAN
 static Float fishing_find_surfaces(Float x, Float y, Float z, int skip,
                                    struct near_surfaces *info)
 {
@@ -2547,8 +2613,141 @@ static Float fishing_find_surfaces(Float x, Float y, Float z, int skip,
     info->below.flags = below_flags;
     return below;
 }
+#else
+static Float fishing_find_surfaces(Float x, Float y, Float z, int skip,
+                                   struct near_surfaces *info)
+{
+    struct height_query query;
+    NJS_VECTOR away;
+    Angle above_ang_x;
+    Angle above_ang_z;
+    Sint32 above_flags;
+    Angle below_ang_x;
+    Angle below_ang_z;
+    Sint32 below_flags;
+    struct world_object *objects;
+    NJS_OBJECT *object;
+    Uint16 i;
+    Float above;
+    Float below;
+
+    query.pos.x = x;
+    query.pos.y = y;
+    query.pos.z = z;
+    below = -GROUND_FAR;
+    below_flags = 0;
+    below_ang_z = 0;
+    below_ang_x = 0;
+    above_flags = 0;
+    above_ang_z = 0;
+    above_ang_x = 0;
+    above = info->water.height = GROUND_FAR;
+    info->water.flags = info->water.ang_z = info->water.ang_x = 0;
+    objects = world_objects;
+    world_list_near(x, y, z, 25.0F);
+    for (i = 0; i < world_count; i++) {
+        /* @hack redundant: a self-store that makes below's record first at the
+         * top of the loop, which deals the six angle and flag locals US's frame
+         * slots (above_flags @(36,R15) at 0x8c0e9f18); without it, 16 of 388
+         * words differ */
+        /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+        below = below;
+        object = objects[i].object;
+        if (objects[i].owner != NULL) {
+            Float size;
+            Float distance;
+            Float reach;
+
+            away.x = object->pos[0] - x;
+            away.y = 0.0F;
+            away.z = object->pos[2] - z;
+            distance = njScalor(&away);
+            size = object->scl[0];
+            if (object->scl[1] > size) {
+                size = object->scl[1];
+            }
+            /* @hack redundant: a self-store that keeps z in FR12 (0x8c0e9d42)
+             * with below's self-store above; without it, 126 of 388 words
+             * differ */
+            /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+            size = size;
+            if (object->scl[2] > size) {
+                size = object->scl[2];
+            }
+            reach = size * object->model->r;
+            if (distance > reach) {
+                continue;
+            }
+        }
+        if (polygon_find_heights(&query, objects[i].object, objects[i].flags)) {
+            if (objects[i].owner != NULL && objects[i].owner->force != NULL) {
+                query.above.level +=
+                    ((struct task_force *)objects[i].owner->force)->speed.y;
+                query.below.level +=
+                    ((struct task_force *)objects[i].owner->force)->speed.y;
+            }
+            if (query.above.found == TRUE && query.pos.y < query.above.level &&
+                above > query.above.level) {
+                if (objects[i].flags & WORLD_WATER) {
+                    if (_builtin_fabsf(query.above.level - query.pos.y) <
+                        _builtin_fabsf(info->water.height - query.pos.y)) {
+                        info->water.height = query.above.level;
+                        info->water.ang_x = query.above.ang_x;
+                        info->water.ang_z = query.above.ang_z;
+                        info->water.flags = objects[i].flags;
+                    }
+                    if (!(skip & SKIP_WATER_ABOVE)) {
+                        above = query.above.level;
+                        above_ang_x = query.above.ang_x;
+                        above_ang_z = query.above.ang_z;
+                        above_flags = objects[i].flags;
+                    }
+                } else {
+                    above = query.above.level;
+                    above_ang_x = query.above.ang_x;
+                    above_ang_z = query.above.ang_z;
+                    above_flags = objects[i].flags;
+                }
+            }
+            if (query.below.found == TRUE && query.pos.y >= query.below.level &&
+                query.below.level > below) {
+                if (objects[i].flags & WORLD_WATER) {
+                    if (_builtin_fabsf(query.below.level - query.pos.y) <
+                        _builtin_fabsf(info->water.height - query.pos.y)) {
+                        info->water.height = query.below.level;
+                        info->water.ang_x = query.below.ang_x;
+                        info->water.ang_z = query.below.ang_z;
+                        info->water.flags = objects[i].flags;
+                    }
+                    if (!(skip & SKIP_WATER_BELOW)) {
+                        below = query.below.level;
+                        below_ang_x = query.below.ang_x;
+                        below_ang_z = query.below.ang_z;
+                        below_flags = objects[i].flags;
+                    }
+                } else {
+                    below = query.below.level;
+                    below_ang_x = query.below.ang_x;
+                    below_ang_z = query.below.ang_z;
+                    below_flags = objects[i].flags;
+                }
+            }
+        }
+    }
+    info->above.height = above;
+    info->above.ang_x = above_ang_x;
+    info->above.ang_z = above_ang_z;
+    info->above.flags = above_flags;
+    info->below.height = below;
+    info->below.ang_x = below_ang_x;
+    info->below.ang_z = below_ang_z;
+    info->below.flags = below_flags;
+    return below;
+}
+#endif
 
 /* fishing_find_surfaces, at the work's pos */
+#if REGION <= REGION_JAPAN
 static Float fishing_find_surfaces_at(struct task_work *work, int skip,
                                       struct near_surfaces *info)
 {
@@ -2688,6 +2887,144 @@ static Float fishing_find_surfaces_at(struct task_work *work, int skip,
     info->below.flags = below_flags;
     return below;
 }
+#else
+static Float fishing_find_surfaces_at(struct task_work *work, int skip,
+                                      struct near_surfaces *info)
+{
+    struct height_query query;
+    NJS_VECTOR away;
+    Angle above_ang_x;
+    Angle above_ang_z;
+    Sint32 above_flags;
+    Angle below_ang_x;
+    Angle below_ang_z;
+    Sint32 below_flags;
+    struct world_object *objects;
+    NJS_OBJECT *object;
+    Uint16 i;
+    Float above;
+    Float below;
+    Float x;
+    Float y;
+    Float z;
+
+    x = work->pos.x;
+    y = work->pos.y;
+    z = work->pos.z;
+    query.pos.x = x;
+    query.pos.y = y;
+    query.pos.z = z;
+    below = -GROUND_FAR;
+    below_flags = 0;
+    below_ang_z = 0;
+    below_ang_x = 0;
+    above_flags = 0;
+    above_ang_z = 0;
+    above_ang_x = 0;
+    info->water.height = above = GROUND_FAR;
+    info->water.flags = info->water.ang_z = info->water.ang_x = 0;
+    objects = world_objects;
+    world_list_near(x, y, z, 25.0F);
+    for (i = 0; i < world_count; i++) {
+        object = objects[i].object;
+        if (objects[i].owner != NULL) {
+            Float size;
+            Float distance;
+
+            away.x = object->pos[0] - x;
+            away.y = 0.0F;
+            away.z = object->pos[2] - z;
+            distance = njScalor(&away);
+            size = object->scl[0];
+            if (object->scl[1] > size) {
+                size = object->scl[1];
+            }
+            if (object->scl[2] > size) {
+                size = object->scl[2];
+            }
+            if (distance > size * object->model->r) {
+                continue;
+            }
+        }
+        if (polygon_find_heights(&query, objects[i].object, objects[i].flags)) {
+            if (objects[i].owner != NULL && objects[i].owner->force != NULL) {
+                query.above.level +=
+                    ((struct task_force *)objects[i].owner->force)->speed.y;
+                query.below.level +=
+                    ((struct task_force *)objects[i].owner->force)->speed.y;
+            }
+            if (query.above.found == TRUE && query.pos.y < query.above.level &&
+                above > query.above.level) {
+                if (objects[i].flags & WORLD_WATER) {
+                    if (_builtin_fabsf(query.above.level - query.pos.y) <
+                        _builtin_fabsf(info->water.height - query.pos.y)) {
+                        info->water.height = query.above.level;
+                        info->water.ang_x = query.above.ang_x;
+                        info->water.ang_z = query.above.ang_z;
+                        info->water.flags = objects[i].flags;
+                    }
+                    if (!(skip & SKIP_WATER_ABOVE)) {
+                        above = query.above.level;
+                        above_ang_x = query.above.ang_x;
+                        above_ang_z = query.above.ang_z;
+                        above_flags = objects[i].flags;
+                    }
+                } else {
+                    above = query.above.level;
+                    above_ang_x = query.above.ang_x;
+                    above_ang_z = query.above.ang_z;
+                    above_flags = objects[i].flags;
+                }
+            }
+            if (query.below.found == TRUE && query.pos.y >= query.below.level &&
+                query.below.level > below) {
+                if (objects[i].flags & WORLD_WATER) {
+                    if (_builtin_fabsf(query.below.level - query.pos.y) <
+                        _builtin_fabsf(info->water.height - query.pos.y)) {
+                        info->water.height = query.below.level;
+                        info->water.ang_x = query.below.ang_x;
+                        info->water.ang_z = query.below.ang_z;
+                        info->water.flags = objects[i].flags;
+                    }
+                    if (!(skip & SKIP_WATER_BELOW)) {
+                        below = query.below.level;
+                        below_ang_x = query.below.ang_x;
+                        below_ang_z = query.below.ang_z;
+                        below_flags = objects[i].flags;
+                    }
+                } else {
+                    below = query.below.level;
+                    /* @hack redundant: a never-run copy of the store above,
+                     * which gives the loop's counter R8 (0x8c0ea0ba); without
+                     * it, 278 of 344 words differ */
+                    if (0U) {
+                        below = query.below.level;
+                    }
+                    below_ang_x = query.below.ang_x;
+                    below_ang_z = query.below.ang_z;
+                    below_flags = objects[i].flags;
+                }
+            }
+        }
+    }
+    info->above.height = above;
+    info->above.ang_x = above_ang_x;
+    info->above.ang_z = above_ang_z;
+    info->above.flags = above_flags;
+    info->below.height = below;
+    info->below.ang_x = below_ang_x;
+    info->below.ang_z = below_ang_z;
+    info->below.flags = below_flags;
+    /* @hack redundant: never-run calls that read below and above, which deal
+     * the six angle and flag locals US's frame slots (above_ang_z @(36,R15) at
+     * 0x8c0ea1d8); without them, 93 of 344 words differ */
+    if (0U) {
+        world_list_near(x, below, z, 25.0F);
+        world_list_near(x, above, z, 25.0F);
+    }
+    return below;
+}
+#endif
 
 /* turn the lure's model within the lure. with a fish on, the model tips 80
  * degrees about x, and turns about y with the fish. on the bottom, its last
@@ -3805,6 +4142,7 @@ static int fishing_save_stage(void)
 
 /* put score among the stage's three best in the save, in order, if it
  * beats the third */
+#if REGION <= REGION_JAPAN
 static void fishing_save_score(struct save *save, int stage, Sint16 score)
 {
     if (save->fishing_scores[stage][0] < score) {
@@ -3818,6 +4156,37 @@ static void fishing_save_score(struct save *save, int stage, Sint16 score)
         save->fishing_scores[stage][2] = score;
     }
 }
+#else
+static void fishing_save_score(struct save *save, int stage, Sint16 score)
+{
+    /* @hack redundant: third, second and other, locals nothing reads, whose
+     * addresses are taken so that they live in the frame: each score that
+     * moves down stores its row there on the way (MOV.L R5,@(8,R15) at
+     * 0x8c0ebe06, MOV.L R5,@(4,R15) at 0x8c0ebe1c and MOV.L R5,@R15 at
+     * 0x8c0ebe3e) and the frame is 12 bytes; without them, 71 of 71
+     * words differ */
+    Sint16 *third;
+    Sint16 *second;
+    Sint16 *other;
+
+    (void)&third;
+    (void)&second;
+    (void)&other;
+    if (save->fishing_scores[stage][0] < score) {
+        save->fishing_scores[stage][2] =
+            (third = save->fishing_scores[stage])[1];
+        save->fishing_scores[stage][1] =
+            (second = save->fishing_scores[stage])[0];
+        save->fishing_scores[stage][0] = score;
+    } else if (save->fishing_scores[stage][1] < score) {
+        save->fishing_scores[stage][2] =
+            (other = save->fishing_scores[stage])[1];
+        save->fishing_scores[stage][1] = score;
+    } else if (save->fishing_scores[stage][2] < score) {
+        save->fishing_scores[stage][2] = score;
+    }
+}
+#endif
 
 /* keep a fish's weight and kind as the stage's biggest in the save, if it
  * is heavier */

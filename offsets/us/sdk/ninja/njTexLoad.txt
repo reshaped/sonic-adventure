@@ -1,0 +1,5 @@
+datum  fileext  DSG  0x00000000  5
+datum  _nj_ImageByteSize  DSG  0x00000008  48
+datum  _nj_SVQCodeBookSize  DSG  0x00000038  32
+datum  _nj_SVQCodeBookSizeMM  DSG  0x00000058  32
+datum  _nj_file_buffer  BSG32  0x00000000  2048

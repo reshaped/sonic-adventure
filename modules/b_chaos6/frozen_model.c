@@ -26,6 +26,12 @@ static NJS_VECTOR dat_0c90ea64[524] = {
 static NJS_MODEL dat_0c9102f4 = {
 #include "b_chaos6/frozen_model/dat_0c9102f4.inc"
 };
+#if REGION <= REGION_JAPAN
 NJS_OBJECT chaos6_frozen_object = {
 #include "b_chaos6/frozen_model/chaos6_frozen_object.inc"
 };
+#else
+NJS_OBJECT chaos6_frozen_object[1] = {
+#include "b_chaos6/frozen_model/chaos6_frozen_object.inc"
+};
+#endif

@@ -1,0 +1,22 @@
+# EV0104.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0104_head
+0x0cb80020  ev0104_script
+0x0cb80460  event_floor_destroy
+0x0cb80478  event_floor_step
+0x0cb80494  event_floor_init
+0x0cb80520  event_floor_create
+0x0cb80730  ev0104_floor
+0x0cb80734  ev0104_textures
+0x0cb8073c  dat_0cb80598
+0x0cb819bc  dat_0cb81818
+0x0cb81e4c  ev0104_sonic_motion
+0x0cb81e58  ev0104_sonic_action
+0x0cb81e60  event_floor_materials
+0x0cb81e74  event_floor_meshes
+0x0cb81e7c  event_floor_meshsets
+0x0cb81e94  event_floor_points
+0x0cb81eb8  event_floor_normals
+0x0cb81edc  event_floor_model
+0x0cb81f04  event_floor_object

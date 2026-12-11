@@ -27,7 +27,11 @@
 #define SE_TURN 459
 #define SE_SHOUT 460
 #define SE_DIVE_LAND 461
+#if REGION <= REGION_JAPAN
 #define VOICE_DIVE 173
+#else
+#define VOICE_DIVE 171
+#endif
 
 #define ZONE_LOWER_X 752.0F
 #define ZONE_UPPER_X 1008.0F

@@ -112,7 +112,9 @@ static void pirate_b_draw(struct task *task);
 static Float pirate_b_lift(struct task_work *work)
 {
     NJS_VECTOR top;
+#if REGION <= REGION_JAPAN
     Angle ang;
+#endif
 
     if (work->mode == PIRATE_WALKING) {
         return 0.0F;
@@ -121,11 +123,19 @@ static Float pirate_b_lift(struct task_work *work)
     top.y = pirate_b_shape.center.y + pirate_b_shape.size_y;
     top.z = 0.0F;
     njPushMatrix(&_unit_matrix_);
+#if REGION <= REGION_JAPAN
     TURN_VIA(njRotateY, PIRATE_VARS(work)->state->heading, ang);
     njTranslateV(NULL, &PIRATE_VARS(work)->state->pos.point);
     TURN_VIA(njRotateZ, PIRATE_VARS(work)->state->ang.z, ang);
     TURN_VIA(njRotateY, PIRATE_VARS(work)->state->ang.y, ang);
     TURN_VIA(njRotateX, PIRATE_VARS(work)->state->ang.x, ang);
+#else
+    TURN(njRotateY, PIRATE_VARS(work)->state->heading);
+    njTranslateV(NULL, &PIRATE_VARS(work)->state->pos.point);
+    TURN(njRotateZ, PIRATE_VARS(work)->state->ang.z);
+    TURN(njRotateY, PIRATE_VARS(work)->state->ang.y);
+    TURN(njRotateX, PIRATE_VARS(work)->state->ang.x);
+#endif
     njCalcVector(NULL, &top, &top);
     njPopMatrix(1);
     top.y -= pirate_b_shape.size_y * 0.8F;
@@ -138,11 +148,17 @@ static Float pirate_b_lift(struct task_work *work)
 /* the pirate's position in the world */
 static void pirate_b_get_pos(struct task_work *work, NJS_POINT3 *pos)
 {
+#if REGION <= REGION_JAPAN
     Angle ang;
 
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &PIRATE_VARS(work)->state->origin);
     TURN_VIA(njRotateY, PIRATE_VARS(work)->state->heading, ang);
+#else
+    njPushMatrix(&_unit_matrix_);
+    njTranslateV(NULL, &PIRATE_VARS(work)->state->origin);
+    TURN(njRotateY, PIRATE_VARS(work)->state->heading);
+#endif
     njCalcPoint(NULL, &PIRATE_VARS(work)->state->pos.point, pos);
     njPopMatrix(1);
 }
@@ -151,11 +167,17 @@ static void pirate_b_get_pos(struct task_work *work, NJS_POINT3 *pos)
 static void pirate_b_get_motion(struct task_work *work, NJS_POINT3 *pos,
                                 NJS_VECTOR *speed)
 {
+#if REGION <= REGION_JAPAN
     Angle ang;
 
     njPushMatrix(&_unit_matrix_);
     njTranslateV(NULL, &PIRATE_VARS(work)->state->origin);
     TURN_VIA(njRotateY, PIRATE_VARS(work)->state->heading, ang);
+#else
+    njPushMatrix(&_unit_matrix_);
+    njTranslateV(NULL, &PIRATE_VARS(work)->state->origin);
+    TURN(njRotateY, PIRATE_VARS(work)->state->heading);
+#endif
     njCalcPoint(NULL, &PIRATE_VARS(work)->state->pos.point, pos);
     njCalcVector(NULL, &PIRATE_VARS(work)->state->speed.vector, speed);
     njPopMatrix(1);
@@ -477,7 +499,11 @@ static void pirate_b_draw(struct task *task)
     casino_set_texture(CASINO_TEXTURES_ACTS_12);
     njPushMatrix(NULL);
     njTranslateV(NULL, &PIRATE_VARS(work)->state->origin);
+#if REGION <= REGION_JAPAN
     TURN_VIA(njRotateY, PIRATE_VARS(work)->state->heading, ang);
+#else
+    TURN(njRotateY, PIRATE_VARS(work)->state->heading);
+#endif
 #ifdef NONMATCHING
     /* the second picture's pass draws a walking pirate halfway between
      * the first pictures, as pirate_halfway says. its facing draws as the
@@ -505,9 +531,15 @@ static void pirate_b_draw(struct task *task)
         }
     } else {
 #endif
+#if REGION <= REGION_JAPAN
         TURN_VIA(njRotateZ, PIRATE_VARS(work)->state->ang.z, ang);
         TURN_VIA(njRotateY, PIRATE_VARS(work)->state->ang.y, ang);
         TURN_VIA(njRotateX, PIRATE_VARS(work)->state->ang.x, ang);
+#else
+        TURN(njRotateZ, PIRATE_VARS(work)->state->ang.z);
+        TURN(njRotateY, PIRATE_VARS(work)->state->ang.y);
+        TURN(njRotateX, PIRATE_VARS(work)->state->ang.x);
+#endif
         draw_tree(object);
     }
     flat.x = 0;

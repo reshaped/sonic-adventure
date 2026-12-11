@@ -445,6 +445,7 @@ static void traffic_destroy(struct task *task)
 /* make the group's cars last to first, each its task's first child, so
  * the children run in table order. each car's ahead is the next car in the
  * table, and the last car's is the first */
+#if REGION <= REGION_JAPAN
 static void traffic_create_cars(struct task *task)
 {
     struct task_work *work = task->work;
@@ -483,6 +484,46 @@ static void traffic_create_cars(struct task *task)
     }
     CAR(last->work)->ahead = car->work;
 }
+#else
+static void traffic_create_cars(struct task *task)
+{
+    struct task_work *work = task->work;
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    int mode = work->mode;
+    /* the index of the group's last car */
+    int tail = traffic_groups[mode].count - 1;
+    struct car_spec *specs;
+    struct car_spec *spec;
+    struct task *car;
+    struct task *last;
+    struct task_work *car_work;
+    int kind;
+
+    for (specs = traffic_groups[mode].cars, spec = &specs[tail]; spec >= specs;
+         spec--) {
+        car = task_create_child(TASK_WORK | TASK_MOTION | TASK_FORCE, car_init,
+                                task);
+        if (car) {
+            car_work = car->work;
+            kind = spec->kind;
+            car_work->mode = CAR_DRIVE;
+            CAR_COLOR(car_work) = spec->color;
+            CAR_KIND(car_work) = kind;
+            car_work->timer = 0;
+            CAR_DISTANCE(car_work) = spec->distance;
+            CAR_SPEED(car_work) = car_kinds[kind].speed;
+            if (car->next) {
+                CAR(car_work)->ahead = car->next->work;
+            }
+        }
+    }
+    last = task->child;
+    while (last->next) {
+        last = last->next;
+    }
+    CAR(last->work)->ahead = car->work;
+}
+#endif
 
 static void car_init(struct task *task)
 {
@@ -589,11 +630,19 @@ static void car_follow_road(struct task *task)
     ang_y =
         ((Angle)(atan2f(dx, dz) * (Float)ANGLE_PER_RADIAN) + 0x4000) & 0xffff;
     turn = ang_y - work->ang.y;
+#if REGION <= REGION_JAPAN
     if (turn > 32768.0F) {
         turn += -65536.0F;
     } else if (turn < -32768.0F) {
         turn += 65536.0F;
     }
+#else
+    if (turn > 32768.0F) {
+        turn = turn - 65536.0F;
+    } else if (turn < -32768.0F) {
+        turn = turn + 65536.0F;
+    }
+#endif
     if (turn > TURN_MOST) {
         ang_y = work->ang.y + TURN_MOST;
     } else if (turn < -TURN_MOST) {
@@ -668,6 +717,7 @@ static void car_follow_road(struct task *task)
  * anything touching the car, then makes the aim 0. a car that stops so from
  * above BRAKE_ABOVE starts CAR_BRAKE. a car that starts another lap takes a
  * new kind */
+#if REGION <= REGION_JAPAN
 static void car_drive(struct task *task)
 {
     struct task_work *work = task->work;
@@ -804,6 +854,141 @@ static void car_drive(struct task *task)
         car_pick_kind(work);
     }
 }
+#else
+static void car_drive(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct car_motion *motion = CAR_MOTION(task);
+    struct task_work *ahead;
+    struct path *road;
+    Float speed;
+    Float distance;
+    Float gap;
+    Float length;
+    Float most;
+    Float aim;
+    Float bend;
+    Float accel;
+    Float along;
+    Float speed_copy;
+    int i;
+
+    /* @hack redundant: a never-run store of CAR_BRAKE and a discarded read
+     * of ahead's mode, which give task R9 and ahead R10 (MOV.L @(12,R14),R10
+     * at 0x0c907a20); without the store, car_drive is 48 bytes longer and
+     * 331 of 384 words differ; without the read, task, ahead and the samples
+     * trade R8 to R10 and 9 of 384 words differ */
+    if (0) {
+        work->mode = CAR_BRAKE;
+    }
+    ahead = CAR(work)->ahead;
+    distance = CAR_DISTANCE(work);
+    (void)ahead->mode;
+    gap = CAR_DISTANCE(ahead) - distance;
+    speed = CAR_SPEED(work);
+    road = traffic_roads[TRAFFIC_ROAD(task->parent->work)];
+    length = road->length;
+    aim = car_kinds[CAR_KIND(work)].speed;
+    most = aim;
+    /* @hack spelling: the sum written out, which keeps gap in FR12 and
+     * distance on the stack (FADD FR14,FR12 at 0x0c907a5c); with +=, the
+     * two trade and car_drive is 52 bytes longer */
+    if (gap < 0.0F) {
+        gap = gap + length;
+    }
+    {
+        struct path_sample samples[3];
+        NJS_VECTOR first;
+        NJS_VECTOR second;
+
+        for (i = 0; i < 3; i++) {
+            along = car_lookaheads[i] + distance;
+            if (along >= length) {
+                along -= length;
+            }
+            samples[i].distance = along;
+#ifdef NONMATCHING
+            path_sample_from(road, &samples[i], &car_mark);
+#else
+            path_sample(road, &samples[i]);
+#endif
+        }
+        first.x = samples[1].pos_copy.x - samples[0].pos_copy.x;
+        first.y = 0.0F;
+        first.z = samples[1].pos_copy.z - samples[0].pos_copy.z;
+        second.x = samples[2].pos_copy.x - samples[0].pos_copy.x;
+        second.y = 0.0F;
+        second.z = samples[2].pos_copy.z - samples[0].pos_copy.z;
+        njUnitVector(&first);
+        njUnitVector(&second);
+        bend = njInnerProduct(&first, &second);
+    }
+    if (bend <= 0.995F) {
+        aim = 0.8F;
+    } else if (bend <= 0.996F) {
+        aim = 1.2F;
+    } else if (bend <= 0.998F) {
+        aim = 1.6F;
+    }
+    /* @hack spelling: a copy of speed, which puts speed at sp+0 and
+     * distance at sp+4 in the stack frame (0x0c907a22 and 0x0c907a2e);
+     * without it, car_drive is 2 bytes longer */
+    speed_copy = speed;
+    if (gap < (speed_copy * 80.0F) + 55.0F && aim > CAR_SPEED(ahead)) {
+        aim = CAR_SPEED(ahead) - (6.0F / gap);
+    }
+    if (TRAFFIC_ROAD(task->parent->work) == TRAFFIC_STATION) {
+        if (motion->place == ROAD_FIRST_STOP && traffic_light != LIGHT_FIRST) {
+            aim = 0.0F;
+        } else if (motion->place == ROAD_SECOND_STOP &&
+                   traffic_light != LIGHT_SECOND) {
+            aim = 0.0F;
+        }
+    }
+    if (player_in_range(&work->pos, WATCH_RANGE)) {
+        struct path_sample front;
+
+        along = distance + WATCH_AHEAD;
+        if (along >= length) {
+            along -= length;
+        }
+        front.distance = along;
+#ifdef NONMATCHING
+        path_sample_from(road, &front, &car_mark);
+#else
+        path_sample(road, &front);
+#endif
+        if (player_in_range(&front.pos_copy, WATCH_RADIUS) ||
+            (work->flags & COLLISION_TOUCHING)) {
+            aim = 0.0F;
+            if (speed > BRAKE_ABOVE) {
+                work->mode = CAR_BRAKE;
+                sound_play(SE_STOP, 0, 0, 0);
+            }
+        }
+    }
+    accel = (aim - speed) * 0.01F;
+    if (accel < 0.0F) {
+        accel *= 4.0F;
+    }
+    if (accel > 0.08F) {
+        accel = 0.08F;
+    } else if (accel < -0.9F) {
+        accel = -0.9F;
+    }
+    CAR_SPEED(work) += accel;
+    if (CAR_SPEED(work) > most) {
+        CAR_SPEED(work) = most;
+    } else if (CAR_SPEED(work) < 0.0F) {
+        CAR_SPEED(work) = 0.0F;
+    }
+    CAR_DISTANCE(work) += CAR_SPEED(work);
+    if (CAR_DISTANCE(work) > length) {
+        CAR_DISTANCE(work) -= length;
+        car_pick_kind(work);
+    }
+}
+#endif
 
 /* give the car a random kind, a random color if the kind takes one, and
  * the kind's model in the collision world */
@@ -1072,6 +1257,7 @@ static void car_draw(struct task *task)
     }
 #else
     switch (kind) {
+#if REGION <= REGION_JAPAN
     /* @hack redundant: CAR_PLAIN's case in a bare scope, which gives R1 the
      * model and R2 its materials in CAR_LIKE_PARKED's case (MOV.L
      * @(4,R6),R1 at 0x0c90876a); without it, the two trade and 5 of 206
@@ -1080,9 +1266,18 @@ static void car_draw(struct task *task)
         object->model->mats[0].attr_texId = car_colors[color];
         break;
     }
+#else
+    case CAR_PLAIN:
+        object->model->mats[0].attr_texId = car_colors[color];
+        break;
+    case CAR_LIKE_PARKED:
+        object->model->mats[2].attr_texId = car_colors[color];
+        break;
+#endif
     case CAR_POLICE:
         break;
     case CAR_TAXI:
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a read of the color nothing uses, which leaves R1
          * the model in CAR_LIKE_PARKED's case (MOV.L @(4,R6),R1 at
          * 0x0c90876a); without it, R3 takes it and 4 of 206 words differ */
@@ -1090,6 +1285,7 @@ static void car_draw(struct task *task)
         break;
     case CAR_LIKE_PARKED:
         object->model->mats[2].attr_texId = car_colors[color];
+#endif
         break;
     }
 #endif
@@ -1118,6 +1314,7 @@ static void car_hit_player(struct task_work *work)
     ang[0] = 0;
     ang[1] = work->ang.y - FLING_TURN;
     ang[2] = 0;
+#if REGION <= REGION_JAPAN
     if (angle_distance(ang[1], player->ang.y) > 0x4000) {
         ang[1] += 0x8000;
         speed.x = -FLING_SPEED;
@@ -1126,6 +1323,18 @@ static void car_hit_player(struct task_work *work)
     }
     speed.y = FLING_RISE;
     speed.z = 0.0F;
+#else
+    if (angle_distance(ang[1], player->ang.y) > 0x4000) {
+        ang[1] += 0x8000;
+        speed.x = -FLING_SPEED;
+        speed.y = FLING_RISE;
+        speed.z = 0.0F;
+    } else {
+        speed.x = FLING_SPEED;
+        speed.y = FLING_RISE;
+        speed.z = 0.0F;
+    }
+#endif
     player_send_flying(0, &speed, ang, FLING_STEPS);
     player->pos.y += FLING_LIFT;
     sound_play(SE_HIT, 0, 0, 0);

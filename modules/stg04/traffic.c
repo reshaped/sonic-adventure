@@ -257,6 +257,7 @@ NJS_TEXLIST highway_car_texlist = {
 #include "stg04/traffic/highway_car_texlist.inc"
 };
 
+#if REGION <= REGION_JAPAN
 /* by kind: the body, then the nose, which pushes players and enemies.
  * traffic_car_collide can throw a player the nose touches */
 /* clang-format off */
@@ -286,6 +287,37 @@ static struct collision_shape traffic_car_shapes[4][2] = {
       PUSH_PLAYERS | PUSH_ENEMIES, {-12.0F, 4.0F, 0.0F}, 10.0F, 4.0F, 4.0F,
       {0, 0, 0}, 0, NULL}},
 };
+#else
+/* two rows by kind: the body, then the nose, which pushes players and
+ * enemies. traffic_car_collide can throw a player the nose touches */
+/* clang-format off */
+static struct collision_shape traffic_car_shapes[4 * 2] = {
+    {SHAPE_CAPSULE | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_FIRM(PUSH_ALL), {-10.0F, -14.0F, 0.0F}, 30.0F, 25.0F, 0.0F,
+     {0, 0, 0x4000}, 0, NULL},
+    {SHAPE_CYLINDER | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_PLAYERS | PUSH_ENEMIES, {-14.0F, 4.0F, 0.0F}, 11.5F, 4.0F, 4.0F,
+     {0, 0, 0}, 0, NULL},
+    {SHAPE_CAPSULE | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_FIRM(PUSH_ALL), {-10.0F, -14.0F, 0.0F}, 30.0F, 25.0F, 0.0F,
+     {0, 0, 0x4000}, 0, NULL},
+    {SHAPE_CYLINDER | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_PLAYERS | PUSH_ENEMIES, {-13.0F, 3.0F, 0.0F}, 10.0F, 3.0F, 4.0F,
+     {0, 0, 0}, 0, NULL},
+    {SHAPE_CAPSULE | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_FIRM(PUSH_ALL), {-10.0F, -14.0F, 0.0F}, 40.0F, 25.0F, 0.0F,
+     {0, 0, 0x4000}, 0, NULL},
+    {SHAPE_CYLINDER | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_PLAYERS | PUSH_ENEMIES, {-12.0F, 10.5F, 0.0F}, 12.0F, 10.5F, 4.0F,
+     {0, 0, 0}, 0, NULL},
+    {SHAPE_CAPSULE | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_FIRM(PUSH_ALL), {-10.0F, -14.0F, 0.0F}, 30.0F, 25.0F, 0.0F,
+     {0, 0, 0x4000}, 0, NULL},
+    {SHAPE_CYLINDER | SHAPE_HURTABLE, SHAPE_GUARD | SHAPE_HURTS_PLAYERS,
+     PUSH_PLAYERS | PUSH_ENEMIES, {-12.0F, 4.0F, 0.0F}, 10.0F, 4.0F, 4.0F,
+     {0, 0, 0}, 0, NULL},
+};
+#endif
 /* clang-format on */
 
 static struct car_kind traffic_car_kinds[4] = {
@@ -497,7 +529,11 @@ static void traffic_create_cars(struct task *task)
     struct car_work *work;
     struct path_sample sample;
     int i;
+#if REGION <= REGION_JAPAN
     int kind;
+#else
+    Uint8 kind;
+#endif
 
     /* @hack redundant: a jump to the next statement, which with the copy above
      * gives 0x4000 R9 and 1 R11 at 0x0c904718 and 0x0c90471a; without it,
@@ -563,8 +599,13 @@ static void traffic_car_step(struct task *task)
     world->child = NULL;
     world->sibling = NULL;
     world_add(WORLD_MOVES, task, world);
+#if REGION <= REGION_JAPAN
     collision_init(task, traffic_car_shapes[work->kind], COLLISION_OBJECT, 1,
                    2);
+#else
+    collision_init(task, &traffic_car_shapes[work->kind * 2], COLLISION_OBJECT,
+                   1, 2);
+#endif
     task->destructor = traffic_car_destroy;
     task->step = traffic_car_run;
     task->draw = traffic_car_draw;
@@ -650,6 +691,7 @@ static void traffic_car_follow(struct task *task)
  * else its top speed. it makes for less behind a slower car close ahead, as
  * FOLLOW_GAP says. it makes for a stop while player 0 is in its way, as
  * STOP_REACH says. faster than BRAKE_FROM, it brakes for that stop */
+#if REGION <= REGION_JAPAN
 static void traffic_car_drive(struct task *task)
 {
     struct car_work *work = (struct car_work *)task->work;
@@ -725,6 +767,119 @@ static void traffic_car_drive(struct task *task)
         work->distance -= ROUTE_LENGTH;
     }
 }
+#else
+static void traffic_car_drive(struct task *task)
+{
+    struct car_work *work = (struct car_work *)task->work;
+    struct car_work *leader = work->ahead;
+    Float distance = work->distance;
+    Float gap = leader->distance - work->distance;
+    Float speed = work->speed;
+    Float target = work->top_speed;
+    struct speed_zone *slot;
+    struct speed_zone *end;
+    int i;
+    struct speed_zone *zone;
+
+    /* @hack redundant: a discarded read of the task's next, which keeps
+     * traffic_car_drive at US's 434 bytes and its registers as US's; without
+     * it, 59 of 217 words differ */
+    (void)task->next;
+    /* @hack redundant: two reads of leader's speed never run, a record the
+     * allocator creates here, which deals the loop's index R4, leader R5 and
+     * the zone cursor R6 (0x0c904ac2 to 0x0c904ad2); without it, 12 of 217
+     * words differ */
+    if (0U) {
+        (void)leader->speed;
+        (void)leader->speed;
+    }
+    /* @hack redundant: two tests of leader never run, uses the allocator
+     * counts, which keep leader in R5 over the loop; with one, 14 of 217
+     * words differ, and without either, 15 */
+    if (0U) {
+        if (leader) {
+        }
+    }
+    /* @hack redundant: the second of the two tests above */
+    if (0U) {
+        if (leader) {
+        }
+    }
+    if (gap < 0.0F) {
+        gap += ROUTE_LENGTH;
+    }
+    /* @hack spelling: a cursor over the zones set before the loop and its
+     * end kept in a local, which puts the zones' base in the frame and the end
+     * in R7 (0x0c904aa8 to 0x0c904ac0); as for (i = 0; i < 4; i++) reading
+     * traffic_speeds[i], 164 of 217 words differ */
+    slot = traffic_speeds;
+    end = slot + 4;
+    for (i = 0; slot < end; i++) {
+        zone = slot++;
+        if (distance > zone->from && distance < zone->to) {
+            target = traffic_speeds[i].speed;
+            break;
+        }
+    }
+    /* @hack redundant: a test of the end never run, a use the allocator
+     * counts, which keeps the end in R7 over the loop; without it, 57 of 217
+     * words differ */
+    if (0U) {
+        if (end) {
+        }
+    }
+    if (gap < (traffic_cars[work->kind].gap_per_speed * speed) + FOLLOW_GAP &&
+        target > leader->speed) {
+        target = leader->speed - (FOLLOW_SLACK / gap);
+    }
+    if (traffic_route_away < STOP_REACH) {
+        /* the nearest point's place along the route goes in distance,
+         * which the zones are done with */
+        distance = traffic_route_nearest.along;
+        /* @hack spelling: the car's distance read into gap first and gap
+         * then taken from the nearest point's, which loads 0.0F into FR1
+         * (0x0c904b6e); as gap = distance - work->distance, 104 of 217
+         * words differ */
+        gap = work->distance;
+        gap = distance - gap;
+        if ((gap > 0.0F && gap < STOP_AHEAD) ||
+            gap < STOP_AHEAD - ROUTE_LENGTH) {
+            target = 0.0F;
+            if (speed > BRAKE_FROM) {
+                work->mode = CAR_BRAKE;
+                sound_play(SE_CAR_BRAKE, 0, 0, 0);
+            }
+        }
+    }
+    target -= speed;
+    gap = target * SPEED_SHARE;
+    if (gap < 0.0F) {
+        gap *= SLOWING_FACTOR;
+    }
+    if (gap > GAIN_MOST) {
+        gap = GAIN_MOST;
+    } else if (gap < -LOSS_MOST) {
+        gap = -LOSS_MOST;
+    }
+    if (gap < -BRAKE_LIGHT_LEAST) {
+        work->timer = BRAKE_LIGHT_DRAWS;
+    } else if (work->timer < 0) {
+        /* @bug logic: the timer is unsigned, so CMP/PZ at 0x0c904f3c
+         * always holds and BT at 0x0c904f3e skips this store */
+        work->timer = 0;
+    }
+    work->speed += gap;
+    if (work->speed > work->top_speed) {
+        work->speed = work->top_speed;
+    } else if (work->speed < 0.0F) {
+        work->speed = 0.0F;
+    }
+    work->distance += work->speed;
+    if (work->distance > ROUTE_LENGTH) {
+        work->distance -= ROUTE_LENGTH;
+    }
+}
+#endif
 
 /* slow the car to a stop, its pitch rising. stopped, its pitch eases back to 0.
  * it drives again once it has stood stopped more than STOPPED_STEPS steps */
@@ -768,10 +923,18 @@ static void traffic_car_brake(struct task *task)
         }
     }
     distance += speed;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the length through the route's address, which keeps
      * traffic_route itself in the pool word at 0x0c9051e8; without it, SHC
      * folds the 4 into that word, and 22 of 87 words differ */
     length = (&traffic_route)->length;
+#else
+    /* @hack spelling: traffic_route read as an array of one, which pools its
+     * address and reads the length at 4 past it (MOV.L @(disp,PC),R3 at
+     * 0x0c904d18); through a local pointer, the address takes R4 and 2 of 89
+     * words differ */
+    length = (*(struct path(*)[1]) & traffic_route)->length;
+#endif
     if (distance > length) {
         distance -= length;
     }
@@ -812,11 +975,13 @@ static void traffic_car_draw_headlights(struct car_work *work,
     struct {
         const NJS_POINT3 *first;
     } held;
+#if REGION <= REGION_JAPAN
     /* @hack type: volatile on saved, which keeps the kind at R15+12,
      * stored at 0x0c9050ea, and njColorBlendingMode's address in R10 at
      * 0x0c9050e0; without it, the kind takes R15+8, and 13 of 421 words
      * differ */
     const NJS_POINT3 *volatile saved;
+#endif
     const NJS_POINT3 *light;
     /* @hack type: volatile on kind, which keeps it at R15+12, stored at
      * 0x0c9050ea and read at 0x0c90527e; without it, the kind takes R15+0 and
@@ -862,9 +1027,13 @@ static void traffic_car_draw_headlights(struct car_work *work,
      * it, as a statement of its own, njTranslate's and the lamps' pool words
      * trade at 0x0c9054a4 and 0x0c9054a8, as do the loads of x and y at
      * 0x0c90529c, and 4 of 421 words differ */
+#if REGION <= REGION_JAPAN
     /* @hack redundant: the store to saved, at 0x0c905294 to R15+8, which
      * the function never reads; without it, 250 of 421 words differ */
     light = held.first = saved = traffic_headlights[kind].points,
+#else
+    light = held.first = traffic_headlights[kind].points,
+#endif
     njTranslate(NULL, light->x, light->y, light->z);
     njCalcPoint(NULL, &origin, &left);
     njPopMatrix(1);
@@ -908,6 +1077,7 @@ static void traffic_car_draw_headlights(struct car_work *work,
     njFogEnable();
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run test of saved, which keeps saved at R15+8
      * and the kind at R15+12, which otherwise trade; without it, 3 of 421 words
      * differ */
@@ -915,11 +1085,13 @@ static void traffic_car_draw_headlights(struct car_work *work,
         if (saved) {
         }
     }
+#endif
 }
 
 /* while the brake lights' draws last, count one off. draw a red glow
  * BRAKE_GLOW_OFFSET toward the camera from each. the glows fade as the draws
  * run out. their alpha is 0 while the car's front faces the camera */
+#if REGION <= REGION_JAPAN
 static void traffic_car_draw_brake_lights(struct car_work *work,
                                           NJS_MATRIX *matrix)
 {
@@ -1051,6 +1223,129 @@ static void traffic_car_draw_brake_lights(struct car_work *work,
                             NJD_COLOR_BLENDING_INVSRCALPHA);
     }
 }
+#else
+static void traffic_car_draw_brake_lights(struct car_work *work,
+                                          NJS_MATRIX *matrix)
+{
+    NJS_POINT3 origin;
+    NJS_POINT3 sprite_pos;
+    NJS_POINT3 left;
+    NJS_POINT3 right;
+    NJS_VECTOR direction;
+    NJS_VECTOR axis;
+    NJS_VECTOR view;
+    const NJS_POINT3 *light;
+    int kind = work->kind;
+    Angle angle;
+    Float facing;
+    Float intensity;
+
+    if (work->timer <= 0) {
+        return;
+    }
+    --work->timer;
+    origin.z = 0.0F;
+    origin.y = 0.0F;
+    origin.x = 0.0F;
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+    njSetTexture(&traffic_glow_texlist);
+    njFogDisable();
+    direction.x = -1.0F;
+    direction.z = 0.0F;
+    direction.y = 0.0F;
+    njPushMatrix(&_unit_matrix_);
+    TURN_VIA(njRotateZ, work->ang.z, angle);
+    TURN_VIA(njRotateX, work->ang.x, angle);
+    TURN_VIA(njRotateY, work->ang.y, angle);
+    TURN_VIA(njRotateX, (Angle)(work->roll * ANGLE_PER_DEGREE), angle);
+    njCalcVector(NULL, &direction, &axis);
+    njPopMatrix(1);
+    view.x = work->pos.point.x - camera_work->pos.x;
+    view.y = work->pos.point.y - camera_work->pos.y;
+    view.z = work->pos.point.z - camera_work->pos.z;
+    njUnitVector(&view);
+    /* 1 with the car's back toward the camera, -1 with its front */
+    facing = njInnerProduct(&axis, &view);
+    if (facing < 0.0F) {
+        intensity = 0.0F;
+        /* @hack redundant: a second store of intensity that never runs;
+         * without it, 9 words of traffic.c's code differ */
+        if (0) {
+            intensity = 0.0F;
+        }
+    } else {
+        intensity = (facing + 0.1F) * work->timer * 0.1F;
+    }
+    draw_set_material(intensity * 0.7F, 1.0F, 0.2F, 0.0F);
+    intensity = (intensity * 0.4F) + 0.15F;
+    njPushMatrix(matrix);
+    /* the lamps' table read in each argument, which SHC keeps at R15+4 for
+     * the second lamp; through a local, njTranslate's and njUnitVector's
+     * addresses trade R9 and R8 */
+    njTranslate(NULL, traffic_brake_lights[kind].points->x,
+                traffic_brake_lights[kind].points->y,
+                traffic_brake_lights[kind].points->z);
+    njCalcPoint(NULL, &origin, &left);
+    njPopMatrix(1);
+    direction.x = camera_work->pos.x - left.x;
+    direction.y = camera_work->pos.y - left.y;
+    direction.z = camera_work->pos.z - left.z;
+    njUnitVector(&direction);
+    sprite_pos.x = left.x + (direction.x * BRAKE_GLOW_OFFSET);
+    sprite_pos.y = left.y + (direction.y * BRAKE_GLOW_OFFSET);
+    sprite_pos.z = left.z + (direction.z * BRAKE_GLOW_OFFSET);
+    njPushMatrix(NULL);
+    njTranslate(NULL, sprite_pos.x, sprite_pos.y, sprite_pos.z);
+    TURN_VIA(njRotateY, camera_work->ang.y, angle);
+    TURN_VIA(njRotateX, camera_work->ang.x, angle);
+    njScale(NULL, intensity, intensity, intensity);
+    njDrawSprite3D(&traffic_glow, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+    njPopMatrix(1);
+    njPushMatrix(matrix);
+    (void)traffic_brake_lights[kind].points;
+    light = traffic_brake_lights[kind].points;
+    light++;
+    /* @hack redundant: an arm never taken, which keeps 2.0F in the pool the
+     * headlights share; without it, traffic_car_draw_headlights' pool
+     * differs. SHC 5.1 still copies the lamp to R3 from R2 first, where US
+     * reads R3 alone */
+    njTranslate(NULL, light->x, (0 ? 2.0F : light->y), light->z);
+    njCalcPoint(NULL, &origin, &right);
+    njPopMatrix(1);
+    direction.x = camera_work->pos.x - right.x;
+    direction.y = camera_work->pos.y - right.y;
+    direction.z = camera_work->pos.z - right.z;
+    njUnitVector(&direction);
+    sprite_pos.x = right.x + (direction.x * BRAKE_GLOW_OFFSET);
+    sprite_pos.y = right.y + (direction.y * BRAKE_GLOW_OFFSET);
+    sprite_pos.z = right.z + (direction.z * BRAKE_GLOW_OFFSET);
+    njPushMatrix(NULL);
+    njTranslate(NULL, sprite_pos.x, sprite_pos.y, sprite_pos.z);
+    TURN_VIA(njRotateY, camera_work->ang.y, angle);
+    TURN_VIA(njRotateX, camera_work->ang.x, angle);
+    njScale(NULL, intensity, intensity, intensity);
+    njDrawSprite3D(&traffic_glow, 0, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    njFogEnable();
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
+    /* @hack redundant: never-run calls, which SHC counts: they keep
+     * njColorBlendingMode's address in R11 and njPushMatrix's in R10 at
+     * 0x0c905516 and 0x0c905540, which otherwise trade, and with the fourth pop
+     * njUnitVector's in R8 at 0x0c9055be; without it, 26 of 429 words differ */
+    if (0) {
+        njPopMatrix(1);
+        njPopMatrix(1);
+        njPopMatrix(1);
+        njPopMatrix(1);
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+    }
+}
+#endif
 
 /* draw the car and its lamps, then advance its action. it does neither while
  * frame_step isn't 0, or past the far clip from the camera */
@@ -1062,7 +1357,11 @@ static void traffic_car_draw_advance(struct task *task)
     int id = work->id;
     unsigned int index;
     struct car_row *row;
+#if REGION <= REGION_JAPAN
     int number;
+#else
+    Uint8 number;
+#endif
     struct car_kind *kind;
     Float far_clip;
     Angle angle;
@@ -1138,7 +1437,11 @@ static void traffic_car_draw(struct task *task)
     int id = work->id;
     unsigned int index;
     struct car_row *row;
+#if REGION <= REGION_JAPAN
     Sint8 kind;
+#else
+    Uint8 kind;
+#endif
     Float far_clip;
     Angle angle;
 #ifdef NONMATCHING
@@ -1227,6 +1530,7 @@ static void traffic_car_throw_player(int number, struct car_work *work)
      * player_send_flying gives the player 0x4000 less the yaw it is passed,
      * so the two are counted different ways. the test doesn't measure the
      * player's turn to the throw's yaw */
+#if REGION <= REGION_JAPAN
     if (angle_distance(rotation[1], player->ang.y) > 0x4000) {
         rotation[1] += 0x8000;
         velocity.x = -THROW_SPEED;
@@ -1235,6 +1539,18 @@ static void traffic_car_throw_player(int number, struct car_work *work)
     }
     velocity.y = THROW_LIFT;
     velocity.z = 0.0F;
+#else
+    if (angle_distance(rotation[1], player->ang.y) > 0x4000) {
+        rotation[1] += 0x8000;
+        velocity.x = -THROW_SPEED;
+        velocity.y = THROW_LIFT;
+        velocity.z = 0.0F;
+    } else {
+        velocity.x = THROW_SPEED;
+        velocity.y = THROW_LIFT;
+        velocity.z = 0.0F;
+    }
+#endif
     player_send_flying(number, &velocity, rotation, THROW_STEPS);
     player->pos.y += THROW_RISE;
     sound_play(SE_CAR_HIT, 0, 0, 0);

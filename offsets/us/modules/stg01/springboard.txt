@@ -1,0 +1,11 @@
+datum  reflect_bane45  C  0x00000000  20
+datum  reflect_bane  C  0x00000014  20
+datum  reflect_gomu  C  0x00000028  20
+datum  stretch_himo  C  0x0000003c  20
+datum  stretch_gomu  C  0x00000050  20
+datum  chain_label  C  0x00000064  4
+datum  board_middle  C  0x00000068  12
+datum  active_springboard  D  0x00000000  8
+datum  springboard_count  D  0x00000008  4
+datum  springboard_shapes  D  0x0000000c  156
+datum  springboards  B  0x00000000  80

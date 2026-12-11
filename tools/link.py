@@ -46,7 +46,7 @@ from collections import Counter
 from pathlib import Path, PureWindowsPath
 
 from config import Config, configs
-from images import ZEROED
+from images import ZERO_TAILS, ZEROED
 from shc_object import references, section_table
 from tables import aligned, hexa, named
 from tool import content, fail, save, stoppable
@@ -350,7 +350,11 @@ def joined(config, source, written):
     the link wrote, by address, as place() gives them.
 
     A byte the link wrote comes from written. Where it wrote none, the byte
-    is the image's fill byte, or 0 in bss.
+    is the image's fill byte, or 0 in bss. In a region whose ZERO_TAILS says
+    so, it is 0 too past the last byte the link wrote in a row of code: SHC
+    5.1 R03 rounds a code section up to 32 after its last pool, and US
+    1.005's events hold zeros there, and their fill in the slots it leaves
+    inside the code.
 
     An address in written outside source's ranges fails. config.ranges()
     gives those ranges, and they include 1ST_READ.BIN's bss, which held()
@@ -364,8 +368,21 @@ def joined(config, source, written):
     if unstored:
         fail(f"{source}: {len(unstored)} bytes at {hexa(min(unstored))} fall in 1ST_READ.BIN's bss, which its file "
              f"doesn't store")
-    return b''.join(bytes(written.get(address, 0 if name in ZEROED else config.fill) for address in range(start, end))
-                    for name, start, end in held)
+
+    section_last = {}
+    if ZERO_TAILS:
+        for name, start, end in held:
+            if name.startswith('P'):
+                last = max((address for address in written if start <= address < end), default=-1)
+                if last >= 0:
+                    section_last[name] = max(section_last.get(name, -1), last)
+
+    def row(name, start, end):
+        last = section_last.get(name, end) if ZERO_TAILS and name.startswith('P') else end
+        return bytes(written.get(address, 0 if name in ZEROED or address > last else config.fill)
+                     for address in range(start, end))
+
+    return b''.join(row(name, start, end) for name, start, end in held)
 
 
 def main(argv):

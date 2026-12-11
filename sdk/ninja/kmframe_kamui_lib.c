@@ -41,6 +41,7 @@ KMSTATUS kmCreateFrameBufferSurface(PKMSURFACEDESC pSurfaceDesc, KMINT32 nWidth,
             pSurfaceDesc->fSurfaceFlags = 0;
         }
         if (fBufferClear == TRUE) {
+#if REGION <= REGION_JAPAN
             /* @hack spelling: i = i + 1, not i++, which keeps R5 for
              * KM_SURFACETYPE_FRAMEBUFFER, stored at 0x8c671b9a, and R11 and R10
              * for zero's address and kmiCopyToPVRMemory's (0x8c671c44,
@@ -48,6 +49,11 @@ KMSTATUS kmCreateFrameBufferSurface(PKMSURFACEDESC pSurfaceDesc, KMINT32 nWidth,
             for (i = 0; i < 640; i = i + 1) {
                 zero[i] = 0;
             }
+#else
+            for (i = 0; i < 640; i++) {
+                zero[i] = 0;
+            }
+#endif
             for (i = 0; i < pSurfaceDesc->uSize.dwFrameBufferSize;
                  i += sizeof(zero)) {
                 /* @hack redundant: the call in a loop of one pass, which keeps
@@ -55,6 +61,7 @@ KMSTATUS kmCreateFrameBufferSurface(PKMSURFACEDESC pSurfaceDesc, KMINT32 nWidth,
                  * after the loop's first test (0x8c671c4e, 0x8c671c50);
                  * without it, they come before, and 6 of 165 words differ */
                 do {
+#if REGION <= REGION_JAPAN
                     /* @hack spelling: zero passed as &zero[0], which, as the
                      * loop's i = i + 1 does, keeps R5 for
                      * KM_SURFACETYPE_FRAMEBUFFER, stored at 0x8c671b9a, and R11
@@ -62,6 +69,12 @@ KMSTATUS kmCreateFrameBufferSurface(PKMSURFACEDESC pSurfaceDesc, KMINT32 nWidth,
                      * as zero, 21 of 165 words differ */
                     kmiCopyToPVRMemory((char *)pSurfaceDesc->pSurface + i,
                                        &zero[0], sizeof(zero));
+#else
+                    /* @hack type: &zero, a pointer to the array, where zero
+                     * would do */
+                    kmiCopyToPVRMemory((char *)pSurfaceDesc->pSurface + i,
+                                       &zero, sizeof(zero));
+#endif
                 } while (0);
             }
         }

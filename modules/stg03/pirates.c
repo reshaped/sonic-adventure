@@ -67,7 +67,11 @@ enum pirates_mode {
 };
 
 static void pirates_ship_step(struct task *task);
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
+static void pirates_ship_set_lamps(struct task *task, Uint32 texture);
+#endif
+#else
 static void pirates_ship_set_lamps(struct task *task, Uint32 texture);
 #endif
 
@@ -90,6 +94,7 @@ static struct task_spec pirates_ships[3] = {
     {NULL, 0, 0, {0, 0, 0}, {0.0F, 0.0F, 0.0F}, 0},
 };
 
+#if REGION <= REGION_JAPAN
 /* on a frame's first step, draw the stand, the arm and its sibling, and the
  * ship. the arm and its sibling turn about z by SHIP_TURN. the ship turns back
  * as far, so it stays level */
@@ -140,6 +145,53 @@ static void pirates_ship_draw(struct task *task)
     }
 #endif
 }
+#else
+/* on a frame's first step, draw the stand, the arm and its sibling, and the
+ * ship. the arm and its sibling turn about z by SHIP_TURN. the ship turns back
+ * as far, so it stays level. while the tick is past LAMPS_LIT, the lamps are
+ * dark for this draw alone */
+static void pirates_ship_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Angle turn = SHIP_TURN(work);
+    Angle ang;
+    NJS_OBJECT *object;
+
+    if (frame_step == 0) {
+        if (work->tick > LAMPS_LIT) {
+            pirates_ship_set_lamps(task, LAMPS_DARK_TEXTURE);
+        }
+        texture_set_stage();
+        njPushMatrix(NULL);
+        object = VARS(work)->object;
+        njTranslateV(NULL, &work->pos);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        draw_model(object->model);
+        njPushMatrix(NULL);
+        object = object->child;
+        njTranslateV(NULL, (NJS_VECTOR *)object->pos);
+        TURN(njRotateZ, turn);
+        draw_model(object->model);
+        njPushMatrix(NULL);
+        object = object->child;
+        njTranslateV(NULL, (NJS_VECTOR *)object->pos);
+        TURN_VIA(njRotateZ, -turn, ang);
+        draw_model(object->model);
+        njPopMatrix(1);
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        object = VARS(work)->object->child->sibling;
+        njTranslateV(NULL, (NJS_VECTOR *)object->pos);
+        TURN(njRotateZ, turn);
+        draw_model(object->model);
+        njPopMatrix(1);
+        njPopMatrix(1);
+        if (work->tick > LAMPS_LIT) {
+            pirates_ship_set_lamps(task, LAMPS_LIT_TEXTURE);
+        }
+    }
+}
+#endif
 
 /* set the texture of the lamps' materials. both ships and their world objects
  * share pirates_ship_object's models. the texture holds for all four until
@@ -175,10 +227,16 @@ static void pirates_destroy(struct task *task)
     task_destroy_children(task);
 }
 
+#if REGION <= REGION_JAPAN
 /* the ship speeds up by 1 a step on its way down. it slows by 1 a step on its
  * way up. task->force's speed is how far the ship's end moves over the next
  * step. it moves the players standing on the ship. on a step whose tick is
  * past LAMPS_LIT, the lamps are dark for this ship's draw alone */
+#else
+/* the ship speeds up by 1 a step on its way down. it slows by 1 a step on its
+ * way up. task->force's speed is how far the ship's end moves over the next
+ * step. it moves the players standing on the ship */
+#endif
 static void pirates_ship_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -210,6 +268,7 @@ static void pirates_ship_step(struct task *task)
             task->destructor = pirates_ship_destroy;
             task->draw = pirates_ship_draw;
             VARS(work)->object = ship;
+#if REGION <= REGION_JAPAN
             world = world_object_alloc();
             VARS(work)->world = world;
             world->evalflags = VARS(work)->object->evalflags &
@@ -225,6 +284,23 @@ static void pirates_ship_step(struct task *task)
             world->child = VARS(work)->object->child;
             world->sibling = VARS(work)->object->sibling;
             world_add(SHIP_WORLD_FLAGS, task, world);
+#else
+            ship = world_object_alloc();
+            VARS(work)->world = ship;
+            ship->evalflags = VARS(work)->object->evalflags &
+                              ~(NJD_EVAL_UNIT_POS | NJD_EVAL_UNIT_ANG);
+            ship->scl[0] = ship->scl[1] = ship->scl[2] = 1.0F;
+            ship->ang[0] = 0;
+            ship->ang[1] = work->ang.y;
+            ship->ang[2] = 0;
+            ship->pos[0] = work->pos.x;
+            ship->pos[1] = work->pos.y;
+            ship->pos[2] = work->pos.z;
+            ship->model = VARS(work)->object->model;
+            ship->child = VARS(work)->object->child;
+            ship->sibling = VARS(work)->object->sibling;
+            world_add(SHIP_WORLD_FLAGS, task, ship);
+#endif
             break;
         case PIRATES_RUN:
             force = task->force;
@@ -252,6 +328,7 @@ static void pirates_ship_step(struct task *task)
                 now.x = -(reach * njCos(heading));
                 now.y = njCos(turn) * SHIP_ARM;
                 now.z = reach * njSin(heading);
+#if REGION <= REGION_JAPAN
                 /* @hack redundant: never-run stores to next.x and the tick,
                  * which give the zero R11 and &now R9 (0x0c9061e0, 0x0c906318),
                  * which otherwise trade; without it, 14 of 348 words differ */
@@ -259,6 +336,7 @@ static void pirates_ship_step(struct task *task)
                     next.x = heading;
                     work->tick = 0;
                 }
+#endif
                 next.x = -(next_reach * njCos(heading));
                 next.y = njCos(next_turn) * SHIP_ARM;
                 next.z = next_reach * njSin(heading);
@@ -297,6 +375,7 @@ static void pirates_ship_step(struct task *task)
                     work->flags &= ~WORLD_TESTED;
                 }
             }
+#if REGION <= REGION_JAPAN
             if (work->tick++ > LAMPS_BLINK) {
                 work->tick = 0;
             }
@@ -307,6 +386,18 @@ static void pirates_ship_step(struct task *task)
             } else {
                 pirates_ship_draw(task);
             }
+#else
+            if (work->tick++ > LAMPS_BLINK) {
+                /* @hack redundant: a reset of the tick that never runs.
+                 * without it, pirates_ship_step (0x0c905fc0) no longer
+                 * matches; count unmeasured */
+                if (0) {
+                    work->tick = 0;
+                }
+                work->tick = 0;
+            }
+            pirates_ship_draw(task);
+#endif
             /* @bug logic: SE_MACHINE_RUN plays at z 0, not at the ship. its z
              * is work->scl.z, read at 0x0c9064ca, where its x and y come from
              * work->pos. a ship's work starts zeroed, and this file never sets

@@ -409,14 +409,25 @@ static void sky_deck_vent_destroy(struct task *task)
 
 void sky_deck_wind_lift_player(void)
 {
+#if REGION <= REGION_JAPAN
     Float x = player_work[0]->pos.x;
     Float y = player_work[0]->pos.y + PROBE_LIFT;
     Float z = player_work[0]->pos.z;
+#else
+    Float x;
+    Float y;
+    Float z;
+#endif
     struct angles slope;
     Bool low = FALSE;
     Float ground;
     Float wind;
 
+#if REGION > REGION_JAPAN
+    x = player_work[0]->pos.x;
+    y = player_work[0]->pos.y + PROBE_LIFT;
+    z = player_work[0]->pos.z;
+#endif
     slope = no_slope;
     ground = ground_below(x, y, z, &slope);
     if (y - ground < LIFT_LOW) {

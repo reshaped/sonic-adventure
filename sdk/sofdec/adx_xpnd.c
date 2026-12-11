@@ -179,10 +179,20 @@ void ADXPD_ExecHndl(ADXPD xpd)
 void ADXPD_ExecServer(void)
 {
     Sint32 i;
+#if REGION > REGION_JAPAN
+    ADXPD xpd;
+#endif
 
     for (i = 0; i < ADXPD_MAX_OBJ; i++) {
+#if REGION <= REGION_JAPAN
         if (adxpd_obj[i].used == 1) {
             ADXPD_ExecHndl(&adxpd_obj[i]);
         }
+#else
+        xpd = &adxpd_obj[i];
+        if (xpd->used == 1) {
+            ADXPD_ExecHndl(xpd);
+        }
+#endif
     }
 }

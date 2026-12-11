@@ -6,6 +6,9 @@
 #include "object/common.h"
 #include "object/placement.h"
 #include "player/player.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg04/escalator.h"
 #include "system/task.h"
 #include "system/texture.h"
@@ -52,6 +55,7 @@ static void escalator_destroy(struct task *task)
     return; /* NOLINT(readability-redundant-control-flow) */
 }
 
+#if REGION <= REGION_JAPAN
 /* each escalator's run is both its step and its draw. the game draws its
  * tasks while it is paused, so the steps scroll on then too */
 static void escalator_1_run(struct task *task)
@@ -98,7 +102,70 @@ static void escalator_1_run(struct task *task)
     draw_model(steps);
     njPopMatrix(1);
 }
+#else
+/* each escalator's run is both its step and its draw. the game draws its
+ * tasks while it is paused, and the steps stop scrolling then */
+static void escalator_1_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_OBJECT *object = MODEL(work)->object;
+    Angle ang;
+    /* @hack spelling: the angles through a pointer, which SHC keeps in R12, MOV
+     * R14,R12 and ADD #20,R12 at 0x0c901c30; through work, the function runs
+     * 10 bytes shorter and 123 of 125 words differ */
+    struct angles *angs = &work->ang;
+    NJS_MODEL *steps;
+    NJS_MODEL *bound;
+    NJS_COLOR *uv;
+    int i;
 
+    if (placement_try_leave_by(task, ESCALATOR_RANGE)) {
+        return;
+    }
+    if (player_in_range(&work->pos, (object->model->r * 2.0F) + NEAR_MARGIN)) {
+        work->flags = work->flags | WORLD_TESTED;
+    } else {
+        /* @hack redundant: a discarded read of the position, which with the
+         * one before the draws keeps work in R14 and steps in R13 (MOV.L
+         * @(32,R4),R14 at 0x0c901c2a); without it, the two trade, and 13 of
+         * 125 words differ */
+        (void)work->pos;
+        work->flags &= ~WORLD_TESTED;
+    }
+    steps = &escalator_1_steps_model;
+    if (!stage_paused()) {
+        /* @hack redundant: bound, a copy of steps for the loop's first test,
+         * set again in a never-run arm and on each pass. the first test reads
+         * the meshset through R6 (MOV R13,R6 at 0x0c901c80), the others
+         * through steps; without the arm, 79 of 125 words differ, and
+         * without the store in the loop, 8 */
+        bound = steps;
+        /* @hack redundant: the never-run arm of bound's tag above */
+        if (0) {
+            bound = steps;
+        }
+        uv = steps->meshsets->vertuv;
+        for (i = 0; i < bound->meshsets->nbMesh * 4; i++, uv++) {
+            uv->tex.v += SCROLL_STEP;
+            bound = steps;
+        }
+    }
+    texture_set_stage();
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateZ, angs->z, ang);
+    TURN_VIA(njRotateX, angs->x, ang);
+    TURN_VIA(njRotateY, angs->y, ang);
+    /* @hack redundant: the second read of the position (see above); without
+     * it, 13 of 125 words differ */
+    (void)work->pos;
+    draw_model(&escalator_1_model);
+    draw_model(steps);
+    njPopMatrix(1);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void escalator_2_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -143,6 +210,56 @@ static void escalator_2_run(struct task *task)
     draw_model(steps);
     njPopMatrix(1);
 }
+#else
+static void escalator_2_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_OBJECT *object = MODEL(work)->object;
+    Angle ang;
+    /* @hack spelling: the angles through a pointer, as escalator_1_run's */
+    struct angles *angs = &work->ang;
+    NJS_MODEL *steps;
+    NJS_MODEL *bound;
+    NJS_COLOR *uv;
+    int i;
+
+    if (placement_try_leave_by(task, ESCALATOR_RANGE)) {
+        return;
+    }
+    if (player_in_range(&work->pos, (object->model->r * 2.0F) + NEAR_MARGIN)) {
+        work->flags = work->flags | WORLD_TESTED;
+    } else {
+        /* @hack redundant: as escalator_1_run's */
+        (void)work->pos;
+        work->flags &= ~WORLD_TESTED;
+    }
+    steps = &escalator_2_steps_model;
+    if (!stage_paused()) {
+        /* @hack redundant: bound, as escalator_1_run's */
+        bound = steps;
+        /* @hack redundant: the never-run arm of bound's tag above */
+        if (0) {
+            bound = steps;
+        }
+        uv = steps->meshsets->vertuv;
+        for (i = 0; i < bound->meshsets->nbMesh * 4; i++, uv++) {
+            uv->tex.v += SCROLL_STEP;
+            bound = steps;
+        }
+    }
+    texture_set_stage();
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateZ, angs->z, ang);
+    TURN_VIA(njRotateX, angs->x, ang);
+    TURN_VIA(njRotateY, angs->y, ang);
+    /* @hack redundant: as escalator_1_run's */
+    (void)work->pos;
+    draw_model(&escalator_2_model);
+    draw_model(steps);
+    njPopMatrix(1);
+}
+#endif
 
 static void escalator_start(struct task *task)
 {

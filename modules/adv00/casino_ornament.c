@@ -442,7 +442,9 @@ static void casino_lamps_step(struct task *task)
 static void casino_lamps_draw(struct task *task)
 {
     NJS_OBJECT *object;
+#if REGION <= REGION_JAPAN
     NJS_MODEL *model;
+#endif
     int i;
 
     njSetTexture(&ss_casino_texlist);
@@ -452,12 +454,16 @@ static void casino_lamps_draw(struct task *task)
     object = &casino_lamps_object;
     njPushMatrix(NULL);
     njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the base's model read through model, which loads
      * draw_model's address into R8, where it stays for the lamps
      * (0x0c90b214), and njPushMatrix's into R3 (0x0c90b1f8). as
      * object->model, the two trade and 173 of 315 words differ */
     model = object->model;
     draw_model(model);
+#else
+    draw_model(object->model);
+#endif
     object = object->child;
     for (i = 0; i < LAMPS; i++) {
         if (casino_lamps_lit[i]) {

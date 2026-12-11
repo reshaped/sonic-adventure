@@ -1,0 +1,4 @@
+datum  active  DSG  0x00000000  4
+datum  fmgBuild  CSG  0x00000000  4
+datum  storage  BSG  0x00000000  116
+text  TEXT_1  CSG  0x00000018  44

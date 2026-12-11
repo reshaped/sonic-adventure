@@ -43,7 +43,11 @@
 #define REST_STEPS 18000
 
 #define SE_KICK 801
+#if REGION <= REGION_JAPAN
 #define SE_HOOKED 1312
+#else
+#define SE_HOOKED 1304
+#endif
 
 /* a fighting fish takes a new aim every TURN_MIN to TURN_MAX steps, at
  * random. the aim lies AIM_OFF to one side or the other of the lure's
@@ -294,15 +298,24 @@ static void fish_weigh(struct task *task)
 
     scaled = fish_sizes[FISH_VARS(work)->kind].weight * work->scl.x;
     weight = ceilf(scaled * 0.1F) * 10.0F;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the row's address taken inside the read, which gives
      * scaled_most its slot at R15+8 (MOV #8,R0 at 0x0c90e1d8); as a statement
      * of its own, 2 of 99 words differ */
     scale_max = (size = &fish_sizes[FISH_VARS(work)->kind])->scale_max;
+#else
+    size = &fish_sizes[FISH_VARS(work)->kind];
+    scale_max = size->scale_max;
+#endif
     scaled_most = size->weight * scale_max * 1.2F;
     most = ceilf(scaled_most * 0.1F) * 10.0F;
     if (fishing_record_weight >= HEAVY && weight >= HEAVY) {
         record = fishing_record_weight + 20;
+#if REGION <= REGION_JAPAN
         chosen = most + ((record - most) * rand() * RAND_SCALE);
+#else
+        chosen = ((record - most) * rand() * RAND_SCALE) + most;
+#endif
         weight = ceilf(chosen * 0.1F) * 10.0F;
     }
     FISH_MOTION(task)->weight = weight;
@@ -499,6 +512,7 @@ static void fish_fight_back(struct task *task)
             motion->aim.y -= AIM_OFF;
         }
         motion->aim.y &= 0xffff;
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the limit and fishing_fight_steps through locals,
          * which has SHC load both ahead of the mask's AND (0x0c90e832,
          * 0x0c90e838); compared in place, 18 of 159 words differ */
@@ -512,6 +526,26 @@ static void fish_fight_back(struct task *task)
         if (0) {
             fishing_flags = 0;
         }
+#else
+        /* @hack spelling: the limit and fishing_fight_steps through locals,
+         * which has SHC load both ahead of the mask's AND (0x0c90e0c2 to
+         * 0x0c90e0d2); compared in place, 10 of 215 words differ */
+        limit = KICK_LATE;
+        steps = fishing_fight_steps;
+        if (steps < limit) {
+            chance = KICK_CHANCE;
+        } else {
+            chance = 0.0F;
+        }
+        chance += (motion->weight - KICK_WEIGHT) * KICK_PER_WEIGHT;
+        /* @hack redundant: a store of chance that never runs, one more use
+         * that deals chance FR15 and the 0.0F FR14 (0x0c90e06c, 0x0c90e0f2);
+         * without it, 8 of 215 words differ */
+        if (0) {
+            /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+            chance = chance;
+        }
+#endif
         if (rand() * RAND_SCALE < chance) {
             work->timer = KICK_STEPS;
             fishing_flags |= FISHING_KICK;
@@ -529,9 +563,21 @@ static void fish_fight_back(struct task *task)
     } else {
         work->ang.y -= BACK_TURN;
     }
+#if REGION <= REGION_JAPAN
     work->ang.y &= 0xffff;
     fishing_hook_point(&work->pos);
     motion->speed.x = motion->speed.y = motion->speed.z = 0.0F;
+#else
+    /* @hack redundant: a discarded read of task->work, which gives the limit
+     * R5 and fishing_fight_steps R4 (0x0c90e0c4, 0x0c90e0d2); without it,
+     * 5 of 215 words differ */
+    (void)task->work;
+    work->ang.y &= 0xffff;
+    fishing_hook_point(&work->pos);
+    motion->speed.z = 0.0F;
+    motion->speed.y = 0.0F;
+    motion->speed.x = 0.0F;
+#endif
 }
 
 static void fish_turn_to_aim(struct task *task)

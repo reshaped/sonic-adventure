@@ -526,7 +526,11 @@ void chao_breed(struct chao *first, struct chao *second, struct chao *child)
     } else if (pick < 0.7F) {
         child->charm = (first->charm + second->charm) / 2;
     } else {
+#if REGION <= REGION_JAPAN
         rand(); /* a number drawn and dropped: charm keeps what it held */
+#else
+        child->charm = (int)(rand() * RAND_SCALE * 20.0F) + 90;
+#endif
     }
     child->breed = (int)(rand() * RAND_SCALE * 20.0F);
     child->sleep = (int)(rand() * RAND_SCALE * 200.0F);
@@ -586,6 +590,11 @@ struct chao *chao_find_empty(void)
             break;
         }
     }
+#if REGION > REGION_JAPAN
+    /* @bug memory: cleared even when no record is free, which writes
+     * zeros over the first bytes of memory from address 0 */
+    memset(found, 0, sizeof(struct chao));
+#endif
     return found;
 }
 
@@ -737,6 +746,7 @@ static void chao_make_eggs(void)
     chao_number();
 }
 
+#if REGION <= REGION_JAPAN
 static void chao_clear_records(void)
 {
     struct chao *records = chao_records;
@@ -757,6 +767,35 @@ static void chao_clear_records(void)
         records[i].type = CHAO_NOTHING;
     }
 }
+#else
+static void chao_clear_records(void)
+{
+    struct chao *records = chao_records;
+    struct chao *chao;
+
+    records_cleared = 1;
+    /* @hack redundant: a never-run store that only adds an int constant
+     * record, which sorts the stride ahead of CHAO_NOTHING: the stride in
+     * R6 and CHAO_NOTHING in R5 (0x8c026a6a, 0x8c026a74); without it, 7 of
+     * 37 words differ */
+    if (0U) {
+        *(int *)0x12310 = 0x12310;
+    }
+    memset(chao_records, 0, sizeof(chao_records));
+    /* @bug logic: the clear sized for chao_file_data is given
+     * chao_records (MOV R14,R4 in the JSR's slot at 0x8c026a66, with 0x180
+     * from 0x8c026a5e), so it clears the records' first 0x180 bytes again,
+     * and chao_file_data keeps what it held */
+    memset(chao_records, 0, sizeof(chao_file_data));
+    /* two records a pass, up to the end of the array */
+    for (chao = records; chao < (struct chao *)(&chao_records + 1);) {
+        chao->type = CHAO_NOTHING;
+        chao = chao + 1;
+        chao->type = CHAO_NOTHING;
+        chao = chao + 1;
+    }
+}
+#endif
 
 /* recount each garden's Chao from the records. TRUE when any record holds a
  * Chao, whatever its garden */

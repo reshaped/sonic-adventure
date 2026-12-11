@@ -12,6 +12,9 @@
 #include "draw/draw.h"
 #include "draw/motion.h"
 #include "player/player.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -249,7 +252,9 @@ static void patrol_car_draw_beacons(struct task_work *work, NJS_MATRIX *matrix)
     NJS_VECTOR view;
     Float facing;
     Float bright;
+#if REGION <= REGION_JAPAN
     Float size;
+#endif
     Angle ang;
     int i;
 
@@ -273,7 +278,15 @@ static void patrol_car_draw_beacons(struct task_work *work, NJS_MATRIX *matrix)
             facing *= -1.0F;
         }
         bright = (facing * facing * facing) + 0.3F;
+#if REGION <= REGION_JAPAN
         size = bright * BEACON_SIZE;
+#else
+        /* @hack spelling: the glow's size kept in facing, not a local of its
+         * own, which gives njTranslateV's address R8 and draw_set_material's
+         * R9 (MOV.L at 0x0c904472); with a size local the two trade and 12
+         * of 1052 words differ */
+        facing = bright * BEACON_SIZE;
+#endif
         origin.x = origin.y = origin.z = 0.0F;
         njPushMatrix(&_unit_matrix_);
         njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
@@ -297,7 +310,11 @@ static void patrol_car_draw_beacons(struct task_work *work, NJS_MATRIX *matrix)
         njTranslateV(NULL, &pos);
         TURN_VIA(njRotateY, camera_work->ang.y, ang);
         TURN_VIA(njRotateX, camera_work->ang.x, ang);
+#if REGION <= REGION_JAPAN
         njScale(NULL, size, size, size);
+#else
+        njScale(NULL, facing, facing, facing);
+#endif
         njDrawSprite3D(&car_sprite, GLOW, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
         njPopMatrix(1);
     }
@@ -308,6 +325,11 @@ static void patrol_car_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     /* the car isn't drawn in CAMERA_MODE_CHAOS_P, the camera Chaos 0 takes
      * high above player 0. the boss hides the land's low entries in that
      * camera too */

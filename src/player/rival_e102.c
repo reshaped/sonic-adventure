@@ -79,7 +79,11 @@ enum aim_mode {
 };
 
 /* what the rival E-102 says as it recovers from a hit with one hit left */
+#if REGION <= REGION_JAPAN
 #define VOICE_LAST 0xab
+#else
+#define VOICE_LAST 0xa9
+#endif
 
 struct aim_vars {
     Uint8 unk_00;

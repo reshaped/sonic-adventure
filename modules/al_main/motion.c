@@ -38,9 +38,24 @@ void alife_motion_step(struct task_work *work, struct alife_chao *chao)
      * loads in that order (MOV.W @(6,R4),R0 at 0x0c90c1c4, then MOV.L
      * @(32,R4),R5); without it, 97 of 234 words differ */
     Sint16 current = motion->current;
+#if REGION <= REGION_JAPAN
     struct chao_motion_entry *entry = motion->table;
+#else
+    struct chao_motion_entry *table = motion->table;
+    struct chao_motion_entry *entry = table + current;
+#endif
 
+#if REGION <= REGION_JAPAN
     entry += current;
+#else
+    /* @hack redundant: a never-run copy of table to entry, which keeps table
+     * in a register of its own, R6, and the sum in current's R5 (MOV.L
+     * @(32,R4),R6 at 0x0c90bdbe); without it, 8 of 235 instructions
+     * differ */
+    if (0U) {
+        entry = table;
+    }
+#endif
     if (motion->flags & MOTION_DONE) {
         motion->flags &= ~MOTION_DONE;
     }

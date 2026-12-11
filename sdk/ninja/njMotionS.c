@@ -1,11 +1,19 @@
+#if REGION <= REGION_JAPAN
 /* the motion draws that draw their models with njSimpleDrawModel.
  * njSimpleActionOld, njSimpleDrawMotionOld and njSimpleDrawShapeMotionOld take
  * each angle the short way round where they interpolate linearly, and
  * njSimpleDrawShapeMotionOld leaves _nj_draw_model_sub_, which the shape steps
  * draw with, as it stands */
+#else
+/* the motion draws that draw their models with njSimpleDrawModel.
+ * njSimpleActionOld, njSimpleDrawMotionOld and njSimpleDrawShapeMotionOld
+ * differ from the forms without Old only in their linear angle interpolation,
+ * which takes each angle the short way round */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 
+#if REGION <= REGION_JAPAN
 /* set up the shape motion at frame. choose its shape node step by what it
  * moves, and its shape step by its interpolation. with a null shape motion,
  * each node's model is drawn as it is. returns 1, with nothing set up, when
@@ -77,7 +85,62 @@ static int start_simple_motion(NJS_MOTION *motion, Float frame)
     _nj_mot_data_type_ = type;
     return 0;
 }
+#else
+/* start the motion at frame: set _nj_motion_data_info_ and the factor count,
+ * interpolation and type. a null motion has no factors and no type, so each
+ * node is posed by its own pos, ang and scl. the draw returns, with nothing
+ * set up, when frame is not below the motion's nbFrame */
+#define START_MOTION(motion, frame)                                            \
+    if (motion) {                                                              \
+        if ((frame) >= (Float)(motion)->nbFrame) {                             \
+            return;                                                            \
+        }                                                                      \
+        _nj_mot_data_cnt_ = (motion)->inp_fn & ~NJD_MTYPE_MASK;                \
+        _nj_mot_spline_cnt_ = ((motion)->inp_fn & NJD_MTYPE_MASK) > 0;         \
+        _nj_mot_data_type_ = (motion)->type;                                   \
+        _nj_motion_data_info_.mdata = (motion)->mdata;                         \
+        _nj_motion_data_info_.nbFrame = (motion)->nbFrame;                     \
+    } else {                                                                   \
+        _nj_mot_data_cnt_ = 0;                                                 \
+        _nj_mot_spline_cnt_ = 0;                                               \
+        _nj_mot_data_type_ = 0;                                                \
+    }                                                                          \
+    _nj_motion_data_info_.frame = (frame);                                     \
+    _nj_motion_data_info_.factor = 0;                                          \
+    _nj_motion_data_info_.m = 0;
 
+/* start the shape motion at frame, and choose its shape node step by what it
+ * moves, and its shape step by its interpolation. with a null shape motion,
+ * each node's model is drawn as it is */
+#define START_SHAPE(shape, frame)                                              \
+    if (shape) {                                                               \
+        if ((frame) >= (Float)(shape)->nbFrame) {                              \
+            return;                                                            \
+        }                                                                      \
+        _nj_mot_shape_data_type_ = (shape)->type;                              \
+        _nj_mot_shape_spline_cnt_ = ((shape)->inp_fn & NJD_MTYPE_MASK) > 0;    \
+        _nj_shape_data_info_.mdata = (shape)->mdata;                           \
+        _nj_shape_data_info_.nbFrame = (shape)->nbFrame;                       \
+    } else {                                                                   \
+        _nj_mot_shape_data_type_ = 0;                                          \
+        _nj_mot_shape_spline_cnt_ = 0;                                         \
+    }                                                                          \
+    _nj_shape_data_info_.frame = (frame);                                      \
+    _nj_shape_data_info_.factor = 0;                                           \
+    _nj_shape_data_info_.m = 0;                                                \
+    _nj_mot_shape_data_cnt_ = 0;                                               \
+    if (_nj_mot_shape_data_type_ & NJD_MTYPE_VERT_4) {                         \
+        _nj_mot_shape_data_cnt_ += SHAPE_POINTS;                               \
+    }                                                                          \
+    if (_nj_mot_shape_data_type_ & NJD_MTYPE_NORM_5) {                         \
+        _nj_mot_shape_data_cnt_ += SHAPE_NORMALS;                              \
+    }                                                                          \
+    _nj_shape_data_func_ =                                                     \
+        _nj_shape_data_func_table_[_nj_mot_shape_data_cnt_];                   \
+    _nj_motion_shape_ = _nj_shape_int_func_table_[_nj_mot_shape_spline_cnt_];
+#endif
+
+#if REGION <= REGION_JAPAN
 /* choose the node step by the motion's factor count. each of the position,
  * angle and scale steps reads keys where the motion's type has that factor,
  * and the node's own pos, ang or scl otherwise. the angle step turns every
@@ -118,7 +181,61 @@ static void select_simple_steps(NJS_OBJECT *object)
     _nj_motion_int_f_func_ = _nj_motion_int_f_func_table_[_nj_mot_spline_cnt_];
     _nj_motion_int_a_func_ = _nj_motion_int_a_func_table_[_nj_mot_spline_cnt_];
 }
+#else
+/* choose the node step by the motion's factor count. each of the position,
+ * angle and scale steps reads keys where the motion's type has that factor,
+ * and the node's own pos, ang or scl otherwise. the angle step turns every
+ * node in the order object's NJD_EVAL_ZXY_ANG gives. the interpolations
+ * follow _nj_mot_spline_cnt_, the angles' from angle_table */
+#define SELECT_STEPS(object, angle_table)                                      \
+    _nj_motion_data_func_ = _nj_motion_data_func_table_[_nj_mot_data_cnt_];    \
+    if (_nj_mot_data_type_ & NJD_MTYPE_POS_0) {                                \
+        _nj_motion_translate_ = njMotionIntTranslate;                          \
+    } else {                                                                   \
+        _nj_motion_translate_ = njMotionObjTranslate;                          \
+    }                                                                          \
+    if (_nj_mot_data_type_ & NJD_MTYPE_ANG_1) {                                \
+        if ((object)->evalflags & NJD_EVAL_ZXY_ANG) {                          \
+            _nj_motion_rotate_ = njMotionIntRotateZXY;                         \
+        } else {                                                               \
+            _nj_motion_rotate_ = njMotionIntRotateXYZ;                         \
+        }                                                                      \
+    } else if ((object)->evalflags & NJD_EVAL_ZXY_ANG) {                       \
+        _nj_motion_rotate_ = njMotionObjRotateZXY;                             \
+    } else {                                                                   \
+        _nj_motion_rotate_ = njMotionObjRotateXYZ;                             \
+    }                                                                          \
+    if (_nj_mot_data_type_ & NJD_MTYPE_SCL_2) {                                \
+        _nj_motion_scale_ = njMotionIntScale;                                  \
+    } else {                                                                   \
+        _nj_motion_scale_ = njMotionObjScale;                                  \
+    }                                                                          \
+    _nj_motion_int_f_func_ =                                                   \
+        _nj_motion_int_f_func_table_[_nj_mot_spline_cnt_];                     \
+    _nj_motion_int_a_func_ = (angle_table)[_nj_mot_spline_cnt_];
 
+/* draw the tree from object between njGetkmPointer and njSetkmPointer */
+#define DRAW_SIMPLE(walk, object)                                              \
+    njGetkmPointer();                                                          \
+    walk(object);                                                              \
+    njSetkmPointer();
+
+/* pose a node with NJD_EVAL_SKIP by its own pos, ang and scl */
+#define POSE_OWN(object)                                                       \
+    njTranslate(_nj_motion_data_info_.m, (object)->pos[0], (object)->pos[1],   \
+                (object)->pos[2]);                                             \
+    if ((object)->evalflags & NJD_EVAL_ZXY_ANG) {                              \
+        njRotateZXY(_nj_motion_data_info_.m, (object)->ang[0],                 \
+                    (object)->ang[1], (object)->ang[2]);                       \
+    } else {                                                                   \
+        njRotateXYZ(_nj_motion_data_info_.m, (object)->ang[0],                 \
+                    (object)->ang[1], (object)->ang[2]);                       \
+    }                                                                          \
+    njScale(_nj_motion_data_info_.m, (object)->scl[0], (object)->scl[1],       \
+            (object)->scl[2]);
+#endif
+
+#if REGION <= REGION_JAPAN
 static void draw_simple_motion_tree(NJS_OBJECT *object)
 {
     do {
@@ -181,7 +298,32 @@ static void draw_simple_motion_tree(NJS_OBJECT *object)
         object = object->sibling;
     } while (object);
 }
+#else
+static void draw_simple_motion_tree(NJS_OBJECT *object)
+{
+    njPushMatrix(NULL);
+    if (!(object->evalflags & NJD_EVAL_SKIP)) {
+        _nj_motion_data_func_(object);
+    } else {
+        POSE_OWN(object)
+    }
+    if (_nj_motion_callback_) {
+        _nj_motion_callback_(object);
+    }
+    if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        njSimpleDrawModel(object->model);
+    }
+    if (object->child) {
+        draw_simple_motion_tree(object->child);
+    }
+    njPopMatrix(1);
+    if (object->sibling) {
+        draw_simple_motion_tree(object->sibling);
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 static void draw_simple_shape_tree(NJS_OBJECT *object)
 {
     do {
@@ -246,7 +388,34 @@ static void draw_simple_shape_tree(NJS_OBJECT *object)
         object = object->sibling;
     } while (object);
 }
+#else
+static void draw_simple_shape_tree(NJS_OBJECT *object)
+{
+    njPushMatrix(NULL);
+    if (!(object->evalflags & NJD_EVAL_SKIP)) {
+        _nj_motion_data_func_(object);
+    } else {
+        POSE_OWN(object)
+    }
+    if (_nj_motion_callback_) {
+        _nj_motion_callback_(object);
+    }
+    if (!(object->evalflags & NJD_EVAL_SHAPE_SKIP)) {
+        _nj_shape_data_func_(object);
+    } else if (object->model && !(object->evalflags & NJD_EVAL_HIDE)) {
+        njSimpleDrawModel(object->model);
+    }
+    if (object->child) {
+        draw_simple_shape_tree(object->child);
+    }
+    njPopMatrix(1);
+    if (object->sibling) {
+        draw_simple_shape_tree(object->sibling);
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njSimpleAction(NJS_ACTION *action, Float frame)
 {
     NJS_MOTION *motion = action->motion;
@@ -269,7 +438,19 @@ void njSimpleDrawMotion(NJS_OBJECT *obj, NJS_MOTION *motion, Float frame)
         njSetkmPointer();
     }
 }
+#else
+void njSimpleAction(NJS_ACTION *action, Float frame)
+{
+    NJS_MOTION *motion = action->motion;
+    NJS_OBJECT *object = action->object;
 
+    START_MOTION(motion, frame)
+    SELECT_STEPS(object, _nj_motion_int_a_func_table_)
+    DRAW_SIMPLE(draw_simple_motion_tree, object)
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njSimpleDrawShapeMotion(NJS_OBJECT *obj, NJS_MOTION *motion,
                              NJS_MOTION *shape, Float frame)
 {
@@ -282,7 +463,16 @@ void njSimpleDrawShapeMotion(NJS_OBJECT *obj, NJS_MOTION *motion,
         njSetkmPointer();
     }
 }
+#else
+void njSimpleDrawMotion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
+{
+    START_MOTION(motion, frame)
+    SELECT_STEPS(object, _nj_motion_int_a_func_table_)
+    DRAW_SIMPLE(draw_simple_motion_tree, object)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 /* select_simple_steps, with the angle interpolations of
  * _nj_motion_int_a_func_table_old_ */
 static void select_simple_steps_old(NJS_OBJECT *object)
@@ -327,7 +517,19 @@ static void select_simple_steps_old(NJS_OBJECT *object)
     _nj_motion_int_a_func_ =
         _nj_motion_int_a_func_table_old_[_nj_mot_spline_cnt_];
 }
+#else
+void njSimpleDrawShapeMotion(NJS_OBJECT *object, NJS_MOTION *motion,
+                             NJS_MOTION *shape, Float frame)
+{
+    START_MOTION(motion, frame)
+    START_SHAPE(shape, frame)
+    SELECT_STEPS(object, _nj_motion_int_a_func_table_)
+    _nj_draw_model_sub_ = njSimpleDrawModel;
+    DRAW_SIMPLE(draw_simple_shape_tree, object)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njSimpleActionOld(NJS_ACTION *action, Float frame)
 {
     NJS_MOTION *motion = action->motion;
@@ -340,7 +542,19 @@ void njSimpleActionOld(NJS_ACTION *action, Float frame)
         njSetkmPointer();
     }
 }
+#else
+void njSimpleActionOld(NJS_ACTION *action, Float frame)
+{
+    NJS_MOTION *motion = action->motion;
+    NJS_OBJECT *object = action->object;
 
+    START_MOTION(motion, frame)
+    SELECT_STEPS(object, _nj_motion_int_a_func_table_old_)
+    DRAW_SIMPLE(draw_simple_motion_tree, object)
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njSimpleDrawMotionOld(NJS_OBJECT *obj, NJS_MOTION *motion, Float frame)
 {
     if (start_simple_motion(motion, frame) == 0) {
@@ -350,7 +564,16 @@ void njSimpleDrawMotionOld(NJS_OBJECT *obj, NJS_MOTION *motion, Float frame)
         njSetkmPointer();
     }
 }
+#else
+void njSimpleDrawMotionOld(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
+{
+    START_MOTION(motion, frame)
+    SELECT_STEPS(object, _nj_motion_int_a_func_table_old_)
+    DRAW_SIMPLE(draw_simple_motion_tree, object)
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void njSimpleDrawShapeMotionOld(NJS_OBJECT *obj, NJS_MOTION *motion,
                                 NJS_MOTION *shape, Float frame)
 {
@@ -362,3 +585,17 @@ void njSimpleDrawShapeMotionOld(NJS_OBJECT *obj, NJS_MOTION *motion,
         njSetkmPointer();
     }
 }
+#else
+void njSimpleDrawShapeMotionOld(NJS_OBJECT *object, NJS_MOTION *motion,
+                                NJS_MOTION *shape, Float frame)
+{
+    START_MOTION(motion, frame)
+    START_SHAPE(shape, frame)
+    SELECT_STEPS(object, _nj_motion_int_a_func_table_old_)
+    /* @bug logic: unlike njSimpleDrawShapeMotion, leaves _nj_draw_model_sub_
+     * as an earlier draw set it, so the shape steps draw each model with
+     * whatever drawer that was (no store before the JSR to njGetkmPointer
+     * at 0x8c60ed2a) */
+    DRAW_SIMPLE(draw_simple_shape_tree, object)
+}
+#endif

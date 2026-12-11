@@ -1,0 +1,49 @@
+# EV0085.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# TIKAL_PROG.PRS is at 0x0cb00000 as the event plays, and the names its
+# sources take from there are here too.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb00000  tikal_player_step
+0x0cb01814  tikal_texlist
+0x0cb09818  tikal_object
+0x0cb80000  ev0085_head
+0x0cb80020  ev0085_script
+0x0cb80860  event_fade_draw
+0x0cb80914  event_fade_step
+0x0cb80936  event_fade_destroy
+0x0cb8093a  event_fade_init
+0x0cb80948  event_fade_create
+0x0cb809a2  event_fade_set_speed
+0x0cb80a00  event_fade_set_alpha
+0x0cb80a08  event_fade_set_color
+0x0cb80a18  event_fade_set_depth
+0x0cb80a20  event_sound_destroy
+0x0cb80a30  event_sound_step
+0x0cb80ad2  event_sound_hold
+0x0cb80b32  event_sound_move_volume
+0x0cb80b58  event_sound_move_pan
+0x0cb80b7e  event_sound_move_pitch
+0x0cb80c00  event_sound_init
+0x0cb80c28  event_sound_stop_all
+0x0cb80c86  event_sound_start
+0x0cb80cc6  event_sound_stop
+0x0cb80d06  event_sound_fade_volume
+0x0cb80d60  event_sound_fade_pan
+0x0cb80d8c  event_sound_fade_pitch
+0x0cb80db8  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0085/script.c:D at +0x0: 0x0cb80e80  ev0085_pachacamac
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0085/script.c:D at +0x4: 0x0cb80e84  ev0085_fade
+0x0cb81618  ev0085_textures
+0x0cb81630  ev0085_pachacamac_textures
+0x0cb8172c  ev0085_pachacamac_texlist
+0x0cb81734  dat_0cb80fa4
+0x0cb8c0d8  ev0085_pachacamac_object
+0x0cb8e708  ev0085_pachacamac_action_0
+0x0cb92aec  ev0085_pachacamac_action_1
+0x0cb94190  ev0085_tikal_action_0
+0x0cb980a4  ev0085_tikal_action_1
+0x0cb99808  ev0085_tikal_action_2
+0x0cb99810  event_fade_corners
+0x0cb99830  event_sound_count
+0x0cb99834  event_sounds
+0x0cb99838  event_sound_next

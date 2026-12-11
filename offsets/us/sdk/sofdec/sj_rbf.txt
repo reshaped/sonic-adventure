@@ -1,0 +1,6 @@
+datum  sjrbf_uuid  CSG  0x00000000  16
+datum  sj_build  DSG  0x00000000  4
+datum  sjrbf_vtbl  DSG  0x00000004  48
+datum  sjrbf_init_cnt  DSG  0x00000034  4
+datum  sjrbf_obj  BSG  0x00000000  3072
+text  TEXT_1  CSG  0x00000010  41

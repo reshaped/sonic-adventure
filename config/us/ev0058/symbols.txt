@@ -1,0 +1,34 @@
+# EV0058.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0058_head
+0x0cb80020  ev0058_script
+0x0cb801e0  event_fade_draw
+0x0cb80294  event_fade_step
+0x0cb802b6  event_fade_destroy
+0x0cb802ba  event_fade_init
+0x0cb802c8  event_fade_create
+0x0cb80322  event_fade_set_speed
+0x0cb80380  event_fade_set_alpha
+0x0cb80388  event_fade_set_color
+0x0cb80398  event_fade_set_depth
+0x0cb803a0  event_sound_destroy
+0x0cb803b0  event_sound_step
+0x0cb80452  event_sound_hold
+0x0cb804b2  event_sound_move_volume
+0x0cb804d8  event_sound_move_pan
+0x0cb804fe  event_sound_move_pitch
+0x0cb80580  event_sound_init
+0x0cb805a8  event_sound_stop_all
+0x0cb80606  event_sound_start
+0x0cb80646  event_sound_stop
+0x0cb80686  event_sound_fade_volume
+0x0cb806e0  event_sound_fade_pan
+0x0cb8070c  event_sound_fade_pitch
+0x0cb80738  event_sound_play
+0x0cb807d4  ev0058_fade
+0x0cb807d8  ev0058_textures
+0x0cb807e8  event_fade_corners
+0x0cb80808  event_sound_count
+0x0cb8080c  event_sounds
+0x0cb80810  event_sound_next

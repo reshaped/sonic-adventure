@@ -156,6 +156,12 @@ void e102_aim(struct task_work *work, struct player *record, struct e102 *e102)
     struct task **lockon;
     int i;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: across's address taken, which keeps it in the frame
+     * (FMOV.S FR0,@(R0,R15) at 0x8c0d353c) and leaves FR12 to
+     * ANGLE_PER_RADIAN; without it, 128 of 402 words differ */
+    (void)&across;
+#endif
     switch (e102->aim_mode) {
     case E102_AIM_INIT:
         e102->cannon_frame = 0.0F;
@@ -178,6 +184,15 @@ void e102_aim(struct task_work *work, struct player *record, struct e102 *e102)
                 e102->search->extra = extra;
                 extra->work = work;
                 extra->e102 = e102;
+#if REGION > REGION_JAPAN
+                /* @hack redundant: a store through extra that never runs.
+                 * its use of extra keeps pad_records in R11 and
+                 * pad_action_buttons' address in R10 (0x8c0d33be,
+                 * 0x8c0d33c2); without it, 9 of 402 words differ */
+                if (0) {
+                    extra->work = NULL;
+                }
+#endif
                 e102->aim_time = AIM_TIME;
                 e102->aim_mode = E102_AIM_LOCKING;
             } else {
@@ -208,10 +223,16 @@ void e102_aim(struct task_work *work, struct player *record, struct e102 *e102)
             e102->lockon_number = 0;
             e102->unk_0c = 0;
         }
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the decrement written out, which keeps pad_records in
          * R11 and pad_action_buttons' address in R10 (0x8c0dc4c2, 0x8c0dc4b8),
          * and in the cancel's loop i in R8 and lockon in the frame (0x8c0dc686,
          * 0x8c0dc68a). with --, each pair trades, and 85 of 319 words differ */
+#else
+        /* @hack spelling: the decrement written out, which keeps, in the
+         * cancel's loop, i in R8 and lockon in the frame (0x8c0d35ae,
+         * 0x8c0d35b2). with --, both trade, and 107 of 402 words differ */
+#endif
         e102->aim_time = e102->aim_time - 1;
         if (e102->aim_time <= 0 || !e102_can_aim(work)) {
             e102->lockon_number = 0;

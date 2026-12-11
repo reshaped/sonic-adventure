@@ -1,0 +1,3 @@
+datum  eggman_textures  D  0x00000000  228
+datum  eggman_texlist  D  0x000000e4  8
+datum  dat_8c586e24  D  0x000000ec  20

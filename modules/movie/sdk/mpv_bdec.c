@@ -40,7 +40,11 @@ static const Sint8 mpvbdec_intra_matrix[64] = {
 Sint8 mpvbdec_zigzag[64];
 Sint8 mpvbdec_dfl_iqm[64];
 
+#if REGION <= REGION_JAPAN
 static void mpvbdec_SetupIxa(struct mpv_ixa *ixa);
+#else
+void mpvbdec_SetupIxa(struct mpv_ixa *ixa);
+#endif
 
 void MPVBDEC_Init(struct mpv_ixa *ixa)
 {
@@ -51,9 +55,14 @@ void MPVBDEC_Init(struct mpv_ixa *ixa)
         mpvbdec_dfl_iqm[mpvbdec_raster_ixa[i]] = mpvbdec_intra_matrix[i];
     }
     mpvbdec_SetupIxa(ixa);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a return at the function's end */
+    return; /* NOLINT(readability-redundant-control-flow) */
+#endif
 }
 
 /* copy mpvbdec_zigzag and the masks into ixa */
+#if REGION <= REGION_JAPAN
 static void mpvbdec_SetupIxa(struct mpv_ixa *ixa)
 {
     void *dst = ixa->zigzag;
@@ -66,3 +75,17 @@ static void mpvbdec_SetupIxa(struct mpv_ixa *ixa)
         UTY_MemcpyDword(dst, mpvbdec_masks, MPV_NWORD(mpvbdec_masks));
     }
 }
+#else
+void mpvbdec_SetupIxa(struct mpv_ixa *ixa)
+{
+    void *dst = ixa->zigzag;
+
+    if (dst != NULL) {
+        UTY_MemcpyDword(dst, mpvbdec_zigzag, MPV_NWORD(mpvbdec_zigzag));
+    }
+    dst = ixa->masks;
+    if (dst != NULL) {
+        UTY_MemcpyDword(dst, mpvbdec_masks, MPV_NWORD(mpvbdec_masks));
+    }
+}
+#endif

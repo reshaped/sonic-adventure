@@ -1,0 +1,83 @@
+# EV0063.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0063_head
+0x0cb80020  ev0063_script
+0x0cb81a60  find_slot
+0x0cb81a80  event_move
+0x0cb81ba0  event_move_turn_degrees
+0x0cb81d3c  event_move_turn
+0x0cb81ea0  event_follow
+0x0cb81f5c  event_follow_turn
+0x0cb82062  event_follow_angles
+0x0cb82160  event_follow_facing
+0x0cb82288  event_follow_weld0
+0x0cb82332  event_follow_weld1
+0x0cb82400  event_move_stop
+0x0cb8245e  event_move_stop_all
+0x0cb824a8  event_mover_init
+0x0cb824e0  event_mover_step
+0x0cb82c82  event_mover_draw
+0x0cb82c86  event_mover_destroy
+0x0cb82cc0  event_zero_grab
+0x0cb82d00  event_fade_draw
+0x0cb82db4  event_fade_step
+0x0cb82dd6  event_fade_destroy
+0x0cb82dda  event_fade_init
+0x0cb82de8  event_fade_create
+0x0cb82e42  event_fade_set_speed
+0x0cb82ea0  event_fade_set_alpha
+0x0cb82ea8  event_fade_set_color
+0x0cb82eb8  event_fade_set_depth
+0x0cb82ec0  event_sound_destroy
+0x0cb82ed0  event_sound_step
+0x0cb82f72  event_sound_hold
+0x0cb82fd2  event_sound_move_volume
+0x0cb82ff8  event_sound_move_pan
+0x0cb8301e  event_sound_move_pitch
+0x0cb830a0  event_sound_init
+0x0cb830c8  event_sound_stop_all
+0x0cb83126  event_sound_start
+0x0cb83166  event_sound_stop
+0x0cb831a6  event_sound_fade_volume
+0x0cb83200  event_sound_fade_pan
+0x0cb8322c  event_sound_fade_pitch
+0x0cb83258  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0063/script.c:C at +0x0: 0x0cb831a0  ev0063_walk_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0063/script.c:C at +0x1f8: 0x0cb83398  ev0063_walk
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0063/script.c:D at +0x0: 0x0cb83600  ev0063_fade
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0063/script.c:D at +0x4: 0x0cb83604  ev0063_bird
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0063/script.c:D at +0x8: 0x0cb83608  ev0063_hints_before
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0063/script.c:D at +0x9: 0x0cb83609  ev0063_hints_saved
+0x0cb83ee0  ev0063_textures
+0x0cb83f00  dat_0cb83630
+0x0cb8504c  ev0063_sonic_action_0
+0x0cb86a60  ev0063_sonic_action_1
+0x0cb88774  ev0063_sonic_action_2
+0x0cb89b98  ev0063_sonic_action_3
+0x0cb8b7cc  ev0063_sonic_action_4
+0x0cb8c9b0  ev0063_sonic_action_5
+0x0cb8d9d4  ev0063_sonic_action_6
+0x0cb8f8b8  ev0063_sonic_action_7
+0x0cb91a1c  ev0063_sonic_action_8
+0x0cb972d4  ev0063_amy_action_0
+0x0cb9e9e8  dat_0cb9e118
+0x0cb9eec8  ev0063_amy_motion_1
+0x0cb9eed4  ev0063_amy_action_1
+0x0cb9eedc  ev0063_bird_textures
+0x0cb9ef6c  ev0063_bird_texlist
+0x0cb9ef74  dat_0cb9e6a4
+0x0cba2ff4  dat_0cba2724
+0x0cba51e8  dat_0cba4918
+0x0cba5740  ev0063_bird_motion
+0x0cba574c  ev0063_bird_action
+0x0cba5754  event_movers
+0x0cba577c  event_fade_corners
+0x0cba579c  event_sound_count
+0x0cba57a0  event_sounds
+0x0cba57a4  event_sound_next
+#
+# retarget: names of sources US adds (ADDED), where their placed objects export them
+0x0cb8332a  event_bird_create
+0x0cb8335a  event_family_bird_a_create
+0x0cb8338a  event_family_bird_b_create

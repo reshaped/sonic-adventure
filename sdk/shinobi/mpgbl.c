@@ -1,6 +1,10 @@
 /* Maple bus driver: its state, its device tables and its version */
 #include <kaede.h>
+#if REGION <= REGION_JAPAN
 #include <mpdrv.h>
+#else
+#include <maple_driver.h>
+#endif
 #include <sg_xpt.h>
 
 const Uint8 _mp_Per2APTable[KDD_DEV_MAX] = {
@@ -18,4 +22,6 @@ const Sint32 _mp_MinorVersion = {
 
 struct mp_context _mp_Context;
 struct mp_context *_mp;
+#if REGION <= REGION_JAPAN
 KDS_GUNMODEINFO _mp_GunModeInfo;
+#endif

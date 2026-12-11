@@ -7,9 +7,18 @@
 #include "shared/sound.h"
 #include "sound/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 11
+#if REGION > REGION_JAPAN
+#define TEXT_2_LENGTH 17
+#define TEXT_3_LENGTH 10
+#define TEXT_4_LENGTH 9
+#define TEXT_5_LENGTH 12
+#endif
 #include "ev00bc/script/text.inc"
 
 /* E-102's walk, a key a step: the stick alone, with no buttons, let go for the
@@ -55,6 +64,18 @@ static const struct event_pad_key ev00bc_walk_keys[166] = {
 static const struct event_pad_recording ev00bc_walk = {
     ev00bc_walk_keys, sizeof(ev00bc_walk_keys) / sizeof(ev00bc_walk_keys[0])};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00bc_japanese_messages[1] = {TEXT_1};
+static const char *ev00bc_english_messages[1] = {TEXT_2};
+static const char *ev00bc_french_messages[1] = {TEXT_3};
+static const char *ev00bc_spanish_messages[1] = {TEXT_4};
+static const char *ev00bc_german_messages[1] = {TEXT_5};
+static const char **ev00bc_messages[TEXT_LANGUAGES] = {
+    ev00bc_japanese_messages, ev00bc_english_messages, ev00bc_french_messages,
+    ev00bc_spanish_messages, ev00bc_german_messages};
+
+#endif
 void ev00bc_script(int phase)
 {
     switch (phase) {
@@ -84,8 +105,13 @@ void ev00bc_script(int phase)
         event_camera_set_ang(EVENT_EASE_SMOOTH, 170, 0xff00, 0x6b00, 0);
         event_wait(100);
         event_flags[FLAG_ROTARY] |= ROTARY_TURN;
+#if REGION <= REGION_JAPAN
         event_voice_play(1758);
         event_message_show(TEXT_1);
+#else
+        event_voice_play(1239);
+        event_message_show(ev00bc_messages[text_language][0]);
+#endif
         event_wait(50);
         event_message_close();
         event_flags[FLAG_ROTARY] |= ROTARY_TURN;

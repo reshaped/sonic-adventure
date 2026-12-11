@@ -278,13 +278,22 @@ extern NJS_OBJECT alife_far_object;
 extern NJS_OBJECT alife_middle_object;
 /* the models WINS_NODE wears, by the kind of race won, from 0. they wear
  * the textures alife_chao_texlist names pal, ame, saf, rub and eme */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT dat_0ca51fc8;
 extern NJS_OBJECT dat_0ca5189c;
 extern NJS_OBJECT dat_0ca52348;
 extern NJS_OBJECT dat_0ca52188;
 extern NJS_OBJECT dat_0ca51b8c;
+#else
+extern NJS_OBJECT dat_0ca51fc8[];
+extern NJS_OBJECT dat_0ca5189c[];
+extern NJS_OBJECT dat_0ca52348[];
+extern NJS_OBJECT dat_0ca52188[];
+extern NJS_OBJECT dat_0ca51b8c[];
+#endif
 
 /* clang-format off */
+#if REGION <= REGION_JAPAN
 NJS_OBJECT *child_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS][2] = {
     /* ANIMAL_GOMA */
     {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
@@ -439,6 +448,162 @@ NJS_OBJECT *adult_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS][2] = {
      {NULL, NULL}, {NULL, &dat_0ca44ba8}, {NULL, &dat_0ca4508c},
      {NULL, &dat_0ca454f4}, {NULL, &dat_0ca45940}, {NULL, &dat_0ca45d60}},
 };
+#else
+struct chao_part_trees child_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS] = {
+    /* ANIMAL_GOMA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca1a3d8}, {NULL, &dat_0ca1a7b0},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca1abd0}},
+    /* ANIMAL_PEN */
+    {{NULL, &dat_0ca21064}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca213d8}, {NULL, &dat_0ca21740},
+     {NULL, &dat_0ca21b20}, {NULL, &dat_0ca21f00}, {NULL, &dat_0ca221f8}},
+    /* ANIMAL_RAKO */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca2c0c4}, {NULL, &dat_0ca2c38c}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca2c80c}, {NULL, &dat_0ca2cc8c},
+     {NULL, &dat_0ca2d0a4}, {NULL, &dat_0ca2d4bc}, {NULL, &dat_0ca2d7d8}},
+    /* ANIMAL_KUJA */
+    {{NULL, &dat_0ca1cf18}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca1d150},
+     {NULL, &dat_0ca1d388}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca1d80c}, {NULL, &dat_0ca1dc90}, {NULL, &dat_0ca1e4d0}},
+    /* ANIMAL_TUBA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca224dc},
+     {NULL, &dat_0ca227c0}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca22b90}, {NULL, &dat_0ca22f70}, {NULL, &dat_0ca23348}},
+    /* ANIMAL_OUM */
+    {{NULL, &dat_0ca1fac0}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca1fd5c},
+     {NULL, &dat_0ca1fff8}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca20450}, {NULL, &dat_0ca2088c}, {NULL, &dat_0ca20bf0}},
+    /* ANIMAL_BANB */
+    {{NULL, NULL}, {NULL, &dat_0ca1ae80}, {NULL, &dat_0ca1b130},
+     {NULL, &dat_0ca1b454}, {NULL, &dat_0ca1b778}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca1bbf0}, {NULL, &dat_0ca1c068},
+     {NULL, &dat_0ca1c4a8}, {NULL, &dat_0ca1c8e8}, {NULL, &dat_0ca1cb84}},
+    /* ANIMAL_USA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca23688}, {NULL, &dat_0ca239c8}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca23d18}, {NULL, &dat_0ca24068},
+     {NULL, &dat_0ca243f8}, {NULL, &dat_0ca24788}, {NULL, &dat_0ca24b08}},
+    /* ANIMAL_WARA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca24e1c}, {NULL, &dat_0ca25114}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca254c4}, {NULL, &dat_0ca25890},
+     {NULL, &dat_0ca25d40}, {NULL, &dat_0ca261f0}, {NULL, &dat_0ca26564}},
+    /* ANIMAL_GORI */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca26984}, {NULL, &dat_0ca26db0}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca27270}, {NULL, &dat_0ca27730},
+     {NULL, &dat_0ca27b58}, {NULL, &dat_0ca27f8c}, {NULL, NULL}},
+    /* ANIMAL_LION */
+    {{NULL, &dat_0ca2a0d8}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca2a3f4}, {NULL, &dat_0ca2a710}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca2ac00}, {NULL, &dat_0ca2b0e4},
+     {NULL, &dat_0ca2b5a0}, {NULL, &dat_0ca2ba5c}, {NULL, &dat_0ca2bdfc}},
+    /* ANIMAL_ZOU */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca2f568}, {NULL, &dat_0ca2f89c}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca2fc94}, {NULL, &dat_0ca3008c},
+     {NULL, &dat_0ca30450}, {NULL, &dat_0ca30814}, {NULL, &dat_0ca30b1c}},
+    /* ANIMAL_MOGU */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca1e8e8}, {NULL, &dat_0ca1ecf4},
+     {NULL, &dat_0ca1f0b0}, {NULL, &dat_0ca1f478}, {NULL, &dat_0ca1f75c}},
+    /* ANIMAL_KOAR */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca28384}, {NULL, &dat_0ca2877c}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca28c18}, {NULL, &dat_0ca290b4},
+     {NULL, &dat_0ca294e8}, {NULL, &dat_0ca2991c}, {NULL, &dat_0ca29c90}},
+    /* ANIMAL_SUKA */
+    {{NULL, &dat_0ca2db60}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca2e044}, {NULL, &dat_0ca2e528},
+     {NULL, &dat_0ca2e990}, {NULL, &dat_0ca2edf8}, {NULL, &dat_0ca2f218}},
+};
+struct chao_part_trees adult_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS] = {
+    /* ANIMAL_GOMA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca30ef4}, {NULL, &dat_0ca312cc},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca316ec}},
+    /* ANIMAL_PEN */
+    {{NULL, &dat_0ca37bac}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca37f20}, {NULL, &dat_0ca38288},
+     {NULL, &dat_0ca38668}, {NULL, &dat_0ca38a48}, {NULL, &dat_0ca38cf8}},
+    /* ANIMAL_RAKO */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca42c38}, {NULL, &dat_0ca42f00}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca43380}, {NULL, &dat_0ca43800},
+     {NULL, &dat_0ca43c18}, {NULL, &dat_0ca44030}, {NULL, &dat_0ca4434c}},
+    /* ANIMAL_KUJA */
+    {{NULL, &dat_0ca33a34}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca33c6c},
+     {NULL, &dat_0ca33ea4}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca34328}, {NULL, &dat_0ca347ac}, {NULL, &dat_0ca35018}},
+    /* ANIMAL_TUBA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca38fcc},
+     {NULL, &dat_0ca392a0}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca39670}, {NULL, &dat_0ca39a50}, {NULL, &dat_0ca39e18}},
+    /* ANIMAL_OUM */
+    {{NULL, &dat_0ca365e8}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, &dat_0ca36884},
+     {NULL, &dat_0ca36b20}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca36f88}, {NULL, &dat_0ca373c4}, {NULL, &dat_0ca37738}},
+    /* ANIMAL_BANB */
+    {{NULL, NULL}, {NULL, &dat_0ca1ae80}, {NULL, &dat_0ca1b130},
+     {NULL, &dat_0ca31f70}, {NULL, &dat_0ca32294}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca3270c}, {NULL, &dat_0ca32b84},
+     {NULL, &dat_0ca32fc4}, {NULL, &dat_0ca33404}, {NULL, &dat_0ca336a0}},
+    /* ANIMAL_USA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca3a168}, {NULL, &dat_0ca3a4b8}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca3a824}, {NULL, &dat_0ca3ab90},
+     {NULL, &dat_0ca3af20}, {NULL, &dat_0ca3b2b0}, {NULL, &dat_0ca3b630}},
+    /* ANIMAL_WARA */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca3b928}, {NULL, &dat_0ca3bc20}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca3bfd0}, {NULL, &dat_0ca3c39c},
+     {NULL, &dat_0ca3c84c}, {NULL, &dat_0ca3ccfc}, {NULL, &dat_0ca3d060}},
+    /* ANIMAL_GORI */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca3d480}, {NULL, &dat_0ca3d8ac}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca3dd6c}, {NULL, &dat_0ca3e22c},
+     {NULL, &dat_0ca3e654}, {NULL, &dat_0ca3ea98}, {NULL, NULL}},
+    /* ANIMAL_LION */
+    {{NULL, &dat_0ca40c38}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca40f54}, {NULL, &dat_0ca41270}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca41754}, {NULL, &dat_0ca41c38},
+     {NULL, &dat_0ca42104}, {NULL, &dat_0ca425d0}, {NULL, &dat_0ca42970}},
+    /* ANIMAL_ZOU */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca46094}, {NULL, &dat_0ca463c8}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca467c0}, {NULL, &dat_0ca46bb8},
+     {NULL, &dat_0ca46f7c}, {NULL, &dat_0ca47340}, {NULL, &dat_0ca47648}},
+    /* ANIMAL_MOGU */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca35414}, {NULL, &dat_0ca35810},
+     {NULL, &dat_0ca35bd8}, {NULL, &dat_0ca35fa0}, {NULL, &dat_0ca36284}},
+    /* ANIMAL_KOAR */
+    {{NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, &dat_0ca3eea0}, {NULL, &dat_0ca3f2a8}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca3f750}, {NULL, &dat_0ca3fbf8},
+     {NULL, &dat_0ca4002c}, {NULL, &dat_0ca40460}, {NULL, &dat_0ca407d4}},
+    /* ANIMAL_SUKA */
+    {{NULL, &dat_0ca446c4}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, NULL}, {NULL, NULL},
+     {NULL, NULL}, {NULL, &dat_0ca44ba8}, {NULL, &dat_0ca4508c},
+     {NULL, &dat_0ca454f4}, {NULL, &dat_0ca45940}, {NULL, &dat_0ca45d60}},
+};
+#endif
 /* each type's six trees, by type from CHAO_CHILD to CHAO_CHAOS and by enum
  * shape_tree. a Chaos Chao has one tree for all six */
 static NJS_OBJECT *shape_trees[CHAO_CHAOS + 1][SHAPE_TREES] = {
@@ -742,11 +907,19 @@ void alife_shape_set_parts(struct task_work *work, struct alife_chao *chao)
         if (animal == -1) {
             continue;
         }
+#if REGION <= REGION_JAPAN
         if (type == CHAO_CHILD) {
             object = child_part_objects[animal][part][1];
         } else {
             object = adult_part_objects[animal][part][1];
         }
+#else
+        if (type == CHAO_CHILD) {
+            object = child_part_objects[animal][part].tree;
+        } else {
+            object = adult_part_objects[animal][part].tree;
+        }
+#endif
         if (object) {
             NJS_MATERIAL *material;
             unsigned short count;
@@ -773,11 +946,19 @@ void alife_shape_set_parts(struct task_work *work, struct alife_chao *chao)
         if (animal == -1) {
             continue;
         }
+#if REGION <= REGION_JAPAN
         if (type == CHAO_CHILD) {
             object = child_part_objects[animal][i + 3][1];
         } else {
             object = adult_part_objects[animal][i + 3][1];
         }
+#else
+        if (type == CHAO_CHILD) {
+            object = child_part_objects[animal][i + 3].tree;
+        } else {
+            object = adult_part_objects[animal][i + 3].tree;
+        }
+#endif
         if (object) {
             NJS_MATERIAL *material;
             unsigned short count;
@@ -1184,6 +1365,7 @@ void alife_shape_blend(struct task_work *work, struct alife_chao *chao)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void alife_shape_set_wins(struct task_work *work, struct alife_chao *chao)
 {
     struct chao_shape *shape = &chao->shape;
@@ -1216,6 +1398,36 @@ void alife_shape_set_wins(struct task_work *work, struct alife_chao *chao)
         shape->objects[WINS_NODE]->model = (&dat_0ca51fc8)->model;
     }
 }
+#else
+void alife_shape_set_wins(struct task_work *work, struct alife_chao *chao)
+{
+    struct chao_shape *shape = &chao->shape;
+    Uint8 wins = chao->record->race_wins;
+
+    shape->objects[WINS_NODE]->scl[0] = 0.3F;
+    shape->objects[WINS_NODE]->scl[1] = 0.3F;
+    shape->objects[WINS_NODE]->scl[2] = 0.3F;
+    if (wins & 1 << 4) {
+        shape->objects[WINS_NODE]->model = dat_0ca51b8c->model;
+        return;
+    }
+    if (wins & 1 << 3) {
+        shape->objects[WINS_NODE]->model = dat_0ca52188->model;
+        return;
+    }
+    if (wins & 1 << 2) {
+        shape->objects[WINS_NODE]->model = dat_0ca52348->model;
+        return;
+    }
+    if (wins & 1 << 1) {
+        shape->objects[WINS_NODE]->model = dat_0ca5189c->model;
+        return;
+    }
+    if (wins & 1 << 0) {
+        shape->objects[WINS_NODE]->model = dat_0ca51fc8->model;
+    }
+}
+#endif
 
 void alife_squash_step(struct task_work *work, struct alife_chao *chao)
 {
@@ -1585,6 +1797,7 @@ static Float same(Float value)
     return value;
 }
 
+#if REGION <= REGION_JAPAN
 void alife_chao_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -1824,3 +2037,232 @@ void alife_chao_draw(struct task *task)
     draw_control_set(NJD_CONTROL_3D_CONSTANT_TEXTURE_MATERIAL);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
 }
+#else
+void alife_chao_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct alife_chao *chao = (struct alife_chao *)task->motion;
+    Float width = chao->scale * work->scl.x;
+    Float height = chao->scale * work->scl.y;
+    struct chao_motion *motion = &chao->motion;
+    struct chao_motion_entry *current = &motion->table[motion->current];
+    struct chao_motion_entry *next = &motion->table[motion->next];
+
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
+        return;
+    }
+    draw_control_clear(NJD_CONTROL_3D_CONSTANT_TEXTURE_MATERIAL);
+    if (chao->flags & CHAO_SHAPE_SHOWN) {
+        Angle angle;
+        struct task_work *camera;
+
+        /* @hack redundant: a call of njSetTexture that never runs, which
+         * swaps two frame slots of the far colours (mov #32 at 0x0c9066b0,
+         * mov #28 at 0x0c9066c4). without it, 4 of 1048 words differ */
+        if (0) {
+            njSetTexture(chao->texlist);
+        }
+        njSetTexture(chao->texlist);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN_VIA(njRotateZ, work->ang.z, angle);
+        TURN_VIA(njRotateX, work->ang.x, angle);
+        TURN_VIA(njRotateY, work->ang.y, angle);
+        njTranslate(NULL, 0.0F, 2.5F, 0.0F);
+        TURN_VIA(njRotateX, chao->unk_080, angle);
+        TURN_VIA(njRotateZ, chao->spin, angle);
+        njTranslate(NULL, 0.0F, -2.5F, 0.0F);
+        njScale(NULL, width, height, width);
+        njRotateY(NULL, 0x4000);
+        if (motion->flags & MOTION_BLEND) {
+            Float distance;
+
+            camera = camera_work;
+            if (chao->flags & CHAO_NO_FAR_TREES) {
+                distance = 0.0F;
+            } else {
+                distance = njDistanceP2P(&work->pos, &camera->pos);
+            }
+            if (chao->record->flags & CHAO_JEWEL) {
+                NJS_MOTION_LINK link;
+                NJS_ACTION_LINK action;
+
+                link.motion[0] = current->motion;
+                link.motion[1] = next->motion;
+                link.frame[0] = motion->frame;
+                link.frame[1] = motion->next_frame;
+                action.motionlink = &link;
+                action.object = chao->shape.model;
+                draw_action_link(&action, motion->ratio);
+            } else if (chao->record->flags & (CHAO_GOLD | CHAO_PAL)) {
+                NJS_MOTION_LINK link;
+                NJS_ACTION_LINK action;
+
+                link.motion[0] = current->motion;
+                link.motion[1] = next->motion;
+                link.frame[0] = motion->frame;
+                link.frame[1] = motion->next_frame;
+                action.motionlink = &link;
+                action.object = chao->shape.model;
+                if (chao->record->flags & CHAO_BEGG) {
+                    njSimpleActionLink(&action, motion->ratio);
+                } else {
+                    draw_action_link(&action, motion->ratio);
+                }
+            } else if (distance > DRAW_FAR) {
+                Float red = chao->icon.red * (1.0F / 255.0F);
+                Float green = chao->icon.green * (1.0F / 255.0F);
+                /* @hack redundant: blue passed through same, an inline
+                 * identity, which counts in SHC's weighing of the colors'
+                 * spills and constants: blue takes sp+12 (0x0c90648c), and
+                 * -0.0F FR13 and 1.0F / 255.0F FR14 (0x0c906304,
+                 * 0x0c906308); without it, all four color arms change
+                 * (0x0c906474 to 0x0c9067dc), and 27 of 798 words and 2 of
+                 * 144 pool words differ */
+                Float blue = same(chao->icon.blue * (1.0F / 255.0F));
+
+                /* @hack redundant: each color less 0.0F, here and in the three
+                 * arms below, which SHC writes as an FADD of -0.0F (0x0c9064a2
+                 * to 0x0c9064a6); without them, 782 of 798 words differ */
+                draw_set_material(0.0F, red - 0.0F, green - 0.0F, blue - 0.0F);
+                njSimpleDrawMotion(&alife_far_object, current->motion,
+                                   motion->frame);
+                draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+            } else if (distance > DRAW_MIDDLE) {
+                Float red = chao->icon.red * (1.0F / 255.0F);
+                Float green = chao->icon.green * (1.0F / 255.0F);
+                Float blue = chao->icon.blue * (1.0F / 255.0F);
+
+                draw_set_material(0.0F, red - 0.0F, green - 0.0F, blue - 0.0F);
+                njSimpleDrawMotion(&alife_middle_object, current->motion,
+                                   motion->frame);
+                draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+            } else {
+                NJS_MOTION_LINK link;
+                NJS_ACTION_LINK action;
+
+                link.motion[0] = current->motion;
+                link.motion[1] = next->motion;
+                link.frame[0] = motion->frame;
+                link.frame[1] = motion->next_frame;
+                action.motionlink = &link;
+                action.object = chao->shape.model;
+                njSimpleActionLink(&action, motion->ratio);
+            }
+            if (!(chao->flags & CHAO_IN_COCOON)) {
+                NJS_POINT3 origin = {0.0F, 0.0F, 0.0F};
+                NJS_ACTION action;
+                NJS_MATRIX matrix;
+                NJS_POINT3 pos;
+                NJS_POINT3 next_pos;
+                Float ratio = motion->ratio;
+                Float rest = 1.0F - ratio;
+
+                action.object = chao->shape.model;
+                action.motion = current->motion;
+                pose_action(NULL, &action, motion->frame, NODE_ICON, &matrix);
+                njCalcPoint(&matrix, &origin, &pos);
+                action.motion = next->motion;
+                pose_action(NULL, &action, motion->next_frame, NODE_ICON,
+                            &matrix);
+                njCalcPoint(&matrix, &origin, &next_pos);
+                /* @hack spelling: 1.0F - ratio taken again for x, the value
+                 * rest holds, which counts in SHC's weighing of the spills:
+                 * the plain arms' colors take sp+52, sp+48, sp+44 and sp+40
+                 * (0x0c90674c to 0x0c9067c2); without it, 6 of 798 words
+                 * differ */
+                chao->icon.pos.x =
+                    (pos.x * (1.0F - ratio)) + (next_pos.x * ratio);
+                chao->icon.pos.y = (pos.y * rest) + (next_pos.y * ratio);
+                chao->icon.pos.z = (pos.z * rest) + (next_pos.z * ratio);
+                alife_icon_draw(work, chao);
+            }
+        } else {
+            Float distance;
+
+            camera = camera_work;
+            if (chao->flags & CHAO_NO_FAR_TREES) {
+                distance = 0.0F;
+            } else {
+                distance = njDistanceP2P(&work->pos, &camera->pos);
+            }
+            if (chao->record->flags & CHAO_JEWEL) {
+                draw_motion(chao->shape.model, current->motion, motion->frame);
+            } else if (chao->record->flags & (CHAO_GOLD | CHAO_PAL)) {
+                if (chao->record->flags & CHAO_BEGG) {
+                    njSimpleDrawMotion(chao->shape.model, current->motion,
+                                       motion->frame);
+                } else {
+                    draw_motion(chao->shape.model, current->motion,
+                                motion->frame);
+                }
+            } else if (distance > DRAW_FAR) {
+                Float red = chao->icon.red * (1.0F / 255.0F);
+                Float green = chao->icon.green * (1.0F / 255.0F);
+                Float blue = chao->icon.blue * (1.0F / 255.0F);
+
+                draw_set_material(0.0F, red - 0.0F, green - 0.0F, blue - 0.0F);
+                njSimpleDrawMotion(&alife_far_object, current->motion,
+                                   motion->frame);
+                draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+            } else if (distance > DRAW_MIDDLE) {
+                Float red = chao->icon.red * (1.0F / 255.0F);
+                Float green = chao->icon.green * (1.0F / 255.0F);
+                Float blue = chao->icon.blue * (1.0F / 255.0F);
+
+                draw_set_material(0.0F, red - 0.0F, green - 0.0F, blue - 0.0F);
+                njSimpleDrawMotion(&alife_middle_object, current->motion,
+                                   motion->frame);
+                draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+            } else {
+                njSimpleDrawMotion(chao->shape.model, current->motion,
+                                   motion->frame);
+            }
+            if (!(chao->flags & CHAO_IN_COCOON)) {
+                NJS_POINT3 origin = {0.0F, 0.0F, 0.0F};
+                NJS_ACTION action;
+                NJS_MATRIX matrix;
+
+                action.object = chao->shape.model;
+                action.motion = current->motion;
+                pose_action(NULL, &action, motion->frame, NODE_ICON, &matrix);
+                njCalcPoint(&matrix, &origin, &chao->icon.pos);
+                alife_icon_draw(work, chao);
+                /* @hack redundant: an empty test of flag 0x1, which keeps the
+                 * image's TST #1 at 0x0c906886; without it, 121 of 798 words
+                 * differ */
+                if (chao->flags & 0x1) {
+                }
+            }
+        }
+        njPopMatrix(1);
+    }
+    draw_attr_save();
+    draw_attr_set(0, NJD_FLAG_USE_ALPHA);
+    if (chao->flags & CHAO_IN_COCOON) {
+        Float size = chao->cocoon_scale * 1.45F;
+        Float alpha = chao->cocoon_alpha - 1.0F;
+        Angle angle;
+        /* @hack spelling: alpha copied twice, which counts in SHC's
+         * weighing of the spills: alpha takes sp+4 (0x0c9068ba, 0x0c9068ca),
+         * and the colors at 0x0c90648c, 0x0c9067a2 and 0x0c9067d2 their
+         * slots; without the copies, 5 of 798 words differ */
+        Float alpha1 = alpha;
+        Float alpha2 = alpha1;
+
+        njSetTexture(&alife_chao_texlist);
+        njPushMatrix(NULL);
+        draw_set_material(alpha2, 1.0F, 1.0F, 1.0F);
+        njTranslateV(NULL, &work->pos);
+        TURN_VIA(njRotateY, work->ang.y + 0x4000, angle);
+        njScale(NULL, size, size, size);
+        njSimpleDrawObject(&alife_cocoon_object);
+        njPopMatrix(1);
+    }
+    draw_attr_restore();
+    chao_name_draw(work, chao);
+    draw_control_set(NJD_CONTROL_3D_CONSTANT_TEXTURE_MATERIAL);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+}
+#endif

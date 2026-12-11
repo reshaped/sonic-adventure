@@ -33,13 +33,19 @@ static void ev00b7_frog_screen_destroy(struct task *task)
 static void ev00b7_frog_screen_draw(struct task *task)
 {
     NJS_ACTION *action;
+#if REGION <= REGION_JAPAN
     Angle ang;
+#endif
 
     njPushMatrix(NULL);
     njTranslate(NULL, 0.0F, 140.0F, -437.0F);
     njRotateX(NULL, 0x1800);
     njScale(NULL, 6.0F, 6.0F, 0.01F);
+#if REGION <= REGION_JAPAN
     TURN_VIA(njRotateY, task->work->ang.y, ang);
+#else
+    TURN(njRotateY, task->work->ang.y);
+#endif
     njSetTexture(&ev00b7_frog_texlist);
     action = &ev00b7_frog_action;
     model_weld(action->object, action->motion, 0.0F, ev00b7_frog_screen_welds);

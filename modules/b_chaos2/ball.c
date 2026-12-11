@@ -421,19 +421,34 @@ void chaos2_round(struct task_work *work, struct chaos *chaos,
         round_color.a =
             (ROUND_FADE_AT - round_blend) * (1.0F / (1.0F - ROUND_FADE_AT));
     } else {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the alpha through round_color's address, so each arm
          * loads that address for itself (MOV.L at 0x0c9041fa and
          * 0x0c904260); as round_color.a, SHC loads it once, ahead of the
          * test, and 92 of 342 words differ */
         (&round_color)->a = 0.0F;
+#else
+        /* @hack spelling: the alpha as the color's first Float, so each arm
+         * loads round_color's address for itself (0x0c903d86 and
+         * 0x0c903e00); as round_color.a, SHC loads it once, ahead of the
+         * test, and 93 of 456 words differ */
+        ((Float *)&round_color)[0] = 0.0F;
+#endif
     }
     njSetTexture(chaos->texlist);
     njSetTextureNum(4);
     njSetConstantMaterial(&round_color);
+#if REGION <= REGION_JAPAN
     njTranslate(NULL, round_blend * ROUND_SHIFT,
                 chaos_params->model_y +
                     (round_blend * (BALL_RADIUS - chaos_params->model_y)),
                 0.0F);
+#else
+    njTranslate(NULL, round_blend * ROUND_SHIFT,
+                chaos_params->model_y +
+                    ((BALL_RADIUS - chaos_params->model_y) * round_blend),
+                0.0F);
+#endif
     draw_tree(chaos2_round_object);
     round_color.a = 0.0F;
     njSetConstantMaterial(&round_color);
@@ -645,7 +660,11 @@ static void drop_draw(struct task *task)
     if (work->flags & DROP_LANDED) {
         njTranslateV(NULL, &work->pos);
         njScaleV(NULL, &scale);
+#if REGION <= REGION_JAPAN
         draw_tree(&chaos_blob);
+#else
+        draw_tree(chaos_blob);
+#endif
     } else {
         njTranslate(NULL, work->pos.x, work->pos.y + drop->size, work->pos.z);
         njScaleV(NULL, &scale);

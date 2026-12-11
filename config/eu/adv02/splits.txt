@@ -1,0 +1,254 @@
+# Europe 1.003's addresses, carried over from Japan 1.007's rows by way of US 1.005's; the comments quote Japan's
+# ADV02.PRS, the Mystic Ruins
+#
+# section  start       end
+PHEAD      0x0c900000  0x0c900140
+CHEAD      0x0c900140  0x0c900178
+DHEAD      0x0c900178  0x0c902880
+P          0x0c902880  0x0c915e60
+D          0x0c915e60  0x0cb3957c
+B          0x0cb3957c  0x0cb398c4
+C          0x0cb398c4  0x0cb3f080
+#
+# source                                         section  start       end
+modules/adv02/mystic_ruins.c           PHEAD    0x0c900000  0x0c900140
+# the two lands lie on 8, the act 3 land four bytes past where the act 2 land would place its next item on 4, and the object list four past it, and nothing points into the gaps: built as one file, the act 3 land follows the act 2 land at 0x0c90019c, and the object list the act 3 land at 0x0c9001c4. only 1ST_READ.BIN's world_lands reads them. the bytes don't say whether their entries and motions, in D's generated ranges, share their objects
+modules/adv02/act2_land.c              DHEAD    0x0c900178  0x0c90019c
+modules/adv02/act3_land.c              DHEAD    0x0c90019c  0x0c9001c0
+# only 1ST_READ.BIN's object_lists reads it. it meets adv_mr00_textures on 8 with no fill; one file or two build the same. the bytes don't say whether its kinds at 0x0ca9acf8, and their names in C, share its object. in B_EGM3, whose kinds lie in DHEAD, the list starts off 8 at 0x0c9588cc, straight after its kinds, so there they share one, which is consistent with their sharing one here
+modules/adv02/object_list.c            DHEAD    0x0c9001c0  0x0c9001c8
+# the pvm list's strings, all of CHEAD's constants
+modules/adv02/texlists.c               CHEAD    0x0c900140  0x0c900177
+# an item that starts off 8 straight after another shares its object: so do nine texlists with their textures, eight texture arrays with the texlist before them, and the pvm list, at 0x0c902834, with the last texlist. six items start on 8 with no fill, where one file or two build the same: mrobj_texlist, mr_train_texlist and mr_sky00_texlist, at 0x0c9021e8, 0x0c902498 and 0x0c902768, each straight after its own textures, and the textures at 0x0c9021f0, 0x0c9024a0 and 0x0c902770, each straight after a texlist. texture_load_stage stops at the null row at 0x0c902874, the list's last, and nothing points past 0x0c90287c. a row is 8 bytes and an object starts on 8, so the 4 zero bytes to P, on 32, can be neither another row nor another object's: the bytes don't say whether they are the linker's fill, as the fill rule takes them, or a 4-byte item of this object
+modules/adv02/texlists.c               DHEAD    0x0c9001c8  0x0c902874
+modules/adv02/mystic_ruins.c           P        0x0c902880  0x0c9031e0
+# the action the third entry of mystic_ruins_act3_land_motions plays, and its motion: the action follows the motion off 8, so the two are one object's. the motion starts on 8 straight after its motion data, generated, where one file or two build the same. mystic_ruins.c's data starts on 8, 4 bytes past the action, where this object's next item would start on 4. the zero word is the linker's fill, as the fill rule takes it, or a last word of this object nothing reads, and either builds the same. the object is one of data alone, the generated data's before it, mystic_ruins.c's, were the zero word its, though its code doesn't read it, or act2_land.c's, act3_land.c's, object_list.c's or texlists.c's, objects of head data alone that can link between
+modules/adv02/dat_0ca9aa90.c           D        0x0ca9a048  0x0ca9a05c
+modules/adv02/mystic_ruins.c           D        0x0ca9a05c  0x0ca9a148
+modules/adv02/mystic_ruins.c           B        0x0cb3957c  0x0cb395a4
+modules/adv02/start.c                  P        0x0c9031e0  0x0c903240
+modules/adv02/start.c                  D        0x0ca9a148  0x0ca9a2a8
+modules/adv02/fog.c                    P        0x0c903240  0x0c903400
+modules/adv02/fog.c                    D        0x0cb1eaf8  0x0cb1eb0c
+modules/adv02/fog.c                    B        0x0cb395a4  0x0cb397a8
+modules/adv02/flags.c                  P        0x0c903400  0x0c903620
+modules/adv02/flags.c                  D        0x0cb1eb0c  0x0cb1eed0
+modules/adv02/flags.c                  C        0x0cb39bf8  0x0cb3b250
+modules/adv02/item_stand.c             P        0x0c903620  0x0c903b20
+modules/adv02/item_stand.c             D        0x0cb1f6bc  0x0cb1f700
+modules/adv02/item_stand.c             C        0x0cb3b250  0x0cb3b284
+# 8 zero bytes nothing points into, here, in 1ST_READ.BIN or in TIKAL_PROG.BIN. they start on 8, 4 bytes past item_stand.c's data, where that object's next item would start on 4. the zero word between is the linker's fill, as the fill rule takes it, or a word of item_stand.c's object nothing reads. pyramid.c's data starts on 8 straight after them, so they are no fill but data no code reads. they are item_stand.c's, pyramid.c's or that of an object of data alone or of head data alone (act2_land.c's, act3_land.c's, object_list.c's or texlists.c's), which the bytes leave open. with no code reading them, they are placed as one of data alone, of unknown type
+modules/adv02/dat_0cb20160.c           D        0x0cb1f700  0x0cb1f708
+modules/adv02/pyramid.c                P        0x0c903b20  0x0c904900
+modules/adv02/pyramid.c                D        0x0cb1f708  0x0cb1f808
+modules/adv02/pyramid.c                B        0x0cb397a8  0x0cb397ac
+modules/adv02/pyramid.c                C        0x0cb3b284  0x0cb3b290
+modules/adv02/dig_place_1.c            P        0x0c904900  0x0c904d60
+modules/adv02/dig_place_1.c            D        0x0cb1f808  0x0cb1f83c
+modules/adv02/dig_place_1.c            C        0x0cb3b290  0x0cb3b29c
+modules/adv02/dig_place_2.c            P        0x0c904d60  0x0c9051a0
+modules/adv02/dig_place_2.c            D        0x0cb1f83c  0x0cb1f870
+modules/adv02/dig_place_2.c            C        0x0cb3b29c  0x0cb3b2a8
+modules/adv02/kill_switch.c            P        0x0c9051a0  0x0c9056c0
+modules/adv02/kill_switch.c            D        0x0cb1f870  0x0cb1f990
+modules/adv02/kill_switch.c            C        0x0cb3b2a8  0x0cb3b526
+# 8 zero bytes nothing points into, here, in 1ST_READ.BIN or in TIKAL_PROG.BIN. they start on 8 straight after kill_switch.c's data, which ends on 8, so no fill lies between. monkey_cage.c's data starts on 8 straight after them, so they are no fill but data no code reads. they are kill_switch.c's, monkey_cage.c's or that of an object of data alone or of head data alone (act2_land.c's, act3_land.c's, object_list.c's or texlists.c's), which the bytes leave open. with no code reading them, they are placed as one of data alone, of unknown type
+# retarget: not placed: modules/adv02/dat_0cb20368.c                     D        0x0cb20368  0x0cb20370
+modules/adv02/monkey_cage.c            P        0x0c9056c0  0x0c9068ca
+modules/adv02/monkey_cage.c            D        0x0cb1f990  0x0cb1faa0
+modules/adv02/monkey_cage.c            B        0x0cb397b0  0x0cb39870
+modules/adv02/monkey_cage.c            C        0x0cb3b528  0x0cb3b54c
+modules/adv02/island_door.c            P        0x0c9068e0  0x0c906e40
+modules/adv02/island_door.c            D        0x0cb1faa0  0x0cb1fb5c
+# follows island_door.c with no fill; as one file, 215 of 2,376 code bytes differ
+modules/adv02/eggman_door.c            P        0x0c906e40  0x0c9071ea
+modules/adv02/eggman_door.c            D        0x0cb1fb5c  0x0cb1fc2c
+modules/adv02/sand_switch.c            P        0x0c907200  0x0c907500
+modules/adv02/sand_switch.c            D        0x0cb1fc2c  0x0cb1fc80
+modules/adv02/sand_switch.c            C        0x0cb3b54c  0x0cb3b558
+modules/adv02/mountain_door.c          P        0x0c907500  0x0c907a80
+modules/adv02/mountain_door.c          D        0x0cb1fc80  0x0cb1fd1c
+modules/adv02/mountain_door.c          C        0x0cb3b558  0x0cb3b585
+modules/adv02/truck.c                  P        0x0c907a80  0x0c908240
+modules/adv02/truck.c                  D        0x0cb1fd1c  0x0cb1fe74
+modules/adv02/truck.c                  C        0x0cb3b588  0x0cb3b5da
+modules/adv02/truck_door.c             P        0x0c908240  0x0c908780
+modules/adv02/truck_door.c             D        0x0cb1fe74  0x0cb1fedc
+modules/adv02/icecap_door.c            P        0x0c908780  0x0c908ce0
+modules/adv02/icecap_door.c            D        0x0cb1fedc  0x0cb1ff78
+modules/adv02/chaos_emerald.c          P        0x0c908ce0  0x0c908f80
+modules/adv02/chaos_emerald.c          D        0x0cb1ff78  0x0cb1ffb4
+modules/adv02/chaos_emerald.c          C        0x0cb3b5dc  0x0cb3b5f8
+modules/adv02/master_emerald.c         P        0x0c908f80  0x0c909440
+modules/adv02/master_emerald.c         D        0x0cb1ffb4  0x0cb20090
+modules/adv02/master_emerald.c         C        0x0cb3b5f8  0x0cb3b626
+modules/adv02/handy_key.c              P        0x0c909440  0x0c909d60
+modules/adv02/handy_key.c              D        0x0cb20090  0x0cb2048c
+modules/adv02/handy_key.c              C        0x0cb3b628  0x0cb3bbdd
+# follows handy_key.c with no fill; as one file, the code runs 32 bytes shorter. 2,048 of its 3,772 bytes differ
+modules/adv02/lock.c                   P        0x0c909d60  0x0c90a420
+modules/adv02/lock.c                   D        0x0cb2048c  0x0cb20550
+modules/adv02/lock.c                   C        0x0cb3bbe0  0x0cb3bc13
+modules/adv02/hidden_gate.c            P        0x0c90a420  0x0c90ab40
+modules/adv02/hidden_gate.c            D        0x0cb20550  0x0cb206c2
+modules/adv02/hidden_gate.c            B        0x0cb39870  0x0cb39876
+modules/adv02/hidden_gate.c            C        0x0cb3bc14  0x0cb3bc20
+modules/adv02/block_entry.c            P        0x0c90ab40  0x0c90b3c0
+modules/adv02/block_entry.c            D        0x0cb206c4  0x0cb20770
+modules/adv02/block_entry.c            C        0x0cb3bc20  0x0cb3bc2c
+modules/adv02/knuckles_statue.c        P        0x0c90b3c0  0x0c90b620
+modules/adv02/station_door.c           P        0x0c90b620  0x0c90b900
+modules/adv02/runway.c                 P        0x0c90b900  0x0c90bd00
+modules/adv02/runway.c                 D        0x0cb20770  0x0cb208dc
+modules/adv02/island_land.c            P        0x0c90bd00  0x0c90bfc0
+modules/adv02/island_land.c            C        0x0cb3bc2c  0x0cb3bc38
+modules/adv02/west_rock.c              P        0x0c90bfc0  0x0c90c696
+modules/adv02/west_rock.c              D        0x0cb208dc  0x0cb2098c
+modules/adv02/ladder.c                 P        0x0c90c6a0  0x0c90c900
+modules/adv02/ladder.c                 D        0x0cb2098c  0x0cb20990
+modules/adv02/butterfly.c              P        0x0c90c900  0x0c90d1e0
+modules/adv02/butterfly.c              D        0x0cb20990  0x0cb209d4
+modules/adv02/butterfly.c              C        0x0cb3bc38  0x0cb3bc53
+# 8 zero bytes nothing points into, here, in 1ST_READ.BIN or in TIKAL_PROG.BIN. they start on 8, 4 bytes past butterfly.c's data, where that object's next item would start on 4. the zero word between is the linker's fill, as the fill rule takes it, or a word of butterfly.c's object nothing reads. station_panel.c's data starts on 8 straight after them, so they are no fill but data no code reads. they are butterfly.c's, station_panel.c's, workshop.c's, which links between with no row in D, or that of an object of data alone or of head data alone (act2_land.c's, act3_land.c's, object_list.c's or texlists.c's), which the bytes leave open. with no code reading them, they are placed as one of data alone, of unknown type
+modules/adv02/dat_0cb20f88.c           D        0x0cb209d4  0x0cb209d8
+modules/adv02/workshop.c               P        0x0c90d1e0  0x0c90d340
+modules/adv02/station_panel.c          P        0x0c90d340  0x0c90d4c0
+modules/adv02/station_panel.c          D        0x0cb209d8  0x0cb209dc
+modules/adv02/workshop_door.c          P        0x0c90d4c0  0x0c90d7c4
+modules/adv02/workshop_door.c          D        0x0cb209dc  0x0cb20a10
+modules/adv02/train.c                  P        0x0c90d7e0  0x0c90e340
+modules/adv02/train.c                  D        0x0cb20a10  0x0cb20c1c
+modules/adv02/raft.c                   P        0x0c90e340  0x0c90ea60
+modules/adv02/raft.c                   D        0x0cb20c1c  0x0cb20cf8
+modules/adv02/raft.c                   C        0x0cb3bc54  0x0cb3bc60
+modules/adv02/big_bed.c                P        0x0c90ea60  0x0c90ec60
+modules/adv02/big_bed.c                D        0x0cb20cf8  0x0cb20d94
+modules/adv02/sand_entry.c             P        0x0c90ec60  0x0c90ef40
+modules/adv02/sand_entry.c             D        0x0cb20d94  0x0cb20e10
+modules/adv02/sand_entry.c             B        0x0cb39878  0x0cb3989c
+modules/adv02/egg.c                    P        0x0c90ef40  0x0c90f1e0
+modules/adv02/egg.c                    D        0x0cb20e10  0x0cb21594
+modules/adv02/egg.c                    C        0x0cb3bc60  0x0cb3bc64
+modules/adv02/egg_stand.c              P        0x0c90f1e0  0x0c90f900
+modules/adv02/egg_stand.c              D        0x0cb21594  0x0cb2162c
+modules/adv02/egg_stand.c              B        0x0cb3989c  0x0cb398b4
+modules/adv02/windy.c                  P        0x0c90f900  0x0c910cc0
+modules/adv02/windy.c                  D        0x0cb2162c  0x0cb21640
+modules/adv02/scene_change.c           P        0x0c910cc0  0x0c911080
+modules/adv02/final_egg.c              P        0x0c911080  0x0c91139e
+modules/adv02/palm.c                   P        0x0c9113a0  0x0c911460
+modules/adv02/tree.c                   P        0x0c911460  0x0c911520
+modules/adv02/ambient_sound.c          P        0x0c911520  0x0c9116c0
+modules/adv02/ambient_sound.c          D        0x0cb21640  0x0cb21660
+modules/adv02/ambient_sound.c          C        0x0cb3bc64  0x0cb3bc8e
+modules/adv02/grass.c                  P        0x0c9116c0  0x0c9119e0
+modules/adv02/long_ladder.c            P        0x0c9119e0  0x0c911ca0
+modules/adv02/tornado2.c               P        0x0c911ca0  0x0c911d60
+modules/adv02/crowd.c                  P        0x0c911d60  0x0c913320
+modules/adv02/crowd.c                  D        0x0cb3927c  0x0cb393f4
+# only its pool word (0x0c912510) points into this bss
+modules/adv02/crowd.c                  B        0x0cb398b4  0x0cb398b8
+modules/adv02/crowd.c                  C        0x0cb3eb38  0x0cb3ee00
+modules/adv02/people.c                 P        0x0c913320  0x0c913c60
+modules/adv02/people.c                 D        0x0cb393f4  0x0cb39400
+modules/adv02/people.c                 B        0x0cb398b8  0x0cb398c4
+modules/adv02/people.c                 C        0x0cb3ee00  0x0cb3f080
+modules/adv02/shadow.c                 P        0x0c913c60  0x0c913d00
+modules/adv02/station_ladder.c         P        0x0c913d00  0x0c914360
+modules/adv02/station_ladder.c         D        0x0cb39400  0x0cb3940c
+modules/adv02/script_sonic_mobile1_windy.c P        0x0c914360  0x0c914460
+modules/adv02/script_sonic_mobile1_windy.c D        0x0cb3940c  0x0cb39414
+# follows script_sonic_mobile1_windy.c with no fill; as one file, 6 of 804 code bytes differ, all in the 12 bytes from 0x0c914b34. one file pads them with 00 09, where the image holds zeros
+modules/adv02/script_sonic_icecap_shooting.c P        0x0c914460  0x0c914660
+modules/adv02/script_sonic_icecap_shooting.c D        0x0cb39414  0x0cb39428
+modules/adv02/script_sonic_mountain_shooting2.c P        0x0c914660  0x0c914720
+modules/adv02/script_sonic_mountain_shooting2.c D        0x0cb39428  0x0cb39430
+# follows script_sonic_mountain_shooting2.c with no fill; as one file, the code runs 44 bytes shorter. 200 of its 388 bytes differ
+modules/adv02/script_sonic_lost_world.c P        0x0c914720  0x0c9147e0
+modules/adv02/script_sonic_lost_world.c D        0x0cb39430  0x0cb39438
+# follows script_sonic_lost_world.c with no fill; as one file, the code runs 48 bytes shorter. 171 of its 384 bytes differ
+modules/adv02/script_sonic_final_egg.c P        0x0c9147e0  0x0c914880
+modules/adv02/script_sonic_final_egg.c D        0x0cb39438  0x0cb39440
+# follows script_sonic_final_egg.c with no fill; as one file, the code runs 56 bytes shorter. 113 of its 284 bytes differ
+modules/adv02/script_sonic_ending.c    P        0x0c914880  0x0c914900
+modules/adv02/script_sonic_ending.c    D        0x0cb39440  0x0cb39448
+# follows script_sonic_ending.c with no fill; as one file, the code runs 36 bytes longer. 292 of its first 372 bytes differ
+modules/adv02/script_tails_mobile1_windy.c P        0x0c914900  0x0c914a00
+modules/adv02/script_tails_mobile1_windy.c D        0x0cb39448  0x0cb39450
+# follows script_tails_mobile1_windy.c with no fill; as one file, 6 of 804 code bytes differ, all in the 12 bytes from 0x0c915194. one file pads them with 00 09, where the image holds zeros
+modules/adv02/script_tails_icecap_shooting.c P        0x0c914a00  0x0c914c00
+modules/adv02/script_tails_icecap_shooting.c D        0x0cb39450  0x0cb39464
+modules/adv02/script_tails_lose_sand_board.c P        0x0c914c00  0x0c914d60
+modules/adv02/script_tails_lose_sand_board.c D        0x0cb39464  0x0cb39478
+# follows script_tails_lose_sand_board.c with no fill; as one file, its data lands 4 bytes early. the code runs 8 bytes longer. 264 of its first 548 bytes differ
+modules/adv02/script_tails_shooting2.c P        0x0c914d60  0x0c914e60
+modules/adv02/script_tails_shooting2.c D        0x0cb39478  0x0cb3948c
+modules/adv02/script_tails_ending.c    P        0x0c914e60  0x0c914ec0
+modules/adv02/script_tails_ending.c    D        0x0cb3948c  0x0cb39494
+# follows script_tails_ending.c with no fill; as one file, the code runs 36 bytes shorter. 208 of its 268 bytes differ
+modules/adv02/script_knuckles_opening.c P        0x0c914ec0  0x0c914f80
+modules/adv02/script_knuckles_opening.c D        0x0cb39494  0x0cb3949c
+# follows script_knuckles_opening.c with no fill; as one file, the code runs 64 bytes shorter. 509 of its 716 bytes differ
+modules/adv02/script_knuckles_mountain_chaos4.c P        0x0c914f80  0x0c915200
+modules/adv02/script_knuckles_mountain_chaos4.c D        0x0cb3949c  0x0cb394b0
+modules/adv02/script_knuckles_m_emerald.c P        0x0c915200  0x0c915360
+modules/adv02/script_knuckles_m_emerald.c D        0x0cb394b0  0x0cb394c4
+modules/adv02/script_knuckles_ending1.c P        0x0c915360  0x0c915420
+modules/adv02/script_knuckles_ending1.c D        0x0cb394c4  0x0cb394cc
+# follows script_knuckles_ending1.c with no fill; as one file, the code runs 12 bytes shorter. 120 of its 296 bytes differ
+modules/adv02/script_knuckles_ending2.c P        0x0c915420  0x0c915480
+modules/adv02/script_knuckles_ending2.c D        0x0cb394cc  0x0cb394d4
+# follows script_knuckles_ending2.c with no fill; as one file, 6 of 364 code bytes differ, all in the 12 bytes from 0x0c915c74. one file pads them with 00 09, where the image holds zeros
+modules/adv02/script_amy_mr_final_egg.c P        0x0c915480  0x0c915580
+modules/adv02/script_amy_mr_final_egg.c D        0x0cb394d4  0x0cb394e8
+modules/adv02/script_amy_go_egg_carrier.c P        0x0c915580  0x0c915640
+modules/adv02/script_amy_go_egg_carrier.c D        0x0cb394e8  0x0cb394f0
+# follows script_amy_go_egg_carrier.c with no fill; as one file, the code runs 64 bytes shorter. 413 of its 596 bytes differ
+modules/adv02/script_e102_birth_e101.c P        0x0c915640  0x0c9157e0
+modules/adv02/script_e102_birth_e101.c D        0x0cb394f0  0x0cb39510
+# follows script_e102_birth_e101.c with no fill; as one file, the code runs 28 bytes longer. 187 of its first 652 bytes differ
+modules/adv02/script_e102_windy.c      P        0x0c9157e0  0x0c9158a0
+modules/adv02/script_e102_windy.c      D        0x0cb39510  0x0cb39518
+# follows script_e102_windy.c with no fill; as one file, the code runs 4 bytes shorter. 221 of its 392 bytes differ
+modules/adv02/script_e102_mountain.c   P        0x0c9158a0  0x0c915980
+modules/adv02/script_e102_mountain.c   D        0x0cb39518  0x0cb39520
+# follows script_e102_mountain.c with no fill; as one file, the code runs 24 bytes shorter. 220 of its 416 bytes differ
+modules/adv02/script_e102_go_egg_carrier.c P        0x0c915980  0x0c915a20
+modules/adv02/script_e102_go_egg_carrier.c D        0x0cb39520  0x0cb39528
+# follows script_e102_go_egg_carrier.c with no fill; as one file, the code runs 4 bytes shorter. 141 of its 344 bytes differ
+modules/adv02/script_big_opening.c     P        0x0c915a20  0x0c915aa0
+modules/adv02/script_big_opening.c     D        0x0cb39528  0x0cb39530
+# follows script_big_opening.c with no fill; as one file, 2 of 460 code bytes differ, all in the 4 bytes from 0x0c91633c. one file pads them with 00 09, where the image holds zeros
+modules/adv02/script_big_icecap.c      P        0x0c915aa0  0x0c915bc0
+modules/adv02/script_big_icecap.c      D        0x0cb39530  0x0cb39538
+# follows script_big_icecap.c with no fill; as one file, the code runs 12 bytes longer. 151 of its first 488 bytes differ
+modules/adv02/script_big_ending.c      P        0x0c915bc0  0x0c915c40
+modules/adv02/script_big_ending.c      D        0x0cb39538  0x0cb39540
+# follows script_big_ending.c with no fill; as one file, the code runs 12 bytes shorter. 129 of its 276 bytes differ
+modules/adv02/script_last_opening_1.c  P        0x0c915c40  0x0c915cc0
+modules/adv02/script_last_opening_1.c  D        0x0cb39540  0x0cb39554
+# follows script_last_opening_1.c with no fill; as one file, its data lands 4 bytes early
+modules/adv02/script_last_opening_2.c  P        0x0c915cc0  0x0c915dca
+modules/adv02/script_last_opening_2.c  D        0x0cb39554  0x0cb39568
+modules/adv02/script_last_chaos_emerald.c P        0x0c915de0  0x0c915e60
+modules/adv02/script_last_chaos_emerald.c D        0x0cb39568  0x0cb3957c
+# the zones in which a player dies, seven models of a few polygons, the acts' lists and the array by act, which 1ST_READ.BIN's death_zones names, and death_zone_step and knuckles.c read for the act in hand. no code here reads them. the field's lands run to act 3, so the array has four entries. the word after it, at 0x0cb20114, which nothing reads, is fill the rule verifies, as item_stand.c's data starts on 8. a fifth, null entry there, for the act 4 object_lists names, would build the same. each item starts straight after the one before, with no fill. where one starts off 8 it joins the item before: zones 0's, 2's and 6's meshes join their materials, zones 1's, 3's, 4's and 5's materials join the zone before's object, zones 1's and 5's items from meshset to object join their meshes, zones 3's and 4's normals join their points, and the lists and the array join zone 6's object. the other items start on 8, the meshsets 2 bytes past meshes that end off 4, where the next item on 4 would start too. one file or several build the same at each of those seams. the pointers between them are consistent with one object, as AL_GARDEN00's zone's do. the materials start on 8, 4 bytes past flags.c's data, where its next item would start on 4, and nothing points into the 4 zero bytes. they are fill the rule verifies, which is consistent with separate objects. the bytes leave the zones to an object of their own or to act2_land.c's, act3_land.c's, object_list.c's or texlists.c's, which can link between; to flags.c's, were the 4 bytes before them a word of its own; or to item_stand.c's, were the word after the array its fifth entry
+modules/adv02/death_zones.c            D        0x0cb1eed0  0x0cb1f6bc
+# the 66 kinds the object list names, which placement.c reads by a set entry's id, and their names, which the kinds point at, in values and texts; no code here reads them. a literal is its own file's, so the names and the kinds are one object. the kinds start on 8 straight after start.c's data, and a material meets them on 8 with no fill at 0x0ca9b220: one file or two build the same at each. the names open C. flags.c's constants start on 8, 7 bytes past the last, 4 past where this object's next string would start, which is consistent with separate objects. the fill rule verifies the 7 bytes. the bytes leave the kinds to an object of their own, the object list's, as B_EGM3's list shares its kinds' object, start.c's, though its code doesn't read them, mystic_ruins.c's, which links just before start.c, were start.c's data its, or act2_land.c's, act3_land.c's or texlists.c's, objects of head data alone that can link between
+modules/adv02/kinds.c                  C        0x0cb398c4  0x0cb39bf5
+modules/adv02/kinds.c                  D        0x0ca9a2a8  0x0ca9a7d0
+# the field's people and scripts: each act's spots, the lists by act people.c reads, the scripts, their runs of pages, the table crowd.c reads, and the pages' texts, with bodies, texts and values. the lists and the table point across the run, and a literal is its own file's, so it is one object's constants. it starts on 8, 4 bytes past where ambient_sound.c's next string would start on 4 at 0x0cb3bb94. its own next string would start on 4 at 0x0cb3c6f4, 4 bytes short of crowd.c's constants on 8. that is consistent with separate objects either side, and the fill rule verifies both gaps. the object is one of data alone, as ADV0100's scripts.c is, or that of grass.c, long_ladder.c or tornado2.c, which link between with no row in C, or of act2_land.c, act3_land.c, object_list.c or texlists.c
+modules/adv02/scripts.c                C        0x0cb3bc90  0x0cb3eb37
+#
+# generated data ranges
+gen/adv02/d_0c915e60.c                 D        0x0c915e60  0x0c95600c
+gen/adv02/d_0c95600c.c                 D        0x0c95600c  0x0c99c924
+gen/adv02/d_0c99c924.c                 D        0x0c99c924  0x0c9dcb2c
+gen/adv02/d_0c9dcb2c.c                 D        0x0c9dcb2c  0x0ca20c50
+gen/adv02/d_0ca20c50.c                 D        0x0ca20c50  0x0ca612a0
+# ends where dat_0ca9aa90.c's motion starts on 8, straight after its motion data
+gen/adv02/d_0ca612a0.c                 D        0x0ca612a0  0x0ca9a048
+gen/adv02/d_0ca9a7d0.c                 D        0x0ca9a7d0  0x0cada2d0
+# ends with the root object of the Life Belt's model, which 1ST_READ.BIN's level_item_models names, at 0x0cb1f514: its last word, its sibling, ends the row where fog.c's data starts on 8
+gen/adv02/d_0cada2d0.c                 D        0x0cada2d0  0x0cb1eaf8
+gen/adv02/d_0cb21660.c                 D        0x0cb21660  0x0cb3927c

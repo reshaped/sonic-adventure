@@ -23,7 +23,14 @@ void _INITLIBH(void);
 void _FINISHLIBH(void);
 void _INITSCT(void);
 
+#if REGION <= REGION_JAPAN
 char *sygStartBuild = "\nsyStart Ver 1.02 Build:Oct 26 1998 19:51:11\n";
+#else
+#define TEXT_1_LENGTH 45
+#include "shinobi/strt2/text.inc"
+
+char *sygStartBuild = TEXT_1;
+#endif
 
 void _INIT(void)
 {

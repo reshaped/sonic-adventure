@@ -14,6 +14,9 @@
 #include "player/rival_knuckles.h"
 #include "sound/stream.h"
 #include "system/math.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "vmu/vibration.h"
@@ -67,9 +70,16 @@ enum punch_phase {
 
 /* the rival Knuckles' voices. as it recovers from a hit with one hit left,
  * it says the VOICE_LAST for the character it fights */
+#if REGION <= REGION_JAPAN
 #define VOICE_LAST_SONIC 0xa8
 #define VOICE_LAST_TAILS 0xaa
 #define VOICE_HIT 0xa6 /* as it takes a hit */
+#else
+#define VOICE_LAST_SONIC 0xa6
+#define VOICE_LAST_TAILS 0xa8
+#define VOICE_LAST_TAILS_ENGLISH 0xa6
+#define VOICE_HIT 0xa4 /* as it takes a hit */
+#endif
 
 /* the y1 RIVAL_CLIMB writes to player 1's pad: its stick pushed up */
 #define STICK_UP (-127)
@@ -231,7 +241,15 @@ static void rival_knuckles_step(struct task *task)
                 if (rival->kind == BATTLE_KNUCKLES_SONIC) {
                     stream_request_voice(VOICE_LAST_SONIC);
                 } else if (rival->kind == BATTLE_KNUCKLES_TAILS) {
+#if REGION <= REGION_JAPAN
                     stream_request_voice(VOICE_LAST_TAILS);
+#else
+                    if (voice_language == VOICE_JAPANESE) {
+                        stream_request_voice(VOICE_LAST_TAILS);
+                    } else {
+                        stream_request_voice(VOICE_LAST_TAILS_ENGLISH);
+                    }
+#endif
                 }
             }
         }

@@ -2,18 +2,40 @@
  * with a Chao or a record */
 #include <sg_xpt.h>
 #include <shinobi.h>
+#if REGION <= REGION_JAPAN
 #include <string.h>
+#endif
 
 #include "chao/chao.h"
+#if REGION > REGION_JAPAN
+#include "player/player.h"
+#endif
 #include "save/card.h"
 #include "save/mail.h"
 #include "save/save.h"
 #include "sound/sound.h"
 #include "stage/stage.h"
+#if REGION <= REGION_JAPAN
 #include "system/history.h"
+#else
+#include "sound/stream.h"
+#include "system/language.h"
+#endif
 #include "system/loader.h"
 #include "system/task.h"
 
+#if REGION > REGION_JAPAN
+/* texts from the disc: the pages' two file names, then the four writers'
+ * file names, each the template of a 16-byte name */
+#define TEXT_1_LENGTH 11
+#define TEXT_2_LENGTH 11
+#define TEXT_3_LENGTH 12
+#define TEXT_4_LENGTH 12
+#define TEXT_5_LENGTH 12
+#define TEXT_6_LENGTH 12
+#include "save/mail/text.inc"
+
+#endif
 /* the browser's internet settings: the flash partition and the packets
  * that hold them, and the size of the work area fmMngInit caches the
  * partition in */
@@ -46,9 +68,16 @@ struct isp_flash {
     Uint8 unk_2cc[4];
 };
 
+#if REGION <= REGION_JAPAN
 /* the head of each record a page carries. crc is mail_crc of the
  * record's bytes after it, and magic gives the record's kind. starts and times
  * hold the console's play history, as history_read gives it */
+#else
+/* the head of each record a page carries. crc is mail_crc of the
+ * record's bytes after it, and magic gives the record's kind. starts and times
+ * once held the console's play history; nothing fills them now, so they
+ * carry what the stack held */
+#endif
 struct mail_head {
     Uint32 crc;
     Uint32 magic;
@@ -73,6 +102,34 @@ struct values_mail {
     Sint32 values[3];
 };
 
+#if REGION > REGION_JAPAN
+/* a race as save_write_cart_mail takes it: the act, the character, the
+ * minutes and the seconds in words[0], from its low byte up, and the
+ * hundredths in words[1]'s low byte */
+struct race_bytes {
+    Sint8 act;
+    Sint8 character;
+    struct save_time time;
+    Uint8 unk_05[3];
+};
+
+union race_entry {
+    struct race_bytes bytes;
+    int words[2];
+};
+
+/* the acts a race mail keeps a race for, each character's */
+#define RACE_ACTS 6
+
+/* a race's record: the act, the time and the character, then each race
+ * sent since the game started, by character and act */
+struct race_mail {
+    struct mail_head head;
+    Sint32 values[3];
+    struct race_bytes races[CHARACTER_COUNT][RACE_ACTS];
+};
+
+#endif
 /* the records' kinds. each spells four CP932 characters, half-width kana
  * or !, from its high byte down */
 #define CHAO_MAGIC 0xcdacb521
@@ -105,6 +162,9 @@ static Bool isp_read(struct isp_flash *flash);
 static int base64_encode(char *text, const Uint8 *from, int size);
 static Uint16 mail_crc(int size, const Uint8 *data);
 static void mail_scramble(Uint32 *data, int size);
+#if REGION > REGION_JAPAN
+static Bool mail_race_record_stands(char *name, int race, int frames);
+#endif
 
 /* the alphabet's 64 characters fill the array, so it holds no null */
 /* NOLINTBEGIN(clang-diagnostic-unterminated-string-initialization) */
@@ -112,6 +172,7 @@ static char base64_alphabet[64] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /* NOLINTEND(clang-diagnostic-unterminated-string-initialization) */
 
+#if REGION <= REGION_JAPAN
 /* each page is an HTML form that posts its hidden fields: the mail
  * address, the console's id and a record. no page ends with a null.
  *
@@ -141,9 +202,35 @@ static int chao_page_size = sizeof(chao_page);
 static int player_page_size = sizeof(player_page);
 static int cart_page_size = sizeof(cart_page);
 static int mission_page_size = sizeof(mission_page);
+#else
+/* each page is an HTML form that posts its hidden fields: the mail
+ * address, the console's id and a record. no page ends with a null. the
+ * pages come from a file in the text's language, which mail_load_pages
+ * reads into mail_pages: four pairs of words after the first, each a
+ * page's offset in the file and its size.
+ *
+ * chao_page posts a Chao to chao.cgi, player_page the save to score.cgi,
+ * cart_page a race to cart.cgi and mission_page a mission to
+ * minigame.cgi */
+static char *mail_pages;
+static char *chao_page;
+static char *player_page;
+static char *cart_page;
+static char *mission_page;
+static int chao_page_size;
+static int player_page_size;
+static int cart_page_size;
+static int mission_page_size;
+#endif
 
 /* where the next byte of the page being written goes */
 static char *mail_cursor;
+#if REGION > REGION_JAPAN
+/* the music that played as mail_load_pages stopped the streams */
+static int mail_music;
+/* the race record mail_put_race fills, which keeps every race it is given */
+static struct race_mail race_mail;
+#endif
 
 Bool save_isp_found(void)
 {
@@ -272,6 +359,49 @@ static int base64_encode(char *text, const Uint8 *from, int size)
 
 /* put the mail address of the settings in use at mail_cursor. it returns
  * TRUE, or FALSE without settings or if a flash call fails */
+#if REGION > REGION_JAPAN
+/* the size of the heap block the pages' file is read into */
+#define PAGES_SIZE 0x5000
+/* the pages' file, in Japanese and in the other languages: disc data */
+#define PAGES_JAPANESE TEXT_1
+#define PAGES_ENGLISH TEXT_2
+
+static void mail_load_pages(void)
+{
+    Sint32 *offsets;
+
+    mail_music = music_current;
+    stream_destroy();
+    mail_pages = heap_alloc(PAGES_SIZE);
+    switch (text_language) {
+    case TEXT_JAPANESE:
+        loader_read_prs(PAGES_JAPANESE, mail_pages);
+        break;
+    default:
+        loader_read_prs(PAGES_ENGLISH, mail_pages);
+        break;
+    }
+    offsets = (Sint32 *)mail_pages + 1;
+    chao_page = *offsets++ + mail_pages;
+    chao_page_size = *offsets++;
+    player_page = *offsets++ + mail_pages;
+    player_page_size = *offsets++;
+    cart_page = *offsets++ + mail_pages;
+    cart_page_size = *offsets++;
+    mission_page = *offsets++ + mail_pages;
+    mission_page_size = *offsets;
+}
+
+static void mail_free_pages(void)
+{
+    heap_free(mail_pages);
+    stream_reset();
+    if (mail_music != -1) {
+        stream_request_music(mail_music);
+    }
+}
+
+#endif
 static Bool mail_put_address(void)
 {
     struct isp_flash flash;
@@ -303,6 +433,7 @@ static Bool mail_put_address(void)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 /* put the console's id in base64 at mail_cursor, then its area */
 static Bool mail_put_console_id(void)
 {
@@ -322,6 +453,20 @@ static Bool mail_put_console_id(void)
     *mail_cursor++ = area;
     return TRUE;
 }
+#else
+/* put the console's area at mail_cursor. the id no longer goes in */
+static Bool mail_put_console_id(void)
+{
+    char area;
+    struct console_record *console;
+
+    kbCfgIni(0);
+    console = kbCfgGetId();
+    area = console->area;
+    *mail_cursor++ = area;
+    return TRUE;
+}
+#endif
 
 /* put the Chao's record at mail_cursor in base64: the head and the Chao,
  * scrambled once the crc is set. mail_put_save, mail_put_mission and
@@ -334,7 +479,9 @@ static Bool mail_put_chao(struct chao *chao)
 
     mail.chao = *chao;
     mail.head.magic = CHAO_MAGIC;
+#if REGION <= REGION_JAPAN
     history_read(mail.head.times, mail.head.starts);
+#endif
     crc = mail_crc(sizeof(mail) - sizeof(mail.head.crc),
                    (Uint8 *)&mail.head.magic);
     mail.head.crc = crc;
@@ -352,7 +499,9 @@ static Bool mail_put_save(void)
 
     mail.save = saves[save_slot];
     mail.head.magic = SAVE_MAGIC;
+#if REGION <= REGION_JAPAN
     history_read(mail.head.times, mail.head.starts);
+#endif
     crc = mail_crc(sizeof(mail) - sizeof(mail.head.crc),
                    (Uint8 *)&mail.head.magic);
     mail.head.crc = crc;
@@ -372,7 +521,9 @@ static Bool mail_put_mission(int mission, int time, int character)
     mail.values[1] = time;
     mail.values[2] = character;
     mail.head.magic = MISSION_MAGIC;
+#if REGION <= REGION_JAPAN
     history_read(mail.head.times, mail.head.starts);
+#endif
     crc = mail_crc(sizeof(mail) - sizeof(mail.head.crc),
                    (Uint8 *)&mail.head.magic);
     mail.head.crc = crc;
@@ -385,6 +536,7 @@ static Bool mail_put_mission(int mission, int time, int character)
 /* put a race's record at mail_cursor, as mail_put_chao puts the Chao's.
  * the record holds the act, the time and the character, from race and
  * frames as save_write_cart_mail takes them */
+#if REGION <= REGION_JAPAN
 static Bool mail_put_race(int race, Uint8 frames)
 {
     Uint8 act;
@@ -421,6 +573,48 @@ static Bool mail_put_race(int race, Uint8 frames)
     mail_cursor += length;
     return TRUE;
 }
+#else
+static Bool mail_put_race(int race, int frames)
+{
+    Uint8 act;
+    Uint8 character;
+    Uint8 minutes;
+    Uint8 seconds;
+    Uint8 hundredths;
+    union race_entry entry;
+    int time;
+    Uint16 crc;
+    int length;
+
+    act = race;
+    character = race >> 8;
+    minutes = race >> 16;
+    seconds = race >> 24;
+    /* @bug logic: minutes and seconds count sixtieths of a second
+     * here, but frames comes from a cart time, which holds hundredths. the
+     * mail's time mixes the two */
+    hundredths = frames;
+    time = (seconds * 60) + (minutes * 3600) + hundredths;
+    /* @hack spelling: the first value through the array's name, which has
+     * SHC add the record's address to 68 (MOV #68,R2; ADD R14,R2 at
+     * 0x8c10ab5e); as values[0], it adds 68 to a copy and 7 of 154 words
+     * differ */
+    *race_mail.values = act;
+    race_mail.values[1] = time;
+    race_mail.values[2] = character;
+    entry.words[0] = race;
+    entry.words[1] = frames;
+    race_mail.races[entry.bytes.character][entry.bytes.act] = entry.bytes;
+    race_mail.head.magic = CART_MAGIC;
+    crc = mail_crc(sizeof(race_mail) - sizeof(race_mail.head.crc),
+                   (Uint8 *)&race_mail.head.magic);
+    race_mail.head.crc = crc;
+    mail_scramble((Uint32 *)&race_mail, sizeof(race_mail));
+    length = base64_encode(mail_cursor, (Uint8 *)&race_mail, sizeof(race_mail));
+    mail_cursor += length;
+    return TRUE;
+}
+#endif
 
 /* the CRC-16-CCITT of size bytes at data, from 0xffff and returned
  * inverted */
@@ -469,6 +663,7 @@ static void mail_scramble(Uint32 *data, int size)
 /* each writer finds where each field's value starts in its page. it then
  * puts PAGE_INDENT spaces and the page at WORK_AREA, with each field's
  * placeholder replaced by its value */
+#if REGION <= REGION_JAPAN
 Bool save_write_chao_mail(int unused, struct chao *chao)
 {
     char name[16] = "SONICADV_H00";
@@ -534,7 +729,76 @@ Bool save_write_chao_mail(int unused, struct chao *chao)
     sound_play(SE_RING, 0, 0, 0);
     return TRUE;
 }
+#else
+Bool save_write_chao_mail(int unused, struct chao *chao)
+{
+    char name[16] = TEXT_3;
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
 
+    /* @hack spelling: the three stores chained, which leaves a 24-byte frame
+     * (ADD #-24,R15 at 0x8c119cf0); as three statements, the frame is 28
+     * bytes and 197 of 219 words differ */
+    mail_load_pages();
+    mailid = dcid = chaodata = 0;
+    at = chao_page;
+    mail_cursor = (char *)WORK_AREA;
+    for (i = 0; i < chao_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    if (!mail_put_chao(chao)) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < chao_page_size; i++) {
+        *mail_cursor++ = chao_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_CHAO);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_free_pages();
+    return TRUE;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 Bool save_write_player_mail(int unused)
 {
     char name[16] = "SONICADV_H01";
@@ -597,7 +861,76 @@ Bool save_write_player_mail(int unused)
     sound_play(SE_RING, 0, 0, 0);
     return TRUE;
 }
+#else
+Bool save_write_player_mail(int unused)
+{
+    char name[16] = TEXT_4;
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
 
+    /* @hack spelling: the three stores chained, which leaves a 20-byte frame
+     * (ADD #-20,R15 at 0x8c119ed0); as three statements, the frame is 24
+     * bytes and 196 of 218 words differ */
+    mail_load_pages();
+    mailid = dcid = chaodata = 0;
+    at = player_page;
+    mail_cursor = (char *)WORK_AREA;
+    for (i = 0; i < player_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    if (!mail_put_save()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < player_page_size; i++) {
+        *mail_cursor++ = player_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_RECORD);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_free_pages();
+    return TRUE;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 Bool save_write_cart_mail(int unused, int race, int frames)
 {
     char name[16] = "SONICADV_H02";
@@ -674,7 +1007,81 @@ Bool save_write_cart_mail(int unused, int race, int frames)
     sound_play(SE_RING, 0, 0, 0);
     return TRUE;
 }
+#else
+Bool save_write_cart_mail(int unused, int race, int frames)
+{
+    char name[16] = TEXT_5;
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
 
+    /* @hack spelling: the three stores chained, which leaves a 24-byte frame
+     * (ADD #-24,R15 at 0x8c11a0b0); as three statements, the frame is 28
+     * bytes and 200 of 219 words differ */
+    if (mail_race_record_stands(name, race, frames)) {
+        return TRUE;
+    }
+    mail_load_pages();
+    mailid = dcid = chaodata = 0;
+    at = cart_page;
+    mail_cursor = (char *)WORK_AREA;
+    /* the search stops at mission_page_size, short of the cart page's end
+     * but past its fields */
+    for (i = 0; i < mission_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    if (!mail_put_race(race, frames)) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < cart_page_size; i++) {
+        *mail_cursor++ = cart_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_CART);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_free_pages();
+    return TRUE;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 Bool save_write_mission_mail(int unused, int mission, int time)
 {
     char name[16] = "SONICADV_H03";
@@ -744,3 +1151,215 @@ Bool save_write_mission_mail(int unused, int mission, int time)
     sound_play(SE_RING, 0, 0, 0);
     return TRUE;
 }
+#else
+Bool save_write_mission_mail(int unused, int mission, int time)
+{
+    char name[16] = TEXT_6;
+    int i;
+    int mailid;
+    int chaodata;
+    int dcid;
+    int size;
+    char *at;
+
+    /* @hack spelling: the three stores chained, which leaves a 28-byte frame
+     * (ADD #-28,R15 at 0x8c11a2b0); as three statements, the frame is 32
+     * bytes and 201 of 225 words differ */
+    mail_load_pages();
+    mailid = dcid = chaodata = 0;
+    at = mission_page;
+    mail_cursor = (char *)WORK_AREA;
+    for (i = 0; i < mission_page_size; i++) {
+        if (mailid == 0 && at[0] == 'm' && at[1] == 'a' && at[2] == 'i' &&
+            at[3] == 'l' && at[4] == 'i' && at[5] == 'd') {
+            mailid = i + MAILID_VALUE;
+        }
+        if (dcid == 0 && at[0] == 'd' && at[1] == 'c' && at[2] == 'i' &&
+            at[3] == 'd') {
+            dcid = i + DCID_VALUE;
+        }
+        if (chaodata == 0 && at[0] == 'c' && at[1] == 'h' && at[2] == 'a' &&
+            at[3] == 'o' && at[4] == 'd' && at[5] == 'a' && at[6] == 't' &&
+            at[7] == 'a') {
+            chaodata = i + CHAODATA_VALUE;
+        }
+        at++;
+    }
+    for (i = 0; i < PAGE_INDENT; i++) {
+        *mail_cursor++ = ' ';
+    }
+    for (i = 0; i < mailid; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    if (!mail_put_address()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = mailid + MAILID_PLACEHOLDER; i < dcid; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    if (!mail_put_console_id()) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = dcid + DCID_PLACEHOLDER; i < chaodata; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    if (!mail_put_mission(mission, time, get_character())) {
+        mail_free_pages();
+        return FALSE;
+    }
+    for (i = chaodata + CHAODATA_PLACEHOLDER; i < mission_page_size; i++) {
+        *mail_cursor++ = mission_page[i];
+    }
+    size = mail_cursor - (char *)WORK_AREA;
+    save_write_file(name, size, SAVE_FILE_EVENT);
+    sound_play(SE_RING, 0, 0, 0);
+    mail_free_pages();
+    return TRUE;
+}
+
+/* where save_read_file loads a file's whole image: 1 MB into WORK_AREA */
+#define FILE_IMAGE (WORK_AREA + 0x100000)
+/* the heap block a race mail's record is decoded into */
+#define DECODE_SIZE 0x1000
+
+/* a race's time in sixtieths, as mail_put_race counts it */
+#define RACE_TIME(t) (((t).minutes * 3600) + ((t).seconds * 60) + (t).frames)
+
+/* undo mail_scramble on the size / 4 words at data, a byte at a time from
+ * each word's low byte up */
+static void mail_unscramble(Uint8 *data, int size)
+{
+    Uint32 key = 0;
+    Uint32 mask;
+
+    /* @hack spelling: the count of words from one more, and decremented
+     * before its test, which SHC writes as DT R5 (0x8c10b55a); as
+     * while (size--), 32 of 39 words differ */
+    size >>= 2;
+    size++;
+    while (--size != 0) {
+        mask = key ^ SCRAMBLE_MASK;
+        *data++ ^= mask;
+        *data++ ^= mask >> 8;
+        *data++ ^= mask >> 16;
+        *data++ ^= mask >> 24;
+        key += SCRAMBLE_STEP;
+    }
+}
+
+/* decode the base64 at text into to, up to a null or the first '='. a
+ * character outside the alphabet counts as 'A' */
+static void base64_decode(char *text, Uint8 *to)
+{
+    int ch;
+    int word = 0;
+    int bits = 0;
+
+    /* @hack spelling: text stepped in the loop's test, joined to the test of
+     * ch by a comma; stepped in the body, the US build no longer matches,
+     * count unmeasured */
+    /* ch takes each char signed. read as unsigned char, the function runs 32
+     * bytes long */
+    /* NOLINTBEGIN(bugprone-signed-char-misuse) */
+    /* NOLINTNEXTLINE(bugprone-inc-dec-in-conditions) */
+    while ((ch = *text) != '\0' && (text++, ch != '=')) {
+        /* NOLINTEND(bugprone-signed-char-misuse) */
+        /* the digit's value by a chain of selects. as an if chain, the
+         * function runs 32 bytes long */
+        /* NOLINTBEGIN(readability-avoid-nested-conditional-operator) */
+        word = (ch >= 'A' && ch <= 'Z'   ? ch - 'A'
+                : ch >= 'a' && ch <= 'z' ? ch - 'a' + 26
+                : ch >= '0' && ch <= '9' ? ch - '0' + 52
+                : ch == '+'              ? 62
+                : ch == '/'              ? 63
+                                         : 0) |
+               (word << 6);
+        /* NOLINTEND(readability-avoid-nested-conditional-operator) */
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            *to++ = word >> bits;
+            /* @hack redundant: a never-run test of word, one more use of word
+             * in the loop, which deals word R6 and bits R7 (MOV R2,R6 at
+             * 0x8c10b5f0, ADD #6,R7 at 0x8c10b5ee); without it, 10 of 96 words
+             * differ */
+            if (0U) {
+                if (word) {
+                }
+            }
+        }
+    }
+}
+
+/* read the race mail the card holds as name back into race_mail. without
+ * the file, every race's time is set to 59'59"99 and it returns FALSE.
+ * otherwise it returns TRUE if the mail's time for race's character and act
+ * is set and no slower than race and frames give, so that no mail need be
+ * sent */
+static Bool mail_race_record_stands(char *name, int race, int frames)
+{
+    union race_entry entry;
+    struct race_mail *mail;
+    struct race_bytes *kept;
+    Uint8 *at;
+    Uint8 *from;
+    Uint8 *to;
+    int size;
+    int i;
+    int j;
+
+    if ((size = save_read_file(name)) == -1) {
+        for (i = 0; i < CHARACTER_COUNT; i++) {
+            for (j = 0; j < RACE_ACTS; j++) {
+                race_mail.races[i][j].time.minutes = 59;
+                race_mail.races[i][j].time.seconds = 59;
+                race_mail.races[i][j].time.frames = 99;
+            }
+        }
+        return FALSE;
+    }
+    at = FILE_IMAGE;
+    for (i = 0; i < size; i++) {
+        if (at[0] == 'c' && at[1] == 'h' && at[2] == 'a' && at[3] == 'o' &&
+            at[4] == 'd' && at[5] == 'a' && at[6] == 't' && at[7] == 'a') {
+            at += CHAODATA_VALUE;
+            break;
+        }
+        at++;
+    }
+    mail = heap_alloc(DECODE_SIZE);
+    base64_decode((char *)at, (Uint8 *)mail);
+    mail_unscramble((Uint8 *)mail, sizeof(race_mail));
+    from = (Uint8 *)mail;
+    to = (Uint8 *)&race_mail;
+    /* the count is sizeof's, unsigned, and so is the compare with i. with the
+     * count cast to int, the US build no longer matches */
+    /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
+    for (i = 0; i < sizeof(race_mail); i++) {
+        to[i] = from[i];
+    }
+    entry.words[0] = race;
+    entry.words[1] = frames;
+    kept = &mail->races[entry.bytes.character][entry.bytes.act];
+    if (RACE_TIME(kept->time) > RACE_TIME(entry.bytes.time)) {
+        heap_free(mail);
+        return FALSE;
+    } else if (RACE_TIME(kept->time) == 0) {
+        heap_free(mail);
+        return FALSE;
+    }
+    heap_free(mail);
+    return TRUE;
+}
+#endif
+
+#if REGION > REGION_JAPAN
+/* four words that end this object's constants in US 1.005, at 0x8c160054.
+ * nothing reads them */
+static const int mail_dat_8c160054[4] = {
+#include "save/mail/mail_dat_8c160054.inc"
+};
+
+#endif

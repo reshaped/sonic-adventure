@@ -108,7 +108,9 @@ void egg_hornet_barrier_step(struct barrier *barrier)
 
 void egg_hornet_barrier_draw(struct barrier *barrier)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *work;
+#endif
     struct angles *ang;
 
     if (barrier->state != BARRIER_OFF) {
@@ -119,8 +121,14 @@ void egg_hornet_barrier_draw(struct barrier *barrier)
         njSetConstantAttr(0xffffffff, NJD_FLAG_USE_ALPHA);
         draw_set_material(barrier->alpha_offset, 0.0F, 0.0F, 0.0F);
         njPushMatrix(NULL);
+#if REGION <= REGION_JAPAN
         work = barrier->owner->work;
         njTranslate(NULL, work->pos.x, work->pos.y - 10.0F, work->pos.z);
+#else
+        njTranslate(NULL, barrier->owner->work->pos.x,
+                    barrier->owner->work->pos.y - 10.0F,
+                    barrier->owner->work->pos.z);
+#endif
         ang = &barrier->owner->work->ang;
         if (egg_hornet_diving(barrier->owner)) {
             njRotateZXY(NULL, ang->x, ang->y, ang->z);

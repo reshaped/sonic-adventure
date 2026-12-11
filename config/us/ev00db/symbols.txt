@@ -1,0 +1,31 @@
+# EV00DB.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00db_head
+0x0cb80020  ev00db_script
+0x0cb802c0  event_white_start
+0x0cb80322  event_white_start_hold
+0x0cb80388  event_white_kill
+0x0cb803a4  event_white_init
+0x0cb803de  event_white_step
+0x0cb804be  event_white_draw
+0x0cb80554  event_white_destroy
+0x0cb80580  event_sound_destroy
+0x0cb80590  event_sound_step
+0x0cb80632  event_sound_hold
+0x0cb80692  event_sound_move_volume
+0x0cb806b8  event_sound_move_pan
+0x0cb806de  event_sound_move_pitch
+0x0cb80760  event_sound_init
+0x0cb80788  event_sound_stop_all
+0x0cb807e6  event_sound_start
+0x0cb80826  event_sound_stop
+0x0cb80866  event_sound_fade_volume
+0x0cb808c0  event_sound_fade_pan
+0x0cb808ec  event_sound_fade_pitch
+0x0cb80918  event_sound_play
+0x0cb80a54  ev00db_textures
+0x0cb80a5c  event_white
+0x0cb80a60  event_sound_count
+0x0cb80a64  event_sounds
+0x0cb80a68  event_sound_next

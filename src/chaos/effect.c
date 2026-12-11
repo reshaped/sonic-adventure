@@ -191,6 +191,7 @@ void chaos_effect_init(void)
 }
 
 /* a flash plays its frames at the point it follows, then ends */
+#if REGION <= REGION_JAPAN
 static void chaos_flash_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -246,6 +247,65 @@ static void chaos_flash_step(struct task *task)
 #endif
     }
 }
+#else
+static void chaos_flash_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_ARGB color;
+    Angle ang;
+    Float scale;
+
+    /* @hack spelling: the frame advanced inside the test, which compares the
+     * sum in FR1 as it stores it (FCMP/GT FR2,FR1 at 0x8c0faa80); advanced
+     * before it, SHC reloads the frame, the function runs 4 bytes long and
+     * 119 of 136 words differ */
+    if ((FLASH(work)->frame += 0.75F) >= FLASH_FRAMES) {
+        task_destroy(task);
+        return;
+    }
+    work->pos = *FLASH(work)->target;
+#ifdef NONMATCHING
+    /* the flash has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprite for the second, at step
+     * 0's frame and place. step 1 draws the flash for that picture where
+     * port.h's FRAME_DRAWS says, at the point it follows. its sprite, drawn
+     * between present_untimed's begin and end, stands there for step 0's.
+     * where FRAME_DRAWS says not, the pass replays step 0's sprite */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+#else
+    if (frame_step != 0) {
+        return;
+    }
+#endif
+    color.a = 0.5F;
+    color.r = -0.5F;
+    color.g = -0.5F;
+    color.b = -0.5F;
+    njSetConstantMaterial(&color);
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_ONE);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
+    njSetTexture(&chaos_effect_texlist);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateY, camera_work->ang.y, ang);
+    TURN_VIA(njRotateX, camera_work->ang.x, ang);
+    scale = work->scl.x + 0.5F;
+    njScale(NULL, scale, scale, scale);
+    njDrawSprite3D(&chaos_flash_sprite, (Uint32)FLASH(work)->frame,
+                   NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+    njPopMatrix(1);
+    color.a = 1.0F;
+    njSetConstantMaterial(&color);
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+#ifdef NONMATCHING
+    present_untimed(FALSE);
+#endif
+}
+#endif
 
 /* a spark starts at a random offset of up to SPARK_SPREAD / 2 on each axis
  * from where it's made, and flies on along it. it shrinks and fades out

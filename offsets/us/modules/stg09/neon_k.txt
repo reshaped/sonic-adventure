@@ -1,0 +1,5 @@
+datum  neon_k_faces  D  0x00000000  780
+datum  neon_k_shapes  D  0x0000030c  156
+text  TEXT_1  C  0x00000000  13
+text  TEXT_2  C  0x00000010  14
+text  TEXT_3  C  0x00000020  12

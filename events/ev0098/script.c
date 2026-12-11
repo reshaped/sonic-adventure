@@ -9,6 +9,9 @@
 #include "shared/fade.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
@@ -16,10 +19,32 @@
 #define TEXT_2_LENGTH 35
 #define TEXT_3_LENGTH 2
 #define TEXT_4_LENGTH 2
+#if REGION > REGION_JAPAN
+#define TEXT_5_LENGTH 17
+#define TEXT_6_LENGTH 28
+#define TEXT_7_LENGTH 14
+#define TEXT_8_LENGTH 31
+#define TEXT_9_LENGTH 17
+#define TEXT_10_LENGTH 26
+#define TEXT_11_LENGTH 19
+#define TEXT_12_LENGTH 25
+#endif
 #include "ev0098/script/text.inc"
 
 extern NJS_ACTION knuckles_stand_action;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0098_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev0098_english_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev0098_french_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev0098_spanish_messages[2] = {TEXT_9, TEXT_10};
+static const char *ev0098_german_messages[2] = {TEXT_11, TEXT_12};
+static const char **ev0098_messages[TEXT_LANGUAGES] = {
+    ev0098_japanese_messages, ev0098_english_messages, ev0098_french_messages,
+    ev0098_spanish_messages, ev0098_german_messages};
+
+#endif
 static struct task *ev0098_fade = NULL;
 
 void ev0098_script(int phase)
@@ -58,18 +83,31 @@ void ev0098_script(int phase)
         event_camera_set_pos(EVENT_EASE_LINEAR, 0, -2.92F, -64.06F, 5.04F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0x095c, 0x25cf, 0);
         event_camera_set_pos(EVENT_EASE_LINEAR, 200, -6.52F, -64.06F, 9.84F);
+#if REGION <= REGION_JAPAN
         event_voice_play(1647);
+#else
+        event_voice_play(1144);
+#endif
         event_wait(5);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_3);
+#if REGION <= REGION_JAPAN
         event_message_wait(40, TEXT_1);
+#else
+        event_message_wait(40, ev0098_messages[text_language][0]);
+#endif
         event_talk_stop(event_get_player(0));
         event_message_close();
         event_wait(10);
         event_talk_start(event_get_player(0), TEXT_4);
         event_wait(15);
+#if REGION <= REGION_JAPAN
         event_voice_play(1648);
         event_message_wait(60, TEXT_2);
+#else
+        event_voice_play(1145);
+        event_message_wait(60, ev0098_messages[text_language][1]);
+#endif
         event_talk_stop(event_get_player(0));
         event_message_close();
         event_wait(30);

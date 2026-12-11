@@ -20,6 +20,27 @@
 #define YUV_SIZE(across, down)                                                 \
     ((((down) - 1) & YUV_LAST) << YUV_ROW_SHIFT | (((across) - 1) & YUV_LAST))
 
+#if REGION > REGION_JAPAN
+/* kmfSetVirticalFilterMode's registers, as offsets into the register block */
+#define FB_READ_CONTROL 0x044
+#define FB_READ_SIZE 0x05c
+#define VIDEO_CONTROL 0x0e8
+#define VIDEO_START_Y 0x0f0
+#define SCALER_CONTROL 0x0f4
+#define FB_READ_ENABLE 1 /* FB_READ_CONTROL's enable bit */
+#define VIDEO_BLANK 8 /* VIDEO_CONTROL's blanking bit */
+#define VERTICAL_SCALE 0xffff /* SCALER_CONTROL's vertical factor */
+#define SECOND_FIELD_SHIFT 16 /* VIDEO_START_Y's second field, from bit 16 */
+/* display_mode's video output, its low bits: KM_NTSC, KM_VGA or KM_PAL */
+#define DISPLAY_VIDEO 3
+/* mode 2's settings on an NTSC display of 480 lines that isn't flicker free:
+ * the scale factor; each field starts NTSC_FILTER_START lines lower, and
+ * NTSC_FILTER_LINES are read */
+#define NTSC_FILTER_SCALE 0x471
+#define NTSC_FILTER_START 12
+#define NTSC_FILTER_LINES 214
+
+#endif
 #define SLOTS 4
 #define LISTS 5 /* a slot's lists, one for each ListType */
 
@@ -179,3 +200,78 @@ KMSTATUS kmfSetCommonModifier(PKMDWORD pCommonBuffer, KMDWORD BufferSize)
     kmiDeviceExtension.common_modifier_size = BufferSize;
     return KMSTATUS_SUCCESS;
 }
+
+#if REGION > REGION_JAPAN
+/* wait for the vertical blank: kmdevice_kamui_lib.c's, which no header
+ * declares */
+void kmiWaitVlank(void);
+/* names Kamui exports that no header declares */
+KMSTATUS
+kmfSetVirticalFilterMode(KMDWORD mode); /* NOLINT(misc-use-internal-linkage) */
+
+/* set the display's vertical filter, which US 1.005's Kamui adds: 0 takes the
+ * scale's fraction off, 1 leaves the scale as it is, and 2 filters an NTSC
+ * display of 480 lines that isn't flicker free. it blanks the display while
+ * it writes the registers, and marks the display changed */
+KMSTATUS kmfSetVirticalFilterMode(KMDWORD mode)
+{
+    KMDWORD scaler;
+    KMDWORD size;
+    KMDWORD lines;
+    KMDWORD first_field;
+    KMDWORD second_field;
+    KMDWORD factor;
+    KMDWORD control;
+    KMDWORD start;
+
+    first_field = kmiDeviceExtension.origin_y1;
+    second_field = kmiDeviceExtension.origin_y2;
+    lines = kmiDeviceExtension.fb_lines;
+    size = kmiDeviceExtension.fb_read_size & ~(READ_LINES << READ_LINES_SHIFT);
+    scaler = kmiDeviceExtension.scaler_control;
+    factor = scaler & VERTICAL_SCALE;
+    switch (mode) {
+    case 0:
+        /* @hack spelling: factor = factor & 0xff00, where &= would do */
+        factor = factor & 0xff00;
+        break;
+    case 1:
+        break;
+    /* @hack redundant: an empty default, before case 2 */
+    default:
+        break;
+    case 2:
+        if ((kmiDeviceExtension.display_mode & DISPLAY_VIDEO) == KM_NTSC) {
+            if (kmiDeviceExtension.display_mode & KM_DSPMODE_HEIGHT_480) {
+                if (FLICKER_FREE) {
+                    break;
+                }
+                factor = NTSC_FILTER_SCALE;
+                /* @hack spelling: first_field = first_field +
+                 * NTSC_FILTER_START, and second_field likewise, where += would
+                 * do */
+                first_field = first_field + NTSC_FILTER_START;
+                lines = NTSC_FILTER_LINES;
+                second_field = second_field + NTSC_FILTER_START;
+            }
+        }
+        break;
+    }
+    control = (scaler & ~VERTICAL_SCALE) | factor;
+    start =
+        (first_field + kmiDeviceExtension.offset_y) |
+        ((second_field + kmiDeviceExtension.offset_y) << SECOND_FIELD_SHIFT);
+    size |= (lines & READ_LINES) << READ_LINES_SHIFT;
+    kmiWaitVlank();
+    kmiWriteRegister(FB_READ_CONTROL,
+                     kmiDeviceExtension.fb_read_control & ~FB_READ_ENABLE);
+    kmiWriteRegister(VIDEO_CONTROL,
+                     kmiDeviceExtension.video_control | VIDEO_BLANK);
+    kmiWriteRegister(VIDEO_START_Y, start);
+    kmiWriteRegister(FB_READ_SIZE, size);
+    kmiWriteRegister(SCALER_CONTROL, control);
+    kmiDeviceExtension.display_changed = TRUE;
+    return KMSTATUS_SUCCESS;
+}
+
+#endif

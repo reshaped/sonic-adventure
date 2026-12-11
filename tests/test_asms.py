@@ -9,6 +9,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import asms
 from csource import GCC, code
@@ -1045,6 +1046,23 @@ class Main(TreeTest):
         status, output = run(asms.main, 'src/a.c', 'src/b.c')
         self.assertIn(unanswered('src/b.c:3: f', NEEDLESS, 'volatile needless'), output)
         self.assertNotIn('src/b.c f memory surplus: answers nothing', output)
+
+    def test_leaves_a_row_to_the_region_whose_lines_name_its_function(self):
+        # Japan's lines alone hold the statements the rows answer. A later region's build finds none of them, and
+        # leaves the rows to Japan's
+        self.write('config/regions.txt', 'jp  REGION_JAPAN  Japan  1.007  HDR-0001  1998-12-10  -\n'
+                                         'xx  REGION_LATER  Later  1.000  XX-0001  1999-10-05  -\n')
+        self.write('src/a.c', '#if REGION <= REGION_JAPAN\n' + FAULTY + '#endif\n')
+        self.write(TABLE, ANSWERS)
+        self.assertEqual(run(asms.main, 'src/a.c'), (0, ''))
+        with mock.patch.dict(os.environ, {'REGION': 'xx'}):
+            self.assertEqual(run(asms.main, 'src/a.c'), (0, ''))
+        # a row whose function no region's lines name answers nothing in each
+        self.write(TABLE, ANSWERS + 'src/a.c gone memory surplus its reason\n')
+        with mock.patch.dict(os.environ, {'REGION': 'xx'}):
+            status, output = run(asms.main, 'src/a.c')
+        self.assertEqual(status, 1)
+        self.assertIn('src/a.c gone memory surplus: answers nothing', output)
 
     def test_fails_on_the_tables_own_problems(self):
         self.write('src/a.h', SOUND)

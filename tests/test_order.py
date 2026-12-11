@@ -491,7 +491,7 @@ class Reorder(Fixture):
         beside = mock.patch.object(order, 'gcc_object', lambda source, image: Path(source).with_suffix('.o'))
         beside.start()
         self.addCleanup(beside.stop)
-        table = self.root / 'config/ova'
+        table = self.root / 'config/jp/ova'
         table.mkdir(parents=True, exist_ok=True)
         self.addCleanup(lambda: [each.unlink() for each in table.glob('*')])
         (table / 'kernel.txt').write_text(KERNEL)
@@ -501,7 +501,7 @@ class Reorder(Fixture):
 
     def run_order(self, heat, *flags):
         """What order.py prints for the test's spec, with heat as ova's heat, given flags."""
-        Path('config/ova/heat.txt').write_text(heat)
+        Path('config/jp/ova/heat.txt').write_text(heat)
         printed = io.StringIO()
         with redirect_stdout(printed):
             order.main([*flags, str(self.spec), str(self.out)])
@@ -509,7 +509,7 @@ class Reorder(Fixture):
 
     def searched(self):
         """The fields of each row of ova's record after its header."""
-        record = Path('config/ova/order.txt').read_text()
+        record = Path('config/jp/ova/order.txt').read_text()
         self.assertEqual(record[:len(order.HEADER)], order.HEADER)
         return [line.split() for line in record[len(order.HEADER):].splitlines()]
 
@@ -519,7 +519,7 @@ class Reorder(Fixture):
         rows = self.searched() if rows is None else rows
         warm = ''.join(f'warm      ova  {path}  {section}\n' for _, path, section, _, _ in rows[3:])
         kept = ''.join(line for line in ROWS.splitlines(keepends=True) if not line.startswith('warm'))
-        record = f'heat  ova  config/ova/heat.txt  {rows[0][1]}\n' + ''.join(
+        record = f'heat  ova  config/jp/ova/heat.txt  {rows[0][1]}\n' + ''.join(
             f'{" ".join([row[0], "ova", *row[1:]])}\n' for row in rows[1:])
         self.spec.write_text(Path('link.txt').read_text() + kept + warm + record)
 
@@ -545,7 +545,7 @@ class Reorder(Fixture):
         self.assertEqual(self.run_order(self.HOT),
                          self.GIVES.format(3) + "ova: large.o's .text.large takes a place 0x40 bytes into .text, its "
                          "first\nova: pad.o's .text.pad takes a place 0xa0 bytes into .text, its first\n" + self.ANEW)
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(), KERNEL)
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(), KERNEL)
         rows = self.searched()
         self.assertEqual(rows, [['heat', hashlib.sha256(self.HOT.encode()).hexdigest()], ['text', '0x0c900020'],
                                 ['searched', 'small.o', '.text.small', '0x0', '0x8'],
@@ -553,7 +553,7 @@ class Reorder(Fixture):
                                 ['searched', 'pad.o', '.text.pad', '0xa0', '0x20']])
         # the link without the record fails, and by it lays each row at its place
         with self.assertRaisesRegex(SystemExit, 'ova: its warm rows have no record of their places, '
-                                                'config/ova/order.txt; make dc-order writes one, and gives every row '
+                                                'config/jp/ova/order.txt; make dc-order writes one, and gives every row '
                                                 'a place anew, so restore a record that was lost$'):
             ld.coordinate(gcclink.read(self.spec), self.out)
         self.carry()
@@ -561,9 +561,9 @@ class Reorder(Fixture):
         self.assertEqual({each.section: each.address - 0x0c900020 for each in layouts['ova'].placements
                           if each.section in ('.text.large', '.text.pad')}, {'.text.large': 0x40, '.text.pad': 0xa0})
         # a second run, by the tables the first wrote, moves nothing and changes neither
-        tables = [Path(f'config/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')]
+        tables = [Path(f'config/jp/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')]
         self.assertEqual(self.run_order(self.HOT), self.GIVES.format(3))
-        self.assertEqual([Path(f'config/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')], tables)
+        self.assertEqual([Path(f'config/jp/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')], tables)
 
     def test_moves_a_row_that_outgrew_its_place_alone_and_writes_the_rows_in_their_places_order(self):
         # the record has large 0x40 bytes in and pad a line on, where large's 40 bytes run 8 past it, as where large
@@ -575,7 +575,7 @@ class Reorder(Fixture):
         self.carry(tight)
         with self.assertRaisesRegex(SystemExit, r"ova: large.o's \.text\.large takes 40 bytes from its place, 0x40 "
                                                 r"bytes into \.text, 8 past the next warm row's place in "
-                                                'config/ova/order.txt; make dc-order gives it another place$'):
+                                                'config/jp/ova/order.txt; make dc-order gives it another place$'):
             ld.coordinate(gcclink.read(self.spec), self.out)
         self.assertEqual(self.run_order(self.HOT),
                          self.GIVES.format(0) + "ova: large.o's .text.large takes a place 0xa0 bytes into .text, and "
@@ -583,7 +583,7 @@ class Reorder(Fixture):
                          + self.ENDS.format('0xc8', '0x80', '72 bytes on') + self.WAS.format(3))
         self.assertEqual(self.searched(),
                          [*tight[:3], tight[4], ['searched', 'large.o', '.text.large', '0xa0', '0x28']])
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(),
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(),
                          KERNEL.replace('warm   large.s  large     # the large one', 'warm   pad.s    pad', 1)
                          .replace('# between them\nwarm   pad.s    pad',
                                   '# between them\nwarm   large.s  large     # the large one'))
@@ -597,9 +597,9 @@ class Reorder(Fixture):
         self.carry([*self.searched()[:4], ['searched', 'pad.o', '.text.pad', '0x60', '0x20']])
         head = KERNEL[:KERNEL.index('warm   large')]
         large, pad = 'warm   large.s  large     # the large one', 'warm   pad.s    pad  # the pad'
-        Path('config/ova/kernel.txt').write_text(f'{head}{large}\n{pad}')
+        Path('config/jp/ova/kernel.txt').write_text(f'{head}{large}\n{pad}')
         self.run_order(self.HOT)
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(), f'{head}{pad}\n{large}\n')
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(), f'{head}{pad}\n{large}\n')
         self.assertEqual([row[1:4] for row in self.searched()[3:]], [['pad.o', '.text.pad', '0x60'],
                                                                      ['large.o', '.text.large', '0xa0']])
 
@@ -615,7 +615,7 @@ class Reorder(Fixture):
         self.carry(stale)
         self.spec.write_text(self.spec.read_text().replace('warm      ova  ova.o  .text.step\n', ''))
         self.assertEqual(self.run_order(self.HOT), self.GIVES.format(3)
-                         + "ova: config/ova/heat.txt isn't the heat its record was written by\n"
+                         + "ova: config/jp/ova/heat.txt isn't the heat its record was written by\n"
                          "ova: .text starts at 0x0c900020, and its record had it at 0x0c900000, so each kernel and "
                          "warm row's line lies 1 of the cache's sets on\n"
                          "ova: small.o's .text.small lies 0x0 bytes into .text and takes 8, and its record had it 0x0 "
@@ -623,7 +623,7 @@ class Reorder(Fixture):
                          "ova: its record held ova.o's .text.step, which no kernel or warm row places now\n"
                          + self.ENDS.format('0xc0', '0x110', '80 bytes back') + self.WAS.format(0))
         self.assertEqual(self.searched(), rows)
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(), KERNEL)
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(), KERNEL)
 
     def test_records_the_hash_of_the_heat_it_costed_the_rows_by_where_the_heat_changes_while_it_links(self):
         # a heat with no stretch takes the heat's place while the layout pass links. The rows cost what the heat
@@ -631,14 +631,14 @@ class Reorder(Fixture):
         link = ld.link
 
         def linked(*arguments):
-            Path('config/ova/heat.txt').write_text('frames  2\n')
+            Path('config/jp/ova/heat.txt').write_text('frames  2\n')
             return link(*arguments)
 
         with mock.patch.object(ld, 'link', linked):
             self.assertIn(self.GIVES.format(3), self.run_order(self.HOT))
         self.assertEqual(self.searched()[0], ['heat', hashlib.sha256(self.HOT.encode()).hexdigest()])
         self.carry()
-        with self.assertRaisesRegex(SystemExit, "ova: config/ova/heat.txt isn't the heat config/ova/order.txt was "
+        with self.assertRaisesRegex(SystemExit, "ova: config/jp/ova/heat.txt isn't the heat config/jp/ova/order.txt was "
                                                 'written by; make dc-order records the rows again$'):
             ld.coordinate(gcclink.read(self.spec), self.out)
 
@@ -665,7 +665,7 @@ class Reorder(Fixture):
         self.carry()
         rows = self.searched()
         self.spec.write_text(self.spec.read_text() + 'input     ova  more.o\nhead      ova  DHEAD  more.o  .data\n')
-        with self.assertRaisesRegex(SystemExit, r'ova: \.text starts at 0x0c900060, and config/ova/order.txt has it at '
+        with self.assertRaisesRegex(SystemExit, r'ova: \.text starts at 0x0c900060, and config/jp/ova/order.txt has it at '
                                                 '0x0c900020; make dc-order records the rows again$'):
             ld.coordinate(gcclink.read(self.spec), self.out)
         self.assertEqual(self.run_order(self.HOT), self.GIVES.format(0)
@@ -687,13 +687,13 @@ class Reorder(Fixture):
         rows = self.searched()
         self.carry([*rows[:3], ['searched', 'pad.o', '.text.pad', '0xe0', '0x20']])
         self.spec.write_text(self.spec.read_text() + 'warm      ova  large.o  .text.large\n')
-        Path('config/ova/kernel.txt').write_text(KERNEL.replace('warm   large.s  large     # the large one\n', '')
+        Path('config/jp/ova/kernel.txt').write_text(KERNEL.replace('warm   large.s  large     # the large one\n', '')
                                                  + 'warm   large.s  large\n')
         self.assertEqual(self.run_order(self.HOT), self.GIVES.format(0) + "ova: large.o's .text.large takes a place "
                          '0x60 bytes into .text, its first\n' + self.WAS.format(0))
         self.assertEqual(self.searched()[3:], [['searched', 'large.o', '.text.large', '0x60', '0x28'],
                                                ['searched', 'pad.o', '.text.pad', '0xe0', '0x20']])
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(),
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(),
                          KERNEL.replace('warm   large.s  large     # the large one\n', '')
                          .replace('warm   pad.s    pad\n', 'warm   large.s  large\n') + 'warm   pad.s    pad\n')
 
@@ -709,7 +709,7 @@ class Reorder(Fixture):
                          'moves 2 of them\n')
         self.assertEqual(self.searched()[3:], [['searched', 'pad.o', '.text.pad', '0x40', '0x20'],
                                                ['searched', 'large.o', '.text.large', '0x80', '0x28']])
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(),
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(),
                          KERNEL.replace('warm   large.s  large     # the large one', 'warm   pad.s    pad', 1)
                          .replace('# between them\nwarm   pad.s    pad',
                                   '# between them\nwarm   large.s  large     # the large one'))
@@ -717,13 +717,13 @@ class Reorder(Fixture):
         ld.coordinate(gcclink.read(self.spec), self.out)
         # a second search takes the order the rows lie in, pad and then large, as the order that stood. It finds
         # nothing that costs less, and changes neither table
-        tables = [Path(f'config/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')]
+        tables = [Path(f'config/jp/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')]
         with mock.patch.object(order, 'search', wraps=order.search) as searched:
             self.assertEqual(self.run_order(self.HOT, '--search'),
                              self.GIVES.format(0) + 'ova: a search of the whole block finds no places that cost less, '
                              'and moves no row\n')
         self.assertEqual(searched.call_args.args[3], [1, 0])
-        self.assertEqual([Path(f'config/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')], tables)
+        self.assertEqual([Path(f'config/jp/ova/{name}').read_text() for name in ('kernel.txt', 'order.txt')], tables)
         # rows that lie packed, large after pad at no cost, stay packed: their slots would cost no less
         rows = self.searched()
         packed = [*rows[:4], ['searched', 'large.o', '.text.large', '0x60', '0x28']]
@@ -743,7 +743,7 @@ class Reorder(Fixture):
         rows = self.searched()
         self.assertEqual(rows[3:], [['searched', 'large.o', '.text.large', '0x40', '0x28'],
                                     ['searched', 'pad.o', '.text.pad', '0x68', '0x20']])
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(), KERNEL)
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(), KERNEL)
         self.carry()
         ld.coordinate(gcclink.read(self.spec), self.out)
         # a record that has pad where large's 40 bytes run 8 past it, as where large grew, keeps large where it
@@ -753,7 +753,7 @@ class Reorder(Fixture):
                          + self.ENDS.format('0x88', '0x80', '8 bytes on') + self.WAS.format(3))
         self.assertEqual(self.searched(), rows)
         # an image without a record has its rows recorded where a link without one lays them
-        Path('config/ova/order.txt').unlink()
+        Path('config/jp/ova/order.txt').unlink()
         self.spec.write_text(Path('link.txt').read_text() + ROWS)
         self.assertEqual(self.run_order(self.HOT, '--pack'), self.GIVES.format(3)
                          + "ova: its 2 warm rows lie in the table's order, each after the one before on its "
@@ -766,7 +766,7 @@ class Reorder(Fixture):
 
     def window(self, lines):
         """Give ova's warm rows a window of lines lines, in its table and in the test's spec."""
-        Path('config/ova/kernel.txt').write_text(KERNEL + f'window warm  {lines}\n')
+        Path('config/jp/ova/kernel.txt').write_text(KERNEL + f'window warm  {lines}\n')
         kept = ''.join(line for line in self.spec.read_text().splitlines(keepends=True)
                        if line.split()[:3] != ['window', 'ova', 'warm'])
         self.spec.write_text(kept + f'window    ova  warm  {lines}\n')
@@ -796,13 +796,13 @@ class Reorder(Fixture):
         self.carry()
         self.window(6)
         self.assertEqual(self.follows(), 0x104)
-        self.assertEqual(Path('config/ova/kernel.txt').read_text().splitlines()[-1], 'window warm  6')
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text().splitlines()[-1], 'window warm  6')
 
     def test_fails_where_no_place_under_the_window_s_end_is_free_and_writes_no_rows_laid_past_it(self):
         self.run_order(self.HOT)
         rows = self.searched()
         tight = [*rows[:4], ['searched', 'pad.o', '.text.pad', '0x60', '0x20']]
-        wider = ('a wider window in config/ova/kernel.txt holds more, and one wider by a multiple of 256 lines leaves '
+        wider = ('a wider window in config/jp/ova/kernel.txt holds more, and one wider by a multiple of 256 lines leaves '
                  'the code after it on its sets')
         # four lines end 0xc0 bytes in, 8 short of large's 40 bytes from the place past pad's spare line
         self.carry(tight)
@@ -830,7 +830,7 @@ class Reorder(Fixture):
         # their places, and the record takes the heat's hash
         again = self.HOT + '# measured again\n'
         self.assertEqual(self.run_order(again, '--search'), self.GIVES.format(3)
-                         + "ova: config/ova/heat.txt isn't the heat its record was written by\n" + self.WAS.format(3)
+                         + "ova: config/jp/ova/heat.txt isn't the heat its record was written by\n" + self.WAS.format(3)
                          + past)
         packed = [['heat', hashlib.sha256(again.encode()).hexdigest()], *packed[1:]]
         self.assertEqual(self.searched(), packed)
@@ -845,7 +845,7 @@ class Reorder(Fixture):
         # without the window, .text starts at the head's end, 8 bytes past the origin and on no line, and the rows at
         # small's end, 8 bytes in. large takes the first line past it, which starts 0x18 bytes into .text
         self.spec.write_text(Path('link.txt').read_text() + ROWS.replace('window    ova  draw  2\n', ''))
-        Path('config/ova/kernel.txt').write_text(KERNEL.replace('window draw  2\n', ''))
+        Path('config/jp/ova/kernel.txt').write_text(KERNEL.replace('window draw  2\n', ''))
         self.run_order('frames  2\n')
         self.assertEqual([row[1:] for row in self.searched()[2:]], [['small.o', '.text.small', '0x0', '0x8'],
                                                                     ['large.o', '.text.large', '0x18', '0x28'],
@@ -858,13 +858,13 @@ class Reorder(Fixture):
                       'longer', self.run_order('frames  2\n'))
 
     def test_fails_on_a_heat_that_names_no_image_of_the_spec_and_on_a_table_of_other_warm_rows(self):
-        with self.assertRaisesRegex(SystemExit, r'config/ova/heat.txt: names ovc, and \S+\.txt gives no such image$'):
+        with self.assertRaisesRegex(SystemExit, r'config/jp/ova/heat.txt: names ovc, and \S+\.txt gives no such image$'):
             self.run_order('frames  2\ncode  ovc  ova.o  .text.step\n0  4  8\n')
-        Path('config/ova/kernel.txt').write_text(KERNEL + 'warm   ova.c    ova_unused\n')
-        with self.assertRaisesRegex(SystemExit, r'config/ova/kernel.txt: holds 3 warm rows, and \S+\.txt gives its '
+        Path('config/jp/ova/kernel.txt').write_text(KERNEL + 'warm   ova.c    ova_unused\n')
+        with self.assertRaisesRegex(SystemExit, r'config/jp/ova/kernel.txt: holds 3 warm rows, and \S+\.txt gives its '
                                                 'image 2; the spec is of another table$'):
             self.run_order('frames  2\n')
-        self.assertFalse(Path('config/ova/order.txt').exists())
+        self.assertFalse(Path('config/jp/ova/order.txt').exists())
 
     def test_fails_on_a_table_of_as_many_warm_rows_that_aren_t_the_spec_s_row_for_row_before_it_links(self):
         # the spec gives ova large's row and then pad's, as the table had them when it was written. A table that has
@@ -882,18 +882,18 @@ class Reorder(Fixture):
                  'a row without its FUNCTION': (KERNEL.replace(large, 'warm   large.s'), 6, "large.o's .text.large")}
         for case, (table, line, section) in cases.items():
             with self.subTest(case):
-                Path('config/ova/kernel.txt').write_text(table)
-                with self.assertRaisesRegex(SystemExit, rf'config/ova/kernel.txt:{line}: not the warm row \S+\.txt '
+                Path('config/jp/ova/kernel.txt').write_text(table)
+                with self.assertRaisesRegex(SystemExit, rf'config/jp/ova/kernel.txt:{line}: not the warm row \S+\.txt '
                                                         f'gives its image there, of {re.escape(section)}; the spec is '
                                                         'of another table$'):
                     self.run_order('frames  2\n')
-                self.assertEqual(Path('config/ova/kernel.txt').read_text(), table)
-                self.assertEqual([Path('config/ova/order.txt').exists(), self.out.exists()], [False, False])
+                self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(), table)
+                self.assertEqual([Path('config/jp/ova/order.txt').exists(), self.out.exists()], [False, False])
         # a table whose comments and spaces alone changed is the spec's still
         edited = KERNEL.replace('     # the large one', '  # the larger one').replace('# between them\n', '')
-        Path('config/ova/kernel.txt').write_text(edited)
+        Path('config/jp/ova/kernel.txt').write_text(edited)
         self.run_order('frames  2\n')
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(), edited)
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(), edited)
         self.assertEqual([row[1:3] for row in self.searched()[3:]],
                          [['large.o', '.text.large'], ['pad.o', '.text.pad']])
 
@@ -908,11 +908,11 @@ class Reorder(Fixture):
         self.carry()
         kept = ''.join(line for line in self.spec.read_text().splitlines(keepends=True) if not line.startswith('warm'))
         self.spec.write_text(kept)
-        with self.assertRaisesRegex(SystemExit, r"ova: config/ova/order.txt holds large.o's \.text\.large, which no "
+        with self.assertRaisesRegex(SystemExit, r"ova: config/jp/ova/order.txt holds large.o's \.text\.large, which no "
                                                 'kernel or warm row places; make dc-order records the rows again$'):
             ld.coordinate(gcclink.read(self.spec), self.out)
         self.assertEqual(self.run_order(self.HOT), 'ova: no warm row, so its record goes\n')
-        self.assertFalse(Path('config/ova/order.txt').exists())
+        self.assertFalse(Path('config/jp/ova/order.txt').exists())
         self.spec.write_text(''.join(line for line in kept.splitlines(keepends=True)
                                      if line.split()[0] not in ('heat', 'text', 'searched')))
         ld.coordinate(gcclink.read(self.spec), self.out)
@@ -925,10 +925,10 @@ class Reorder(Fixture):
     def tables(self, spec):
         """What order.py prints for spec, a spec's text, from ova's tables as setUp() wrote them, once it has given
         each row a place and searched the whole block, with its tables after."""
-        Path('config/ova/kernel.txt').write_text(KERNEL)
-        Path('config/ova/order.txt').unlink(missing_ok=True)
+        Path('config/jp/ova/kernel.txt').write_text(KERNEL)
+        Path('config/jp/ova/order.txt').unlink(missing_ok=True)
         self.spec.write_text(spec)
-        return (self.run_order(self.APART, '--search'), *(Path(f'config/ova/{name}').read_text()
+        return (self.run_order(self.APART, '--search'), *(Path(f'config/jp/ova/{name}').read_text()
                                                          for name in ('kernel.txt', 'order.txt')))
 
     def test_costs_an_order_the_same_wherever_the_code_no_row_places_lies(self):
@@ -970,7 +970,7 @@ class Reorder(Fixture):
         heat = 'frames  2\ncode  ova  large.o  .text.large\n0x100  2  8\nfixed\n0x8c000160  2  6\n'
         self.assertIn("and the link holds 1 of those; the rows' pairs cost 0 a frame where they lie",
                       self.run_order(heat))
-        self.assertEqual(Path('config/ova/kernel.txt').read_text(), KERNEL)
+        self.assertEqual(Path('config/jp/ova/kernel.txt').read_text(), KERNEL)
 
     def test_rows_that_meet_within_a_line_are_one_line_to_the_cost(self):
         # packed, pad follows large's 40 bytes, so large's last 8 bytes and pad's first lie on one line, on set 4,

@@ -8,13 +8,38 @@
 #include "shared/white.h"
 #include "sound/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 42
 #define TEXT_2_LENGTH 15
 #define TEXT_3_LENGTH 6
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 39
+#define TEXT_5_LENGTH 21
+#define TEXT_6_LENGTH 38
+#define TEXT_7_LENGTH 26
+#define TEXT_8_LENGTH 39
+#define TEXT_9_LENGTH 25
+#define TEXT_10_LENGTH 57
+#define TEXT_11_LENGTH 32
+#endif
 #include "ev0044/script/text.inc"
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0044_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev0044_english_messages[2] = {TEXT_4, TEXT_5};
+static const char *ev0044_french_messages[2] = {TEXT_6, TEXT_7};
+static const char *ev0044_spanish_messages[2] = {TEXT_8, TEXT_9};
+static const char *ev0044_german_messages[2] = {TEXT_10, TEXT_11};
+static const char **ev0044_messages[TEXT_LANGUAGES] = {
+    ev0044_japanese_messages, ev0044_english_messages, ev0044_french_messages,
+    ev0044_spanish_messages, ev0044_german_messages};
+
+#endif
 void ev0044_script(int phase)
 {
     switch (phase) {
@@ -42,8 +67,13 @@ void ev0044_script(int phase)
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_3);
         event_wait(7);
+#if REGION <= REGION_JAPAN
         event_voice_play(1253);
         event_message_wait(1, TEXT_1);
+#else
+        event_voice_play(729);
+        event_message_wait(1, ev0044_messages[text_language][0]);
+#endif
         event_wait(140);
         event_sound_stop(0);
         event_message_close();
@@ -55,9 +85,16 @@ void ev0044_script(int phase)
         event_clear_motions(event_get_player(0));
         event_play_action(event_get_player(0), &ev0044_tails_action,
                           &tails_texlist, 0.2F, EVENT_REPEAT, 0);
+#if REGION <= REGION_JAPAN
         event_voice_play(1254);
         event_message_wait(0, TEXT_2);
         event_wait(90);
+#else
+        event_voice_play(730);
+        event_message_wait(0, ev0044_messages[text_language][1]);
+        event_wait(90);
+        event_message_close();
+#endif
         event_message_close();
         break;
     case EVENT_END:

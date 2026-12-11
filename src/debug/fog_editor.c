@@ -97,7 +97,11 @@ static int fog_marking = 0;
 static int fog_change_repeat = 0;
 /* 1 once a held direction has moved the cursor */
 static int fog_move_repeat = 0;
+#if REGION <= REGION_JAPAN
 /* nothing reads it, and only a store in fog_draw that never runs writes it */
+#else
+/* nothing reads it, and only stores in fog_draw that never run write it */
+#endif
 static Uint32 dat_8c1dab40 = 0;
 /* the place of fog_delta's digit, counted from the point: 1 the ones, -1
  * the tenths. it runs from -2 to 4, and is never 0 */
@@ -576,6 +580,7 @@ static void fog_edit_color(void)
  * under a strip of grays, with the marked span behind them. fog_draw turns
  * fog off to draw, and on after, whether or not it was on before. without
  * tables, it draws nothing */
+#if REGION <= REGION_JAPAN
 static void fog_draw(void)
 {
     NJS_COLOR col[4];
@@ -859,6 +864,245 @@ static void fog_draw(void)
     njPrintColor(0xffffffff);
     njFogEnable();
 }
+#else
+static void fog_draw(void)
+{
+    NJS_COLOR col[4];
+    NJS_POINT2COL poly;
+    NJS_COLOR *frame;
+    Uint8 *row;
+    int value;
+    int i;
+    Uint32 color;
+
+    if (fog_tables == NULL) {
+        return;
+    }
+    /* @hack redundant: a store that never runs, one record of the constant
+     * 0x8f, which deals the address temps of col[2], col[0], col[1] and
+     * col[3] in that order and so gives them the image's frame slots 24, 20,
+     * 16 and 12 (0x8c0a3534); without it, 36 of 1125 words differ */
+    if (0U) {
+        *(int *)0x8f = 0x8f;
+    }
+    njFogDisable();
+    njPrintColor(0xffbfbfbf);
+    fog_draw_frame(13.0F, 349.0F, 115.0F, 435.0F, fog_frame);
+    col[0].color = 0xff000000;
+    col[1].color = 0xff303030;
+    col[2].color = 0xff000000;
+    col[3].color = 0xff303030;
+    fog_fill_box(14.0F, 350.0F, 114.0F, 434.0F, col);
+    if (fog_marking != 0) {
+        njPrintH(NJM_LOCATION(2, 21), fog_mark, 2);
+        njPrintC(NJM_LOCATION(4, 21), ">");
+        njPrintH(NJM_LOCATION(5, 21), fog_cursor, 2);
+    }
+    value = fog_tables[(fog_table_index * FOG_TABLE_ENTRIES) + fog_cursor];
+    njPrintC(NJM_LOCATION(1, 23), "FOG:");
+    njPrintH(NJM_LOCATION(5, 23), value, 2);
+    njPrintC(NJM_LOCATION(1, 26), "TBL:");
+    njPrintH(NJM_LOCATION(5, 26), fog_table_index, 2);
+    switch (dat_8c1dab24) {
+    case 0:
+        njPrintC(NJM_LOCATION(1, 22), "LINEAR");
+    }
+    fog_draw_frame(125.0F, 349.0F, 387.0F, 435.0F,
+                   fog_editing == FOG_EDIT_LEVELS ? fog_lit_frame : fog_frame);
+    col[0].color = 0xff101010;
+    col[1].color = 0xff101010;
+    col[2].color = 0xff404040;
+    col[3].color = 0xff404040;
+    fog_fill_box(126.0F, 350.0F, 386.0F, 434.0F, col);
+    col[2].color = 0xff80ff80;
+    col[3].color = 0xff80ff80;
+    col[0].color = 0xff008000;
+    col[1].color = 0xff008000;
+    fog_fill_box((fog_mark * 2) + 128.0F, 432.0F, (fog_cursor * 2) + 129.0F,
+                 368.0F, col);
+    {
+        NJS_POINT2 point[2];
+        NJS_COLOR line_col[2];
+        Uint8 prev;
+        Uint8 next;
+
+        row = fog_tables + (fog_table_index * FOG_TABLE_ENTRIES);
+        poly.p = point;
+        poly.col = line_col;
+        poly.tex = NULL;
+        poly.num = 2;
+        prev = *row;
+        line_col[0].color = 0xffc0c0c0;
+        line_col[1].color = 0xffc0c0c0;
+        for (i = 1; i < FOG_TABLE_ENTRIES; i++) {
+            next = row[i];
+            point[0].x = ((i - 1) * 2) + 128.0F;
+            point[0].y = 432.0F - (prev >> 2);
+            point[1].x = (i * 2) + 128.0F;
+            point[1].y = 432.0F - (next >> 2);
+            njDrawLine2D(&poly, 1, -0.5F, NJD_DRAW_NORMAL);
+            prev = next;
+        }
+    }
+    if (fog_marking != 0) {
+        col[1].color = 0xff808080;
+        col[0].color = 0xff202020;
+        col[3].color = 0xffc0c0c0;
+        col[2].color = 0xff404040;
+        fog_draw_frame(13.0F, 333.0F, 115.0F, 352.0F, col);
+        col[0].color = 0xff000000;
+        col[1].color = 0xff303030;
+        col[2].color = 0xff000000;
+        col[3].color = 0xff303030;
+        fog_fill_box(14.0F, 334.0F, 114.0F, 352.0F, col);
+    }
+    {
+        NJS_POINT2 quad[4];
+        NJS_COLOR quad_col[4];
+        Uint32 level;
+        Uint32 gray;
+        Float x;
+
+        /* @hack redundant: six stores that never run, which emit nothing and
+         * only weigh on the allocator's sort. Three of a constant of their
+         * own, 0x8e, through itself keep the address of fog_table_index out
+         * of R8, so that the head has level in R6, gray in R4, the scaled
+         * level in R5 and &quad in R7 (0x8c0a36dc); two of gray to
+         * dat_8c1dab40 give the address of fog_table_index R3 and row R2
+         * (0x8c0a36ac); and one of 0x8e to dat_8c1dab40 flips a tie in the
+         * first loop, where next takes R12 and its pointer R11
+         * (0x8c0a3602). The block and the select below sit ahead of the
+         * head because the end of any test makes the code generator forget
+         * r0-r3, and US's head forgets nothing. Without the block, 194 of
+         * 1125 words differ; with a fourth 0x8e store 76, without the gray
+         * stores 15, without the last store 7, and with the block after the
+         * select 86 */
+        if (0) {
+            *(int *)0x8e = 0x8e;
+            *(int *)0x8e = 0x8e;
+            *(int *)0x8e = 0x8e;
+            dat_8c1dab40 = gray;
+            dat_8c1dab40 = gray;
+            dat_8c1dab40 = 0x8e;
+        }
+        /* @hack spelling: 0xff00 chosen by a test of the constant 1.0F,
+         * which leaves the constant out of the registers so that the loop
+         * keeps level in R6 and loads 0xff00 at each pass; with plain 0xff00
+         * the code runs 32 bytes long and 346 of 1125 words differ */
+        gray = 1.0F ? 0xff00 : 0;
+        row = fog_tables + (fog_table_index * FOG_TABLE_ENTRIES);
+        poly.p = quad;
+        poly.col = quad_col;
+        poly.tex = NULL;
+        poly.num = 4;
+        level = *row;
+        gray |= level * 255 >> 8;
+        gray <<= 8;
+        gray |= level * 255 >> 8;
+        gray <<= 8;
+        gray |= level * 255 >> 8;
+        quad[0].x = 128.0F;
+        quad[0].y = 366.0F;
+        quad_col[0].color = gray;
+        quad[1].x = 128.0F;
+        quad[1].y = 354.0F;
+        quad_col[1].color = gray;
+        for (i = 1; i < FOG_TABLE_ENTRIES; i++) {
+            /* level = *row before the loop doesn't step row, so pass i reads
+             * entry i - 1. the quad's right edge, at x = 128 + i * 2, takes
+             * that entry's gray, and the last entry's gray never shows */
+            level = *row++;
+            /* @hack spelling: gray = 0xff00 | level * 255 >> 8 spelled as two
+             * statements, which puts level in R6; as one, 221 of 1125 words
+             * differ */
+            gray = 0xff00;
+            gray = gray | level * 255 >> 8;
+            gray <<= 8;
+            gray |= level * 255 >> 8;
+            gray <<= 8;
+            gray |= level * 255 >> 8;
+            x = (i * 2) + 128.0F;
+            quad[2].x = x;
+            quad[2].y = 366.0F;
+            quad_col[2].color = gray;
+            quad[3].x = x;
+            quad[3].y = 354.0F;
+            quad_col[3].color = gray;
+            njDrawPolygon2D(&poly, 4, -1.0F, NJD_FILL);
+            quad[0].x = quad[2].x;
+            quad[0].y = quad[2].y;
+            quad_col[0].color = quad_col[2].color;
+            quad[1].x = quad[3].x;
+            quad[1].y = quad[3].y;
+            quad_col[1].color = quad_col[3].color;
+            /* @hack redundant: a self-store the optimizer deletes, whose
+             * uses still count for &quad[3]'s record (41 -> 61), which sorts
+             * the tied records of &quad_col[3], &quad_col[2], &quad[1] and
+             * &quad[0] into the image's order (R11, R10, R9 and R8,
+             * 0x8c0a36fa) and those of 366.0 and 354.0 into FR14 and FR13.
+             * It has to be in the loop: ahead of the loop it makes &quad[3]
+             * the first address set up for the loop, where the image sets
+             * up &quad[2] and &quad_col[2] first, and 6 words differ;
+             * without it, 84 of 1125 words differ */
+            quad[3].x = quad[3].x;
+        }
+        /* @hack redundant: a self-store the optimizer deletes, whose read
+         * still counts in the frame frequency of the loop's &quad_col[0]
+         * temp (11 -> 12), so it takes the frame slot below &quad_col[1]'s
+         * (@(4,r15) and @(8,r15), 0x8c0a3716); without it, 12 of 1125 words
+         * differ */
+        quad_col[0].color = quad_col[0].color;
+    }
+    color = *fog_color;
+    njPrintColor(0xffbf0000);
+    njPrintC(NJM_LOCATION(26, 22), "R:");
+    njPrintColor(0xff00bf00);
+    njPrintC(NJM_LOCATION(26, 23), "G:");
+    njPrintColor(0xff0000bf);
+    njPrintC(NJM_LOCATION(26, 24), "B:");
+    njPrintColor(0xffbfbfbf);
+    njPrintH(NJM_LOCATION(28, 22), (color >> 16) & 0xff, 2);
+    njPrintH(NJM_LOCATION(28, 23), (color >> 8) & 0xff, 2);
+    njPrintH(NJM_LOCATION(28, 24), color & 0xff, 2);
+    frame = fog_editing == FOG_EDIT_COLOR ? fog_lit_frame : fog_frame;
+    fog_draw_frame(413.0F, 349.0F, 547.0F, 403.0F, frame);
+    col[0].color = 0xff000000;
+    col[1].color = 0xff000000;
+    col[2].color = 0xff000000;
+    col[3].color = 0xff000000;
+    fog_fill_box(414.0F, 350.0F, 546.0F, 402.0F, col);
+    col[0].color = color;
+    col[1].color = color;
+    col[2].color = color;
+    col[3].color = color;
+    fog_fill_box(488.0F, 360.0F, 536.0F, 392.0F, col);
+    njPrintColor(0xffbfbfbf);
+    njPrintC(NJM_LOCATION(26, 26), "DEN:");
+    if (fog_editing == FOG_EDIT_DENSITY) {
+        fog_print_value(fog_density, 30, 26, fog_digit);
+        frame = fog_lit_frame;
+    } else {
+        fog_print_value(fog_density, 30, 26, 0);
+        frame = fog_frame;
+        /* @hack redundant: a test of njPrintC's address that never runs,
+         * one more use of its constant, which deals the graph loop's
+         * cursor and next byte in r11 and r12 (0x8c0a35f2); without it,
+         * 27 of 1125 words differ where 20 do */
+        if (0) {
+            if (&njPrintC) {
+            }
+        }
+    }
+    fog_draw_frame(413.0F, 413.0F, 595.0F, 435.0F, frame);
+    col[0].color = 0xff000000;
+    col[1].color = 0xff303030;
+    col[2].color = 0xff000000;
+    col[3].color = 0xff303030;
+    fog_fill_box(414.0F, 414.0F, 594.0F, 434.0F, col);
+    njPrintColor(0xffffffff);
+    njFogEnable();
+}
+#endif
 
 /* right divides fog_delta by 10, down to 0.01, and left multiplies it by
  * 10, up to 1000. fog_digit follows its place. while up is held, each step

@@ -83,6 +83,12 @@ KMSTATUS kmuCreateTwiddledTexture(PKMDWORD pOutputTexture,
                                   KMTEXTURETYPE nTextureType)
 {
     KMDWORD format;
+#if REGION > REGION_JAPAN
+    /* @hack spelling: the two buffers through copies, which SHC keeps in
+     * R11 and R12, where the parameters would do */
+    PKMDWORD output = pOutputTexture;
+    PKMDWORD input = pInputTexture;
+#endif
 
     if (USize < KM_MAPSIZE_8 || USize > KM_MAPSIZE_1024) {
         return KMSTATUS_INVALID_TEXTURE_TYPE;
@@ -101,6 +107,7 @@ KMSTATUS kmuCreateTwiddledTexture(PKMDWORD pOutputTexture,
     default:
         return KMSTATUS_INVALID_TEXTURE_TYPE;
     }
+#if REGION <= REGION_JAPAN
     if (bAutoMipMap == TRUE) {
         make_mipmaps(pOutputTexture, pInputTexture, bDither, USize, format);
     } else {
@@ -110,6 +117,16 @@ KMSTATUS kmuCreateTwiddledTexture(PKMDWORD pOutputTexture,
         twiddle((KMWORD *)pOutputTexture, (struct texel *)pInputTexture, USize,
                 format);
     }
+#else
+    if (bAutoMipMap == TRUE) {
+        make_mipmaps(output, input, bDither, USize, format);
+    } else {
+        if (bDither == TRUE) {
+            dither_texels((struct texel *)input, USize, USize, format);
+        }
+        twiddle((KMWORD *)output, (struct texel *)input, USize, format);
+    }
+#endif
     return KMSTATUS_SUCCESS;
 }
 
@@ -254,6 +271,7 @@ KMUPASSSTATUS kmuCheckPassTable(PPKMVERTEXCONTEXT ppVertexContextTable,
             if (status) {
                 goto done;
             }
+#if REGION <= REGION_JAPAN
             {
                 /* @hack spelling: the target read through a pointer, which
                  * loads pass_target's address into R11 once (0x8c66be66) for
@@ -298,6 +316,45 @@ KMUPASSSTATUS kmuCheckPassTable(PPKMVERTEXCONTEXT ppVertexContextTable,
                     }
                 }
             }
+#else
+            if (pass_target == KMU_TARGET_ARC1) {
+                status = check_fog(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+                status = check_filter(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+                status = check_texture_shading(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+                status = check_color_type(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+                status = check_shading(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+            }
+            if (pass_target == KMU_TARGET_CLX1 ||
+                pass_target == KMU_TARGET_CLX2) {
+                status = check_user_clip(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+                status = check_trilinear(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+                status = check_sprite(ppVertexContextTable, i, pPass);
+                if (status) {
+                    goto done;
+                }
+            }
+#endif
             status = check_blending(ppVertexContextTable, i, pPass);
             if (status) {
                 goto done;
@@ -347,6 +404,7 @@ static KMUPASSSTATUS check_param_type(PPKMVERTEXCONTEXT table, KMUINT32 pass,
 /* a polygon or sprite goes in the opaque or translucent list, or on the CLX2
  * also the punch-through list. a modifier volume goes in the opaque or
  * translucent modifier list */
+#if REGION <= REGION_JAPAN
 static KMUPASSSTATUS check_list_type(PPKMVERTEXCONTEXT table, KMUINT32 pass,
                                      PKMUINT32 pPass)
 {
@@ -393,8 +451,52 @@ static KMUPASSSTATUS check_list_type(PPKMVERTEXCONTEXT table, KMUINT32 pass,
     }
     return KMU_PASS_OK;
 }
+#else
+static KMUPASSSTATUS check_list_type(PPKMVERTEXCONTEXT table, KMUINT32 pass,
+                                     PKMUINT32 pPass)
+{
+    PKMVERTEXCONTEXT context = table[pass];
+
+    if (pass_target == KMU_TARGET_CLX1 || pass_target == KMU_TARGET_CLX2) {
+        if (context->ParamType == KM_POLYGON ||
+            context->ParamType == KM_SPRITE) {
+            if (pass_target == KMU_TARGET_CLX2) {
+                if (context->ListType != KM_OPAQUE_POLYGON &&
+                    context->ListType != KM_TRANS_POLYGON &&
+                    context->ListType != KM_PUNCHTHROUGH_POLYGON) {
+                    *pPass = pass + 1;
+                    return KMU_PASS_ERROR_LISTTYPE;
+                }
+            }
+            if (pass_target == KMU_TARGET_CLX1) {
+                if (context->ListType != KM_OPAQUE_POLYGON &&
+                    context->ListType != KM_TRANS_POLYGON) {
+                    *pPass = pass + 1;
+                    return KMU_PASS_ERROR_LISTTYPE;
+                }
+            }
+        }
+    }
+    if (pass_target == KMU_TARGET_ARC1 && context->ParamType == KM_POLYGON) {
+        if (context->ListType != KM_OPAQUE_POLYGON &&
+            context->ListType != KM_TRANS_POLYGON) {
+            *pPass = pass + 1;
+            return KMU_PASS_ERROR_LISTTYPE;
+        }
+    }
+    if (context->ParamType == KM_MODIFIERVOLUME) {
+        if (context->ListType != KM_OPAQUE_MODIFIER &&
+            context->ListType != KM_TRANS_MODIFIER) {
+            *pPass = pass + 1;
+            return KMU_PASS_ERROR_LISTTYPE;
+        }
+    }
+    return KMU_PASS_OK;
+}
+#endif
 
 /* a textured polygon or sprite needs a MipMapAdjust other than 0 */
+#if REGION <= REGION_JAPAN
 static KMUPASSSTATUS check_mipmap(PPKMVERTEXCONTEXT table, KMUINT32 pass,
                                   PKMUINT32 pPass)
 {
@@ -422,6 +524,34 @@ static KMUPASSSTATUS check_mipmap(PPKMVERTEXCONTEXT table, KMUINT32 pass,
     }
     return KMU_PASS_OK;
 }
+#else
+static KMUPASSSTATUS check_mipmap(PPKMVERTEXCONTEXT table, KMUINT32 pass,
+                                  PKMUINT32 pPass)
+{
+    PKMVERTEXCONTEXT context = table[pass];
+
+    if (pass_target == KMU_TARGET_CLX1 || pass_target == KMU_TARGET_CLX2) {
+        if (context->ParamType == KM_POLYGON ||
+            context->ParamType == KM_SPRITE) {
+            if ((context->ShadingMode == KM_TEXTUREFLAT ||
+                 context->ShadingMode == KM_TEXTUREGOURAUD) &&
+                !context->MipMapAdjust) {
+                *pPass = pass + 1;
+                return KMU_PASS_ERROR_MIPMAP_D_ADJUST;
+            }
+        }
+    }
+    if (pass_target == KMU_TARGET_ARC1 && context->ParamType == KM_POLYGON) {
+        if ((context->ShadingMode == KM_TEXTUREFLAT ||
+             context->ShadingMode == KM_TEXTUREGOURAUD) &&
+            !context->MipMapAdjust) {
+            *pPass = pass + 1;
+            return KMU_PASS_ERROR_MIPMAP_D_ADJUST;
+        }
+    }
+    return KMU_PASS_OK;
+}
+#endif
 
 /* the ARC1 has no second fog table */
 static KMUPASSSTATUS check_fog(PPKMVERTEXCONTEXT table, KMUINT32 pass,
@@ -602,6 +732,7 @@ valid:
 
 /* a sprite on the CLX chips is untextured flat with a packed color, or textured
  * flat with a packed color and 16-bit UVs */
+#if REGION <= REGION_JAPAN
 static KMUPASSSTATUS check_sprite(PPKMVERTEXCONTEXT table, KMUINT32 pass,
                                   PKMUINT32 pPass)
 {
@@ -636,6 +767,35 @@ static KMUPASSSTATUS check_sprite(PPKMVERTEXCONTEXT table, KMUINT32 pass,
     }
     return KMU_PASS_OK;
 }
+#else
+static KMUPASSSTATUS check_sprite(PPKMVERTEXCONTEXT table, KMUINT32 pass,
+                                  PKMUINT32 pPass)
+{
+    PKMVERTEXCONTEXT context = table[pass];
+    KMINT32 value;
+
+    if ((pass_target == KMU_TARGET_CLX1 || pass_target == KMU_TARGET_CLX2) &&
+        context->ParamType == KM_SPRITE) {
+        if ((value = context->ShadingMode) != KM_NOTEXTUREFLAT &&
+            value != KM_TEXTUREFLAT) {
+            *pPass = pass + 1;
+            return KMU_PASS_ERROR_SPRITE_SETTING;
+        }
+        if (context->ShadingMode == KM_TEXTUREFLAT &&
+            (context->ColorType != KM_PACKEDCOLOR ||
+             context->UVFormat != KM_16BITUV)) {
+            *pPass = pass + 1;
+            return KMU_PASS_ERROR_SPRITE_SETTING;
+        }
+        if (context->ShadingMode == KM_NOTEXTUREFLAT &&
+            context->ColorType != KM_PACKEDCOLOR) {
+            *pPass = pass + 1;
+            return KMU_PASS_ERROR_SPRITE_SETTING;
+        }
+    }
+    return KMU_PASS_OK;
+}
+#endif
 
 /* the opaque list requires blending one and zero */
 static KMUPASSSTATUS check_blending(PPKMVERTEXCONTEXT table, KMUINT32 pass,
@@ -762,6 +922,10 @@ static int mip_level(int width, int height)
         return 1;
     case KM_MAPSIZE_4:
         return 2;
+#if REGION > REGION_JAPAN
+    case KM_MAPSIZE_8:
+        return 3;
+#endif
     case KM_MAPSIZE_16:
         return 4;
     case KM_MAPSIZE_32:
@@ -776,7 +940,9 @@ static int mip_level(int width, int height)
         return 9;
     case KM_MAPSIZE_1024:
         return 10;
+#if REGION <= REGION_JAPAN
     case KM_MAPSIZE_8:
+#endif
     default:
         return 3;
     }
@@ -798,7 +964,11 @@ static void make_mipmaps(PKMDWORD output, PKMDWORD input, KMBOOLEAN dither,
     --level;
     do {
         halve((struct texel *)input, size, size);
+#if REGION <= REGION_JAPAN
         size >>= 1;
+#else
+        size = size >> 1;
+#endif
         if (dither) {
             dither_texels((struct texel *)input, size, size, format);
         }
@@ -961,6 +1131,7 @@ static void dither_texels(struct texel *texels, int width, int height,
  * in the even bits and the column's in the odd. the locals row and column
  * count in those bits alone. each steps by setting the other's bits, adding 1,
  * which carries over them, and masking them off again */
+#if REGION <= REGION_JAPAN
 static void twiddle(KMWORD *output, struct texel *input, int size,
                     KMDWORD format)
 {
@@ -1005,6 +1176,45 @@ static void twiddle(KMWORD *output, struct texel *input, int size,
         row = (row + 0xaaaaaaab) & 0x55555555;
     }
 }
+#else
+static void twiddle(KMWORD *output, struct texel *input, int size,
+                    KMDWORD format)
+{
+    struct texel *row_start = input;
+    int column;
+    int row = 0;
+    int x;
+    int y;
+    int value;
+
+    for (y = size; y; --y) {
+        column = 0;
+        input = row_start;
+        for (x = size; x; --x) {
+            if (format == KM_PIXELFORMAT_RGB565) {
+                value = (input->red & 0xf8) << 8;
+                value |= (input->green & 0xfc) << 3;
+                value |= input->blue >> 3;
+            } else if (format == KM_PIXELFORMAT_ARGB4444) {
+                value = (input->alpha & 0xf0) << 8;
+                value |= (input->red & 0xf0) << 4;
+                value |= input->green & 0xf0;
+                value |= input->blue >> 4;
+            } else if (format == KM_PIXELFORMAT_ARGB1555) {
+                value = (input->alpha & 0x80) << 8;
+                value |= (input->red & 0xf8) << 7;
+                value |= (input->green & 0xf8) << 2;
+                value |= input->blue >> 3;
+            }
+            output[row | column] = value;
+            ++input;
+            column = (column + 0x55555556) & 0xaaaaaaaa;
+        }
+        row_start += size;
+        row = (row + 0xaaaaaaab) & 0x55555555;
+    }
+}
+#endif
 
 /* about sum / 36, 36 being the total of filter_row's weights: sum * 57 /
  * 2048. of the sums 0 to 9180 that a channel can take, 2,165 come out one more
@@ -1072,10 +1282,15 @@ static void filter_row(struct texel *row0, struct texel *row1,
         right.alpha = r0->alpha + (r1->alpha * 2) + (r2->alpha * 2) + r3->alpha;
         sum += (2 * left.alpha) + right.alpha;
         output->alpha = APPROX_36TH(sum);
+#if REGION > REGION_JAPAN
+        ++output;
+#endif
         row0 += 2;
         row1 += 2;
         row2 += 2;
+#if REGION <= REGION_JAPAN
         ++output;
+#endif
         row3 += 2;
     }
     sum = left.red + (2 * right.red) + (2 * first_left.red) + first_right.red;
@@ -1099,9 +1314,14 @@ static void halve(struct texel *texels, int width, int height)
 {
     struct texel first_row[KM_MAPSIZE_1024];
     int n;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: columns and rows, copies of width and height, which put
      * texels in R7, rows in R12 and columns in R9 (0x8c66cd7e to 0x8c66cd8a);
      * without them, 37 of 94 words differ */
+#else
+    /* @hack spelling: columns and rows, copies of width and height, each
+     * halved as it is set, where width and height would do */
+#endif
     int columns;
     int rows;
     int half_columns;
@@ -1113,8 +1333,13 @@ static void halve(struct texel *texels, int width, int height)
     struct texel *output;
 
     columns = width;
+#if REGION <= REGION_JAPAN
     rows = height;
     half_columns = columns / 2;
+#else
+    half_columns = columns / 2;
+    rows = height;
+#endif
     half_rows = rows / 2;
     {
         struct texel *from = texels;

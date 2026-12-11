@@ -278,16 +278,26 @@ static void savepoint_draw(struct task *task)
 static struct savepoint *savepoint_alloc(void)
 {
     struct savepoint *savepoint;
+#if REGION > REGION_JAPAN
+    Uint8 *bytes;
+#endif
     int i;
 
     /* @hack redundant: the new record tested with nothing to do (TST R0,R0 at
      * 0x8c0689f6); assigned plainly, 17 of 23 words differ */
     if ((savepoint = heap_alloc(sizeof(*savepoint))) != NULL) {
     }
+#if REGION <= REGION_JAPAN
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*savepoint); i++) {
         ((Uint8 *)savepoint)[i] = 0;
     }
+#else
+    bytes = (Uint8 *)savepoint;
+    for (i = 0; i < (int)sizeof(*savepoint); i++) {
+        bytes[i] = 0;
+    }
+#endif
     return savepoint;
 }
 

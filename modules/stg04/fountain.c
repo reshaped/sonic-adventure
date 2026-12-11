@@ -485,8 +485,13 @@ void fountain_step(struct task *task)
             task_step_children(task);
             break;
         }
+#if REGION <= REGION_JAPAN
         case FOUNTAIN_GONE:
         default:
+#else
+        default:
+        case FOUNTAIN_GONE:
+#endif
             fountain_release(task);
             break;
         }

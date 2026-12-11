@@ -6,6 +6,13 @@
 /* device numbers: six for each of the four ports, the port's root device
  * first */
 #define KDD_DEV_MAX 24
+#if REGION > REGION_JAPAN
+/* each port's root device, the first of its six */
+#define KDD_DEV_A0 0
+#define KDD_DEV_B0 6
+#define KDD_DEV_C0 12
+#define KDD_DEV_D0 18
+#endif
 #define KDD_DEV_A1 1
 #define KDD_DEV_A2 2
 #define KDD_DEV_A3 3
@@ -23,6 +30,10 @@
 #define KDD_FUNC_TIMER 0x00000008
 #define KDD_FUNC_SOUNDINPUT 0x00000010
 #define KDD_FUNC_ARGUN 0x00000020
+#if REGION > REGION_JAPAN
+#define KDD_FUNC_KEYBOARD 0x00000040
+#define KDD_FUNC_LIGHTGUN 0x00000080
+#endif
 #define KDD_FUNC_VIBRATION 0x00000100
 
 /* response codes, as in KDS_DEVICE's response */
@@ -34,10 +45,16 @@
 #define KDD_RES_TRANSMITAGAIN 0xfc
 #define KDD_RES_FILEERROR 0xfb
 
+#if REGION <= REGION_JAPAN
 /* driver mode types, for kdSetDriverMode and kdGetDriverMode. for
  * KDD_MODE_OPTIMIZE and an unknown type, both return -1 and set nothing.
  * kdSetDriverMode returns 0 for the others, but -1 for KDD_MODE_GUNMODE,
  * which it sets all the same */
+#else
+/* driver mode types, for kdSetDriverMode and kdGetDriverMode. kdSetDriverMode
+ * sets the mode of type and returns 0, and kdGetDriverMode returns it. for an
+ * unknown type, both return -1 and set nothing */
+#endif
 #define KDD_MODE_OPTIMIZE 0
 #define KDD_MODE_NOPCOUNT 1
 #define KDD_MODE_TIMEOUT 2
@@ -46,7 +63,15 @@
 #define KDD_MODE_DEVENDIAN 5
 #define KDD_MODE_DEBUG 6
 #define KDD_MODE_ROOTPLAY 7
+#if REGION <= REGION_JAPAN
 #define KDD_MODE_GUNMODE 8
+#else
+/* the ports to put in light gun mode, a bit for each, from the next send */
+#define KDD_MODE_GUNMODE 8
+/* the color the screen flashes in before a light gun is read, or 0 for no
+ * flash */
+#define KDD_MODE_AUTOFLASH 9
+#endif
 
 /* optimize modes, which mpdrv_optimize takes. a frame outside gun mode gets
  * 96 NOPs under KDD_OPTIMIZE_8MS, 160 under 4MS, 192 under 2MS and 208 under
@@ -143,8 +168,15 @@ typedef struct {
     Uint32 se;
 } KDS_VIBRATIONINFO;
 
+#if REGION <= REGION_JAPAN
 /* driver statistics. each [2] array holds the last two frames' entries,
  * filled in turn */
+#else
+/* the frames Kaede sends in turn */
+#define KD_FRAMES 2
+/* driver statistics. each [KD_FRAMES] array holds the last frames' entries,
+ * filled in turn */
+#endif
 typedef struct {
     Uint32 send_count;
     Uint32 recv_count;
@@ -154,11 +186,19 @@ typedef struct {
     Uint32 blocked_count; /* vertical blanks that found a receive under way */
     Uint32 total_vover_count; /* vertical blanks during a frame's transfer */
     Uint32 error_count[4];
+#if REGION <= REGION_JAPAN
     Uint16 send_line[2]; /* the scan line at the frame's send */
     /* the scan line at its receive, counted on past each vertical blank
      * during its transfer */
     Uint16 recv_line[2];
     Uint16 vover_count[2]; /* vertical blanks during its transfer */
+#else
+    Uint16 send_line[KD_FRAMES]; /* the scan line at the frame's send */
+    /* the scan line at its receive, counted on past each vertical blank
+     * during its transfer */
+    Uint16 recv_line[KD_FRAMES];
+    Uint16 vover_count[KD_FRAMES]; /* vertical blanks during its transfer */
+#endif
 } KDS_SYSTEMINFO;
 
 /* light gun state, set as each gun mode frame is received */
@@ -168,7 +208,17 @@ typedef struct {
     Uint32 current_port; /* the port whose gun the frame read */
 } KDS_GUNMODEINFO;
 
+#if REGION <= REGION_JAPAN
 Sint32 kdInitSystem(void *sendbuf, void *recvbuf);
+#else
+/* start Kaede on recvbuf, which takes the devices' responses, and sendbuf,
+ * which takes the frames, and return mpdrv_init's result.
+ * kdInitSystemEx starts it for only the num devices devmap lists, recvbuf[i]
+ * taking the responses of device devmap[i] */
+Sint32 kdInitSystem(void *recvbuf, void *sendbuf);
+Sint32 kdInitSystemEx(Sint32 *devmap, void **recvbuf, void *sendbuf,
+                      Sint32 num);
+#endif
 void kdExitSystem(void);
 const KDS_SYSTEMINFO *kdGetSystemInfo(void);
 
@@ -188,7 +238,14 @@ Sint32 kdGetStatus(Sint32 device, Sint32 seq);
  * clears it at the next response, which can set it again */
 Sint32 kdIsChanged(Sint32 device);
 void kdRecognizeChanged(Sint32 device);
+#if REGION <= REGION_JAPAN
 const KDS_GUNMODEINFO *kdGetGunModeInfo(void);
+#else
+/* make handler the handler that Kaede calls in slot no, from 0 to 31, at the
+ * end of each frame's Maple DMA, or clear the slot with NULL. a no above 31
+ * changes nothing */
+void kdSetHandler(Uint32 no, void (*handler)(void));
+#endif
 
 /* commands, each queued for the next frame. a command call returns the
  * command's sequence number, -1 when device has a command queued, or -2 when
@@ -260,4 +317,20 @@ Sint32 kdSetFT4ControlEx(Sint32 device, const void *buf, KD_CALLBACK cbfunc);
 Sint32 kdSetSetConditionEx(Sint32 device, Sint32 func, const void *buf,
                            Sint32 size, KD_CALLBACK cbfunc);
 
+#if REGION > REGION_JAPAN
+/* light guns, on the ports KDD_MODE_GUNMODE puts in light gun mode. after
+ * each frame, Kaede scans their triggers, unless the function
+ * kdSetGunCallback gave returns 0. the first gun whose trigger was just
+ * pulled is read at the next send. kdSetGunTrigger asks for port's gun to be
+ * read the same way. kdGetGunPosition stores the last position read in *x
+ * and *y, and kdGetGunLatchedPort returns its port, or -1 for none */
+void kdSetGunCallback(Sint32 (*func)(void));
+void kdSetGunTrigger(Uint32 port);
+void kdGetGunPosition(Sint32 *x, Sint32 *y);
+Sint32 kdGetGunLatchedPort(void);
+/* the Maple bus timeout, in microseconds, while any port is in light gun
+ * mode */
+extern const Sint32 kdgGunModeTimeout;
+
+#endif
 #endif

@@ -103,6 +103,7 @@ void sprite_set(struct sprite *sprite, NJS_POINT3 *pos,
     sprite->play.rate = desc->rate;
 }
 
+#if REGION <= REGION_JAPAN
 int sprite_play_step(struct sprite_play *play,
                      const struct sprite_frame *frames)
 {
@@ -140,6 +141,55 @@ int sprite_play_step(struct sprite_play *play,
     }
     return SPRITE_END;
 }
+#else
+int sprite_play_step(struct sprite_play *play,
+                     const struct sprite_frame *frames)
+{
+    const struct sprite_frame *frame;
+    const struct sprite_frame *next;
+    Uint32 limit;
+
+    next = &frames[play->frame] + 1;
+    if (next->texture >= 0) {
+        play->age += play->rate;
+        if (play->age >= next->age) {
+            frame = next++;
+            switch (next->texture) {
+            case SPRITE_END:
+                play->age = frame->age;
+                return SPRITE_END;
+            case SPRITE_LOOP:
+                /* @hack redundant: the count step made again in a block that
+                 * never runs, which copies loops into R3 (0x8c0504a6);
+                 * without it, 32 of 53 words differ */
+                if (0) {
+                    play->loops++;
+                }
+                play->loops++;
+                limit = next->index;
+                /* @hack redundant: the read of the loop limit made again in a
+                 * block that never runs, which reads the limit into R7
+                 * (0x8c0504aa); without it, 12 of 53 words differ */
+                if (0) {
+                    limit = next->index;
+                }
+                if (play->loops < limit) {
+                    play->age -= frame->age;
+                    play->frame = 0;
+                    return SPRITE_LOOP;
+                }
+                play->age = frame->age;
+                return SPRITE_END;
+            default:
+                break;
+            }
+            play->frame++;
+        }
+        return 0;
+    }
+    return SPRITE_END;
+}
+#endif
 
 int sprite_step(struct sprite *sprite)
 {

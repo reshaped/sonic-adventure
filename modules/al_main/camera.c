@@ -9,18 +9,34 @@
 #include <shinobi.h>
 
 #include "al_main/alife.h"
+#if REGION > REGION_JAPAN
+#include "al_main/cam_colli.h"
+#endif
 #include "al_main/camera.h"
 #include "camera/camera.h"
 #include "chao/chao.h"
 #include "collision/collision.h"
 #include "collision/polygon.h"
 #include "collision/world.h"
+#if REGION > REGION_JAPAN
+#include "debug/editor.h"
+#include "draw/draw.h"
+#endif
 #include "object/common.h"
 #include "player/player.h"
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION > REGION_JAPAN
+/* how far past its work's scl.x the sphere reaches */
+#define COLLI_REACH 15.0F
+/* a step's push out of the sphere: COLLI_PUSH, and COLLI_DEPTH_PUSH for
+ * each unit of the camera's depth inside it */
+#define COLLI_PUSH 0.1F
+#define COLLI_DEPTH_PUSH 0.75F
+
+#endif
 /* the bound camera_looks_up tests pad_records[0]'s x1 and y1 against,
  * each shifted up 8 bits */
 #define LOOK_UP_STICK 20
@@ -28,16 +44,26 @@
 /* the aim lies AIM_AHEAD ahead of player 0, plus a tenth of camera_look's
  * rate, which grows with player 0's speed. its height is AIM_HEIGHT of
  * player 0's eye height */
+#if REGION <= REGION_JAPAN
 #define AIM_AHEAD 5.0F
+#else
+#define AIM_AHEAD 0.0F
+#endif
 #define AIM_HEIGHT 0.7F
 /* while the camera looks up, the aim rises LOOK_UP_RISE, and the camera
  * heads for LOOK_UP_DROP below the aim */
 #define LOOK_UP_RISE 9.0F
 #define LOOK_UP_DROP 12.0F
+#if REGION <= REGION_JAPAN
 /* the share of the way to its goal camera_state's target eases each step.
  * along x and z it is TARGET_EASE times camera_look's rate, up TARGET_RISE
  * and down TARGET_FALL */
 #define TARGET_EASE 0.1F
+#else
+/* the share of the way to its goal camera_state's target eases each step:
+ * along x and z TARGET_EASE, up TARGET_RISE and down TARGET_FALL */
+#define TARGET_EASE 0.5F
+#endif
 #define TARGET_RISE 0.035F
 #define TARGET_FALL 0.13F
 
@@ -49,7 +75,11 @@
 #define TRAIL_DRAW_IN_HARD 55.0F
 #define TRAIL_MAX 150.0F
 #define TRAIL_BACK_OFF 30.0F
+#if REGION <= REGION_JAPAN
 #define TRAIL_MIN 23.0F
+#else
+#define TRAIL_MIN 6.0F
+#endif
 /* each step's push toward the aim: DRAW_IN_PUSH past TRAIL_DRAW_IN, and
  * DRAW_IN_HARD_PUSH past TRAIL_DRAW_IN_HARD. within TRAIL_BACK_OFF, the
  * push away from it is BACK_OFF_PUSH */
@@ -64,7 +94,11 @@
 #define HEIGHT_RISE 0.03F
 #define HEIGHT_FALL 0.02F
 /* the share of the aim's move since the last step the push follows */
+#if REGION <= REGION_JAPAN
 #define AIM_FOLLOW 0.1F
+#else
+#define AIM_FOLLOW 0.06F
+#endif
 
 /* a wall that faces the camera pushes it out while it lies within
  * WALL_CLEAR of the wall's plane. each step's push is WALL_PUSH of the
@@ -123,6 +157,9 @@ Sint32 dat_0cb1e530;
 Sint32 dat_0cb1e534;
 Sint32 dat_0cb1e538;
 Bool garden_camera_fixed;
+#if REGION > REGION_JAPAN
+Bool garden_camera_fov_held;
+#endif
 Angle garden_camera_fixed_angle;
 NJS_POINT3 garden_camera_fixed_pos;
 NJS_POINT3 garden_camera_fixed_target;
@@ -134,8 +171,64 @@ static Sint32 dat_0cb1e628;
 /* player 0's eye height and record, as the camera's first step took them */
 static Float camera_eye_height;
 static struct player *camera_player;
+#if REGION <= REGION_JAPAN
 /* 548 bytes no code reads or writes */
 static Uint8 dat_0cb1e634[0x224];
+#else
+/* 544 bytes no code reads or writes, 548 in Japan 1.007: US 1.005 adds
+ * garden_camera_fov_held and keeps the B the same size */
+static Uint8 dat_0cb1e634[0x220];
+
+/* CAM COLLI, the gardens' camera keep-outs: each a sphere that pushes the
+ * garden's camera out, the harder the deeper the camera is */
+static void cam_colli_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float radius = work->scl.x + COLLI_REACH;
+
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    draw_set_material(0.03F, 0.5F, 0.5F, 0.0F);
+    /* marker_object is a sphere of radius 10 */
+    njScale(NULL, radius * 0.1F, radius * 0.1F, radius * 0.1F);
+    njEasyDrawObject(&marker_object);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    njPopMatrix(1);
+}
+
+void cam_colli_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_VECTOR away;
+    Float distance;
+    Float depth;
+    Float push;
+
+    if (edit_mode) {
+        cam_colli_draw(task);
+    }
+    away.x = garden_camera_pos.x - work->pos.x;
+    away.y = garden_camera_pos.y - work->pos.y;
+    away.z = garden_camera_pos.z - work->pos.z;
+    distance = njScalor(&away);
+    if (distance == 0.0F) {
+        away.x = away.y = 0.0F;
+        away.z = 0.1F;
+    } else {
+        njUnitVector(&away);
+    }
+    if (work->scl.x + COLLI_REACH > distance) {
+        depth = work->scl.x - distance + COLLI_REACH;
+        push = COLLI_PUSH + (depth * COLLI_DEPTH_PUSH);
+        away.x *= push;
+        away.y *= push;
+        away.z *= push;
+        garden_camera_pos.x += away.x;
+        garden_camera_pos.y += away.y;
+        garden_camera_pos.z += away.z;
+    }
+}
+#endif
 
 /* TRUE while player 0 touches a CARRY_KIND_SHAKE thing, as a garden's
  * tree is, with the stick pushed and B, X or Y held */
@@ -164,11 +257,18 @@ static Bool camera_looks_up(void)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 /* aim ahead of player 0, farther the faster it goes. then, unless
  * garden_camera_still holds the camera, ease camera_state's target toward
  * the aim, or toward garden_camera_fixed_target as the view turns fixed.
  * the target eases faster along x and z the faster player 0 goes, and it
  * falls faster than it rises */
+#else
+/* aim ahead of player 0, farther the faster it goes. then, unless
+ * garden_camera_still holds the camera, ease camera_state's target toward
+ * the aim, or toward garden_camera_fixed_target as the view turns fixed.
+ * the target falls faster than it rises */
+#endif
 static void camera_look(void)
 {
     struct task_work *work = player_work[0];
@@ -199,6 +299,7 @@ static void camera_look(void)
     y = (garden_camera_aim.y * share) + (garden_camera_fixed_target.y * rest);
     z = (garden_camera_aim.z * share) + (garden_camera_fixed_target.z * rest);
     dx = x - camera_state->target.x;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: dy in two statements, which subtracts in y's register,
      * FSUB FR3,FR4 at 0x0c902f74; as one statement, the function runs 32
      * bytes longer and 68 of 150 words differ */
@@ -218,6 +319,21 @@ static void camera_look(void)
         dz *= rate;
         camera_state->target.z = camera_state->target.z + (dz * TARGET_EASE);
     }
+#else
+    dy = y - camera_state->target.y;
+    dz = z - camera_state->target.z;
+    if (!garden_camera_still) {
+        camera_state->target.x = camera_state->target.x + (dx * TARGET_EASE);
+        if (dy > 0.0F) {
+            camera_state->target.y =
+                camera_state->target.y + (dy * TARGET_RISE);
+        } else {
+            camera_state->target.y =
+                camera_state->target.y + (dy * TARGET_FALL);
+        }
+        camera_state->target.z = camera_state->target.z + (dz * TARGET_EASE);
+    }
+#endif
 }
 
 /* L or R swings garden_camera_pos about the aim, level, L one way and R
@@ -228,8 +344,13 @@ static void camera_swing(void)
     Angle turn;
     NJS_VECTOR from;
     NJS_VECTOR to;
+#if REGION <= REGION_JAPAN
     Angle step =
         (Angle)(97.5F / (garden_camera_trail + 15.0F) * ANGLE_PER_DEGREE);
+#else
+    Angle step =
+        (Angle)(97.5F / (garden_camera_trail + 30.0F) * ANGLE_PER_DEGREE);
+#endif
 
     if (pad_records[0].on & PDD_DGT_TL) {
         from.x = garden_camera_pos.x - garden_camera_aim.x;
@@ -319,11 +440,19 @@ static void camera_trail_aim(void)
             camera_state->pos.z = garden_camera_aim.z - (to.z * TRAIL_MIN);
         }
         garden_camera_accel.x += -(garden_camera_speed.x * 0.2F);
+#if REGION <= REGION_JAPAN
         garden_camera_accel.y += -(garden_camera_speed.y * 0.15F);
+#else
+        garden_camera_accel.y += -(garden_camera_speed.y * 0.9F);
+#endif
         garden_camera_accel.z += -(garden_camera_speed.z * 0.2F);
     } else {
         garden_camera_accel.x += -(garden_camera_speed.x * 0.3F);
+#if REGION <= REGION_JAPAN
         garden_camera_accel.y += -(garden_camera_speed.y * 0.4F);
+#else
+        garden_camera_accel.y += -(garden_camera_speed.y * 0.9F);
+#endif
         garden_camera_accel.z += -(garden_camera_speed.z * 0.3F);
     }
     if (camera_looks_up()) {
@@ -349,6 +478,7 @@ static void camera_trail_aim(void)
  * counts on no side. a task's object counts only while the point lies
  * within its model's radius, times its largest scale, of the object's
  * position */
+#if REGION <= REGION_JAPAN
 static void camera_find_sides(struct sides_query *result)
 {
     NJS_VECTOR away;
@@ -442,6 +572,102 @@ static void camera_find_sides(struct sides_query *result)
         }
     }
 }
+#else
+static int camera_find_sides(struct sides_query *result)
+{
+    NJS_VECTOR away;
+    struct sides_query query;
+    NJS_POINT3 *pos = &result->pos;
+    struct world_object *objects;
+    NJS_OBJECT *object;
+    Float distance;
+    Float size;
+    Float was;
+    Float now;
+    int side;
+    Uint16 i;
+
+    query.pos = result->pos;
+    for (side = 0; side < SIDES; side++) {
+        result->sides[side].found = FALSE;
+    }
+    result->sides[SIDE_MINUS_X].level = -SIDE_FAR;
+    result->sides[SIDE_PLUS_X].level = SIDE_FAR;
+    result->sides[SIDE_BELOW].level = -SIDE_FAR;
+    result->sides[SIDE_ABOVE].level = SIDE_FAR;
+    result->sides[SIDE_MINUS_Z].level = -SIDE_FAR;
+    result->sides[SIDE_PLUS_Z].level = SIDE_FAR;
+    objects = world_objects;
+    world_list_near(pos->x, pos->y, pos->z, 1.0F);
+    for (i = 0; i < world_count; i++) {
+        object = objects[i].object;
+        if (objects[i].owner != NULL) {
+            away.x = object->pos[0] - pos->x;
+            away.y = object->pos[1] - pos->y;
+            away.z = object->pos[2] - pos->z;
+            distance = njScalor(&away);
+            size = object->scl[0];
+            if (object->scl[1] > size) {
+                size = object->scl[1];
+            }
+            if (object->scl[2] > size) {
+                size = object->scl[2];
+            }
+            if (distance > size * object->model->r) {
+                continue;
+            }
+        }
+        if (objects[i].flags & WORLD_WATER) {
+            continue;
+        }
+        if (polygon_find_sides(&query, objects[i].object, objects[i].flags)) {
+            if (query.sides[SIDE_MINUS_X].found) {
+                was = njAbs(pos->x - result->sides[SIDE_MINUS_X].level);
+                now = njAbs(pos->x - query.sides[SIDE_MINUS_X].level);
+                if (now < was) {
+                    result->sides[SIDE_MINUS_X] = query.sides[SIDE_MINUS_X];
+                }
+            }
+            if (query.sides[SIDE_PLUS_X].found) {
+                was = njAbs(result->sides[SIDE_PLUS_X].level - pos->x);
+                now = njAbs(query.sides[SIDE_PLUS_X].level - pos->x);
+                if (was > now) {
+                    result->sides[SIDE_PLUS_X] = query.sides[SIDE_PLUS_X];
+                }
+            }
+            if (query.sides[SIDE_BELOW].found) {
+                was = njAbs(pos->y - result->sides[SIDE_BELOW].level);
+                now = njAbs(pos->y - query.sides[SIDE_BELOW].level);
+                if (now < was) {
+                    result->sides[SIDE_BELOW] = query.sides[SIDE_BELOW];
+                }
+            }
+            if (query.sides[SIDE_ABOVE].found) {
+                was = njAbs(result->sides[SIDE_ABOVE].level - pos->y);
+                now = njAbs(query.sides[SIDE_ABOVE].level - pos->y);
+                if (was > now) {
+                    result->sides[SIDE_ABOVE] = query.sides[SIDE_ABOVE];
+                }
+            }
+            if (query.sides[SIDE_MINUS_Z].found) {
+                was = njAbs(pos->z - result->sides[SIDE_MINUS_Z].level);
+                now = njAbs(pos->z - query.sides[SIDE_MINUS_Z].level);
+                if (was > now) {
+                    result->sides[SIDE_MINUS_Z] = query.sides[SIDE_MINUS_Z];
+                }
+            }
+            if (query.sides[SIDE_PLUS_Z].found) {
+                was = njAbs(result->sides[SIDE_PLUS_Z].level - pos->z);
+                now = njAbs(query.sides[SIDE_PLUS_Z].level - pos->z);
+                if (was > now) {
+                    result->sides[SIDE_PLUS_Z] = query.sides[SIDE_PLUS_Z];
+                }
+            }
+        }
+    }
+    return 0;
+}
+#endif
 
 /* push garden_camera_pos along wall's normal, level, by WALL_PUSH of depth.
  * push takes the move */
@@ -494,6 +720,14 @@ static void camera_keep_clear(void)
         struct surface *wall;
 
         toward = toward_minus_x;
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a PUSH_CLEAR that never runs, kept for SHC's code
+         * alone. without it, the US build no longer matches; count unmeasured
+         */
+        if (0) {
+            PUSH_CLEAR(wall, depth, push);
+        }
+#endif
         wall = &query->sides[SIDE_MINUS_X];
         /* @hack spelling: the bound of this test and of the three like it below
          * spelled -0.0F, which SHC loads once into FR12 (FMOV.S at 0x0c9038a4,
@@ -631,6 +865,7 @@ static void camera_keep_clear(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* move garden_camera_pos by its speed, unless garden_camera_still holds
  * it, and push it clear. then ease camera_state's pos toward it, or toward
  * garden_camera_fixed_pos as the view turns fixed. the speed takes the
@@ -638,6 +873,17 @@ static void camera_keep_clear(void)
  * the view is fixed, garden_camera_fixed_angle turns toward FIXED_ANGLE,
  * and the camera eases faster. otherwise up and down on the pad pick the
  * zoom, and the angle turns back toward 0 */
+#else
+/* move garden_camera_pos by its speed, unless garden_camera_still holds
+ * it, and push it out of the act's camera collisions and clear of the
+ * surfaces round it. then ease camera_state's pos toward it, or toward
+ * garden_camera_fixed_pos as the view turns fixed. the speed takes the
+ * step's push first, and its y is held within RISE_MAX and dragged. while
+ * the view is fixed, garden_camera_fixed_angle turns toward FIXED_ANGLE,
+ * and the camera eases faster. otherwise up and down on the pad pick the
+ * zoom, which sets the field of view unless garden_camera_fov_held, and the
+ * angle turns back toward 0 */
+#endif
 static void camera_move(void)
 {
     Float share;
@@ -656,12 +902,25 @@ static void camera_move(void)
     if (garden_camera_speed.y < -RISE_MAX) {
         garden_camera_speed.y = -RISE_MAX;
     }
+#if REGION <= REGION_JAPAN
     garden_camera_speed.y *= 0.92F;
     if (!garden_camera_still) {
         garden_camera_pos.x += garden_camera_speed.x;
         garden_camera_pos.y += garden_camera_speed.y;
         garden_camera_pos.z += garden_camera_speed.z;
     }
+#else
+    garden_camera_speed.y *= 0.8F;
+    if (!garden_camera_still) {
+        /* @hack spelling: x's step written out, not with +=, which deals
+         * garden_camera_accel R13 and garden_camera_zoom R12 (0x0c904012 on);
+         * with +=, 21 of 283 words differ */
+        garden_camera_pos.x = garden_camera_pos.x + garden_camera_speed.x;
+        garden_camera_pos.y += garden_camera_speed.y;
+        garden_camera_pos.z += garden_camera_speed.z;
+    }
+    camera_push_out(&garden_camera_pos);
+#endif
     camera_keep_clear();
     if (garden_camera_fixed) {
         garden_camera_fixed_angle =
@@ -678,9 +937,17 @@ static void camera_move(void)
                 garden_camera_zoom++;
             }
         }
+#if REGION <= REGION_JAPAN
         camera_set_perspective(
             (Sint32)(((garden_camera_zoom * ZOOM_FOV_STEP) + ZOOM_FOV) *
                      ANGLE_PER_DEGREE));
+#else
+        if (!garden_camera_fov_held) {
+            camera_set_perspective(
+                (Sint32)(((garden_camera_zoom * ZOOM_FOV_STEP) + ZOOM_FOV) *
+                         ANGLE_PER_DEGREE));
+        }
+#endif
         garden_camera_fixed_angle =
             angle_approach(garden_camera_fixed_angle, 0, FIXED_TURN);
         rate = POS_EASE;
@@ -706,12 +973,21 @@ static void camera_move(void)
     garden_camera_accel.z = 0.0F;
 }
 
+#if REGION <= REGION_JAPAN
 /* start the camera at rest, at player 0's eye height, with fog off.
  * camera_state's pos stands START_DISTANCE to player 0's side, and
  * garden_camera_pos START_DISTANCE behind it. the aim and target start
  * AIM_AHEAD from player 0 at the angle 0x4000 less its y angle, where
  * camera_look aims along its y angle itself. clear garden_camera_fixed
  * and garden_camera_still, and take the widest zoom */
+#else
+/* start the camera at rest, at player 0's eye height, with fog off.
+ * camera_state's pos stands START_DISTANCE to player 0's side, and
+ * garden_camera_pos START_DISTANCE behind it. the aim and target start
+ * AIM_AHEAD from player 0 at the angle 0x4000 less its y angle, where
+ * camera_look aims along its y angle itself. clear garden_camera_fixed,
+ * garden_camera_fov_held and garden_camera_still, and take the widest zoom */
+#endif
 static void camera_reset(void)
 {
     struct task_work *work = player_work[0];
@@ -740,6 +1016,9 @@ static void camera_reset(void)
     dat_0cb1e534 = 0;
     dat_0cb1e538 = 0;
     garden_camera_fixed = FALSE;
+#if REGION > REGION_JAPAN
+    garden_camera_fov_held = FALSE;
+#endif
     garden_camera_still = FALSE;
     garden_camera_zoom = ZOOM_WIDEST;
 }

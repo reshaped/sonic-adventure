@@ -531,10 +531,17 @@ static int ruin_path_camera_nearest_flat_near(
         last = count - 1;
     }
     length = last - first + 1;
+#if REGION <= REGION_JAPAN
     first_squared =
         ruin_path_camera_point_flat_distance_squared(x, y, z, &points[first]);
     best = ruin_path_camera_point_flat_distance_squared(x, y, z,
                                                         &points[first + 1]);
+#else
+    first_squared =
+        ruin_path_camera_point_flat_distance_squared(x, y, z, points + first);
+    best = ruin_path_camera_point_flat_distance_squared(x, y, z,
+                                                        points + first + 1);
+#endif
     if (best > first_squared) {
         index = first;
         best = first_squared;
@@ -546,7 +553,11 @@ static int ruin_path_camera_nearest_flat_near(
     /* @hack spelling: the samples' cursor run on from one sample into the next,
      * as in ruin_path_camera_nearest_flat; through the members, the function
      * runs 8 bytes long and 120 of 177 words differ */
+#if REGION <= REGION_JAPAN
     at = VECTOR_FLOATS(&points[first + 2]);
+#else
+    at = VECTOR_FLOATS(points + first + 2);
+#endif
     for (i = 2, from = first + 2; i < length; i++, from++) {
         Float dx = x - *at++;
         Float dz;
@@ -753,9 +764,15 @@ static int ruin_path_camera_nearest_near(int from, int around, NJS_POINT3 *pos,
      * last - first + 1, 20 of 181 words differ */
     last -= first;
     length = last + 1;
+#if REGION <= REGION_JAPAN
     first_squared =
         ruin_path_camera_point_distance_squared(x, y, z, &points[first]);
     best = ruin_path_camera_point_distance_squared(x, y, z, &points[first + 1]);
+#else
+    first_squared =
+        ruin_path_camera_point_distance_squared(x, y, z, points + first);
+    best = ruin_path_camera_point_distance_squared(x, y, z, points + first + 1);
+#endif
     if (best > first_squared) {
         index = first;
         best = first_squared;
@@ -767,7 +784,11 @@ static int ruin_path_camera_nearest_near(int from, int around, NJS_POINT3 *pos,
     /* @hack spelling: the samples' cursor run on from one sample into the next,
      * as in ruin_path_camera_nearest_flat; through the members, the function
      * runs 12 bytes long and 133 of 181 words differ */
+#if REGION <= REGION_JAPAN
     at = VECTOR_FLOATS(&points[first + 2]);
+#else
+    at = VECTOR_FLOATS(points + first + 2);
+#endif
     for (i = 2, from = first + 2; i < length; i++, from++) {
         Float dx = x - *at++;
         Float dy = y - *at++;
@@ -1366,9 +1387,15 @@ static Bool ruin_path_camera_follow(struct ruin_path_camera_work *work,
             if (world_sweep_all_hit(&to, &way, NULL, work->camera->height)) {
                 /* @hack spelling: the sum walked through VECTOR_FLOATS; through
                  * the members, 189 of 849 words differ */
+#if REGION <= REGION_JAPAN
                 Float *by = VECTOR_FLOATS(&way);
                 Float *sum = VECTOR_FLOATS(&place);
                 Float *from = VECTOR_FLOATS(&camera->pos);
+#else
+                Float *sum = VECTOR_FLOATS(&place);
+                Float *from = VECTOR_FLOATS(&camera->pos);
+                Float *by = VECTOR_FLOATS(&way);
+#endif
 
                 *sum++ = *from++ + *by++;
                 *sum++ = *from++ + *by++;

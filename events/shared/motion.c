@@ -395,9 +395,14 @@ static void event_motion_blend_start(struct event_motion_control *motion)
  * words past its pointer as the data has factors */
 static void event_motion_blend_free(struct event_motion_control *motion)
 {
+#if REGION <= REGION_JAPAN
     NJS_MOTION *blend = motion->blend->motion;
     void **data = (void **)blend->mdata;
     Uint16 factors = blend->inp_fn;
+#else
+    void **data = (void **)motion->blend->motion->mdata;
+    Uint16 factors = motion->blend->motion->inp_fn;
+#endif
     int i;
 
     for (i = motion->actions[motion->action].nodes; i > 0; i--) {
@@ -746,7 +751,16 @@ static void event_motion_weld_pose(struct task_work *work, NJS_OBJECT *object,
 {
     struct event_motion_control *control = EVENT_MOTION(work);
     struct event_motion_control *checked;
+#if REGION <= REGION_JAPAN
     struct weld *weld;
+#else
+    /* @hack redundant: weld starts as control's welds, a value never used,
+     * since it is read again through checked below. With this one more read
+     * of control, SHC keeps points_a in R8 and the scaled index of the
+     * WELD_BOTH walk in R9, as the image has them (0x0cb87426 in EV0007);
+     * without it, the two trade and 33 of 626 words differ */
+    struct weld *weld = control->welds;
+#endif
     NJS_POINT3 *vertex_a;
     NJS_POINT3 *vertex_b;
     NJS_POINT3 *points_a;
@@ -810,10 +824,15 @@ static void event_motion_weld_pose(struct task_work *work, NJS_OBJECT *object,
                      * njCalcPoint at 0x0cb86eb6 in EV0007 takes sp+104, where
                      * the one before it takes the halfway point at sp+116 */
                     for (i = 0; i < weld->count; i++) {
+#if REGION <= REGION_JAPAN
                         Uint16 *pair = &weld->indices[i * 2];
 
                         index_a = pair[0];
                         index_b = pair[1];
+#else
+                        index_a = weld->indices[i * 2];
+                        index_b = weld->indices[(i * 2) + 1];
+#endif
                         vertex_a = &weld->vertices[i * 4];
                         vertex_b = &weld->vertices[(i * 4) + 2];
                         njCalcPoint(&event_motion_weld_matrix_a, vertex_a,
@@ -883,6 +902,7 @@ static void event_motion_weld_pose(struct task_work *work, NJS_OBJECT *object,
             }
             weld++;
         }
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a never-run pop of the matrix, which keeps
          * event_motion_weld_matrix_a's address at sp+56 and
          * event_motion_weld_matrix_b's at sp+48 (0x0cb86cee, 0x0cb86cf2 in
@@ -891,6 +911,7 @@ static void event_motion_weld_pose(struct task_work *work, NJS_OBJECT *object,
         if (0) {
             njPopMatrix(0);
         }
+#endif
         break;
     case PLAYER_WELD_MAKE:
     case PLAYER_WELD_FREE:

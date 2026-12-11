@@ -1,0 +1,43 @@
+# EV006E.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev006e_head
+0x0cb80020  ev006e_script
+0x0cb80500  event_sound_destroy
+0x0cb80510  event_sound_step
+0x0cb805b2  event_sound_hold
+0x0cb80612  event_sound_move_volume
+0x0cb80638  event_sound_move_pan
+0x0cb8065e  event_sound_move_pitch
+0x0cb806e0  event_sound_init
+0x0cb80708  event_sound_stop_all
+0x0cb80766  event_sound_start
+0x0cb807a6  event_sound_stop
+0x0cb807e6  event_sound_fade_volume
+0x0cb80840  event_sound_fade_pan
+0x0cb8086c  event_sound_fade_pitch
+0x0cb80898  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev006e/script.c:D at +0x0: 0x0cb80948  ev006e_bird
+0x0cb80d14  ev006e_textures
+0x0cb80d24  dat_0cb80960
+0x0cb82790  ev006e_amy_action_0
+0x0cb85a14  ev006e_amy_action_1
+0x0cb8b62c  ev006e_amy_action_2
+0x0cb8dc84  dat_0cb8d8c0
+0x0cb8e164  ev006e_amy_motion_3
+0x0cb8e170  ev006e_amy_action_3
+0x0cb8e178  ev006e_bird_textures
+0x0cb8e208  ev006e_bird_texlist
+0x0cb8e210  dat_0cb8de4c
+0x0cb92290  dat_0cb91ecc
+0x0cb94484  dat_0cb940c0
+0x0cb949dc  ev006e_bird_motion
+0x0cb949e8  ev006e_bird_action
+0x0cb949f0  event_sound_count
+0x0cb949f4  event_sounds
+0x0cb949f8  event_sound_next
+#
+# retarget: names of sources US adds (ADDED), where their placed objects export them
+0x0cb8096a  event_bird_create
+0x0cb8099a  event_family_bird_a_create
+0x0cb809ca  event_family_bird_b_create

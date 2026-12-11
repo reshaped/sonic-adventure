@@ -1,5 +1,8 @@
 /* O MAST platform that turns about y, and turns player 0 standing on it */
 #include <ninja.h>
+#if REGION > REGION_JAPAN
+#include <sg_xpt.h>
+#endif
 
 #include "adv0100/mast.h"
 #include "collision/world.h"
@@ -15,6 +18,10 @@ extern NJS_OBJECT mast_solid_object;
 
 /* the mast's turn each step, a whole turn every 512 steps */
 #define MAST_TURN 0x80
+#if REGION > REGION_JAPAN
+/* the carry's push along the mast's facing */
+#define CARRY_Z 0.05F
+#endif
 
 /* the surface's flags in the collision world */
 #define SOLID_FLAGS (WORLD_HUGE | WORLD_MOVES | WORLD_SOLID)
@@ -43,6 +50,11 @@ void egg_carrier_mast_step(struct task *task)
     struct task_work *work = task->work;
     NJS_OBJECT *solid;
     struct task_force *force;
+#if REGION > REGION_JAPAN
+    NJS_VECTOR carry;
+    Float across;
+    Angle ang;
+#endif
 
     if (placement_try_leave(task)) {
         return;
@@ -74,6 +86,23 @@ void egg_carrier_mast_step(struct task *task)
         work->ang.y += MAST_TURN;
         VARS(work)->solid->ang[1] = work->ang.y;
         force->turn.y = MAST_TURN;
+#if REGION > REGION_JAPAN
+        /* the speed that carries player 0 round with the turn: the turn's
+         * step across player 0's distance from the axis, at a right angle
+         * to the mast's facing before the turn */
+        carry = player_work[0]->pos;
+        njSubVector(&carry, &work->pos);
+        carry.y = 0.0F;
+        across = njScalor(&carry) * njTan(MAST_TURN);
+        carry.x = across;
+        carry.y = 0.0F;
+        carry.z = CARRY_Z;
+        njPushMatrix(&_unit_matrix_);
+        TURN_VIA(njRotateY, work->ang.y - MAST_TURN, ang);
+        njCalcVector(NULL, &carry, &carry);
+        njPopMatrix(1);
+        force->speed = carry;
+#endif
         break;
     }
     work->flags &= ~WORLD_TESTED;

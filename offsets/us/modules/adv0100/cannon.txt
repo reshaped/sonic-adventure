@@ -1,0 +1,5 @@
+datum  cannon_shapes  D  0x00000000  624
+datum  cannon_presets  D  0x00000270  60
+datum  cannon_glow  D  0x000002ac  60
+datum  cannon_shot_shape  D  0x000002e8  52
+template  points  C  0x00000000  24

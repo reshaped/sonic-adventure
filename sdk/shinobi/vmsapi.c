@@ -1,17 +1,31 @@
 /* backup library interface over the VMS file system */
 #include <machine.h>
+#if REGION <= REGION_JAPAN
 #include <rfiber.h>
 #include <sg_chain.h>
+#endif
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <vmsfs.h>
 
+#if REGION <= REGION_JAPAN
 const char buBuild[] = "\nbu Ver 1.13 Build:Oct 28 1998 01:15:09\n"
                        "VMS File System for Application(dynamic work alloc) ";
 const Uint32 buChLevel = 5;
 static Uint32 library_version = 0x98;
 Uint32 buInitializeFlag = 0;
 SYCHAIN buChID;
+#else
+const char buBuild[93] = {
+#include "shinobi/vmsapi/buBuild.inc"
+};
+/* the slot of Kaede's handlers that runs buExecServer */
+const Uint32 buHandlerNo = 20;
+static Uint32 library_version = {
+#include "shinobi/vmsapi/library_version.inc"
+};
+Uint32 buInitializeFlag = 0;
+#endif
 /* masks of drives, bit n for drive n, that buExecServer keeps. the first two
  * hold the drives ready at its previous call and at its latest */
 static Uint32 drives_last_ready;
@@ -27,6 +41,11 @@ void *buWorkTop;
 
 void buInterruptHandler(void *arg);
 Sint32 buConnect(Sint32 drive);
+#if REGION > REGION_JAPAN
+Sint32 buExitForce(void);
+/* kdapi's handler slots, which the Maple DMA end runs */
+void kdSetHandler(Uint32 no, void (*handler)(void));
+#endif
 
 /* buInit's handler on the Maple DMA end chain: run buExecServer */
 void buInterruptHandler(void *arg)
@@ -45,11 +64,17 @@ Sint32 buInit(Sint32 capacity, Sint32 drives, void *work, BU_INITCALLBACK func)
     drives_ready = 0;
     drives_to_mount = 0;
     drives_to_remove = 0;
+#if REGION <= REGION_JAPAN
     rfInitSystem(0);
     vmsfs_c_init(drives);
     result = vmsfs_init(capacity, drives, work);
     buChID = syChainAddHandler(SYD_CHAIN_EVENT_IML4_MPDMAE, buInterruptHandler,
                                buChLevel, NULL);
+#else
+    vmsfs_c_init(drives);
+    result = vmsfs_init(capacity, drives, work);
+    kdSetHandler(buHandlerNo, buExecServer);
+#endif
     if (result == BUD_ERR_OK && func != NULL) {
         func();
     }
@@ -63,23 +88,43 @@ void buDisableServer(void)
     Sint32 mask = get_imask();
 
     set_imask(IMASK_ALL);
+#if REGION <= REGION_JAPAN
     syChainDeleteHandler(buChID);
+#else
+    kdSetHandler(buHandlerNo, NULL);
+#endif
     set_imask(mask);
 }
 
+#if REGION > REGION_JAPAN
+Sint32 buExitForce(void)
+{
+    buInitializeFlag = false;
+    kdSetHandler(buHandlerNo, NULL);
+    vmsfs_c_exit();
+    return vmsfs_exit();
+}
+
+#endif
 Sint32 buExit(void)
 {
     Sint32 drive;
 
+#if REGION <= REGION_JAPAN
     buInitializeFlag = false;
+#endif
     for (drive = 0; drive < VMSFS_DRIVES; ++drive) {
         if (vmsfs_c_getstate(drive) != BUD_STAT_READY) {
             return BUD_ERR_BUSY;
         }
     }
+#if REGION <= REGION_JAPAN
     syChainDeleteHandler(buChID);
     vmsfs_c_exit();
     return vmsfs_exit();
+#else
+    return buExitForce();
+#endif
 }
 
 void buExecServer(void)

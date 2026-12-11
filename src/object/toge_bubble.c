@@ -1,27 +1,39 @@
+#if REGION <= REGION_JAPAN
 /* spikes and bubbles. O TOGE is a grid of spikes that rise out of their
  * holes and sink back, over and over. under water, O BUBBLE lets go a big
  * bubble at once and then every 601 steps. a player who touches one takes
  * a breath from it. O BUBBLES lets out a stream of small ones */
+#else
+/* spikes. O TOGE is a grid of spikes that rise out of their holes and sink
+ * back, over and over. the bubbles that once shared this file are
+ * bubble.c's: in US they are an object of their own */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <stdlib.h>
 
 #include "collision/collision.h"
 #include "collision/ground.h"
+#if REGION <= REGION_JAPAN
 #include "collision/mesh.h"
 #include "collision/polygon.h"
+#endif
 #include "collision/world.h"
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "draw/model.h"
+#if REGION <= REGION_JAPAN
 #include "object/common.h"
+#endif
 #include "object/helpers.h"
 #include "object/models.h"
 #include "object/placement.h"
 #include "object/toge_bubble.h"
 #include "player/player.h"
+#if REGION <= REGION_JAPAN
 #include "system/frame.h"
 #include "system/math.h"
+#endif
 #include "system/task.h"
 #include "system/texlists.h" /* NOLINT(misc-include-cleaner) */
 #include "system/texture.h"
@@ -229,6 +241,7 @@ static void toge_draw_grid(struct task_work *work)
     draw_attr_restore();
 }
 
+#if REGION <= REGION_JAPAN
 #define BIG_BUBBLE_STEPS 600
 /* the most a bubble lives: frames for a small one, which moves only on a
  * frame's first step, and steps for a big one */
@@ -1359,3 +1372,5 @@ static void bubble_ripple_draw(struct task *task)
 static void bubble_ripple_destroy(struct task *task)
 {
 }
+
+#endif

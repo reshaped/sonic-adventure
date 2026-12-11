@@ -39,6 +39,9 @@
 #define FB_CLIP_Y 0x06c
 #define BACKGROUND_DEPTH 0x088
 #define BACKGROUND_TAG 0x08c
+#if REGION > REGION_JAPAN
+#define TEXTURE_CONTROL 0x0e4
+#endif
 #define TA_OL_BASE 0x124
 #define TA_ISP_BASE 0x128
 #define TA_OL_LIMIT 0x12c
@@ -237,7 +240,12 @@ struct render_target kmiTextureRenderParam;
 void kmiSetOpaqueDummy(void)
 {
     KMDWORD address = (KMDWORD)kmiCurrentVertexBuff[KM_OPAQUE_POLYGON];
+#if REGION <= REGION_JAPAN
     unsigned char *block = (unsigned char *)&kmiDummyOpaque;
+#else
+    /* @hack redundant: register on block */
+    register unsigned char *block = (unsigned char *)&kmiDummyOpaque;
+#endif
     KMDWORD queue;
     int n;
 
@@ -579,6 +587,7 @@ void kmiInitRenderer(void)
 /* make dc takes these from engine/dc/owner.c too */
 #ifdef NONMATCHING
 #else
+#if REGION <= REGION_JAPAN
 KMSTATUS kmRender(void)
 {
     PKMDWORD volatile *start[LISTS];
@@ -872,6 +881,178 @@ KMSTATUS kmRender(void)
     kmiFlipVertexBuffer(vertex_bank);
     return KMSTATUS_SUCCESS;
 }
+#else
+/* record list's size in bytes, and end it with an end-of-list parameter,
+ * whose control word alone is written */
+#define CLOSE_LIST(list)                                                       \
+    {                                                                          \
+        *size[list] = (kmiCurrentVertexBuff[list] - *start[list]) * 4;         \
+        kmiMemCopy4(kmiCurrentVertexBuff[list], (void *)&list_end, 4);         \
+        kmiCurrentVertexBuff[list] += END_OF_LIST / 4;                         \
+    }
+#define UPDATE_LIST_MAX(list)                                                  \
+    if (*size[list] > kmiIntStatisticData.list_max[list]) {                    \
+        kmiIntStatisticData.list_max[list] = *size[list];                      \
+    }
+/* leave list only header, then the end-of-list word */
+#define EMPTY_LIST(list)                                                       \
+    {                                                                          \
+        kmiMemCopy4(*start[list], &header, sizeof(header));                    \
+        kmiMemCopy4(*start[list] + (sizeof(header) / 4), (void *)&list_end,    \
+                    4);                                                        \
+        *size[list] = sizeof(header);                                          \
+    }
+
+KMSTATUS kmRender(void)
+{
+    /* @hack type: the entries reached through plain views, where volatile
+     * ones would do */
+    PKMDWORD *start[LISTS];
+    KMDWORD *size[LISTS];
+    struct list_header header;
+    KMDWORD *control;
+    KMDWORD *queue;
+    /* @hack redundant: register on slot */
+    register KMDWORD slot;
+    /* @hack spelling: opaque and translucent_modifier, through which the two
+     * lists' starts are stored, where start[] would do */
+    PKMDWORD **opaque;
+    PKMDWORD **translucent_modifier;
+    int i;
+    int j;
+
+    /* @hack redundant: a discarded read of start. SHC 5.1 then deals j in
+     * R9, #9 in R4, temp in R5 and temp in R7, as the image does at
+     * 0x8c642440; without it, 4 of 631 words differ */
+    (void)start;
+    header = empty_header;
+    if ((kmiDeviceExtension.capabilities & KMI_CAP_DUMMY_OPAQUE) &&
+        kmiDeviceExtension.opaque_opb && kmiDeviceExtension.translucent_opb &&
+        kmiDeviceExtension.presort) {
+        kmiSetOpaqueDummy();
+    }
+    slot = kmiDeviceExtension.write_slot;
+    start[KM_OPAQUE_POLYGON] = (PKMDWORD *)&STARTS.opaque[slot];
+    opaque = &start[KM_OPAQUE_POLYGON];
+    start[KM_OPAQUE_MODIFIER] = (PKMDWORD *)&STARTS.opaque_modifier[slot];
+    start[KM_TRANS_POLYGON] = (PKMDWORD *)&STARTS.translucent[slot];
+    start[KM_TRANS_MODIFIER] = (PKMDWORD *)&STARTS.translucent_modifier[slot];
+    start[KM_PUNCHTHROUGH_POLYGON] = (PKMDWORD *)&STARTS.punchthrough[slot];
+    size[KM_OPAQUE_POLYGON] = (KMDWORD *)&SIZES.opaque[slot];
+    size[KM_OPAQUE_MODIFIER] = (KMDWORD *)&SIZES.opaque_modifier[slot];
+    size[KM_TRANS_POLYGON] = (KMDWORD *)&SIZES.translucent[slot];
+    size[KM_TRANS_MODIFIER] = (KMDWORD *)&SIZES.translucent_modifier[slot];
+    size[KM_PUNCHTHROUGH_POLYGON] = (KMDWORD *)&SIZES.punchthrough[slot];
+    **opaque = LIST_BASES->opaque;
+    *start[KM_OPAQUE_MODIFIER] = LIST_BASES->opaque_modifier;
+    translucent_modifier = &start[KM_TRANS_MODIFIER];
+    *start[KM_TRANS_POLYGON] = LIST_BASES->translucent;
+    **translucent_modifier = LIST_BASES->translucent_modifier;
+    *start[KM_PUNCHTHROUGH_POLYGON] = LIST_BASES->punchthrough;
+    if (kmiDeviceExtension.latency_model == KM_LATENCYMODEL_3V) {
+        for (i = 0; i < LISTS; i++) {
+            if (LIST_BIT(i) & kmiDeviceExtension.lists_used) {
+                CLOSE_LIST(i);
+            }
+        }
+        for (i = 0; i < LISTS; i++) {
+            if (!(LIST_BIT(i) & kmiDeviceExtension.lists_used)) {
+                *size[i] = 0;
+            }
+        }
+        for (i = 0, control = &header.control; i < LISTS; i++) {
+            if (LIST_BIT(i) & kmiDeviceExtension.lists_used) {
+                UPDATE_LIST_MAX(i);
+                if (*size[i] > kmiDeviceExtension.list_limit[i]) {
+                    for (j = 0; j < LISTS; j++) {
+                        if (LIST_BIT(j) & kmiDeviceExtension.lists_used) {
+                            *control =
+                                (*control & ~LIST_TYPE_MASK) | LIST_TYPE(j);
+                            /* @hack redundant: a store of ~LIST_TYPE_MASK
+                             * that never runs */
+                            if (0) {
+                                header.control = ~LIST_TYPE_MASK;
+                            }
+                            EMPTY_LIST(j);
+                        }
+                    }
+                    kmiFatalErrorEntry(KMI_FATAL_LIST_LIMIT);
+                    break;
+                }
+            }
+        }
+    } else if (kmiDeviceExtension.vertex_buffer_model & NOBUF) {
+        for (i = 0, control = &header.control; i < LISTS; i++) {
+            if ((KMDWORD)i != kmiDeviceExtension.vertex_buffer_list) {
+                if (LIST_BIT(i) & kmiDeviceExtension.lists_used) {
+                    CLOSE_LIST(i);
+                    UPDATE_LIST_MAX(i);
+                    if (*size[i] > kmiDeviceExtension.list_limit[i]) {
+                        for (j = 0; j < LISTS; j++) {
+                            if ((KMDWORD)j !=
+                                    kmiDeviceExtension.vertex_buffer_list &&
+                                (LIST_BIT(j) & kmiDeviceExtension.lists_used)) {
+                                *control =
+                                    (*control & ~LIST_TYPE_MASK) | LIST_TYPE(j);
+                                EMPTY_LIST(j);
+                            } else {
+                                *size[j] = 0;
+                            }
+                        }
+                        kmiFatalErrorEntry(KMI_FATAL_LIST_LIMIT);
+                        break;
+                    }
+                } else {
+                    *size[i] = 0;
+                }
+            }
+        }
+        if (kmiCurrentVertexBuff[kmiDeviceExtension.vertex_buffer_list] ==
+            *start[kmiDeviceExtension.vertex_buffer_list]) {
+            QACR0 = QACR_AREA(TA_INPUT);
+            QACR1 = QACR_AREA(TA_INPUT);
+            control = &header.control;
+            *control = (*control & ~LIST_TYPE_MASK) |
+                       LIST_TYPE(kmiDeviceExtension.vertex_buffer_list &
+                                 LIST_TYPE_BITS);
+            queue = (KMDWORD *)(((KMDWORD)kmiCurrentVertexBuff
+                                     [kmiDeviceExtension.vertex_buffer_list] &
+                                 SQ_ADDRESS) |
+                                SQ_BASE);
+            kmiMemCopy4(queue, &header, sizeof(header));
+            prefetch(queue);
+        }
+    } else {
+        kmQueryFinishFlushVertexBuffer();
+        for (i = 0, control = &header.control; i < LISTS; i++) {
+            CLOSE_LIST(i);
+            if (!(LIST_BIT(i) & kmiDeviceExtension.lists_used)) {
+                *size[i] = 0;
+            }
+            if (LIST_BIT(i) & kmiDeviceExtension.lists_used) {
+                UPDATE_LIST_MAX(i);
+                if (*size[i] > kmiDeviceExtension.list_limit[i]) {
+                    for (j = 0; j < LISTS; j++) {
+                        if (LIST_BIT(j) & kmiDeviceExtension.lists_used) {
+                            *control =
+                                (*control & ~LIST_TYPE_MASK) | LIST_TYPE(j);
+                            EMPTY_LIST(j);
+                        } else {
+                            *size[j] = 0;
+                        }
+                    }
+                    kmiFatalErrorEntry(KMI_FATAL_LIST_LIMIT);
+                    break;
+                }
+            }
+        }
+    }
+    render_direct = 0;
+    vertex_bank = (vertex_bank + 1) & 1;
+    kmiFlipVertexBuffer(vertex_bank);
+    return KMSTATUS_SUCCESS;
+}
+#endif
 
 /* have each kmFlipFrameBuffer until the next kmRender or kmRenderTexture send
  * no lists, and give the tile accelerator the new write slot. kmRenderDirect
@@ -890,6 +1071,7 @@ KMSTATUS kmRenderDirect(void)
  * KM_LATENCYMODEL_2V sends it after vertex_buffer_list's list */
 static const KMDWORD texture_list_end = 0x00000000;
 
+#if REGION <= REGION_JAPAN
 KMSTATUS kmRenderTexture(PKMSURFACEDESC pTextureSurface)
 {
     KMDWORD saved_clip_y;
@@ -1082,6 +1264,202 @@ KMSTATUS kmRenderTexture(PKMSURFACEDESC pTextureSurface)
     kmiDeviceExtension.stack_pointer = stack;
     return KMSTATUS_SUCCESS;
 }
+#else
+KMSTATUS kmRenderTexture(PKMSURFACEDESC pTextureSurface)
+{
+    /* @hack redundant: 32 bytes of frame that no instruction reads or
+     * writes, of a type unknown */
+    KMBYTE unk_18[32];
+    KMDWORD saved_clip_y;
+    KMDWORD saved_clip_x;
+    KMDWORD saved_tag;
+    KMDWORD *queue;
+    /* @hack redundant: register on slot */
+    register KMDWORD slot;
+    KMDWORD bank;
+    volatile unsigned char *start;
+    volatile unsigned char *size;
+    KMUINT32 list;
+    KMSTATUS status;
+    int timeout;
+    KMDWORD stack;
+
+    status = set_texture_render_format(pTextureSurface);
+    if (status != KMSTATUS_SUCCESS) {
+        kmiFlipVertexBuffer(vertex_bank);
+        return status;
+    }
+    /* a stride surface takes its line from TEXTURE_CONTROL's stride field,
+     * in units of 32 texels */
+    if (pTextureSurface->fSurfaceFlags & KM_SURFACEFLAGS_STRIDE) {
+        kmiTextureRenderParam.stride =
+            ((kmiReadRegister(TEXTURE_CONTROL) & 0x1f) << 5) << 4 >> 6;
+    } else {
+        kmiTextureRenderParam.stride = pTextureSurface->u0.Width << 4 >> 6;
+    }
+    kmiTextureRenderParam.address =
+        (KMDWORD)pTextureSurface->pSurface | FB_WRITE_TEXTURE;
+    slot = kmiDeviceExtension.write_slot;
+    bank = slot & 1;
+    start = START_CURSOR(slot);
+    size = SIZE_CURSOR(slot);
+    if (kmiDeviceExtension.latency_model == KM_LATENCYMODEL_3V) {
+        kmiDeviceExtension.vsync_count = 0;
+        timeout = 0;
+        while (kmiDeviceExtension.ta_busy != 0) {
+            RUN_WAIT_VSYNC();
+            if (kmiDeviceExtension.vsync_count >
+                *(&kmiDeviceExtension.vertex_timeout)) {
+                timeout = 1;
+                break;
+            }
+        }
+        if (timeout) {
+            kmiDeviceExtension.texture_render = 0;
+            kmiDeviceExtension.ta_busy = 0;
+            kmiFlipVertexBuffer(vertex_bank);
+            return (KMSTATUS)-1;
+        }
+    }
+    STARTS.opaque[slot] = kmiVertexBuff[KM_OPAQUE_POLYGON];
+    STARTS.opaque_modifier[slot] = kmiVertexBuff[KM_OPAQUE_MODIFIER];
+    STARTS.translucent[slot] = kmiVertexBuff[KM_TRANS_POLYGON];
+    STARTS.translucent_modifier[slot] = kmiVertexBuff[KM_TRANS_MODIFIER];
+    STARTS.punchthrough[slot] = kmiVertexBuff[KM_PUNCHTHROUGH_POLYGON];
+    for (list = 0; list < LISTS; list++) {
+        SIZE_AT(size) = (kmiCurrentVertexBuff[list] - START_AT(start)) * 4;
+        if (kmiDeviceExtension.latency_model == KM_LATENCYMODEL_3V ||
+            list != kmiDeviceExtension.vertex_buffer_list) {
+            if (LIST_BIT(list) & kmiDeviceExtension.lists_used) {
+                kmiMemCopy4(kmiCurrentVertexBuff[list],
+                            (void *)&texture_list_end, 4);
+                kmiCurrentVertexBuff[list] += END_OF_LIST / 4;
+                if (SIZE_AT(size) > kmiDeviceExtension.list_limit[list]) {
+                    kmiFatalErrorEntry(KMI_FATAL_LIST_LIMIT);
+                }
+            }
+        }
+        size += sizeof kmiDeviceExtension.list_size[0];
+        start += sizeof kmiDeviceExtension.list_start.row[0];
+    }
+    saved_tag = kmiDeviceExtension.background_tag;
+    kmiDeviceExtension.vsync_count = 0;
+    timeout = 0;
+    while (kmiDeviceExtension.render_busy != 0) {
+        RUN_WAIT_VSYNC();
+        if (kmiDeviceExtension.vsync_count >
+            *(&kmiDeviceExtension.render_timeout)) {
+            timeout = 1;
+            break;
+        }
+    }
+    if (timeout) {
+        kmiDeviceExtension.ta_busy = 0;
+        kmiFlipVertexBuffer(vertex_bank);
+        return (KMSTATUS)-1;
+    }
+    kmiDeviceExtension.texture_render = 1;
+    kmiDeviceExtension.ta_busy = 1;
+    if (kmiDeviceExtension.latency_model == KM_LATENCYMODEL_3V) {
+        kmiWriteRegister(SOFT_RESET, RESET_TA);
+        kmiWriteRegister(SOFT_RESET, 0);
+        kmiWriteRegister(TA_OL_BASE, kmiDeviceExtension.ta_bank[bank].ol_base);
+        kmiWriteRegister(TA_OL_LIMIT,
+                         kmiDeviceExtension.ta_bank[bank].ol_limit);
+        kmiWriteRegister(TA_ISP_BASE,
+                         kmiDeviceExtension.ta_bank[bank].isp_base);
+        kmiWriteRegister(TA_ISP_LIMIT,
+                         kmiDeviceExtension.ta_bank[bank].isp_limit);
+        kmiWriteRegister(TA_NEXT_OPB_INIT,
+                         kmiDeviceExtension.ta_bank[bank].next_opb_init);
+        kmiWriteRegister(TA_LIST_INIT, 0x80000000);
+        kmiReadRegister(TA_LIST_INIT);
+    }
+    kmiDeviceExtension.vsync_count = 0;
+    timeout = 0;
+    while (kmiDeviceExtension.render_busy != 0) {
+        RUN_WAIT_VSYNC();
+        if (kmiDeviceExtension.vsync_count >
+            *(&kmiDeviceExtension.render_timeout)) {
+            timeout = 1;
+            break;
+        }
+    }
+    if (timeout) {
+        kmiDeviceExtension.texture_render = 0;
+        kmiFlipVertexBuffer(vertex_bank);
+        return (KMSTATUS)-2;
+    }
+    kmiDeviceExtension.ta_slot = slot;
+    kmiDeviceExtension.lists_sent = kmiDeviceExtension.lists_used;
+    kmiDeviceExtension.lists_done = 0;
+    if (kmiDeviceExtension.latency_model == KM_LATENCYMODEL_3V) {
+        kmiReqRestOfDMA(NO_LIST);
+    } else {
+        QACR0 = QACR_AREA(TA_INPUT);
+        QACR1 = QACR_AREA(TA_INPUT);
+        queue = (KMDWORD *)(((KMDWORD)kmiCurrentVertexBuff
+                                 [kmiDeviceExtension.vertex_buffer_list] &
+                             SQ_ADDRESS) |
+                            SQ_BASE);
+        kmiMemCopy4(queue, (void *)&texture_list_end, 4);
+        prefetch(queue);
+        kmiReqRestOfDMA(kmiDeviceExtension.vertex_buffer_list);
+    }
+    saved_clip_x = kmiDeviceExtension.fb_clip_x;
+    saved_clip_y = kmiDeviceExtension.fb_clip_y;
+    kmSetPixelClipping(
+        0, 0,
+        pTextureSurface->u0.Width > kmiDeviceExtension.display_width
+            ? kmiDeviceExtension.display_width
+            : pTextureSurface->u0.Width,
+        pTextureSurface->u1.Height > kmiDeviceExtension.display_height
+            ? kmiDeviceExtension.display_height
+            : pTextureSurface->u1.Height);
+    kmiTextureRenderParam.clip_x = kmiDeviceExtension.fb_clip_x;
+    kmiTextureRenderParam.clip_y = kmiDeviceExtension.fb_clip_y;
+    kmiDeviceExtension.fb_clip_x = saved_clip_x;
+    kmiDeviceExtension.fb_clip_y = saved_clip_y;
+    kmiStartRenderTextureEntry(&kmiTextureRenderParam);
+    kmiDeviceExtension.background_tag = saved_tag;
+    kmiFlipVertexBuffer(vertex_bank);
+    if (kmiDeviceExtension.latency_model == KM_LATENCYMODEL_2V) {
+        kmiDeviceExtension.vsync_count = 0;
+        timeout = 0;
+        while (kmiDeviceExtension.render_busy != 0) {
+            RUN_WAIT_VSYNC();
+            if (kmiDeviceExtension.vsync_count >
+                *(&kmiDeviceExtension.render_timeout)) {
+                timeout = 1;
+                break;
+            }
+        }
+        if (timeout) {
+            kmiDeviceExtension.texture_render = 0;
+            return (KMSTATUS)-3;
+        }
+        kmiWriteRegister(SOFT_RESET, RESET_TA);
+        kmiWriteRegister(SOFT_RESET, 0);
+        kmiWriteRegister(TA_OL_BASE, kmiDeviceExtension.ta_bank[bank].ol_base);
+        kmiWriteRegister(TA_OL_LIMIT,
+                         kmiDeviceExtension.ta_bank[bank].ol_limit);
+        kmiWriteRegister(TA_ISP_BASE,
+                         kmiDeviceExtension.ta_bank[bank].isp_base);
+        kmiWriteRegister(TA_ISP_LIMIT,
+                         kmiDeviceExtension.ta_bank[bank].isp_limit);
+        kmiWriteRegister(TA_NEXT_OPB_INIT,
+                         kmiDeviceExtension.ta_bank[bank].next_opb_init);
+        kmiWriteRegister(TA_LIST_INIT, 0x80000000);
+        kmiReadRegister(TA_LIST_INIT);
+    }
+    render_direct = 0;
+    /* @hack implicit: stack, which no assignment reaches, is R15, the stack
+     * pointer, which the image stores */
+    /* NOLINTNEXTLINE(clang-diagnostic-uninitialized) */
+    kmiDeviceExtension.stack_pointer = stack;
+    return KMSTATUS_SUCCESS;
+}
+#endif
 
 /* once the tile accelerator and then the renderer are idle, render ta_slot's
  * bank into surface as kmRenderTexture renders into one. after the render,
@@ -1224,6 +1602,7 @@ KMSTATUS kmRenderTextureDirect(PKMSURFACEDESC surface)
  * fb_start[vertex_bank] shifted left by 3. the result is KMSTATUS_SUCCESS, or
  * KMSTATUS_INVALID_TEXTURE_TYPE for another display format, with surface
  * unwritten */
+#if REGION <= REGION_JAPAN
 KMSTATUS kmSetFramebufferTexture(PKMSURFACEDESC surface)
 {
     KMINT32 width;
@@ -1279,6 +1658,63 @@ KMSTATUS kmSetFramebufferTexture(PKMSURFACEDESC surface)
         (PKMDWORD)(kmiDeviceExtension.fb_start[vertex_bank] << 3);
     return KMSTATUS_SUCCESS;
 }
+#else
+KMSTATUS kmSetFramebufferTexture(PKMSURFACEDESC surface)
+{
+    KMINT32 width;
+    KMINT32 height;
+
+    if (kmiDeviceExtension.video_mode == KM_VGA) {
+        width = 640;
+        height = 480;
+    } else {
+        if (kmiDeviceExtension.display_mode & KM_DSPMODE_WIDTH_640) {
+            width = 640;
+        } else {
+            width = 320;
+        }
+        if (kmiDeviceExtension.display_mode & KM_DSPMODE_HEIGHT_480) {
+            height = 480;
+        } else {
+            height = 240;
+        }
+    }
+    switch (kmiDeviceExtension.bpp) {
+    case KM_DSPBPP_ARGB1555:
+        surface->BitDepth = KMI_BITDEPTH_16;
+        surface->PixelFormat = KM_PIXELFORMAT_ARGB1555;
+        break;
+    case KM_DSPBPP_RGB565:
+        surface->BitDepth = KMI_BITDEPTH_16;
+        surface->PixelFormat = KM_PIXELFORMAT_RGB565;
+        break;
+    case KM_DSPBPP_RGB555:
+        surface->BitDepth = KMI_BITDEPTH_16;
+        surface->PixelFormat = KM_PIXELFORMAT_ARGB1555;
+        break;
+    /* @hack redundant: case labels for two formats the default covers, whose
+     * tests the image makes (CMP/EQ #4,R0 and CMP/EQ #5,R0 at 0x8c61fabe and
+     * 0x8c61fac2); without them, 41 of 70 words differ and kmResetPointer
+     * starts 32 bytes early */
+    case KM_DSPBPP_ARGB8888:
+    case KM_DSPBPP_RGB888:
+    default:
+        return KMSTATUS_INVALID_TEXTURE_TYPE;
+        /* @hack redundant: a break after the return, which SHC deletes, but
+         * which leaves R2 for the type's 2 (MOV #2,R2 at 0x8c61fb18); without
+         * it, R2 and R3 swap and 7 of 70 words differ */
+        break;
+    }
+    surface->SurfaceType = KM_SURFACETYPE_TEXTURE;
+    surface->u0.USize = 1024;
+    surface->u1.VSize = 1024;
+    surface->uSize.dwTextureSize = width * height * 2;
+    surface->fSurfaceFlags = KM_SURFACEFLAGS_STRIDE;
+    surface->pSurface =
+        (PKMDWORD)(kmiDeviceExtension.fb_start[vertex_bank] << 3);
+    return KMSTATUS_SUCCESS;
+}
+#endif
 
 /* make dc takes this from engine/dc/owner.c too */
 #ifdef NONMATCHING

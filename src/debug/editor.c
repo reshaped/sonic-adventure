@@ -1,10 +1,18 @@
+#if REGION <= REGION_JAPAN
 /* the set editor, which adds an act's objects to its set at a cursor, and
  * takes them out */
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
 #include <stdio.h>
+#else
+/* the set editor, which the Japanese release had add an act's objects to its
+ * set at a cursor and take them out. US 1.005 ships without it: its task
+ * runs an empty step, so it never opens, and it holds no task */
+#include <sg_xpt.h>
+#endif
 
+#if REGION <= REGION_JAPAN
 #include "camera/camera.h"
 #include "collision/polygon.h"
 #include "collision/world.h"
@@ -14,8 +22,12 @@
 #include "player/player.h"
 #include "stage/stage.h"
 #include "system/pad.h"
+#else
+#include "debug/editor.h"
+#endif
 #include "system/task.h"
 
+#if REGION <= REGION_JAPAN
 /* the objects the editor can hold at once: the place mode's one, or the
  * multi mode's row */
 #define OBJECT_SLOTS 16
@@ -38,6 +50,7 @@
 #define NEAR(value, delta)                                                     \
     ((value) / (delta) > 0.9F && (value) / (delta) < 1.1F)
 
+#endif
 enum editor_mode {
     EDITOR_INIT = 0,
     EDITOR_CLOSED = 1,
@@ -47,7 +60,11 @@ enum editor_mode {
     EDITOR_CLOSING = 5
 };
 
+#if REGION <= REGION_JAPAN
 /* ACT MODE on the console: what the pad does */
+#else
+/* ACT MODE on the console: what the pad did */
+#endif
 enum act_mode {
     ACT_PLACE, /* one object at the cursor */
     ACT_MULTI, /* a row of objects */
@@ -55,9 +72,14 @@ enum act_mode {
     ACT_MODES
 };
 
+#if REGION <= REGION_JAPAN
 /* SUB MODE on the console: what the axis buttons edit */
+#else
+/* SUB MODE on the console: what the axis buttons edited */
+#endif
 enum sub_mode { SUB_POSITION, SUB_ROTATION, SUB_SCALE, SUB_MODES };
 
+#if REGION <= REGION_JAPAN
 static void editor_step(struct task *task);
 static void editor_destroy(struct task *task);
 static void editor_reset(void);
@@ -89,11 +111,18 @@ static const char sub_names[SUB_MODES][15] = {"POSITION", "ROTATION", "SCALE"};
 Sint16 edit_mode = 0;
 /* editor_reset sets dat_8c1b1844, dat_8c1b1848 and dat_8c1b184c, and
  * nothing reads them */
+#else
+Sint16 edit_mode = 0;
+/* the Japanese release's editor_reset set dat_8c1b1844, dat_8c1b1848 and
+ * dat_8c1b184c, and nothing read them. in US nothing reads or writes them,
+ * nor the rest of the editor's settings below */
+#endif
 static int dat_8c1b1844 = 1;
 static int dat_8c1b1848 = 0;
 static int dat_8c1b184c = 0;
 static Sint16 act_mode = ACT_PLACE;
 static Sint16 sub_mode = SUB_POSITION;
+#if REGION <= REGION_JAPAN
 /* nothing reads or writes dat_8c1b1854 or dat_8c1b1858 */
 static Uint32 dat_8c1b1854 = 0;
 static Uint32 dat_8c1b1858 = 1;
@@ -170,14 +199,25 @@ static Float move_speed = 1.0F;
 static Sint16 kind_repeat = 0;
 /* the count of print_angle calls, which times the hex digit's blink */
 static Sint16 angle_blink_count = 0;
+#else
+static Uint32 dat_8c1b1854 = 0;
+static Uint32 dat_8c1b1858 = 1;
+/* TRUE while the editor added to the common set, FALSE while it added to
+ * the player-dependent one */
+static Bool common_set = TRUE;
+Sint16 editor_kind = 0;
+#endif
 
 struct task_work *editor_work;
+#if REGION <= REGION_JAPAN
 /* the tasks the editor holds, each with a placement and set entry of its
  * own */
 static struct task *slot_tasks[OBJECT_SLOTS];
 static struct set_entry slot_entries[OBJECT_SLOTS];
 static struct placement slot_placements[OBJECT_SLOTS];
+#endif
 
+#if REGION <= REGION_JAPAN
 static void editor_step(struct task *task)
 {
     struct task_work *work;
@@ -1079,7 +1119,15 @@ static void edit_angles(Angle value[3], struct angles *to)
         to->z = value[2];
     }
 }
+#else
+/* the editor task's step, which does nothing: its work's mode stays
+ * EDITOR_INIT and editor_work null */
+static void editor_step(struct task *task)
+{
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 Bool placement_editing(struct task *task)
 {
     Sint16 i;
@@ -1091,7 +1139,15 @@ Bool placement_editing(struct task *task)
     }
     return FALSE;
 }
+#else
+/* no task is ever the editor's */
+Bool placement_editing(struct task *task)
+{
+    return FALSE;
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 /* set PLACEMENT_ACTIVE on every placement, so each is placed again
  * whenever its task isn't live */
 static void activate_placements(void)
@@ -1216,4 +1272,31 @@ int editor_request_open(void)
     }
     return 0;
 }
+#endif
+#else
+#ifdef NONMATCHING
+/* this side leaves the set editor out of the ports. nothing calls
+ * editor_create or editor_request_open, in the shipped game or the ports.
+ * edit_mode stays 0 and editor_work null, as they do in the shipped game */
+#else
+void editor_create(void)
+{
+    task_create(TASK_WORK, 1, editor_step);
+}
+
+int editor_request_open(void)
+{
+    if (editor_work == NULL) {
+        return -1;
+    }
+    switch (editor_work->mode) {
+    case EDITOR_CLOSED:
+        editor_work->mode = EDITOR_OPENING;
+        break;
+    case EDITOR_CLOSING:
+        return -1;
+    }
+    return 0;
+}
+#endif
 #endif

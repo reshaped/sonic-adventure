@@ -1,0 +1,71 @@
+# EV000D.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev000d_head
+0x0cb80020  ev000d_hide_sonic
+0x0cb8003a  ev000d_show_sonic
+0x0cb8004a  ev000d_script
+0x0cb80be0  find_slot
+0x0cb80c00  event_move
+0x0cb80d20  event_move_turn_degrees
+0x0cb80ebc  event_move_turn
+0x0cb81020  event_follow
+0x0cb810dc  event_follow_turn
+0x0cb811e2  event_follow_angles
+0x0cb812e0  event_follow_facing
+0x0cb81408  event_follow_weld0
+0x0cb814b2  event_follow_weld1
+0x0cb81580  event_move_stop
+0x0cb815de  event_move_stop_all
+0x0cb81628  event_mover_init
+0x0cb81660  event_mover_step
+0x0cb81e02  event_mover_draw
+0x0cb81e06  event_mover_destroy
+0x0cb81e40  event_fade_draw
+0x0cb81ef4  event_fade_step
+0x0cb81f16  event_fade_destroy
+0x0cb81f1a  event_fade_init
+0x0cb81f28  event_fade_create
+0x0cb81f82  event_fade_set_speed
+0x0cb81fe0  event_fade_set_alpha
+0x0cb81fe8  event_fade_set_color
+0x0cb81ff8  event_fade_set_depth
+0x0cb82000  event_sound_destroy
+0x0cb82010  event_sound_step
+0x0cb820b2  event_sound_hold
+0x0cb82112  event_sound_move_volume
+0x0cb82138  event_sound_move_pan
+0x0cb8215e  event_sound_move_pitch
+0x0cb821e0  event_sound_init
+0x0cb82208  event_sound_stop_all
+0x0cb82266  event_sound_start
+0x0cb822a6  event_sound_stop
+0x0cb822e6  event_sound_fade_volume
+0x0cb82340  event_sound_fade_pan
+0x0cb8236c  event_sound_fade_pitch
+0x0cb82398  event_sound_play
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev000d/script.c:C at +0x0: 0x0cb82330  ev000d_walk_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev000d/script.c:C at +0x624: 0x0cb82954  ev000d_walk
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev000d/script.c:C at +0x62c: 0x0cb8295c  ev000d_board_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev000d/script.c:C at +0x75c: 0x0cb82a8c  ev000d_board
+# retarget: unplaced, the database has no exact address for it (weak): 0x0cb83538  ev000d_tornado_path
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in events/ev000d/script.c:D at +0x0: 0x0cb83540  ev000d_tornado
+0x0cb83794  ev000d_tornado_sonic
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in events/ev000d/script.c:D at +0x8: 0x0cb83548  ev000d_fade
+0x0cb8379c  ev000d_textures
+0x0cb837b4  dat_0cb83568
+0x0cb84bd0  ev000d_sonic_action_0
+0x0cb85da4  ev000d_sonic_action_1
+0x0cb8692c  dat_0cb866e0
+0x0cb86dbc  ev000d_sonic_motion_2
+0x0cb86dc8  ev000d_sonic_action_2
+0x0cb86dd0  ev000d_tornado_textures
+0x0cb86ff8  ev000d_tornado_texlist
+0x0cb87000  dat_0cb86db4
+0x0cb94c14  ev000d_tornado_object
+0x0cb955d4  ev000d_tornado_action
+0x0cb955dc  event_movers
+0x0cb95604  event_fade_corners
+0x0cb95624  event_sound_count
+0x0cb95628  event_sounds
+0x0cb9562c  event_sound_next

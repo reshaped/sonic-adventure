@@ -1,5 +1,6 @@
 #include <multiprec.h>
 
+#if REGION <= REGION_JAPAN
 void _add(unsigned char *to, unsigned char *from, int n)
 {
     int sum;
@@ -16,3 +17,19 @@ void _add(unsigned char *to, unsigned char *from, int n)
         carry = sum / 256;
     }
 }
+#else
+/* the signature multiprec.h declares, with from not const */
+/* NOLINTNEXTLINE(readability-non-const-parameter) */
+void _add(unsigned char *to, unsigned char *from, int n)
+{
+    int i;
+    int sum;
+    int carry = 0;
+
+    for (i = n - 1; i >= 0; i--) {
+        sum = to[i] + from[i] + carry;
+        to[i] = (unsigned char)sum;
+        carry = sum / 256;
+    }
+}
+#endif

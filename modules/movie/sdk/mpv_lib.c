@@ -5,6 +5,15 @@
 
 #include "movie/sdk/mpv.h"
 
+#if REGION > REGION_JAPAN
+/* US 1.005's version and copyright, from the disc. _builtin_strcpy copies
+ * each byte for byte, so the stub build's texts fill their lengths */
+#define TEXT_FILLED
+#define TEXT_1_LENGTH 27
+#define TEXT_2_LENGTH 27
+#include "movie/sdk/mpv_lib/text.inc"
+
+#endif
 /* a decoder's stat: free, or handed out by MPV_Create */
 #define MPV_STAT_FREE 1
 #define MPV_STAT_USED 2
@@ -42,6 +51,9 @@
 struct mpv_work {
     char version[32];
     char copyright[32];
+#if REGION > REGION_JAPAN
+    Sint32 cond[MPV_COND_MAX]; /* the conditions MPV_Create gives */
+#endif
     Bool iix; /* the instruction cache ran in index mode at MPV_Init */
     Bool oix; /* the operand cache ran in index mode at MPV_Init */
     Uint8 *aux;
@@ -50,10 +62,17 @@ struct mpv_work {
     struct mpv_obj *obj;
 };
 
+#if REGION <= REGION_JAPAN
 /* the conditions MPV_Create gives a decoder, by MPV_COND_*, then MPV_GUARD */
 static const Sint32 mpvlib_default_cond[MPV_COND_MAX + 1] = {
     0, 1, 1, 0, 0, 0, 0, 0, MPV_GUARD,
 };
+#else
+/* the library's conditions at MPV_Init, by MPV_COND_*, then MPV_GUARD */
+static const Sint32 mpvlib_default_cond[MPV_COND_MAX + 1] = {
+    0, 1, 1, 0, 0, 1, 0, 0, MPV_GUARD,
+};
+#endif
 /* the library's record sizes; no source reads them, and nothing in MOVIE.BIN
  * refers to them */
 const Sint32 mpvlib_siz_mpvwork = sizeof(struct mpv_work);
@@ -82,6 +101,9 @@ static void mpvlib_InitObjTbl(void);
 static void mpvlib_InitObj(struct mpv_obj *mpv);
 static void mpvlib_InitWork(Sint32 nobj, void *work);
 static void mpvlib_InitDctPa(struct mpv_obj *mpv);
+#if REGION > REGION_JAPAN
+static void mpvlib_SetCondAll(Sint32 id, Sint32 value);
+#endif
 
 Sint32 MPV_Init(Sint32 nobj, void *work)
 {
@@ -229,6 +251,11 @@ static void mpvlib_InitObj(struct mpv_obj *mpv)
 void mpvlib_InitUseLib(struct mpv_ixa *ixa)
 {
     DCT_FzInit(ixa->dct);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a return at the function's end, which keeps ixa in the
+     * frame, ADD #-4,R15 and MOV.L R4,@R15 at 0x8ced82e4 */
+    return; /* NOLINT(readability-redundant-control-flow) */
+#endif
 }
 
 /* clear work, and lay it out: the decoders from its first 8 KB boundary, then
@@ -250,9 +277,16 @@ static void mpvlib_InitWork(Sint32 nobj, void *work)
     obj = work;
     aux = (Uint8 *)(obj + nobj);
     ixa = (struct mpv_ixa *)(aux + MPV_AUX_SIZE);
+#if REGION <= REGION_JAPAN
     /* SHC's intrinsic copies each literal inline, with no call */
     _builtin_strcpy(WORK->version, "MPV Version 1.01 1998-10-14");
     _builtin_strcpy(WORK->copyright, "Copyright (c) 1997,1998 CRI");
+#else
+    /* SHC's intrinsic copies each text inline, with no call */
+    _builtin_strcpy(WORK->version, TEXT_1);
+    _builtin_strcpy(WORK->copyright, TEXT_2);
+    UTY_MemcpyDword(WORK->cond, mpvlib_default_cond, MPV_COND_MAX);
+#endif
     WORK->aux = aux;
     WORK->ixa = ixa;
     WORK->nobj = nobj;
@@ -263,6 +297,7 @@ void MPV_Finish(void)
 {
 }
 
+#if REGION <= REGION_JAPAN
 struct mpv_obj *MPV_Create(void)
 {
     Sint32 nobj = WORK->nobj;
@@ -283,6 +318,27 @@ struct mpv_obj *MPV_Create(void)
     }
     return NULL;
 }
+#else
+struct mpv_obj *MPV_Create(void)
+{
+    Sint32 nobj = WORK->nobj;
+    struct mpv_obj *mpv = WORK->obj;
+    Sint32 i;
+
+    for (i = 0; i < nobj; i++, mpv++) {
+        if (mpv->stat == MPV_STAT_FREE) {
+            mpv->stat = MPV_STAT_USED;
+            mpv->unk_16c = 0;
+            UTY_MemcpyDword(mpv->cond, WORK->cond, MPV_COND_MAX);
+            MPVERR_InitErrInf(&mpv->err);
+            MPVCMC_InitObj(mpv);
+            mpvlib_InitDctPa(mpv);
+            return mpv;
+        }
+    }
+    return NULL;
+}
+#endif
 
 static void mpvlib_InitDctPa(struct mpv_obj *mpv)
 {
@@ -317,6 +373,7 @@ Sint32 MPV_Destroy(struct mpv_obj *mpv)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 MPV_SetCond(struct mpv_obj *mpv, Sint32 id, Sint32 value)
 {
     /* @hack spelling: a copy of mpv, which SHC keeps in R14 across
@@ -331,7 +388,44 @@ Sint32 MPV_SetCond(struct mpv_obj *mpv, Sint32 id, Sint32 value)
     hn->cond[id] = value;
     return 0;
 }
+#else
+Sint32 MPV_SetCond(struct mpv_obj *mpv, Sint32 id, Sint32 value)
+{
+    /* @hack spelling: a copy of mpv, which SHC keeps in R14 across
+     * MPVLIB_CheckHn, MOV R4,R14 at 0x8ced860a */
+    struct mpv_obj *hn = mpv;
+    Sint32 *cond;
 
+    if (hn == NULL) {
+        mpvlib_SetCondAll(id, value);
+        cond = WORK->cond;
+    } else {
+        if (MPVLIB_CheckHn(hn) != 0) {
+            return MPVERR_SetCode(NULL, MPV_ERR_SETCOND_HN);
+        }
+        cond = hn->cond;
+    }
+    cond[id] = value;
+    return 0;
+}
+#endif
+
+#if REGION > REGION_JAPAN
+/* set condition id of every decoder handed out */
+static void mpvlib_SetCondAll(Sint32 id, Sint32 value)
+{
+    Sint32 nobj = WORK->nobj;
+    struct mpv_obj *mpv = WORK->obj;
+    Sint32 i;
+
+    for (i = 0; i < nobj; i++, mpv++) {
+        if (mpv->stat == MPV_STAT_USED) {
+            mpv->cond[id] = value;
+        }
+    }
+}
+
+#endif
 Sint32 MPVLIB_CheckHn(struct mpv_obj *mpv)
 {
     mpvlib_mpvobj = mpv;

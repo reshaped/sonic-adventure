@@ -145,10 +145,18 @@ struct texture_cycle {
 /* act1_animate's and act2_animate's modes */
 enum animate_mode { ANIMATE_INIT, ANIMATE_RUN };
 
+#if REGION <= REGION_JAPAN
 /* scroll_uvs lowers the v of the first SCROLLED_UVS uvs of a model's first
  * meshset by UV_SCROLL each step */
 #define SCROLLED_UVS 96
 #define UV_SCROLL 8
+#else
+/* scroll_uvs lowers the v of the first SCROLLED_UVS uvs of a model's first
+ * meshset by UV_SCROLL each step, wrapping the scroll to UV_WRAP */
+#define SCROLLED_UVS 96
+#define UV_SCROLL 8
+#define UV_WRAP 0x1ff
+#endif
 
 /* past_act_step refreshes this sound on each step of PAST_KNUCKLES, so it
  * plays for as long as the act runs */
@@ -202,6 +210,11 @@ static struct texture_cycle cycles[2 * ACT_CYCLES] = {
 #include "adv03/past/cycles.inc"
 };
 
+#if REGION > REGION_JAPAN
+/* how far scroll_uvs has lowered the uvs' v, wrapped to UV_WRAP */
+static Sint16 uv_scroll = 0;
+
+#endif
 static NJS_TEXNAME sky_act1_textures[9] = {
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0}, {TEXT_3, 0, 0},
     {TEXT_4, 0, 0}, {TEXT_5, 0, 0}, {TEXT_6, 0, 0},
@@ -846,6 +859,7 @@ static void cycles_step(struct texture_cycle *cycle, int count)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void scroll_uvs(NJS_OBJECT *object)
 {
     NJS_COLOR *uv = object->model->meshsets->vertuv;
@@ -868,6 +882,38 @@ static void scroll_uvs(NJS_OBJECT *object)
         uv->tex.v -= UV_SCROLL;
     }
 }
+#else
+static void scroll_uvs(NJS_OBJECT *object)
+{
+    NJS_COLOR *uv;
+    int i;
+    Sint16 step;
+
+#ifdef NONMATCHING
+    /* the land draws object on a frame's first step, ahead of the task that
+     * scrolls it, so it shows the UVs as the step ahead of that one left
+     * them. a split frame is a frame of play shown as two pictures. its
+     * second follows the frame's last step, and would show the scroll the
+     * next first picture shows. present_found has it draw the UVs as this
+     * step finds them, so each picture shows the scroll a step on.
+     * cycles_step's textures hold for two steps or four, and show in as
+     * many pictures either way */
+    if (frame_split && frame_step != 0) {
+        present_found(object->model->meshsets->vertuv,
+                      SCROLLED_UVS * sizeof(NJS_COLOR));
+        present_found(&uv_scroll, sizeof(uv_scroll));
+    }
+#endif
+    /* lower the v by UV_SCROLL, but keep the scroll within UV_WRAP, so the
+     * v never runs out of its 16 bits */
+    step = ((Uint16)(uv_scroll - UV_SCROLL) & UV_WRAP) - uv_scroll;
+    uv_scroll += step;
+    uv = object->model->meshsets->vertuv;
+    for (i = 0; i < SCROLLED_UVS; i++, uv++) {
+        uv->tex.v += step;
+    }
+}
+#endif
 
 /* set black fog from 5000 to 8000 out, disabled until past_sky_draw enables
  * it after drawing the sky */

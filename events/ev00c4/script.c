@@ -11,12 +11,19 @@
 #include "shared/sound.h"
 #include "sound/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 #include "vmu/vibration.h"
 
 #define TEXT_1_LENGTH 21
 #define TEXT_2_LENGTH 9
 #define TEXT_3_LENGTH 46
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 21
+#define TEXT_5_LENGTH 12
+#endif
 #include "ev00c4/script/text.inc"
 
 /* @hack type: e102_stand_action declared as an array, which script.c passes by
@@ -36,6 +43,20 @@ static const struct event_pad_key ev00c4_fall_keys[282] = {
 static const struct event_pad_recording ev00c4_fall = {
     ev00c4_fall_keys, sizeof(ev00c4_fall_keys) / sizeof(ev00c4_fall_keys[0])};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00c4_japanese_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+static const char *ev00c4_english_messages[3] = {TEXT_4, TEXT_5, TEXT_5};
+static const char *ev00c4_french_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+static const char *ev00c4_spanish_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+/* EV00C4.PRS is the file US LE 1.002 shipped, linked before the other
+ * languages had texts: its table holds four arrays, not TEXT_LANGUAGES, the
+ * third and fourth showing Japan's texts, and the texture list follows it */
+static const char **ev00c4_messages[4] = {
+    ev00c4_japanese_messages, ev00c4_english_messages, ev00c4_french_messages,
+    ev00c4_spanish_messages};
+
+#endif
 void ev00c4_script(int phase)
 {
     switch (phase) {
@@ -102,18 +123,30 @@ void ev00c4_script(int phase)
         event_camera_set_ang(EVENT_EASE_LINEAR, 0, 0xff60, 0x87cb, 0);
         event_camera_set_pos(EVENT_EASE_LINEAR, 50, 74.21F, 10.93F, 671.18F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 50, 0xff60, 0xf8cb, 0);
+#if REGION <= REGION_JAPAN
         event_voice_play(1777);
         event_message_wait(0, TEXT_1);
         event_voice_play(1778);
         event_message_wait(0, TEXT_2);
+#else
+        event_voice_play(1772);
+        event_message_wait(0, ev00c4_messages[text_language][0]);
+        event_voice_play(1773);
+        event_message_wait(0, ev00c4_messages[text_language][1]);
+#endif
         event_play_action(event_get_player(0), &ev00c4_e102_action,
                           &e102_texlist, 1.0F, EVENT_REPEAT, 0);
         event_wait(30);
         event_camera_set_pos(EVENT_EASE_LINEAR, 50, 74.21F, 10.93F, 671.18F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 50, 0xff60, 0x87cb, 0);
         event_wait(30);
+#if REGION <= REGION_JAPAN
         event_voice_play(1779);
         event_message_wait(0, TEXT_3);
+#else
+        event_voice_play(1774);
+        event_message_wait(0, ev00c4_messages[text_language][2]);
+#endif
         event_wait(30);
         event_scanlines_kill();
         event_camera_set_pos(EVENT_EASE_LINEAR, 0, 81.52F, 23.55F, 621.34F);

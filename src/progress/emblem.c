@@ -9,6 +9,9 @@
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "draw/tree.h"
+#if REGION > REGION_JAPAN
+#include "event/play.h"
+#endif
 #include "hud/hud.h"
 #include "main.h"
 #include "object/placement.h"
@@ -420,11 +423,24 @@ static void emblem_destroy(struct task *task)
 void emblem_step(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the player through a local, which SHC stores at @R15
      * and loads back for the call (0x8c0acf64, 0x8c0acf68); passed directly,
      * 271 of 273 words differ */
+#else
+    /* @hack spelling: the player through a local, which SHC stores at @R15
+     * and loads back for the call (0x8c0a6e44, 0x8c0a6e48); passed directly,
+     * the function is 8 bytes short and 172 of 416 words differ */
+#endif
     Sint8 player;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: save_slot read and dropped, which keeps the ">"
+     * label in R12 and NJM_LOCATION(29, EDITOR_ROW_SCL_X) in R11 (MOV.L at
+     * 0x8c0a6bee, 0x8c0a6c04). without it, the two trade registers and 8 of
+     * 416 words differ */
+    (void)save_slot;
+#endif
     if (placement_try_leave(task)) {
         return;
     }
@@ -481,7 +497,15 @@ void emblem_step(struct task *task)
             } else if (work->scl.x >= 2.0F) {
                 VARS(work)->number += 2;
             } else if (work->scl.x >= 1.0F) {
+#if REGION <= REGION_JAPAN
                 VARS(work)->number += 1;
+#else
+                /* @hack spelling: number = number + 1, which keeps 1.0 in
+                 * FR13, 2.0 in FR15 and 3.0 in FR14 (0x8c0a6b9e to
+                 * 0x8c0a6baa). as number += 1, the three turn round and 14
+                 * of 416 words differ */
+                VARS(work)->number = VARS(work)->number + 1;
+#endif
             }
             if (emblem_check(&saves[save_slot], VARS(work)->number)) {
                 work->mode = EMBLEM_TAKEN;
@@ -641,6 +665,12 @@ static void show_count_step(struct task *task)
     if (hud_hidden < 0) {
         return;
     }
+#if REGION > REGION_JAPAN
+    if (event_in_control()) {
+        task_kill(task);
+        return;
+    }
+#endif
     switch (work->mode) {
     case SHOW_INIT:
         work->scale = 1.0F;
@@ -684,15 +714,24 @@ static void show_count_step(struct task *task)
         break;
     case SHOW_FADE:
         work->fade -= 0.025F;
+#if REGION <= REGION_JAPAN
         if (work->fade <= 0.0F) {
             pad_enable();
             task_kill(task);
             return;
         }
+#else
+        if (work->fade <= 0.0F || event_in_control()) {
+            pad_enable();
+            task_kill(task);
+            return;
+        }
+#endif
         break;
     case SHOW_HOLD:
         break;
     }
+#if REGION <= REGION_JAPAN
     sprite.tlist = &show_count_texlist;
     sprite.tanim = show_count_texanims;
     sprite.sx = work->scale;
@@ -733,6 +772,48 @@ static void show_count_step(struct task *task)
     color.a = 0.0F;
     njSetConstantMaterial(&color);
     hud_draw_number(&show_count_number);
+#else
+    if (frame_step == 0) {
+        sprite.tlist = &show_count_texlist;
+        sprite.tanim = show_count_texanims;
+        sprite.sx = work->scale;
+        sprite.sy = work->scale_y;
+        sprite.p.x = work->pos.x;
+        sprite.p.y = work->pos.y;
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        njSetTexture(&show_count_texlist);
+        quad->p = points;
+        quad->col = colors;
+        quad->tex = NULL;
+        quad->num = 4;
+        points[0].x = 0.0F;
+        points[0].y = 0.0F;
+        points[1].x = SCREEN_WIDTH;
+        points[1].y = 0.0F;
+        points[2].x = SCREEN_WIDTH;
+        points[2].y = SCREEN_HEIGHT;
+        points[3].x = 0.0F;
+        points[3].y = SCREEN_HEIGHT;
+        colors[0].color = colors[1].color = colors[2].color = colors[3].color =
+            0xbb080808;
+        njDrawPolygon2D(quad, 4, -1.15F, NJD_FILL | NJD_TRANSPARENT);
+        color.a = work->fade;
+        color.b = 1.0F;
+        color.g = 1.0F;
+        color.r = 1.0F;
+        njSetConstantMaterial(&color);
+        njDrawSprite2D(&sprite, 0, 0.0F, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+        njDrawSprite2D(&sprite, 1, 0.0F, NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+        color.b = 0.0F;
+        color.g = 0.0F;
+        color.r = 0.0F;
+        color.a = 0.0F;
+        njSetConstantMaterial(&color);
+        hud_draw_number(&show_count_number);
+    }
+#endif
 }
 
 static void show_count_destroy(struct task *task)
@@ -740,6 +821,7 @@ static void show_count_destroy(struct task *task)
     njReleaseTexture(&show_count_texlist);
 }
 
+#if REGION <= REGION_JAPAN
 struct task *emblem_start_count_display(void)
 {
     struct task *task;
@@ -758,3 +840,23 @@ struct task *emblem_start_count_display(void)
     }
     return NULL;
 }
+#else
+struct task *emblem_start_count_display(void)
+{
+    struct task *task;
+
+    /* @hack spelling: task assigned in the test, as in shine_create; assigned
+     * apart, SHC tests R14 after the copy and 2 of 43 words differ */
+    if ((task = task_create(TASK_WORK, 1, show_count_step)) != NULL) {
+        stream_destroy();
+        njLoadTexture(&show_count_texlist);
+        stream_reset();
+        WORK(task)->mode = SHOW_INIT;
+        WORK(task)->pos.x = SCREEN_MIDDLE_X;
+        WORK(task)->pos.y = 256.0F;
+        task->destructor = show_count_destroy;
+        return task;
+    }
+    return NULL;
+}
+#endif

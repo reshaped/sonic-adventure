@@ -121,10 +121,16 @@ void chaos7_column_step(struct task *task)
         task->destructor = column_destroy;
         break;
     case COLUMN_RISING:
+#if REGION <= REGION_JAPAN
         COLUMN_LOWER(work) += COLUMN_SPEED;
         if (COLUMN_LOWER(work) > 1.0F) {
             work->mode = COLUMN_STANDING;
         }
+#else
+        if ((COLUMN_LOWER(work) += COLUMN_SPEED) > 1.0F) {
+            work->mode = COLUMN_STANDING;
+        }
+#endif
         if (++work->tick >= COLUMN_FRAMES) {
             work->tick = 0;
         }
@@ -158,10 +164,16 @@ void chaos7_column_step(struct task *task)
     case UPPER_WAIT:
         break;
     case UPPER_RISING:
+#if REGION <= REGION_JAPAN
         COLUMN_UPPER(work) += COLUMN_SPEED;
         if (COLUMN_UPPER(work) > 1.0F) {
             work->submode = UPPER_SINKING;
         }
+#else
+        if ((COLUMN_UPPER(work) += COLUMN_SPEED) > 1.0F) {
+            work->submode = UPPER_SINKING;
+        }
+#endif
         break;
     case UPPER_SINKING:
         COLUMN_UPPER(work) -= COLUMN_SPEED;

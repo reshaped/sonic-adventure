@@ -4,7 +4,7 @@ The build reconstructs each of the game's binaries from source and disc-derived 
 
 [README.md](README.md#build) gives the commands and requirements, [CONTRIBUTING.md](CONTRIBUTING.md) explains how to make a change, and [PORTS.md](PORTS.md) covers the non-matching code and GCC Dreamcast port.
 
-- **How a binary is built:** [Build model](#build-model), [What writes each byte](#what-writes-each-byte).
+- **How a binary is built:** [Build model](#build-model), [What writes each byte](#what-writes-each-byte), [Regions](#regions).
 - **What the numbers measure:** [Accounting](#accounting).
 - **Compilers:** [Releases](#releases), [Flags](#flags), [Running SHC](#running-shc), [C for SHC](#c-for-shc), [Assembly sources](#assembly-sources).
 - **Binary images:** [Images](#images), [Image tables](#image-tables).
@@ -18,15 +18,15 @@ A **binary** is a disc file whose SH-4 code the build reconstructs: `1ST_READ.BI
 
 Below, **image** means a binary image or a [motion file](#motion-files), which doesn't contain code. **The disc** means the files under `orig/`. The matching build rebuilds only binaries; the splice, whole link, shift test and accounting exclude motion files.
 
-Each image has a directory under `config/` with `splits.txt` and `symbols.txt`, plus `data.txt` where it places a `gen/` range ([Image tables](#image-tables)). A **`gen/` range** places data that no source holds: its row names `gen/<image>/d_<address>.c`, which the build writes as C from the disc ([Generated ranges](#generated-ranges)).
+Each image has a directory under `config/<region>/` with `splits.txt` and `symbols.txt`, plus `data.txt` where it places a `gen/` range ([Image tables](#image-tables)). A **`gen/` range** places data that no source holds: its row names `gen/<image>/d_<address>.c`, which the build writes as C from the disc ([Generated ranges](#generated-ranges)).
 
-Each source that the tables place has a **route**, its compiler configuration. For a C source, [`config/compilers.mk`](config/compilers.mk) gives the SHC release, the flags, whether SHC writes an object or assembly text for asmsh, and any patches to that text ([Releases](#releases), [Flags](#flags)). R32's asmsh assembles `.src` files ([Assembly sources](#assembly-sources)).
+Each source that the tables place has a **route**, its compiler configuration. For a C source, [`config/jp/compilers.mk`](config/jp/compilers.mk) gives the SHC release, the flags, whether SHC writes an object or assembly text for asmsh, and any patches to that text ([Releases](#releases), [Flags](#flags)). R32's asmsh assembles `.src` files ([Assembly sources](#assembly-sources)).
 
 From source to checked file:
 
 1. prskit decompresses a `.PRS` binary's original.
 2. Each source follows its route to one **object**, containing every section produced by its compilation or assembly.
-3. `tools/link.py` links the object at the addresses each image's tables give it, and writes one **linked source** for each image that places the source: `modules/stg05/camera_sweep.c` links to `build/stg02/modules/stg05/camera_sweep.bin` and `build/stg05/modules/stg05/camera_sweep.bin`. `SHA256SUMS` records linked source hashes except for `gen/` ranges. The splice checks those ranges' bytes against the original.
+3. `tools/link.py` links the object at the addresses each image's tables give it, and writes one **linked source** for each image that places the source: `modules/stg05/camera_sweep.c` links to `build/stg02/modules/stg05/camera_sweep.bin` and `build/stg05/modules/stg05/camera_sweep.bin`. `config/jp/SHA256SUMS` records linked source hashes except for `gen/` ranges. The splice checks those ranges' bytes against the original.
 4. `tools/splice.py`, the splicer, checks the linked sources, the padding `gen/` ranges declare, and the linker's **fill** between objects against the original, then builds the image from zeros out of those bytes alone ([What writes each byte](#what-writes-each-byte)).
 5. prskit compresses the rebuilt image for a `.PRS` binary, and `make` checks the result against the original.
 
@@ -44,7 +44,7 @@ Some names that the tables give inside an image aren't defined by any of its obj
 
 The image's span runs from its first section's start to its last's end, in either of RAM's `0x0c` and `0x8c` views ([Images](#images)). A word that keeps a value in the span is a candidate **fixed address**. An address in another object that should move with the image needs a name, in the image's `symbols.txt` or, where a `gen/` range holds the address, in the `.syms` file that `tools/data.py` writes beside the range's C. The source that holds the address declares the name, `extern` in C or `.IMPORT` in assembly, so the linker writes the address.
 
-For each other candidate, [`config/kept.txt`](config/kept.txt) says why it doesn't need a name. The game may fix the address regardless of the image's layout, as it does where a file loads over the image. Or the word may only look like an address: it might hold a glyph's bits or two instructions. The test fails if a candidate lacks a reason or a row doesn't hold a candidate. `build/relink/fixed.txt` lists each candidate, with what writes it and the reason.
+For each other candidate, [`config/jp/kept.txt`](config/jp/kept.txt) says why it doesn't need a name. The game may fix the address regardless of the image's layout, as it does where a file loads over the image. Or the word may only look like an address: it might hold a glyph's bits or two instructions. The test fails if a candidate lacks a reason or a row doesn't hold a candidate. `build/relink/fixed.txt` lists each candidate, with what writes it and the reason. Whole-image `make relink` and `make shift` are currently verified for Japan (`REGION=jp`) alone.
 
 ## What writes each byte
 
@@ -65,6 +65,39 @@ Naming each byte's writer doesn't say how the original was written or built:
 - Some sources named by address, `dat_<address>.c`, keep bytes whose declaration and owner are unknown, and their comments say so.
 - `src/draw/action_link.c`'s alignment and `sdk/ninja/njCameraMotion.c`'s grafted object are accepted reconstructions, not records of how the original was built ([Patched R10](#patched-r10), [Grafted R10](#grafted-r10)).
 
+## Regions
+
+A region selects a retail release of the game via `make REGION=<name>` (defaulting to `jp`). [`config/regions.txt`](config/regions.txt) lists every supported release in disc-date order:
+
+| `REGION` | Macro | Release | Product | Disc date | Parent |
+|---|---|---|---|---|---|
+| `jp` | `REGION_JAPAN` | Japan 1.007 | HDR-0001 | 1998-12-10 | — |
+| `eu` | `REGION_EUROPE` | Europe 1.003 | MK-51000-50 | 1999-09-09 | `us` |
+| `us` | `REGION_US` | US 1.005 | MK-51000 | 1999-10-05 | — |
+
+Region-specific image tables, `compilers.mk` and `SHA256SUMS` go under `config/<region>/`, as does `jp`'s `kept.txt`. Body offset tables go under `offsets/<region>/` ([Stub and full builds](#stub-and-full-builds)). Files directly in `config/` (`regions.txt`, `asms.txt`, `parts.txt`, `declarations.txt`, `imports.txt`, `gcc.mk`, `dreamcast.mk`) are shared across regions. Per-region image layout constants (such as `1ST_READ.BIN` section extents, event aliases and disc directory) live in [`tools/images.py`](tools/images.py).
+
+A region with a `PARENT` in `config/regions.txt` inherits any image directory, offset table or `compilers.mk` that it does not provide itself; its `SHA256SUMS` is always its own. Europe 1.003 supplies layout tables for 14 images and inherits the tables for 241 from `us`. It also inherits `compilers.mk` from `us`. Of its 255 primary disc files, 250 differ from the US files; all 255 have hashes in `config/eu/SHA256SUMS`.
+
+The repository holds all regions' sources together. The build compiles the sources its region's `splits.txt` tables place. `make lint` uses clang-tidy and `tools/tags.py`; its checks also cover unplaced headers, but not sources placed only by other regions.
+
+`build/` and `orig/` hold one region at a time. `build/region.txt` records the active region, and running `make` for a different region stops before writing anything. To switch releases in one checkout, run `make clean`. It removes `build/` but leaves `orig/` alone. Replace the old inputs in `orig/` with the new release's extracted files or its `.gdi` and tracks. Extraction copies only missing files, so replacing the `.gdi` and tracks alone won't replace old extracted files. A separate checkout also works. If an `orig/` file or extracted GDI file matches another region's `SHA256SUMS`, `tools/regions.py --whose` reports which `REGION` to use (or advises checking `1ST_READ.BIN` when multiple regions share the bytes).
+
+Each compiler receives `REGION` set to the region's 0-based row in `config/regions.txt` and each region's macro set to its own row (`-define` for SHC, `-assigna` for asmsh, `-D` for GCC and clang). Where regions differ inside a shared file, guard the difference with one of these forms alone on its line:
+
+| C | Assembly | Active for |
+|---|---|---|
+| `#if REGION <= MACRO` | `.AIF \&REGION LE \&MACRO` | `MACRO` and every region dated before it |
+| `#if REGION > MACRO` | `.AIF \&REGION GT \&MACRO` | Every region dated after `MACRO` |
+| `#if REGION == MACRO` | `.AIF \&REGION EQ \&MACRO` | `MACRO` alone |
+| `#if REGION != MACRO` | `.AIF \&REGION NE \&MACRO` | Every other region |
+
+An `#if REGION <=` (or `.AIF \&REGION LE`) conditional may continue with `#elif REGION <= MACRO` (or `.AELIF \&REGION LE \&MACRO`) for a later macro, and finish with `#else` / `.AELSE`. Because SHC passes `#pragma inline_asm` and `#pragma asm` text to asmsh unprocessed, place `REGION` conditionals around the inline body or block, never inside it.
+
+The Python tools read each source through [`tools/regions.py`](tools/regions.py), which blanks inactive region lines and `REGION` directives while preserving line numbers. `make lint` runs [`tools/guards.py`](tools/guards.py) to enforce these directive forms and ensure no C file that tests `REGION` hides a conditional directive inside a comment or behind code. Run `python3 tools/regions.py --view REGION FILE` to see the source with its region guards applied. Because `build/shckit` does not evaluate asmsh conditionals, lint and the port feed it filtered `.src` views generated under `build/view/`.
+
+An address cited in a comment belongs to the first region that compiles that line (checking parents before children, then earlier rows in `config/regions.txt`). `tools/tags.py` verifies `@asm` tag addresses in that region's build and skips them in later regions ([What lint checks](TAGS.md#what-lint-checks)).
+
 ## Accounting
 
 Three views of the build answer different questions, and none stands in for another:
@@ -75,7 +108,7 @@ Three views of the build answer different questions, and none stands in for anot
 | What writes each byte, and how much of the code is C or assembly? | `make V=1 -W tools/splice.py` for each binary image's counts; `make progress` for the overall code totals and README.md's numbers |
 | Which assembly is still open, and how many inline bodies, `#pragma asm` blocks and `.src` functions take each `@asm` kind? | `make review`, which doesn't verify the tags' claims ([Assembly evidence](TAGS.md#assembly-evidence)) |
 
-A C byte is code SHC compiled from C, not always its output unchanged: patched and grafted code count as C. An `@asm` tag's [basis](TAGS.md#assembly) is evidence, not proof.
+Code SHC compiles from C counts as C even on the patched and grafted routes. An `@asm` tag's [basis](TAGS.md#assembly) is evidence, not proof.
 
 ### Units
 
@@ -87,7 +120,7 @@ A C byte is code SHC compiled from C, not always its output unchanged: patched a
 
 ### Categories
 
-Each byte that an image stores falls in one category. The categories must add up to the image's size. Within its code regions they must add up to the size of those regions. The splicer fails if either total is off. `make V=1` lists them in this order; `make progress` counts code in all but `generated`:
+Each byte that an image stores falls in one category. The categories must add up to the image's size. Within its code regions they must add up to the size of those regions. The splicer fails if either total is off. `make V=1` lists the categories in this order:
 
 | Category | Bytes |
 |---|---|
@@ -103,7 +136,7 @@ Each source counts in its route's category, less any data that it imports, so `i
 
 ### C and assembly
 
-`make progress` writes README.md's numbers between its `<!-- progress -->` and `<!-- /progress -->` lines, and `make check` fails where they're stale. Each game-code row counts the game code in the images that `AREAS` in `tools/progress.py` assigns to it. The SDK libraries' row counts every image's SDK code. It doesn't give a binary count because the other rows count those images.
+`make progress` writes README.md's numbers between its `<!-- progress -->` and `<!-- /progress -->` lines, or for another region than Japan between `<!-- progress REGION -->` and the `<!-- /progress -->` after it, and `make check` fails where they're stale. Each game-code row counts the game code in the images that `AREAS` in `tools/progress.py` assigns to it. The SDK libraries' row counts every image's SDK code. It doesn't give a binary count because the other rows count those images.
 
 - **Code bytes** are a row's code regions less the linker's fill: the bytes that are C or assembly. The headline's 100% covers the whole code regions, fill included: source placements and justified fill must account for every byte.
 - **C** is the categories `c`, `shckit`, `grafted` and `inline`, less the assembly that they hold. SHC's own lines around inline text are C: the alignment after each copy of an inline body and after each block, and the `RTS` and `NOP` after an inline body's own definition ([Inline text](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md#inline-text-and-the-alignment-after-it)).
@@ -118,7 +151,7 @@ For each `.src` file and `INLINE_C` source that the tables place, `tools/progres
 
 ## Releases
 
-The build runs three releases of Hitachi's SHC 5.0 under wibo. R32's asmsh, lnk and cnvs assemble, link and convert to S-records.
+Japan 1.007's build runs three releases of Hitachi's SHC 5.0 under wibo, and [US 1.005](#us-1005)'s a release of 5.1 beside them. R32's asmsh, lnk and cnvs assemble, link and convert to S-records.
 
 | Release | `shc.exe` PE timestamp | Builds |
 |---|---|---|
@@ -126,24 +159,26 @@ The build runs three releases of Hitachi's SHC 5.0 under wibo. R32's asmsh, lnk 
 | R10 | 1998-04-17 | Most other SDK members, among them Ninja, Shinobi, sound, Sofdec and 1.20J's `kmutil_workaround_for_sh_lnk_`; the movie's SDK members and the loader's own, under `loader/sdk/`; and every source with inline assembly |
 | R26 | 1998-06-25 | Shinobi's overlay library, `sdk/shinobi/ov_main.c` |
 
-C normally compiles straight to an object, since where SHC aligns code to 32 it pads it with `00 09`, and asmsh with `09 00` ([Fill](#fill)). R10 writes assembly text only where the build needs it: for inline assembly, which R10 accepts only then; for a patched source; and for the grafted one.
+A source's build route has a default SHC release. The regional `compilers.mk` sets `GAME_RELEASE` for game code and `gen/` ranges, `SDK_RELEASE` for SDK code, patched and grafted sources and sources with inline assembly, and `RUNTIME_RELEASE` for the C runtime and `GD_C`. A list such as `R26_C` selects R26 for the sources it names instead of their route's default. `V51R03` is SHC 5.1 Release 03; no Japanese route uses it by default.
+
+C normally compiles straight to an object because SHC and asmsh pad code differently: for 32-byte alignment, SHC writes `00 09` and asmsh writes `09 00` ([Fill](#fill)). R10 writes assembly text only where the build needs it: for inline assembly, which R10 accepts only then; for a patched source; and for the grafted one.
 
 The bytes don't always pick one compiler:
 
 - **R32.** R31 wrote the same assembly as R32 for every R32-built C source in `src/`, `modules/`, `events/` and `loader/`, so the bytes don't choose between them. The build pins R32.
-- **R10.** R10 compiles `sdk/shinobi/strt2.c` to the image's bytes; R26, R27, R28, R31 and R32 don't. R10's object orders its sections `P`, `C`, `D`, and SDK 1.20J's member `P`, `D`, `C`, as R10's assembly text does. Linking erases the difference, so the image can't decide.
+- **R10.** R10 compiles `sdk/shinobi/strt2.c` to the image's bytes; R26, R27, R28, R31 and R32 don't. R10's object orders its sections `P`, `C`, `D`. Its assembly text and SDK 1.20J's member use `P`, `D`, `C`. Linking erases the difference, so the image doesn't tell us which route produced it.
 - **R26.** R26, R27 and R28 match `ov_main.c`. R31 and R32 agree with each other, not with the image.
 
 Library banners date the SDK members on their own. The main executable has SDK 1.20J's `Shinobi Ver 1.25 Build:Nov 05 1998` and 1.30J's `gdFs Ver 1.05 Build:Dec 02 1998`; the loader has 1.20J's `gdFs Ver 1.02 Build:Oct 27 1998`.
 
 ### Patched R10
 
-A patched source compiles with R10 to assembly text. `build/shckit` applies the source's named patches, and asmsh assembles the result. A patch reads only the text, never the image. `PATCHED_C` in `config/compilers.mk` names these sources, and `PATCHES` lists each one's patches. shckit's [patches.md](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md) describes what each patch does, which inputs it refuses and the evidence for it.
+In Japan 1.007, a patched source compiles with R10 to assembly text. `build/shckit` applies the source's named patches, and asmsh assembles the result. A patch reads only the text, never the image. `PATCHED_C` in `config/jp/compilers.mk` names these sources, and `PATCHES` lists each one's patches. shckit's [patches.md](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md) describes what each patch does, which inputs it refuses and the evidence for it.
 
 Each source's patches answer a concrete difference between R10's text and the image. Unqualified names are under `sdk/ninja/`.
 
 - **`njControl.c`** gets [align-pool](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md#align-pool). R10 writes every instruction, but its pool starts differently: at `0x8c6298c6` the image has a `NOP` and four zero bytes before the long at `0x8c6298cc`.
-- **`njModel.c`, `njModelE.c` and `njModelS.c`** get [drop-inline-align](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md#drop-inline-align), then align-pool. The image has no `NOP` after inline text that ends on a half word: at `0x8c6299b2` and `0x8c62bbfa`, R10's `RTS` follows the inline body directly.
+- **`njModel.c`, `njModelE.c` and `njModelS.c`** get [drop-inline-align](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md#drop-inline-align), then align-pool. At `0x8c6299b2` and `0x8c62bbfa`, R10's `RTS` follows the inline body directly in the image, with no `NOP` to bring it to a 4-byte boundary.
 - **The motion members**, `njMotion.c`, `njMotionE.c`, `njGetMotion.c`, `njMotLinkS.c`, `njMotLinkSrc.c`, `njMotSrc.c` and `njMotionS.c`, get [use-assembler-pools](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md#use-assembler-pools), then [drop-r0-move-nop](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md#drop-r0-move-nop). The image has R10's instructions with literals where asmsh lays them out, and no `NOP` after a `MOV Rm,R0` outside a delay slot.
 - **`njMotionE.c`, `njMotLinkSrc.c` and `njMotSrc.c`** get drop-inline-align first. The image runs straight on to the `MOVA` at `0x8c615c3a`, the `FMOV.S @R12+,FR6` at `0x8c65424e` and the `ADD #8,R15` at `0x8c655f32`. Their inline bodies give their sizes, `size=n`: without one, R10 can put a pool ahead of the body, which use-assembler-pools refuses.
 - **`njMotLinkSrc.c`** gets [fill-call-slot](https://github.com/reshaped/shckit/blob/b8e4d6841edfd8b5afca3170c3d6d9f786c6270f/docs/patches.md#fill-call-slot) last. R10 puts a `NOP` in the slot of each shape node step's `JSR` and the record pointer's `ADD` after it; the image has the `ADD` in the slot, at `0x8c6556b4` and `0x8c6556f2`. `njMotSrc.c` keeps its slot `NOP`s, at `0x8c656bba` and `0x8c656be4`.
@@ -152,7 +187,7 @@ Each source's patches answer a concrete difference between R10's text and the im
 
 Unlike the motion members, both keep the `NOP` after `MOV Rm,R0` (`0x8c040f4e`, `0x8c041b7c`). Their sized inline bodies end on 4-byte boundaries, so the alignment before the `MOVA`s at `0x8c04126c` and `0x8c041fc0` adds no padding.
 
-`src/draw/action_link.c` also has `ALIGN = P 32`, for the 28 zero bytes between `action.c`'s code and its own, which starts at `0x8c0419e0`. `tools/align.py` declares the section on 32 in the patched text, and the splicer writes the 28 bytes as the linker's fill. `config/compilers.mk` gives the evidence beside the setting. Only a patched source's full build runs `tools/align.py`. An `ALIGN` on any other object fails the build, a patched source's stub object included.
+`src/draw/action_link.c` also has `ALIGN = P 32`, for the 28 zero bytes between `action.c`'s code and its own, which starts at `0x8c0419e0`. `tools/align.py` declares the section on 32 in the patched text, and the splicer writes the 28 bytes as the linker's fill. `config/jp/compilers.mk` gives the evidence beside the setting. Only a patched source's full build runs `tools/align.py`. An `ALIGN` on any other object fails the build, a patched source's stub object included.
 
 ### Grafted R10
 
@@ -160,9 +195,31 @@ The grafted route combines R10's assembly text of two C sources. `GRAFTED_C` nam
 
 R10 writes assembly text for both sources. `tools/graft.py` inserts the donor's four functions after the source's own `njCameraMotion`, then the source's `PATCHES` apply, and asmsh assembles the result. [`tools/graft.py`](tools/graft.py)'s docstring explains how the script binds their symbols and pools and what it refuses. The object is checked like any other, and its bytes count as `grafted` in the accounting.
 
+### US 1.005
+
+US 1.005 adds a fourth compiler release, SHC 5.1 Release 03 (`V51R03`). [`config/us/compilers.mk`](config/us/compilers.mk) selects it for every default route and lists the few sources that still use SHC 5.0 releases:
+
+| Release | `shc.exe` PE timestamp | Builds |
+|---|---|---|
+| 5.1 R03 | 1999-02-08 | Game code, events and `gen/` ranges; Sega's libraries under `sdk/` (Ninja, Kamui, Shinobi, sound driver, ADX, MW), the movie SDK, the C runtime and event runtime helpers; and `src/system/matrix_push.c` through assembly |
+| R32 | 1998-10-20 | `sdk/ninja/kmglobal_kamui_lib.c` (identical to Japan 1.007) and `src/collision/polygon.c` through assembly |
+| R10 | 1998-04-17 | `sdk/ninja/njCreateLight.c` and the patched and inline-assembly sources in `src/` except `src/collision/polygon.c` (R32) and `src/system/matrix_push.c` (5.1 R03) |
+| R26 | 1998-06-25 | Shinobi's overlay library, `sdk/shinobi/ov_main.c` (identical to Japan 1.007) |
+
+US 1.005 has no `LOADER.BIN`.
+
+- `GAME_ASMCODE_C` routes game C with inline assembly (`src/collision/polygon.c`, which adds `polygon_fipr_distance2`) through assembly under game headers and flags (`R32` with `R32_GAME`).
+- Under 5.1 R03, Ninja's motion members and `njCameraMotion.c` compile as plain C (no patches or graft). Only `njControl.c`, `njModel.c`, `njModelE.c`, `njModelS.c` (compiled by 5.1 R03) and `src/draw/action.c` / `src/draw/action_link.c` (compiled by R10) are patched.
+- `src/draw/action.c` and `src/draw/action_link.c` set both `ALIGN = P 32` and `POOLS = yes`: `tools/align.py --pools` aligns their code sections and every `.POOL` emitted by `use-assembler-pools` to 32-byte boundaries (reproducing the bytes, not the original build method). Like `ALIGN`, `POOLS` is only valid on a patched source's full build.
+- `njMem.c`, `njRotateEx.c`, `njScaleEx.c`, `njTranslateEx.c`, `njRotateViewYAbsolute.c`, `syCache.c` and `syIntCtrl.c` use inline assembly and take `SDK_INC` via `SDK_ASMCODE_C`.
+
+### Europe 1.003
+
+Europe 1.003 is dated four weeks before US 1.005, and the two releases share almost all their code. For the build, `config/regions.txt` names `us` as Europe's parent. Europe uses `config/us/compilers.mk` unchanged and overrides 14 of the 255 image directories. Eleven shared sources use `REGION_EUROPE` for regional differences, and `src/system/helpers.c` is European-only. Its disc stores overlay files under `SONICAD/` instead of `SONICADV/`, recorded by `DISC_DIR` in [`tools/images.py`](tools/images.py).
+
 ## Flags
 
-[`config/compilers.mk`](config/compilers.mk) records the `GAME`, `SDK` and `RUNTIME` flag sets and each source's overrides. They reproduce the bytes; a match doesn't identify the original options. `njTexLoad.c`'s `b=BSG32` also keeps its SDK member's section names. The build starts `BSG32` on a 4-byte boundary after `DSG`; the SDK member starts `BSG32` on a 32-byte boundary before `DSG`.
+For the Japanese matching build, [`config/jp/compilers.mk`](config/jp/compilers.mk) records SHC's `GAME`, `SDK` and `RUNTIME` flag sets and each source's overrides. They reproduce the bytes; a match doesn't identify the original options. `njTexLoad.c`'s `b=BSG32` also keeps its SDK member's section names. The build starts `BSG32` on a 4-byte boundary after `DSG`; the SDK member starts `BSG32` on a 32-byte boundary before `DSG`.
 
 | Flag | Effect |
 |---|---|
@@ -181,16 +238,30 @@ R10 writes assembly text for both sources. `tools/graft.py` inserts the donor's 
 | `-extra=a=800` | Under R26 and R32, align code, pools and the code after pools to 32 bytes. R10 ignores it. |
 | `-extra=a=400` | The SH-4 workaround: insert `NOP`s and reorder adjacent instructions. `syMalloc.c` gets 14 `NOP`s with it, and five without. |
 | `-extra=a=c00` | `a=400` and `a=800` together. |
-| `-extra=a=440` | `a=400` with bit 0x40. Only `njMem.c` uses it, and `config/compilers.mk` says why. |
+| `-extra=a=440` | `a=400` with bit 0x40. Only `njMem.c` uses it, and `config/jp/compilers.mk` says why. |
 | `-section=p=PSG,c=CSG,d=DSG,b=BSG` | Rename the code, constant, data and bss sections. `ov_main.c` uses `d=DSGLH`, and `njTexLoad.c` `b=BSG32`. |
 | `-listfile=FILE`, `-show=object` | Write a listing with the object's bytes, from which a stub build's bodies are located. |
 | `-sub=FILE` | Read the options from FILE. |
 
 asmsh assembles each source's text with `ASMFLAGS`: `-cpu=sh4 -endian=little`, `-sjis` for Shift JIS text, and `-private`, without which it rejects `FSCA` and `FSRRA`.
 
+### US and European flags
+
+In [`config/us/compilers.mk`](config/us/compilers.mk) (shared by US 1.005 and Europe 1.003), `GAME` uses `-extra=a=1800` in place of Japan's `-extra=a=800`, and events take `GAME` whole (where Japan omitted `-extra`). Under 5.1 R03, `-extra=a=1800` adds bit `0x1000` while keeping 32-byte code/pool alignment; for example, `src/system/pad.c` builds four 16-bit constants inline instead of loading them from literal pools. `R32_GAME` retains Japan's flags for `kmglobal_kamui_lib.c`, `tactrl_kamui_lib.c` and `src/collision/polygon.c`.
+
+| Library | Flags | Overrides |
+|---|---|---|
+| Ninja, Shinobi (except sound driver), ADX, MW | `-fpu=single -size -macsave=0` | `sj_mem.c` and `sj_rbf.c` add `-extra=a=400`; `kmutil_workaround_for_sh_lnk.c` takes Kamui's flags; `njCreateLight.c` keeps R10 and Japan's flags. |
+| Kamui | `KAMUI` (`R32_GAME` + `-noloop`) | `tactrl_kamui_lib.c` (5.1 R03) and `kmglobal_kamui_lib.c` (R32) take `R32_GAME`. |
+| Sound driver (`sd_*.c`) | Per-file flags + `-fpu=single` | `sd_pstm_open_port_mw.c` takes `-size -macsave=0`. |
+| Movie SDK (`modules/movie/sdk/`) | Per-file flags under 5.1 R03 | Listed per file in `config/us/compilers.mk`. |
+| C runtime and event runtime helpers | `RUNTIME` | Five double-precision members omit `-fpu=single`. |
+
+Section assignments also shift in US/EU: `mpdrv.c`, `pdvib.c`, `pdvibmx.c`, `sybtcfg.c` and the `vms*.c` members link into `PSG`/`CSG`/`DSG`/`BSG` (Japan puts them in `P`/`C`/`D`/`B`), while `sg_syCbl.c`, `sg_syrtc.c`, `adx_fini.c` and `adx_fs.c` move the other way.
+
 ## Running SHC
 
-SHC and R32's asmsh, lnk and cnvs are 32-bit Windows programs. The matching build runs them through `wibo-i686` (wibo 1.2.0) on x86 Linux ([Build](README.md#build)). `WIBO` names wibo itself; `R10`, `R26` and `R32` name the release directories. Each must hold `shc.exe`, and R32 must also hold `asmsh.exe`, `lnk.exe` and `cnvs.exe`, all lowercase. Make checks for those last three files only when it downloads the release, not when you supply `R32`.
+SHC and R32's asmsh, lnk and cnvs are 32-bit Windows programs. The matching build runs them through `wibo-i686` (wibo 1.2.0) on x86 Linux ([Build](README.md#build)). `WIBO` names wibo itself; `R10`, `R26`, `R32` and `V51R03` name the release directories. Each must hold `shc.exe`, and R32 must also hold `asmsh.exe`, `lnk.exe` and `cnvs.exe`, all lowercase. Make checks for those last three files only when it downloads the release, not when you supply `R32`.
 
 - Each compile sets `SHC_LIB`, `SHC_INC` and `SHC_TMP`, the last a directory of the object's own under `build/tmp/`: R10 names its temporary files from its process id's digits, so compiles that share a directory can clash.
 - A command line past SHC's parameter buffer fails with error 3320, so the build passes SHC a `-sub=FILE` response file when compiling a stub to an object.
@@ -255,9 +326,9 @@ Each binary loads at one of these addresses:
 The Dreamcast's RAM appears at both `0x0c000000` and `0x8c000000`, and the game uses both. `ADVERTISE.PRS` (the menus) and `SUMMARY.PRS` link at `0x8c900000`, not where they load: the two addresses reach the same RAM.
 
 - `1ST_READ.BIN`, `LOADER.BIN` and `MOVIE.BIN` are stored as they load. Every other binary is a `.PRS`, and its image is the file decompressed.
-- Each image has a lowercase directory in `config/`. The `splits.txt` there opens with the file's name: `# STG01.PRS, Emerald Coast`. The default disc path is `SONICADV/NAME.PRS`. `FILES` in `tools/images.py` names the exceptions: `1ST_READ.BIN`, `LOADER.BIN` and `SONICADV/MOVIE.BIN`.
-- An image links where its first section starts. `tools/images.py` records that `1ST_READ.BIN` links at `0x8c010000`, ends its file at `0x8c688100` and runs its bss on to `0x8c8fd160`.
-- Four of the disc's 208 events repeat others byte for byte, as `EVENT_ALIASES` in `tools/images.py` records. Each alias is checked as an original but doesn't have an image of its own.
+- Each image has a lowercase directory in `config/<region>/`. The `splits.txt` there opens with the file's name: `# STG01.PRS, Emerald Coast`. The default disc path is `SONICADV/NAME.PRS`. `FILES` in `tools/images.py` names the exceptions: `1ST_READ.BIN`, `LOADER.BIN` and `SONICADV/MOVIE.BIN`.
+- An image links where its first section starts. [`tools/images.py`](tools/images.py) records each region's `1ST_READ.BIN` bounds (for Japan, linking at `0x8c010000`, ending its file at `0x8c688100` and running bss to `0x8c8fd160`).
+- Repeated events that match another event byte for byte are recorded in `EVENT_ALIASES` in [`tools/images.py`](tools/images.py) (four in Japan; two in US and Europe, where `EV0054` and `EV0111` are distinct images). Each alias is checked as an original but has no image directory of its own.
 
 Most of the loader's SDK members are the main executable's sources, linked again at the loader's addresses. The rest are its own SDK 1.20J members under `loader/sdk/`, where R10 compiles the C. Eight of them include a source that R32 builds for the main executable, to compile the same C with R10 and different flags: `loader/sdk/gdDec.c` includes `sdk/shinobi/gdDec.c`, and seven `*_workaround_for_sh_lnk.c` members include their `sdk/ninja/*_kamui_lib.c` counterparts.
 
@@ -290,7 +361,7 @@ After decompression, an event file opens with the head from the event's `head.c`
 
 ### Motion files
 
-Seven files on the disc hold the characters' motions and the actions that play them. Most of the actions use models from `1ST_READ.BIN` as their objects: the actions in `S_MOT.PRS`, for example, use `sonic_object`. The motion files don't contain code, so they aren't binaries, but each is an image. Each has a directory under `config/` with a `splits.txt` that gives it one section, `D`, and one `gen/` range, both covering the decompressed file at its load address.
+Seven files on the disc hold the characters' motions and the actions that play them. Most of the actions use models from `1ST_READ.BIN` as their objects: the actions in `S_MOT.PRS`, for example, use `sonic_object`. The motion files don't contain code, so they aren't binaries, but each is an image. Each has a directory under `config/<region>/` with a `splits.txt` that gives it one section, `D`, and one `gen/` range, both covering the decompressed file at its load address.
 
 | File | Loads at |
 |---|---|
@@ -298,9 +369,9 @@ Seven files on the disc hold the characters' motions and the actions that play t
 | `S_SBMOT.PRS` | `SONIC_BOARD_AREA` |
 | `M_SBMOT.PRS` | `TAILS_BOARD_AREA` |
 
-`set_character` calls `loader_read_character_motions` to read the character's file, and the file stays in `MOTION_AREA` as the stages play. A motion file's `symbols.txt` names each definition that another image takes from it. `1ST_READ.BIN`'s sources name actions, models and texlists from these files. `config/1st_read/imports.txt` lists them, and headers such as `src/player/s_mot.h` declare them. The motion files' tables also name two motions that `B_CHAOS7`'s data plays. In `tools/images.py`, `motions()` selects images that don't have a code section, and `binaries()` gives every other image.
+`set_character` calls `loader_read_character_motions` to read the character's file, and the file stays in `MOTION_AREA` as the stages play. A motion file's `symbols.txt` names each definition that another image takes from it. `1ST_READ.BIN`'s sources name actions, models and texlists from these files. `config/jp/1st_read/imports.txt` lists them, and headers such as `src/player/s_mot.h` declare them. The motion files' tables also name two motions that `B_CHAOS7`'s data plays. In `tools/images.py`, `motions()` selects images that don't have a code section, and `binaries()` gives every other image.
 
-The matching build reads each motion file as an original: `SHA256SUMS` lists it, and make's extraction from a `.gdi` writes and checks it with the rest. A source's own link binds each name that `1ST_READ.BIN` takes from a motion file at the address in the motion file's `symbols.txt`. That's the definition's linked address in the original image. `make dc` links each motion file from its [content](PORTS.md#content).
+The matching build reads each motion file as an original: `config/jp/SHA256SUMS` lists it, and make's extraction from a `.gdi` writes and checks it with the rest. A source's own link binds each name that `1ST_READ.BIN` takes from a motion file at the address in the motion file's `symbols.txt`. That's the definition's linked address in the original image. `make dc` links each motion file from its [content](PORTS.md#content).
 
 ## Image tables
 
@@ -336,7 +407,7 @@ A `symbols.txt` row is `ADDRESS NAME`, the name as in C, without the object form
 
 An image with `gen/` ranges has a `data.txt` too, which gives each definition in those ranges ([Generated ranges](#generated-ranges)).
 
-`1ST_READ.BIN` takes definitions from images loaded beside it through `config/1st_read/imports.txt`. A row is `NAME IMAGE [SYMBOL] [hand-off: REASON]`: the name that main uses, the image defining it, and that image's own symbol if the names differ. The link takes the address from the image's `symbols.txt`; the imports table doesn't repeat it.
+`1ST_READ.BIN` takes definitions from images loaded beside it through `config/jp/1st_read/imports.txt`. A row is `NAME IMAGE [SYMBOL] [hand-off: REASON]`: the name that main uses, the image defining it, and that image's own symbol if the names differ. The link takes the address from the image's `symbols.txt`; the imports table doesn't repeat it.
 
 The two rows for `LOADER.BIN` end in `hand-off:` and a reason. Main loads the file and then hands control to it, so the two don't run together ([Coordinated link](PORTS.md#coordinated-link)). Images sharing RAM can each define the same name: `B_ROBO` and `B_E101_R` each link `e101_r_land`. Main takes `B_E101_R`'s definition as `e101_r_land`, and `B_ROBO`'s as `eggmanrobo_land`.
 
@@ -373,7 +444,7 @@ A source is one complete object, and its rows place every section of it that hol
 - With `-extra=a=800`, R26's and R32's code sections, pools and the code after pools align to 32. Even a final pool with no code after it rounds the object's code section up to 32, so two functions can meet right after a pool, across an object boundary or not.
 - Without it, as in events, or under R10, code sections align to 4, and a pool aligns only its long words to 4, so a pool, and the code after it, can start off 4.
 - R10's machine-code objects start every section on 4. R32 starts constants, data and bss on 8, but aligns the items in them to at most 4. So a 4-byte gap before an item on 8 can mark an object boundary, and where R32 builds every object in such a section, two items meeting off 8 belong to one object.
-- An assembled object's sections align as its text's `.SECTION` lines say. A patched source's `ALIGN` can raise a section's alignment ([Patched R10](#patched-r10)).
+- An assembled object's sections align as its text's `.SECTION` lines say. A patched source's `ALIGN` can raise a section's alignment, and its `POOLS` that of the section's pools ([Patched R10](#patched-r10), [US 1.005](#us-1005)).
 
 ### Fill
 
@@ -448,12 +519,14 @@ Keep array extents in the declaration: with `[]`, the stub's zero body would mak
 
 ### Stub and full builds
 
-`BODY_C` in the [Makefile](Makefile) finds body sources by lines ending `include "PATH.inc"`. The stub rules cover game code, R10 and patched routes, but reject body sources on R26, runtime, R32 SDK, grafted and inline-assembly routes. They also reject the loader's own code and patched sources in `src/`, whose stub header paths differ from their full routes. Supported sources compile twice, both times under the same route:
+`BODY_C` in the [Makefile](Makefile) finds body sources by lines ending `include "PATH.inc"`. The stub rules cover game code, the game's route through assembly, the SDK's, `GD_C`'s and patched routes, but reject body sources on R26, runtime, grafted and `ASMCODE`'s inline-assembly routes. They also reject the loader's own code and patched sources in `src/`, whose stub header paths differ from their full routes. Supported sources compile twice, both times under the same route:
 
-- The stub build compiles with zero bodies, zero values and placeholder texts from `build/stub/`, so it doesn't require the disc. The listing used to locate each body comes from SHC, or from asmsh for a patched source. asmsh's listing gives no strings, so a patched source can't take texts.
+- The stub build compiles with zero bodies, zero values and placeholder texts from `build/stub/`, so it doesn't require the disc. The listing used to locate each body comes from SHC, or from asmsh for a patched source. asmsh's listing gives no strings as SHC's does, so a patched source can't take texts.
 - The full build compiles with the bodies, texts and values that `tools/data.py --bodies` extracts from the original using the source's table of offsets. The generated `.inc` files and `bodies.txt`, which gives each item's address, size and type, go under `build/gen/<source path less .c>/`.
 
-A body source's table, `offsets/<source path less .c>.txt`, records where its data lies in the original. For each named datum, body-backed automatic array and text, a row gives its section, offset within the source's part of that section, and size. `tools/data.py --offsets` derives the table from the stub listing; [`tools/offsets.py`](tools/offsets.py) defines its rows. Renaming, resizing or removing an item invalidates its row, and a new item needs a row. `tools/data.py --bodies` rejects any body, automatic array, text or value that the table fails to place, and any size that differs from one that it reads in the source's declaration.
+Where code depends on a text's contents, as `_builtin_strcpy` of a literal does (SHC copies it byte for byte, up to its null), the source defines `TEXT_FILLED`: each stub text is then its number repeated over its whole length, so the stub's code is the full build's, as in `modules/movie/sdk/mpv_lib.c`. Such a source takes 255 texts at most.
+
+A body source's table, `offsets/<region>/<source path less .c>.txt`, records where its data lies in the original. For each named datum, body-backed automatic array and text, a row gives its section, offset within the source's part of that section, and size. `tools/data.py --offsets` derives the table from the stub listing; [`tools/offsets.py`](tools/offsets.py) defines its rows. Renaming, resizing or removing an item invalidates its row, and a new item needs a row. `tools/data.py --bodies` rejects any body, automatic array, text or value that the table fails to place, and any size that differs from one that it reads in the source's declaration.
 
 The matching build checks these tables on x86 Linux, where it runs SHC. `make check` rebuilds each under `build/offsets/` from its stub listing and compares it byte for byte with the tracked table, rejecting stale or orphaned tables. `make`, `make relink` and `make shift` check them before extracting data. `make offsets` updates changed tables and removes orphaned ones. If a source is renamed, use `git mv` for its table.
 
@@ -511,7 +584,7 @@ The stub defines each value as 0. `data.py --bodies` lays out the datum as it do
 - A range's bytes come from the disc, so only the splice and `make dc` check them against the disc: the splice for a binary, and `make dc` as it links the image's [content](PORTS.md#content).
 - In the matching build, a `pointers` or `mixed` word of `1ST_READ.BIN`'s data that points outside its image stays a number, unless it holds an import's address ([Image tables](#image-tables)). Then it names the first import that `imports.txt` gives there, since the link binds that name by its address alone.
 
-`config/<image>/data.txt` gives each definition of the image's `gen/` ranges, in address order, one row each: `ADDRESS DEFINITION`. From `ADV00`'s:
+`config/<region>/<image>/data.txt` gives each definition of the image's `gen/` ranges, in address order, one row each: `ADDRESS DEFINITION`. From `ADV00`'s:
 
 ```text
 0x0c913de0  land_entry[269]
@@ -533,7 +606,7 @@ No tool proposes a row, and no build infers one: a build writes only the definit
 
 Two files of hashes have different jobs.
 
-**`tools/SHA256SUMS`** pins downloads: wibo, the three SHC archives, clang-format and clang-tidy wheels, the SH-4 toolchain's GNU tarballs and SH4ZAM files ([Toolchain](PORTS.md#toolchain), [SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)), the engine's llvm-mingw and pl_mpeg ([`engine/mk/native.mk`](engine/mk/native.mk)), Vulkan headers and glslang ([`engine/mk/replay.mk`](engine/mk/replay.mk)), and the vendored tools. The vendored gdi, prskit and shckit are maintained in their own repositories; each has a `# REPOSITORY COMMIT` line followed by a hash for every file copied into `tools/TOOL/`. To refresh one:
+**`tools/SHA256SUMS`** pins downloads: wibo, the SHC archives, clang-format and clang-tidy wheels, the SH-4 toolchain's GNU tarballs and SH4ZAM files ([Toolchain](PORTS.md#toolchain), [SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)), the engine's llvm-mingw and pl_mpeg ([`engine/mk/native.mk`](engine/mk/native.mk)), Vulkan headers and glslang ([`engine/mk/replay.mk`](engine/mk/replay.mk)), and the vendored tools. The vendored gdi, prskit and shckit are maintained in their own repositories; each has a `# REPOSITORY COMMIT` line followed by a hash for every file copied into `tools/TOOL/`. To refresh one:
 
 ```sh
 python3 tools/vendor.py TOOL COMMIT
@@ -541,7 +614,7 @@ python3 tools/vendor.py TOOL COMMIT
 
 [`tools/vendor.py`](tools/vendor.py)'s docstring describes the refresh and its `--check`, which `make test` runs.
 
-**`SHA256SUMS`**, at the root, records what the build must match, one `HASH  PATH` line per file, in path order as `LC_ALL=C sort -k 2` sorts them:
+**`config/<region>/SHA256SUMS`** records what that region's build must match, one `HASH  PATH` line per file, in path order as `LC_ALL=C sort -k 2` sorts them:
 
 - each original binary file in `orig/`, and each [motion file](#motion-files);
 - each repeated event's file, at the hash of the event that it repeats;

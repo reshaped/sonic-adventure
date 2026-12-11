@@ -4,6 +4,10 @@
 
 #include <ninja.h>
 
+#if REGION <= REGION_JAPAN
 extern NJS_CACTION event1_land_camera;
+#else
+extern NJS_CACTION event1_land_camera[];
+#endif
 
 #endif

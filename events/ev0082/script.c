@@ -8,6 +8,9 @@
 #include "event/play.h"
 #include "player/textures.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
@@ -17,6 +20,29 @@
 #define TEXT_4_LENGTH 7
 #define TEXT_5_LENGTH 17
 #define TEXT_6_LENGTH 2
+#if REGION > REGION_JAPAN
+#define TEXT_7_LENGTH 4
+#define TEXT_8_LENGTH 4
+#define TEXT_9_LENGTH 42
+#define TEXT_10_LENGTH 23
+#define TEXT_11_LENGTH 18
+#define TEXT_12_LENGTH 28
+#define TEXT_13_LENGTH 48
+#define TEXT_14_LENGTH 43
+#define TEXT_15_LENGTH 22
+#define TEXT_16_LENGTH 23
+#define TEXT_17_LENGTH 46
+#define TEXT_18_LENGTH 32
+#define TEXT_19_LENGTH 43
+#define TEXT_20_LENGTH 22
+#define TEXT_21_LENGTH 52
+#define TEXT_22_LENGTH 57
+#define TEXT_23_LENGTH 63
+#define TEXT_24_LENGTH 11
+#define TEXT_25_LENGTH 28
+#define TEXT_26_LENGTH 39
+#define TEXT_27_LENGTH 41
+#endif
 #include "ev0082/script/text.inc"
 
 extern NJS_ACTION knuckles_stand_action;
@@ -29,6 +55,23 @@ extern NJS_ACTION knuckles_stand_action;
 extern NJS_ACTION ev0082_knuckles_action_0[];
 extern NJS_ACTION ev0082_knuckles_action_1;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0082_japanese_messages[5] = {TEXT_1, NULL, TEXT_2, NULL,
+                                                  TEXT_3};
+static const char *ev0082_english_messages[5] = {TEXT_9, TEXT_10, TEXT_11,
+                                                 TEXT_12, TEXT_13};
+static const char *ev0082_french_messages[5] = {TEXT_14, TEXT_15, TEXT_16,
+                                                TEXT_17, TEXT_18};
+static const char *ev0082_spanish_messages[5] = {TEXT_19, TEXT_15, TEXT_20,
+                                                 TEXT_21, TEXT_22};
+static const char *ev0082_german_messages[5] = {TEXT_23, TEXT_24, TEXT_25,
+                                                TEXT_26, TEXT_27};
+static const char **ev0082_messages[TEXT_LANGUAGES] = {
+    ev0082_japanese_messages, ev0082_english_messages, ev0082_french_messages,
+    ev0082_spanish_messages, ev0082_german_messages};
+
+#endif
 void ev0082_script(int phase)
 {
     switch (phase) {
@@ -62,12 +105,38 @@ void ev0082_script(int phase)
                           &knuckles_texlist, 1.0F, EVENT_REPEAT, 0);
         event_wait(60);
         event_talk_stop(event_get_player(0));
+#if REGION <= REGION_JAPAN
         event_talk_start(event_get_player(0), TEXT_4);
         event_voice_play(1546);
         event_message_show(TEXT_1);
         event_wait(100);
         event_talk_stop(event_get_player(0));
         event_message_clear();
+#else
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_4);
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_4);
+        }
+        event_voice_play(1017);
+        /* @hack spelling: the first message's table indexed as *(text_language
+         * + table), index first, which has SHC 5.1 load text_language's address
+         * into R8 (MOV.L at 0x0cb80224), as the image does; as
+         * table[text_language], 47 of 1002 words differ */
+        event_message_show((*(text_language + ev0082_messages))[0]);
+        event_wait(40);
+        event_message_show(ev0082_messages[text_language][1]);
+        event_wait(20);
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_wait(15);
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_message_close();
+#endif
         event_play_action(event_get_player(0), &knuckles_stand_action,
                           &knuckles_texlist, 1.0F, EVENT_REPEAT, 8);
         event_wait(10);
@@ -136,6 +205,7 @@ void ev0082_script(int phase)
         event_look_at(event_get_player(0), 64.34F, 4.31F, 1551.86F);
         event_wait(1);
         event_talk_stop(event_get_player(0));
+#if REGION <= REGION_JAPAN
         event_talk_start(event_get_player(0), TEXT_5);
         event_voice_play(1547);
         event_message_wait(100, TEXT_2);
@@ -146,6 +216,36 @@ void ev0082_script(int phase)
         event_talk_start(event_get_player(0), TEXT_6);
         event_voice_play(1548);
         event_message_wait(60, TEXT_3);
+#else
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_5);
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_7);
+        }
+        event_voice_play(1018);
+        event_message_show(ev0082_messages[text_language][2]);
+        event_wait(30);
+        event_message_show(ev0082_messages[text_language][3]);
+        event_wait(50);
+        event_voice_wait();
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_stop(event_get_player(0));
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_wait(20);
+        event_talk_stop(event_get_player(0));
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_6);
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_8);
+        }
+        event_voice_play(1019);
+        event_message_wait(60, ev0082_messages[text_language][4]);
+#endif
         event_talk_stop(event_get_player(0));
         event_wait(60);
         break;

@@ -167,8 +167,13 @@ struct piece_motion {
 #define BRIDGE(work) ((struct bridge_vars *)&(work)->vars)
 #define PIECE_MOTION(task) ((struct piece_motion *)(task)->motion)
 
+#if REGION <= REGION_JAPAN
 /* the bridge's piece models, ended by NULL, though each loop here stops at
  * PIECES */
+#else
+/* the bridge's piece models. each loop here stops at PIECES. US 1.005 has
+ * no NULL after them: rock.c's data follows the last */
+#endif
 static NJS_OBJECT *windy_bridge_pieces[] = {
     &windy_bridge_piece_0_object,  &windy_bridge_piece_1_object,
     &windy_bridge_piece_2_object,  &windy_bridge_piece_3_object,
@@ -186,7 +191,11 @@ static NJS_OBJECT *windy_bridge_pieces[] = {
     &windy_bridge_piece_26_object, &windy_bridge_piece_27_object,
     &windy_bridge_piece_28_object, &windy_bridge_piece_29_object,
     &windy_bridge_piece_30_object, &windy_bridge_piece_31_object,
+#if REGION <= REGION_JAPAN
     &windy_bridge_piece_32_object, NULL,
+#else
+    &windy_bridge_piece_32_object,
+#endif
 };
 
 static void windy_bridge_step(struct task *task);
@@ -231,6 +240,9 @@ static void windy_bridge_step(struct task *task)
                 if (work->scl.y >= 0.0F) {
                     windy_bridge_break(task, FALSE);
                     work->mode = BRIDGE_BROKEN;
+#if REGION > REGION_JAPAN
+                    task->draw = NULL;
+#endif
                 } else {
                     windy_bridge_rise(task, distance);
                     /* @bug logic: a rising section waits for tick to pass
@@ -577,6 +589,9 @@ static void windy_bridge_rise(struct task *task, Float distance)
         if (TASK_TIMER(work) > RISE_STEPS) {
             work->timer = 0;
             windy_bridge_break(task, FALSE);
+#if REGION > REGION_JAPAN
+            task->draw = NULL;
+#endif
             work->mode = BRIDGE_BROKEN;
         }
         break;
@@ -594,6 +609,9 @@ void windy_bridge_debris_step(struct task *task)
     case DEBRIS_START:
         work->mode = DEBRIS_FLY;
         DEBRIS(work)->speed = _builtin_fabsf(rand() * RAND_SCALE) + 1.0F;
+#if REGION > REGION_JAPAN
+        task->draw = windy_bridge_debris_draw;
+#endif
         break;
     case DEBRIS_FLY:
         TASK_TIMER(work)++;
@@ -610,6 +628,9 @@ void windy_bridge_debris_step(struct task *task)
             njSubVector(&work->scl, &work->pos);
             njUnitVector(&work->scl);
             windy_bridge_break(task, TRUE);
+#if REGION > REGION_JAPAN
+            task->draw = NULL;
+#endif
             work->mode = DEBRIS_BROKEN;
         }
         break;

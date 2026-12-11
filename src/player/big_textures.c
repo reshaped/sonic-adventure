@@ -11,6 +11,7 @@
 #include "player/big_models.h"
 #include "player/textures.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 12
 #define TEXT_2_LENGTH 12
 #define TEXT_3_LENGTH 14
@@ -113,7 +114,9 @@
 #define TEXT_100_LENGTH 4
 #define TEXT_101_LENGTH 4
 #include "player/big_textures/text.inc"
+#endif
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME big_textures[36] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -125,6 +128,9 @@ static NJS_TEXNAME big_textures[36] = {
     {TEXT_29, 0, 0}, {TEXT_30, 0, 0}, {TEXT_31, 0, 0}, {TEXT_32, 0, 0},
     {TEXT_33, 0, 0}, {TEXT_34, 0, 0}, {TEXT_35, 0, 0}, {TEXT_36, 0, 0},
 };
+#else
+static NJS_TEXNAME big_textures[36] = {0};
+#endif
 NJS_TEXLIST big_texlist = {
 #include "player/big_textures/big_texlist.inc"
 };
@@ -2664,6 +2670,7 @@ static NJS_MOTION dat_8c563134 = {
 NJS_ACTION big_land_action = {
 #include "player/big_textures/big_land_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME fishing_textures[65] = {
     {TEXT_37, 0, 0},  {TEXT_38, 0, 0}, {TEXT_39, 0, 0}, {TEXT_40, 0, 0},
     {TEXT_41, 0, 0},  {TEXT_42, 0, 0}, {TEXT_43, 0, 0}, {TEXT_44, 0, 0},
@@ -2683,6 +2690,9 @@ static NJS_TEXNAME fishing_textures[65] = {
     {TEXT_97, 0, 0},  {TEXT_98, 0, 0}, {TEXT_99, 0, 0}, {TEXT_100, 0, 0},
     {TEXT_101, 0, 0},
 };
+#else
+static NJS_TEXNAME fishing_textures[65] = {0};
+#endif
 NJS_TEXLIST fishing_texlist = {
 #include "player/big_textures/fishing_texlist.inc"
 };

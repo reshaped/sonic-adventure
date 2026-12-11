@@ -128,6 +128,10 @@ struct event_pad_recording {
 };
 
 extern struct event_camera event_camera;
+#if REGION > REGION_JAPAN
+/* the number of the event that plays, or -1. stage_unload forgets it */
+extern int event_current;
+#endif
 
 /* forget every event played and the loaded module, without unloading it.
  * the messages show, and no event has control */
@@ -364,7 +368,11 @@ void event_talk_stop(struct task *task);
 
 /* the voice that plays as each of the 13 upgrades is taken: a chime, not
  * speech */
+#if REGION <= REGION_JAPAN
 #define VOICE_UPGRADE_CHIME 580
+#else
+#define VOICE_UPGRADE_CHIME 1718
+#endif
 
 /* event_voice_wait waits until the voice ends. event_voice_play plays voice
  * once the one before it ends */

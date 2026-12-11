@@ -1,0 +1,184 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# STG04.PRS, Speed Highway
+#
+# section  start       end
+P          0x0c900000  0x0c911640
+C          0x0c911640  0x0c9144b0
+D          0x0c9144b0  0x0ca7c8f0
+B          0x0ca7c8f0  0x0ca7cba8
+#
+# source                              section  start       end
+# act 0's land, which 1ST_READ.BIN's world_lands names and no code here reads, and the name of the pvm its textures load from. its name opens C, and act 1's and act 2's names each start on 8, 4 bytes past where the land before's next string would, consistent with a land to an object, each with its name. its table follows its last entry off 8, so the entries are its object's. the texlist it names is land0_textures.c's, an object linked after act 2's land
+modules/stg04/land0.c                  C        0x0c911640  0x0c91164a
+modules/stg04/land0.c                  D        0x0c9144b0  0x0c918560
+# act 1's land. its entries meet act 0's table on 8 with no fill, and its table meets its entries the same way: one file or two build the same at each, and the bytes leave the entries to this object or to act 0's land's. the word after the table, at 0x0c918b74, which nothing points at, is the linker's fill the rule verifies, as act 2's entries start on 8, or a last word of this object nothing reads
+modules/stg04/land1.c                  C        0x0c91164c  0x0c911656
+modules/stg04/land1.c                  D        0x0c918560  0x0c91919c
+# act 2's land. its table meets its entries on 8 with no fill, where one file or two build the same. the zero word after the table, at 0x0c91aa8c, which nothing points at, is the linker's fill the rule verifies, as act 0's texnames start on 8, or a last word of this object nothing reads
+modules/stg04/land2.c                  C        0x0c911658  0x0c911662
+modules/stg04/land2.c                  D        0x0c91919c  0x0c91b0b0
+# act 0's land names the texlist, and 1ST_READ.BIN's world_load_act loads it. the names start on 8, 4 bytes past where act 2's land's next string would, and acts 1 and 2 repeat names of this act's, which SHC keeps one copy of in one file, so each act's names are a file of their own. the texnames start on 8, 4 bytes past act 2's land. the texlist follows the texnames off 8, and the first model's materials the texlist, so this object holds them. the strips after them start on 8 with no fill, where one file or two build the same, and the bytes leave the rest of the act's data to this object or others
+modules/stg04/land0_textures.c         C        0x0c911664  0x0c91194f
+modules/stg04/land0_textures.c         D        0x0c91b0b0  0x0c91b5c0
+# the last of the objects act 0's land's entries name, at 0x0c917f08, which nothing else reads. it starts on 8 straight after the object before, which follows the one before it off 8, each with no fill, so one file or two build the same there, and the bytes don't say whether the generated models' object holds it. the zero word after it, at 0x0c99cdc4, which nothing here or in 1ST_READ.BIN points at, is the linker's fill the rule verifies, as act 1's texnames start on 8, or a last word of this object nothing reads. the bytes leave it to the generated models' object, to land1_textures.c's, were the word an unread datum of its, or to one of data alone
+modules/stg04/dat_0c99cd90.c           D        0x0c99d3b0  0x0c99d3e4
+# act 1's land names the texlist, and world_load_act loads it. the names start on 8, 4 bytes past where act 0's object's next string would, and repeat names of act 0's and act 2's. the texnames start on 8 right after the zero word after act 0's last object, which dat_0c99cd90.c's row describes. the texlist starts on 8 straight after its texnames and ends on 8, each with no fill, where one file or two build the same; the texlist's pointer to the texnames is consistent with one object. the first model's materials start on 8 after the texlist, and its strips follow them off 8, so they are the model's object's. the bytes leave the texlist to the texnames' object, to that of act 1's models after it, or to one of its own
+modules/stg04/land1_textures.c         C        0x0c911950  0x0c911a4f
+modules/stg04/land1_textures.c         D        0x0c99d3e4  0x0c99d56c
+# the last of the objects act 1's land's entries name, at 0x0c918b44, which nothing else reads. it starts on 8 straight after the object before, which starts off 8, with no fill, so one file or two build the same there, and the bytes don't say whether the generated models' object holds it. the zero word after it, at 0x0c9a9714, which nothing here or in 1ST_READ.BIN points at, is the linker's fill the rule verifies, as act 2's texnames start on 8, or a last word of this object nothing reads. the bytes leave it to the generated models' object, to land2_textures.c's, were the word an unread datum of its, or to one of data alone
+modules/stg04/dat_0c9a96e0.c           D        0x0c9a9cfc  0x0c9a9d30
+# act 2's land names the texlist, and world_load_act loads it. the names start on 8 where act 1's object's next string would start on 4, so the bytes don't part the acts there; the names the acts repeat do. they end 7 bytes short of spotlight.c's constants on 8, which open with floats: SHC writes an object's strings after its constants, so they are no strings of spotlight.c's, and spotlight.c, which places no data and could link here in D, can't hold this object. nothing points at 0x0c912664, where this object's next string would start on 4, and the rule verifies the 7 bytes as fill. the texnames start on 8 right after the zero word after act 1's last object, which dat_0c9a96e0.c's row describes. the texlist follows the texnames off 8, and the first model's materials the texlist, so this object holds them. the strips after them start on 8 with no fill, where one file or two build the same, and the bytes leave the rest of the act's data to this object or others
+modules/stg04/land2_textures.c         C        0x0c911a50  0x0c911db1
+modules/stg04/land2_textures.c         D        0x0c9a9d30  0x0c9aa2c8
+# 1ST_READ.BIN's death_zones names the array, and its death_zone_step and knuckles.c read the entry for the act in hand; no code here reads it. the stage has three acts, so the array has three entries. the zero word after it, at 0x0ca3401c, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill or a last word of this object, such as a fourth, null entry, which builds the same, before the generated texname table at 0x0ca34020, which starts on 8. that table points at the object names' first string, so it opens the names' object's data, as the names' row says, and its row declares start 8. the death zones of STG01, STG02, STG03, STG06, STG07, STG08 and ADV02 end 4 past 8 the same way, and the fill rule writes the zero word after each. so the splicer writes the word as the linker's fill: the likelier reading, not a proven one. the lists start on 8 with no fill after the zones' models, generated, and each list and the array start on 8 straight after the item before with no fill, where one file or several build the same. the array's pointers to the lists are consistent with one object. the bytes leave them to the models' object, to the names' object after them, were the word its, to spotlight.c's, which links between and places no data, though its code doesn't read them, or to one of data alone
+modules/stg04/death_zones.c            D        0x0ca345d8  0x0ca34634
+# the action of Sonic's that 1ST_READ.BIN's sonic_actions names, which no code here reads, and its motion: the action follows the motion off 8, so the two are one object's. the motion starts on 8 straight after its motion data, generated, where one file or two build the same, and antenna.c's data starts on 8, 4 bytes past the action, where this object's next item would start on 4. the zero word at 0x0ca7237c, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, or a last word of this object nothing reads. the bytes leave the object to one of data alone, to the generated data's before it, to antenna.c's, were the zero word an unread datum of its, though its code doesn't read them, or to spotlight.c's, which links between and places no data, though its code doesn't read them
+modules/stg04/dat_0ca72368.c           D        0x0ca7297c  0x0ca72990
+# spotlight_destroy starts on 32 at 0x0c9002c0 with no fill; split there, the code builds the same
+modules/stg04/spotlight.c              P        0x0c900000  0x0c9002c0
+modules/stg04/spotlight.c              C        0x0c911db4  0x0c911dd8
+modules/stg04/spotlight.c              B        0x0ca7c8f0  0x0ca7ca48
+modules/stg04/antenna.c                P        0x0c9002c0  0x0c900560
+modules/stg04/antenna.c                D        0x0ca72990  0x0ca72afc
+modules/stg04/bench.c                  P        0x0c900560  0x0c9005c0
+modules/stg04/bench.c                  D        0x0ca72afc  0x0ca72b64
+modules/stg04/cone.c                   P        0x0c9005c0  0x0c9008c0
+modules/stg04/cone.c                   D        0x0ca72b64  0x0ca72b98
+modules/stg04/crane.c                  P        0x0c9008c0  0x0c901160
+modules/stg04/curb.c                   P        0x0c901160  0x0c9011c0
+modules/stg04/curb.c                   D        0x0ca72b98  0x0ca72bcc
+modules/stg04/paternoster.c            P        0x0c9011c0  0x0c901c00
+modules/stg04/paternoster.c            C        0x0c912450  0x0c9124df
+modules/stg04/paternoster.c            D        0x0ca72bcc  0x0ca72cc8
+modules/stg04/escalator.c              P        0x0c901c00  0x0c901f60
+modules/stg04/fence.c                  P        0x0c901f60  0x0c901fc0
+modules/stg04/fence.c                  D        0x0ca72cc8  0x0ca72cfc
+modules/stg04/fence_2.c                P        0x0c901fc0  0x0c902020
+modules/stg04/fence_2.c                D        0x0ca72cfc  0x0ca72d30
+modules/stg04/fountain.c               P        0x0c902020  0x0c902ac0
+modules/stg04/fountain.c               C        0x0c9124e0  0x0c912523
+modules/stg04/fountain.c               D        0x0ca72d30  0x0ca72df0
+modules/stg04/heli.c                   P        0x0c902ac0  0x0c903680
+modules/stg04/heli.c                   D        0x0ca72df0  0x0ca72e58
+modules/stg04/heli.c                   B        0x0ca7ca48  0x0ca7ca70
+modules/stg04/arcade.c                 P        0x0c903680  0x0c903800
+modules/stg04/arcade.c                 D        0x0ca72e58  0x0ca72ecc
+modules/stg04/bucket.c                 P        0x0c903800  0x0c903dc0
+modules/stg04/bucket.c                 C        0x0c912524  0x0c91252c
+modules/stg04/bucket.c                 D        0x0ca72ecc  0x0ca72f00
+modules/stg04/bell.c                   P        0x0c903dc0  0x0c9041e0
+modules/stg04/bell.c                   D        0x0ca72f00  0x0ca72f9c
+modules/stg04/traffic.c                P        0x0c9041e0  0x0c905ce0
+# meets bucket.c's constants on 8 with no gap; only its pool words (0x0c9054a8, 0x0c9058bc) and its texture names (0x0ca729b0 to 0x0ca72a64) point into these
+modules/stg04/traffic.c                C        0x0c91252c  0x0c91268e
+modules/stg04/traffic.c                D        0x0ca72f9c  0x0ca733e0
+# ends 4 bytes short of traffic_car_matrix, which starts on 8
+modules/stg04/traffic.c                B        0x0ca7ca70  0x0ca7cac4
+modules/stg04/corner_light.c           P        0x0c905ce0  0x0c906060
+modules/stg04/corner_light.c           C        0x0c912690  0x0c91269c
+modules/stg04/corner_light.c           D        0x0ca733e0  0x0ca73430
+modules/stg04/corner_light.c           B        0x0ca7cb08  0x0ca7cb28
+modules/stg04/glass.c                  P        0x0c906060  0x0c9068c0
+modules/stg04/glass.c                  C        0x0c91269c  0x0c9126d0
+modules/stg04/glass.c                  D        0x0ca73430  0x0ca73498
+modules/stg04/hydrant.c                P        0x0c9068c0  0x0c906e00
+modules/stg04/hydrant.c                C        0x0c9126d0  0x0c9126dc
+modules/stg04/hydrant.c                D        0x0ca73498  0x0ca734cc
+modules/stg04/shop_sign.c              P        0x0c906e00  0x0c907060
+modules/stg04/shop_sign.c              D        0x0ca734cc  0x0ca73500
+# follows shop_sign.c with no fill; as one file, the code runs 28 bytes longer. 820 of its first 1,340 bytes differ
+modules/stg04/lamp.c                   P        0x0c907060  0x0c907340
+modules/stg04/lamp.c                   D        0x0ca73500  0x0ca73534
+modules/stg04/neon.c                   P        0x0c907340  0x0c907640
+modules/stg04/poster.c                 P        0x0c907640  0x0c907680
+modules/stg04/raft.c                   P        0x0c907680  0x0c907720
+modules/stg04/raft.c                   D        0x0ca73534  0x0ca73568
+modules/stg04/sign.c                   P        0x0c907720  0x0c907780
+modules/stg04/sign.c                   D        0x0ca73568  0x0ca7359c
+modules/stg04/searchlight.c            P        0x0c907780  0x0c907980
+modules/stg04/searchlight.c            D        0x0ca7359c  0x0ca735d0
+modules/stg04/green.c                  P        0x0c907980  0x0c907aa0
+modules/stg04/green.c                  D        0x0ca735d0  0x0ca7366c
+modules/stg04/turn_platform.c          P        0x0c907aa0  0x0c908460
+modules/stg04/turn_platform.c          C        0x0c9126dc  0x0c91270c
+modules/stg04/turn_platform.c          D        0x0ca7366c  0x0ca7380c
+modules/stg04/gate.c                   P        0x0c908460  0x0c908500
+modules/stg04/gate.c                   D        0x0ca7380c  0x0ca738dc
+modules/stg04/lawn.c                   P        0x0c908500  0x0c9085a0
+modules/stg04/lawn.c                   D        0x0ca738dc  0x0ca73944
+# follows lawn.c with no fill; as one file, the code runs 32 bytes longer. 723 of its first 840 bytes differ
+modules/stg04/barrier.c                P        0x0c9085a0  0x0c908860
+modules/stg04/barrier.c                D        0x0ca73944  0x0ca73954
+modules/stg04/lamp_a.c                 P        0x0c908860  0x0c908a00
+modules/stg04/lamp_a.c                 D        0x0ca73954  0x0ca73988
+modules/stg04/news_box.c               P        0x0c908a00  0x0c908b88
+modules/stg04/news_box.c               D        0x0ca73988  0x0ca739bc
+modules/stg04/pinpin.c                 P        0x0c908ba0  0x0c908c00
+modules/stg04/pinpin.c                 D        0x0ca739bc  0x0ca73a58
+modules/stg04/wall_poster.c            P        0x0c908c00  0x0c908d20
+modules/stg04/billboard.c              P        0x0c908d20  0x0c909620
+modules/stg04/billboard.c              C        0x0c91270c  0x0c9127a1
+modules/stg04/billboard.c              D        0x0ca73a58  0x0ca73b44
+modules/stg04/street_plant_1.c         P        0x0c909620  0x0c909720
+modules/stg04/street_plant_1.c         D        0x0ca73b44  0x0ca73b78
+# follows street_plant_1.c with no fill; as one file, 235 of 428 code bytes differ
+modules/stg04/street_plant_2.c         P        0x0c909720  0x0c9097e0
+modules/stg04/platform.c               P        0x0c9097e0  0x0c90a240
+modules/stg04/platform.c               C        0x0c9127a4  0x0c91282f
+modules/stg04/platform.c               D        0x0ca73b78  0x0ca73bac
+modules/stg04/tank.c                   P        0x0c90a240  0x0c90b0e0
+modules/stg04/tank.c                   C        0x0c912830  0x0c912886
+modules/stg04/tank.c                   D        0x0ca73bac  0x0ca73fd0
+modules/stg04/clock.c                  P        0x0c90b0e0  0x0c90b2c0
+modules/stg04/clock.c                  D        0x0ca73fd0  0x0ca7406c
+modules/stg04/ring_2.c                 P        0x0c90b2c0  0x0c90b420
+modules/stg04/ring_2.c                 D        0x0ca7406c  0x0ca740a0
+# the stage's eleven paths, which path_create_tasks runs, among them heli_route, highway_act2_route and traffic_route, which heli.c's, traffic.c's and police.c's code read, and the lists 1ST_READ.BIN's path_lists names for acts 0 and 2, at 0x0ca78540 and 0x0ca78568. the first points start on 8, 4 bytes past ring_2.c's data. each path follows its points, and where the items meet on 8 with no fill, one file or several build the same; the lists' pointers to the paths are consistent with one object. act 2's list ends at its null. the zero word after it, at 0x0ca78574, which nothing reads, is the linker's fill the rule verifies, as highway.c's data starts on 8, or a fourth, null entry of the list: as [4], with this row to 0x0ca78578, the list builds STG04 the same, and it is built as fill. the bytes leave the paths and lists to one object or several; were the word the list's, highway.c's data would meet it on 8 with no fill, and highway.c's object could hold them too, though its code doesn't read them. ring_2.c's object could hold them, were the word after its data, at 0x0ca73af4, which nothing points at and the rule verifies as fill, an unread word of its, though its code doesn't read them either
+modules/stg04/paths.c                  D        0x0ca740a0  0x0ca78b1c
+modules/stg04/highway.c                P        0x0c90b420  0x0c90c160
+modules/stg04/highway.c                C        0x0c912888  0x0c9128d9
+modules/stg04/highway.c                D        0x0ca78b1c  0x0ca78d1c
+# the kinds the stage's object list names, which placement.c reads by a set entry's id, and their names, which the kinds point at; no code here reads them. a literal is its own file's, so the names and the kinds are one object. the kinds meet highway.c's data on 8 with no fill, but the names start on 8, 4 bytes past where highway.c's next string would start on 4: as one file, the names start there, at 0x0c9131ac, so C parts them from highway.c's object unless that word is an unread constant of its, and the fill rule verifies the 7 bytes. as one file with an unread constant word after highway.c's own, the names and the kinds start where the image has them, and nothing here or in 1ST_READ.BIN points at the word. the names end 4 bytes short of police.c's constants on 8, which the fill rule verifies; police.c's constants open with floats, so no string before them is its, and the kinds are no object of police.c's. the list meets the kinds on 8 with no fill. the bytes leave them to the list's object, to one of their own, or to highway.c's, were the word at 0x0c9131ac an unread constant of its, though its code doesn't read them
+modules/stg04/kinds.c                  C        0x0c9128dc  0x0c912d90
+modules/stg04/kinds.c                  D        0x0ca78d1c  0x0ca79654
+# the list 1ST_READ.BIN's object_lists names for acts 0 to 2, which placement.c reads; no code here reads it. it meets the kinds on 8 with no fill, and police.c's data meets it so: one file or two build the same at each, and the bytes leave it to the kinds' object, to police.c's, though its code doesn't read it, or to one of its own. the kinds' object can be highway.c's, were the word at 0x0c9131ac an unread constant of its, and then it could hold the list past them. in B_EGM3, whose kinds lie in DHEAD, the list starts off 8 at 0x0c9588cc, straight after its kinds, so there they share one, which is consistent with their sharing one here
+modules/stg04/object_list.c            D        0x0ca79654  0x0ca7965c
+# follows highway.c with no fill; the build does not decide this seam: as one file, only the pool words for police.c's constants differ, since unplaced constants lie between theirs
+# police_turn, police_accelerate and police_choose_target start on 32 at 0x0c90cb20, 0x0c90cbe0 and 0x0c90ce40 with no fill; split at each, the code builds the same
+# the police car's model, its texlist, texnames and their names, and its action, which police.c's code reads, and the texlist 1ST_READ.BIN's highway_pvms names, are this object's: the texnames point at the names, so they are one file's, and the names follow police.c's strings in C, as SHC writes the strings of a file's data after those of its code, while the texnames lie before its data in D, where an object of their own would link after police.c in C and before it in D. so its D runs unbroken from the texnames, which meet the object list on 8 with no fill
+modules/stg04/police.c                 P        0x0c90c160  0x0c90f000
+modules/stg04/police.c                 C        0x0c912d90  0x0c912ec7
+modules/stg04/police.c                 D        0x0ca7965c  0x0ca7c6e0
+modules/stg04/police.c                 B        0x0ca7cb28  0x0ca7cba8
+# the table 1ST_READ.BIN's stage_scripts names at 0x0c913a20, which script_pick reads for the stage, and the scripts, pages and texts its rows name; no code here reads them. a literal is its own file's, so the texts are the pages' object's, and the table's pointers are consistent with one object. it starts on 8, 1 byte past police.c's last string, where police.c's next item would start on 4, so the bytes don't part them there. but as one file, in either order, the scripts' constants come ahead of police.c's strings, so they are no object of police.c's, and the fill rule verifies the byte. the last text ends 2 bytes short of path_camera.c's constant on 8, where the object's next string would start on 4. but as one file, in either order, that constant comes ahead of the texts, so it is no constant of this object, and the fill rule verifies the 2 bytes. nothing else links between police.c and path_camera.c, so the bytes leave them to an object of their own
+modules/stg04/scripts.c                C        0x0c912ec8  0x0c914443
+# follows police.c with no fill; as one file, 838 of 18,024 code bytes differ
+# its constant starts in C on 8 at 0x0c913e10, where the scripts' next string would start on 4: as one file, in either order, it comes ahead of their texts, so the scripts' row says the 2 bytes before it are the linker's fill
+modules/stg04/path_camera.c            P        0x0c90f000  0x0c910620
+modules/stg04/path_camera.c            C        0x0c914444  0x0c914448
+modules/stg04/path_camera.c            D        0x0ca7c6e0  0x0ca7c7e8
+modules/stg04/group.c                  P        0x0c910620  0x0c910f40
+modules/stg04/group.c                  C        0x0c914448  0x0c91449c
+modules/stg04/group.c                  D        0x0ca7c7e8  0x0ca7c850
+modules/stg04/missile.c                P        0x0c910f40  0x0c911640
+modules/stg04/missile.c                C        0x0c91449c  0x0c9144af
+modules/stg04/missile.c                D        0x0ca7c850  0x0ca7c8f0
+#
+# generated data ranges
+# act 0's models, past land0_textures.c's materials
+gen/stg04/d_0c91b5c0.c                 D        0x0c91b5c0  0x0c9545e8
+gen/stg04/d_0c9545e8.c                 D        0x0c9545e8  0x0c9948e8
+# act 0's last models, to the object before dat_0c99cd90.c's, which meets them on 8 with no fill
+gen/stg04/d_0c9948e8.c                 D        0x0c9948e8  0x0c99d3b0
+# act 1's models, from the first model's materials, past land1_textures.c's texlist, to the object before dat_0c9a96e0.c's, which meets them on 8 with no fill
+gen/stg04/d_0c99d56c.c                 D        0x0c99d56c  0x0c9a9cfc
+# act 2's models, past land2_textures.c's materials
+gen/stg04/d_0c9aa2c8.c                 D        0x0c9aa2c8  0x0c9d4e18
+gen/stg04/d_0c9d4e18.c                 D        0x0c9d4e18  0x0ca15558
+# models, ending with the death zones' seven, which death_zones.c's lists name and no code reads
+gen/stg04/d_0ca15558.c                 D        0x0ca15558  0x0ca345d8
+# from the texname table that points at the object names' first string, which the names' row describes, past the word after death_zones.c's array. the table opens the names' object's data, on 8, so the row declares start 8, as death_zones.c's note gives
+gen/stg04/d_0ca34634.c                 D        0x0ca34634  0x0ca556d4
+gen/stg04/d_0ca556d4.c                 D        0x0ca556d4  0x0ca7297c
+# the names the texnames from 0x0ca34020 to 0x0ca6b444 point at, the stage's objects' and its sky's, whose texlists 1ST_READ.BIN's highway_pvms names. tables throughout that range point at the same copies of names, and a table and the strings it points at are one file, so the names are one object's strings, and its D runs unbroken from no later than 0x0ca34020 to no earlier than 0x0ca6b450: hundreds of models, which a source would hold to hold the names. they start on 8 four bytes past spotlight.c's constants, which are all floats, and spotlight.c places no data. SHC writes an object's strings after its constants, so the word between, at 0x0c91268c, which nothing points at, is the linker's fill or a last constant of spotlight.c's, and were it spotlight.c's, spotlight.c's object could hold the names, though its code doesn't read them. spotlight.c's next string would start on 4 at the word, so the row declares start 8, and the splicer writes the word as the linker's fill: the likelier reading, not a proven one. paternoster.c's constants open with floats and start on 8 where the names' next item would start on 4, so the 3 bytes before them are the linker's fill; the row declares end, and the splicer writes them. antenna.c's object could hold them too, were the data from them to its own its; its code reads antenna_object, at 0x0ca5ce2c, in that run, though not the names. bench.c, cone.c, crane.c and curb.c link between in C too, but after antenna.c, whose data follows the run, so they can't. death_zones.c's object could hold them too, were the zero word after its array, at 0x0ca3401c, its. one of data alone could too
+gen/stg04/d_0c911dd8.c                 C        0x0c911dd8  0x0c91244d  end

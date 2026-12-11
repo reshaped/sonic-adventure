@@ -18,8 +18,13 @@ static void script_amy_tikal_step(int seq);
 struct story_script script_amy_tikal = {script_amy_tikal_init,
                                         script_amy_tikal_step};
 
+#if REGION <= REGION_JAPAN
 /* in PAST_KNUCKLES, player 0 goes on to PAST_CHAOS once it comes within
  * POINT_RADIUS of this point */
+#else
+/* in PAST_KNUCKLES, player 0 goes on to PAST_CHAOS once it comes within
+ * POINT_RADIUS of this point, or at once if it is already there */
+#endif
 static NJS_POINT3 script_amy_tikal_point = {0.0F, 0.0F, 1450.0F};
 #define POINT_RADIUS 30.0F
 
@@ -41,11 +46,20 @@ static void script_amy_tikal_step(int seq)
         story_save();
         break;
     case 2:
+#if REGION <= REGION_JAPAN
         if (player_in_range(&script_amy_tikal_point, POINT_RADIUS) == 1) {
             story_go_to(STAGE_PAST, PAST_CHAOS);
         } else {
             return;
         }
+#else
+        if (player_in_range(&script_amy_tikal_point, POINT_RADIUS) == 1 ||
+            stage_get_stage_act() == STAGE_ACT(STAGE_PAST, PAST_CHAOS)) {
+            story_go_to(STAGE_PAST, PAST_CHAOS);
+        } else {
+            return;
+        }
+#endif
         break;
     case 3:
         if (!story_wait_at(STAGE_PAST, PAST_CHAOS)) {

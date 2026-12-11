@@ -1,0 +1,2 @@
+datum  tikal_textures  D  0x00000000  216
+datum  tikal_texlist  D  0x000000d8  8

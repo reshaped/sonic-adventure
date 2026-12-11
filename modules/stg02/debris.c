@@ -135,6 +135,13 @@ void windy_tornado_debris_step(struct task *task)
         work->scl.y = work->pos.y;
         ang = (Angle)(random * (360.0F * ANGLE_PER_DEGREE));
         work->ang.y = work->ang.x = ang;
+#if REGION > REGION_JAPAN
+        if (work->scl.z == 1.0F) {
+            task->draw = debris_draw_sai;
+        } else {
+            task->draw = debris_draw;
+        }
+#endif
         break;
     case MODE_RUN:
         TASK_TIMER(work)++;
@@ -227,6 +234,9 @@ void windy_haze_step(struct task *task)
         work->mode = MODE_RUN;
         HAZE(work)->alpha = -1.0F;
         HAZE(work)->stage_act = stage_get_stage_act();
+#if REGION > REGION_JAPAN
+        task->draw = haze_draw;
+#endif
         break;
     case MODE_RUN:
         if (HAZE(work)->stage_act != stage_get_stage_act()) {
@@ -312,10 +322,21 @@ void windy_tornado_spiral_step(struct task *task)
                  * 0x0c904e6e for odd */
                 tilt = (Angle)((SPIRAL(work)->phase + (i * SPIRAL_TILT)) *
                                ANGLE_PER_DEGREE);
+#if REGION <= REGION_JAPAN
                 /* @hack spelling: turn set inside njCos's argument, which keeps
                  * task in R10 and loads njSin's address for each call
                  * (0x0c904e20). set before the call, the function runs 32
                  * bytes long and 192 of its 203 words differ */
+#else
+                /* @hack redundant: a discarded read of the phase, one more use
+                 * of work in the loop, which deals spiral_pieces R10 and njCos
+                 * R9 (0x0c904a18, 0x0c904a22); without it, 164 of 281 words
+                 * differ */
+                (void)SPIRAL(work)->phase;
+                /* @hack spelling: turn set inside njCos's argument, which keeps
+                 * task at @r15 and the spacing product in R4 (0x0c904910,
+                 * 0x0c904a3a); set before the call, 21 of 281 words differ */
+#endif
                 work->pos.x =
                     center.x + (njCos(turn = (Angle)(i * SPIRAL_SPACING *
                                                      ANGLE_PER_DEGREE) +

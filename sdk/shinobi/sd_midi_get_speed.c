@@ -22,7 +22,11 @@ SDE_ERR sdMidiGetSpeed(SDMIDI handle, Sint16 *speed)
      * 42 of 43 words differ */
     address = SD_MIDI_STATUS(sdgWrkPtr, handle, speed);
     sdSndMemReadSint32(address, &value);
+#if REGION <= REGION_JAPAN
     *speed = value;
+#else
+    *speed = value / 4;
+#endif
 
 error:
     if (err != SDE_ERR_NOTHING) {

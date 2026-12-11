@@ -350,6 +350,14 @@ static void pulley_ride(struct task *task)
         pulley_hold(&pos, work);
     }
     RIDE_STEPS(work)++;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a never-run push, which puts the cables' 0.5 in FR14
+     * and the length in FR13 (0x0c908152 to 0x0c90816c); without it, 4 of
+     * 635 words differ */
+    if (0) {
+        njPushMatrix(NULL);
+    }
+#endif
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
     TURN_VIA(njRotateY, work->ang.y + 0x4000, ang);
@@ -458,6 +466,7 @@ static void pulley_draw_cable(NJS_POINT3 *from, NJS_POINT3 *to)
 {
     NJS_POINT3 middle;
     NJS_VECTOR dir;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: origin set and never read, which gives the frame 52
      * bytes (ADD #-52,R15 at 0x0c908c48); without it, the frame is 40, the
      * function is 18 bytes shorter and 118 of 123 words differ */
@@ -473,6 +482,20 @@ static void pulley_draw_cable(NJS_POINT3 *from, NJS_POINT3 *to)
      * pulley_cable_model's address in R4 for the store of r (0x0c908d04); by
      * name, the pool holds r's address, the function is 2 bytes shorter and
      * 24 of 123 words differ */
+#else
+    /* @hack redundant: origin set and never read, which gives the frame 44
+     * bytes (ADD #-44,R15 at 0x0c90864c); without it, the function is 36
+     * bytes shorter and 127 of 160 words differ */
+    NJS_VECTOR origin = {0.0F, 0.0F, 0.0F};
+    Float length;
+    Float half;
+    Angle ang_x;
+    Angle ang_y;
+    /* @hack spelling: the model through a local, which keeps
+     * pulley_cable_model's address in R4 for the store of r (0x0c908704); by
+     * name, the pool holds r's address, the function is 4 bytes longer and
+     * 26 of 160 words differ */
+#endif
     NJS_MODEL *model;
 
     middle.x = (from->x + to->x) * 0.5F;
@@ -490,6 +513,16 @@ static void pulley_draw_cable(NJS_POINT3 *from, NJS_POINT3 *to)
     njTranslate(NULL, middle.x, middle.y, middle.z);
     TURN(njRotateX, ang_x);
     TURN(njRotateY, ang_y);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: never-run stores of length and 0.5F, which keep
+     * length live past half and give 0.5F one more use, so length takes FR13,
+     * half FR14 and 0.5F FR15 (0x0c9086ac); without them, 75 of 160 words
+     * differ */
+    if (0) {
+        middle.x = length;
+        middle.z = 0.5F;
+    }
+#endif
     model = &pulley_cable_model;
     /* draw_model's view test reads the model's radius, which takes half the
      * cable's length */

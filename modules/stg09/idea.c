@@ -45,6 +45,7 @@ static void idea_destroy(struct task *task)
 {
 }
 
+#if REGION <= REGION_JAPAN
 static void idea_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -78,6 +79,63 @@ static void idea_draw(struct task *task)
         njPopMatrix(1);
     }
 }
+#else
+static void idea_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_POINT3 *place;
+    NJS_POINT3 *point;
+    int i;
+
+    casino_set_texture(CASINO_TEXTURES_ACTS_34);
+    if (pinball_idea_draws >= PINBALL_IDEA_DRAWS) {
+        pinball_idea_draws = PINBALL_IDEA_DRAWS;
+#ifdef NONMATCHING
+        /* repairs the read the tag names: this side draws no next piece once
+         * all PINBALL_IDEAS are in place */
+        if (!(casino_flags & CASINO_IDEA_CARRIED) &&
+            pinball_ideas < PINBALL_IDEAS) {
+#else
+        if (!(casino_flags & CASINO_IDEA_CARRIED)) {
+#endif
+            njPushMatrix(NULL);
+            njTranslateV(NULL, &work->pos);
+            /* @bug memory: with every piece in place, this reads the
+             * word past idea_objects, idea_places[0]'s x, as the next
+             * piece's model, at 0x0c9075f8 */
+            draw_motion(idea_objects[pinball_ideas], &idea_motion,
+                        VARS(work)->frame);
+            njPopMatrix(1);
+        }
+    }
+    place = idea_places;
+    /* @hack redundant: a never-run copy of the njTranslateV above, which
+     * leaves R2 to the loop's entry test and njPushMatrix's address
+     * (0x0c906dea, 0x0c906df4); without it, R3 takes them and 5 of 93 words
+     * differ */
+    if (0) {
+        njTranslateV(NULL, &work->pos);
+    }
+    for (i = 0; i < pinball_ideas; i++) {
+        njPushMatrix(NULL);
+        /* @hack implicit: point stepped inside the last argument, unsequenced
+         * against the reads of point in the others and undefined in C89 (3.3),
+         * which SHC evaluates last argument first, so x and y read the new
+         * point, as the image does: place kept in the frame and point in R11
+         * (0x0c906dfa to 0x0c906e04); with point = place++ as a statement of
+         * its own, 18 of 93 words differ */
+#ifdef NONMATCHING
+        point = place++;
+        njTranslate(NULL, point->x, point->y, point->z);
+#else
+        /* NOLINTNEXTLINE(clang-diagnostic-unsequenced) */
+        njTranslate(NULL, point->x, point->y, (point = place++)->z);
+#endif
+        draw_motion(idea_objects[i], &idea_motion, VARS(work)->frame);
+        njPopMatrix(1);
+    }
+}
+#endif
 
 static void idea_run(struct task *task)
 {

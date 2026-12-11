@@ -12,6 +12,23 @@ typedef enum SYE_CBL_CABLE_TAG {
     SYE_CBL_CABLE_VBS = 3
 } SYE_CBL_CABLE;
 SYE_CBL_CABLE syCblCheckCable(void);
+#if REGION > REGION_JAPAN
+/* the broadcast standard kbCfgGetId's record names */
+typedef enum SYE_CBL_BROADCAST_TAG {
+    SYE_CBL_BROADCAST_NTSC = 0,
+    SYE_CBL_BROADCAST_PAL = 1,
+    SYE_CBL_BROADCAST_PALM = 2,
+    SYE_CBL_BROADCAST_PALN = 3
+} SYE_CBL_BROADCAST;
+/* the display the video cable and the console's broadcast standard call for */
+typedef enum SYE_CBL_TAG {
+    SYE_CBL_NTSC = 0,
+    SYE_CBL_VGA = 1,
+    SYE_CBL_PAL = 2
+} SYE_CBL;
+SYE_CBL_BROADCAST syCblCheckBroadcast(void);
+SYE_CBL syCblCheck(void);
+#endif
 /* return to the boot ROM's menu */
 void syBtExit(void);
 /* have the boot ROM check the disc */
@@ -304,11 +321,16 @@ void syCacheOCI_P2_(void);
 /* syCacheOCBP writes back and invalidates the operand cache lines over size
  * bytes at address, syCacheOCBI only invalidates them and syCacheOCWB only
  * writes them back */
+#if REGION <= REGION_JAPAN
 /* @hack type: OCBP's and OCBI's size signed, for gdctl.c's calls; as Uint32,
  * 62 of the 108 words of gdc_read and gdc_trans, which call them, differ in
  * 1ST_READ.BIN, and 61 of 113 in LOADER.BIN */
 void syCacheOCBP(void *address, Sint32 size);
 void syCacheOCBI(void *address, Sint32 size);
+#else
+void syCacheOCBP(void *address, Uint32 size);
+void syCacheOCBI(void *address, Uint32 size);
+#endif
 void syCacheOCWB(void *address, Uint32 size);
 /* prefetch the lines over size bytes at address; syCachePREF_s takes the
  * address line-aligned. size must be above 0: each call counts the lines down
@@ -578,10 +600,18 @@ Uint16 buCalcCRC(const void *buf, Uint32 size);
  * buExecServer, so that the caller runs buExecServer itself */
 void buDisableServer(void);
 
+#if REGION <= REGION_JAPAN
 /* the boot ROM's console record. kbCfgIni makes it ready, and every caller
  * passes 0 for which. kbCfgGetId returns the record's address, and the console
  * settings start 16 bytes in */
 void kbCfgIni(Sint32 which);
+#else
+/* the boot ROM's console record. kbCfgIni makes it ready, and every caller
+ * passes 0 for which; it returns 0, or another value where it fails.
+ * kbCfgGetId returns the record's address, and the console settings start 16
+ * bytes in */
+Sint32 kbCfgIni(Sint32 which);
+#endif
 void *kbCfgGetId(void);
 
 /* the boot ROM's flash memory services, on its partitions, 0 to 4.
@@ -698,6 +728,34 @@ Sint32 syCfgInit(void *work);
 Sint32 syCfgExit(void);
 Sint32 syCfgSetSoundMode(Sint32 mode);
 Sint32 syCfgGetSoundMode(Sint32 *mode);
+#if REGION > REGION_JAPAN
+/* the console's language, from the settings through syBtCfgSet, or from the
+ * boot ROM's record where the settings have none */
+#define SYD_CFG_JAPANESE 0
+#define SYD_CFG_ENGLISH 1
+#define SYD_CFG_GERMAN 2
+#define SYD_CFG_FRENCH 3
+#define SYD_CFG_SPANISH 4
+#define SYD_CFG_ITALIAN 5
+Sint32 syCfgGetLanguage(Sint32 *language);
+/* the country, default language and broadcast standard in the boot ROM's
+ * record, each an ASCII digit; a failure past the null test leaves the
+ * value for Japan, Japanese and NTSC */
+#define SYD_CFG_JAPAN 0x30
+#define SYD_CFG_D_JAPANESE 0x30
+#define SYD_CFG_NTSC 0x30
+Sint32 syCfgGetCountryCode(Sint32 *country);
+Sint32 syCfgGetDefaultLanguage(Sint32 *language);
+Sint32 syCfgGetBroadcastType(Sint32 *broadcast);
+/* copy the console's individual ID, SYD_CFG_IID_SIZE bytes from byte 2 of
+ * the boot ROM's record, to id, and check it against the record's check
+ * bytes */
+#define SYD_CFG_IID_NG 0
+#define SYD_CFG_IID_OK 1
+#define SYD_CFG_IID_CHKERR 2
+#define SYD_CFG_IID_SIZE 6
+Sint32 syCfgGetIndividualID(Sint8 *id);
+#endif
 
 /* the sound library, and the error codes its calls return */
 enum SDE_ERR {
@@ -924,6 +982,9 @@ SDE_ERR sdMemBlkSetPrm(SDMEMBLK handle, const void *src_blk_ptr,
 SDE_ERR sdMemBlkGetStat(SDMEMBLK handle, SDE_MEMBLK_STAT *stat);
 SDE_ERR sdMemBlkTransfer(SDMEMBLK handle, Sint32 dst_ptr);
 SDE_ERR sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE transfer_mode);
+#if REGION > REGION_JAPAN
+SDE_ERR sdMemBlkGetTransferMode(SDE_MEMBLK_TRANSFER_MODE *transfer_mode);
+#endif
 SDE_ERR sdMemBlkQueGetPushNum(Sint32 *push_num);
 /* memory block field setters, and sdMemBlkExecuteCallback, which calls a
  * block's callback once its data is in sound memory. only sdMemBlkSetCallback
@@ -1003,6 +1064,23 @@ SDE_ERR sdPstmPlay(SDPSTM handle, const SDE_PCM_TYPE pcm_type,
 SDE_ERR sdPstmPlayMw(SDPSTM handle, const SDE_PCM_TYPE pcm_type,
                      const Uint16 freq, const Sint8 priority);
 SDE_ERR sdPstmResetPrm(SDPSTM handle);
+#if REGION > REGION_JAPAN
+/* Middleware wrapper (sd_pstm_reset_prm_mw.c): retail callers pass the
+ * target slot in R5, which the wrapper ignores and tail-calls sdPstmResetPrm */
+SDE_ERR sdPstmResetPrmMw(SDPSTM handle, Sint32 target_slot);
+SDE_ERR sdPstmSetBasePrmMw(SDPSTM handle, Sint32 ch, Sint8 vol, Sint32 pan,
+                           Sint32 fxch, Sint32 fxlev, Sint32 drctlev);
+SDE_ERR sdPstmSetVolMw(SDPSTM handle, const Sint8 target_ch, const Sint8 vol,
+                       const Sint32 fade_time);
+SDE_ERR sdPstmSetDrctLevMw(SDPSTM handle, const Sint8 target_slot,
+                           const Sint8 drct_lev);
+SDE_ERR sdPstmSetFxChMw(SDPSTM handle, const Sint8 target_slot,
+                        const Sint8 fx_in_ch, const Sint8 fx_base_lev);
+SDE_ERR sdPstmSetFxLevMw(SDPSTM handle, const Sint8 target_slot,
+                         const Sint8 fx_lev);
+SDE_ERR sdPstmSetPitchMw(SDPSTM handle, const Sint8 target_slot,
+                         const Sint16 pitch, const Sint32 fade_time);
+#endif
 SDE_ERR sdPstmSetBaseVol(SDPSTM handle, const Sint8 base_vol);
 SDE_ERR sdPstmSetDrctLev(SDPSTM handle, const Sint8 drct_lev);
 SDE_ERR sdPstmSetFxCh(SDPSTM handle, const Sint8 fx_in_ch,

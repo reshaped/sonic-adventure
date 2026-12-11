@@ -554,8 +554,10 @@ void status_step(void)
     struct chao *record;
     int life;
     int i;
+#if REGION <= REGION_JAPAN
     Uint8 count;
     struct chao *egg;
+#endif
 
     status_timers_step();
     for (garden = 0; garden < GARDEN_COUNT; garden++) {
@@ -656,6 +658,7 @@ void status_step(void)
                     }
                 }
             }
+#if REGION <= REGION_JAPAN
             if (age_tick) {
                 /* @hack spelling: age = age + 1, after which SHC loads
                  * breed_tick's address into R2 and the tick into R3, at
@@ -684,6 +687,11 @@ void status_step(void)
                     }
                 }
             }
+#else
+            if (age_tick) {
+                record->age++;
+            }
+#endif
             if (sleep_tick) {
                 record->sleep += (int)((record->unk_64 + 200) * 0.025F);
                 if (record->sleep > 200) {
@@ -796,6 +804,23 @@ void status_clamp(struct task_work *work, struct alife_chao *chao)
     } else if (chao->growth < 0.0F) {
         chao->growth = 0.0F;
     }
+#if REGION > REGION_JAPAN
+    if (record->h_pos > 1.5F) {
+        record->h_pos = 1.5F;
+    } else if (record->h_pos < -1.5F) {
+        record->h_pos = -1.5F;
+    }
+    if (record->v_pos > 1.5F) {
+        record->v_pos = 1.5F;
+    } else if (record->v_pos < -1.5F) {
+        record->v_pos = -1.5F;
+    }
+    if (record->growth > 1.5F) {
+        record->growth = 1.5F;
+    } else if (record->growth < 0.0F) {
+        record->growth = 0.0F;
+    }
+#endif
     if (record->life > 9999) {
         record->life = 9999;
     }
@@ -819,6 +844,7 @@ void status_clamp(struct task_work *work, struct alife_chao *chao)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void status_give_parts(struct task_work *work, struct alife_chao *chao,
                        Uint8 kind)
 {
@@ -1022,17 +1048,149 @@ void status_give_parts(struct task_work *work, struct alife_chao *chao,
         }
     }
 }
+#else
+void status_give_parts(struct task_work *work, struct alife_chao *chao,
+                       Uint8 kind)
+{
+    struct chao_shape *shape = &chao->shape;
+    Uint8 type = chao->record->type;
+    int i;
+
+    /* the first three slots take a tree's model, and the rest a tree's
+     * child */
+    for (i = 0; i < 3; i++) {
+        NJS_OBJECT *source;
+        short index = slot_nodes[i];
+        short part = slot_parts[i];
+
+        if (!type) {
+            source = child_part_objects[kind][i].tree;
+        } else {
+            source = adult_part_objects[kind][i].tree;
+        }
+        if (source == NULL) {
+            if (rand() * RAND_SCALE < 0.4F) {
+                shape->objects[index]->model = NULL;
+                chao->record->parts[slot_parts[i]] = -1;
+                if (slot_starts_pair[i]) {
+                    ++i;
+                    index = slot_nodes[i];
+                    shape->objects[index]->model = NULL;
+                }
+            } else if (slot_starts_pair[i]) {
+                ++i;
+            }
+        } else if (rand() * RAND_SCALE < animal_part_chances[kind][part]) {
+            NJS_MATERIAL *material;
+            unsigned short count;
+            int j;
+            shape->objects[index]->model = source->model;
+            chao->record->parts[slot_parts[i]] = kind;
+            count = shape->objects[index]->model->nbMat;
+            material = shape->objects[index]->model->mats;
+            for (j = 0; j < count; ++j, ++material) {
+                material->diffuse.argb.r = 255;
+                material->diffuse.argb.g = 255;
+                material->diffuse.argb.b = 255;
+            }
+            if (slot_starts_pair[i]) {
+                ++i;
+                index = slot_nodes[i];
+                if (!type) {
+                    source = child_part_objects[kind][i].tree;
+                } else {
+                    source = adult_part_objects[kind][i].tree;
+                }
+                shape->objects[index]->model = source->model;
+            }
+            count = shape->objects[index]->model->nbMat;
+            material = shape->objects[index]->model->mats;
+            for (j = 0; j < count; ++j, ++material) {
+                material->diffuse.argb.r = 255;
+                material->diffuse.argb.g = 255;
+                material->diffuse.argb.b = 255;
+            }
+        } else if (slot_starts_pair[i]) {
+            ++i;
+        }
+    }
+    for (i = 3; i < CHAO_PART_SLOTS; i++) {
+        NJS_OBJECT *source;
+        short index = slot_nodes[i];
+        short part = slot_parts[i];
+
+        if (!type) {
+            source = child_part_objects[kind][i].tree;
+        } else {
+            source = adult_part_objects[kind][i].tree;
+        }
+        if (source == NULL) {
+            if (rand() * RAND_SCALE < 0.4F) {
+                shape->objects[index]->child = shape->objects[index + 1];
+                chao->record->parts[slot_parts[i]] = -1;
+                if (slot_starts_pair[i]) {
+                    ++i;
+                    index = slot_nodes[i];
+                    shape->objects[index]->child = shape->objects[index + 1];
+                }
+            } else if (slot_starts_pair[i]) {
+                ++i;
+            }
+        } else if (rand() * RAND_SCALE < animal_part_chances[kind][part]) {
+            NJS_MATERIAL *material;
+            unsigned short count;
+            int j;
+            shape->objects[index]->child = source->child;
+            chao->record->parts[slot_parts[i]] = kind;
+            count = shape->objects[index]->child->model->nbMat;
+            material = shape->objects[index]->child->model->mats;
+            for (j = 0; j < count; ++j, ++material) {
+                material->diffuse.argb.r = 255;
+                material->diffuse.argb.g = 255;
+                material->diffuse.argb.b = 255;
+            }
+            if (slot_starts_pair[i]) {
+                ++i;
+                index = slot_nodes[i];
+                if (!type) {
+                    source = child_part_objects[kind][i].tree;
+                } else {
+                    source = adult_part_objects[kind][i].tree;
+                }
+                shape->objects[index]->child = source->child;
+            }
+            count = shape->objects[index]->child->model->nbMat;
+            material = shape->objects[index]->child->model->mats;
+            for (j = 0; j < count; ++j, ++material) {
+                material->diffuse.argb.r = 255;
+                material->diffuse.argb.g = 255;
+                material->diffuse.argb.b = 255;
+            }
+        } else if (slot_starts_pair[i]) {
+            ++i;
+        }
+    }
+}
+#endif
 
 void status_give_skills(struct task_work *work, struct alife_chao *chao,
                         Uint8 kind)
 {
     struct chao *record = chao->record;
 
+#if REGION <= REGION_JAPAN
     /* @bug memory: the test lets ANIMAL_ZOU through, though
      * animal_skill_bonuses has rows only up to ANIMAL_LION. ZOU's row is the
      * 8 bytes past the table, child_part_objects' first two pointers, which
      * are null, so it adds nothing, at 0x0c90e742, 0x0c90e760 and
      * 0x0c90e7a2 */
+#else
+    /* @bug memory: in Japan 1.007 the test lets ANIMAL_ZOU through, though
+     * animal_skill_bonuses has rows only up to ANIMAL_LION. ZOU's row is the
+     * 8 bytes past the table, child_part_objects' first two pointers, which
+     * are null, so it adds nothing, at 0x0c90e742, 0x0c90e760 and
+     * 0x0c90e7a2. US 1.005 gives the table ZOU's row */
+#endif
 #ifdef NONMATCHING
     /* keeps the value the tag names, as the sums read it: ANIMAL_ZOU adds
      * nothing */
@@ -1112,7 +1270,11 @@ void status_eat_fruit(struct task_work *work, struct alife_chao *chao,
     /* @hack spelling: the life read through chao->record, so that SHC loads the
      * record from the Chao again, at 0x0c90e970; as record->life, 119 of 180
      * words and 15 of the function's 64 words of data differ */
+#if REGION <= REGION_JAPAN
     chao->record->life += 5;
+#else
+    chao->record->life++;
+#endif
     switch ((Uint8)kind) {
     case 0:
         break;

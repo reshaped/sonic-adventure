@@ -261,6 +261,15 @@ void task_destroy(struct task *task)
         task_free_work(task);
     }
     if (task->force != NULL) {
+#if REGION > REGION_JAPAN
+        /* @hack redundant: two more calls that never run, which leave R2,
+         * not R3, for the test of task->work (MOV.L @(32,R14),R2 at
+         * 0x8c098718); without them, 7 of 149 words differ */
+        if (0) {
+            task_free_force(task);
+            task_free_force(task);
+        }
+#endif
         task_free_force(task);
     }
     if (task->motion != NULL) {
@@ -669,6 +678,13 @@ void heap_free(void *mem)
     }
     block = mem;
     block--;
+#if REGION > REGION_JAPAN
+    /* a block already on the free list is being freed again: stop here */
+    if (block->next != NULL && block->prev != NULL) {
+        for (;;) {
+        }
+    }
+#endif
     before = block->before;
     after = block->after;
     if (before != NULL && (before->next != NULL || before->prev != NULL) &&

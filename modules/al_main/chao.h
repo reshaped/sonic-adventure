@@ -262,7 +262,12 @@ struct alife_chao {
      * pos. the draw turns it about x by unk_080 first, at the same point */
     Angle spin;
     Sint32 unk_080; /* no code sets it but to 0 */
+#if REGION <= REGION_JAPAN
     Uint8 unk_084[8];
+#else
+    Sint32 unk_084; /* no code sets it but to 0 */
+    Uint8 unk_088[4];
+#endif
     NJS_POINT3 home; /* its work's pos when its task was set up */
     NJS_POINT3 target; /* where it goes */
     NJS_POINT3 last_pos; /* its work's pos, as alife_save_pos last kept it */
@@ -307,9 +312,15 @@ extern struct collision_shape chao_collisions[];
 /* by animal kind and enum chao_part, the chance, from 0 to 1, that the
  * animal gives a Chao the part */
 extern Float animal_part_chances[ANIMAL_KINDS][CHAO_PARTS];
+#if REGION <= REGION_JAPAN
 /* by animal kind to ANIMAL_LION, what the animal adds to swim, fly, run
  * and power */
 extern Sint16 animal_skill_bonuses[ANIMAL_LION + 1][4];
+#else
+/* by animal kind to ANIMAL_ZOU, what the animal adds to swim, fly, run
+ * and power. Japan 1.007's runs to ANIMAL_LION; US 1.005 adds ZOU's row */
+extern Sint16 animal_skill_bonuses[ANIMAL_ZOU + 1][4];
+#endif
 /* 8 bytes ahead of alife_paused, which no code reads. bss follows each
  * name's first declaration, and chao.c includes this header, so they are
  * declared here, ahead of alife_paused */

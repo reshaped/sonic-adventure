@@ -1,0 +1,3 @@
+datum  sygCfgBufAddr  DSG  0x00000000  4
+datum  sygCfgBuild  DSG  0x00000004  4
+text  TEXT_1  CSG  0x00000000  44

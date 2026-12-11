@@ -195,10 +195,15 @@ static void writeback_line(void *address);
 static void prefetch_vertex_head(struct model_vertex *vertex);
 static void prefetch_vertex_tail(void);
 static Float view_point_normal_dot(NJS_POINT3 *point, NJS_VECTOR *normal);
+#if REGION <= REGION_JAPAN
 static void store_environment_uv(Float *uv, NJS_VECTOR *normal, Float half);
 static void store_vertex_color(struct model_vertex *vertex, NJS_ARGB *color);
 static Float view_triangle_facing(NJS_POINT3 *b, NJS_POINT3 *a, NJS_POINT3 *c);
 static void copy_color_writeback(NJS_ARGB *dst, NJS_ARGB *src);
+#else
+static void store_vertex_color(struct model_vertex *vertex, NJS_ARGB *color);
+static Float view_triangle_facing(NJS_POINT3 *b, NJS_POINT3 *a, NJS_POINT3 *c);
+#endif
 static Uint32 pack_argb_body(Float a, Float r, Float g, Float b);
 static void unpack_argb_body(Uint32 color, NJS_ARGB *dst);
 /* NOLINTEND(clang-diagnostic-undefined-internal) */
@@ -2099,6 +2104,16 @@ static void model_clip_smooth_tex_triangle(struct model_vertex *v0,
     for (corner = 0; corner < 3; corner++) {
         if (((vertices[previous]->control.clip & CLIP_NEAR) ^
              (vertices[corner]->control.clip & CLIP_NEAR)) == 1) {
+#if REGION > REGION_JAPAN
+            /* @hack redundant: u_from and v_from have their address taken,
+             * so SHC keeps each in a frame slot and stores vertices[previous]
+             * there in the u and the v lerp, never reading it back (US
+             * 1ST_READ.BIN 0x8c622644 and 0x8c62265a). without them,
+             * 501 of 725 words differ */
+            struct model_vertex *u_from;
+            struct model_vertex *v_from;
+
+#endif
             edge_t = (_nj_near_clip_ - vertices[previous]->point.z) /
                      (vertices[corner]->point.z - vertices[previous]->point.z);
             view_x =
@@ -2114,6 +2129,7 @@ static void model_clip_smooth_tex_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
                                      vertices[previous]->payload.tex.uv[0]) *
@@ -2122,6 +2138,25 @@ static void model_clip_smooth_tex_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      vertices[previous]->payload.tex.uv[1]) *
                                     edge_t);
+#else
+            (void)&u_from;
+            (void)&v_from;
+            /* @hack implicit: u_from and v_from set inside the lerps that read
+             * them, which C leaves unordered; set in statements ahead of the
+             * lerps, 8 of 725 words differ */
+            /* NOLINTBEGIN(clang-diagnostic-unsequenced) */
+            vtx2[output_count].u =
+                (u_from = vertices[previous])->payload.tex.uv[0] +
+                ((vertices[corner]->payload.tex.uv[0] -
+                  u_from->payload.tex.uv[0]) *
+                 edge_t);
+            vtx2[output_count].v =
+                (v_from = vertices[previous])->payload.tex.uv[1] +
+                ((vertices[corner]->payload.tex.uv[1] -
+                  v_from->payload.tex.uv[1]) *
+                 edge_t);
+            /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
             vtx2[output_count].lit.diffuse.a =
                 _njm_col[previous][0].a +
                 ((_njm_col[corner][0].a - _njm_col[previous][0].a) * edge_t);
@@ -2221,6 +2256,16 @@ static void model_clip_smooth_env_triangle(struct model_vertex *v0,
     for (corner = 0; corner < 3; corner++) {
         if (((vertices[previous]->control.clip & CLIP_NEAR) ^
              (vertices[corner]->control.clip & CLIP_NEAR)) == 1) {
+#if REGION > REGION_JAPAN
+            /* @hack redundant: u_from and v_from have their address taken,
+             * so SHC keeps each in a frame slot and stores vertices[previous]
+             * there in the u and the v lerp, never reading it back (US
+             * 1ST_READ.BIN 0x8c622c2a and 0x8c622c40). without them,
+             * 499 of 755 words differ */
+            struct model_vertex *u_from;
+            struct model_vertex *v_from;
+
+#endif
             edge_t = (_nj_near_clip_ - vertices[previous]->point.z) /
                      (vertices[corner]->point.z - vertices[previous]->point.z);
             view_x =
@@ -2236,6 +2281,7 @@ static void model_clip_smooth_env_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
                                      vertices[previous]->payload.tex.uv[0]) *
@@ -2244,6 +2290,25 @@ static void model_clip_smooth_env_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      vertices[previous]->payload.tex.uv[1]) *
                                     edge_t);
+#else
+            (void)&u_from;
+            (void)&v_from;
+            /* @hack implicit: u_from and v_from set inside the lerps that read
+             * them, which C leaves unordered; set in statements ahead of the
+             * lerps, 12 of 755 words differ */
+            /* NOLINTBEGIN(clang-diagnostic-unsequenced) */
+            vtx2[output_count].u =
+                (u_from = vertices[previous])->payload.tex.uv[0] +
+                ((vertices[corner]->payload.tex.uv[0] -
+                  u_from->payload.tex.uv[0]) *
+                 edge_t);
+            vtx2[output_count].v =
+                (v_from = vertices[previous])->payload.tex.uv[1] +
+                ((vertices[corner]->payload.tex.uv[1] -
+                  v_from->payload.tex.uv[1]) *
+                 edge_t);
+            /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
             vtx2[output_count].lit.diffuse.a =
                 _njm_col[previous][0].a +
                 ((_njm_col[corner][0].a - _njm_col[previous][0].a) * edge_t);
@@ -2322,6 +2387,16 @@ static void model_clip_unlit_tex_triangle(struct model_vertex *v0,
     for (corner = 0; corner < 3; corner++) {
         if (((vertices[previous]->control.clip & CLIP_NEAR) ^
              (vertices[corner]->control.clip & CLIP_NEAR)) == 1) {
+#if REGION > REGION_JAPAN
+            /* @hack redundant: u_from and v_from have their address taken,
+             * so SHC keeps each in a frame slot and stores vertices[previous]
+             * there in the u and the v lerp, never reading it back (US
+             * 1ST_READ.BIN 0x8c623106 and 0x8c62311e). without them,
+             * 222 of 336 words differ */
+            struct model_vertex *u_from;
+            struct model_vertex *v_from;
+
+#endif
             Float edge_t =
                 (_nj_near_clip_ - vertices[previous]->point.z) /
                 (vertices[corner]->point.z - vertices[previous]->point.z);
@@ -2338,6 +2413,7 @@ static void model_clip_unlit_tex_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
                                      vertices[previous]->payload.tex.uv[0]) *
@@ -2346,6 +2422,25 @@ static void model_clip_unlit_tex_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      vertices[previous]->payload.tex.uv[1]) *
                                     edge_t);
+#else
+            (void)&u_from;
+            (void)&v_from;
+            /* @hack implicit: u_from and v_from set inside the lerps that read
+             * them, which C leaves unordered; set in statements ahead of the
+             * lerps, 6 of 336 words differ */
+            /* NOLINTBEGIN(clang-diagnostic-unsequenced) */
+            vtx2[output_count].u =
+                (u_from = vertices[previous])->payload.tex.uv[0] +
+                ((vertices[corner]->payload.tex.uv[0] -
+                  u_from->payload.tex.uv[0]) *
+                 edge_t);
+            vtx2[output_count].v =
+                (v_from = vertices[previous])->payload.tex.uv[1] +
+                ((vertices[corner]->payload.tex.uv[1] -
+                  v_from->payload.tex.uv[1]) *
+                 edge_t);
+            /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
             vtx2[output_count].color = diffuse_argb;
             output_count++;
         }
@@ -2412,6 +2507,16 @@ static void model_clip_unlit_env_triangle(struct model_vertex *v0,
     for (corner = 0; corner < 3; corner++) {
         if (((vertices[previous]->control.clip & CLIP_NEAR) ^
              (vertices[corner]->control.clip & CLIP_NEAR)) == 1) {
+#if REGION > REGION_JAPAN
+            /* @hack redundant: u_from and v_from have their address taken,
+             * so SHC keeps each in a frame slot and stores vertices[previous]
+             * there in the u and the v lerp, never reading it back (US
+             * 1ST_READ.BIN 0x8c6233ee and 0x8c623406). without them,
+             * 217 of 368 words differ */
+            struct model_vertex *u_from;
+            struct model_vertex *v_from;
+
+#endif
             edge_t = (_nj_near_clip_ - vertices[previous]->point.z) /
                      (vertices[corner]->point.z - vertices[previous]->point.z);
             view_x =
@@ -2427,6 +2532,7 @@ static void model_clip_unlit_env_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
                                      vertices[previous]->payload.tex.uv[0]) *
@@ -2435,6 +2541,20 @@ static void model_clip_unlit_env_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      vertices[previous]->payload.tex.uv[1]) *
                                     edge_t);
+#else
+            (void)&u_from;
+            (void)&v_from;
+            u_from = vertices[previous];
+            vtx2[output_count].u = u_from->payload.tex.uv[0] +
+                                   ((vertices[corner]->payload.tex.uv[0] -
+                                     u_from->payload.tex.uv[0]) *
+                                    edge_t);
+            v_from = vertices[previous];
+            vtx2[output_count].v = v_from->payload.tex.uv[1] +
+                                   ((vertices[corner]->payload.tex.uv[1] -
+                                     v_from->payload.tex.uv[1]) *
+                                    edge_t);
+#endif
             vtx2[output_count].color = diffuse_argb;
             output_count++;
         }
@@ -2754,6 +2874,7 @@ static Float view_point_normal_dot(NJS_POINT3 *point, NJS_VECTOR *normal)
 #endif
 #endif
 
+#if REGION <= REGION_JAPAN
 /* set uv[0] to normal->x * half + half and uv[1] to normal->y * half + half,
  * then write back uv[1]'s cache line */
 #ifdef NONMATCHING
@@ -2786,6 +2907,7 @@ static void store_environment_uv(Float *uv, NJS_VECTOR *normal, Float half)
 /* clang-format on */
 #endif
 
+#endif
 /* copy *color into vertex's floating color, then write back the cache line of
  * its last channel */
 #ifdef NONMATCHING
@@ -2799,6 +2921,7 @@ ALWAYS_INLINE void store_vertex_color(struct model_vertex *vertex,
 /* clang-format off */
 #ifdef DREAMCAST
 /* @asm open: its OCBWB lies only in the C functions it expands into */
+#if REGION <= REGION_JAPAN
 #pragma inline_asm(store_vertex_color(size=26))
 static void store_vertex_color(struct model_vertex *vertex, NJS_ARGB *color)
 {
@@ -2816,6 +2939,25 @@ static void store_vertex_color(struct model_vertex *vertex, NJS_ARGB *color)
         FMOV.S      FR2,@R4
         OCBWB       @R4
 }
+#else
+#pragma inline_asm(store_vertex_color(size=26))
+static void store_vertex_color(struct model_vertex *vertex, NJS_ARGB *color)
+{
+        ADD         #32,R4
+        FMOV.S      @R5+,FR3
+        FMOV.S      FR3,@R4
+        ADD         #4,R4
+        FMOV.S      @R5+,FR3
+        FMOV.S      FR3,@R4
+        ADD         #4,R4
+        FMOV.S      @R5+,FR3
+        FMOV.S      FR3,@R4
+        ADD         #4,R4
+        FMOV.S      @R5,FR2
+        FMOV.S      FR2,@R4
+        OCBWB       @R4
+}
+#endif
 #endif
 /* clang-format on */
 #endif
@@ -3147,6 +3289,9 @@ static void model_draw_smooth_strips_cull(NJS_MESHSET *meshset,
     Float facing;
     Uint32 light_side = 0;
     Uint32 remaining;
+#if REGION > REGION_JAPAN
+    Uint32 mask;
+#endif
     Uint32 strips_left;
     Uint32 input_vertices;
     Uint32 accounted_bytes;
@@ -3170,10 +3315,18 @@ static void model_draw_smooth_strips_cull(NJS_MESHSET *meshset,
     do {
         remaining = *mesh_cursor++;
         winding = 1.0F;
+#if REGION <= REGION_JAPAN
         if (remaining & NJD_TRIMESH_END) {
             winding = -1.0F;
             remaining &= STRIP_COUNT;
         }
+#else
+        mask = NJD_TRIMESH_END;
+        if (remaining & mask) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+#endif
         input_vertices += remaining;
         remaining -= 2;
         v0 = &vertices[*mesh_cursor++];
@@ -3233,6 +3386,7 @@ static void model_draw_smooth_strips_cull(NJS_MESHSET *meshset,
  * model_draw_smooth_tex_strips_all); read by member through the corner, 342 of
  * 584 words differ in model_draw_smooth_tex_strips_all and
  * model_draw_flat_path_tex_strips_all and the section is 16 bytes longer */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_TEX(vertex, packet_command, material_id, light_side,       \
                         corner_uv)                                             \
     {                                                                          \
@@ -3263,6 +3417,38 @@ static void model_draw_smooth_strips_cull(NJS_MESHSET *meshset,
         writeback_line(&(vertex)->payload);                                    \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_TEX(vertex, packet_command, material_id, light_side,       \
+                        corner_uv)                                             \
+    {                                                                          \
+        Uint32 vertex_command;                                                 \
+        Uint32 light_key;                                                      \
+        register NJS_ARGB *light_color;                                        \
+        Float *uv_out;                                                         \
+        Sint16 *uv_in;                                                         \
+        Float uv_scale;                                                        \
+        vertex_command = (packet_command);                                     \
+        (vertex)->control.cmd = vertex_command;                                \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, light_side);               \
+            PACKED_COLOR(vertex, 0) =                                          \
+                (light_color = _njm_col2, PACK_ARGB(*light_color));            \
+            PACKED_COLOR(vertex, 1) =                                          \
+                (++light_color, PACK_ARGB(*light_color));                      \
+        }                                                                      \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+        writeback_line(&(vertex)->payload);                                    \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_smooth_tex_strips_all(NJS_MESHSET *meshset,
                                              Uint32 material_id)
@@ -3285,12 +3471,14 @@ static void model_draw_smooth_tex_strips_all(NJS_MESHSET *meshset,
     vertices = (struct model_vertex *)_nj_vertex_buf_;
     input_vertices = 0;
 
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run increment of input_vertices, which gives it
      * the frame's first word, MOV.L R2,@R15 at 0x8c63eb18; without it, it takes
      * @(4,R15), and 8 of 292 words differ */
     if (0) {
         input_vertices++;
     }
+#endif
     /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
      * which SHC writes the BRA at 0x8c63eb1a over its literal pool to the strip
      * loop at 0x8c63eb40; without it, 271 of 292 words differ, the function
@@ -3307,6 +3495,7 @@ next_strip:
     remaining = *mesh_cursor++ & mask;
     input_vertices += remaining;
     remaining--;
+#if REGION <= REGION_JAPAN
     do {
         vertex = &vertices[*mesh_cursor++];
         prefetch_vertex_head(&vertices[*mesh_cursor]);
@@ -3319,6 +3508,22 @@ next_strip:
         EMIT_SMOOTH_TEX(vertex, KM_VERTEXPARAM_NORMAL, material_id, light_side,
                         corner_uv);
     } while (--remaining);
+#else
+next_vertex:
+    vertex = &vertices[*mesh_cursor++];
+    prefetch_vertex_head(&vertices[*mesh_cursor]);
+    dot = view_point_normal_dot(&vertex->point, &vertex->vector);
+    prefetch_vertex_tail();
+    light_side = BACK_FACE;
+    if (dot <= 0.0F) {
+        light_side = 0;
+    }
+    EMIT_SMOOTH_TEX(vertex, KM_VERTEXPARAM_NORMAL, material_id, light_side,
+                    corner_uv);
+    if (--remaining != 0) {
+        goto next_vertex;
+    }
+#endif
     vertex = &vertices[*mesh_cursor++];
     dot = view_point_normal_dot(&vertex->point, &vertex->vector);
     light_side = BACK_FACE;
@@ -3342,6 +3547,7 @@ next_strip:
  * gives the MOV.W @Rn+ load of u; read by member through the corner, 862 of
  * 1180 words differ in model_draw_smooth_tex_strips_cull and
  * model_draw_flat_path_tex_strips_cull and the section is 24 bytes longer */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_TEX_CULL(vertex, packet_command, payload_address,          \
                              material_id, light_side, reverse, corner_uv)      \
     {                                                                          \
@@ -3366,6 +3572,75 @@ next_strip:
         writeback_line(payload_address);                                       \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_TEX_CULL(vertex, packet_command, payload_address,          \
+                             material_id, light_side, reverse, corner_uv)      \
+    {                                                                          \
+        Float *uv_out;                                                         \
+        Sint16 *uv_in;                                                         \
+        Float uv_scale;                                                        \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, reverse);                  \
+            PACKED_COLOR(vertex, 0) = PACK_ARGB(_njm_col2[0]);                 \
+            PACKED_COLOR(vertex, 1) = PACK_ARGB(_njm_col2[1]);                 \
+        }                                                                      \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        /* @hack redundant: a store of uv_out that never runs, which lets SHC  \
+         * merge the corner stores, so the ENDOFSTRIP corner branches at       \
+         * 0x8c624570 into the NORMAL corner's tail in                         \
+         * model_draw_smooth_tex_strips_cull (0x8c6259f4 in                    \
+         * model_draw_flat_path_tex_strips_cull); without it, 872 of 1254      \
+         * words differ in the two and each is 8 bytes longer */               \
+        if (0) {                                                               \
+            uv_out = 0;                                                        \
+        }                                                                      \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+        writeback_line(payload_address);                                       \
+        submit_work_vertex(vertex);                                            \
+    }
+
+/* EMIT_SMOOTH_TEX_CULL for a strip's last corner */
+#define EMIT_SMOOTH_TEX_CULL_LAST(vertex, packet_command, payload_address,     \
+                                  material_id, light_side, reverse, corner_uv) \
+    {                                                                          \
+        Float *uv_out;                                                         \
+        Sint16 *uv_in;                                                         \
+        Float uv_scale;                                                        \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, reverse);                  \
+            PACKED_COLOR(vertex, 0) = PACK_ARGB(_njm_col2[0]);                 \
+            PACKED_COLOR(vertex, 1) = PACK_ARGB(_njm_col2[1]);                 \
+        }                                                                      \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        /* @hack redundant: a store of uv_in that never runs, which deals      \
+         * uv_in R4 and uv_out R5 at 0x8c624842 in                             \
+         * model_draw_smooth_tex_strips_cull and 0x8c625cc6 in                 \
+         * model_draw_flat_path_tex_strips_cull; without it, they trade, and   \
+         * 26 of 1254 words differ in the two */                               \
+        if (0) {                                                               \
+            uv_in = 0;                                                         \
+        }                                                                      \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+        writeback_line(payload_address);                                       \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 /* EMIT_SMOOTH_TEX_CULL for a run's first corner. scratch: light_key,
  * specular, specular_copy */
@@ -3378,6 +3653,7 @@ next_strip:
  * gives the MOV.W @Rn+ load of u; read by member through the corner, 512 of
  * 1180 words differ in model_draw_smooth_tex_strips_cull and
  * model_draw_flat_path_tex_strips_cull and the section is 4 bytes longer */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_TEX_CULL_OPEN(vertex, packet_command, payload_address,     \
                                   material_id, light_side, reverse, corner_uv) \
     {                                                                          \
@@ -3405,6 +3681,35 @@ next_strip:
         writeback_line(payload_address);                                       \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_TEX_CULL_OPEN(vertex, packet_command, payload_address,     \
+                                  material_id, light_side, reverse, corner_uv) \
+    {                                                                          \
+        Float *uv_out;                                                         \
+        Sint16 *uv_in;                                                         \
+        Float uv_scale;                                                        \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, reverse);                  \
+            PACKED_COLOR(vertex, 0) = PACK_ARGB(_njm_col2[0]);                 \
+            PACKED_COLOR(vertex, 1) =                                          \
+                (specular_copy = (specular = &_njm_col2[1]),                   \
+                 model_pack_argb(specular->a, specular->r, specular->g,        \
+                                 specular_copy->b));                           \
+        }                                                                      \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+        writeback_line(payload_address);                                       \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_smooth_tex_strips_cull(NJS_MESHSET *meshset,
                                               Uint32 material_id)
@@ -3424,8 +3729,13 @@ static void model_draw_smooth_tex_strips_cull(NJS_MESHSET *meshset,
     register Float winding;
     register Float x0;
     register Float y0;
+#if REGION <= REGION_JAPAN
     Float x1;
     Float y1;
+#else
+    register Float x1;
+    register Float y1;
+#endif
     Float facing;
     Uint32 light_key;
     NJS_ARGB *specular;
@@ -3513,8 +3823,14 @@ static void model_draw_smooth_tex_strips_cull(NJS_MESHSET *meshset,
         corner_uv += 2;
         if ((Uint32)run_start < (Uint32)queue_cursor) {
             corner_uv -= 2;
+#if REGION <= REGION_JAPAN
             EMIT_SMOOTH_TEX_CULL(v2, KM_VERTEXPARAM_ENDOFSTRIP, &v2->payload,
                                  material_id, light_side, 0, corner_uv);
+#else
+            EMIT_SMOOTH_TEX_CULL_LAST(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                      &v2->payload, material_id, light_side, 0,
+                                      corner_uv);
+#endif
             accounted_bytes +=
                 (Uint32)queue_cursor - (Uint32)run_start + PACKET_BYTES;
         }
@@ -3558,13 +3874,20 @@ static void model_draw_smooth_tex_strips_cull(NJS_MESHSET *meshset,
         submit_work_vertex(vertex);                                            \
     }
 
+#if REGION <= REGION_JAPAN
 /* send vertex lit from light_side in packed colors, with environment
  * coordinates. scratch: vertex_command, light_key, light_color, half,
  * vertex_uv */
+#else
+/* send vertex lit from light_side in packed colors, with environment
+ * coordinates. scratch: vertex_command, light_key, light_color, half,
+ * uv_out, normal_xy */
+#endif
 /* @hack spelling: the key built in two statements, as in
  * EMIT_SMOOTH_SIDED_SPLIT, MOV R9,R4 and OR R11,R4 at 0x8c63f332 in
  * model_draw_smooth_env_strips_all; as one expression, 4 of its 286 words
  * differ */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_ENV_SIDED_SPLIT(vertex, packet_command, material_id,       \
                                     light_side)                                \
     {                                                                          \
@@ -3587,6 +3910,33 @@ static void model_draw_smooth_tex_strips_cull(NJS_MESHSET *meshset,
         store_environment_uv(vertex_uv, &(vertex)->vector, half);              \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_ENV_SIDED_SPLIT(vertex, packet_command, material_id,       \
+                                    light_side)                                \
+    {                                                                          \
+        vertex_command = (packet_command);                                     \
+        (vertex)->control.cmd = vertex_command;                                \
+        writeback_line(vertex);                                                \
+        light_key = light_side;                                                \
+        light_key |= (material_id);                                            \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, light_side);               \
+            PACKED_COLOR(vertex, 0) =                                          \
+                (light_color = _njm_col2, PACK_ARGB(*light_color));            \
+            PACKED_COLOR(vertex, 1) =                                          \
+                (++light_color, PACK_ARGB(*light_color));                      \
+        }                                                                      \
+        half = 0.5F;                                                           \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        normal_xy = ((union vector_floats *)&(vertex)->vector)->f;             \
+        *uv_out++ = (*normal_xy++ * half) + half;                              \
+        *uv_out = (*normal_xy * half) + half;                                  \
+        writeback_line(uv_out);                                                \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_smooth_env_strips_all(NJS_MESHSET *meshset,
                                              Uint32 material_index)
@@ -3606,7 +3956,12 @@ static void model_draw_smooth_env_strips_all(NJS_MESHSET *meshset,
     Uint32 mask;
     Float half;
     Float dot;
+#if REGION <= REGION_JAPAN
     Float *vertex_uv;
+#else
+    Float *uv_out;
+    Float *normal_xy;
+#endif
 
     DRAW_NOOP();
     mesh_cursor = (Uint16 *)meshset->meshes;
@@ -3630,6 +3985,7 @@ next_strip:
     remaining = *mesh_cursor++ & mask;
     input_vertices += remaining;
     remaining--;
+#if REGION <= REGION_JAPAN
     do {
         vertex = &vertices[*mesh_cursor++];
         prefetch_vertex_head(&vertices[*mesh_cursor]);
@@ -3642,6 +3998,22 @@ next_strip:
         EMIT_SMOOTH_ENV_SIDED_SPLIT(vertex, KM_VERTEXPARAM_NORMAL, material_id,
                                     light_side);
     } while (--remaining != 0);
+#else
+next_vertex:
+    vertex = &vertices[*mesh_cursor++];
+    prefetch_vertex_head(&vertices[*mesh_cursor]);
+    dot = view_point_normal_dot(&vertex->point, &vertex->vector);
+    prefetch_vertex_tail();
+    light_side = BACK_FACE;
+    if (dot <= 0.0F) {
+        light_side = 0;
+    }
+    EMIT_SMOOTH_ENV_SIDED_SPLIT(vertex, KM_VERTEXPARAM_NORMAL, material_id,
+                                light_side);
+    if (--remaining != 0) {
+        goto next_vertex;
+    }
+#endif
     vertex = &vertices[*mesh_cursor++];
     dot = view_point_normal_dot(&vertex->point, &vertex->vector);
     last_light_side = BACK_FACE;
@@ -3664,6 +4036,7 @@ next_strip:
  * model_draw_smooth_env_strips_cull); read by member, 93 of 1135 words differ
  * in model_draw_smooth_env_strips_cull and
  * model_draw_flat_path_env_strips_cull */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_ENV_CULL(vertex, packet_command, key)                      \
     {                                                                          \
         (vertex)->control.cmd = (packet_command);                              \
@@ -3689,6 +4062,33 @@ next_strip:
         }                                                                      \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_ENV_CULL(vertex, packet_command, key)                      \
+    {                                                                          \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        light_key = (key);                                                     \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, 0);                        \
+            PACKED_COLOR(vertex, 0) = PACK_ARGB(_njm_col2[0]);                 \
+            PACKED_COLOR(vertex, 1) = PACK_ARGB(_njm_col2[1]);                 \
+        }                                                                      \
+        {                                                                      \
+            Float *uv_out;                                                     \
+            Float *normal_xy;                                                  \
+            Float half;                                                        \
+            half = 0.5F;                                                       \
+            uv_out = (vertex)->payload.tex.uv;                                 \
+            normal_xy = ((union vector_floats *)&(vertex)->vector)->f;         \
+            *uv_out++ = (*normal_xy++ * half) + half;                          \
+            *uv_out = (*normal_xy * half) + half;                              \
+            writeback_line(uv_out);                                            \
+        }                                                                      \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_smooth_env_strips_cull(NJS_MESHSET *meshset,
                                               Uint32 material_id)
@@ -3707,7 +4107,11 @@ static void model_draw_smooth_env_strips_cull(NJS_MESHSET *meshset,
     register Float winding;
     register Float x0;
     Float y0;
+#if REGION <= REGION_JAPAN
     Float x1;
+#else
+    register Float x1;
+#endif
     register Float y1;
     Float facing;
     Uint32 light_key;
@@ -3780,6 +4184,15 @@ static void model_draw_smooth_env_strips_cull(NJS_MESHSET *meshset,
         x1 = v2->sx;
         winding = -winding;
         y1 = v2->sy;
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a self-store to y1 that never runs, which gives
+         * x1 FR13 and y1 FR14 (loads at 0x8c624c10 and 0x8c624c16); without
+         * it, they trade, and 10 of 614 words differ */
+        if (0) {
+            /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+            y1 = y1;
+        }
+#endif
         if (--remaining != 0) {
             goto triangle;
         }
@@ -3857,6 +4270,7 @@ static void model_draw_flat_path_strips_all(NJS_MESHSET *meshset,
     _nj_draw_polygon_ += input_vertices;
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_flat_path_strips_cull(NJS_MESHSET *meshset,
                                              register Uint32 material_index)
 {
@@ -3964,6 +4378,121 @@ static void model_draw_flat_path_strips_cull(NJS_MESHSET *meshset,
     _nj_draw_polygon_ += totals.drawn >> PACKET_SHIFT;
     _nj_calc_polygon_ += totals.total;
 }
+#else
+static void model_draw_flat_path_strips_cull(NJS_MESHSET *meshset,
+                                             Uint32 material_index)
+{
+    NJS_MESHSET *source_meshset = meshset;
+    register Uint16 *mesh_cursor;
+    struct model_vertex *vertices;
+    register struct model_vertex *v2;
+    register Uint32 *run_start;
+    register struct model_vertex *v1;
+    register struct model_vertex *v0;
+
+    register Float winding;
+    register Float y1;
+    Float x0;
+    register Float y0;
+    Float x1;
+    Float facing;
+    Uint32 remaining;
+
+    Uint32 light_side;
+
+    struct {
+        Uint32 drawn;
+        Uint32 total;
+        Uint32 strips;
+    } totals;
+
+    light_side = 0;
+    DRAW_NOOP();
+    mesh_cursor = (Uint16 *)source_meshset->meshes;
+    totals.strips = source_meshset->nbMesh;
+    vertices = (struct model_vertex *)_nj_vertex_buf_;
+    totals.total = totals.drawn = 0;
+    /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
+     * which SHC writes the BRA at 0x8c63fc0c over its literal pool to the strip
+     * loop at 0x8c63fc28; without it, 435 of 451 words differ, the function
+     * runs 16 bytes short, and 2 differ beside it */
+    /* clang-format off */
+#ifdef DREAMCAST
+#pragma asm
+; strip loop;
+#pragma endasm
+#endif
+    /* clang-format on */
+    do {
+        remaining = *mesh_cursor++;
+        winding = 1.0F;
+        if (remaining & NJD_TRIMESH_END) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+        totals.total += remaining;
+        remaining -= 2;
+        v0 = &vertices[*mesh_cursor++];
+        v1 = &vertices[*mesh_cursor++];
+        x0 = v0->sx;
+        x1 = v1->sx;
+        y0 = v0->sy;
+        y1 = v1->sy;
+        run_start = queue_cursor;
+    next_triangle:
+        v2 = &vertices[*mesh_cursor++];
+        PREFETCH_NEXT(vertices, mesh_cursor);
+        facing = (((x1 - x0) * (v2->sy - y1)) - ((y1 - y0) * (v2->sx - x1))) *
+                 winding;
+        if ((Uint32)run_start < (Uint32)queue_cursor) {
+            if (facing < 0.0F) {
+                EMIT_SMOOTH_CULL_DST_FIRST(v1, KM_VERTEXPARAM_NORMAL, _njm_col2,
+                                           material_index | light_side);
+            } else {
+                EMIT_SMOOTH_CULL_DST_FIRST(v1, KM_VERTEXPARAM_ENDOFSTRIP,
+                                           _njm_col2,
+                                           material_index | light_side);
+                totals.drawn +=
+                    (Uint32)queue_cursor - (Uint32)run_start + PACKET_BYTES;
+                run_start = queue_cursor;
+            }
+        } else if (facing < 0.0F) {
+            EMIT_SMOOTH_CULL_DST_FIRST(v0, KM_VERTEXPARAM_NORMAL, _njm_col2,
+                                       material_index | light_side);
+            EMIT_SMOOTH_CULL_DST_FIRST(v1, KM_VERTEXPARAM_NORMAL, _njm_col2,
+                                       material_index | light_side);
+        }
+        v0 = v1;
+        v1 = v2;
+        x0 = x1;
+        y0 = y1;
+        x1 = v2->sx;
+        winding = -winding;
+        y1 = v2->sy;
+        if (--remaining != 0) {
+            goto next_triangle;
+        }
+        if ((Uint32)run_start < (Uint32)queue_cursor) {
+            EMIT_SMOOTH_CULL_DST_FIRST(v2, KM_VERTEXPARAM_ENDOFSTRIP, _njm_col2,
+                                       material_index | light_side);
+            totals.drawn +=
+                (Uint32)queue_cursor - (Uint32)run_start + PACKET_BYTES;
+        }
+    } while (--totals.strips != 0);
+    /* @hack redundant: never-run tests of material_index and remaining, which
+     * order the frame as the image does: remaining at @(0,R15), material_index
+     * at @(4,R15), light_side at @(8,R15) (0x8c62525e, 0x8c625262); without
+     * them, material_index and light_side trade and 12 of 471 words differ */
+    if (0) {
+        if (material_index) {
+        }
+        if (remaining) {
+        }
+    }
+    _nj_draw_polygon_ += totals.drawn >> PACKET_SHIFT;
+    _nj_calc_polygon_ += totals.total;
+}
+#endif
 
 static void model_draw_flat_path_tex_strips_all(NJS_MESHSET *meshset,
                                                 Uint32 material_id)
@@ -3986,12 +4515,14 @@ static void model_draw_flat_path_tex_strips_all(NJS_MESHSET *meshset,
     vertices = (struct model_vertex *)_nj_vertex_buf_;
     input_vertices = 0;
 
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run increment of input_vertices, which gives it
      * the frame's first word, MOV.L R2,@R15 at 0x8c63ffb0; without it, it takes
      * @(4,R15), and 8 of 292 words differ */
     if (0) {
         input_vertices++;
     }
+#endif
     /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
      * which SHC writes the BRA at 0x8c63ffb2 over its literal pool to the strip
      * loop at 0x8c63ffd4; without it, 271 of 292 words differ, the function
@@ -4008,6 +4539,7 @@ next_strip:
     remaining = *mesh_cursor++ & mask;
     input_vertices += remaining;
     remaining--;
+#if REGION <= REGION_JAPAN
     do {
         vertex = &vertices[*mesh_cursor++];
         prefetch_vertex_head(&vertices[*mesh_cursor]);
@@ -4020,6 +4552,22 @@ next_strip:
         EMIT_SMOOTH_TEX(vertex, KM_VERTEXPARAM_NORMAL, material_id, light_side,
                         corner_uv);
     } while (--remaining);
+#else
+next_vertex:
+    vertex = &vertices[*mesh_cursor++];
+    prefetch_vertex_head(&vertices[*mesh_cursor]);
+    dot = view_point_normal_dot(&vertex->point, &vertex->vector);
+    prefetch_vertex_tail();
+    light_side = BACK_FACE;
+    if (dot <= 0.0F) {
+        light_side = 0;
+    }
+    EMIT_SMOOTH_TEX(vertex, KM_VERTEXPARAM_NORMAL, material_id, light_side,
+                    corner_uv);
+    if (--remaining != 0) {
+        goto next_vertex;
+    }
+#endif
     vertex = &vertices[*mesh_cursor++];
     dot = view_point_normal_dot(&vertex->point, &vertex->vector);
     light_side = BACK_FACE;
@@ -4053,8 +4601,13 @@ static void model_draw_flat_path_tex_strips_cull(NJS_MESHSET *meshset,
     register Float winding;
     register Float x0;
     register Float y0;
+#if REGION <= REGION_JAPAN
     Float x1;
     Float y1;
+#else
+    register Float x1;
+    register Float y1;
+#endif
     Float facing;
     Uint32 light_key;
     NJS_ARGB *specular;
@@ -4142,8 +4695,14 @@ static void model_draw_flat_path_tex_strips_cull(NJS_MESHSET *meshset,
         corner_uv += 2;
         if ((Uint32)run_start < (Uint32)queue_cursor) {
             corner_uv -= 2;
+#if REGION <= REGION_JAPAN
             EMIT_SMOOTH_TEX_CULL(v2, KM_VERTEXPARAM_ENDOFSTRIP, &v2->payload,
                                  material_id, light_side, 0, corner_uv);
+#else
+            EMIT_SMOOTH_TEX_CULL_LAST(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                      &v2->payload, material_id, light_side, 0,
+                                      corner_uv);
+#endif
             accounted_bytes +=
                 (Uint32)queue_cursor - (Uint32)run_start + PACKET_BYTES;
         }
@@ -4169,6 +4728,7 @@ static void model_draw_flat_path_tex_strips_cull(NJS_MESHSET *meshset,
  * model_draw_unlit_tex_strips_all); read by member through the corner, 115 of
  * 184 words differ in model_draw_unlit_tex_strips_all and the section is 4
  * bytes longer */
+#if REGION <= REGION_JAPAN
 #define EMIT_UNLIT_TEX(vertex, packet_command, corner_uv, uv_in_class,         \
                        uv_out_class)                                           \
     {                                                                          \
@@ -4188,6 +4748,27 @@ static void model_draw_flat_path_tex_strips_cull(NJS_MESHSET *meshset,
         writeback_line(&(vertex)->payload);                                    \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_UNLIT_TEX(vertex, packet_command, corner_uv, uv_in_class,         \
+                       uv_out_class)                                           \
+    {                                                                          \
+        Uint32 vertex_command;                                                 \
+        uv_out_class Float *uv_out;                                            \
+        uv_in_class Sint16 *uv_in;                                             \
+        Float uv_scale;                                                        \
+        vertex_command = (packet_command);                                     \
+        (vertex)->control.cmd = vertex_command;                                \
+        writeback_line(vertex);                                                \
+        PACKED_COLOR(vertex, 0) = UNLIT_DIFFUSE;                               \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+        writeback_line(&(vertex)->payload);                                    \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_unlit_tex_strips_all(NJS_MESHSET *meshset,
                                             Uint32 material_id)
@@ -4206,8 +4787,13 @@ static void model_draw_unlit_tex_strips_all(NJS_MESHSET *meshset,
 
     DRAW_NOOP();
     input_vertices = 0;
+#if REGION <= REGION_JAPAN
     corner_uv = meshset->vertuv;
     mesh_cursor = (Uint16 *)meshset->meshes;
+#else
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    corner_uv = meshset->vertuv;
+#endif
     strips_left = meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
     /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
@@ -4226,6 +4812,7 @@ static void model_draw_unlit_tex_strips_all(NJS_MESHSET *meshset,
         remaining = *mesh_cursor++ & mask;
         input_vertices += remaining;
         remaining--;
+#if REGION <= REGION_JAPAN
         do {
             vertex = &vertices[*mesh_cursor++];
             prefetch_vertex_head(&vertices[*mesh_cursor]);
@@ -4236,6 +4823,20 @@ static void model_draw_unlit_tex_strips_all(NJS_MESHSET *meshset,
         vertex = &vertices[*mesh_cursor++];
         EMIT_UNLIT_TEX(vertex, KM_VERTEXPARAM_ENDOFSTRIP, corner_uv, register,
                        auto);
+#else
+    next_vertex:
+        vertex = &vertices[*mesh_cursor++];
+        prefetch_vertex_head(&vertices[*mesh_cursor]);
+        prefetch_vertex_tail();
+        EMIT_UNLIT_TEX(vertex, KM_VERTEXPARAM_NORMAL, corner_uv, auto,
+                       register);
+        if (--remaining != 0) {
+            goto next_vertex;
+        }
+        vertex = &vertices[*mesh_cursor++];
+        EMIT_UNLIT_TEX(vertex, KM_VERTEXPARAM_ENDOFSTRIP, corner_uv, auto,
+                       register);
+#endif
         if (--strips_left == 0) {
             break;
         }
@@ -4251,6 +4852,7 @@ static void model_draw_unlit_tex_strips_all(NJS_MESHSET *meshset,
  * model_draw_unlit_tex_strips_cull); read by member through the corner, 528 of
  * 872 words differ in model_draw_unlit_tex_strips_cull and
  * model_draw_unlit_tex_strips_checked and the section is 16 bytes longer */
+#if REGION <= REGION_JAPAN
 #define EMIT_UNLIT_TEX_CULL(vertex, packet_command, payload_address,           \
                             corner_uv, uv_in_class, uv_out_class)              \
     {                                                                          \
@@ -4268,6 +4870,25 @@ static void model_draw_unlit_tex_strips_all(NJS_MESHSET *meshset,
         writeback_line(payload_address);                                       \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_UNLIT_TEX_CULL(vertex, packet_command, payload_address,           \
+                            corner_uv, uv_in_class, uv_out_class)              \
+    {                                                                          \
+        uv_out_class Float *uv_out;                                            \
+        uv_in_class Sint16 *uv_in;                                             \
+        Float uv_scale;                                                        \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        PACKED_COLOR(vertex, 0) = UNLIT_DIFFUSE;                               \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+        writeback_line(payload_address);                                       \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
                                              Uint32 material_id)
@@ -4323,6 +4944,7 @@ static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
         v0 = &vertices[*mesh_cursor++];
         v1 = &vertices[*mesh_cursor++];
         x0 = v0->sx;
+#if REGION <= REGION_JAPAN
 
         /* @hack redundant: a never-run store to x0, which gives x0 FR4 and y0
          * FR5, loaded at 0x8c640954 and 0x8c640964; without it, they trade, and
@@ -4330,6 +4952,7 @@ static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
         if (0) {
             x0 = 0.0F;
         }
+#endif
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
@@ -4343,8 +4966,13 @@ static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
             v1_payload = &v1->payload;
             if ((Uint32)run_start < (Uint32)queue_cursor) {
                 if (facing < 0.0F) {
+#if REGION <= REGION_JAPAN
                     EMIT_UNLIT_TEX_CULL(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
                                         corner_uv, auto, auto);
+#else
+                    EMIT_UNLIT_TEX_CULL(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
+                                        corner_uv, register, register);
+#endif
                 } else {
                     EMIT_UNLIT_TEX_CULL(v1, KM_VERTEXPARAM_ENDOFSTRIP,
                                         v1_payload, corner_uv, auto, auto);
@@ -4390,6 +5018,7 @@ static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
  * which puts remaining, the strip's point count, in R12 and the vertex table
  * in R11 (0x8c640cba, 0x8c640c86) in model_draw_flat_path_env_strips_all; as
  * ++light_color, they trade, and 24 of its 278 words differ */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_ENV_SIDED(vertex, packet_command, material_id, light_side) \
     {                                                                          \
         vertex_command = (packet_command);                                     \
@@ -4410,6 +5039,31 @@ static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
         store_environment_uv(vertex_uv, &(vertex)->vector, half);              \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_ENV_SIDED(vertex, packet_command, material_id, light_side) \
+    {                                                                          \
+        vertex_command = (packet_command);                                     \
+        (vertex)->control.cmd = vertex_command;                                \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, light_side);               \
+            PACKED_COLOR(vertex, 0) =                                          \
+                (light_color = _njm_col2, PACK_ARGB(*light_color));            \
+            PACKED_COLOR(vertex, 1) =                                          \
+                (light_color = light_color + 1, PACK_ARGB(*light_color));      \
+        }                                                                      \
+        half = 0.5F;                                                           \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        normal_xy = ((union vector_floats *)&(vertex)->vector)->f;             \
+        *uv_out++ = (*normal_xy++ * half) + half;                              \
+        *uv_out = (*normal_xy * half) + half;                                  \
+        writeback_line(uv_out);                                                \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 /* send vertex in the material's diffuse color, packed, with environment
  * coordinates. scratch: vertex_command, uv_out, normal_xy, half */
@@ -4417,6 +5071,7 @@ static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
  * vector_floats, which gives the FMOV.S @Rn+ load of x (0x8c641444 in
  * model_draw_unlit_env_strips_all); read by member, 20 of 169 words differ in
  * model_draw_unlit_env_strips_all */
+#if REGION <= REGION_JAPAN
 #define EMIT_UNLIT_ENV(vertex, packet_command)                                 \
     {                                                                          \
         vertex_command = (packet_command);                                     \
@@ -4431,6 +5086,22 @@ static void model_draw_unlit_tex_strips_cull(NJS_MESHSET *meshset,
         writeback_line(uv_out);                                                \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_UNLIT_ENV(vertex, packet_command)                                 \
+    {                                                                          \
+        vertex_command = (packet_command);                                     \
+        (vertex)->control.cmd = vertex_command;                                \
+        writeback_line(vertex);                                                \
+        PACKED_COLOR(vertex, 0) = UNLIT_DIFFUSE;                               \
+        half = 0.5F;                                                           \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        normal_xy = ((union vector_floats *)&(vertex)->vector)->f;             \
+        *uv_out++ = (*normal_xy++ * half) + half;                              \
+        *uv_out = (*normal_xy * half) + half;                                  \
+        writeback_line(uv_out);                                                \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_flat_path_env_strips_all(NJS_MESHSET *meshset,
                                                 Uint32 material_index)
@@ -4448,8 +5119,14 @@ static void model_draw_flat_path_env_strips_all(NJS_MESHSET *meshset,
     Uint32 vertex_command;
     NJS_ARGB *light_color;
     Float half;
+#if REGION <= REGION_JAPAN
     Float dot;
     Float *vertex_uv;
+#else
+    register Float dot;
+    Float *uv_out;
+    Float *normal_xy;
+#endif
 
     DRAW_NOOP();
     mesh_cursor = (Uint16 *)source_meshset->meshes;
@@ -4472,6 +5149,7 @@ static void model_draw_flat_path_env_strips_all(NJS_MESHSET *meshset,
         remaining = *mesh_cursor++ & mask;
         input_vertices += remaining;
         remaining--;
+#if REGION <= REGION_JAPAN
         do {
             vertex = &vertices[*mesh_cursor++];
             prefetch_vertex_head(&vertices[*mesh_cursor]);
@@ -4486,6 +5164,24 @@ static void model_draw_flat_path_env_strips_all(NJS_MESHSET *meshset,
                                       material_id, light_side);
             }
         } while (--remaining != 0);
+#else
+    next_vertex:
+        vertex = &vertices[*mesh_cursor++];
+        prefetch_vertex_head(&vertices[*mesh_cursor]);
+        dot = view_point_normal_dot(&vertex->point, &vertex->vector);
+        prefetch_vertex_tail();
+        {
+            register Uint32 light_side = BACK_FACE;
+            if (dot <= 0.0F) {
+                light_side = 0;
+            }
+            EMIT_SMOOTH_ENV_SIDED(vertex, KM_VERTEXPARAM_NORMAL, material_id,
+                                  light_side);
+        }
+        if (--remaining != 0) {
+            goto next_vertex;
+        }
+#endif
         vertex = &vertices[*mesh_cursor++];
         dot = view_point_normal_dot(&vertex->point, &vertex->vector);
         {
@@ -4520,8 +5216,13 @@ static void model_draw_flat_path_env_strips_cull(NJS_MESHSET *meshset,
     register Float winding;
     Float x0;
     register Float y0;
+#if REGION <= REGION_JAPAN
     Float x1;
     Float y1;
+#else
+    register Float x1;
+    register Float y1;
+#endif
     Float facing;
     Uint32 light_key;
     Float one;
@@ -4529,6 +5230,16 @@ static void model_draw_flat_path_env_strips_cull(NJS_MESHSET *meshset,
 
     material_id = material_index;
     light_side = 0;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: two calls through model_draw_noop that never run,
+     * which give material_id the frame slot at 8 and light_side the one at
+     * 12 (0x8c626552 and 0x8c626556); without them, the two trade, and
+     * 12 of 611 words differ */
+    if (0) {
+        DRAW_NOOP();
+        DRAW_NOOP();
+    }
+#endif
     DRAW_NOOP();
     mesh_cursor = (Uint16 *)source_meshset->meshes;
     strips_left = source_meshset->nbMesh;
@@ -4671,6 +5382,7 @@ static void model_draw_unlit_env_strips_all(NJS_MESHSET *meshset,
  * vector_floats, which gives the FMOV.S @Rn+ load of x (0x8c641652 in
  * model_draw_unlit_env_strips_cull); read by member, 100 of 835 words differ in
  * model_draw_unlit_env_strips_cull and model_draw_unlit_env_strips_checked */
+#if REGION <= REGION_JAPAN
 #define EMIT_UNLIT_ENV_CULL(vertex, packet_command)                            \
     {                                                                          \
         struct model_vertex *writeback_vertex;                                 \
@@ -4689,6 +5401,26 @@ static void model_draw_unlit_env_strips_all(NJS_MESHSET *meshset,
         writeback_line(uv_out);                                                \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_UNLIT_ENV_CULL(vertex, packet_command)                            \
+    {                                                                          \
+        struct model_vertex *writeback_vertex;                                 \
+        Float *uv_out;                                                         \
+        Float *normal_xy;                                                      \
+        Float half;                                                            \
+        writeback_vertex = (vertex);                                           \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(writeback_vertex);                                      \
+        PACKED_COLOR(vertex, 0) = UNLIT_DIFFUSE;                               \
+        half = 0.5F;                                                           \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        normal_xy = ((union vector_floats *)&(vertex)->vector)->f;             \
+        *uv_out++ = (*normal_xy++ * half) + half;                              \
+        *uv_out = (*normal_xy * half) + half;                                  \
+        writeback_line(uv_out);                                                \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_unlit_env_strips_cull(NJS_MESHSET *meshset,
                                              Uint32 material_id)
@@ -4707,8 +5439,13 @@ static void model_draw_unlit_env_strips_cull(NJS_MESHSET *meshset,
     register Float winding;
     register Float x0;
     register Float y0;
+#if REGION <= REGION_JAPAN
     Float x1;
     Float y1;
+#else
+    register Float x1;
+    register Float y1;
+#endif
     Float facing;
 #ifdef NONMATCHING
     Uint32 diffuse_argb = PACK_ARGB(_nj_light_material_.diffuse);
@@ -4842,8 +5579,13 @@ static void model_draw_unlit_strips_all(NJS_MESHSET *meshset,
     DRAW_NOOP();
     input_vertices = 0;
     mesh_cursor = (Uint16 *)meshset->meshes;
+#if REGION <= REGION_JAPAN
     strips_left = meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
+#else
+    vertices = (struct model_vertex *)_nj_vertex_buf_;
+    strips_left = meshset->nbMesh;
+#endif
     /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
      * which SHC writes the BRA at 0x8c6418c4 over its literal pool to the strip
      * loop at 0x8c6418ec; without it, 124 of 141 words differ, the function
@@ -4855,6 +5597,7 @@ static void model_draw_unlit_strips_all(NJS_MESHSET *meshset,
 #pragma endasm
 #endif
     /* clang-format on */
+#if REGION <= REGION_JAPAN
     do {
         mask = STRIP_COUNT;
         remaining = *mesh_cursor++ & mask;
@@ -4869,6 +5612,25 @@ static void model_draw_unlit_strips_all(NJS_MESHSET *meshset,
         vertex = &vertices[*mesh_cursor++];
         EMIT_UNLIT(vertex, KM_VERTEXPARAM_ENDOFSTRIP);
     } while (--strips_left != 0);
+#else
+    do {
+        mask = STRIP_COUNT;
+        remaining = *mesh_cursor++ & mask;
+        input_vertices += remaining;
+        remaining--;
+    next_vertex:
+        vertex = &vertices[*mesh_cursor++];
+        prefetch_vertex_head(&vertices[*mesh_cursor]);
+        prefetch_vertex_tail();
+        EMIT_UNLIT(vertex, KM_VERTEXPARAM_NORMAL);
+        if (--remaining != 0) {
+            goto next_vertex;
+        }
+        vertex = &vertices[*mesh_cursor++];
+        EMIT_UNLIT(vertex, KM_VERTEXPARAM_ENDOFSTRIP);
+        strips_left--;
+    } while (strips_left != 0);
+#endif
     _nj_calc_polygon_ += input_vertices;
     _nj_draw_polygon_ += input_vertices;
 }
@@ -4891,7 +5653,11 @@ static void model_draw_unlit_strips_cull(NJS_MESHSET *meshset,
     Float y0;
     Float x1;
     Float y1;
+#if REGION <= REGION_JAPAN
     register Float facing;
+#else
+    Float facing;
+#endif
     Uint32 mask;
 
     DRAW_NOOP();
@@ -5066,6 +5832,7 @@ static void model_draw_smooth_strips_near(NJS_MESHSET *meshset,
                     (v0->control.clip | v1->control.clip | v2->control.clip) &
                     CLIP_NEAR;
                 if (clip_near) {
+#if REGION <= REGION_JAPAN
                     facing = ((v2->point.x * ((v1->point.z * v0->point.y) -
                                               (v1->point.y * v0->point.z))) +
                               (v2->point.y * ((v1->point.x * v0->point.z) -
@@ -5073,6 +5840,15 @@ static void model_draw_smooth_strips_near(NJS_MESHSET *meshset,
                               (v2->point.z * ((v0->point.x * v1->point.y) -
                                               (v1->point.x * v0->point.y)))) *
                              winding;
+#else
+                    facing = ((v2->point.x * ((v1->point.z * v0->point.y) -
+                                              (v1->point.y * v0->point.z))) +
+                              (v2->point.y * ((v1->point.x * v0->point.z) -
+                                              (v1->point.z * v0->point.x))) +
+                              (v2->point.z * ((v1->point.y * v0->point.x) -
+                                              (v1->point.x * v0->point.y)))) *
+                             winding;
+#endif
                     if (facing > 0.0F) {
                         if (back_side) {
                             needs_near_clip = light_side = back_side;
@@ -5168,11 +5944,15 @@ static void model_draw_smooth_strips_checked(NJS_MESHSET *meshset,
     Uint32 clip_all;
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)meshset->meshes;
     strips_left = meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -5203,6 +5983,7 @@ static void model_draw_smooth_strips_checked(NJS_MESHSET *meshset,
         x1 = v1->sx;
         y0 = v0->sy;
         y1 = v1->sy;
+#if REGION <= REGION_JAPAN
 
         /* @hack redundant: a never-run copy of x1 into x0, which gives x1 FR14
          * and y1 FR13, loaded at 0x8c6421ee and 0x8c6421f4; without it, they
@@ -5210,12 +5991,20 @@ static void model_draw_smooth_strips_checked(NJS_MESHSET *meshset,
         if (0) {
             x0 = x1;
         }
+#endif
         run_start = queue_cursor;
         do {
             v2 = &vertices[*mesh_cursor++];
             PREFETCH_NEXT(vertices, mesh_cursor);
             light_side = 0;
             facing = 1.0F;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: a store of 1.0F that never runs, as in
+             * model_draw_unlit_strips_checked, which keeps 1.0F in FR12 */
+            if (0) {
+                facing = 1.0F;
+            }
+#endif
             clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
                        CLIP_ALL;
             if (!clip_all) {
@@ -5287,6 +6076,33 @@ static void model_draw_smooth_strips_checked(NJS_MESHSET *meshset,
         *uv_out = *uv_in * uv_scale;                                           \
     }
 
+#if REGION > REGION_JAPAN
+/* STORE_CORNER_UV for a run's second corner */
+#define STORE_CORNER_UV_SECOND(vertex, corner_uv)                              \
+    {                                                                          \
+        Sint16 *uv_in;                                                         \
+        Float *uv_out;                                                         \
+        Float uv_scale;                                                        \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        /* @hack redundant: two stores of uv_out that never run, which deal    \
+         * uv_out R4 and uv_in R5 at 0x8c627c4a in                             \
+         * model_draw_smooth_tex_strips_near and 0x8c6299b2 in                 \
+         * model_draw_flat_path_tex_strips_near; without them, they trade, and \
+         * 18 of 1374 words differ in the two */                               \
+        if (0) {                                                               \
+            uv_out = 0;                                                        \
+        }                                                                      \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        /* @hack redundant: the second of the two stores of uv_out (above) */  \
+        if (0) {                                                               \
+            uv_out = 0;                                                        \
+        }                                                                      \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+    }
+
+#endif
 /* send vertex lit from light_side in packed colors, beside texture coordinates
  * already stored. relighting it writes back the cache line at
  * payload_address */
@@ -5364,11 +6180,15 @@ static void model_draw_smooth_tex_strips_near(NJS_MESHSET *meshset,
     register Float facing;
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     corner_uv = meshset->vertuv;
     mesh_cursor = (Uint16 *)meshset->meshes;
     strips_left = meshset->nbMesh;
@@ -5401,7 +6221,11 @@ static void model_draw_smooth_tex_strips_near(NJS_MESHSET *meshset,
         y0 = v0->sy;
         y1 = v1->sy;
         STORE_CORNER_UV(v0, corner_uv);
+#if REGION <= REGION_JAPAN
         STORE_CORNER_UV(v1, corner_uv);
+#else
+        STORE_CORNER_UV_SECOND(v1, corner_uv);
+#endif
         run_start = queue_cursor;
     next_triangle:
         v2 = &vertices[*mesh_cursor++];
@@ -5469,12 +6293,23 @@ static void model_draw_smooth_tex_strips_near(NJS_MESHSET *meshset,
         y1 = v2->sy;
         winding = -winding;
 
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a never-run store to y1, which gives x1 FR13 and y1
          * FR14, loaded at 0x8c6425dc and 0x8c6425e2; without it, they trade, as
          * R4 and R5 do, and 22 of 645 words differ */
         if (0) {
             y1 = 0.0F;
         }
+#else
+        /* @hack redundant: a store of 1.0F to x1 that never runs, which
+         * holds 1.0F in FR12 (the FLDI1 at 0x8c627b7e) where 1/256 would
+         * be; without it, 1149 of 1374 words differ in this function and
+         * model_draw_flat_path_tex_strips_near, and each is 4 bytes
+         * shorter */
+        if (0) {
+            x1 = 1.0F;
+        }
+#endif
         if (--remaining) {
             goto next_triangle;
         }
@@ -5509,6 +6344,50 @@ static void model_draw_smooth_tex_strips_near(NJS_MESHSET *meshset,
         submit_work_vertex(vertex);                                            \
     }
 
+#if REGION > REGION_JAPAN
+/* STORE_CORNER_UV_AS for EMIT_CHECKED_TEX_KEPT */
+#define STORE_CORNER_UV_KEPT_AS(vertex, corner_uv, uv_in_class, uv_out_class)  \
+    {                                                                          \
+        uv_in_class Sint16 *uv_in;                                             \
+        uv_out_class Float *uv_out;                                            \
+        Float uv_scale;                                                        \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        /* @hack redundant: a store of uv_in that never runs, which deals      \
+         * uv_in R4 and uv_out R5 at 0x8c628496 and 0x8c628562 in              \
+         * model_draw_smooth_tex_strips_checked (0x8c62a1fe and 0x8c62a2ca in  \
+         * model_draw_flat_path_tex_strips_checked); without it, 836 of 1312   \
+         * words differ in the two and each is 8 bytes shorter */              \
+        if (0) {                                                               \
+            uv_in = 0;                                                         \
+        }                                                                      \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+    }
+
+/* EMIT_CHECKED_TEX, storing the corner with STORE_CORNER_UV_KEPT_AS */
+#define EMIT_CHECKED_TEX_KEPT(vertex, packet_command, payload_address,         \
+                              material_id, light_side, corner_uv, uv_in_class, \
+                              uv_out_class)                                    \
+    {                                                                          \
+        Uint32 light_key;                                                      \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, light_side);               \
+            PACKED_COLOR(vertex, 0) = PACK_ARGB(_njm_col2[0]);                 \
+            PACKED_COLOR(vertex, 1) = PACK_ARGB(_njm_col2[1]);                 \
+        }                                                                      \
+        STORE_CORNER_UV_KEPT_AS(vertex, corner_uv, uv_in_class, uv_out_class); \
+        writeback_line(payload_address);                                       \
+        submit_work_vertex(vertex);                                            \
+    }
+
+#endif
 /* EMIT_CHECKED_TEX for a run's first corner */
 /* @hack spelling: specular's blue read through a second pointer, which gives
  * the float loads at 0x8c642b4c and 0x8c642b52, in
@@ -5540,6 +6419,7 @@ static void model_draw_smooth_tex_strips_near(NJS_MESHSET *meshset,
         submit_work_vertex(vertex);                                            \
     }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_smooth_tex_strips_checked(NJS_MESHSET *meshset,
                                                  Uint32 material_id)
 {
@@ -5666,6 +6546,130 @@ static void model_draw_smooth_tex_strips_checked(NJS_MESHSET *meshset,
     _nj_calc_polygon_ += input_vertices;
     _nj_draw_polygon_ += input_vertices;
 }
+#else
+static void model_draw_smooth_tex_strips_checked(NJS_MESHSET *meshset,
+                                                 Uint32 material_id)
+{
+    register Uint16 *mesh_cursor;
+    register NJS_COLOR *corner_uv;
+    register struct model_vertex *v1;
+    register struct model_vertex *v0;
+    register struct model_vertex *v2;
+    register Uint32 *run_start;
+    struct model_vertex *vertices;
+    Uint32 strips_left;
+    Uint32 remaining;
+    Uint32 input_vertices;
+    Uint32 back_side;
+    Uint32 light_side;
+    Uint32 clip_all;
+    Float *v1_payload;
+    register Float winding;
+    register Float y1;
+    register Float x1;
+    Float x0;
+    Float y0;
+    register Float facing;
+
+    DRAW_NOOP();
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+    corner_uv = meshset->vertuv;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    strips_left = meshset->nbMesh;
+    vertices = (struct model_vertex *)_nj_vertex_buf_;
+    input_vertices = 0;
+    /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
+     * which SHC writes the BRA at 0x8c642ac4 over its literal pool to the strip
+     * loop at 0x8c642b04; without it, 585 of 605 words differ, the function
+     * runs 4 bytes short, and 23 differ beside it */
+    /* clang-format off */
+#ifdef DREAMCAST
+#pragma asm
+; strip loop;
+#pragma endasm
+#endif
+    /* clang-format on */
+    do {
+        remaining = *mesh_cursor++;
+        winding = 1.0F;
+        if (remaining & NJD_TRIMESH_END) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+        input_vertices += remaining;
+        remaining -= 2;
+        v0 = &vertices[*mesh_cursor++];
+        v1 = &vertices[*mesh_cursor++];
+        x0 = v0->sx;
+        x1 = v1->sx;
+        y0 = v0->sy;
+        y1 = v1->sy;
+        run_start = queue_cursor;
+    next_triangle:
+        v2 = &vertices[*mesh_cursor++];
+        PREFETCH_NEXT(vertices, mesh_cursor);
+        light_side = 0;
+        facing = 1.0F;
+        clip_all =
+            v0->control.clip & v1->control.clip & v2->control.clip & CLIP_ALL;
+        if (clip_all == 0) {
+            facing =
+                (((x1 - x0) * (v2->sy - y1)) - ((y1 - y0) * (v2->sx - x1))) *
+                winding;
+            if (facing > 0.0F) {
+                if (back_side) {
+                    light_side = back_side;
+                    facing = -1.0F;
+                }
+            }
+        }
+        v1_payload = &v1->payload.tex.uv[0];
+        if ((Uint32)run_start < (Uint32)queue_cursor) {
+            if (facing < 0.0F) {
+                EMIT_CHECKED_TEX(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
+                                 material_id, light_side, corner_uv, auto,
+                                 auto);
+            } else {
+                EMIT_CHECKED_TEX(v1, KM_VERTEXPARAM_ENDOFSTRIP, v1_payload,
+                                 material_id, light_side, corner_uv, auto,
+                                 register);
+                corner_uv--;
+                run_start = queue_cursor;
+            }
+        } else {
+            corner_uv++;
+            if (facing < 0.0F) {
+                corner_uv--;
+                EMIT_CHECKED_TEX_OPEN(v0, KM_VERTEXPARAM_NORMAL,
+                                      &v0->payload.tex.uv[0], material_id,
+                                      light_side, corner_uv, auto, auto);
+                EMIT_CHECKED_TEX_KEPT(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
+                                      material_id, light_side, corner_uv,
+                                      register, register);
+            }
+        }
+        v0 = v1;
+        v1 = v2;
+        x0 = x1;
+        y0 = y1;
+        x1 = v2->sx;
+        y1 = v2->sy;
+        winding = -winding;
+        if (--remaining) {
+            goto next_triangle;
+        }
+        corner_uv += 2;
+        if ((Uint32)run_start < (Uint32)queue_cursor) {
+            corner_uv -= 2;
+            EMIT_CHECKED_TEX_KEPT(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                  &v2->payload.tex.uv[0], material_id,
+                                  light_side, corner_uv, auto, auto);
+        }
+    } while (--strips_left);
+    _nj_calc_polygon_ += input_vertices;
+    _nj_draw_polygon_ += input_vertices;
+}
+#endif
 
 /* send vertex lit from light_side in packed colors, with environment
  * coordinates */
@@ -5706,6 +6710,7 @@ static void model_draw_smooth_tex_strips_checked(NJS_MESHSET *meshset,
  * vector_floats, which gives the FMOV.S @Rn+ load of x; read by member, 402 of
  * 1166 words differ in model_draw_smooth_env_strips_checked and
  * model_draw_flat_path_env_strips_checked */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_ENV_OPEN(vertex, packet_command, material_id, light_side)  \
     {                                                                          \
         Uint32 light_key;                                                      \
@@ -5730,6 +6735,32 @@ static void model_draw_smooth_tex_strips_checked(NJS_MESHSET *meshset,
         writeback_line(uv_out);                                                \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_ENV_OPEN(vertex, packet_command, material_id, light_side)  \
+    {                                                                          \
+        Uint32 light_key;                                                      \
+        Float *normal_xy;                                                      \
+        Float *uv_out;                                                         \
+        Float half;                                                            \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, light_side);               \
+            PACKED_COLOR(vertex, 0) = PACK_ARGB(_njm_col2[0]);                 \
+            PACKED_COLOR(vertex, 1) = PACK_ARGB(_njm_col2[1]);                 \
+        }                                                                      \
+        half = 0.5F;                                                           \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        normal_xy = ((union vector_floats *)&(vertex)->vector)->f;             \
+        *uv_out++ = (*normal_xy++ * half) + half;                              \
+        *uv_out = (*normal_xy * half) + half;                                  \
+        writeback_line(uv_out);                                                \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_smooth_env_strips_near(NJS_MESHSET *meshset,
                                               Uint32 material_id)
@@ -5763,11 +6794,15 @@ static void model_draw_smooth_env_strips_near(NJS_MESHSET *meshset,
     register Float facing;
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
 
     unused_corner_uv = meshset->vertuv;
     mesh_cursor = (Uint16 *)meshset->meshes;
@@ -5879,6 +6914,7 @@ static void model_draw_smooth_env_strips_near(NJS_MESHSET *meshset,
  * vector_floats, which gives the FMOV.S @Rn+ load of x; read by member, 432 of
  * 1166 words differ in model_draw_smooth_env_strips_checked and
  * model_draw_flat_path_env_strips_checked */
+#if REGION <= REGION_JAPAN
 #define EMIT_SMOOTH_ENV_COLOR_WALK(vertex, packet_command, material_id,        \
                                    light_side)                                 \
     {                                                                          \
@@ -5907,6 +6943,36 @@ static void model_draw_smooth_env_strips_near(NJS_MESHSET *meshset,
         writeback_line(uv_out);                                                \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_SMOOTH_ENV_COLOR_WALK(vertex, packet_command, material_id,        \
+                                   light_side)                                 \
+    {                                                                          \
+        NJS_ARGB *light_color;                                                 \
+        Uint32 light_key;                                                      \
+        Float *normal_xy;                                                      \
+        Float *uv_out;                                                         \
+        Float half;                                                            \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        light_key = (material_id) | (light_side);                              \
+        if ((vertex)->lit_key != light_key) {                                  \
+            (vertex)->lit_key = light_key;                                     \
+            njCalculateLightsRGB(_njm_col2, &(vertex)->point,                  \
+                                 &(vertex)->vector, light_side);               \
+            PACKED_COLOR(vertex, 0) =                                          \
+                (light_color = _njm_col2, PACK_ARGB(*light_color));            \
+            PACKED_COLOR(vertex, 1) =                                          \
+                (++light_color, PACK_ARGB(*light_color));                      \
+        }                                                                      \
+        half = 0.5F;                                                           \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        normal_xy = ((union vector_floats *)&(vertex)->vector)->f;             \
+        *uv_out++ = (*normal_xy++ * half) + half;                              \
+        *uv_out = (*normal_xy * half) + half;                                  \
+        writeback_line(uv_out);                                                \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_smooth_env_strips_checked(NJS_MESHSET *meshset,
                                                  Uint32 material_id)
@@ -5938,11 +7004,15 @@ static void model_draw_smooth_env_strips_checked(NJS_MESHSET *meshset,
     DRAW_NOOP();
 
     unused_mesh_type = meshset->type_matId;
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)meshset->meshes;
     strips_left = meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -6186,6 +7256,18 @@ static void model_draw_flat_path_strips_near(NJS_MESHSET *meshset,
             x1 = v2->sx;
             winding = -winding;
             y1 = v2->sy;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: stores to x1 and y0 that never run, which
+             * keep x0 and y0, and x1 and y1, in US's registers (v0's loads
+             * at 0x8c629138 and 0x8c62913e); without them, both pairs trade
+             * and 21 of 534 words differ */
+            if (0) {
+                /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                x1 = x1;
+                /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                y0 = y0;
+            }
+#endif
         } while (--remaining);
         if ((Uint32)run_start < (Uint32)queue_cursor) {
             PREPARE_SMOOTH_DST_FIRST(v2, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
@@ -6231,11 +7313,15 @@ static void model_draw_flat_path_strips_checked(NJS_MESHSET *meshset,
     register Uint32 clip_all;
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)source_meshset->meshes;
     strips_left = source_meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -6344,11 +7430,15 @@ static void model_draw_flat_path_tex_strips_near(NJS_MESHSET *meshset,
     register Float facing;
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     corner_uv = meshset->vertuv;
     mesh_cursor = (Uint16 *)meshset->meshes;
     strips_left = meshset->nbMesh;
@@ -6381,7 +7471,11 @@ static void model_draw_flat_path_tex_strips_near(NJS_MESHSET *meshset,
         y0 = v0->sy;
         y1 = v1->sy;
         STORE_CORNER_UV(v0, corner_uv);
+#if REGION <= REGION_JAPAN
         STORE_CORNER_UV(v1, corner_uv);
+#else
+        STORE_CORNER_UV_SECOND(v1, corner_uv);
+#endif
         run_start = queue_cursor;
     next_triangle:
         v2 = &vertices[*mesh_cursor++];
@@ -6449,12 +7543,23 @@ static void model_draw_flat_path_tex_strips_near(NJS_MESHSET *meshset,
         y1 = v2->sy;
         winding = -winding;
 
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a never-run store to y1, which gives x1 FR13 and y1
          * FR14, loaded at 0x8c64436c and 0x8c644372; without it, they trade, as
          * R4 and R5 do, and 22 of 645 words differ */
         if (0) {
             y1 = 0.0F;
         }
+#else
+        /* @hack redundant: a store of 1.0F to x1 that never runs, which
+         * holds 1.0F in FR12 (the FLDI1 at 0x8c6298ea) where 1/256 would
+         * be; without it, 1149 of 1374 words differ in this function and
+         * model_draw_smooth_tex_strips_near, and each is 4 bytes
+         * shorter */
+        if (0) {
+            x1 = 1.0F;
+        }
+#endif
         if (--remaining) {
             goto next_triangle;
         }
@@ -6467,6 +7572,7 @@ static void model_draw_flat_path_tex_strips_near(NJS_MESHSET *meshset,
     _nj_draw_polygon_ += input_vertices;
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_flat_path_tex_strips_checked(NJS_MESHSET *meshset,
                                                     Uint32 material_id)
 {
@@ -6593,7 +7699,132 @@ static void model_draw_flat_path_tex_strips_checked(NJS_MESHSET *meshset,
     _nj_calc_polygon_ += input_vertices;
     _nj_draw_polygon_ += input_vertices;
 }
+#else
+static void model_draw_flat_path_tex_strips_checked(NJS_MESHSET *meshset,
+                                                    Uint32 material_id)
+{
+    register Uint16 *mesh_cursor;
+    register NJS_COLOR *corner_uv;
+    register struct model_vertex *v1;
+    register struct model_vertex *v0;
+    register struct model_vertex *v2;
+    register Uint32 *run_start;
+    struct model_vertex *vertices;
+    Uint32 strips_left;
+    Uint32 remaining;
+    Uint32 input_vertices;
+    Uint32 back_side;
+    Uint32 light_side;
+    Uint32 clip_all;
+    Float *v1_payload;
+    register Float winding;
+    register Float y1;
+    register Float x1;
+    Float x0;
+    Float y0;
+    register Float facing;
 
+    DRAW_NOOP();
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+    corner_uv = meshset->vertuv;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    strips_left = meshset->nbMesh;
+    vertices = (struct model_vertex *)_nj_vertex_buf_;
+    input_vertices = 0;
+    /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
+     * which SHC writes the BRA at 0x8c644854 over its literal pool to the strip
+     * loop at 0x8c644894; without it, 585 of 605 words differ, the function
+     * runs 4 bytes short, and 23 differ beside it */
+    /* clang-format off */
+#ifdef DREAMCAST
+#pragma asm
+; strip loop;
+#pragma endasm
+#endif
+    /* clang-format on */
+    do {
+        remaining = *mesh_cursor++;
+        winding = 1.0F;
+        if (remaining & NJD_TRIMESH_END) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+        input_vertices += remaining;
+        remaining -= 2;
+        v0 = &vertices[*mesh_cursor++];
+        v1 = &vertices[*mesh_cursor++];
+        x0 = v0->sx;
+        x1 = v1->sx;
+        y0 = v0->sy;
+        y1 = v1->sy;
+        run_start = queue_cursor;
+    next_triangle:
+        v2 = &vertices[*mesh_cursor++];
+        PREFETCH_NEXT(vertices, mesh_cursor);
+        light_side = 0;
+        facing = 1.0F;
+        clip_all =
+            v0->control.clip & v1->control.clip & v2->control.clip & CLIP_ALL;
+        if (clip_all == 0) {
+            facing =
+                (((x1 - x0) * (v2->sy - y1)) - ((y1 - y0) * (v2->sx - x1))) *
+                winding;
+            if (facing > 0.0F) {
+                if (back_side) {
+                    light_side = back_side;
+                    facing = -1.0F;
+                }
+            }
+        }
+        v1_payload = &v1->payload.tex.uv[0];
+        if ((Uint32)run_start < (Uint32)queue_cursor) {
+            if (facing < 0.0F) {
+                EMIT_CHECKED_TEX(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
+                                 material_id, light_side, corner_uv, auto,
+                                 auto);
+            } else {
+                EMIT_CHECKED_TEX(v1, KM_VERTEXPARAM_ENDOFSTRIP, v1_payload,
+                                 material_id, light_side, corner_uv, auto,
+                                 register);
+                corner_uv--;
+                run_start = queue_cursor;
+            }
+        } else {
+            corner_uv++;
+            if (facing < 0.0F) {
+                corner_uv--;
+                EMIT_CHECKED_TEX_OPEN(v0, KM_VERTEXPARAM_NORMAL,
+                                      &v0->payload.tex.uv[0], material_id,
+                                      light_side, corner_uv, auto, auto);
+                EMIT_CHECKED_TEX_KEPT(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
+                                      material_id, light_side, corner_uv,
+                                      register, register);
+            }
+        }
+        v0 = v1;
+        v1 = v2;
+        x0 = x1;
+        y0 = y1;
+        x1 = v2->sx;
+        y1 = v2->sy;
+        winding = -winding;
+        if (--remaining) {
+            goto next_triangle;
+        }
+        corner_uv += 2;
+        if ((Uint32)run_start < (Uint32)queue_cursor) {
+            corner_uv -= 2;
+            EMIT_CHECKED_TEX_KEPT(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                  &v2->payload.tex.uv[0], material_id,
+                                  light_side, corner_uv, auto, auto);
+        }
+    } while (--strips_left);
+    _nj_calc_polygon_ += input_vertices;
+    _nj_draw_polygon_ += input_vertices;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* copy *src into *dst, then write back the cache line of dst's last
  * channel */
 #ifdef NONMATCHING
@@ -6625,9 +7856,30 @@ static void copy_color_writeback(NJS_ARGB *dst, NJS_ARGB *src)
 #endif
 /* clang-format on */
 #endif
+#else
+/* copy the material's diffuse color into vertex's floating color, a float at a
+ * time through stepped pointers, and write back the cache line of its last
+ * channel */
+#define COPY_DIFFUSE_WRITEBACK(vertex)                                         \
+    {                                                                          \
+        Float *color_in;                                                       \
+        Float *color_out;                                                      \
+        color_in = &_nj_light_material_.diffuse.a;                             \
+        color_out = &(vertex)->payload.col.a;                                  \
+        *color_out = *color_in++;                                              \
+        color_out++;                                                           \
+        *color_out = *color_in++;                                              \
+        color_out++;                                                           \
+        *color_out = *color_in++;                                              \
+        color_out++;                                                           \
+        *color_out = *color_in;                                                \
+        writeback_line(color_out);                                             \
+    }
+#endif
 
 /* send vertex in the material's diffuse color, as floats, writing back its
  * first cache line through a copy of its address */
+#if REGION <= REGION_JAPAN
 /* @hack redundant: the send under if (1), with an empty else, which gives each
  * command's pool load R2, as at 0x8c646be8 in model_draw_unlit_strips_checked;
  * as a block, R3, and 8 of its 345 words differ */
@@ -6645,8 +7897,20 @@ static void copy_color_writeback(NJS_ARGB *dst, NJS_ARGB *src)
         submit_work_vertex(vertex);                                            \
     } else {                                                                   \
     }
+#else
+#define EMIT_UNLIT_COPY_ALIASED(vertex, packet_command)                        \
+    {                                                                          \
+        struct model_vertex *writeback_vertex;                                 \
+        writeback_vertex = (vertex);                                           \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(writeback_vertex);                                      \
+        COPY_DIFFUSE_WRITEBACK(vertex);                                        \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 /* EMIT_UNLIT_COPY_ALIASED, writing back through vertex itself */
+#if REGION <= REGION_JAPAN
 /* @hack redundant: the same if (1) and empty else, R2 at 0x8c6468f4 in
  * model_draw_unlit_strips_near; as a block, R3, and 8 of its 407 words
  * differ */
@@ -6662,6 +7926,15 @@ static void copy_color_writeback(NJS_ARGB *dst, NJS_ARGB *src)
         submit_work_vertex(vertex);                                            \
     } else {                                                                   \
     }
+#else
+#define EMIT_UNLIT_COPY(vertex, packet_command)                                \
+    {                                                                          \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        COPY_DIFFUSE_WRITEBACK(vertex);                                        \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 /* send vertex in the material's diffuse color, packed, beside texture
  * coordinates already stored, and write back the cache line at payload_address.
@@ -6706,11 +7979,15 @@ static void model_draw_unlit_tex_strips_near(NJS_MESHSET *meshset,
 #endif
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     corner_uv = meshset->vertuv;
     mesh_cursor = (Uint16 *)meshset->meshes;
     strips_left = meshset->nbMesh;
@@ -6749,10 +8026,30 @@ static void model_draw_unlit_tex_strips_near(NJS_MESHSET *meshset,
             v2 = &vertices[*mesh_cursor++];
             PREFETCH_NEXT(vertices, mesh_cursor);
             needs_near_clip = 0;
+#if REGION <= REGION_JAPAN
             facing = 1.0F;
             clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
                        CLIP_ALL;
             STORE_CORNER_UV_AS(v2, corner_uv, register, auto);
+#else
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       CLIP_ALL;
+            /* @hack spelling: STORE_CORNER_UV_AS written out, with facing
+             * set between the uv scale and the corner's uv pointers, which
+             * schedules v1's clip flags (MOV.L @R12,R3 at 0x8c62a480) ahead of
+             * v0's; set before the macro, 2 of 476 words differ */
+            {
+                register Sint16 *uv_in;
+                Float *uv_out;
+                Float uv_scale;
+                uv_scale = 1.0F / 256.0F;
+                facing = 1.0F;
+                uv_out = v2->payload.tex.uv;
+                uv_in = &(corner_uv++)->tex.u;
+                *uv_out++ = *uv_in++ * uv_scale;
+                *uv_out = *uv_in * uv_scale;
+            }
+#endif
             if (clip_all == 0) {
                 clip_near =
                     (v0->control.clip | v1->control.clip | v2->control.clip) &
@@ -6812,6 +8109,7 @@ static void model_draw_unlit_tex_strips_near(NJS_MESHSET *meshset,
     _nj_draw_polygon_ += input_vertices;
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_unlit_tex_strips_checked(NJS_MESHSET *meshset,
                                                 Uint32 material_id)
 {
@@ -6938,6 +8236,151 @@ static void model_draw_unlit_tex_strips_checked(NJS_MESHSET *meshset,
     _nj_calc_polygon_ += input_vertices;
     _nj_draw_polygon_ += input_vertices;
 }
+#else
+/* EMIT_UNLIT_TEX_CULL with a store of uv_out that never runs */
+#define EMIT_UNLIT_TEX_CULL_KEPT(vertex, packet_command, payload_address,      \
+                                 corner_uv, uv_in_class, uv_out_class)         \
+    {                                                                          \
+        uv_out_class Float *uv_out;                                            \
+        uv_in_class Sint16 *uv_in;                                             \
+        Float uv_scale;                                                        \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        PACKED_COLOR(vertex, 0) = UNLIT_DIFFUSE;                               \
+        uv_scale = 1.0F / 256.0F;                                              \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        /* @hack redundant: a store of uv_out that never runs, which in        \
+         * model_draw_unlit_tex_strips_checked loads x1 into FR14 and y1 into  \
+         * FR13 (0x8c62a7d6, 0x8c62a7dc); without it, they trade and 10 of 489 \
+         * words differ */                                                     \
+        if (0) {                                                               \
+            uv_out = 0;                                                        \
+        }                                                                      \
+        uv_in = &((corner_uv)++)->tex.u;                                       \
+        *uv_out++ = *uv_in++ * uv_scale;                                       \
+        *uv_out = *uv_in * uv_scale;                                           \
+        writeback_line(payload_address);                                       \
+        submit_work_vertex(vertex);                                            \
+    }
+
+static void model_draw_unlit_tex_strips_checked(NJS_MESHSET *meshset,
+                                                Uint32 material_id)
+{
+    register Uint16 *mesh_cursor;
+    register NJS_COLOR *corner_uv;
+    Uint32 strips_left;
+    struct model_vertex *vertices;
+    register struct model_vertex *v0;
+    register struct model_vertex *v1;
+    register struct model_vertex *v2;
+    register Uint32 *run_start;
+    Uint32 remaining;
+    Uint32 input_vertices;
+    Uint32 back_side;
+    register Float winding;
+    register Float x1;
+    register Float y1;
+    Float x0;
+    Float y0;
+    register Float facing;
+    Uint32 clip_all;
+    void *v1_payload;
+#ifdef NONMATCHING
+    Uint32 diffuse_argb = PACK_ARGB(_nj_light_material_.diffuse);
+#endif
+
+    DRAW_NOOP();
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+    corner_uv = meshset->vertuv;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    strips_left = meshset->nbMesh;
+    vertices = (struct model_vertex *)_nj_vertex_buf_;
+    input_vertices = 0;
+    /* @hack redundant: a #pragma asm block of one assembler comment, ahead of
+     * which SHC writes the BRA at 0x8c645140 over its literal pool to the strip
+     * loop at 0x8c645184; without it, 424 of 442 words differ, the function
+     * runs 4 bytes short, and 24 differ beside it */
+    /* clang-format off */
+#ifdef DREAMCAST
+#pragma asm
+; strip loop;
+#pragma endasm
+#endif
+    /* clang-format on */
+    do {
+        remaining = *mesh_cursor++;
+        winding = 1.0F;
+        if (remaining & NJD_TRIMESH_END) {
+            winding = -1.0F;
+            remaining &= STRIP_COUNT;
+        }
+        input_vertices += remaining;
+        remaining -= 2;
+        v0 = &vertices[*mesh_cursor++];
+        v1 = &vertices[*mesh_cursor++];
+        x0 = v0->sx;
+
+        x1 = v1->sx;
+        y0 = v0->sy;
+        y1 = v1->sy;
+        run_start = queue_cursor;
+        do {
+            v2 = &vertices[*mesh_cursor++];
+            PREFETCH_NEXT(vertices, mesh_cursor);
+            facing = 1.0F;
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       CLIP_ALL;
+            if (!clip_all) {
+                facing = (((x1 - x0) * (v2->sy - y1)) -
+                          ((y1 - y0) * (v2->sx - x1))) *
+                         winding;
+                if (facing > 0.0F) {
+                    if (back_side) {
+                        facing = -1.0F;
+                    }
+                }
+            }
+            v1_payload = &v1->payload;
+            if ((Uint32)run_start < (Uint32)queue_cursor) {
+                if (facing < 0.0F) {
+                    EMIT_UNLIT_TEX_CULL(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
+                                        corner_uv, auto, register);
+                } else {
+                    EMIT_UNLIT_TEX_CULL(v1, KM_VERTEXPARAM_ENDOFSTRIP,
+                                        v1_payload, corner_uv, register, auto);
+                    corner_uv--;
+                    run_start = queue_cursor;
+                }
+            } else {
+                corner_uv++;
+                if (facing < 0.0F) {
+                    corner_uv--;
+                    EMIT_UNLIT_TEX_CULL_KEPT(v0, KM_VERTEXPARAM_NORMAL,
+                                             &v0->payload, corner_uv, register,
+                                             register);
+                    EMIT_UNLIT_TEX_CULL(v1, KM_VERTEXPARAM_NORMAL, v1_payload,
+                                        corner_uv, register, auto);
+                }
+            }
+            v0 = v1;
+            v1 = v2;
+            x0 = x1;
+            y0 = y1;
+            x1 = v2->sx;
+            y1 = v2->sy;
+            winding = -winding;
+        } while (--remaining);
+        corner_uv += 2;
+        if ((Uint32)run_start < (Uint32)queue_cursor) {
+            corner_uv -= 2;
+            EMIT_UNLIT_TEX_CULL(v2, KM_VERTEXPARAM_ENDOFSTRIP, &v2->payload,
+                                corner_uv, auto, register);
+        }
+    } while (--strips_left);
+    _nj_calc_polygon_ += input_vertices;
+    _nj_draw_polygon_ += input_vertices;
+}
+#endif
 
 static void model_draw_flat_path_env_strips_near(NJS_MESHSET *meshset,
                                                  Uint32 material_id)
@@ -6970,11 +8413,15 @@ static void model_draw_flat_path_env_strips_near(NJS_MESHSET *meshset,
     register Float facing;
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
 
     unused_corner_uv = meshset->vertuv;
     mesh_cursor = (Uint16 *)meshset->meshes;
@@ -7110,11 +8557,15 @@ static void model_draw_flat_path_env_strips_checked(NJS_MESHSET *meshset,
     DRAW_NOOP();
 
     unused_mesh_type = meshset->type_matId;
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)meshset->meshes;
     strips_left = meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -7204,6 +8655,7 @@ static void model_draw_flat_path_env_strips_checked(NJS_MESHSET *meshset,
  * vector_floats, which gives the FMOV.S @Rn+ load of x (0x8c64613e in
  * model_draw_unlit_env_strips_near); read by member, 50 of 484 words differ in
  * model_draw_unlit_env_strips_near */
+#if REGION <= REGION_JAPAN
 #define EMIT_UNLIT_ENV_NEAR(vertex, packet_command)                            \
     {                                                                          \
         Float *uv_out;                                                         \
@@ -7220,6 +8672,24 @@ static void model_draw_flat_path_env_strips_checked(NJS_MESHSET *meshset,
         writeback_line(uv_out);                                                \
         submit_work_vertex(vertex);                                            \
     }
+#else
+#define EMIT_UNLIT_ENV_NEAR(vertex, packet_command)                            \
+    {                                                                          \
+        Float *uv_out;                                                         \
+        Float *normal_xy;                                                      \
+        Float half;                                                            \
+        (vertex)->control.cmd = (packet_command);                              \
+        writeback_line(vertex);                                                \
+        PACKED_COLOR(vertex, 0) = UNLIT_DIFFUSE;                               \
+        half = 0.5F;                                                           \
+        uv_out = (vertex)->payload.tex.uv;                                     \
+        normal_xy = ((union vector_floats *)&(vertex)->vector)->f;             \
+        *uv_out++ = (*normal_xy++ * half) + half;                              \
+        *uv_out = (*normal_xy * half) + half;                                  \
+        writeback_line(uv_out);                                                \
+        submit_work_vertex(vertex);                                            \
+    }
+#endif
 
 static void model_draw_unlit_env_strips_near(NJS_MESHSET *meshset,
                                              Uint32 material_id)
@@ -7248,11 +8718,15 @@ static void model_draw_unlit_env_strips_near(NJS_MESHSET *meshset,
     Uint32 diffuse_argb = PACK_ARGB(_nj_light_material_.diffuse);
 #endif
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)source_meshset->meshes;
     strips_left = source_meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -7373,11 +8847,15 @@ static void model_draw_unlit_env_strips_checked(NJS_MESHSET *meshset,
 #endif
 
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)source_meshset->meshes;
     strips_left = source_meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -7413,6 +8891,7 @@ static void model_draw_unlit_env_strips_checked(NJS_MESHSET *meshset,
             v2 = &vertices[*mesh_cursor++];
             PREFETCH_NEXT(vertices, mesh_cursor);
             facing = 1.0F;
+#if REGION <= REGION_JAPAN
 
             /* @hack redundant: a never-run copy of x1 into facing, which gives
              * x1 FR14 and y1 FR13, loaded at 0x8c646444 and 0x8c64644a; without
@@ -7428,6 +8907,10 @@ static void model_draw_unlit_env_strips_checked(NJS_MESHSET *meshset,
              * 484 */
             clip_all = CLIP_ALL;
             clip_all &= v0->control.clip & v1->control.clip & v2->control.clip;
+#else
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       CLIP_ALL;
+#endif
             if (clip_all == 0) {
                 facing = (((x1 - x0) * (v2->sy - y1)) -
                           ((y1 - y0) * (v2->sx - x1))) *
@@ -7495,11 +8978,15 @@ static void model_draw_unlit_strips_near(NJS_MESHSET *meshset,
     register Float y1;
     register Float facing;
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)source_meshset->meshes;
     strips_left = source_meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -7563,6 +9050,7 @@ static void model_draw_unlit_strips_near(NJS_MESHSET *meshset,
                     }
                 }
             }
+#if REGION <= REGION_JAPAN
             if ((Uint32)run_start < (Uint32)queue_cursor) {
                 if (facing < 0.0F) {
                     EMIT_UNLIT_COPY(v1, KM_VERTEXPARAM_NORMAL);
@@ -7578,6 +9066,19 @@ static void model_draw_unlit_strips_near(NJS_MESHSET *meshset,
                  * load R3, MOV.L @(16,R15),R3 at 0x8c6469d0; without it, R2,
                  * and 2 of 407 words differ */
             }
+#else
+            if ((Uint32)run_start < (Uint32)queue_cursor) {
+                if (facing < 0.0F) {
+                    EMIT_UNLIT_COPY(v1, KM_VERTEXPARAM_NORMAL);
+                } else {
+                    EMIT_UNLIT_COPY(v1, KM_VERTEXPARAM_ENDOFSTRIP);
+                    run_start = queue_cursor;
+                }
+            } else if (facing < 0.0F) {
+                EMIT_UNLIT_COPY(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_COPY(v1, KM_VERTEXPARAM_NORMAL);
+            }
+#endif
             if (needs_near_clip) {
                 model_clip_unlit_triangle(v0, v1, v2);
                 run_start = queue_cursor;
@@ -7620,11 +9121,15 @@ static void model_draw_unlit_strips_checked(NJS_MESHSET *meshset,
     register Float y1;
     register Float facing;
     DRAW_NOOP();
+#if REGION <= REGION_JAPAN
     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
         back_side = BACK_FACE;
     } else {
         back_side = 0;
     }
+#else
+    back_side = (material_flags & NJD_FLAG_DOUBLE_SIDE) ? BACK_FACE : 0;
+#endif
     mesh_cursor = (Uint16 *)source_meshset->meshes;
     strips_left = source_meshset->nbMesh;
     vertices = (struct model_vertex *)_nj_vertex_buf_;
@@ -7660,7 +9165,16 @@ static void model_draw_unlit_strips_checked(NJS_MESHSET *meshset,
             v2 = &vertices[*mesh_cursor++];
             PREFETCH_NEXT(vertices, mesh_cursor);
             facing = 1.0F;
-
+#if REGION > REGION_JAPAN
+            /* @hack redundant: a store of 1.0F that never runs, one use more
+             * of 1.0F, which SHC 5.1 then keeps in FR12 (FMOV.S FR12,FR4 at
+             * 0x8c62c182) and builds -1.0F with FLDI1 and FNEG; without it,
+             * 1.0F and -1.0F tie, -1.0F takes FR12 and 17 of 347 words
+             * differ */
+            if (0) {
+                facing = 1.0F;
+            }
+#endif
             /* @hack spelling: the mask built in two statements, CLIP_ALL and
              * then the corners' bits, which keeps 1.0F in FR12 from FLDI1 at
              * 0x8c646a9e; as one expression, SHC loads it from a pool, 174 of
@@ -7926,6 +9440,16 @@ static void model_clip_constant_tex_triangle(struct model_vertex *v0,
     for (corner = 0; corner < 3; corner++) {
         if (((vertices[previous]->control.clip & CLIP_NEAR) ^
              (vertices[corner]->control.clip & CLIP_NEAR)) == 1) {
+#if REGION > REGION_JAPAN
+            /* @hack redundant: u_from and v_from have their address taken,
+             * so SHC keeps each in a frame slot and stores vertices[previous]
+             * there in the u and the v lerp, never reading it back (US
+             * 1ST_READ.BIN 0x8c62c762 and 0x8c62c77a). without them,
+             * 221 of 324 words differ */
+            struct model_vertex *u_from;
+            struct model_vertex *v_from;
+
+#endif
             edge_t = (_nj_near_clip_ - vertices[previous]->point.z) /
                      (vertices[corner]->point.z - vertices[previous]->point.z);
             view_x =
@@ -7941,6 +9465,7 @@ static void model_clip_constant_tex_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
                                      vertices[previous]->payload.tex.uv[0]) *
@@ -7949,6 +9474,25 @@ static void model_clip_constant_tex_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      vertices[previous]->payload.tex.uv[1]) *
                                     edge_t);
+#else
+            (void)&u_from;
+            (void)&v_from;
+            /* @hack implicit: u_from and v_from set inside the lerps that read
+             * them, which C leaves unordered; set in statements ahead of the
+             * lerps, 3 of 324 words differ */
+            /* NOLINTBEGIN(clang-diagnostic-unsequenced) */
+            vtx2[output_count].u =
+                (u_from = vertices[previous])->payload.tex.uv[0] +
+                ((vertices[corner]->payload.tex.uv[0] -
+                  u_from->payload.tex.uv[0]) *
+                 edge_t);
+            vtx2[output_count].v =
+                (v_from = vertices[previous])->payload.tex.uv[1] +
+                ((vertices[corner]->payload.tex.uv[1] -
+                  v_from->payload.tex.uv[1]) *
+                 edge_t);
+            /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
             vtx2[output_count].color = packed_colors[0];
             vtx2[output_count].offset = packed_colors[1];
             output_count++;
@@ -8016,6 +9560,16 @@ static void model_clip_constant_env_triangle(struct model_vertex *v0,
     for (corner = 0; corner < 3; corner++) {
         if (((vertices[previous]->control.clip & CLIP_NEAR) ^
              (vertices[corner]->control.clip & CLIP_NEAR)) == 1) {
+#if REGION > REGION_JAPAN
+            /* @hack redundant: u_from and v_from have their address taken,
+             * so SHC keeps each in a frame slot and stores vertices[previous]
+             * there in the u and the v lerp, never reading it back (US
+             * 1ST_READ.BIN 0x8c62ca2c and 0x8c62ca44). without them,
+             * 222 of 362 words differ */
+            struct model_vertex *u_from;
+            struct model_vertex *v_from;
+
+#endif
             edge_t = (_nj_near_clip_ - vertices[previous]->point.z) /
                      (vertices[corner]->point.z - vertices[previous]->point.z);
             view_x =
@@ -8031,6 +9585,7 @@ static void model_clip_constant_env_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
                                      vertices[previous]->payload.tex.uv[0]) *
@@ -8039,6 +9594,20 @@ static void model_clip_constant_env_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      vertices[previous]->payload.tex.uv[1]) *
                                     edge_t);
+#else
+            (void)&u_from;
+            (void)&v_from;
+            u_from = vertices[previous];
+            vtx2[output_count].u = u_from->payload.tex.uv[0] +
+                                   ((vertices[corner]->payload.tex.uv[0] -
+                                     u_from->payload.tex.uv[0]) *
+                                    edge_t);
+            v_from = vertices[previous];
+            vtx2[output_count].v = v_from->payload.tex.uv[1] +
+                                   ((vertices[corner]->payload.tex.uv[1] -
+                                     v_from->payload.tex.uv[1]) *
+                                    edge_t);
+#endif
             vtx2[output_count].color = packed_colors[0];
             vtx2[output_count].offset = packed_colors[1];
             output_count++;
@@ -8224,6 +9793,7 @@ static void model_draw_smooth_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_smooth_polygons_clip(NJS_MESHSET *meshset,
                                             NJS_MATERIAL *material)
 {
@@ -8443,6 +10013,234 @@ static void model_draw_smooth_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_smooth_polygons_clip(NJS_MESHSET *meshset,
+                                            NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    Uint16 material_id;
+    Uint32 light_side;
+    Uint32 light_key;
+    Uint32 clip_all;
+    Uint32 clip_any;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
+
+    material_id = meshset->type_matId & MATERIAL_ID;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                EMIT_SMOOTH_POLYGON(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                    light_side);
+                EMIT_SMOOTH_POLYGON(v1, KM_VERTEXPARAM_NORMAL, material_id,
+                                    light_side);
+                EMIT_SMOOTH_POLYGON(v2, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                                    light_side);
+                _nj_draw_polygon_ += 3;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                model_clip_smooth_triangle(v0, v1, v2,
+                                           material_id | light_side);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       v3->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip |
+                       v3->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                EMIT_SMOOTH_POLYGON(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                    light_side);
+                EMIT_SMOOTH_POLYGON(v1, KM_VERTEXPARAM_NORMAL, material_id,
+                                    light_side);
+                EMIT_SMOOTH_POLYGON(v2, KM_VERTEXPARAM_NORMAL, material_id,
+                                    light_side);
+                EMIT_SMOOTH_POLYGON(v3, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                                    light_side);
+                _nj_draw_polygon_ += 4;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                clip_all =
+                    v0->control.clip & v1->control.clip & v2->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_smooth_triangle(v0, v1, v2,
+                                               material_id | light_side);
+                }
+                clip_all =
+                    v1->control.clip & v2->control.clip & v3->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_smooth_triangle(v1, v2, v3,
+                                               material_id | light_side);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            /* @hack redundant: a store to clip_all that never runs, which
+             * starts the corner loop's index cursor as a copy of
+             * mesh_cursor (MOV R12,R4 at 0x8c62daea); without it, SHC adds
+             * mesh_cursor to a zero and 402 of 1329 words differ */
+            if (0) {
+                clip_all = ~(Uint32)0;
+            }
+            clip_all = ~(Uint32)0;
+            clip_any = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_all &= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+                clip_any |= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+            }
+            if (clip_all & CLIP_ALL) {
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_any & CLIP_NEAR)) {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                _nj_draw_polygon_ += corner_count;
+                for (corner = 0; corner < corner_count - 1; corner++) {
+                    v0 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_SMOOTH_POLYGON(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                        light_side);
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_SMOOTH_POLYGON(v0, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                                    light_side);
+            } else {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                for (corner = 0; corner < corner_count - 2; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    clip_all =
+                        v0->control.clip & v1->control.clip & v2->control.clip;
+                    if (!(clip_all & CLIP_NEAR)) {
+                        model_clip_smooth_triangle(v0, v1, v2,
+                                                   material_id | light_side);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (model_clip_or & CLIP_NEAR)
+                           ? model_draw_smooth_strips_near
+                           : model_draw_smooth_strips_checked;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
 
 /* EMIT_CHECKED_TEX for a polygon's corner, writing back the cache line of
  * vertex's own payload */
@@ -8571,6 +10369,7 @@ static void model_draw_smooth_tex_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_smooth_tex_polygons_clip(NJS_MESHSET *meshset,
                                                 NJS_MATERIAL *material)
 {
@@ -8811,7 +10610,257 @@ static void model_draw_smooth_tex_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_smooth_tex_polygons_clip(NJS_MESHSET *meshset,
+                                                NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    NJS_COLOR *corner_uv;
+    Uint16 material_id;
+    Uint32 light_side;
+    Uint32 clip_all;
+    Uint32 clip_any;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
 
+    material_id = meshset->type_matId & MATERIAL_ID;
+    corner_uv = meshset->vertuv;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip;
+            if (clip_all & CLIP_ALL) {
+                corner_uv += 3;
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 3;
+                        continue;
+                    }
+                }
+                EMIT_SMOOTH_TEX_POLYGON(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                        light_side, corner_uv);
+                EMIT_SMOOTH_TEX_POLYGON(v1, KM_VERTEXPARAM_NORMAL, material_id,
+                                        light_side, corner_uv);
+                EMIT_SMOOTH_TEX_POLYGON(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                        material_id, light_side, corner_uv);
+                _nj_draw_polygon_ += 3;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 3;
+                        continue;
+                    }
+                }
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                STORE_CORNER_UV(v2, corner_uv);
+                model_clip_smooth_tex_triangle(v0, v1, v2,
+                                               material_id | light_side);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       v3->control.clip;
+            if (clip_all & CLIP_ALL) {
+                corner_uv += 4;
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip |
+                       v3->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 4;
+                        continue;
+                    }
+                }
+                EMIT_SMOOTH_TEX_POLYGON(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                        light_side, corner_uv);
+                EMIT_SMOOTH_TEX_POLYGON(v1, KM_VERTEXPARAM_NORMAL, material_id,
+                                        light_side, corner_uv);
+                EMIT_SMOOTH_TEX_POLYGON(v2, KM_VERTEXPARAM_NORMAL, material_id,
+                                        light_side, corner_uv);
+                EMIT_SMOOTH_TEX_POLYGON(v3, KM_VERTEXPARAM_ENDOFSTRIP,
+                                        material_id, light_side, corner_uv);
+                _nj_draw_polygon_ += 4;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 4;
+                        continue;
+                    }
+                }
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                STORE_CORNER_UV(v2, corner_uv);
+                STORE_CORNER_UV(v3, corner_uv);
+                clip_all =
+                    v0->control.clip & v1->control.clip & v2->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_smooth_tex_triangle(v0, v1, v2,
+                                                   material_id | light_side);
+                }
+                clip_all =
+                    v1->control.clip & v2->control.clip & v3->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_smooth_tex_triangle(v1, v2, v3,
+                                                   material_id | light_side);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            /* @hack redundant: a store to clip_all that never runs, which
+             * starts the corner loop's index cursor as a copy of
+             * mesh_cursor (MOV R10,R4 at 0x8c62f1a2); without it, SHC adds
+             * mesh_cursor to a zero and 542 of 1806 words differ */
+            if (0) {
+                clip_all = ~(Uint32)0;
+            }
+            clip_all = ~(Uint32)0;
+            clip_any = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_all &= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+                clip_any |= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+            }
+            if (clip_all & CLIP_ALL) {
+                corner_uv += corner_count;
+
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_any & CLIP_NEAR)) {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        corner_uv += corner_count;
+                        continue;
+                    }
+                }
+                _nj_draw_polygon_ += corner_count;
+                for (corner = 0; corner < corner_count - 1; corner++) {
+                    v0 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_SMOOTH_TEX_POLYGON(v0, KM_VERTEXPARAM_NORMAL,
+                                            material_id, light_side, corner_uv);
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_SMOOTH_TEX_POLYGON(v0, KM_VERTEXPARAM_ENDOFSTRIP,
+                                        material_id, light_side, corner_uv);
+            } else {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        corner_uv += corner_count;
+                        continue;
+                    }
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                for (corner = 0; corner < corner_count - 2; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    STORE_CORNER_UV(v2, corner_uv);
+                    clip_all =
+                        v0->control.clip & v1->control.clip & v2->control.clip;
+                    if (!(clip_all & CLIP_NEAR)) {
+                        model_clip_smooth_tex_triangle(
+                            v0, v1, v2, material_id | light_side);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (model_clip_or & CLIP_NEAR)
+                           ? model_draw_smooth_tex_strips_near
+                           : model_draw_smooth_tex_strips_checked;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void model_draw_smooth_env_polygons(NJS_MESHSET *meshset,
                                            NJS_MATERIAL *material)
 {
@@ -8921,7 +10970,117 @@ static void model_draw_smooth_env_polygons(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_smooth_env_polygons(NJS_MESHSET *meshset,
+                                           NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    Uint16 material_id;
+    Uint32 light_side;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
 
+    material_id = meshset->type_matId & MATERIAL_ID;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                     ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+            light_side = 0;
+            if (facing > 0.0F) {
+                if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                    light_side = BACK_FACE;
+                } else {
+                    continue;
+                }
+            }
+            EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_NORMAL, material_id, light_side);
+            EMIT_SMOOTH_ENV(v1, KM_VERTEXPARAM_NORMAL, material_id, light_side);
+            EMIT_SMOOTH_ENV(v2, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                            light_side);
+            _nj_draw_polygon_ += 3;
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                     ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+            light_side = 0;
+            if (facing > 0.0F) {
+                if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                    light_side = BACK_FACE;
+                } else {
+                    continue;
+                }
+            }
+            EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_NORMAL, material_id, light_side);
+            EMIT_SMOOTH_ENV(v1, KM_VERTEXPARAM_NORMAL, material_id, light_side);
+            EMIT_SMOOTH_ENV(v2, KM_VERTEXPARAM_NORMAL, material_id, light_side);
+            EMIT_SMOOTH_ENV(v3, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                            light_side);
+            _nj_draw_polygon_ += 4;
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            v0 = WORK_VERTEX(mesh_cursor[0]);
+            v1 = WORK_VERTEX(mesh_cursor[1]);
+            v2 = WORK_VERTEX(mesh_cursor[2]);
+            facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                     ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+            light_side = 0;
+            if (facing > 0.0F) {
+                if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                    light_side = BACK_FACE;
+                } else {
+                    mesh_cursor += corner_count;
+                    continue;
+                }
+            }
+            _nj_draw_polygon_ += corner_count;
+            for (corner = 0; corner < corner_count - 1; corner++) {
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                light_side);
+            }
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                            light_side);
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (material_flags & NJD_FLAG_DOUBLE_SIDE)
+                           ? model_draw_smooth_env_strips_all
+                           : model_draw_smooth_env_strips_cull;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void model_draw_smooth_env_polygons_clip(NJS_MESHSET *meshset,
                                                 NJS_MATERIAL *material)
 {
@@ -9140,6 +11299,238 @@ static void model_draw_smooth_env_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_smooth_env_polygons_clip(NJS_MESHSET *meshset,
+                                                NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    Uint16 material_id;
+    Uint32 light_side;
+    Uint32 clip_all;
+    Uint32 clip_any;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
+
+    /* @hack redundant: an empty if that never runs, which gives the
+     * N-gon branch's _nj_draw_polygon_ += corner_count US's R1 and R2
+     * (0x8c6308ae); without it, the two trade and 6 of 1594 words differ */
+    if (0) {
+    }
+    material_id = meshset->type_matId & MATERIAL_ID;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                light_side);
+                EMIT_SMOOTH_ENV(v1, KM_VERTEXPARAM_NORMAL, material_id,
+                                light_side);
+                EMIT_SMOOTH_ENV(v2, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                                light_side);
+                _nj_draw_polygon_ += 3;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                model_clip_smooth_env_triangle(v0, v1, v2,
+                                               material_id | light_side);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       v3->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip |
+                       v3->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                light_side);
+                EMIT_SMOOTH_ENV(v1, KM_VERTEXPARAM_NORMAL, material_id,
+                                light_side);
+                EMIT_SMOOTH_ENV(v2, KM_VERTEXPARAM_NORMAL, material_id,
+                                light_side);
+                EMIT_SMOOTH_ENV(v3, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                                light_side);
+                _nj_draw_polygon_ += 4;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        continue;
+                    }
+                }
+                clip_all =
+                    v0->control.clip & v1->control.clip & v2->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_smooth_env_triangle(v0, v1, v2,
+                                                   material_id | light_side);
+                }
+                clip_all =
+                    v1->control.clip & v2->control.clip & v3->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_smooth_env_triangle(v1, v2, v3,
+                                                   material_id | light_side);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            /* @hack redundant: a store to clip_all that never runs, which
+             * starts the corner loop's index cursor as a copy of
+             * mesh_cursor (MOV R11,R4 at 0x8c63080a); without it, SHC adds
+             * mesh_cursor to a zero and 459 of 1594 words differ */
+            if (0) {
+                clip_all = ~(Uint32)0;
+            }
+            clip_all = ~(Uint32)0;
+            clip_any = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_all &= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+                clip_any |= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+            }
+            if (clip_all & CLIP_ALL) {
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_any & CLIP_NEAR)) {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                _nj_draw_polygon_ += corner_count;
+                for (corner = 0; corner < corner_count - 1; corner++) {
+                    v0 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_NORMAL, material_id,
+                                    light_side);
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_SMOOTH_ENV(v0, KM_VERTEXPARAM_ENDOFSTRIP, material_id,
+                                light_side);
+            } else {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                for (corner = 0; corner < corner_count - 2; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    clip_all =
+                        v0->control.clip & v1->control.clip & v2->control.clip;
+                    if (!(clip_all & CLIP_NEAR)) {
+                        model_clip_smooth_env_triangle(
+                            v0, v1, v2, material_id | light_side);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (model_clip_or & CLIP_NEAR)
+                           ? model_draw_smooth_env_strips_near
+                           : model_draw_smooth_env_strips_checked;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
 
 /* set face_normal to the unit normal of the plane through the view points of
  * p0, p1 and p2 */
@@ -9419,12 +11810,21 @@ static void model_draw_flat_polygons_clip(NJS_MESHSET *meshset,
                 EMIT_FLAT_COLOR(v2, KM_VERTEXPARAM_ENDOFSTRIP);
                 _nj_draw_polygon_ += 3;
             } else {
+#if REGION <= REGION_JAPAN
                 facing = (v2->point.x * ((v1->point.z * v0->point.y) -
                                          (v1->point.y * v0->point.z))) +
                          (v2->point.y * ((v1->point.x * v0->point.z) -
                                          (v1->point.z * v0->point.x))) +
                          (v2->point.z * ((v0->point.x * v1->point.y) -
                                          (v1->point.x * v0->point.y)));
+#else
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+#endif
                 light_side = 0;
                 if (facing > 0.0F) {
                     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
@@ -9486,12 +11886,21 @@ static void model_draw_flat_polygons_clip(NJS_MESHSET *meshset,
                 EMIT_FLAT_COLOR(v3, KM_VERTEXPARAM_ENDOFSTRIP);
                 _nj_draw_polygon_ += 4;
             } else {
+#if REGION <= REGION_JAPAN
                 facing = (v2->point.x * ((v1->point.z * v0->point.y) -
                                          (v1->point.y * v0->point.z))) +
                          (v2->point.y * ((v1->point.x * v0->point.z) -
                                          (v1->point.z * v0->point.x))) +
                          (v2->point.z * ((v0->point.x * v1->point.y) -
                                          (v1->point.x * v0->point.y)));
+#else
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+#endif
                 light_side = 0;
                 if (facing > 0.0F) {
                     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
@@ -9582,12 +11991,21 @@ static void model_draw_flat_polygons_clip(NJS_MESHSET *meshset,
                 v0 = WORK_VERTEX(mesh_cursor[0]);
                 v1 = WORK_VERTEX(mesh_cursor[1]);
                 v2 = WORK_VERTEX(mesh_cursor[2]);
+#if REGION <= REGION_JAPAN
                 facing = (v2->point.x * ((v1->point.z * v0->point.y) -
                                          (v1->point.y * v0->point.z))) +
                          (v2->point.y * ((v1->point.x * v0->point.z) -
                                          (v1->point.z * v0->point.x))) +
                          (v2->point.z * ((v0->point.x * v1->point.y) -
                                          (v1->point.x * v0->point.y)));
+#else
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+#endif
                 light_side = 0;
                 if (facing > 0.0F) {
                     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
@@ -9793,6 +12211,7 @@ static void model_draw_flat_tex_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_flat_tex_polygons_clip(NJS_MESHSET *meshset,
                                               NJS_MATERIAL *material)
 {
@@ -10091,6 +12510,313 @@ static void model_draw_flat_tex_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_flat_tex_polygons_clip(NJS_MESHSET *meshset,
+                                              NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    NJS_COLOR *corner_uv;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    Uint16 material_id;
+    Uint32 light_side;
+    Uint32 clip_all;
+    Uint32 clip_any;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    Float uv_scale;
+    NJS_POINT3 light_point;
+    NJS_VECTOR face_normal;
+    Uint32 flat_colors[2];
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
+
+    material_id = meshset->type_matId & MATERIAL_ID;
+    corner_uv = meshset->vertuv;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip;
+            if (clip_all & CLIP_ALL) {
+                corner_uv += 3;
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 3;
+                        continue;
+                    }
+                }
+                COMPUTE_FLAT_NORMAL(v0, v1, v2, face_normal);
+                light_point.x =
+                    (v0->point.x + v1->point.x + v2->point.x) * 0.33333F;
+                light_point.y =
+                    (v0->point.y + v1->point.y + v2->point.y) * 0.33333F;
+                light_point.z =
+                    (v0->point.z + v1->point.z + v2->point.z) * 0.33333F;
+                LIGHT_FLAT_POLYGON(light_point, face_normal, light_side,
+                                   flat_colors);
+                EMIT_FLAT_TEX(v0, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_FLAT_TEX(v1, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_FLAT_TEX_COLOR(v2, KM_VERTEXPARAM_ENDOFSTRIP, flat_colors,
+                                    corner_uv);
+                _nj_draw_polygon_ += 3;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 3;
+                        continue;
+                    }
+                }
+                COMPUTE_FLAT_NORMAL(v0, v1, v2, face_normal);
+                light_point.x =
+                    (v0->point.x + v1->point.x + v2->point.x) * 0.33333F;
+                light_point.y =
+                    (v0->point.y + v1->point.y + v2->point.y) * 0.33333F;
+                light_point.z =
+                    (v0->point.z + v1->point.z + v2->point.z) * 0.33333F;
+                LIGHT_FLAT_POLYGON(light_point, face_normal, light_side,
+                                   flat_colors);
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                STORE_CORNER_UV(v2, corner_uv);
+                model_clip_constant_tex_triangle(v0, v1, v2, flat_colors);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       v3->control.clip;
+            if (clip_all & CLIP_ALL) {
+                corner_uv += 4;
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip |
+                       v3->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 4;
+                        continue;
+                    }
+                }
+                COMPUTE_FLAT_NORMAL(v0, v1, v2, face_normal);
+                light_point.x = (v1->point.x + v2->point.x) * 0.5F;
+                light_point.y = (v1->point.y + v2->point.y) * 0.5F;
+                light_point.z = (v1->point.z + v2->point.z) * 0.5F;
+                LIGHT_FLAT_POLYGON(light_point, face_normal, light_side,
+                                   flat_colors);
+                EMIT_FLAT_TEX(v0, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_FLAT_TEX(v1, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_FLAT_TEX_COLOR(v2, KM_VERTEXPARAM_NORMAL, flat_colors,
+                                    corner_uv);
+                EMIT_FLAT_TEX_COLOR(v3, KM_VERTEXPARAM_ENDOFSTRIP, flat_colors,
+                                    corner_uv);
+                _nj_draw_polygon_ += 4;
+            } else {
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        corner_uv += 4;
+                        continue;
+                    }
+                }
+                COMPUTE_FLAT_NORMAL(v0, v1, v2, face_normal);
+                light_point.x = (v1->point.x + v2->point.x) * 0.5F;
+                light_point.y = (v1->point.y + v2->point.y) * 0.5F;
+                light_point.z = (v1->point.z + v2->point.z) * 0.5F;
+                LIGHT_FLAT_POLYGON(light_point, face_normal, light_side,
+                                   flat_colors);
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                STORE_CORNER_UV(v2, corner_uv);
+                STORE_CORNER_UV(v3, corner_uv);
+                clip_all =
+                    v0->control.clip & v1->control.clip & v2->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_constant_tex_triangle(v0, v1, v2, flat_colors);
+                }
+                clip_all =
+                    v1->control.clip & v2->control.clip & v3->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_constant_tex_triangle(v1, v2, v3, flat_colors);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            /* @hack redundant: a store to clip_all that never runs, which
+             * starts the corner loop's index cursor as a copy of
+             * mesh_cursor (MOV R12,R4 at 0x8c6336d4); without it, SHC adds
+             * mesh_cursor to a zero and 772 of 2060 words differ */
+            if (0) {
+                clip_all = ~(Uint32)0;
+            }
+            clip_all = ~(Uint32)0;
+            clip_any = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_all &= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+                clip_any |= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+            }
+            if (clip_all & CLIP_ALL) {
+                corner_uv += corner_count;
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_any & CLIP_NEAR)) {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                         ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        corner_uv += corner_count;
+                        continue;
+                    }
+                }
+                _nj_draw_polygon_ += corner_count;
+                COMPUTE_FLAT_NORMAL(v0, v1, v2, face_normal);
+                v3 = WORK_VERTEX(mesh_cursor[(corner_count / 2) - 1]);
+                light_point.x = v3->point.x;
+                light_point.y = v3->point.y;
+                light_point.z = v3->point.z;
+                v3 = WORK_VERTEX(mesh_cursor[corner_count / 2]);
+                light_point.x += v3->point.x;
+                light_point.y += v3->point.y;
+                light_point.z += v3->point.z;
+                light_point.x *= 0.5F;
+                light_point.y *= 0.5F;
+                light_point.z *= 0.5F;
+                LIGHT_FLAT_POLYGON(light_point, face_normal, light_side,
+                                   flat_colors);
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_TEX(v0, KM_VERTEXPARAM_NORMAL, corner_uv);
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_TEX(v0, KM_VERTEXPARAM_NORMAL, corner_uv);
+                for (corner = 2; corner < corner_count - 1; corner++) {
+                    v0 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_FLAT_TEX_COLOR(v0, KM_VERTEXPARAM_NORMAL, flat_colors,
+                                        corner_uv);
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_FLAT_TEX_COLOR(v0, KM_VERTEXPARAM_ENDOFSTRIP, flat_colors,
+                                    corner_uv);
+            } else {
+                v0 = WORK_VERTEX(mesh_cursor[0]);
+                v1 = WORK_VERTEX(mesh_cursor[1]);
+                v2 = WORK_VERTEX(mesh_cursor[2]);
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+                light_side = 0;
+                if (facing > 0.0F) {
+                    if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
+                        light_side = BACK_FACE;
+                    } else {
+                        mesh_cursor += corner_count;
+                        corner_uv += corner_count;
+                        continue;
+                    }
+                }
+                COMPUTE_FLAT_NORMAL(v0, v1, v2, face_normal);
+                v3 = WORK_VERTEX(mesh_cursor[(corner_count / 2) - 1]);
+                light_point.x = v3->point.x;
+                light_point.y = v3->point.y;
+                light_point.z = v3->point.z;
+                v3 = WORK_VERTEX(mesh_cursor[corner_count / 2]);
+                light_point.x += v3->point.x;
+                light_point.y += v3->point.y;
+                light_point.z += v3->point.z;
+                light_point.x *= 0.5F;
+                light_point.y *= 0.5F;
+                light_point.z *= 0.5F;
+                LIGHT_FLAT_POLYGON(light_point, face_normal, light_side,
+                                   flat_colors);
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                for (corner = 0; corner < corner_count - 2; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    STORE_CORNER_UV(v2, corner_uv);
+                    clip_all =
+                        v0->control.clip & v1->control.clip & v2->control.clip;
+                    if (!(clip_all & CLIP_NEAR)) {
+                        model_clip_constant_tex_triangle(v0, v1, v2,
+                                                         flat_colors);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (model_clip_or & CLIP_NEAR)
+                           ? model_draw_flat_path_tex_strips_near
+                           : model_draw_flat_path_tex_strips_checked;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
 
 /* send vertex in the material's diffuse color, packed, with corner_uv's texture
  * coordinates, and advance corner_uv */
@@ -10206,6 +12932,7 @@ static void model_draw_unlit_tex_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_unlit_tex_polygons_clip(NJS_MESHSET *meshset,
                                                NJS_MATERIAL *material)
 {
@@ -10420,6 +13147,229 @@ static void model_draw_unlit_tex_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_unlit_tex_polygons_clip(NJS_MESHSET *meshset,
+                                               NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    NJS_COLOR *corner_uv;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    Uint16 material_id;
+    Uint32 clip_all;
+    Uint32 clip_any;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
+#ifdef NONMATCHING
+    Uint32 diffuse_argb = PACK_ARGB(_nj_light_material_.diffuse);
+#endif
+
+    material_id = meshset->type_matId & MATERIAL_ID;
+    corner_uv = meshset->vertuv;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip;
+            if (clip_all & CLIP_ALL) {
+                corner_uv += 3;
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        corner_uv += 3;
+                        continue;
+                    }
+                }
+                EMIT_UNLIT_TEX_POLYGON(v0, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_UNLIT_TEX_POLYGON(v1, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_UNLIT_TEX_POLYGON(v2, KM_VERTEXPARAM_ENDOFSTRIP,
+                                       corner_uv);
+                _nj_draw_polygon_ += 3;
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        corner_uv += 3;
+                        continue;
+                    }
+                }
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                STORE_CORNER_UV(v2, corner_uv);
+                model_clip_unlit_tex_triangle(v0, v1, v2);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       v3->control.clip;
+            if (clip_all & CLIP_ALL) {
+                corner_uv += 4;
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip |
+                       v3->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        corner_uv += 4;
+                        continue;
+                    }
+                }
+                EMIT_UNLIT_TEX_POLYGON(v0, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_UNLIT_TEX_POLYGON(v1, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_UNLIT_TEX_POLYGON(v2, KM_VERTEXPARAM_NORMAL, corner_uv);
+                EMIT_UNLIT_TEX_POLYGON(v3, KM_VERTEXPARAM_ENDOFSTRIP,
+                                       corner_uv);
+                _nj_draw_polygon_ += 4;
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        corner_uv += 4;
+                        continue;
+                    }
+                }
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                STORE_CORNER_UV(v2, corner_uv);
+                STORE_CORNER_UV(v3, corner_uv);
+                clip_all =
+                    v0->control.clip & v1->control.clip & v2->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_unlit_tex_triangle(v0, v1, v2);
+                }
+                clip_all =
+                    v1->control.clip & v2->control.clip & v3->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_unlit_tex_triangle(v1, v2, v3);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            /* @hack redundant: a store to clip_all that never runs, which
+             * starts the corner loop's index cursor as a copy of
+             * mesh_cursor (MOV R11,R4 at 0x8c634ba8); without it, SHC adds
+             * mesh_cursor to a zero and 457 of 1404 words differ */
+            if (0) {
+                clip_all = ~(Uint32)0;
+            }
+            clip_all = ~(Uint32)0;
+            clip_any = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_all &= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+                clip_any |= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+            }
+            if (clip_all & CLIP_ALL) {
+                corner_uv += corner_count;
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    v0 = WORK_VERTEX(mesh_cursor[0]);
+                    v1 = WORK_VERTEX(mesh_cursor[1]);
+                    v2 = WORK_VERTEX(mesh_cursor[2]);
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        mesh_cursor += corner_count;
+                        corner_uv += corner_count;
+                        continue;
+                    }
+                }
+                _nj_draw_polygon_ += corner_count;
+                for (corner = 0; corner < corner_count - 1; corner++) {
+                    v0 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_UNLIT_TEX_POLYGON(v0, KM_VERTEXPARAM_NORMAL,
+                                           corner_uv);
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_UNLIT_TEX_POLYGON(v0, KM_VERTEXPARAM_ENDOFSTRIP,
+                                       corner_uv);
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    v0 = WORK_VERTEX(mesh_cursor[0]);
+                    v1 = WORK_VERTEX(mesh_cursor[1]);
+                    v2 = WORK_VERTEX(mesh_cursor[2]);
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        mesh_cursor += corner_count;
+                        corner_uv += corner_count;
+                        continue;
+                    }
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                STORE_CORNER_UV(v0, corner_uv);
+                STORE_CORNER_UV(v1, corner_uv);
+                for (corner = 0; corner < corner_count - 2; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    STORE_CORNER_UV(v2, corner_uv);
+                    clip_all =
+                        v0->control.clip & v1->control.clip & v2->control.clip;
+                    if (!(clip_all & CLIP_NEAR)) {
+                        model_clip_unlit_tex_triangle(v0, v1, v2);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (model_clip_or & CLIP_NEAR)
+                           ? model_draw_unlit_tex_strips_near
+                           : model_draw_unlit_tex_strips_checked;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
 
 /* send vertex with environment coordinates, leaving its colors as they
  * are */
@@ -10648,12 +13598,21 @@ static void model_draw_flat_env_polygons_clip(NJS_MESHSET *meshset,
                 EMIT_FLAT_ENV_COLOR(v2, KM_VERTEXPARAM_ENDOFSTRIP, flat_colors);
                 _nj_draw_polygon_ += 3;
             } else {
+#if REGION <= REGION_JAPAN
                 facing = (v2->point.x * ((v1->point.z * v0->point.y) -
                                          (v1->point.y * v0->point.z))) +
                          (v2->point.y * ((v1->point.x * v0->point.z) -
                                          (v1->point.z * v0->point.x))) +
                          (v2->point.z * ((v0->point.x * v1->point.y) -
                                          (v1->point.x * v0->point.y)));
+#else
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+#endif
                 light_side = 0;
                 if (facing > 0.0F) {
                     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
@@ -10713,12 +13672,21 @@ static void model_draw_flat_env_polygons_clip(NJS_MESHSET *meshset,
                 EMIT_FLAT_ENV_COLOR(v3, KM_VERTEXPARAM_ENDOFSTRIP, flat_colors);
                 _nj_draw_polygon_ += 4;
             } else {
+#if REGION <= REGION_JAPAN
                 facing = (v2->point.x * ((v1->point.z * v0->point.y) -
                                          (v1->point.y * v0->point.z))) +
                          (v2->point.y * ((v1->point.x * v0->point.z) -
                                          (v1->point.z * v0->point.x))) +
                          (v2->point.z * ((v0->point.x * v1->point.y) -
                                          (v1->point.x * v0->point.y)));
+#else
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+#endif
                 light_side = 0;
                 if (facing > 0.0F) {
                     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
@@ -10805,12 +13773,21 @@ static void model_draw_flat_env_polygons_clip(NJS_MESHSET *meshset,
                 v0 = WORK_VERTEX(mesh_cursor[0]);
                 v1 = WORK_VERTEX(mesh_cursor[1]);
                 v2 = WORK_VERTEX(mesh_cursor[2]);
+#if REGION <= REGION_JAPAN
                 facing = (v2->point.x * ((v1->point.z * v0->point.y) -
                                          (v1->point.y * v0->point.z))) +
                          (v2->point.y * ((v1->point.x * v0->point.z) -
                                          (v1->point.z * v0->point.x))) +
                          (v2->point.z * ((v0->point.x * v1->point.y) -
                                          (v1->point.x * v0->point.y)));
+#else
+                facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                         (v1->point.y * v0->point.z))) +
+                         (v2->point.y * ((v1->point.x * v0->point.z) -
+                                         (v1->point.z * v0->point.x))) +
+                         (v2->point.z * ((v1->point.y * v0->point.x) -
+                                         (v1->point.x * v0->point.y)));
+#endif
                 light_side = 0;
                 if (facing > 0.0F) {
                     if (material_flags & NJD_FLAG_DOUBLE_SIDE) {
@@ -10980,6 +13957,7 @@ static void model_draw_unlit_env_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_unlit_env_polygons_clip(NJS_MESHSET *meshset,
                                                NJS_MATERIAL *material)
 {
@@ -11169,6 +14147,204 @@ static void model_draw_unlit_env_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_unlit_env_polygons_clip(NJS_MESHSET *meshset,
+                                               NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    Uint16 material_id;
+    Uint32 clip_all;
+    Uint32 clip_any;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
+#ifdef NONMATCHING
+    Uint32 diffuse_argb = PACK_ARGB(_nj_light_material_.diffuse);
+#endif
+
+    material_id = meshset->type_matId & MATERIAL_ID;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                EMIT_UNLIT_ENV_POLYGON(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_ENV_POLYGON(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_ENV_POLYGON(v2, KM_VERTEXPARAM_ENDOFSTRIP);
+                _nj_draw_polygon_ += 3;
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                model_clip_unlit_env_triangle(v0, v1, v2);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       v3->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip |
+                       v3->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                EMIT_UNLIT_ENV_POLYGON(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_ENV_POLYGON(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_ENV_POLYGON(v2, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_ENV_POLYGON(v3, KM_VERTEXPARAM_ENDOFSTRIP);
+                _nj_draw_polygon_ += 4;
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                clip_all =
+                    v0->control.clip & v1->control.clip & v2->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_unlit_env_triangle(v0, v1, v2);
+                }
+                clip_all =
+                    v1->control.clip & v2->control.clip & v3->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_unlit_env_triangle(v1, v2, v3);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            /* @hack redundant: a store to clip_all that never runs, which
+             * starts the corner loop's index cursor as a copy of
+             * mesh_cursor (MOV R12,R4 at 0x8c6373ce); without it, SHC adds
+             * mesh_cursor to a zero and 381 of 1208 words differ */
+            if (0) {
+                clip_all = ~(Uint32)0;
+            }
+            clip_all = ~(Uint32)0;
+            clip_any = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_all &= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+                clip_any |= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+            }
+            if (clip_all & CLIP_ALL) {
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    v0 = WORK_VERTEX(mesh_cursor[0]);
+                    v1 = WORK_VERTEX(mesh_cursor[1]);
+                    v2 = WORK_VERTEX(mesh_cursor[2]);
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                _nj_draw_polygon_ += corner_count;
+                for (corner = 0; corner < corner_count - 1; corner++) {
+                    v0 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_UNLIT_ENV_POLYGON(v0, KM_VERTEXPARAM_NORMAL);
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_UNLIT_ENV_POLYGON(v0, KM_VERTEXPARAM_ENDOFSTRIP);
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    v0 = WORK_VERTEX(mesh_cursor[0]);
+                    v1 = WORK_VERTEX(mesh_cursor[1]);
+                    v2 = WORK_VERTEX(mesh_cursor[2]);
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                for (corner = 0; corner < corner_count - 2; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    clip_all =
+                        v0->control.clip & v1->control.clip & v2->control.clip;
+                    if (!(clip_all & CLIP_NEAR)) {
+                        model_clip_unlit_env_triangle(v0, v1, v2);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (model_clip_or & CLIP_NEAR)
+                           ? model_draw_unlit_env_strips_near
+                           : model_draw_unlit_env_strips_checked;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
 
 /* send vertex in the material's diffuse color, as floats */
 /* @hack spelling: Float pointers walk the material's diffuse and the vertex
@@ -11287,6 +14463,7 @@ static void model_draw_unlit_polygons(NJS_MESHSET *meshset,
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void model_draw_unlit_polygons_clip(NJS_MESHSET *meshset,
                                            NJS_MATERIAL *material)
 {
@@ -11473,6 +14650,201 @@ static void model_draw_unlit_polygons_clip(NJS_MESHSET *meshset,
         break;
     }
 }
+#else
+static void model_draw_unlit_polygons_clip(NJS_MESHSET *meshset,
+                                           NJS_MATERIAL *material)
+{
+    Uint16 *mesh_cursor;
+    struct model_vertex *v0;
+    struct model_vertex *v1;
+    struct model_vertex *v2;
+    struct model_vertex *v3;
+    Uint16 material_id;
+    Uint32 clip_all;
+    Uint32 clip_any;
+    Sint32 polygon_index;
+    Sint32 corner;
+    Sint32 corner_count;
+    Float facing;
+    void (*strip_drawer)(NJS_MESHSET *, Uint32);
+
+    material_id = meshset->type_matId & MATERIAL_ID;
+    mesh_cursor = (Uint16 *)meshset->meshes;
+    switch (meshset->type_matId & NJD_MESHSET_MASK) {
+    case NJD_MESHSET_3:
+        _nj_calc_polygon_ += meshset->nbMesh * 3;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                EMIT_UNLIT_POLYGON(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_POLYGON(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_POLYGON(v2, KM_VERTEXPARAM_ENDOFSTRIP);
+                _nj_draw_polygon_ += 3;
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                model_clip_unlit_triangle(v0, v1, v2);
+            }
+        }
+        break;
+    case NJD_MESHSET_4:
+        _nj_calc_polygon_ += meshset->nbMesh * 4;
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            v0 = WORK_VERTEX(*mesh_cursor++);
+            v1 = WORK_VERTEX(*mesh_cursor++);
+            v2 = WORK_VERTEX(*mesh_cursor++);
+            v3 = WORK_VERTEX(*mesh_cursor++);
+            clip_all = v0->control.clip & v1->control.clip & v2->control.clip &
+                       v3->control.clip;
+            if (clip_all & CLIP_ALL) {
+                continue;
+            }
+            clip_any = v0->control.clip | v1->control.clip | v2->control.clip |
+                       v3->control.clip;
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                EMIT_UNLIT_POLYGON(v0, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_POLYGON(v1, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_POLYGON(v2, KM_VERTEXPARAM_NORMAL);
+                EMIT_UNLIT_POLYGON(v3, KM_VERTEXPARAM_ENDOFSTRIP);
+                _nj_draw_polygon_ += 4;
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        continue;
+                    }
+                }
+                clip_all =
+                    v0->control.clip & v1->control.clip & v2->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_unlit_triangle(v0, v1, v2);
+                }
+                clip_all =
+                    v1->control.clip & v2->control.clip & v3->control.clip;
+                if (!(clip_all & CLIP_NEAR)) {
+                    model_clip_unlit_triangle(v1, v2, v3);
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_N:
+        for (polygon_index = 0; polygon_index < meshset->nbMesh;
+             polygon_index++) {
+            corner_count = *mesh_cursor++;
+            _nj_calc_polygon_ += corner_count;
+            /* @hack redundant: a store to clip_all that never runs, which
+             * starts the corner loop's index cursor as a copy of
+             * mesh_cursor (MOV R13,R4 at 0x8c6381ea); without it, SHC adds
+             * mesh_cursor to a zero and 340 of 1046 words differ */
+            if (0) {
+                clip_all = ~(Uint32)0;
+            }
+            clip_all = ~(Uint32)0;
+            clip_any = 0;
+            for (corner = 0; corner < corner_count; corner++) {
+                clip_all &= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+                clip_any |= WORK_VERTEX(mesh_cursor[corner])->control.clip;
+            }
+            if (clip_all & CLIP_ALL) {
+                mesh_cursor += corner_count;
+                continue;
+            }
+            if (!(clip_any & CLIP_NEAR)) {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    v0 = WORK_VERTEX(mesh_cursor[0]);
+                    v1 = WORK_VERTEX(mesh_cursor[1]);
+                    v2 = WORK_VERTEX(mesh_cursor[2]);
+                    facing = ((v1->sx - v0->sx) * (v2->sy - v1->sy)) -
+                             ((v1->sy - v0->sy) * (v2->sx - v1->sx));
+                    if (facing > 0.0F) {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                _nj_draw_polygon_ += corner_count;
+                for (corner = 0; corner < corner_count - 1; corner++) {
+                    v0 = WORK_VERTEX(*mesh_cursor++);
+                    EMIT_UNLIT_POLYGON(v0, KM_VERTEXPARAM_NORMAL);
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                EMIT_UNLIT_POLYGON(v0, KM_VERTEXPARAM_ENDOFSTRIP);
+            } else {
+                if (!(material_flags & NJD_FLAG_DOUBLE_SIDE)) {
+                    v0 = WORK_VERTEX(mesh_cursor[0]);
+                    v1 = WORK_VERTEX(mesh_cursor[1]);
+                    v2 = WORK_VERTEX(mesh_cursor[2]);
+                    facing = (v2->point.x * ((v1->point.z * v0->point.y) -
+                                             (v1->point.y * v0->point.z))) +
+                             (v2->point.y * ((v1->point.x * v0->point.z) -
+                                             (v1->point.z * v0->point.x))) +
+                             (v2->point.z * ((v1->point.y * v0->point.x) -
+                                             (v1->point.x * v0->point.y)));
+                    if (facing > 0.0F) {
+                        mesh_cursor += corner_count;
+                        continue;
+                    }
+                }
+                v0 = WORK_VERTEX(*mesh_cursor++);
+                v1 = WORK_VERTEX(*mesh_cursor++);
+                for (corner = 0; corner < corner_count - 2; corner++) {
+                    v2 = WORK_VERTEX(*mesh_cursor++);
+                    clip_all =
+                        v0->control.clip & v1->control.clip & v2->control.clip;
+                    if (!(clip_all & CLIP_NEAR)) {
+                        model_clip_unlit_triangle(v0, v1, v2);
+                    }
+                    v0 = v1;
+                    v1 = v2;
+                }
+            }
+        }
+        break;
+    case NJD_MESHSET_TRIMESH:
+        strip_drawer = (model_clip_or & CLIP_NEAR)
+                           ? model_draw_unlit_strips_near
+                           : model_draw_unlit_strips_checked;
+        strip_drawer(meshset, material_id);
+        break;
+    }
+}
+#endif
 
 /* draw model with the current lights and matrix. nothing draws when model has
  * more points than _nj_vertex_num_. under NJD_CONTROL_3D_DISP_AXIS the axes

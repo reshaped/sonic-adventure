@@ -26,7 +26,7 @@ DC_REPLACED += src/system/math.src:engine/dc/math.c src/collision/mesh.src:engin
 # DC_ADDED, the C an image adds, each as IMAGE:C. C compiles to
 # build/dc/C.o, which IMAGE links after its sources', in this order. The
 # Dreamcast engine's readout, 16:9 and frame owner, which takes Kamui's
-# frame, then config/compilers.mk's NONMATCHING_C but the C DC_REPLACED
+# frame, then compilers.mk's NONMATCHING_C but the C DC_REPLACED
 # names: the game's frame end, its toggles and curtain, split frame and
 # skip, which the game reaches through its guards
 DC_ADDED := 1st_read:engine/dc/overlay.c 1st_read:engine/dc/wide.c 1st_read:engine/dc/owner.c \

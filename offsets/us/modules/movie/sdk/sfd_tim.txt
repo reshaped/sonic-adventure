@@ -1,0 +1,2 @@
+datum  sftim_prate  CSG  0x00000000  36
+datum  sftim_tc2time  CSG  0x00000024  72

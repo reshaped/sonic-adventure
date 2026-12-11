@@ -7,15 +7,37 @@
 #include "event/play.h"
 #include "player/textures.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 9
 #define TEXT_2_LENGTH 28
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 4
+#define TEXT_4_LENGTH 24
+#define TEXT_5_LENGTH 29
+#define TEXT_6_LENGTH 36
+#define TEXT_7_LENGTH 26
+#endif
 #include "ev00be/script/text.inc"
 
 extern NJS_ACTION e102_walk_action;
 extern NJS_ACTION e102_slide_stand_action;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00be_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev00be_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev00be_french_messages[2] = {TEXT_3, TEXT_5};
+static const char *ev00be_spanish_messages[2] = {TEXT_3, TEXT_6};
+static const char *ev00be_german_messages[2] = {TEXT_3, TEXT_7};
+static const char **ev00be_messages[TEXT_LANGUAGES] = {
+    ev00be_japanese_messages, ev00be_english_messages, ev00be_french_messages,
+    ev00be_spanish_messages, ev00be_german_messages};
+
+#endif
 void ev00be_script(int phase)
 {
     switch (phase) {
@@ -47,11 +69,19 @@ void ev00be_script(int phase)
         event_camera_set_ang(EVENT_EASE_SMOOTH, 0, 0x0200, 0x9f00, 0);
         event_camera_set_pos(EVENT_EASE_SMOOTH, 160, 13.0F, 11.7F, 141.5F);
         event_camera_set_ang(EVENT_EASE_SMOOTH, 0, 0x0200, 0x9f00, 0);
+#if REGION <= REGION_JAPAN
         event_message_wait(100, TEXT_1);
         event_message_clear();
         event_wait(30);
         event_voice_play(1760);
         event_message_wait(80, TEXT_2);
+#else
+        event_message_wait(100, ev00be_messages[text_language][0]);
+        event_message_clear();
+        event_wait(30);
+        event_voice_play(1241);
+        event_message_wait(80, ev00be_messages[text_language][1]);
+#endif
         event_wait(90);
         event_message_clear();
         break;

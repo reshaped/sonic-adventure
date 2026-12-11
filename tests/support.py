@@ -13,9 +13,15 @@ import tempfile
 import time
 from pathlib import Path
 
-import offsets
-import vendor
-from images import EVENT_ALIASES, ROOTS
+# the tests read each tree as Japan's, whatever region the make that runs
+# them builds: tools/regions.py takes the build's from REGION, and images.py
+# reads it at import time
+os.environ.pop('REGION', None)
+
+import offsets  # noqa: E402
+import regions  # noqa: E402
+import vendor  # noqa: E402
+from images import EVENT_ALIASES, ROOTS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,20 +55,25 @@ def tree(files):
             yield root
 
 
+# what a compile of the game's C defines beside NONMATCHING, as the
+# Makefile's REGION_CPP gives it: Japan's REGION and each region's macro
+with cwd(ROOT):
+    REGION_CPP = [f'-D{macro}={value}' for macro, value in regions.defines()]
+
 # a module's tables and sources, and 1ST_READ.BIN's, whose symbols.txt every module reads
 MODULE = {
-    'config/1st_read/splits.txt': 'src/main.c  P  0x8c0101a0  0x8c0101b0\n',
-    'config/1st_read/symbols.txt': '0x8c0101a0  main\n0x0c900040  shadowed\n0x8c0101a4  shared\n',
-    'config/1st_read/census.txt': '',
-    'config/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
+    'config/jp/1st_read/splits.txt': 'src/main.c  P  0x8c0101a0  0x8c0101b0\n',
+    'config/jp/1st_read/symbols.txt': '0x8c0101a0  main\n0x0c900040  shadowed\n0x8c0101a4  shared\n',
+    'config/jp/1st_read/census.txt': '',
+    'config/jp/mod/splits.txt': ('P  0x0c900000  0x0c900100\n'
                               'D  0x0c900100  0x0c900200\n'
                               'B  0x0c900200  0x0c900300\n'
                               'modules/mod/a.c  P  0x0c900000  0x0c900010\n'
                               'modules/mod/a.c  D  0x0c900100  0x0c900110\n'
                               'modules/mod/b.src  P  0x0c900020  0x0c900030\n'
                               'fill  0xff\n'),
-    'config/mod/symbols.txt': '0x0c900000  a_init\n0x0c900000  a_start\n0x0c900104  shared\n',
-    'config/kept.txt': '',
+    'config/jp/mod/symbols.txt': '0x0c900000  a_init\n0x0c900000  a_start\n0x0c900104  shared\n',
+    'config/jp/kept.txt': '',
     'src/main.c': '',
     'modules/mod/a.c': '',
     'modules/mod/b.src': '',
@@ -134,21 +145,21 @@ GAME_TREE = {
     'src/stage/stage.c': ('static struct stage_event entry_events[] = {\n    {STAGE_NONE, 0, 0, 0, 0, NULL},\n};\n\n'
                           'static struct stage_event clear_events[] = {\n'
                           '    {STAGE_B, 0, CHARACTER_SONIC, 1, 1, NULL},\n    {STAGE_NONE, 0, 0, 0, 0, NULL},\n};\n'),
-    'config/1st_read/splits.txt': 'src/main.c  P  0x8c0101a0  0x8c0101b0\n',
-    'config/1st_read/symbols.txt': ('0x8c0101a0  main\n0x8c1755e0  main_count\n0x8c1755e0  main_count_alias\n'
+    'config/jp/1st_read/splits.txt': 'src/main.c  P  0x8c0101a0  0x8c0101b0\n',
+    'config/jp/1st_read/symbols.txt': ('0x8c0101a0  main\n0x8c1755e0  main_count\n0x8c1755e0  main_count_alias\n'
                                     '0x8c900010  stage_flag\n'),
-    'config/stga/splits.txt': ('P  0x0c900000  0x0c900100\nD  0x0c900100  0x0c900200\nB  0x0c900200  0x0c900300\n'
+    'config/jp/stga/splits.txt': ('P  0x0c900000  0x0c900100\nD  0x0c900100  0x0c900200\nB  0x0c900200  0x0c900300\n'
                                'modules/stga/a.c  P  0x0c900000  0x0c900010\n'
                                'modules/stga/a.c  D  0x0c900100  0x0c900104\n'),
-    'config/stga/symbols.txt': '0x0c900010  stage_flag\n',
-    'config/stgb/splits.txt': ('P  0x0c900000  0x0c900100\nD  0x0c900100  0x0c900200\n'
+    'config/jp/stga/symbols.txt': '0x0c900010  stage_flag\n',
+    'config/jp/stgb/splits.txt': ('P  0x0c900000  0x0c900100\nD  0x0c900100  0x0c900200\n'
                                'modules/stgb/b.c  P  0x0c900000  0x0c900010\n'
                                'modules/stgb/b.c  D  0x0c900100  0x0c900104\n'),
-    'config/stgb/symbols.txt': '0x0c900010  stage_flag\n',
-    'config/ev0001/splits.txt': ('DHEAD  0x0cb80000  0x0cb80008\nP  0x0cb80008  0x0cb80100\n'
+    'config/jp/stgb/symbols.txt': '0x0c900010  stage_flag\n',
+    'config/jp/ev0001/splits.txt': ('DHEAD  0x0cb80000  0x0cb80008\nP  0x0cb80008  0x0cb80100\n'
                                  'events/ev0001/head.c  DHEAD  0x0cb80000  0x0cb80008\n'
                                  'events/ev0001/script.c  P  0x0cb80008  0x0cb80020\n'),
-    'config/ev0001/symbols.txt': '0x0cb80008  ev0001_script\n',
+    'config/jp/ev0001/symbols.txt': '0x0cb80008  ev0001_script\n',
     'config/imports.txt': '',
     'src/main.c': ('extern int stage_flag;\nextern int main_count_alias;\n\nint main_count = 1;\n\n'
                    'int main(void)\n{\n    return stage_flag + main_count_alias;\n}\n'),
@@ -165,21 +176,32 @@ GAME_TREE = {
 GAME_TREE_C = ('src/main.c', 'modules/stga/a.c', 'modules/stgb/b.c', 'events/ev0001/head.c', 'events/ev0001/script.c')
 
 # a compilers.mk that names no source, with the flags the Makefile's rules read
-COMPILERS = 'GAME := -cpu=sh4\nSDK := -cpu=sh4\n'
+COMPILERS = ('GAME_RELEASE := R32\nSDK_RELEASE := R10\nRUNTIME_RELEASE := R32\n'
+             'GAME := -cpu=sh4\nSDK := -cpu=sh4\n')
 # a SHA-256 hash that no file has
 HASH = '0' * 64
+# config/regions.txt with Japan alone, and the files of a tree with a later
+# region too, which a test that parts two regions' lines builds as REGION=xx:
+# the table, and for xx what checkout() gives Japan, its compilers.mk, its
+# SHA256SUMS and MODULE's tables, and Japan's image constants
+REGIONS = 'jp  REGION_JAPAN  Japan  1.007  HDR-0001  1998-12-10  -\n'
+LATER_REGION = {'config/regions.txt': REGIONS + 'xx  REGION_LATER  Later  1.000  XX-0001  1999-10-05  jp\n',
+                'config/xx/compilers.mk': COMPILERS, 'config/xx/SHA256SUMS': f'{HASH}  orig/1ST_READ.BIN\n',
+                **{path.replace('config/jp/', 'config/xx/'): text for path, text in MODULE.items()
+                   if path.startswith('config/jp/')}}
 
 
 @contextlib.contextmanager
 def checkout(files=None):
     """A tree make runs in: the repository's Makefile and Python tools, the
     vendored tools' files, empty, a compilers.mk that names no source,
-    MODULE's tables and sources, an empty orig/, and files."""
+    REGIONS, MODULE's tables and sources, an empty orig/, and files."""
     tools = {f'tools/{path.name}': path.read_text()
              for pattern in ('*.py', '*.sh') for path in (ROOT / 'tools').glob(pattern)}
     vendored = {path: '' for tool in vendor.TOOLS for path in vendor.copied(tool)}
-    with tree({'Makefile': (ROOT / 'Makefile').read_text(), 'config/compilers.mk': COMPILERS, 'orig/.gitkeep': '',
-               'SHA256SUMS': f'{HASH}  orig/1ST_READ.BIN\n', 'tools/SHA256SUMS': '', **tools, **vendored, **MODULE,
+    with tree({'Makefile': (ROOT / 'Makefile').read_text(), 'config/jp/compilers.mk': COMPILERS,
+               'config/regions.txt': REGIONS, 'orig/.gitkeep': '',
+               'config/jp/SHA256SUMS': f'{HASH}  orig/1ST_READ.BIN\n', 'tools/SHA256SUMS': '', **tools, **vendored, **MODULE,
                **(files or {})}) as root:
         yield root
 
@@ -233,7 +255,7 @@ TIMEOUT = shutil.which('timeout')
 PATH = os.environ['PATH'] if TIMEOUT else os.pathsep.join((os.environ['PATH'], stand_in('timeout', UNLIMITED)))
 
 
-def make(root, *args, path=None, uname=LINUX):
+def make(root, *args, path=None, uname=LINUX, env=None):
     """MAKE's status and output, stdout and stderr together, run in root
     with -j1 and then args. make runs in the C locale, so that a host tool's
     messages read as the tests expect. Its PATH is path, or PATH where none
@@ -242,12 +264,14 @@ def make(root, *args, path=None, uname=LINUX):
     test gives another, whichever host runs them. make takes no flags or
     makefiles from the environment, as a make running this or the shell may
     give them, and none of SETTINGS, such as the SH_ELF that names the
-    tests' toolchain."""
-    env = {name: value for name, value in os.environ.items()
-           if name not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'GNUMAKEFLAGS', 'MAKEFILES', *SETTINGS)}
-    env['LC_ALL'] = 'C'
-    env['PATH'] = os.pathsep.join((stand_in('uname', UNAME(uname)), PATH if path is None else path))
-    run = subprocess.run([MAKE, '-j1', *args], cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    tests' toolchain, unless env explicitly supplies them."""
+    given = {name: value for name, value in os.environ.items()
+             if name not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'GNUMAKEFLAGS', 'MAKEFILES', *SETTINGS)}
+    if env:
+        given.update(env)
+    given['LC_ALL'] = 'C'
+    given['PATH'] = os.pathsep.join((stand_in('uname', UNAME(uname)), PATH if path is None else path))
+    run = subprocess.run([MAKE, '-j1', *args], cwd=root, env=given, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True)
     return run.returncode, run.stdout
 
@@ -337,7 +361,7 @@ def settle(root):
 
 def placing(source):
     # mod's splits.txt with a row for source after b.src's
-    return {'config/mod/splits.txt': MODULE['config/mod/splits.txt'] + f'{source}  P  0x0c900040  0x0c900050\n'}
+    return {'config/jp/mod/splits.txt': MODULE['config/jp/mod/splits.txt'] + f'{source}  P  0x0c900040  0x0c900050\n'}
 
 
 def depends(target, source, *headers):
@@ -365,7 +389,7 @@ CC = ('#!/bin/sh\nwhile [ $# -gt 1 ]; do case $1 in -MF) d=$2;; -MT) t=$2;; esac
 # the wibo the Makefile downloads on LINUX
 WIBO = 'tools/wibo-i686'
 # the tools make downloads on first use, in place
-PINNED = {WIBO: '', **{f'tools/shc-v5.0{release}/shc.exe': '' for release in ('r10', 'r26', 'r32')}}
+PINNED = {WIBO: '', **{f'tools/shc-{release}/shc.exe': '' for release in ('v5.0r10', 'v5.0r26', 'v5.0r32', 'v5.1r03')}}
 # a file in each directory the Makefile searches for sources, so that none of its scans prints an error
 SEARCHED = {f'{root}/.gitkeep': '' for root in ROOTS}
 # the originals orig/ takes, each holding its own name
@@ -373,11 +397,11 @@ ORIGINALS = {f'orig/{name}': name.encode()
              for name in ('1ST_READ.BIN', 'SONICADV/MOD.PRS', *(f'SONICADV/{alias}.PRS' for alias in EVENT_ALIASES))}
 # the tables of X_MOT.PRS, a motion file: its one section, D, holds no code. D is a gen/ range of eight bytes.
 # make dc's census check reads the file decoded, for addresses in 1ST_READ.BIN's image
-MOTION = {'config/x_mot/splits.txt': ('D  0x0cc00000  0x0cc00008\n'
+MOTION = {'config/jp/x_mot/splits.txt': ('D  0x0cc00000  0x0cc00008\n'
                                       'gen/x_mot/d_0cc00000.c  D  0x0cc00000  0x0cc00008\n'),
-          'config/x_mot/symbols.txt': '', 'config/x_mot/data.txt': '0x0cc00000  words[2]\n'}
-# COMPILERS, and config/compilers.mk's own lines that find the C with inline assembly and route it
-FOUND = COMPILERS + ''.join(line for line in (ROOT / 'config/compilers.mk').read_text().splitlines(True)
+          'config/jp/x_mot/symbols.txt': '', 'config/jp/x_mot/data.txt': '0x0cc00000  words[2]\n'}
+# COMPILERS, and config/jp/compilers.mk's own lines that find the C with inline assembly and route it
+FOUND = COMPILERS + ''.join(line for line in (ROOT / 'config/jp/compilers.mk').read_text().splitlines(True)
                             if line.startswith(('inline_asm =', 'INLINE_C :=', 'ASMCODE :=')))
 
 
@@ -391,7 +415,7 @@ def listing(paths):
 
 
 # the data.txt of a gen/ range of MOD.PRS's D, from 0x0c900180 to 0x0c900200
-MOD_DATA = {'config/mod/data.txt': '0x0c900180  words[32]\n'}
+MOD_DATA = {'config/jp/mod/data.txt': '0x0c900180  words[32]\n'}
 # a.c, a source that includes a header, a body, its texts and its values, and its table of offsets; a gen/ range in
 # MOD.PRS's D; g.c, a grafted source, whose donor includes a header; p.c, a patched source; s.c, whose object R10
 # alone builds; MOD.PRS's original; and every file make writes in building them, their stubs and the other sources
@@ -402,10 +426,10 @@ A_C = ('#include "mod/a.h"\n#define TEXT_1_LENGTH 2\n#include "mod/a/text.inc"\n
        'static int b[1] = {VALUE_1};\n')
 # a.c's table, the table its stub build gives, the check that holds the first to the second, and a.c's reads
 A_TABLE, A_BUILT_TABLE, A_HELD = (
-    'offsets/modules/mod/a.txt', 'build/offsets/modules/mod/a.txt', 'build/offsets/modules/mod/a.ok')
+    'offsets/jp/modules/mod/a.txt', 'build/offsets/modules/mod/a.txt', 'build/offsets/modules/mod/a.ok')
 A_READS = 'build/reads/modules/mod/a.d'
 BUILT = {
-    'config/compilers.mk': COMPILERS + ('GRAFTED_C := sdk/ninja/g.c\nDONOR_C := sdk/ninja/d.c\n'
+    'config/jp/compilers.mk': COMPILERS + ('GRAFTED_C := sdk/ninja/g.c\nDONOR_C := sdk/ninja/d.c\n'
                                         'PATCHED_C := sdk/ninja/p.c\nPATCHES := align-pool\n'),
     'sdk/ninja/g.c': '',
     'sdk/ninja/d.c': '#include "ninja/d.h"\n',
@@ -417,7 +441,7 @@ BUILT = {
     A_TABLE: NO_ROWS,
     A_BUILT_TABLE: NO_ROWS,
     A_HELD: '',
-    'config/mod/splits.txt': (MODULE['config/mod/splits.txt'] + 'sdk/ninja/g.c  P  0x0c900040  0x0c900050\n'
+    'config/jp/mod/splits.txt': (MODULE['config/jp/mod/splits.txt'] + 'sdk/ninja/g.c  P  0x0c900040  0x0c900050\n'
                               'sdk/ninja/p.c  P  0x0c900060  0x0c900070\n'
                               'sdk/ninja/s.c  P  0x0c900080  0x0c900090\n'
                               'gen/mod/d_0c900180.c  D  0x0c900180  0x0c900200\n'),
@@ -425,7 +449,7 @@ BUILT = {
     'orig/SONICADV/MOD.PRS': '',
     **{path: '' for path in (
         'build/tools/wibo.id', 'build/tools/r10.id', 'build/tools/r26.id', 'build/tools/r32.id',
-        'build/tools/vendored.ok', 'build/prskit',
+        'build/tools/v51r03.id', 'build/tools/vendored.ok', 'build/prskit',
         'build/src/main.obj', 'build/1st_read/src/main.bin', 'build/modules/mod/b.obj', 'build/mod/modules/mod/b.bin',
         *(f'build/stub/modules/mod/a/{inc}' for inc in A_INCS), 'build/stub/modules/mod/a.obj',
         'build/stub/modules/mod/a.lis', 'build/stub/mod/modules/mod/a.bin', 'build/verified/SONICADV/MOD.PRS.ok',
@@ -459,7 +483,7 @@ MEASURE = f'tools/data.py --offsets modules/mod/a.c build/stub/modules/mod/a.lis
 HOLD = f'cmp -s {A_TABLE} {A_BUILT_TABLE} || '
 
 # a tree in which make and make check have only their hashes left to check: the originals; MODULE's objects and
-# links, and MOD.PRS's decoded and rebuilt files, built; SHA256SUMS's line for each original, link and decoded file,
+# links, and MOD.PRS's decoded and rebuilt files, built; config/jp/SHA256SUMS's line for each original, link and decoded file,
 # in path order; and the pinned tools in place. make check's splice.py --check needs every image's code written,
 # so a stand-in that passes takes its place; and its progress.py --check needs every image and README.md's numbers,
 # so one that passes takes its place too. Its imports.py --definitions runs as it is, and reads no object: the tree
@@ -469,7 +493,7 @@ LISTED = {**ORIGINALS, 'build/1st_read/src/main.bin': bytes(16), 'build/mod/modu
 HASHED = {
     **PINNED, **SEARCHED, **LISTED, 'build/gen/img/MOD.BIN': b'MOD',
     'tools/splice.py': '', 'tools/progress.py': '',
-    'SHA256SUMS': ''.join(f'{hashlib.sha256(data).hexdigest()}  {path}\n' for path, data in sorted(LISTED.items())),
+    'config/jp/SHA256SUMS': ''.join(f'{hashlib.sha256(data).hexdigest()}  {path}\n' for path, data in sorted(LISTED.items())),
     'build/1ST_READ.BIN': ORIGINALS['orig/1ST_READ.BIN'], 'build/SONICADV/MOD.PRS': ORIGINALS['orig/SONICADV/MOD.PRS'],
     **{path: '' for path in ('build/verified/1ST_READ.BIN.ok', 'build/verified/SONICADV/MOD.PRS.ok',
                              'build/tools/vendored.ok', 'build/prskit',

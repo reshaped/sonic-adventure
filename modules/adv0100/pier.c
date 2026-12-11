@@ -69,6 +69,9 @@ enum pier_mode {
 
 enum pier_solid_mode { SOLID_INIT, SOLID_RUN };
 
+#if REGION > REGION_JAPAN
+static void pier_draw(struct task *task);
+#endif
 static void pier_draw_work(struct task_work *work);
 static void pier_draw_fade(Float fade);
 static int pier_doorway(Float side);
@@ -131,6 +134,9 @@ void egg_carrier_pier_step(struct task *task)
         }
         work->mode = PIER_AWAY;
         work->timer = AWAY_STEPS;
+#if REGION > REGION_JAPAN
+        task->draw = pier_draw;
+#endif
         break;
     case PIER_AWAY:
         if (work->timer == 0) {
@@ -195,6 +201,14 @@ void egg_carrier_pier_step(struct task *task)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* the pier's draw, which draws it while the game is paused */
+static void pier_draw(struct task *task)
+{
+    pier_draw_work(task->work);
+}
+
+#endif
 static void pier_draw_work(struct task_work *work)
 {
     Angle ang;

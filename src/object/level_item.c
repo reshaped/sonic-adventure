@@ -23,15 +23,22 @@
 #include "player/player.h"
 #include "player/textures.h"
 #include "progress/progress.h"
+#if REGION > REGION_JAPAN
+#include "save/card.h"
+#endif
 #include "sound/sound.h"
 #include "stage/stage.h"
 #include "system/bitmap.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
 
 #define TEXT_1_LENGTH 21
 #define TEXT_2_LENGTH 25
+#if REGION <= REGION_JAPAN
 #define TEXT_3_LENGTH 10
 #define TEXT_4_LENGTH 10
 #define TEXT_5_LENGTH 10
@@ -48,6 +55,32 @@
 #define TEXT_16_LENGTH 9
 #define TEXT_17_LENGTH 9
 #define TEXT_18_LENGTH 9
+#else
+#define TEXT_3_LENGTH 14
+#define TEXT_4_LENGTH 31
+#define TEXT_5_LENGTH 15
+#define TEXT_6_LENGTH 50
+#define TEXT_7_LENGTH 19
+#define TEXT_8_LENGTH 38
+#define TEXT_9_LENGTH 12
+#define TEXT_10_LENGTH 27
+#define TEXT_11_LENGTH 10
+#define TEXT_12_LENGTH 10
+#define TEXT_13_LENGTH 10
+#define TEXT_14_LENGTH 10
+#define TEXT_15_LENGTH 10
+#define TEXT_16_LENGTH 10
+#define TEXT_17_LENGTH 10
+#define TEXT_18_LENGTH 10
+#define TEXT_19_LENGTH 9
+#define TEXT_20_LENGTH 9
+#define TEXT_21_LENGTH 9
+#define TEXT_22_LENGTH 9
+#define TEXT_23_LENGTH 9
+#define TEXT_24_LENGTH 9
+#define TEXT_25_LENGTH 9
+#define TEXT_26_LENGTH 9
+#endif
 #include "object/level_item/text.inc"
 
 /* the steps the waves rise for once the item is taken. at TAKE_STEPS / 2
@@ -289,26 +322,52 @@ static struct collision_shape level_item_shape[1] = {
      {0.0F, 0.0F, 0.0F}, 4.0F, 0.0F, 0.0F, {0}, 0, NULL}};
 /* clang-format on */
 
+#if REGION <= REGION_JAPAN
 /* a lure's hint, two lines, the same for every lure */
 #define LURE_HINT {TEXT_1, TEXT_2, NULL}
 static char *level_item_lure_hints[5][3] = {
     LURE_HINT, LURE_HINT, LURE_HINT, LURE_HINT, LURE_HINT,
 };
+#else
+/* a lure's hint, two lines, in each language */
+static char *level_item_lure_hints[TEXT_LANGUAGES][3] = {
+    {TEXT_1, TEXT_2, NULL}, {TEXT_3, TEXT_4, NULL},  {TEXT_5, TEXT_6, NULL},
+    {TEXT_7, TEXT_8, NULL}, {TEXT_9, TEXT_10, NULL},
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 /* each lure's hint, by its kind less LEVEL_ITEM_LURE */
 static char **level_item_lure_pages[5] = {
     level_item_lure_hints[2], level_item_lure_hints[3],
     level_item_lure_hints[0], level_item_lure_hints[4],
     level_item_lure_hints[1],
 };
+#else
+/* the lures' hint, by text_language */
+static char **level_item_lure_pages[TEXT_LANGUAGES] = {
+    level_item_lure_hints[0], level_item_lure_hints[1],
+    level_item_lure_hints[2], level_item_lure_hints[3],
+    level_item_lure_hints[4],
+};
+#endif
 
 /* the ancient light's textures: the glow's 8 frames, then the sparks' 8 */
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME ancient_light_textures[16] = {
     {TEXT_3, 0, 0},  {TEXT_4, 0, 0},  {TEXT_5, 0, 0},  {TEXT_6, 0, 0},
     {TEXT_7, 0, 0},  {TEXT_8, 0, 0},  {TEXT_9, 0, 0},  {TEXT_10, 0, 0},
     {TEXT_11, 0, 0}, {TEXT_12, 0, 0}, {TEXT_13, 0, 0}, {TEXT_14, 0, 0},
     {TEXT_15, 0, 0}, {TEXT_16, 0, 0}, {TEXT_17, 0, 0}, {TEXT_18, 0, 0},
 };
+#else
+static NJS_TEXNAME ancient_light_textures[16] = {
+    {TEXT_11, 0, 0}, {TEXT_12, 0, 0}, {TEXT_13, 0, 0}, {TEXT_14, 0, 0},
+    {TEXT_15, 0, 0}, {TEXT_16, 0, 0}, {TEXT_17, 0, 0}, {TEXT_18, 0, 0},
+    {TEXT_19, 0, 0}, {TEXT_20, 0, 0}, {TEXT_21, 0, 0}, {TEXT_22, 0, 0},
+    {TEXT_23, 0, 0}, {TEXT_24, 0, 0}, {TEXT_25, 0, 0}, {TEXT_26, 0, 0},
+};
+#endif
 NJS_TEXLIST ancient_light_texlist = {
 #include "object/level_item/ancient_light_texlist.inc"
 };
@@ -538,10 +597,16 @@ static struct level_item *level_item_alloc(void)
     if ((item = heap_alloc(sizeof(*item))) != NULL) {
     }
     bytes = (Uint8 *)item;
+#if REGION <= REGION_JAPAN
     /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
     for (i = 0; i < sizeof(*item); i++) {
         bytes[i] = 0;
     }
+#else
+    for (i = 0; i < (int)sizeof(*item); i++) {
+        bytes[i] = 0;
+    }
+#endif
     return item;
 }
 
@@ -860,6 +925,7 @@ static void level_item_float(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void level_item_take(struct task *task)
 {
     struct task_work *work = task->work;
@@ -906,6 +972,51 @@ static void level_item_take(struct task *task)
     }
     level_item_current->time++;
 }
+#else
+static void level_item_take(struct task *task)
+{
+    struct task_work *work = task->work;
+    int i;
+
+    if (level_item_current->time == 0) {
+        for (i = 0; i < WAVES; i++) {
+            level_item_current->wave_frames[i] =
+                i * (level_item_wave_action->motion->nbFrame - 1.0F) *
+                (1.0F / WAVES);
+            level_item_current->wave_fades[i] = -1.0F;
+        }
+    } else {
+        if (level_item_current->time == TAKE_STEPS / 2) {
+            if (level_item_current->kind <= LAST_UPGRADE) {
+                player_get(0)->upgrades |= 1 << level_item_current->kind;
+                /* @hack redundant: the upgrade tested again (CMP/GT R12,R3 at
+                 * 0x8c06a70e); tested once, 185 of 216 words differ */
+                if (level_item_current->kind <= LAST_UPGRADE) {
+                    player_event_end(0);
+                    event_load(
+                        level_item_events[level_item_current->kind].event);
+                    event_start();
+                }
+            } else {
+                big_lure_count++;
+                if (big_lure_count > 4) {
+                    big_lure_count = 4;
+                }
+            }
+            level_item_set_flag(level_item_current->kind);
+            level_item_current->flags &= ~ITEM_SHOWN;
+            save_write();
+        } else if (level_item_current->time == TAKE_STEPS) {
+            work->mode = LEVEL_ITEM_HINT;
+        } else if (level_item_current->time < TAKE_STEPS / 2) {
+            if (level_item_current->kind <= LAST_UPGRADE) {
+                player_event_run(0, work->pos.x, work->pos.z);
+            }
+        }
+    }
+    level_item_current->time++;
+}
+#endif
 
 static void level_item_watch(struct task *task)
 {
@@ -1025,9 +1136,13 @@ static void level_item_hint(struct task *task)
         if (level_item_current->hint_time > HINT_STEPS) {
             level_item_current->hint_mode = HINT_SHOWN;
             if (level_item_current->kind >= LEVEL_ITEM_LURE) {
+#if REGION <= REGION_JAPAN
                 bitmap_show_pages(
                     level_item_lure_pages[level_item_current->kind -
                                           LEVEL_ITEM_LURE]);
+#else
+                bitmap_show_pages(level_item_lure_pages[text_language]);
+#endif
             }
         }
         break;

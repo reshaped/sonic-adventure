@@ -149,6 +149,7 @@ void ruin_act1_textures_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* count a call, and advance a frame once the first part's delay has
  * passed. then show the frame on every part. the step and the draw both call
  * this. the draw runs while the game is paused, so the water moves on during
@@ -181,6 +182,40 @@ static void ruin_textures_advance(struct task *task)
         }
     }
 }
+#else
+/* count a call, and advance a frame once the first part's delay has
+ * passed. then show the frame on every part. the step and the draw both call
+ * this. the draw runs while the game is paused, so it does nothing during a
+ * pause */
+static void ruin_textures_advance(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct ruin_water_part *parts = TEXTURES(work)->parts;
+    struct ruin_water_part *part;
+    NJS_OBJECT *object;
+    int i;
+    int j;
+
+    if (stage_paused()) {
+        return;
+    }
+    work->timer++;
+    if (work->timer == parts->delay) {
+        work->tick++;
+        if (work->tick >= TEXTURES(work)->frames + parts->first) {
+            work->tick = parts->first;
+        }
+        work->timer = 0;
+    }
+    for (i = 0; i < TEXTURES(work)->count; i++) {
+        part = &parts[i];
+        object = part->object;
+        for (j = 0; j < part->count; j++) {
+            object->model->mats[part->materials[j]].attr_texId = work->tick;
+        }
+    }
+}
+#endif
 
 void ruin_act2_textures_step(struct task *task)
 {
@@ -212,10 +247,17 @@ void ruin_act2_textures_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* show the next frame and draw the water. the frame wraps to 0 once it reaches
  * frames - 1. the last of the frames never shows. the water rises by the sine
  * of work->timer in degrees, but nothing advances the timer. the step and the
  * draw both call this */
+#else
+/* show the next frame and draw the water. the frame wraps to 0 once it reaches
+ * frames - 1. the last of the frames never shows. the water rises by the sine
+ * of work->timer in degrees, but nothing advances the timer. the step and the
+ * draw both call this, and the frame holds while the game is paused */
+#endif
 static void ruin_act2_water_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -234,7 +276,13 @@ static void ruin_act2_water_draw(struct task *task)
         work->tick = 0;
     }
 #else
+#if REGION <= REGION_JAPAN
     work->tick++;
+#else
+    if (!stage_paused()) {
+        work->tick++;
+    }
+#endif
     njSetTexture(&ruin_water_texlist);
     if (work->tick >= WATER(work)->frames - 1) {
         work->tick = 0;

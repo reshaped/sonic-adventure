@@ -1,0 +1,15 @@
+datum  pdgBuild  CSG  0x00000000  41
+datum  pdgGunHandlerNo  CSG  0x0000002c  4
+datum  pdgAutoServer  CSG  0x00000030  4
+datum  no_device  CSG  0x00000034  12
+datum  gun_ports  CSG  0x00000040  16
+datum  pdgEnableSupport  BSG  0x00000000  4
+datum  pdgKaedeInitFlag  BSG  0x00000004  4
+datum  pdgGunMode  BSG  0x00000008  4
+datum  pdgPeripheral  BSG  0x0000000c  1248
+datum  pdgPerError  BSG  0x000004ec  96
+datum  pdgLogic  BSG  0x0000054c  4
+datum  pdgThOn  BSG  0x00000550  1
+datum  pdgThOff  BSG  0x00000551  1
+datum  l_pressed  BSG  0x00000552  24
+datum  r_pressed  BSG  0x0000056a  24

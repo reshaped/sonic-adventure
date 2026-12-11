@@ -1,0 +1,4 @@
+datum  mwg_rnv_build  CSG  0x00000000  44
+datum  mwg_rnv_nfrm_pool  DSG  0x00000000  4
+datum  mwg_rnv_nfrm_rendering  DSG  0x00000004  4
+datum  mwg_rnv_obj  BSG  0x00000000  404

@@ -147,10 +147,22 @@ static void fishing_line_pull(struct fishing_line *line,
     NJS_VECTOR *accel = line->accel;
     Float squared;
 
+#if REGION > REGION_JAPAN
+    (void)limits->hard;
+    (void)accel->x;
+#endif
     VECTOR_DIFF(&apart, &pos[i], &pos[i - 1]);
     squared = VECTOR_SQUARED(&apart);
     if (squared > limits->hard * limits->hard) {
         VECTOR_DIFF(&pull, &pos[i - 1], &pos[i]);
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a scale of pull that never runs, kept for SHC's code
+         * alone. without it, the US build no longer matches; count unmeasured
+         */
+        if (0) {
+            VECTOR_SCALE(&pull, &pull, PULL_HARD);
+        }
+#endif
         VECTOR_SCALE(&pull, &pull, PULL_HARD);
         VECTOR_ADD(&accel[i], &pull);
     } else if (squared > limits->gentle * limits->gentle) {

@@ -590,14 +590,14 @@ class Interpreter(unittest.TestCase):
 
 
 def both():
-    """The disc's 1ST_READ.BIN, with the addresses config/1st_read/symbols.txt names, and make dc's link, with its own
+    """The disc's 1ST_READ.BIN, with the addresses config/jp/1st_read/symbols.txt names, and make dc's link, with its own
     symbols, by the name of the body each holds, or a skip where either is missing."""
     test_ld.toolchain(('bin/sh-elf-objdump',))
     for path, gives in ((SHIPPED, 'the disc'), (LINKED, 'make dc')):
         if not path.is_file():
             raise unittest.SkipTest(f'{path.relative_to(ROOT)} is missing, which {gives} provides')
     objdump = test_ld.TOOLCHAIN / 'bin/sh-elf-objdump'
-    named = {name: address for address, name in tables.named(ROOT / 'config/1st_read/symbols.txt')}
+    named = {name: address for address, name in tables.named(ROOT / 'config/jp/1st_read/symbols.txt')}
     linked = sh4.Image.linked(objdump, LINKED)
     return {'shipped': (sh4.Image.binary(objdump, SHIPPED, images.FIRST_BASE), named),
             'port': (linked, linked.symbols)}

@@ -1,0 +1,40 @@
+# EV00E0.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00e0_head
+0x0cb80020  ev00e0_script
+0x0cb80500  find_slot
+0x0cb80520  event_move
+0x0cb80640  event_move_turn_degrees
+0x0cb807dc  event_move_turn
+0x0cb80940  event_follow
+0x0cb809fc  event_follow_turn
+0x0cb80b02  event_follow_angles
+0x0cb80c00  event_follow_facing
+0x0cb80d28  event_follow_weld0
+0x0cb80dd2  event_follow_weld1
+0x0cb80ea0  event_move_stop
+0x0cb80efe  event_move_stop_all
+0x0cb80f48  event_mover_init
+0x0cb80f80  event_mover_step
+0x0cb81722  event_mover_draw
+0x0cb81726  event_mover_destroy
+0x0cb81760  event_fade_draw
+0x0cb81814  event_fade_step
+0x0cb81836  event_fade_destroy
+0x0cb8183a  event_fade_init
+0x0cb81848  event_fade_create
+0x0cb818a2  event_fade_set_speed
+0x0cb81900  event_fade_set_alpha
+0x0cb81908  event_fade_set_color
+0x0cb81918  event_fade_set_depth
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00e0/script.c:D at +0x0: 0x0cb81988  ev00e0_frog
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev00e0/script.c:D at +0x4: 0x0cb8198c  ev00e0_black
+0x0cb81c30  ev00e0_textures
+0x0cb8389c  ev00e0_big_action_0
+0x0cb84fe0  ev00e0_big_action_1
+0x0cb84fe8  event_froggy_textures
+0x0cb85048  ev00e0_frog_texlist
+0x0cb889f8  ev00e0_frog_action
+0x0cb88a00  event_movers
+0x0cb88a28  event_fade_corners

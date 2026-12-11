@@ -25,7 +25,9 @@ static NJS_TEXANIM score_digit_texanim = {
 static NJS_SPRITE score_digit_sprite = {
 #include "hud/board/score_digit_sprite.inc"
 };
+#if REGION <= REGION_JAPAN
 static int dat_8c1da8d4 = 0;
+#endif
 static NJS_TEXNAME score_texnames[] = {
     {TEXT_1, 0, 0},
 };

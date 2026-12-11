@@ -6,6 +6,9 @@
 #include "event/event.h"
 #include "event/play.h"
 #include "player/textures.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 33
@@ -15,6 +18,22 @@
 #define TEXT_5_LENGTH 2
 #define TEXT_6_LENGTH 1
 #define TEXT_7_LENGTH 1
+#if REGION > REGION_JAPAN
+#define TEXT_8_LENGTH 2
+#define TEXT_9_LENGTH 2
+#define TEXT_10_LENGTH 26
+#define TEXT_11_LENGTH 41
+#define TEXT_12_LENGTH 39
+#define TEXT_13_LENGTH 21
+#define TEXT_14_LENGTH 35
+#define TEXT_15_LENGTH 46
+#define TEXT_16_LENGTH 29
+#define TEXT_17_LENGTH 40
+#define TEXT_18_LENGTH 44
+#define TEXT_19_LENGTH 34
+#define TEXT_20_LENGTH 50
+#define TEXT_21_LENGTH 40
+#endif
 #include "ev0014/script/text.inc"
 
 extern NJS_ACTION sonic_stand_action;
@@ -23,6 +42,18 @@ extern NJS_ACTION sonic_trot_action;
 extern NJS_ACTION ev0014_sonic_action_0;
 extern NJS_ACTION ev0014_sonic_action_1;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0014_japanese_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+static const char *ev0014_english_messages[3] = {TEXT_10, TEXT_11, TEXT_12};
+static const char *ev0014_french_messages[3] = {TEXT_13, TEXT_14, TEXT_15};
+static const char *ev0014_spanish_messages[3] = {TEXT_16, TEXT_17, TEXT_18};
+static const char *ev0014_german_messages[3] = {TEXT_19, TEXT_20, TEXT_21};
+static const char **ev0014_messages[TEXT_LANGUAGES] = {
+    ev0014_japanese_messages, ev0014_english_messages, ev0014_french_messages,
+    ev0014_spanish_messages, ev0014_german_messages};
+
+#endif
 void ev0014_script(int phase)
 {
     switch (phase) {
@@ -54,6 +85,7 @@ void ev0014_script(int phase)
         event_camera_set_pos(EVENT_EASE_LINEAR, 270, 741.32F, 55.09F, 1760.51F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 270, 0xfdc5, 0xa83a, 0);
         event_talk_stop(event_get_player(0));
+#if REGION <= REGION_JAPAN
         event_talk_start(event_get_player(0), TEXT_4);
         event_voice_play(1051);
         event_message_wait(0, TEXT_1);
@@ -61,6 +93,26 @@ void ev0014_script(int phase)
         event_voice_play(1052);
         event_talk_start(event_get_player(0), TEXT_5);
         event_message_wait(0, TEXT_2);
+#else
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_4);
+        }
+        event_voice_play(513);
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_8);
+        }
+        event_message_show(ev0014_messages[text_language][0]);
+        event_wait(80);
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_stop(event_get_player(0));
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_stop(event_get_player(0));
+        }
+        event_voice_play(514);
+        event_talk_start(event_get_player(0), TEXT_5);
+        event_message_show(ev0014_messages[text_language][1]);
+#endif
         event_wait(25);
         event_play_action(event_get_player(0), &ev0014_sonic_action_0,
                           &sonic_texlist, 0.2F, 0, 4);
@@ -68,10 +120,22 @@ void ev0014_script(int phase)
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_6);
         event_wait(30);
+#if REGION <= REGION_JAPAN
         event_voice_play(1053);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_7);
         event_message_wait(0, TEXT_3);
+#else
+        event_voice_play(515);
+        event_talk_stop(event_get_player(0));
+        if (voice_language == VOICE_JAPANESE) {
+            event_talk_start(event_get_player(0), TEXT_7);
+        }
+        if (voice_language == VOICE_ENGLISH) {
+            event_talk_start(event_get_player(0), TEXT_9);
+        }
+        event_message_show(ev0014_messages[text_language][2]);
+#endif
         event_wait(5);
         event_play_action(event_get_player(0), &sonic_stand_action,
                           &sonic_texlist, 0.5F, 0, 16);

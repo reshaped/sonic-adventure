@@ -5,11 +5,19 @@
 #include <shinobi.h>
 
 /* the GD file system's ID in the overlay library */
+#if REGION <= REGION_JAPAN
 #define GDFS_LID                                                               \
     {0xac19e50a,                                                               \
      0x0797,                                                                   \
      0x11d2,                                                                   \
      {0xac, 0xd3, 0x00, 0x10, 0x4b, 0x2a, 0xe8, 0xd5}}
+#else
+/* its fields, which gdfs.c's handle writes in braces of its own: tools/data.py
+ * reads an aggregate's initializer beside the handle's values, not a macro */
+#define GDFS_LID_FIELDS                                                        \
+    0xac19e50a, 0x0797, 0x11d2, {0xac, 0xd3, 0x00, 0x10, 0x4b, 0x2a, 0xe8, 0xd5}
+#define GDFS_LID {GDFS_LID_FIELDS}
+#endif
 
 typedef struct GDS_FS_HANDLE GDFS_HANDLE;
 typedef struct GDS_FS_WORK GDFS_WORK;
@@ -129,6 +137,7 @@ struct GDS_DCF {
 
 /* the library work. syshdl points to the system handle, hndlist[0], and
  * hndtbl to the max_open file handles that follow it */
+#if REGION <= REGION_JAPAN
 struct GDS_FS_WORK {
     Sint32 max_open;
     Sint32 pathtbl_fad; /* the path table's frame address */
@@ -156,6 +165,38 @@ struct GDS_FS_WORK {
     Uint32 sctbuf[((GDD_FS_SCTSIZE * 2) + 64) / 4];
     GDFS_HANDLE hndlist[1];
 };
+#else
+struct GDS_FS_WORK {
+    Sint32 max_open;
+    Sint32 pathtbl_fad; /* the path table's frame address */
+    Sint32 pathtbl_size; /* bytes */
+    const GD_DCF *dcf;
+    GDFS_DIRREC curdir; /* the current directory */
+    GDFS syshdl;
+    GDFS hndtbl;
+    volatile GDFS now_work; /* the handle whose request is running, or NULL */
+    volatile Bool f_svr; /* set while gdFsGetStatG runs */
+    /* the global error callback, and the argument it is passed first */
+    GDFS_ERRFUNC g_errcb;
+    void *g_errcb_1st;
+    /* the drive version, a digit to a byte: 1.10 is 0x10100. 0 when the drive
+     * doesn't give it */
+    Sint32 gdc_ver;
+    Sint32 errstat; /* the global error, a GDD_ERR_ code */
+    /* set once gdFsIsTrayOpenG finds the tray open, or a request fails with
+     * GDD_ERR_TRAYOPEND or GDD_ERR_UNITATTENT. gdFsInitG clears it */
+    Bool istray;
+    Sint16 f_init; /* set once the drive has started */
+    Sint16
+        daplayed; /* a CD-DA play is kept for gdFsDaReleaseG to start again */
+    /* the interface gdFsInitG was called through */
+    const struct gdfs_lif *liftbl;
+    /* the buffer for the library's own reads, and for a subcode request's
+     * data */
+    Uint32 sctbuf[((GDD_FS_SCTSIZE * 2) + 64) / 4];
+    GDFS_HANDLE hndlist[1];
+};
+#endif
 
 /* the head position, from a frame's subcode Q channel, as gdDecSubcode
  * gives it. minute, second and frame are the time within the track */
@@ -169,15 +210,36 @@ struct subcode_position {
     Uint32 index;
 };
 
+#if REGION <= REGION_JAPAN
 /* the library's interface, which ovLibGetLibIf returns. each member past
  * the first three serves the gdFs call it is named for. gdg_fs_lif_tbl
  * leaves the first three NULL */
+#else
+/* request states that get_cmd_stat gives beyond GDD_STAT_IDLE to
+ * GDD_STAT_ERR: a failure, as GDD_STAT_ERR is; a transfer that runs, which
+ * check_trans follows; and an aborted request, whose handle the server leaves
+ * as it was. shinobi.h's GDD_STAT_FATAL and GDD_STAT_CONTINUE are the 1998
+ * library's numbers for the first two */
+#define GDFS_STAT_FATAL 64
+#define GDFS_STAT_CONTINUE 65
+#define GDFS_STAT_ABORTED 67
+
+/* the library's interface, gdg_fs_lif_tbl, which gdfsif's calls go through.
+ * each member past the first three serves the gdFs call it is named for.
+ * gdg_fs_lif_tbl leaves the first three NULL. Init takes the interface it is
+ * called through */
+#endif
 struct gdfs_lif {
     void (*QueryInterface)();
     void (*AddRef)();
     void (*Release)();
+#if REGION <= REGION_JAPAN
     Sint32 (*Init)(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
                    void *dirbuf);
+#else
+    Sint32 (*Init)(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
+                   void *dirbuf, const struct gdfs_lif *lif);
+#endif
     Sint32 (*Reinit)(void);
     void (*Finish)(void);
     Sint32 (*SetGlobalErr)(Sint32 err);
@@ -207,12 +269,19 @@ struct gdfs_lif {
     Bool (*IsTrayOpen)(void);
 };
 
+#if REGION > REGION_JAPAN
+/* the interface gdfsif's calls go through */
+extern const struct gdfs_lif gdg_fs_lif_tbl;
+
+#endif
 /* the library work: gdFsInitG's gdfs_work, or NULL before it is set and
  * after gdFsFinishG */
 extern GDFS_WORK *gd_wk;
+#if REGION <= REGION_JAPAN
 /* vertical blanks since the library last started the drive, by which
  * gdFsWaitCompleteReq times its wait */
 extern volatile Uint32 gdg_fs_vcnt;
+#endif
 
 /* calls through the library interface that shinobi.h doesn't declare. as with
  * those it lists, each returns 0 or NULL while the library is closed */
@@ -233,8 +302,13 @@ GDFS gdFsOpenFast(const char *fname, GDFS_DIRREC gf_dirrec);
 /* the functions behind the interface, which gdg_fs_lif_tbl holds. each has
  * the contract of the call it serves. each but gdFsInitG needs gd_wk, and only
  * gdFsReinitG checks it */
+#if REGION <= REGION_JAPAN
 Sint32 gdFsInitG(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
                  void *dirbuf);
+#else
+Sint32 gdFsInitG(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
+                 void *dirbuf, const struct gdfs_lif *lif);
+#endif
 Sint32 gdFsReinitG(void);
 void gdFsFinishG(void);
 Sint32 gdFsSetGlobalErrG(Sint32 err);

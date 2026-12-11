@@ -1,6 +1,8 @@
 /* O KOMONO props: a bottle, an exit sign, two chairs and two lights */
 #include <ninja.h>
+#if REGION <= REGION_JAPAN
 #include <sg_xpt.h>
+#endif
 
 #include "adv00/props.h"
 #include "collision/collision.h"
@@ -105,7 +107,9 @@ static void prop_step(struct task *task)
 static void prop_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     Float *pos;
+#endif
     Angle ang;
 
     if (placement_try_leave(task)) {
@@ -113,9 +117,15 @@ static void prop_draw(struct task *task)
     }
     if (njPushMatrix(NULL)) {
         texture_set_stage();
+#if REGION <= REGION_JAPAN
         pos = MODEL(work)->object->pos;
         njTranslate(NULL, work->pos.x + pos[0], work->pos.y + pos[1],
                     work->pos.z + pos[2]);
+#else
+        njTranslate(NULL, work->pos.x + MODEL(work)->object->pos[0],
+                    work->pos.y + MODEL(work)->object->pos[1],
+                    work->pos.z + MODEL(work)->object->pos[2]);
+#endif
         TURN_VIA(njRotateY, work->ang.y, ang);
         draw_model(MODEL(work)->object->model);
         njPopMatrix(1);
@@ -138,7 +148,9 @@ static void prop_turned_step(struct task *task)
 static void prop_turned_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     Float *pos;
+#endif
     Angle ang;
 
     if (placement_try_leave(task)) {
@@ -146,9 +158,15 @@ static void prop_turned_draw(struct task *task)
     }
     if (njPushMatrix(NULL)) {
         texture_set_stage();
+#if REGION <= REGION_JAPAN
         pos = MODEL(work)->object->pos;
         njTranslate(NULL, work->pos.x + pos[0], work->pos.y + pos[1],
                     work->pos.z + pos[2]);
+#else
+        njTranslate(NULL, work->pos.x + MODEL(work)->object->pos[0],
+                    work->pos.y + MODEL(work)->object->pos[1],
+                    work->pos.z + MODEL(work)->object->pos[2]);
+#endif
         TURN_VIA(njRotateZ, work->ang.z, ang);
         TURN_VIA(njRotateX, work->ang.x, ang);
         TURN_VIA(njRotateY, work->ang.y, ang);

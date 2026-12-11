@@ -287,9 +287,23 @@ void erobo_arms_step(void)
         NJS_VECTOR *base = hand_velocity;
         NJS_VECTOR *velocity = base;
 
+#if REGION <= REGION_JAPAN
         VECTOR_COPY(velocity, &up);
         velocity++;
         VECTOR_COPY(velocity, &up);
+#else
+        /* @hack spelling: up read as an array of Floats, which loads each
+         * component from a pool word of its own (up, up+4, up+8 at
+         * 0x0c906d34 to 0x0c906d3c) and again for the second hand; as
+         * VECTOR_COPY, 170 of 254 words differ */
+        velocity->x = ((Float *)&up)[0];
+        velocity->y = ((Float *)&up)[1];
+        velocity->z = ((Float *)&up)[2];
+        velocity++;
+        velocity->x = ((Float *)&up)[0];
+        velocity->y = ((Float *)&up)[1];
+        velocity->z = ((Float *)&up)[2];
+#endif
         arms_timer = HOLD_STEPS;
         arms_mode = ARMS_HOLD;
         /* @hack redundant: a test of base that never runs, with an empty
@@ -833,13 +847,20 @@ static void node_aim(struct chain_node *node, NJS_POINT3 *target)
  * target. the arm's end keeps its own */
 static void chain_aim(int arm, NJS_POINT3 *target)
 {
+#if REGION > REGION_JAPAN
+    /* @hack spelling: the bound through a local, which SHC keeps in R13 (set
+     * at 0x0c907c50); as LINKS in the test, 44 of 48 words differ */
+    int count = LINKS;
+#endif
     struct chain_node *node = chains[arm];
     NJS_VECTOR delta;
     Angle heading;
     int i;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the bound through a local, which SHC keeps in R13 (set
      * at 0x0c908460); as LINKS in the test, 48 of 51 words differ */
     int count = LINKS;
+#endif
 
     VECTOR_DIFF(&delta, target, &node->pos);
     heading = (Angle)(atan2f(delta.z, delta.x) * ANGLE_PER_RADIAN);
@@ -949,6 +970,7 @@ static void links_draw(int arm)
 }
 
 /* move every sphere to the origin */
+#if REGION <= REGION_JAPAN
 static void chain_shapes_clear(void)
 {
     /* @hack type: i unsigned, which the image compares by CMP/HS
@@ -966,6 +988,31 @@ static void chain_shapes_clear(void)
         } while (i < 2 * NODES);
     }
 }
+#else
+static void chain_shapes_clear(void)
+{
+    int i;
+
+    if (shapes_task) {
+        /* @hack spelling: a do-while in place of a for, which clears a sphere a
+         * pass; as a for, SHC unrolls it by two and 33 of 41 words differ */
+        i = 0;
+        do {
+            /* @hack spelling: origin read as an array of Floats, which loads
+             * each component from a pool word of its own (origin, origin+4,
+             * origin+8); as VECTOR_COPY, 40 of 41 words differ */
+            shapes_task->work->collision->shapes[i].center.x =
+                ((Float *)&origin)[0];
+            shapes_task->work->collision->shapes[i].center.y =
+                ((Float *)&origin)[1];
+            shapes_task->work->collision->shapes[i].center.z =
+                ((Float *)&origin)[2];
+            i++;
+            /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
+        } while (i < sizeof(chain_shapes) / sizeof(chain_shapes[0]));
+    }
+}
+#endif
 
 /* center the sphere of hand 0 or 1's node SPHERE_DROP below it, if the
  * spheres' task is there. index counts the nodes from the arm's end */
@@ -1096,6 +1143,14 @@ static void sparks_step(struct task *task)
         }
         sparks_draw(task);
     }
+#if REGION > REGION_JAPAN
+    /* @hack redundant: an empty do-while (0), which gives the outer loop
+     * US's entry, its hoisted constants in a block of their own after the
+     * entry test (sparks_step, 0x0c908138); without it, 6 of 179
+     * instructions differ */
+    do {
+    } while (0);
+#endif
 }
 
 static void sparks_create(void)

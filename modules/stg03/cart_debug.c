@@ -816,6 +816,7 @@ static void camera_demo_edit(void)
     switch (camera_demo_mode) {
     case DEMO_START:
         camera_demo_key = 0;
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a jump to the next statement, which loads
          * player_work's address after the store of 0 (0x0c916a82); without it,
          * the address loads first, R2 and R3 trade through 0x0c916b54, and 34
@@ -827,6 +828,9 @@ static void camera_demo_edit(void)
          * it; as a member copy, it stores at 12, 16 and 20 from the key, and
          * 56 of 392 words differ */
         *(NJS_POINT3 *)&camera_demo_keys[0][0].target.x = player_work[0]->pos;
+#else
+        camera_demo_keys[0][0].target = player_work[0]->pos;
+#endif
         camera_place.args[0].point =
             &camera_demo_keys[act][camera_demo_key].pos;
         camera_place.args[1].point =
@@ -930,7 +934,11 @@ static void camera_demo_edit(void)
         /* the camera plays records DEMO_SPAN to camera_demo_samples - 2 *
          * DEMO_SPAN */
         camera_cart_action = CAMERA_CART_PLAY;
+#if REGION <= REGION_JAPAN
         camera_place.args[0].keys = &camera_demo_path[DEMO_SPAN];
+#else
+        camera_place.args[0].point = &camera_demo_path[DEMO_SPAN].pos;
+#endif
         camera_place.args[1].last = camera_demo_samples - (3 * DEMO_SPAN);
         /* @bug logic: this reads back the CAMERA_CART_PLAY stored above
          * (0x0c916dd2), so it never holds. the editor stays in DEMO_PLAY
@@ -969,6 +977,7 @@ static void camera_demo_turn(struct angles *ang, NJS_VECTOR *vector)
 
 /* draw a line from each of the path's first count records to the next. the
  * line between positions is red, and the one between targets yellow */
+#if REGION <= REGION_JAPAN
 static void camera_demo_draw(int count)
 {
     /* @hack spelling: count through a local, limit, which keeps the frame at
@@ -1027,6 +1036,63 @@ static void camera_demo_draw(int count)
         }
     }
 }
+#else
+static void camera_demo_draw(int count)
+{
+    int i;
+    NJS_COLOR color;
+    struct camera_key *key;
+    struct camera_key *next;
+    struct camera_key *keys;
+    struct camera_key *nexts;
+
+    if (count != 0) {
+        /* @hack redundant: i and keys set ahead of the for, not in its first
+         * clause; without it, the function runs 2 bytes long and 85 of 101
+         * words differ */
+        i = 0;
+        /* @hack redundant: the index + +1 - 1, which folds to 0 only after the
+         * add is built, as US's mov #0 / add r4; without it, the function runs
+         * 2 bytes short and 86 of 101 words differ */
+        keys = &camera_demo_path[i + +1 - 1];
+        for (nexts = &camera_demo_path[i + 1]; i < count; i++) {
+            /* @hack spelling: the second color passed through a pointer set
+             * first, which makes it a value the call loads ahead of the first
+             * color's address (MOV R15,R5 after MOV R15,R4 at 0x0c9166d6);
+             * passed as &color, 10 of 101 words differ, and with the
+             * pointer set after next, 2 */
+            NJS_COLOR *temp;
+
+            temp = &color;
+            color.argb.a = 255;
+            color.argb.r = 255;
+            color.argb.g = 0;
+            color.argb.b = 0;
+            next = nexts++;
+            /* @hack spelling: key stepped inside the call, in its third
+             * argument, which SHC evaluates after the next position and before
+             * the key position (arguments go right to left), as US stores the
+             * stepped cursor between them (MOV.L R11,@(12,R15) at 0x0c9166f0);
+             * as a statement before the call, 50 of 101 words differ */
+            /* @bug memory: the last record's lines run to record count,
+             * one past the last camera_demo_make wrote. from DEMO_RECORDS on,
+             * that record lies past camera_demo_path */
+            /* NOLINTNEXTLINE(clang-diagnostic-unsequenced) */
+            draw_line_colored(key->pos.x, key->pos.y, (key = keys++)->pos.z,
+                              &color, next->pos.x, next->pos.y, next->pos.z,
+                              temp);
+            color.argb.a = 255;
+            color.argb.r = 255;
+            color.argb.g = 255;
+            color.argb.b = 0;
+            draw_line_colored(TARGET_IN_ARRAY(key).x, TARGET_IN_ARRAY(key).y,
+                              TARGET_IN_ARRAY(key).z, &color,
+                              TARGET_IN_ARRAY(next).x, TARGET_IN_ARRAY(next).y,
+                              TARGET_IN_ARRAY(next).z, &color);
+        }
+    }
+}
+#endif
 
 /* @hack spelling: defined after camera_demo_draw, which places it among the
  * constants between camera_demo_edit's strings and camera_demo_make's, at

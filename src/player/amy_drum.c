@@ -33,6 +33,9 @@ struct drum_place {
 
 extern NJS_MODEL amy_drum_model;
 
+#if REGION > REGION_JAPAN
+static void drum_draw(struct task *task);
+#endif
 static void drum_step(struct task *task);
 static void drum_init(struct task *task);
 
@@ -67,6 +70,19 @@ static struct drum_place drum_places[] = {
 
 static struct task *drum_touched;
 
+#if REGION > REGION_JAPAN
+static void drum_draw(struct task *task)
+{
+    if (frame_step == 0) {
+        njSetTexture(&amy_texlist);
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &task->work->pos);
+        draw_model(&amy_drum_model);
+        njPopMatrix(1);
+    }
+}
+
+#endif
 /* the step of a drum. within DRUM_RANGE of player 0, it draws the drum and
  * registers its collision, and a player's touch marks it touched as
  * TOUCH_HEIGHT and TOUCH_FACING allow. the drum ends once player 0 has no
@@ -100,6 +116,7 @@ static void drum_step(struct task *task)
             }
         }
     }
+#if REGION <= REGION_JAPAN
     if (frame_step == 0) {
         njSetTexture(&amy_texlist);
         njPushMatrix(NULL);
@@ -107,6 +124,9 @@ static void drum_step(struct task *task)
         draw_model(&amy_drum_model);
         njPopMatrix(1);
     }
+#else
+    drum_draw(task);
+#endif
     collision_register(work);
 }
 
@@ -114,6 +134,9 @@ static void drum_init(struct task *task)
 {
     collision_init(task, drum_shapes, COLLISION_OBJECT, 1, 2);
     task->step = drum_step;
+#if REGION > REGION_JAPAN
+    task->draw = drum_draw;
+#endif
 }
 
 Bool amy_drum_create(NJS_POINT3 *pos)

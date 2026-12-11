@@ -1,0 +1,28 @@
+# EV0056.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0056_head
+0x0cb80020  ev0056_script
+0x0cb80700  event_fade_draw
+0x0cb807b4  event_fade_step
+0x0cb807d6  event_fade_destroy
+0x0cb807da  event_fade_init
+0x0cb807e8  event_fade_create
+0x0cb80842  event_fade_set_speed
+0x0cb808a0  event_fade_set_alpha
+0x0cb808a8  event_fade_set_color
+0x0cb808b8  event_fade_set_depth
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0056/script.c:D at +0x0: 0x0cb80928  ev0056_fade
+0x0cb80dc4  ev0056_textures
+0x0cb80dd4  dat_0cb80940
+0x0cb827e0  ev0056_sonic_action_0
+0x0cb83884  ev0056_sonic_action_1
+0x0cb85f28  ev0056_sonic_action_2
+0x0cb87cec  ev0056_sonic_action_3
+0x0cb89f70  ev0056_tails_action_0
+0x0cb8a724  ev0056_tails_action_1
+0x0cb8e758  ev0056_tails_action_2
+0x0cb90fcc  ev0056_tails_action_3
+0x0cb92160  ev0056_tails_action_4
+0x0cb92914  ev0056_tails_action_5
+0x0cb9291c  event_fade_corners

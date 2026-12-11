@@ -36,7 +36,11 @@ extern NJS_OBJECT boat_object;
 #define BOAT_LEAVE 40
 
 /* Egg Carrier entrance for player 0 arriving by boat */
+#if REGION <= REGION_JAPAN
 #define BOAT_ENTRANCE 6
+#else
+#define BOAT_ENTRANCE 7
+#endif
 
 /* the collision record's radius. it reaches past the shapes, whose farthest
  * point lies about 64 from the boat's position */
@@ -133,6 +137,7 @@ void station_square_boat_init(struct task *task)
     shapes = work->collision->shapes;
     /* for E-102 and Big only the deck is solid */
     switch (player_get_character(0)) {
+#if REGION <= REGION_JAPAN
     /* @hack spelling: a goto from each case to one label, so that the switch
      * falls from its last test into the shared arm and branches to the
      * default (BF at 0x0c90641c). as plain cases, a BRA to the default
@@ -144,6 +149,10 @@ void station_square_boat_init(struct task *task)
     case CHARACTER_BIG:
         goto deck_only;
     deck_only:
+#else
+    case CHARACTER_BIG:
+    case CHARACTER_E102:
+#endif
         shapes[BOAT_DECK].flags &= ~SHAPE_OFF;
         shapes[BOAT_STERN].flags |= SHAPE_OFF;
         shapes[BOAT_BOW].flags |= SHAPE_OFF;
@@ -189,6 +198,7 @@ static void boat_step(struct task *boat)
 
             work->mode = BOAT_MOORED;
             switch (player_get_character(0)) {
+#if REGION <= REGION_JAPAN
             /* @hack spelling: a goto from each case to one label, as in
              * station_square_boat_init (BF at 0x0c906588). as plain cases,
              * 179 of 237 words differ. with a goto from E-102's case alone,
@@ -199,6 +209,10 @@ static void boat_step(struct task *boat)
             case CHARACTER_BIG:
                 goto deck_only;
             deck_only:
+#else
+            case CHARACTER_BIG:
+            case CHARACTER_E102:
+#endif
                 shapes[BOAT_DECK].flags &= ~SHAPE_OFF;
                 shapes[BOAT_STERN].flags |= SHAPE_OFF;
                 shapes[BOAT_BOW].flags |= SHAPE_OFF;

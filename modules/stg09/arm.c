@@ -27,6 +27,7 @@ extern NJS_ACTION arm_action;
 
 static Float arm_speed = 0.2F; /* the frames the action moves on each step */
 static int arm_wait = 250; /* a swing starts once the timer passes this */
+#if REGION <= REGION_JAPAN
 /* the arm's capsule at rest. while the arm swings, arm_run moves the record's
  * copy as arm_pose poses it */
 static struct collision_shape arm_shape = {
@@ -41,6 +42,22 @@ static struct collision_shape arm_shape = {
     0,
     NULL,
 };
+#else
+/* the arm's capsule at rest, a table of one shape. while the arm swings,
+ * arm_run moves the record's copy as arm_pose poses it */
+static struct collision_shape arm_shape[1] = {{
+    SHAPE_CAPSULE,
+    0,
+    PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+    {-5.0F, 17.5F, -4.5F},
+    5.0F,
+    17.5F,
+    0.0F,
+    {0xfa00, 0, 0},
+    0,
+    NULL,
+}};
+#endif
 
 /* set point to arm_shape's center as arm_action's root node carries it at
  * frame, in the arm's coordinates. angle, unless null, gets the node's turn
@@ -77,10 +94,14 @@ static Bool arm_pose(Float frame, NJS_POINT3 *point, Angle *angle)
     pose.matrix = (NJS_MATRIX *)((Uint32)&pose.room & ~7);
     njPushMatrix(&_unit_matrix_);
     if (pose_action(NULL, &arm_action, frame, 0, pose.matrix)) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the center read through arm_shape's address, which
          * loads it into R3 (0x0c917278) for the three reads. as
          * arm_shape.center, 3 of 89 words differ */
         center = (&arm_shape)->center;
+#else
+        center = arm_shape->center;
+#endif
         /* @hack spelling: up stored through a cursor, which ADD #4 steps
          * (0x0c91729a to 0x0c9172a4). member by member, 53 of 89 words
          * differ */
@@ -122,7 +143,11 @@ static void arm_init(struct task *task)
     struct task_work *work = task->work;
 
     if (!placement_editing(task)) {
+#if REGION <= REGION_JAPAN
         collision_init(task, &arm_shape, COLLISION_OBJECT, 1, 1);
+#else
+        collision_init(task, arm_shape, COLLISION_OBJECT, 1, 1);
+#endif
     }
     task->draw = arm_draw;
     task->step = arm_run;
@@ -156,7 +181,11 @@ static void arm_run(struct task *task)
         /* @hack spelling: arm_shape through shape, set inside the first
          * copy, which keeps its address in R4 for both reads (0x0c91740a).
          * as arm_shape.center and arm_shape.ang.x, 78 of 113 words differ */
+#if REGION <= REGION_JAPAN
         work->collision->shapes->center = (shape = &arm_shape)->center;
+#else
+        work->collision->shapes->center = (shape = arm_shape)->center;
+#endif
         work->collision->shapes->ang.x = shape->ang.x;
     } else {
         FRAME(work) += arm_speed;
@@ -166,10 +195,14 @@ static void arm_run(struct task *task)
         }
         if (arm_pose(FRAME(work), &point, &angle)) {
             work->collision->shapes->center = point;
+#if REGION <= REGION_JAPAN
             /* @hack spelling: ang.x read through arm_shape's address, which
              * loads it into R1 (0x0c917470). as arm_shape.ang.x, 9 of 113
              * words differ */
             work->collision->shapes->ang.x = angle + (&arm_shape)->ang.x;
+#else
+            work->collision->shapes->ang.x = angle + arm_shape->ang.x;
+#endif
         }
     }
     collision_register(work);

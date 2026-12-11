@@ -12,11 +12,20 @@
 #include "system/texture.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 /* @hack type: an array of one, whose address jump_stand_step loads from its
  * pool to read the model 4 past it (MOV.L @(4,R3),R2 at 0x0c9034c0). as a
  * single object, the pool holds its model member's address too, and 9 of
  * jump_stand_step's 85 words differ */
 extern NJS_OBJECT jump_stand_object[1];
+#else
+/* @hack spelling: jump_stand_step reads the model through the object's
+ * address. SHC 5.0 loads that address from its pool to read the model 4 past
+ * it (MOV.L @(4,R3),R2 at 0x0c9034c0), and SHC 5.1 loads the member's own
+ * address. as jump_stand_object.model, SHC 5.0's pool holds the member's
+ * address too, and 9 of jump_stand_step's 85 words differ */
+extern NJS_OBJECT jump_stand_object;
+#endif
 
 struct jump_stand_vars {
     /* its copy in the world, or in the set editor, jump_stand_object */
@@ -63,11 +72,19 @@ void jump_stand_step(struct task *task)
         object->pos[0] = work->pos.x;
         object->pos[1] = work->pos.y;
         object->pos[2] = work->pos.z;
+#if REGION <= REGION_JAPAN
         object->model = jump_stand_object->model;
+#else
+        object->model = (&jump_stand_object)->model;
+#endif
         work->flags |= WORLD_TESTED;
         world_add(STAND_FLAGS, task, object);
     } else {
+#if REGION <= REGION_JAPAN
         VARS(work)->object = jump_stand_object;
+#else
+        VARS(work)->object = &jump_stand_object;
+#endif
     }
 }
 

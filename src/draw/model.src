@@ -758,6 +758,11 @@ _project_points:
         FLDI1       FR3
         FTRV        XMTRX,FV0
         FLDI1       FR3
+        .AIF        \&REGION GT \&REGION_JAPAN
+        ; each division starts before its near test, so that it runs while
+        ; the test and the other point's loads do
+        FDIV        FR2,FR3
+        .AENDI
         ; @bug memory: the loop projects the points in pairs, so for an
         ; odd nbPoint its last pass projects the point after the last too, and
         ; ADD #1,R13 at 0x8c03831c counts it when it is near. a draw then
@@ -772,13 +777,16 @@ _project_points:
         BT          ?project_a
         ADD         #1,R13
 ?project_a:
+        .AIF        \&REGION LE \&REGION_JAPAN
         FDIV        FR2,FR3
+        .AENDI
         FMOV.S      @R2+,FR8
         ADD         #PT_SIZE+PT_COLOR,R3
         FMUL        FR6,FR0
         FMOV.S      @R2+,FR9
         FMUL        FR7,FR1
         FMOV.S      @R2+,FR10
+        .AIF        \&REGION LE \&REGION_JAPAN
         FMUL        FR3,FR0
         FLDI1       FR11
         FMUL        FR3,FR1
@@ -786,10 +794,17 @@ _project_points:
         FTRV        XMTRX,FV8
         FLDI1       FR11
         FADD        FR5,FR1
+        .AELSE
+        FLDI1       FR11
+        FTRV        XMTRX,FV8
+        FLDI1       FR11
+        FDIV        FR10,FR11
+        .AENDI
         FCMP/GT     FR14,FR10
         BT          ?project_b
         ADD         #1,R13
 ?project_b:
+        .AIF        \&REGION LE \&REGION_JAPAN
         FDIV        FR10,FR11
         FMOV.S      FR3,@-R3
         FMUL        FR6,FR8
@@ -808,6 +823,30 @@ _project_points:
         FTRV        XMTRX,FV0
         FMOV.S      FR11,@-R3
         FLDI1       FR3
+        .AELSE
+        FMUL        FR3,FR0
+        FMOV.S      FR3,@-R3
+        FMUL        FR3,FR1
+        FADD        FR4,FR0
+        FLDI1       FR3
+        FADD        FR5,FR1
+        FMOV.S      FR1,@-R3
+        FMUL        FR6,FR8
+        FMOV.S      FR0,@-R3
+        FMUL        FR7,FR9
+        FMOV.S      @R2+,FR0
+        ADD         #PT_SIZE+PT_COLOR,R3
+        FMOV.S      @R2+,FR1
+        FLDI1       FR3
+        FMOV.S      @R2+,FR2
+        FMUL        FR11,FR9
+        FTRV        XMTRX,FV0
+        FDIV        FR2,FR3
+        FMUL        FR11,FR8
+        FADD        FR5,FR9
+        FMOV.S      FR11,@-R3
+        FADD        FR4,FR8
+        .AENDI
         FMOV.S      FR9,@-R3
         ADD         #-2,R7
         FMOV.S      FR8,@-R3

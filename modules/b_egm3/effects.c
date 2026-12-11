@@ -111,7 +111,16 @@ static NJS_SPRITE dat_0c957d88 = {
 static struct egg_viper_sprite dat_0c957da8 = {
 #include "b_egm3/effects/dat_0c957da8.inc"
 };
+#if REGION <= REGION_JAPAN
 struct egg_viper_sprite *egg_viper_sprites[7] = {
     &dat_0c957a74, &dat_0c957b40, &dat_0c957b80, &dat_0c957bc0,
     &dat_0c957c8c, &dat_0c957da8, NULL,
 };
+#else
+/* six in US, with no null after them (Japan ends the list with one); the
+ * boss only indexes the list */
+struct egg_viper_sprite *egg_viper_sprites[6] = {
+    &dat_0c957a74, &dat_0c957b40, &dat_0c957b80,
+    &dat_0c957bc0, &dat_0c957c8c, &dat_0c957da8,
+};
+#endif

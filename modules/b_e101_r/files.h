@@ -15,8 +15,13 @@ extern NJS_TEXLIST *e101_r_texlist;
 
 /* the object of the light each arm trails, and the boss's actions. each is
  * zero until e101_r_load points it into E101R.NB */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT e101_mk2_trail_0_object;
 extern NJS_OBJECT e101_mk2_trail_1_object;
+#else
+extern NJS_OBJECT e101_mk2_trail_0_object[];
+extern NJS_OBJECT e101_mk2_trail_1_object[];
+#endif
 extern NJS_ACTION e101_mk2_dash_action;
 extern NJS_ACTION e101_mk2_swat1_action;
 extern NJS_ACTION e101_mk2_swat0_action;

@@ -1,0 +1,17 @@
+datum  file_items  C  0x00000000  36
+datum  file_erase_items  C  0x00000024  24
+datum  mode_items  C  0x0000003c  48
+datum  trial_items  C  0x0000006c  36
+datum  go_items  C  0x00000090  24
+datum  story_items  C  0x000000a8  36
+datum  story_cleared_items  C  0x000000cc  48
+datum  last_story_items  C  0x000000fc  24
+datum  last_story_cleared_items  C  0x00000114  36
+datum  speakers_items  C  0x00000138  24
+datum  messages_items  C  0x00000150  24
+datum  voice_language_items  C  0x00000168  24
+datum  text_language_items  C  0x00000180  72
+datum  tv_setting_items  C  0x000001c8  36
+datum  sound_test_items  C  0x000001ec  96
+datum  drive_items  C  0x0000024c  24
+datum  advertise_menus  C  0x00000264  1020

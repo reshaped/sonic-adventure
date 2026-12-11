@@ -7,6 +7,9 @@
 #include "camera/camera.h"
 #include "player/player.h"
 #include "player/rival.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "system/math.h"
 #include "system/pad.h"
 #include "system/task.h"
@@ -22,6 +25,11 @@
 #define RISE 0.06F
 /* what camera_start_battle sets turn.x and turn.y to: a 256th of a turn */
 #define AIM_TURN 0x100
+#if REGION > REGION_JAPAN
+/* on the Egg Carrier the camera's z stays between these */
+#define EGG_CARRIER_FAR_Z 3560.0F
+#define EGG_CARRIER_NEAR_Z 3180.0F
+#endif
 
 /* how battle_camera_step places the camera. FACE and BETWEEN aim it from
  * battle_distance beyond player 0, on the side away from the rival, at the
@@ -114,7 +122,11 @@ static void battle_camera_step(struct camera_view *view)
         return;
     }
     camera->player = player = player_work[0];
+#if REGION <= REGION_JAPAN
     camera->rival = rival = player_work[1];
+#else
+    rival = camera->rival = player_work[1];
+#endif
     record = player_get(0);
     if (player == NULL || rival == NULL || record == NULL) {
         return;
@@ -197,6 +209,16 @@ static void battle_camera_step(struct camera_view *view)
         battle_camera_aim(camera, player, rival);
         break;
     }
+#if REGION > REGION_JAPAN
+    if (IN_STAGE(STAGE_EGG_CARRIER)) {
+        if (camera->pos.z > EGG_CARRIER_FAR_Z) {
+            camera->pos.z = EGG_CARRIER_FAR_Z;
+        }
+        if (camera->pos.z < EGG_CARRIER_NEAR_Z) {
+            camera->pos.z = EGG_CARRIER_NEAR_Z;
+        }
+    }
+#endif
     camera_state->target.x = camera->target.x;
     camera_state->target.y = camera->target.y;
     camera_state->target.z = camera->target.z;

@@ -53,6 +53,9 @@
 #define SE_PUNCH_LAST_VOICE 1155
 #define SE_CLIMB 746
 #define SE_DIG_START 1150
+#if REGION > REGION_JAPAN
+#define SE_DIG_FAIL 1151
+#endif
 #define SE_DIG 742
 #define SE_DUG_NOTHING 1152
 #define SE_DUG_RINGS 1153
@@ -65,6 +68,10 @@
 #define SE_HEAT 750
 #define SE_HOMING 741
 #define SE_CRASH 1145
+#if REGION > REGION_JAPAN
+#define SE_LEDGE_MOVE 1161
+#define SE_LIFT 1147
+#endif
 #define SE_THROW 1148
 #define SE_PUSH_START 1149
 #define SE_RADAR 745
@@ -279,6 +286,13 @@ enum {
 #define HANG_FRAMES 64.0F
 #define LEDGE_FRAMES 32.0F
 #define HANG_PACE 2.0F
+#if REGION > REGION_JAPAN
+/* where he passes a frame he could stop at without stopping, SE_LEDGE_MOVE
+ * plays while the play time's bits in LEDGE_SOUND_MASK are below
+ * LEDGE_SOUND_STEPS */
+#define LEDGE_SOUND_MASK 127
+#define LEDGE_SOUND_STEPS 31
+#endif
 /* his third punch's swing draws from frame SWING_START to below SWING_END */
 #define SWING_START 20.0F
 #define SWING_END 30.0F
@@ -393,8 +407,14 @@ enum icon_mode { ICON_WAIT, ICON_FLY, ICON_BLINK };
 /* the ang.x at which an icon stops blinking: three turns of the cosine its
  * alpha follows */
 #define ICON_BLINK_END 0x30000
+#if REGION <= REGION_JAPAN
 /* the steps from the third piece's taking to the act's clear */
 #define FINISH_STEPS 30
+#else
+/* the steps from the third piece's taking to the act's clear (Japan waited
+ * 30) */
+#define FINISH_STEPS 0
+#endif
 /* the steps the time shows, blinking, as he takes a piece */
 #define TIME_STEPS 180
 
@@ -575,6 +595,7 @@ static NJS_POINT3 knuckles_finish_pos;
 /* the line the debug text draws from a piece to player 0 */
 static NJS_POINT3 knuckles_piece_line[2];
 
+#if REGION <= REGION_JAPAN
 /* each mode's name in the image, in enum knuckles_mode's order. no code
  * reads them, but they open the object's data */
 static char knuckles_mode_names[][8] = {
@@ -587,9 +608,17 @@ static char knuckles_mode_names[][8] = {
     "MD_HGWT", "MD_HGGO", "MD_LDWT", "MD_LDGO", "MD_PNJP", "MD_PNWT", "MD_ICED",
     "EVENT",   "MD_DOZA", "MD_KILL", "MD_S3A2", "MD_EDIT",
 };
+#else
+/* Japan opens this object's data with knuckles_mode_names, each mode's
+ * name, which no code reads. US 1.005 has no such table */
+
+/* the hold-stand row's last number is another in US 1.005: VALUE_1 */
+#include "player/knuckles/values.inc"
+#endif
 
 /* his actions, which record->anim.action indexes. knuckles_try_punch and
  * knuckles_punch_next rewrite the first three punches' nexts */
+#if REGION <= REGION_JAPAN
 static struct player_action knuckles_actions[] = {
     {&knuckles_stand_action, 73, PLAYER_ANIM_LOOP, ACTION_STAND, 0.0625F, 1.0F},
     {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND_LANDED, 0.25F,
@@ -765,6 +794,184 @@ static struct player_action knuckles_actions[] = {
     {&knuckles_rocket_up_action, 73, PLAYER_ANIM_LOOP, ACTION_ROCKET_UP, 0.125F,
      1.0F},
 };
+#else
+static struct player_action knuckles_actions[111] = {
+    {&knuckles_stand_action, 73, PLAYER_ANIM_LOOP, ACTION_STAND, 0.0625F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND_LANDED, 0.25F,
+     2.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_LOOP, ACTION_STAND_LANDED, 0.25F,
+     1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.0F},
+    {&knuckles_fidget_start_action, 73, PLAYER_ANIM_ONCE, ACTION_FIDGET, 0.25F,
+     0.25F},
+    {&knuckles_fidget_action, 73, PLAYER_ANIM_ONCE, ACTION_FIDGET_END, 0.25F,
+     0.25F},
+    {&knuckles_fidget_start_action, 73, PLAYER_ANIM_BACK, ACTION_STAND, 0.25F,
+     0.25F},
+    {&knuckles_stand_uphill_action, 73, PLAYER_ANIM_LOOP, ACTION_STAND_UPHILL,
+     0.25F, 1.0F},
+    {&knuckles_stand_downhill_action, 73, PLAYER_ANIM_LOOP,
+     ACTION_STAND_DOWNHILL, 0.25F, 1.0F},
+    {&knuckles_walk_action, 73, PLAYER_ANIM_LOOP_SPEED, ACTION_WALK, 0.25F,
+     3.4F},
+    {&knuckles_run_action, 73, PLAYER_ANIM_LOOP_SPEED, ACTION_TROT, 0.25F,
+     1.4F},
+    {&knuckles_run_action, 73, PLAYER_ANIM_LOOP_SPEED, ACTION_RUN, 0.25F, 1.0F},
+    {&knuckles_sprint_action, 73, PLAYER_ANIM_LOOP_SPEED, ACTION_SPRINT, 0.25F,
+     1.0F},
+    {&knuckles_sprint_action, 73, PLAYER_ANIM_LOOP_SPEED, ACTION_FULL_SPEED,
+     0.25F, 1.0F},
+    {&knuckles_spin_action, 74, PLAYER_ANIM_LOOP_PACE, ACTION_SPIN, 0.25F,
+     0.2F},
+    {&knuckles_spin_action, 74, PLAYER_ANIM_LOOP_SPEED, ACTION_ROLL, 0.25F,
+     0.7F},
+    {&knuckles_ball_action, 1, PLAYER_ANIM_LOOP, ACTION_BALL, 0.5F, 1.0F},
+    {&knuckles_spring_action, 73, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&knuckles_fall_start_action, 73, PLAYER_ANIM_ONCE, ACTION_FALL, 0.125F,
+     1.0F},
+    {&knuckles_fall_action, 73, PLAYER_ANIM_LOOP, ACTION_FALL, 0.25F, 1.0F},
+    {&knuckles_hard_landing_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F,
+     1.0F},
+    {&knuckles_skid_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.0F},
+    {&knuckles_turn_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F, 1.0F},
+    /* US 1.005: the grip's motion starts a push, and the push's loops it */
+    {&knuckles_grip_action, 73, PLAYER_ANIM_ONCE, ACTION_PUSH, 0.125F, 3.0F},
+    {&knuckles_push_action, 73, PLAYER_ANIM_LOOP, ACTION_PUSH, 0.25F, 3.0F},
+    {&knuckles_hurt_action, 73, PLAYER_ANIM_LOOP, ACTION_HURT, 0.25F, 1.0F},
+    {&knuckles_hurt_land_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F,
+     1.0F},
+    {&knuckles_down_action, 73, PLAYER_ANIM_ONCE, ACTION_DOWN_LAND, 0.25F,
+     1.0F},
+    {&knuckles_down_land_action, 73, PLAYER_ANIM_LOOP, ACTION_DOWN_LAND, 0.25F,
+     1.0F},
+    {&knuckles_skid_action, 73, PLAYER_ANIM_LOOP, ACTION_SKID_LOOP, 0.25F,
+     1.0F},
+    {&knuckles_updraft_action, 73, PLAYER_ANIM_LOOP, ACTION_UPDRAFT, 0.0625F,
+     1.0F},
+    {&knuckles_crash_action, 73, PLAYER_ANIM_ONCE, ACTION_CRASH_LAND, 0.25F,
+     1.0F},
+    {&knuckles_crash_land_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F,
+     1.0F},
+    {&knuckles_uncurl_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F,
+     1.0F},
+    {&knuckles_spin_action, 74, PLAYER_ANIM_ONCE, ACTION_SPIN, 0.25F, 0.15F},
+    {&knuckles_glide_action, 73, PLAYER_ANIM_LOOP, ACTION_HOMING, 0.5F, 1.5F},
+    {&knuckles_cart_action, 73, PLAYER_ANIM_LOOP, ACTION_RIDE, 0.25F, 0.15F},
+    {&knuckles_hurt_action, 73, PLAYER_ANIM_HOLD, ACTION_ICED, 1.0F, 15.0F},
+    {&knuckles_drown_action, 73, PLAYER_ANIM_HOLD, ACTION_DROWN, 1.0F, 0.5F},
+    {&knuckles_clear_action, 73, PLAYER_ANIM_HOLD, ACTION_CLEAR, 0.5F, 1.0F},
+    {&knuckles_clear_once_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.5F,
+     1.0F},
+    {&knuckles_dig_start_action, 73, PLAYER_ANIM_ONCE, ACTION_DIG, 0.25F, 0.7F},
+    {&knuckles_dig_action, 73, PLAYER_ANIM_LOOP, ACTION_DIG, 0.25F, 2.0F},
+    {&knuckles_dig_up_action, 73, PLAYER_ANIM_LOOP, ACTION_DIG_UP, 0.25F, 1.0F},
+    {&knuckles_dig_out_action, 73, PLAYER_ANIM_ONCE, ACTION_FALL, 0.125F, 1.0F},
+    {&knuckles_dig_start_action, 73, PLAYER_ANIM_DRIVEN, ACTION_STAND, 0.25F,
+     0.7F},
+    {&knuckles_climb_action, 73, PLAYER_ANIM_LOOP_SPEED, ACTION_CLIMB, 0.25F,
+     1.6F},
+    {&knuckles_climb_minus_z_action, 73, PLAYER_ANIM_LOOP_PACE,
+     ACTION_CLIMB_MINUS_Z, 0.25F, 1.6F},
+    {&knuckles_climb_plus_z_action, 73, PLAYER_ANIM_LOOP_PACE,
+     ACTION_CLIMB_PLUS_Z, 0.25F, 1.6F},
+    {&knuckles_cling_action, 73, PLAYER_ANIM_LOOP, ACTION_CLING, 0.25F, 1.0F},
+    {&knuckles_climb_out_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.125F,
+     1.0F},
+    {&knuckles_glide_action, 73, PLAYER_ANIM_LOOP, ACTION_GLIDE, 0.25F, 1.0F},
+    {&knuckles_grab_wall_action, 73, PLAYER_ANIM_ONCE, ACTION_CLIMB, 0.25F,
+     1.0F},
+    {&knuckles_glide_land_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F,
+     1.0F},
+    {&knuckles_punch1_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_2, 1.0F, 2.0F},
+    {&knuckles_punch2_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_3, 1.0F, 2.0F},
+    {&knuckles_punch3_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_4, 0.25F,
+     1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_5, 0.25F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_B2, 1.0F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_B3, 1.0F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_B4, 0.25F,
+     1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_PUNCH_B5, 0.25F,
+     1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.5F},
+    {&knuckles_punch3_end_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F,
+     1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F, 1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F, 1.0F},
+    {&knuckles_lift_action, 73, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND, 0.5F,
+     1.0F},
+    {&knuckles_hold_run_action, 73, PLAYER_ANIM_LOOP, ACTION_HOLD_RUN, 0.5F,
+     1.0F},
+    {&knuckles_hold_stop_action, 73, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND, 0.5F,
+     1.0F},
+    {&knuckles_hold_turn_action, 73, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND, 0.5F,
+     1.0F},
+    {&knuckles_hold_stand_action, 73, PLAYER_ANIM_LOOP, ACTION_HOLD_STAND, 0.5F,
+     VALUE_1},
+    {&knuckles_hold_walk_action, 73, PLAYER_ANIM_LOOP, ACTION_HOLD_WALK, 0.5F,
+     1.0F},
+    {&knuckles_spring_action, 73, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&knuckles_fall_start_action, 73, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F,
+     1.0F},
+    {&knuckles_spring_action, 73, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&knuckles_fall_start_action, 73, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F,
+     1.0F},
+    {&knuckles_fall_action, 73, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&knuckles_spring_action, 73, PLAYER_ANIM_ONCE, ACTION_SPRING, 0.5F, 1.0F},
+    {&knuckles_hard_landing_action, 73, PLAYER_ANIM_ONCE, ACTION_SPRING, 0.5F,
+     1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_ONCE, ACTION_WALK, 0.5F, 0.5F},
+    {&knuckles_hang_on_action, 73, PLAYER_ANIM_LOOP, ACTION_HANG_ON, 0.5F,
+     0.5F},
+    {&knuckles_pull_action, 73, PLAYER_ANIM_LOOP, ACTION_PULL, 0.5F, 1.0F},
+    {&knuckles_shake_action, 73, PLAYER_ANIM_LOOP, ACTION_SHAKE, 0.5F, 0.5F},
+    {&knuckles_hold_shake_start_action, 73, PLAYER_ANIM_ONCE, ACTION_HOLD_SHAKE,
+     0.5F, 0.5F},
+    {&knuckles_hold_shake_action, 73, PLAYER_ANIM_LOOP, ACTION_HOLD_SHAKE, 0.5F,
+     0.5F},
+    {&knuckles_hold_shake_end_action, 73, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND,
+     0.5F, 0.5F},
+    {&knuckles_grip_action, 73, PLAYER_ANIM_ONCE, ACTION_GRIP, 0.5F, 1.0F},
+    {&knuckles_grip_hold_action, 73, PLAYER_ANIM_LOOP, ACTION_GRIP, 0.5F, 1.0F},
+    {&knuckles_hold_jump_action, 73, PLAYER_ANIM_LOOP, ACTION_HOLD_JUMP, 0.5F,
+     1.0F},
+    {&knuckles_hold_fall_start_action, 73, PLAYER_ANIM_ONCE, ACTION_HOLD_FALL,
+     0.5F, 1.0F},
+    {&knuckles_hold_fall_action, 73, PLAYER_ANIM_LOOP, ACTION_HOLD_FALL, 0.5F,
+     1.0F},
+    {&knuckles_hold_hard_landing_action, 73, PLAYER_ANIM_ONCE,
+     ACTION_HOLD_STAND, 0.5F, 1.0F},
+    {&knuckles_throw_at_target_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.5F,
+     1.0F},
+    {&knuckles_throw_action, 73, PLAYER_ANIM_ONCE, ACTION_STAND, 0.5F, 1.0F},
+    {&knuckles_throw_at_target_action, 73, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F,
+     1.0F},
+    {&knuckles_throw_action, 73, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F, 1.0F},
+    {&knuckles_lift_action, 73, PLAYER_ANIM_BACK, ACTION_STAND, 1.0F, 1.0F},
+    {&knuckles_hang_go_action, 73, PLAYER_ANIM_DRIVEN, ACTION_HANG_GO, 1.0F,
+     0.3F},
+    {&knuckles_hang_at_32_action, 73, PLAYER_ANIM_LOOP, ACTION_HANG_AT_32,
+     0.25F, 0.25F},
+    {&knuckles_hang_at_0_action, 73, PLAYER_ANIM_LOOP, ACTION_HANG_AT_0, 0.25F,
+     0.25F},
+    {&knuckles_ledge_action, 73, PLAYER_ANIM_DRIVEN, ACTION_LEDGE, 1.0F, 0.5F},
+    {&knuckles_spring_action, 73, PLAYER_ANIM_LOOP, ACTION_PANEL_JUMP, 0.25F,
+     1.0F},
+    {&knuckles_stand_action, 73, PLAYER_ANIM_LOOP, ACTION_PANEL_WAIT, 0.25F,
+     1.0F},
+    {&knuckles_grip_action, 73, PLAYER_ANIM_ONCE, ACTION_ROCKET, 0.125F, 1.0F},
+    {&knuckles_grip_hold_action, 73, PLAYER_ANIM_LOOP, ACTION_ROCKET, 0.125F,
+     1.0F},
+    {&knuckles_rocket_along_action, 73, PLAYER_ANIM_LOOP, ACTION_ROCKET_ALONG,
+     0.125F, 1.0F},
+    {&knuckles_rocket_up_action, 73, PLAYER_ANIM_LOOP, ACTION_ROCKET_UP, 0.125F,
+     1.0F},
+};
+#endif
 
 /* his body's shape, his punches' fist, and two shapes knuckles_set_shapes
  * sets as he glides, ahead of him and behind. only the one ahead strikes:
@@ -1123,6 +1330,10 @@ void knuckles_step(struct task *task)
             HEAT_VARS(child->work)->player = PLAYER_VARS(work)->player;
             HEAT_VARS(child->work)->charge = &CHARGE(record);
         }
+#if REGION > REGION_JAPAN
+        knuckles_dig_last_pos.x = knuckles_dig_last_pos.y =
+            knuckles_dig_last_pos.z = 0.0F;
+#endif
         break;
     }
     case KNUCKLES_STAND:
@@ -3071,6 +3282,7 @@ static void knuckles_destroy(struct task *task)
  * him follow, posed two and four frames back. curled up, he flickers to
  * ACTION_BALL. while his hurt timer counts down, he's hidden two steps in
  * four */
+#if REGION <= REGION_JAPAN
 static void knuckles_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -3247,6 +3459,190 @@ static void knuckles_draw(struct task *task)
     njPopMatrix(1);
     draw_set_palette(0);
 }
+#else
+static void knuckles_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_motion *motion = task->motion;
+    struct player *record = motion->record;
+    Angle tilt;
+    struct collision_shape *shape;
+    Float frame;
+    Float frames;
+    int action;
+    int i;
+    int timer;
+
+#ifdef NONMATCHING
+    /* knuckles_punch draws the swing on step 0 alone, before
+     * player_anim_step moves the frame on by the action's speed. a split
+     * frame is a frame of play shown as two pictures. its second draws the
+     * swing here, at the action's frame step 1 began with */
+    if (frame_redrawing && work->mode == KNUCKLES_PUNCH &&
+        record->anim.action == ACTION_PUNCH_3) {
+        Float swing =
+            record->anim.frame - record->anim.actions[ACTION_PUNCH_3].speed;
+
+        if (swing >= SWING_START && swing < SWING_END) {
+            knuckles_draw_swing(&work->collision->shapes->center, &work->ang,
+                                swing);
+        }
+    }
+#endif
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 20.0F)) {
+        return;
+    }
+    action = record->anim.action;
+    if (record->anim.state == PLAYER_ANIM_BLENDING) {
+        action = record->anim.current;
+    }
+    if ((work->flags & PLAYER_BALL) && !stage_paused()) {
+        if (record->anim.action == ACTION_CURL) {
+            if (++FLICKER(record) & 1) {
+                action = ACTION_BALL;
+            }
+        } else if (++FLICKER(record) & 0x11) {
+            action = ACTION_BALL;
+        }
+    }
+    timer = TASK_TIMER(work);
+    /* @hack redundant: the test of timer < 0, which never holds: EXTU.W at
+     * 0x8c0ccd36 zero-extends the timer, and no store gives it 0x8000 or
+     * more. it keeps CMP/PZ at 0x8c0ccd38; without it, count unmeasured */
+    if (timer >= 0 && !(timer & 2)) {
+        njSetTexture(&knuckles_texlist);
+        draw_set_palette(DRAW_PLAYER_PALETTE);
+        /* @hack spelling: a bare scope for offset and pos, whose frame bytes
+         * color's block below reuses (ADD #-32,R15 at 0x8c0ccc98). declared at
+         * the top, they take bytes of their own, the frame grows 16 bytes, and
+         * 38 of 550 words differ */
+        {
+            NJS_VECTOR offset;
+            NJS_VECTOR pos;
+
+            njPushMatrix(NULL);
+            offset.x = offset.z = 0.0F;
+            offset.y = record->consts.height * 0.5F;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset,
+                              &pos);
+#else
+            njPushMatrix(&_unit_matrix_);
+            TURN(njRotateZ, work->ang.z);
+            TURN(njRotateX, work->ang.x);
+            TURN(njRotateY, -work->ang.y);
+            njCalcVector(NULL, &offset, &pos);
+            njPopMatrix(1);
+#endif
+            pos.x += work->pos.x;
+            pos.y += work->pos.y;
+            pos.z += work->pos.z;
+            if (work->mode == KNUCKLES_DIG_DOWN ||
+                work->mode == KNUCKLES_DIG_UP) {
+                pos.x +=
+                    KNUCKLES_VARS(work)->depth * record->contact->hit.normal.x;
+                pos.y +=
+                    KNUCKLES_VARS(work)->depth * record->contact->hit.normal.y;
+                pos.z +=
+                    KNUCKLES_VARS(work)->depth * record->contact->hit.normal.z;
+            }
+            njTranslateV(NULL, &pos);
+            shape = work->collision->shapes;
+            shape->center.x = pos.x;
+            shape->center.y = pos.y;
+            shape->center.z = pos.z;
+            switch (action) {
+            case ACTION_GLIDE:
+                LEAN(record) = angle_approach(
+                    LEAN(record), -angle_difference(work->ang.y, motion->aim.y),
+                    0x800);
+                TURN(njRotateY, 0x8000 - work->ang.y);
+                /* @hack type: the lean cast to an Angle, which SHC spills as a
+                 * long and passes from its register (MOV.L R2,@R15 at
+                 * 0x8c0ccf00, MOV R2,R5 at 0x8c0ccf08). uncast, it spills a
+                 * word and reloads it, and 15 of 550 words differ */
+                TURN(njRotateX, (Angle)LEAN(record));
+                break;
+            case ACTION_GRAB_WALL:
+                frame = 1.0F - (record->anim.frame /
+                                knuckles_actions[record->anim.action]
+                                    .action->motion->nbFrame);
+                /* @bug logic: the draw eases out his grip count, not his lean.
+                 * GRIP_STEPS shares LEAN's word, which his climb sets to
+                 * GRIP_HOLD_STEPS or counts down (MOV #6,R3 at 0x8c0cb580,
+                 * MOV.W R2,@(R0,R3) at 0x8c0cb542). once a climb step has run
+                 * in ACTION_GRAB_WALL, the word read here (MOV.W @(R0,R14),R3
+                 * at 0x8c0ccf6c) holds that count */
+                tilt = LEAN(record) * frame;
+                TURN(njRotateY, 0x8000 - work->ang.y);
+                TURN(njRotateX, tilt);
+                /* @hack spelling: TURN written out, the wall's slope tested
+                 * != 0, which puts the second acosf's address in R2 and the
+                 * collision in R3 (0x8c0ccfbc, 0x8c0ccfbe). through TURN, R3
+                 * and R1 take them, and 4 of 550 words differ */
+                -(Angle)(acosf(record->contact->hit.normal.y) *
+                         ANGLE_PER_RADIAN) != 0
+                    ? njRotateZ(NULL,
+                                -(Angle)(acosf(record->contact->hit.normal.y) *
+                                         ANGLE_PER_RADIAN))
+                    : (void)0;
+                break;
+            default:
+                TURN(njRotateZ, work->ang.z);
+                TURN(njRotateX, work->ang.x);
+                TURN(njRotateY, 0x8000 - work->ang.y);
+                break;
+            }
+            if (action == ACTION_SPIN && (work->flags & PLAYER_ON_GROUND)) {
+                offset.x = 0.0F;
+                offset.y = -1.0F;
+                offset.z = 0.0F;
+                njTranslateV(NULL, &offset);
+                njRotateZ(NULL, 0x2000);
+                offset.x = 0.7F;
+                offset.y = 1.1F;
+                offset.z = 0.8F;
+                njScaleV(NULL, &offset);
+            }
+        }
+        if (work->event->motions != NULL) {
+            event_motions_draw(work);
+        } else if (record->anim.state != PLAYER_ANIM_BLENDING) {
+            draw_action(record->anim.actions[action].action,
+                        record->anim.frame);
+            if (action == ACTION_FULL_SPEED ||
+                (action == ACTION_SPIN && (work->flags & PLAYER_ON_GROUND))) {
+                NJS_ARGB color;
+
+                frame = record->anim.frame;
+                frames = record->anim.actions[record->anim.action]
+                             .action->motion->nbFrame;
+                color.r = 0.0F;
+                color.g = 0.0F;
+                color.b = 0.0F;
+                for (i = 0; i < 2; i++) {
+                    frame -= 2.0F;
+                    if (frame < 0.0F) {
+                        frame += frames;
+                    }
+                    color.a = -((i + 1) * 85.333333F);
+                    njSetConstantMaterial(&color);
+                    draw_action(record->anim.actions[action].action, frame);
+                }
+                color.a = 0.0F;
+                njSetConstantMaterial(&color);
+            }
+        } else {
+            draw_action(record->anim.blend, record->anim.frame);
+        }
+        njPopMatrix(1);
+        draw_set_palette(0);
+    }
+    if (stage_paused()) {
+        shadow_draw_found(work, &record->shadow);
+    }
+}
+#endif
 
 /* his hands on both models, by his upgrades. the fighting gloves change
  * all four parts of each hand. the shovel claws change his fingers, and the
@@ -3395,6 +3791,9 @@ static void knuckles_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#if REGION > REGION_JAPAN
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -3579,11 +3978,24 @@ static void knuckles_ledge_move(struct task_work *work,
         if (record->anim.frame >= 0.0F &&
             record->anim.frame < LEDGE_FRAMES / 2) {
             record->anim.frame += HANG_PACE;
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == LEDGE_FRAMES / 2 &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = KNUCKLES_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == LEDGE_FRAMES / 2 &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = KNUCKLES_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == LEDGE_FRAMES / 2) {
+                if (((Uint32)play_time_get() & LEDGE_SOUND_MASK) <
+                    LEDGE_SOUND_STEPS) {
+                    sound_play(SE_LEDGE_MOVE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += HANG_PACE;
             if (record->anim.frame >= LEDGE_FRAMES) {
@@ -3609,11 +4021,24 @@ static void knuckles_ledge_move(struct task_work *work,
             if (record->anim.frame < 0.0F) {
                 record->anim.frame = LEDGE_FRAMES - HANG_PACE;
             }
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == LEDGE_FRAMES - HANG_PACE &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = KNUCKLES_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == LEDGE_FRAMES - HANG_PACE &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = KNUCKLES_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == LEDGE_FRAMES - HANG_PACE) {
+                if (((Uint32)play_time_get() & LEDGE_SOUND_MASK) <
+                    LEDGE_SOUND_STEPS) {
+                    sound_play(SE_LEDGE_MOVE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -3681,6 +4106,9 @@ static Bool knuckles_try_hurt(struct task_work *work,
         record->speed.x = -record->consts.running_speed;
         work->timer = PLAYER_HURT_STEPS;
         vibration_start_fading(PLAYER_VARS(work)->player, 7, 59, 6);
+#if REGION > REGION_JAPAN
+        player_mouth_set_script(0, 8);
+#endif
         return TRUE;
     }
     return FALSE;
@@ -3814,10 +4242,15 @@ static Bool knuckles_follow_event(struct task_work *work,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#if REGION <= REGION_JAPAN
     case EVENT_ACTION_DONE:
+#endif
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#if REGION > REGION_JAPAN
+    case EVENT_ACTION_DONE:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -4069,7 +4502,13 @@ static Bool knuckles_try_request(struct task_work *work,
     case PLAYER_MODE_KNOCK_BACK:
         work->mode = KNUCKLES_CRASH;
         record->anim.action = ACTION_CRASH;
+#if REGION <= REGION_JAPAN
         sound_play(SE_CRASH, 0, 0, 0);
+#else
+        if (PLAYER_VARS(work)->player == 0) {
+            sound_play(SE_CRASH, 0, 0, 0);
+        }
+#endif
         player_crash_burst(work);
         work->flags &= ~(PLAYER_ON_PATH | PLAYER_ATTACKING);
         break;
@@ -4296,7 +4735,13 @@ static Bool knuckles_try_request_holding(struct task_work *work,
         knuckles_let_go(work, motion, record);
         work->mode = KNUCKLES_CRASH;
         record->anim.action = ACTION_CRASH;
+#if REGION <= REGION_JAPAN
         sound_play(SE_CRASH, 0, 0, 0);
+#else
+        if (PLAYER_VARS(work)->player == 0) {
+            sound_play(SE_CRASH, 0, 0, 0);
+        }
+#endif
         player_crash_burst(work);
         work->flags &= ~(PLAYER_ON_PATH | PLAYER_ATTACKING);
         break;
@@ -4340,6 +4785,7 @@ static Bool knuckles_try_request_holding(struct task_work *work,
  * to push or pull it. a task he can't push he lifts if he can carry it, or
  * else grips to shake it if it shakes. TRUE once he grips or lifts, and
  * FALSE otherwise */
+#if REGION <= REGION_JAPAN
 static Bool knuckles_try_grab(struct task_work *work,
                               struct task_motion *motion, struct player *record)
 {
@@ -4373,10 +4819,50 @@ static Bool knuckles_try_grab(struct task_work *work,
     }
     return FALSE;
 }
+#else
+static Bool knuckles_try_grab(struct task_work *work,
+                              struct task_motion *motion, struct player *record)
+{
+    int flags;
+
+    if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                    pad_grab_buttons)) {
+        if ((flags = player_carry_flags(work)) != 0) {
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = KNUCKLES_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = KNUCKLES_LIFT;
+                    record->anim.action = ACTION_LIFT;
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = KNUCKLES_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+                break;
+            }
+        }
+    }
+    return FALSE;
+}
+#endif
 
 /* from frame 12 of the lift, he holds what he lifts if he faces it head on
  * and can carry it, or else stands. TRUE once he holds it, and FALSE
  * otherwise */
+#if REGION <= REGION_JAPAN
 static Bool knuckles_try_take_lifted(struct task_work *work,
                                      struct task_motion *motion,
                                      struct player *record)
@@ -4404,6 +4890,35 @@ static Bool knuckles_try_take_lifted(struct task_work *work,
     }
     return FALSE;
 }
+#else
+static Bool knuckles_try_take_lifted(struct task_work *work,
+                                     struct task_motion *motion,
+                                     struct player *record)
+{
+    int flags;
+
+    player_approach_touched(work, motion);
+    if (record->anim.frame >= 12.0F) {
+        if ((flags = player_carry_flags(work)) != 0) {
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = KNUCKLES_HOLD_STAND;
+                    sound_play(SE_LIFT, 0, 0, 0);
+                    record->held = work->collision->hit->owner;
+                    record->held->work->flags |= CARRY_HELD;
+                    work->flags |= PLAYER_HOLDING;
+                    work->flags &= ~COLLISION_TOUCHING;
+                    return TRUE;
+                }
+                break;
+            }
+        }
+        knuckles_stand(work, motion, record);
+    }
+    return FALSE;
+}
+#endif
 
 /* at a press of the grab button, he throws what he holds, at a target if
  * he has one. slower than a trot on the ground, he puts it down instead.
@@ -4462,7 +4977,9 @@ static Bool knuckles_try_release(struct task_work *work,
                                  struct player *record)
 {
     struct near_task *near;
+#if REGION <= REGION_JAPAN
     struct near_task *each;
+#endif
     struct task_work *held;
     struct task_work *target;
     struct collision_shape *shape;
@@ -4493,6 +5010,7 @@ static Bool knuckles_try_release(struct task_work *work,
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#if REGION <= REGION_JAPAN
             /* @hack spelling: the search through each, a pointer of its own,
              * which keeps the copies for njSqrt in their frame slots (FMOV.S
              * FR0,@(R0,R15) at 0x8c0cf38e, R0 4). walking near itself, the
@@ -4506,6 +5024,16 @@ static Bool knuckles_try_release(struct task_work *work,
                     target = each->work;
                 }
             }
+#else
+            target = near->work;
+            distance = near->distance;
+            for (; near->work != NULL; near++) {
+                if (near->distance < distance) {
+                    distance = near->distance;
+                    target = near->work;
+                }
+            }
+#endif
             shape = target->collision->shapes;
             toss.x = target->pos.x + shape->center.x - work->pos.x;
             toss.y = target->pos.y + shape->center.y - work->pos.y;
@@ -4544,6 +5072,9 @@ static Bool knuckles_try_release(struct task_work *work,
         held = record->held->work;
         if (held != NULL) {
             held->flags &= ~CARRY_HELD;
+#if REGION > REGION_JAPAN
+            player_put_down_clear(work, held, record);
+#endif
         }
         work->flags &= ~PLAYER_HOLDING;
         record->held = NULL;
@@ -5037,7 +5568,11 @@ static void knuckles_punch(struct task_work *work, struct task_motion *motion,
         record->anim.action > ACTION_PUNCH_B5) {
         return;
     }
+#if REGION <= REGION_JAPAN
     punch = &knuckles_punches[(Uint8)(record->anim.action - ACTION_PUNCH_1)];
+#else
+    punch = &knuckles_punches[record->anim.action - ACTION_PUNCH_1];
+#endif
     /* @hack spelling: the punch's weld point indexed from weld_point0's
      * address, across the weld points that follow it in the record. read
      * at a byte offset from the record instead, 176 of 474 words differ */
@@ -5326,12 +5861,14 @@ static void knuckles_set_shapes(struct task_work *work, struct player *record)
 {
     int action = record->anim.action;
     int i;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: collision, which nothing reads, and whose address
      * unused takes, so SHC keeps its store in the frame (MOV.L R13,@(4,R15)
      * at 0x8c0d0b16). without the two, the frame shrinks 4 bytes, and 32 of
      * 208 words differ */
     struct collision_work *collision;
     struct collision_work **unused = &collision;
+#endif
     struct collision_shape *shape;
     int attack;
     int guard;
@@ -5342,10 +5879,17 @@ static void knuckles_set_shapes(struct task_work *work, struct player *record)
     if (action >= ACTION_PUNCH_1 && action <= ACTION_PUNCH_ROWS_LAST) {
         return;
     } else if (work->collision != NULL) {
+#if REGION <= REGION_JAPAN
         shape = (collision = work->collision)->shapes;
         for (i = 1; i < 4; i++) {
             shape[i].flags |= SHAPE_OFF;
         }
+#else
+        shape = work->collision->shapes;
+        for (i = 1; i < 4; i++) {
+            work->collision->shapes[i].flags |= SHAPE_OFF;
+        }
+#endif
         if (record->effects & PLAYER_INVINCIBLE) {
             attack = 3;
             guard = 3;
@@ -5447,6 +5991,9 @@ static Bool knuckles_try_dig(struct task_work *work, struct task_motion *motion,
             if (!diggable) {
                 work->mode = KNUCKLES_DIG_FAIL;
                 record->anim.action = ACTION_DIG_FAIL;
+#if REGION > REGION_JAPAN
+                sound_play(SE_DIG_FAIL, 0, 0, 0);
+#endif
             } else {
                 record->speed.x = 0.0F;
                 record->speed.y = 0.0F;
@@ -5599,15 +6146,29 @@ static void knuckles_set_dig_chances(struct task_work *work)
     const Float *from;
     Float *to;
     int i;
+#if REGION <= REGION_JAPAN
     /* @hack type: j as a Uint32, which with to stepped apart keeps the
      * chance table in R11 and the zero in R12 (0x8c0d119a, 0x8c0d11a4). as
      * an int, as i is, the two trade and 14 of 131 words differ */
+#else
+    /* @hack type: j as a Uint32, which with to stepped apart keeps the chance
+     * table's address in R11 (MOV.L at 0x8c0c87c8). as an int, as i is, 18 of
+     * 189 words differ */
+#endif
     Uint32 j;
 
     grid.x = work->pos.x + (DIG_GRID / 2);
     grid.x = grid.x - float_wrap(grid.x, DIG_GRID);
     grid.y = work->pos.y;
     grid.z = work->pos.z + (DIG_GRID / 2);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: the store again, never run, which has SHC 5.1 deal
+     * 50.0F in FR15 (FMOV.S @R0,FR15 at 0x8c0c8782), as the image does;
+     * without it, 5 of 189 words differ */
+    if (0) {
+        grid.z = work->pos.z + (DIG_GRID / 2);
+    }
+#endif
     grid.z = grid.z - float_wrap(grid.z, DIG_GRID);
 
     if ((distance = njDistanceP2P(&work->pos, &knuckles_dig_last_pos)) <
@@ -6168,9 +6729,15 @@ static void knuckles_icon_step(struct task *task)
         work->pos.x += step;
         work->ang.x += 0x800;
         alpha = _builtin_fabsf(njCos(work->ang.x));
+#if REGION <= REGION_JAPAN
         if (hud_hidden >= 0) {
             knuckles_draw_radar_sprite(&work->pos, 3, 1.0F, alpha);
         }
+#else
+        if (hud_hidden >= 0 && !event_in_control()) {
+            knuckles_draw_radar_sprite(&work->pos, 3, 1.0F, alpha);
+        }
+#endif
         if (step >= -0.01F) {
             work->mode = ICON_BLINK;
             /* @hack redundant: a redundant break, whose jump SHC deletes, but
@@ -6187,9 +6754,15 @@ static void knuckles_icon_step(struct task *task)
             work->ang.x += 0x800;
             alpha = _builtin_fabsf(njCos(work->ang.x));
         }
+#if REGION <= REGION_JAPAN
         if (hud_hidden >= 0) {
             knuckles_draw_radar_sprite(&work->pos, 3, 1.0F, alpha);
         }
+#else
+        if (hud_hidden >= 0 && !event_in_control()) {
+            knuckles_draw_radar_sprite(&work->pos, 3, 1.0F, alpha);
+        }
+#endif
         break;
     }
 #ifdef NONMATCHING
@@ -6219,6 +6792,7 @@ static void knuckles_icons_step(struct task *task)
 
 /* draw a piece's sprite on the radar, by how near player 0 is to it. the
  * sprite for RADAR_FAR is dim */
+#if REGION <= REGION_JAPAN
 static void knuckles_radar_draw(struct task_work *work, int piece,
                                 enum radar_near near)
 {
@@ -6257,6 +6831,46 @@ static void knuckles_radar_draw(struct task_work *work, int piece,
         knuckles_draw_radar_sprite(&pos, sprite, scale, alpha);
     }
 }
+#else
+static void knuckles_radar_draw(struct task_work *work, int piece,
+                                enum radar_near near)
+{
+    NJS_POINT3 pos;
+    Float scale;
+    Float alpha;
+    int sprite;
+
+    if (hud_hidden >= 0 && !event_in_control() && near != RADAR_NONE) {
+        pos.x = RADAR_X + (piece * RADAR_GAP);
+        pos.y = RADAR_Y;
+        scale = 0.5F + (RADAR_VARS(work)->pulse[piece] * 0.005F);
+        alpha = 1.0F;
+        /* NOLINTNEXTLINE(clang-diagnostic-switch) */
+        switch (near) {
+        case RADAR_FAR:
+            sprite = 2;
+            alpha = 0.2F;
+            break;
+        case RADAR_WITHIN_400:
+            sprite = 5;
+            break;
+        case RADAR_WITHIN_300:
+            sprite = 4;
+            break;
+        case RADAR_WITHIN_100:
+            sprite = 1;
+            break;
+        case RADAR_WITHIN_50:
+            sprite = 7;
+            break;
+        case RADAR_WITHIN_30:
+            sprite = 0;
+            break;
+        }
+        knuckles_draw_radar_sprite(&pos, sprite, scale, alpha);
+    }
+}
+#endif
 
 /* a taken piece's sprite, which flies from the radar toward ICON_ENTRY_X
  * and ICON_Y for ICON_FLIGHT_STEPS */
@@ -6661,10 +7275,17 @@ static void knuckles_time_step(struct task *task)
 {
     struct task_work *work = task->work;
 
+#if REGION <= REGION_JAPAN
     if (hud_hidden < 0) {
         task_kill(task);
         return;
     }
+#else
+    if (hud_hidden < 0 || event_in_control()) {
+        task_kill(task);
+        return;
+    }
+#endif
     if (++TASK_TIMER(work) > TIME_STEPS) {
         task_kill(task);
     } else if (TASK_TIMER(work) & 0x98) {

@@ -1,0 +1,8 @@
+datum  sygRtcBuild  C  0x00000000  4
+datum  sygRtcCount  B  0x00000000  4
+datum  sygRtcStat  B  0x00000004  4
+datum  sygRtcChain  B  0x00000008  4
+datum  sygRtcChangeStatFlag  B  0x0000000c  4
+datum  sygRtcDbgLogAddr  B  0x00000010  4
+datum  sygRtcDbgLogMax  B  0x00000014  4
+text  TEXT_1  C  0x00000064  44

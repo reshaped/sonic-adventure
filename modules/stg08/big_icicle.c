@@ -1,5 +1,9 @@
+#if REGION <= REGION_JAPAN
 /* O BIGTURARA: a big icicle that falls after the small icicles around it.
  * O FUTAL, O FUTAM and O FUTAM2: ice lids (futa) that break when struck */
+#else
+/* O BIGTURARA: a big icicle that falls after the small icicles around it */
+#endif
 #include <mathf.h>
 #include <ninja.h>
 #include <sg_xpt.h>
@@ -10,13 +14,17 @@
 #include "collision/collision.h"
 #include "collision/world.h"
 #include "debug/editor.h"
+#if REGION <= REGION_JAPAN
 #include "draw/model.h"
+#endif
 #include "draw/tree.h"
 #include "effect/dust.h"
 #include "effect/particle.h"
 #include "effect/snow.h"
+#if REGION <= REGION_JAPAN
 #include "effect/splash.h"
 #include "object/common.h"
+#endif
 #include "object/panel.h"
 #include "object/placement.h"
 #include "player/player.h"
@@ -33,6 +41,7 @@ extern NJS_OBJECT dat_0ca7debc;
 /* drawn with hikari_texlist's first five textures, hikari02 to hikari06 */
 extern NJS_OBJECT big_icicle_glint_object;
 extern NJS_TEXLIST hikari_texlist;
+#if REGION <= REGION_JAPAN
 /* the lids' models, whole and broken. O FUTAM and O FUTAM2 share
  * futa_m_object. a broken lid's children are its pieces */
 extern NJS_OBJECT futa_l_object;
@@ -40,11 +49,18 @@ extern NJS_OBJECT futa_m_object;
 extern NJS_OBJECT futa_l_broken_object;
 extern NJS_OBJECT futa_m_broken_object;
 extern NJS_OBJECT futa_m2_broken_object;
+#endif
 
+#if REGION <= REGION_JAPAN
 /* the ranges placement_try_leave_by ends a task beyond, squared. they are
  * about 2100 units for a big icicle, and about 1000 for a lid */
 #define BIG_ICICLE_RANGE 4410100.0F
 #define FUTA_RANGE 1000100.0F
+#else
+/* the range placement_try_leave_by ends a big icicle beyond, squared: about
+ * 2100 units */
+#define BIG_ICICLE_RANGE 4410100.0F
+#endif
 
 /* the small icicles that fall ahead of the big one */
 #define ICICLES 11
@@ -55,6 +71,7 @@ extern NJS_OBJECT futa_m2_broken_object;
 /* with scl.z 0, how far below the big icicle's rest the small icicles land,
  * less up to 20 */
 #define SMALL_ICICLE_LANDING 378.0F
+#if REGION <= REGION_JAPAN
 /* the collision world tests the big icicle or a lid only while a player is
  * near it. near means within its model's radius plus PLAYER_NEAR of a
  * point. for the big icicle, the point is the task's position plus height
@@ -63,6 +80,12 @@ extern NJS_OBJECT futa_m2_broken_object;
 #define PLAYER_NEAR 16.0F
 /* how far past the whole lid model's radius draw_in_view looks for a lid */
 #define VIEW_MARGIN 16.0F
+#else
+/* the collision world tests the big icicle only while a player is near it.
+ * near means within its model's radius plus PLAYER_NEAR of the task's
+ * position plus height along y */
+#define PLAYER_NEAR 16.0F
+#endif
 /* the view shakes until this many steps after the big icicle is down */
 #define SHAKE_STEPS 200
 /* what a falling icicle's upward speed loses each step */
@@ -70,7 +93,9 @@ extern NJS_OBJECT futa_m2_broken_object;
 
 #define SE_ICICLE_LAND 210
 #define SE_RUMBLE 212
+#if REGION <= REGION_JAPAN
 #define SE_FUTA_BREAK 224
+#endif
 
 /* a puff's alpha: more than 0.4 and at most 0.7, nearer 0.7 more often */
 #ifdef DREAMCAST
@@ -141,6 +166,7 @@ struct icicle_puff_vars {
 
 #define ICICLE_PUFF(particle) ((struct icicle_puff_vars *)&(particle)->vars)
 
+#if REGION <= REGION_JAPAN
 enum futa_mode { FUTA_WHOLE, FUTA_BREAKING, FUTA_BROKEN };
 
 /* a piece of a broken lid. pos, speed and ang are in the lid's frame */
@@ -169,6 +195,7 @@ struct futa_vars {
 
 #define FUTA(work) ((struct futa_vars *)&(work)->vars)
 
+#endif
 /* the small icicles' places from the task. big_icicle_hang and
  * big_icicle_put_down move each 8 along -x, and big_icicle_hang moves each
  * 826 down too */
@@ -224,6 +251,7 @@ static struct dust_params landing_puff = {
 };
 /* the big icicle that started while this was null, until it's destroyed */
 static struct task *big_icicle_first = NULL;
+#if REGION <= REGION_JAPAN
 /* 4 bytes no code reads; their type is unknown */
 static Uint8 dat_0cab1a44[4] = {0};
 /* a lid's cylinder. futa_init sets its radius to 0.6 times the whole lid
@@ -233,18 +261,23 @@ static struct collision_shape futa_shape = {
     SHAPE_CYLINDER | SHAPE_NO_PUSH, 0, PUSH_FIRM(PUSH_ALL),
     {0.0F, 0.0F, 0.0F}, 15.0F, 8.0F, 0.0F, {0}, 0, NULL};
 /* clang-format on */
+#endif
 
+#if REGION <= REGION_JAPAN
 static void futa_destroy(struct task *task);
 static void futa_run(struct task *task);
 static void futa_draw(struct task *task);
+#endif
 static void big_icicle_start(struct task *task);
 static void big_icicle_destroy(struct task *task);
 static void big_icicle_run(struct task *task);
 static void big_icicle_draw(struct task *task);
 static void icicle_puff_create(struct dust_params *params, NJS_VECTOR *speed,
                                NJS_POINT3 *pos, Float ground);
+#if REGION <= REGION_JAPAN
 static void futa_init(struct task *task, NJS_OBJECT *whole, NJS_OBJECT *broken,
                       int count);
+#endif
 
 Bool big_icicle_landed(void)
 {
@@ -927,6 +960,12 @@ static void big_icicle_draw(struct task *task)
     NJS_OBJECT *glint;
     NJS_MATERIAL *material;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of the first icicle's x, which
+     * keeps work in R8 through the draw (MOV.L @(32,R4),R8 at 0x0c90af26);
+     * without it, work goes to the frame and 199 of 271 words differ */
+    (void)icicle->pos[0].x;
+#endif
     if (placement_try_leave_by(task, BIG_ICICLE_RANGE)) {
         return;
     }
@@ -979,6 +1018,7 @@ static void big_icicle_draw(struct task *task)
         if (frame >= 5) {
             frame = 9 - frame;
         }
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a switch that goes on either way, which writes the
          * image's CMP/EQ #5 of frame in njFogDisable's delay slot
          * (0x0c90bc06); without it, 33 of 472 words differ */
@@ -988,6 +1028,7 @@ static void big_icicle_draw(struct task *task)
         default:
             break;
         }
+#endif
         /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
         material->attr_texId = frame;
         material->attrflags =
@@ -1075,6 +1116,7 @@ static void icicle_puff_create(struct dust_params *params, NJS_VECTOR *speed,
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* put model in the collision world as the lid's object, where the lid is.
  * the object's size is the smallest that takes the model's reach. the reach
  * is its center's distance from its origin, plus its radius, plus
@@ -1582,3 +1624,5 @@ static void futa_draw(struct task *task)
     present_untimed(FALSE);
 #endif
 }
+
+#endif

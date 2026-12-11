@@ -1,0 +1,7 @@
+datum  paused  D  0x00000000  4
+datum  spoke_fade  D  0x00000004  4
+datum  spoke_scale  D  0x00000008  4
+datum  grow_scale  D  0x0000000c  4
+datum  ring_spacing  D  0x00000010  4
+datum  demo_script  D  0x00000014  4048
+datum  internet_demo_task  DEND  0x00000000  4
