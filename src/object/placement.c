@@ -2,8 +2,10 @@
  * them */
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef DREAMCAST
 #ifdef NONMATCHING
-#include <float_bits.h>
+#include <sh4zam/shz_mem.h>
+#endif
 #endif
 
 #include "adv00/object_list.h"
@@ -265,6 +267,11 @@ static Sint8 placed_act;
  * its placement's cache set at every other placement. the two would then
  * evict each other. in reverse, a reach shares its placement's set at 4
  * placements at most, wherever the arrays lie. each reach lies in one line */
+/* sentinel range for placement_reaches meaning "read the full placement":
+ * negative finite float so testing reach->range < 0.0F compiles to a single
+ * FCMP/GT without an FPUL bitcast and survives -ffast-math */
+#define REACH_MARK (-1.0F)
+
 struct placement_reach {
     NJS_POINT3 pos;
     Float range;
@@ -278,7 +285,7 @@ void placement_forget_reaches(void)
     int i;
 
     for (i = 0; i < PLACEMENT_COUNT; i++) {
-        placement_reaches[i].range = __builtin_inff();
+        placement_reaches[i].range = REACH_MARK;
     }
 }
 #endif
@@ -492,6 +499,12 @@ have_other:
     for (i = placement_count - 1; i >= 0; placement++, i--) {
 #ifdef NONMATCHING
         reach--;
+#ifdef DREAMCAST
+        /* faster: prefetch placements and placement_reaches one cache line
+         * ahead */
+        SHZ_PREFETCH(placement + 2);
+        SHZ_PREFETCH(reach - 2);
+#endif
 #endif
         flags = placement->flags;
         /* @hack spelling: PLACEMENT_ACTIVE tested as flags' sign bit, which SHC
@@ -501,12 +514,10 @@ have_other:
             continue;
         }
 #ifdef NONMATCHING
-        /* the mark skips the test: an infinite range refuses a NaN point,
-         * which a KIND_ALWAYS kind places anyway. test bits via float_is_inf
-         * so -ffast-math / -ffinite-math-only cannot delete the check */
-        if (float_is_inf(reach->range)) {
-        } else if (!in_range_or_near(&reach->pos.x, x, y, z, reach->range,
-                                     other)) {
+        /* faster: compare finite negative sentinel REACH_MARK directly in FP
+         * registers instead of an FPUL bitcast via float_is_inf */
+        if (reach->range >= 0.0F &&
+            !in_range_or_near(&reach->pos.x, x, y, z, reach->range, other)) {
             continue;
         }
 #endif
@@ -542,11 +553,12 @@ have_other:
         } while (0);
 #ifdef NONMATCHING
         /* a KIND_ALWAYS kind is placed untested, and a saved placement's
-         * test reads its pose: both take the mark */
+         * test reads its pose: both (and any negative range) take REACH_MARK */
         reach->pos = entry->pos;
         reach->range =
-            saved || (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS
-                ? __builtin_inff()
+            saved || range < 0.0F ||
+                    (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS
+                ? REACH_MARK
                 : range;
 #endif
         if (!near) {
@@ -642,6 +654,12 @@ static void place_near_one(void)
     for (i = placement_count - 1; i >= 0; placement++, i--) {
 #ifdef NONMATCHING
         reach--;
+#ifdef DREAMCAST
+        /* faster: prefetch placements and placement_reaches one cache line
+         * ahead */
+        SHZ_PREFETCH(placement + 2);
+        SHZ_PREFETCH(reach - 2);
+#endif
 #endif
         flags = placement->flags;
         /* @hack spelling: PLACEMENT_ACTIVE tested as the sign bit, as in
@@ -651,9 +669,10 @@ static void place_near_one(void)
             continue;
         }
 #ifdef NONMATCHING
-        /* in_range on the reach, as in place_near_two */
-        if (float_is_inf(reach->range)) {
-        } else if (!in_range(&reach->pos, x, y, z, reach->range)) {
+        /* faster: compare finite negative sentinel REACH_MARK directly in FP
+         * registers instead of an FPUL bitcast via float_is_inf */
+        if (reach->range >= 0.0F &&
+            !in_range(&reach->pos, x, y, z, reach->range)) {
             continue;
         }
 #endif
@@ -688,8 +707,9 @@ static void place_near_one(void)
         /* the reach, as in place_near_two */
         reach->pos = entry->pos;
         reach->range =
-            saved || (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS
-                ? __builtin_inff()
+            saved || range < 0.0F ||
+                    (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS
+                ? REACH_MARK
                 : range;
 #endif
         if (!near) {
@@ -1178,8 +1198,7 @@ Bool placement_try_leave_saving_by(struct task *task, Float range)
                      * placements, and have no reach */
                     if ((Uint32)task->placement - (Uint32)placements <
                         sizeof(placements)) {
-                        REACH(task->placement - placements)->range =
-                            __builtin_inff();
+                        REACH(task->placement - placements)->range = REACH_MARK;
                     }
                 }
 #else
