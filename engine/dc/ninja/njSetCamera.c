@@ -37,19 +37,20 @@ void njSetCamera(NJS_CAMERA *c)
         xz_len2 = 1.0F;
         len2 = 1.0F;
     }
-    xz_len = shz_sqrtf_sh4(xz_len2);
-    inv_len = _builtin_fsrra(len2);
-    cos_x = xz_len * inv_len;
-    sin_x = vy * inv_len;
+    inv_len = shz_inv_sqrtf_fsrra(len2);
     if (xz_len2 > NO_YAW_LENGTH2_MAX) {
-        Float inv_xz = _builtin_fsrra(xz_len2);
+        Float inv_xz = shz_inv_sqrtf_fsrra(xz_len2);
 
+        xz_len = xz_len2 * inv_xz;
         cos_y = vz * inv_xz;
         sin_y = -vx * inv_xz;
     } else {
+        xz_len = xz_len2 > 0.0F ? shz_sqrtf_fsrra(xz_len2) : 0.0F;
         cos_y = 1.0F;
         sin_y = 0.0F;
     }
+    cos_x = xz_len * inv_len;
+    sin_x = vy * inv_len;
     m[0] = (z.cos * cos_y) - (z.sin * sin_x * sin_y);
     m[1] = (z.sin * cos_y) + (z.cos * sin_x * sin_y);
     m[2] = -cos_x * sin_y;
@@ -94,7 +95,7 @@ void njSetCamera(NJS_CAMERA *c)
     tan_half = njTan(half_ang);
     if (_nj_scr_aspect_x_ != 0.0F && tan_half != 0.0F) {
         _nj_screen_.dist =
-            _nj_screen_.w / _nj_scr_aspect_x_ / (tan_half * 2.0F);
+            shz_divf(_nj_screen_.w, _nj_scr_aspect_x_ * tan_half * 2.0F);
     }
     _nj_near_clip_ = -c->n_clip;
     _nj_far_clip_ = -c->f_clip;

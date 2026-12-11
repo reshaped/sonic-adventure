@@ -22,6 +22,15 @@
 #define SAMPLE_MIN (-32768)
 #endif
 
+#ifdef NONMATCHING
+/* read a block's big-endian 16-bit scale bytewise so unaligned buffers work
+ * without faulting or shifting a negative signed value */
+static inline Uint16 adx_read_scale(const Uint8 *p)
+{
+    return (Uint16)(((unsigned)p[0] << 8) | p[1]);
+}
+#endif
+
 #if REGION <= REGION_JAPAN
 /* each byte's low code as a signed step; the high code is the signed byte
  * shifted right 4 */
@@ -40,6 +49,58 @@ static const int code_step[16] = {0,  1,  2,  3,  4,  5,  6,  7,
 Sint32 ADX_DecodeMono2(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf, Sint16 *delay,
                        Sint16 k0, Sint16 k1)
 {
+#ifdef NONMATCHING
+    /* faster: mark decode pointers __restrict so GCC keeps filter state and
+     * code_step in registers across PCM stores */
+    {
+        const Sint8 *__restrict in = ibuf;
+        Sint16 *__restrict out = obuf;
+        int newer = delay[0];
+        int older = delay[1];
+        int blk;
+
+        for (blk = 0; blk < nblk; blk++) {
+            Uint16 scale = adx_read_scale((const Uint8 *)in);
+            int gain;
+            int i;
+
+            if (scale & SCALE_END) {
+                return blk;
+            }
+            in += 2;
+            gain = (scale & SCALE_MASK) + 1;
+            for (i = 0; i < BLOCK_CODES; i += 2) {
+                int code = *in++;
+                int x;
+
+                x = (gain * (code >> 4)) +
+                    (((k0 * newer) + (k1 * older)) >> 12);
+                if (x > SAMPLE_MAX) {
+                    x = SAMPLE_MAX;
+                } else if (x < SAMPLE_MIN) {
+                    x = SAMPLE_MIN;
+                }
+                *out++ = (Sint16)x;
+                older = newer;
+                newer = x;
+
+                x = (((k0 * newer) + (k1 * older)) >> 12) +
+                    (gain * code_step[code & 15]);
+                if (x > SAMPLE_MAX) {
+                    x = SAMPLE_MAX;
+                } else if (x < SAMPLE_MIN) {
+                    x = SAMPLE_MIN;
+                }
+                *out++ = (Sint16)x;
+                older = newer;
+                newer = x;
+            }
+        }
+        delay[0] = (Sint16)newer;
+        delay[1] = (Sint16)older;
+        return nblk;
+    }
+#else
     Sint8 *in = ibuf;
     int newer = delay[0];
     int older = delay[1];
@@ -100,6 +161,7 @@ Sint32 ADX_DecodeMono2(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf, Sint16 *delay,
     delay[0] = newer;
     delay[1] = older;
     return nblk;
+#endif
 }
 
 /* as ADX_DecodeMono2 for two channels, whose blocks alternate, left first.
@@ -109,6 +171,98 @@ Sint32 ADX_DecodeMono2(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf, Sint16 *delay,
 Sint32 ADX_DecodeSte2(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl, Sint16 *delayl,
                       Sint16 *obufr, Sint16 *delayr, Sint16 k0, Sint16 k1)
 {
+#ifdef NONMATCHING
+    /* faster: mark the input pointer __restrict so GCC keeps filter state and
+     * code_step in registers across PCM stores */
+    {
+        const Sint8 *__restrict in = ibuf;
+        Sint16 *outl = obufl;
+        Sint16 *outr = obufr;
+        int newer_l = delayl[0];
+        int older_l = delayl[1];
+        int newer_r = delayr[0];
+        int older_r = delayr[1];
+        int pairs = nblk / 2;
+        int blk;
+
+        for (blk = 0; blk < pairs; blk++) {
+            Uint16 scale;
+            int gain;
+            int i;
+
+            scale = adx_read_scale((const Uint8 *)in);
+            if (scale & SCALE_END) {
+                return blk * 2;
+            }
+            gain = (scale & SCALE_MASK) + 1;
+            in += 2;
+            for (i = 0; i < BLOCK_CODES; i += 2) {
+                int code = *in++;
+                int x;
+
+                x = (gain * (code >> 4)) +
+                    (((k0 * newer_l) + (k1 * older_l)) >> 12);
+                if (x > SAMPLE_MAX) {
+                    x = SAMPLE_MAX;
+                } else if (x < SAMPLE_MIN) {
+                    x = SAMPLE_MIN;
+                }
+                *outl++ = (Sint16)x;
+                older_l = newer_l;
+                newer_l = x;
+
+                x = (((k0 * newer_l) + (k1 * older_l)) >> 12) +
+                    (gain * code_step[code & 15]);
+                if (x > SAMPLE_MAX) {
+                    x = SAMPLE_MAX;
+                } else if (x < SAMPLE_MIN) {
+                    x = SAMPLE_MIN;
+                }
+                *outl++ = (Sint16)x;
+                older_l = newer_l;
+                newer_l = x;
+            }
+
+            scale = adx_read_scale((const Uint8 *)in);
+            if (scale & SCALE_END) {
+                return (blk * 2) + 1;
+            }
+            gain = (scale & SCALE_MASK) + 1;
+            in += 2;
+            for (i = 0; i < BLOCK_CODES; i += 2) {
+                int code = *in++;
+                int x;
+
+                x = (gain * (code >> 4)) +
+                    (((k0 * newer_r) + (k1 * older_r)) >> 12);
+                if (x > SAMPLE_MAX) {
+                    x = SAMPLE_MAX;
+                } else if (x < SAMPLE_MIN) {
+                    x = SAMPLE_MIN;
+                }
+                *outr++ = (Sint16)x;
+                older_r = newer_r;
+                newer_r = x;
+
+                x = (((k0 * newer_r) + (k1 * older_r)) >> 12) +
+                    (gain * code_step[code & 15]);
+                if (x > SAMPLE_MAX) {
+                    x = SAMPLE_MAX;
+                } else if (x < SAMPLE_MIN) {
+                    x = SAMPLE_MIN;
+                }
+                *outr++ = (Sint16)x;
+                older_r = newer_r;
+                newer_r = x;
+            }
+        }
+        delayl[0] = (Sint16)newer_l;
+        delayl[1] = (Sint16)older_l;
+        delayr[0] = (Sint16)newer_r;
+        delayr[1] = (Sint16)older_r;
+        return nblk;
+    }
+#else
     Sint8 *in = ibuf;
     int newer_l = delayl[0];
     int older_l = delayl[1];
@@ -215,8 +369,24 @@ Sint32 ADX_DecodeSte2(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl, Sint16 *delayl,
     delayr[0] = newer_r;
     delayr[1] = older_r;
     return nblk;
+#endif
 }
 #else
+#ifdef NONMATCHING
+/* saturate a Q16 float sample to 16-bit signed PCM before casting to int,
+ * matching SH-4 FTRC saturation without undefined overflow */
+static inline Sint16 adx_q16_to_pcm(Float x)
+{
+    if (x >= 2147483648.0F) {
+        return 32767;
+    }
+    if (x <= -2147483648.0F) {
+        return -32768;
+    }
+    return (Sint16)((int)x >> 16);
+}
+#endif
+
 /* decode up to nblk blocks at ibuf into BLOCK_CODES samples each at obuf,
  * stopping at a block whose scale has SCALE_END, as ADX_DecodeSteFloat does
  * for one channel. returns the blocks decoded. delay holds the last two
@@ -224,6 +394,51 @@ Sint32 ADX_DecodeSte2(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl, Sint16 *delayl,
 Sint32 ADX_DecodeMono2(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf, Sint16 *delay,
                        Sint16 k0, Sint16 k1)
 {
+#ifdef NONMATCHING
+    /* faster: index the 64-byte (2-cache-line) AdxQtblFloat[16] table by
+     * nibble instead of thrashing 2 KB (64 cache lines) of D-cache across
+     * AdxQtblFloat0[256] and AdxQtblFloat1[256], and mark decode pointers
+     * __restrict so GCC keeps state in registers across PCM stores */
+    {
+        const Uint8 *__restrict in = (const Uint8 *)ibuf;
+        Sint16 *__restrict out = obuf;
+        const Float *__restrict qtbl = AdxQtblFloat;
+        Float newer = (Float)delay[0] * 65536.0F;
+        Float older = (Float)delay[1] * 65536.0F;
+        Float c0 = (Float)k0 * (1.0F / 4096.0F);
+        Float c1 = (Float)k1 * (1.0F / 4096.0F);
+        int blk;
+
+        for (blk = 0; blk < nblk; blk++) {
+            Uint16 scale = adx_read_scale(in);
+            Float gain;
+            int i;
+
+            if (scale & SCALE_END) {
+                return blk;
+            }
+            gain = (Float)((scale & SCALE_MASK) + 1);
+            in += 2;
+            for (i = 0; i < BLOCK_CODES; i += 2) {
+                Uint32 code = *in++;
+                Float x;
+
+                x = (c0 * newer) + (c1 * older) + (gain * qtbl[code >> 4]);
+                older = newer;
+                newer = x;
+                *out++ = adx_q16_to_pcm(x);
+
+                x = (c0 * newer) + (c1 * older) + (gain * qtbl[code & 15]);
+                older = newer;
+                newer = x;
+                *out++ = adx_q16_to_pcm(x);
+            }
+        }
+        delay[0] = adx_q16_to_pcm(newer);
+        delay[1] = adx_q16_to_pcm(older);
+        return nblk;
+    }
+#else
     /* @hack spelling: the locals declared in this order, as SA2's
      * ADX_DecodeMonoFloat declares them */
     Uint8 *in;
@@ -275,5 +490,6 @@ Sint32 ADX_DecodeMono2(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf, Sint16 *delay,
     delay[0] = (int)newer >> 16;
     delay[1] = (int)older >> 16;
     return nblk;
+#endif
 }
 #endif

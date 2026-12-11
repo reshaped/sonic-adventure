@@ -22,16 +22,15 @@
  * has its macro only where a source compiles for speed. at -Os GCC calls the
  * XMTRX load out of line, so there the macro would add bytes.
  *
- * njMultiMatrix, njSetMatrix, njGetMatrix and njUnitMatrix have no helper.
- * njCalcVector and the rotations have none either, nor have njOuterProduct,
- * njSubVector and njAddVector. a C call reaches the body in engine/dc/ninja,
- * which make dc compiles in place of the shipped one. a helper of
- * njCalcVector would add over 30 bytes a call, on average, to save the call.
- * a helper of njGetMatrix would inline SH4ZAM's unaligned store, with its
- * alignment test and both ways to store. a helper of njMultiMatrix,
- * njSetMatrix or njUnitMatrix would inline an XMTRX entry where a call passes
- * NULL first. njMultiMatrix's and njSetMatrix's entries test the alignment
- * too.
+ * njMultiMatrix, njSetMatrix and njGetMatrix have no helper. a C call reaches
+ * the body in engine/dc/ninja, which make dc compiles in place of the shipped
+ * one. a helper of njGetMatrix would inline SH4ZAM's unaligned store, with its
+ * alignment test and both ways to store. a helper of njMultiMatrix or
+ * njSetMatrix would inline an XMTRX entry where a call passes NULL first and
+ * test the alignment too. njUnitMatrix, njCalcVector, njRotateX, njRotateY,
+ * njRotateZ, njAddVector, njSubVector, njOuterProduct and njDistanceP2P inline
+ * through macros below so overlays skip cross-image calls and discarding
+ * callers dead-code-eliminate unused square roots.
  *
  * SH4ZAM's XMTRX product, and its turns of XMTRX by three angles at once or
  * about an axis, end on one FRCHG, which flips FPSCR's FR. GCC's code names no
@@ -182,6 +181,18 @@ ZAM_ASSERT_COMPATIBLE(njPopMatrix);
 #define njPopMatrix(n) zam_njPopMatrix(n)
 #endif
 
+/* faster: inline NULL-matrix identity init directly into callers; non-NULL
+ * matrices stay out of line to avoid bloating callers with 64-byte copies */
+ALWAYS_INLINE void zam_njUnitMatrix(NJS_MATRIX *m)
+{
+    if (m == NULL) {
+        shz_xmtrx_init_identity();
+    } else {
+        (njUnitMatrix)(m);
+    }
+}
+ZAM_ASSERT_COMPATIBLE(njUnitMatrix);
+
 /* with m in memory, the shipped body runs four FIPRs. each takes
  * (x, y, z, 1) first and a column of m second. SH4ZAM's transform of that
  * vector by m orders them the same way. the helper calls the SH-4 back end's
@@ -253,6 +264,36 @@ ALWAYS_INLINE void zam_njCalcPoint(NJS_MATRIX *m, NJS_POINT3 *ps,
 ZAM_ASSERT_COMPATIBLE(njCalcPoint);
 #define njCalcPoint(m, ps, pd) zam_njCalcPoint(m, ps, pd)
 
+/* faster: inline XMTRX vector transform directly into callers; non-NULL
+ * matrices stay out of line */
+ALWAYS_INLINE void zam_njCalcVector(NJS_MATRIX *m, NJS_VECTOR *vs,
+                                    NJS_VECTOR *vd)
+{
+    if (m == NULL) {
+        shz_vec3_t out = shz_xmtrx_transform_vec4(zam_load_vec4(vs, 0.0F)).xyz;
+
+        if (_nj_matrix_flag_) {
+            out = shz_vec3_normalize_safe(out);
+        }
+        zam_store_vec3(vd, out);
+    } else {
+        (njCalcVector)(m, vs, vd);
+    }
+}
+ZAM_ASSERT_COMPATIBLE(njCalcVector);
+
+ALWAYS_INLINE void zam_njAddVector(NJS_VECTOR *vd, NJS_VECTOR *vs)
+{
+    zam_store_vec3(vd, shz_vec3_add(zam_load_vec3(vs), zam_load_vec3(vd)));
+}
+ZAM_ASSERT_COMPATIBLE(njAddVector);
+
+ALWAYS_INLINE void zam_njSubVector(NJS_VECTOR *vd, NJS_VECTOR *vs)
+{
+    zam_store_vec3(vd, shz_vec3_sub(zam_load_vec3(vd), zam_load_vec3(vs)));
+}
+ZAM_ASSERT_COMPATIBLE(njSubVector);
+
 /* the helper reads m[12] to m[14] as Floats. at -Os, GCC would copy them as
  * one shz_vec3_t through the stack, by two calls of libgcc's __movmemSI12_i4.
  * it would do so in a caller whose *p stays in memory */
@@ -287,6 +328,28 @@ ALWAYS_INLINE Float zam_njScalor2(NJS_VECTOR *v)
 }
 ZAM_ASSERT_COMPATIBLE(njScalor2);
 #define njScalor2(v) zam_njScalor2(v)
+
+/* faster: inline cross product lets callers that discard the returned length
+ * dead-code-eliminate the FIPR and FSQRT completely */
+ALWAYS_INLINE Float zam_njOuterProduct(NJS_VECTOR *v1, NJS_VECTOR *v2,
+                                       NJS_VECTOR *ov)
+{
+    shz_vec3_t out = shz_vec3_cross(zam_load_vec3(v1), zam_load_vec3(v2));
+
+    zam_store_vec3(ov, out);
+    return shz_sqrtf_sh4(shz_vec3_magnitude_sqr(out));
+}
+ZAM_ASSERT_COMPATIBLE(njOuterProduct);
+#define njOuterProduct(v1, v2, ov) zam_njOuterProduct(v1, v2, ov)
+
+/* faster: inline FIPR squared distance with FSQRT */
+ALWAYS_INLINE Float zam_njDistanceP2P(NJS_POINT3 *p1, NJS_POINT3 *p2)
+{
+    return shz_sqrtf_sh4(
+        shz_vec3_distance_sqr(zam_load_vec3(p1), zam_load_vec3(p2)));
+}
+ZAM_ASSERT_COMPATIBLE(njDistanceP2P);
+#define njDistanceP2P(p1, p2) zam_njDistanceP2P(p1, p2)
 
 /* the length returned is the squared length times FSRRA's 1 / sqrt of it, as
  * the shipped body computes it */
@@ -383,6 +446,48 @@ ALWAYS_INLINE void zam_turn(enum zam_axis axis, Angle ang)
         break;
     }
 }
+
+/* faster: inline XMTRX single-axis turns directly into callers; non-NULL
+ * matrices call out-of-line implementations in engine/dc/ninja/ */
+ALWAYS_INLINE void zam_njRotateX(NJS_MATRIX *m, Angle ang)
+{
+    if (m == NULL) {
+        zam_turn(ZAM_X, ang);
+    } else {
+        (njRotateX)(m, ang);
+    }
+}
+ZAM_ASSERT_COMPATIBLE(njRotateX);
+
+ALWAYS_INLINE void zam_njRotateY(NJS_MATRIX *m, Angle ang)
+{
+    if (m == NULL) {
+        zam_turn(ZAM_Y, ang);
+    } else {
+        (njRotateY)(m, ang);
+    }
+}
+ZAM_ASSERT_COMPATIBLE(njRotateY);
+
+ALWAYS_INLINE void zam_njRotateZ(NJS_MATRIX *m, Angle ang)
+{
+    if (m == NULL) {
+        zam_turn(ZAM_Z, ang);
+    } else {
+        (njRotateZ)(m, ang);
+    }
+}
+ZAM_ASSERT_COMPATIBLE(njRotateZ);
+
+#ifndef NINJA_ZAM_OUT_OF_LINE
+#define njUnitMatrix(m) zam_njUnitMatrix(m)
+#define njCalcVector(m, vs, vd) zam_njCalcVector(m, vs, vd)
+#define njAddVector(vd, vs) zam_njAddVector(vd, vs)
+#define njSubVector(vd, vs) zam_njSubVector(vd, vs)
+#define njRotateX(m, ang) zam_njRotateX(m, ang)
+#define njRotateY(m, ang) zam_njRotateY(m, ang)
+#define njRotateZ(m, ang) zam_njRotateZ(m, ang)
+#endif
 
 /* m = R * m, as the shipped bodies turn a matrix in memory. m's two rows the
  * turn changes stand in for XMTRX's columns of the same numbers. the helper

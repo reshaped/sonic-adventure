@@ -108,7 +108,12 @@ Uint8 *adxb_ParseAiffHeader(Uint8 *hdr, Sint32 *sfreq, Sint32 *nch, Sint32 *bps,
     Uint8 *end;
     Sint32 form;
     /* @bug uninitialized: a header without SSND returns data unset */
+#ifdef NONMATCHING
+    /* initialize data to satisfy -Werror=maybe-uninitialized under GCC */
+    Uint8 *data = NULL;
+#else
     Uint8 *data;
+#endif
     Sint32 fsize;
     Sint32 id;
     Sint32 csize;
