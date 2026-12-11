@@ -1617,8 +1617,27 @@ static void rewind_forget(const struct task *task)
  * deleted. it is null too once a candidate's draw found its pose unmoved, so
  * that present_record sends the candidate's next model to keep_step, where
  * its watch sees it */
+Int present_record_models;
 static struct task *first_task;
 static Uint32 *first_mark;
+
+/* TRUE where the pass draws task by its callback: it has one, and it isn't
+ * its step. else the pass replays the draws its step made on step 0. it
+ * stays in line: present_record's test of it runs at each model a step
+ * draws, and a call would cost that test a save of its registers */
+static inline __attribute__((always_inline)) int
+callback_draws(const struct task *task)
+{
+    return task->draw != NULL && task->draw != task->step;
+}
+
+static inline void sync_record_models(void)
+{
+    present_record_models =
+        !frame_redrawing && keeping != KEEP_NONE &&
+        (present_task != first_task || present_task == NULL ||
+         !callback_draws(present_task));
+}
 
 /* mark task DREW_FIRST for a draw its step made on step 0, and make it
  * first_task. it stays out of line, so that keep_step keeps the present kernel
@@ -1637,6 +1656,7 @@ static void marks_first(struct task *task)
     if (watching != NULL && watch_drew(task)) {
         first_task = NULL;
     }
+    sync_record_models();
 }
 
 /* TRUE where matrices a and b have the same bits. it compares words, where
@@ -1946,16 +1966,6 @@ static void keep_flat(struct flats *flats, enum present_kind kind,
         memcpy(to, what, words * sizeof(Uint32));
     }
     state_get(&keep->state);
-}
-
-/* TRUE where the pass draws task by its callback: it has one, and it isn't
- * its step. else the pass replays the draws its step made on step 0. it
- * stays in line: present_record's test of it runs at each model a step
- * draws, and a call would cost that test a save of its registers */
-static inline __attribute__((always_inline)) int
-callback_draws(const struct task *task)
-{
-    return task->draw != NULL && task->draw != task->step;
 }
 
 /* keep present_record's draw for a picture to come, and mark its task */
@@ -2270,6 +2280,7 @@ void present_forget(struct task *task)
     }
     if (task == first_task) {
         first_task = NULL;
+        sync_record_models();
     }
     /* a sprite the task's step drew on step 1 between present_untimed's
      * begin and end stands for its step 0 draws of that kind, as its marks
@@ -3023,6 +3034,7 @@ void present_run(struct task *task, void (*step)(struct task *task))
     present_wide(anchor, cover);
     present_task = task;
     if (keeping == KEEP_FIRST && frame_step == 0) {
+        present_record_models = TRUE;
         /* no watch takes a task with no callback, which so runs its step by
          * step_measured, in the present kernel */
         if (callback_draws(task)) {
@@ -3030,6 +3042,7 @@ void present_run(struct task *task, void (*step)(struct task *task))
         } else {
             step_measured(task, step);
         }
+        present_record_models = TRUE;
     } else if (rewinding) {
         step_later(task, step);
     } else {
@@ -3603,7 +3616,7 @@ static Uint32 first_room(void)
  * margin it can miss the middle vsync. Kamui keeps a render's start as TCNT0,
  * which counts down as syTmrGetCount counts up. its complement is the start on
  * syTmrGetCount's clock */
-static int pvr_fits(Uint32 first)
+static int pvr_fits(void)
 {
     Uint32 started = ~kmiIntStatisticData.render_start;
     Uint32 length = kmiIntStatisticData.render_time;
@@ -3613,8 +3626,7 @@ static int pvr_fits(Uint32 first)
             VSYNC_COUNTS) {
         return FALSE;
     }
-    return first + kmiIntStatisticData.ta_time <= VSYNC_COUNTS &&
-           length + RENDER_ROOM <= VSYNC_COUNTS;
+    return length + RENDER_ROOM <= VSYNC_COUNTS;
 }
 
 /* TRUE where this frame fits with ENGAGE_ROOM to spare. step 0's tests took
@@ -3697,17 +3709,19 @@ void present_step(void)
     } else {
         room = first_room();
     }
-    first_fits = step0_cost + room <= VSYNC_COUNTS;
-    render_fits = pvr_fits(step0_cost + room);
-    /* pvr_fits tests step 0's time with the first picture's room, so
-     * spare_fits needs no first_fits test */
-    spare_fits = pvr_fits(step0_cost + ENGAGE_ROOM + room) &&
-                 second_fits(step0_cost + ENGAGE_ROOM);
+    first_fits =
+        step0_cost + room + kmiIntStatisticData.ta_time <= VSYNC_COUNTS;
+    render_fits = pvr_fits();
+    spare_fits =
+        step0_cost + ENGAGE_ROOM + room + kmiIntStatisticData.ta_time <=
+            VSYNC_COUNTS &&
+        render_fits && second_fits(step0_cost + ENGAGE_ROOM);
     second_short = first_fits && render_fits && !second_fits(step0_cost);
     bitmap_waits = texture_queue_count != 0;
     frame_split = FALSE;
     keeping = KEEP_NONE;
     first_task = NULL;
+    sync_record_models();
     /* a bitmap step 0 queued uploads at the frame's end, as at 30 fps. a frame
      * with one waiting so shows one picture. where the last frame's first
      * picture held, this frame shows its first at the middle vsync. one
@@ -3735,6 +3749,7 @@ void present_step(void)
     rewinding = frame_split && rewinds_used != 0;
     if (planned) {
         keeping = KEEP_LATER;
+        sync_record_models();
     }
     step1_start = syTmrGetCount();
 }
@@ -3798,6 +3813,7 @@ void present_second(void)
     /* the pass draws as SEGA's pause does, at frame_step 0, where the draws'
      * tests let them draw */
     frame_redrawing = TRUE;
+    present_record_models = FALSE;
     frame_step = 0;
     ninja_save();
     if (halfway) {
@@ -3834,6 +3850,7 @@ void present_second(void)
     frame_step = step;
     _rnext = rnext;
     frame_redrawing = FALSE;
+    sync_record_models();
     end = syTmrGetCount();
     overlay_mark(MARK_PASS_END);
     pass_cost = end - start;
@@ -4115,6 +4132,7 @@ void present_end(int late)
         memset(named, 0, sizeof(named));
     }
     keeping = KEEP_NONE;
+    sync_record_models();
     holding = dropped;
     dropped = DROP_NONE;
     if (!stage_ran) {
@@ -4199,5 +4217,6 @@ void present_end(int late)
     if (planned) {
         keeping = KEEP_FIRST;
     }
+    sync_record_models();
 }
 #endif
