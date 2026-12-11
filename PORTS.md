@@ -124,7 +124,7 @@ Because GCC does not understand `@asm abi` contracts or host-register assumption
 
 ## SH4ZAM and the runtime
 
-**Pin and policy.** Make fetches [SH4ZAM at `4fb8aa0`](https://github.com/gyrovorbis/sh4zam/tree/4fb8aa074384826069528b5c767720c008f88c80) (v0.11.0 plus the `shz_vec3_dot3` stale-`FR3` fix, [#97](https://github.com/gyrovorbis/sh4zam/pull/97), and post-release [`AGENTS.md`](https://github.com/gyrovorbis/sh4zam/blob/4fb8aa074384826069528b5c767720c008f88c80/AGENTS.md)), verified against `tools/SHA256SUMS` while preserving timestamps on unchanged files. SH4ZAM's C builds under `GCC_SH4ZAM_FLAGS` (`-ffast-math -ffp-contract=fast -mno-ieee`) without `-fpack-struct=4` or the float pass.
+**Pin and policy.** Make fetches [SH4ZAM at `1707a39`](https://github.com/gyrovorbis/sh4zam/tree/1707a39701429066c6eb5787d2dbe6670be27cb6) (v0.11.0 plus YZX Euler rotations, `shz_fipr()`, `shz_vec3_dot3` stale-`FR3` fix, and scalar/complex FMA optimizations), verified against `tools/SHA256SUMS` while preserving timestamps on unchanged files. SH4ZAM's C builds under `GCC_SH4ZAM_FLAGS` (`-ffast-math -ffp-contract=fast -mno-ieee`) without `-fpack-struct=4` or the float pass.
 
 Use SH4ZAM wherever it provides a fitting routine; don't replace it with custom code unless a hardware benchmark or link-size constraint justifies it. Approximations are allowed in play and rendering code when accuracy and preconditions hold ([Numbers](ENGINE.md#numbers)), with error bounds and consumers documented. Raise missing routines upstream.
 
