@@ -130,13 +130,9 @@ SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
 }
 
 /* the SDK's server runs in the vertical blank's interrupt, where AICAflow's
- * locked calls can't: aicaflow_sound_frame does the work, and this only
- * moves the streams' data on */
+ * locked calls can't: aicaflow_sound_frame does the work */
 SDE_ERR afx_sdSysServer(void)
 {
-    if (started) {
-        afx_mw_poll();
-    }
     return SDE_ERR_NOTHING;
 }
 

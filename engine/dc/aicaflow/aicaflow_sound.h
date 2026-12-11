@@ -58,8 +58,6 @@ extern struct afx_fx_counts afx_fx_counts;
 
 /* the sound ports' part of aicaflow_sound_frame */
 void afx_mw_server(void);
-/* the sound ports' part of the vertical blank (afx_sdSysServer) */
-void afx_mw_poll(void);
 /* the main loop's part, once a frame, outside any interrupt: AICAflow's
  * reports, and the streams' starts, stops, levels and staged data */
 void aicaflow_sound_frame(void);

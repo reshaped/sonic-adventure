@@ -28,13 +28,7 @@
  * lock (open, start, stop, close and the levels) may wait for AICAflow's
  * interrupt, so they run in afx_mw_server, from the main loop or the
  * movie's with interrupts open, while live keeps the renderer off that
- * stream.
- *
- * one DMA channel moves every stream's data to its ring, and a stream that
- * finds it busy tries again only at its next call. the music's transfer from
- * ADX's server still runs while a voice's write and afx_mw_server's poll
- * come, so afx_mw_poll moves the streams' data on again in the vertical
- * blank, at the frame's end */
+ * stream */
 #include <engine/dc/aicaflow/aicaflow_sound.h>
 
 #include <aicaflow/stream.h>
@@ -66,9 +60,6 @@
  * start counts as early: the stream ran dry before the renderer had fed it,
  * not at its data's end */
 #define EARLY_PASSES 20
-/* the longest a start waits for its data to reach the ring, in the timer's
- * 1.28 microsecond counts: 4 ms */
-#define START_WAIT 3125
 
 struct MwSnd {
     /* TRUE from mwSndOpenPort until afx_mw_server has cleaned up after
@@ -122,8 +113,6 @@ struct MwSnd {
 };
 
 static MwSnd ports[PORTS];
-/* TRUE while afx_mw_server runs, which keeps afx_mw_poll off the streams */
-static volatile Bool serving;
 #ifdef AICAFLOW_REPORT
 struct afx_mw_counts afx_mw_counts;
 #endif
@@ -535,24 +524,8 @@ static void set_levels(MwSnd *snd)
     }
 }
 
-/* move snd's staged data to its ring, waiting out another stream's transfer
- * for START_WAIT at most */
-static void settle(MwSnd *snd)
-{
-    Uint32 begin = syTmrGetCount();
-    Sint32 mask;
-    int pending;
-
-    do {
-        mask = held();
-        pending = afx_stream_poll(snd->stream);
-        set_imask(mask);
-    } while (pending > 0 &&
-             syTmrDiffCount(begin, syTmrGetCount()) < START_WAIT);
-}
-
 /* start the stream with what the rings hold from offset 0, as a play of the
- * hardware's ring did, once that is in the stream's ring */
+ * hardware's ring did */
 static void start(MwSnd *snd)
 {
     Sint32 mask;
@@ -570,7 +543,6 @@ static void start(MwSnd *snd)
     snd->resync = -1;
     send(snd);
     set_imask(mask);
-    settle(snd);
     if (afx_stream_start(snd->stream) != 0) {
         return;
     }
@@ -595,7 +567,6 @@ void afx_mw_server(void)
     Sint32 i;
     Sint32 ch;
 
-    serving = TRUE;
     for (i = 0; i < PORTS; i++) {
         MwSnd *snd = &ports[i];
 
@@ -648,24 +619,4 @@ void afx_mw_server(void)
         }
         set_imask(mask);
     }
-    serving = FALSE;
-}
-
-/* the vertical blank's part, at the frame's end: move the streams' staged
- * data on, unless afx_mw_server is in the middle of its calls */
-void afx_mw_poll(void)
-{
-    Sint32 mask;
-    Sint32 i;
-
-    if (serving) {
-        return;
-    }
-    mask = held();
-    for (i = 0; i < PORTS; i++) {
-        if (ports[i].started) {
-            afx_stream_poll(ports[i].stream);
-        }
-    }
-    set_imask(mask);
 }
