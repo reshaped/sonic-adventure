@@ -2609,17 +2609,42 @@ static void e102_draw(struct task *task)
     Bool (*push)(NJS_MATRIX *matrix);
     void (*calc_vector)(NJS_MATRIX *matrix, NJS_VECTOR *from, NJS_VECTOR *to);
 #ifdef NONMATCHING
-    /* the split frame's second picture draws from a copy of his own record,
-     * so that the cannon's turn, the draws left to aim and the phases of his
-     * glow and bob stay as his steps left them */
+    /* the split frame's second picture draws from a copy of his own record
+     * and keeps any gun-mount swap temporary without advancing the weld
+     * topology revision */
     struct e102 copy;
+    NJS_OBJECT *saved_gun = NULL;
+    NJS_OBJECT *saved_shot_gun = NULL;
+    NJS_OBJECT *saved_weld_a = NULL;
 
     if (frame_redrawing) {
         copy = *e102;
         e102 = &copy;
+        saved_gun = e102_gun_mount->sibling;
+        saved_shot_gun = e102_shot_gun_mount.sibling;
+        saved_weld_a = e102_welds[0].object_a;
     }
 #endif
 
+#ifdef NONMATCHING
+    /* faster: track rig topology changes for weld absent-node caching (only on
+     * live draws; redraws keep the swap temporary and restore below) */
+    if (frame_redrawing) {
+        if (record->upgrades & PLAYER_E102_LASER) {
+            e102_gun_mount->sibling = &e102_laser_gun;
+            e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
+        } else {
+            e102_gun_mount->sibling = &e102_plain_gun;
+            e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
+        }
+    } else if (record->upgrades & PLAYER_E102_LASER) {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_laser_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
+    } else {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_plain_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
+    }
+#else
     if (record->upgrades & PLAYER_E102_LASER) {
         e102_gun_mount->sibling = &e102_laser_gun;
         e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
@@ -2627,6 +2652,7 @@ static void e102_draw(struct task *task)
         e102_gun_mount->sibling = &e102_plain_gun;
         e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
     }
+#endif
     e102_welds[0].object_a = e102_gun_mount->sibling->child;
     draw_set_palette(DRAW_PLAYER_PALETTE);
     action = record->anim.action;
@@ -2874,6 +2900,13 @@ static void e102_draw(struct task *task)
         draw_attr_restore();
     }
     draw_set_palette(0);
+#ifdef NONMATCHING
+    if (frame_redrawing) {
+        e102_gun_mount->sibling = saved_gun;
+        e102_shot_gun_mount.sibling = saved_shot_gun;
+        e102_welds[0].object_a = saved_weld_a;
+    }
+#endif
 }
 #else
 static void e102_draw(struct task *task)
@@ -2887,17 +2920,42 @@ static void e102_draw(struct task *task)
     NJS_VECTOR center;
     int action;
 #ifdef NONMATCHING
-    /* the split frame's second picture draws from a copy of his own record,
-     * so that the cannon's turn, the draws left to aim and the phases of his
-     * glow and bob stay as his steps left them */
+    /* the split frame's second picture draws from a copy of his own record
+     * and keeps any gun-mount swap temporary without advancing the weld
+     * topology revision */
     struct e102 copy;
+    NJS_OBJECT *saved_gun = NULL;
+    NJS_OBJECT *saved_shot_gun = NULL;
+    NJS_OBJECT *saved_weld_a = NULL;
 
     if (frame_redrawing) {
         copy = *e102;
         e102 = &copy;
+        saved_gun = e102_gun_mount->sibling;
+        saved_shot_gun = e102_shot_gun_mount.sibling;
+        saved_weld_a = e102_welds[0].object_a;
     }
 #endif
 
+#ifdef NONMATCHING
+    /* faster: track rig topology changes for weld absent-node caching (only on
+     * live draws; redraws keep the swap temporary and restore below) */
+    if (frame_redrawing) {
+        if (record->upgrades & PLAYER_E102_LASER) {
+            e102_gun_mount->sibling = &e102_laser_gun;
+            e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
+        } else {
+            e102_gun_mount->sibling = &e102_plain_gun;
+            e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
+        }
+    } else if (record->upgrades & PLAYER_E102_LASER) {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_laser_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
+    } else {
+        player_rig_set_link(&e102_gun_mount->sibling, &e102_plain_gun);
+        e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
+    }
+#else
     if (record->upgrades & PLAYER_E102_LASER) {
         e102_gun_mount->sibling = &e102_laser_gun;
         e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
@@ -2905,6 +2963,7 @@ static void e102_draw(struct task *task)
         e102_gun_mount->sibling = &e102_plain_gun;
         e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
     }
+#endif
     e102_welds[0].object_a = e102_gun_mount->sibling->child;
     draw_set_palette(DRAW_PLAYER_PALETTE);
     action = record->anim.action;
@@ -3156,6 +3215,13 @@ static void e102_draw(struct task *task)
     if (stage_paused()) {
         shadow_draw(work, 1.5F);
     }
+#ifdef NONMATCHING
+    if (frame_redrawing) {
+        e102_gun_mount->sibling = saved_gun;
+        e102_shot_gun_mount.sibling = saved_shot_gun;
+        e102_welds[0].object_a = saved_weld_a;
+    }
+#endif
 }
 #endif
 

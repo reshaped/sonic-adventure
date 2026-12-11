@@ -853,10 +853,143 @@ static Bool sphere_holds_player(struct camera_collision *collision)
     return FALSE;
 }
 
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+/* faster: transform a world point into a camera collision volume's local space
+ * (inverse of T(col_pos) * Rx(col_ang_x) * Ry(col_ang_y)) using direct 1D
+ * shz_vec3_rotate_*_u16 calls instead of building and inverting a 4x4 matrix */
+static inline shz_vec3_t
+camera_to_collision_local(const struct camera_collision *collision,
+                          const NJS_POINT3 *p)
+{
+    shz_vec3_t v =
+        shz_vec3_sub(zam_load_vec3(p), zam_load_vec3(&collision->col_pos));
+
+    if (collision->col_ang_x != 0) {
+        v = shz_vec3_rotate_x_u16(v, (uint16_t)(-collision->col_ang_x));
+    }
+    if (collision->col_ang_y != 0) {
+        v = shz_vec3_rotate_y_u16(v, (uint16_t)(-collision->col_ang_y));
+    }
+    return v;
+}
+
+static inline shz_vec3_t
+camera_from_collision_local(const struct camera_collision *collision,
+                            shz_vec3_t v)
+{
+    if (collision->col_ang_y != 0) {
+        v = shz_vec3_rotate_y_u16(v, (uint16_t)collision->col_ang_y);
+    }
+    if (collision->col_ang_x != 0) {
+        v = shz_vec3_rotate_x_u16(v, (uint16_t)collision->col_ang_x);
+    }
+    return shz_vec3_add(v, zam_load_vec3(&collision->col_pos));
+}
+#endif
+#endif
+
 /* whether player 0, at TEST_HEIGHT, crossed the plane between the last two
  * steps, within its width and height */
 static Bool plane_crossed_by_player(struct camera_collision *collision)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: rotate both history samples into the plane's local frame with
+     * shz_vec3_rotate_*_u16 instead of building and inverting a stack matrix,
+     * rejecting same-side and coplanar segments before njDistanceL2PL */
+    NJS_POINT3 before;
+    NJS_POINT3 after;
+    NJS_POINT3 hit;
+    NJS_LINE line;
+    Float sx = collision->col_scl.x;
+    Float sy = collision->col_scl.y;
+
+    player_get_history(0, 1, &after, NULL);
+    player_get_history(0, 2, &before, NULL);
+    after.y += TEST_HEIGHT;
+    before.y += TEST_HEIGHT;
+    zam_store_vec3(&before, camera_to_collision_local(collision, &before));
+    zam_store_vec3(&after, camera_to_collision_local(collision, &after));
+    if ((before.z < 0.0F && after.z < 0.0F) ||
+        (before.z > 0.0F && after.z > 0.0F) ||
+        (before.z == 0.0F && after.z == 0.0F)) {
+        return FALSE;
+    }
+    line.px = before.x;
+    line.py = before.y;
+    line.pz = before.z;
+    line.vx = after.x - before.x;
+    line.vy = after.y - before.y;
+    line.vz = after.z - before.z;
+    njDistanceL2PL(&line, &collision_plane, &hit);
+    if (hit.x > sx || hit.x < -sx || hit.y > sy || hit.y < -sy) {
+        return FALSE;
+    }
+    return TRUE;
+#else
+    NJS_MATRIX matrix;
+    NJS_POINT3 point;
+    NJS_POINT3 before;
+    NJS_POINT3 after;
+    NJS_POINT3 hit;
+    NJS_LINE line;
+    Float x = collision->col_pos.x;
+    Float y = collision->col_pos.y;
+    Float z = collision->col_pos.z;
+    Float sx = collision->col_scl.x;
+    Float sy = collision->col_scl.y;
+    Float dx = x - player_work[0]->pos.x;
+    Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
+    Float dz = z - player_work[0]->pos.z;
+    Float distance = (dx * dx) + (dy * dy) + (dz * dz);
+    Float range = (sx * sx) + (sy * sy);
+    Angle ang;
+
+    if (distance > range) {
+        return FALSE;
+    }
+    player_get_history(0, 1, &after, NULL);
+    player_get_history(0, 2, &before, NULL);
+    after.y += TEST_HEIGHT;
+    before.y += TEST_HEIGHT;
+    njUnitMatrix(&matrix);
+    njTranslate(&matrix, x, y, z);
+    TURN_MATRIX_VIA(njRotateX, &matrix, collision->col_ang_x, ang);
+    TURN_MATRIX_VIA(njRotateY, &matrix, collision->col_ang_y, ang);
+    njInvertMatrix(&matrix);
+    njCalcPoint(&matrix, &before, &point);
+    before = point;
+    njCalcPoint(&matrix, &after, &point);
+    after = point;
+    if (before.z < 0.0F && after.z < 0.0F) {
+        return FALSE;
+    }
+    if (before.z > 0.0F && after.z > 0.0F) {
+        return FALSE;
+    }
+    line.px = before.x;
+    line.py = before.y;
+    line.pz = before.z;
+    line.vx = after.x - before.x;
+    line.vy = after.y - before.y;
+    line.vz = after.z - before.z;
+    njDistanceL2PL(&line, &collision_plane, &hit);
+    if (hit.x > sx) {
+        return FALSE;
+    }
+    if (hit.x < -sx) {
+        return FALSE;
+    }
+    if (hit.y > sy) {
+        return FALSE;
+    }
+    if (hit.y < -sy) {
+        return FALSE;
+    }
+    return TRUE;
+#endif
+#else
     NJS_MATRIX matrix;
     NJS_POINT3 point;
     NJS_POINT3 before;
@@ -920,11 +1053,95 @@ static Bool plane_crossed_by_player(struct camera_collision *collision)
         return FALSE;
     }
     return TRUE;
+#endif
 }
 
 /* whether player 0, at TEST_HEIGHT, is in the block */
 static Bool block_holds_player(struct camera_collision *collision)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: rotate into the block's local frame with shz_vec3_rotate_*_u16
+     * instead of building and inverting a stack matrix */
+    NJS_POINT3 point;
+    shz_vec3_t local;
+    Float x = collision->col_pos.x;
+    Float y = collision->col_pos.y;
+    Float z = collision->col_pos.z;
+    Float sx = collision->col_scl.x;
+    Float sy = collision->col_scl.y;
+    Float sz = collision->col_scl.z;
+    Float dx;
+    Float dy;
+    Float dz;
+    Float distance;
+    Float range;
+
+    player_get_history(0, 1, &point, NULL);
+    point.y += TEST_HEIGHT;
+    dx = x - point.x;
+    dy = y - point.y;
+    dz = z - point.z;
+    distance = (dx * dx) + (dy * dy) + (dz * dz);
+    range = (sx * sx) + (sy * sy) + (sz * sz);
+    if (distance > range) {
+        return FALSE;
+    }
+    local = camera_to_collision_local(collision, &point);
+    if (local.x > sx || local.x < -sx || local.y > sy || local.y < -sy ||
+        local.z > sz || local.z < -sz) {
+        return FALSE;
+    }
+    return TRUE;
+#else
+    NJS_MATRIX matrix;
+    NJS_POINT3 local;
+    NJS_POINT3 point;
+    Float x = collision->col_pos.x;
+    Float y = collision->col_pos.y;
+    Float z = collision->col_pos.z;
+    Float sx = collision->col_scl.x;
+    Float sy = collision->col_scl.y;
+    Float sz = collision->col_scl.z;
+    Float dx = x - player_work[0]->pos.x;
+    Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
+    Float dz = z - player_work[0]->pos.z;
+    Float distance = (dx * dx) + (dy * dy) + (dz * dz);
+    Float range = (sx * sx) + (sy * sy) + (sz * sz);
+    Angle ang;
+
+    if (distance > range) {
+        return FALSE;
+    }
+    player_get_history(0, 1, &point, NULL);
+    point.y += TEST_HEIGHT;
+    njUnitMatrix(&matrix);
+    njTranslate(&matrix, x, y, z);
+    TURN_MATRIX_VIA(njRotateX, &matrix, collision->col_ang_x, ang);
+    TURN_MATRIX_VIA(njRotateY, &matrix, collision->col_ang_y, ang);
+    njInvertMatrix(&matrix);
+    njCalcPoint(&matrix, &point, &local);
+    if (local.x > sx) {
+        return FALSE;
+    }
+    if (local.x < -sx) {
+        return FALSE;
+    }
+    if (local.y > sy) {
+        return FALSE;
+    }
+    if (local.y < -sy) {
+        return FALSE;
+    }
+    if (local.z > sz) {
+        return FALSE;
+    }
+    if (local.z < -sz) {
+        return FALSE;
+    }
+    return TRUE;
+#endif
+#else
     NJS_MATRIX matrix;
     NJS_POINT3 local;
     NJS_POINT3 point;
@@ -974,6 +1191,7 @@ static Bool block_holds_player(struct camera_collision *collision)
         return FALSE;
     }
     return TRUE;
+#endif
 }
 
 /* at CAMERA_LEVEL_NORMAL, a press of one of pad_camera_buttons moves the
@@ -1448,8 +1666,14 @@ static void camera_settle_adjust(struct task_work *work, struct task_work *last)
 static void camera_note_player_still(void)
 {
     njSubVector(&camera_player_last, &player_work[0]->pos);
+#ifdef NONMATCHING
+    /* faster: compare squared lengths instead of taking a square root */
+    if (njScalor2(&camera_player_last) < STILL_MOVE * STILL_MOVE &&
+        (player_work[0]->flags & PLAYER_ON_LAND)) {
+#else
     if (njScalor(&camera_player_last) < STILL_MOVE &&
         (player_work[0]->flags & PLAYER_ON_LAND)) {
+#endif
         camera_player_still = TRUE;
     } else {
         camera_player_still = FALSE;
@@ -1628,11 +1852,28 @@ static Bool plane_blocks_move(struct camera_collision *collision,
         out[1].x = to->x - collision->dir_pos.x;
         out[1].y = to->y - collision->dir_pos.y;
         out[1].z = to->z - collision->dir_pos.z;
+#ifdef NONMATCHING
+        /* faster: compare squared distances without taking two square roots */
+        if (njScalor2(&out[0]) > njScalor2(&out[1])) {
+#else
         if (njScalor(&out[0]) > njScalor(&out[1])) {
+#endif
             return FALSE;
         }
     }
     {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: transform into the plane's local space with
+         * shz_vec3_rotate_*_u16 instead of building and inverting a matrix */
+        NJS_LINE line;
+        NJS_POINT3 before;
+        NJS_POINT3 after;
+        NJS_POINT3 hit;
+
+        zam_store_vec3(&before, camera_to_collision_local(collision, from));
+        zam_store_vec3(&after, camera_to_collision_local(collision, to));
+#else
         NJS_MATRIX matrix;
         NJS_LINE line;
         NJS_POINT3 before;
@@ -1653,6 +1894,29 @@ static Bool plane_blocks_move(struct camera_collision *collision,
         before = point;
         njCalcPoint(&matrix, &after, &point);
         after = point;
+#endif
+#else
+        NJS_MATRIX matrix;
+        NJS_LINE line;
+        NJS_POINT3 before;
+        NJS_POINT3 after;
+        NJS_POINT3 point;
+        NJS_POINT3 hit;
+        Angle ang;
+
+        before = *from;
+        after = *to;
+        njUnitMatrix(&matrix);
+        njTranslate(&matrix, collision->col_pos.x, collision->col_pos.y,
+                    collision->col_pos.z);
+        TURN_MATRIX_VIA(njRotateX, &matrix, collision->col_ang_x, ang);
+        TURN_MATRIX_VIA(njRotateY, &matrix, collision->col_ang_y, ang);
+        njInvertMatrix(&matrix);
+        njCalcPoint(&matrix, &before, &point);
+        before = point;
+        njCalcPoint(&matrix, &after, &point);
+        after = point;
+#endif
         if (before.z < 0.0F && after.z < 0.0F) {
             return FALSE;
         }
@@ -1690,6 +1954,113 @@ static Bool plane_blocks_move(struct camera_collision *collision,
 static Bool push_out_of_block(struct camera_collision *collision,
                               NJS_POINT3 *pos)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: transform to/from the block's local space with
+     * shz_vec3_rotate_*_u16 instead of two njInvertMatrix calls */
+    NJS_POINT3 local;
+    Float depth[3];
+    int axis;
+
+    zam_store_vec3(&local, camera_to_collision_local(collision, pos));
+    if ((depth[0] = njAbs(local.x)) > collision->col_scl.x) {
+        return FALSE;
+    }
+    if ((depth[1] = njAbs(local.y)) > collision->col_scl.y) {
+        return FALSE;
+    }
+    if ((depth[2] = njAbs(local.z)) > collision->col_scl.z) {
+        return FALSE;
+    }
+    depth[0] = collision->col_scl.x - depth[0];
+    depth[1] = collision->col_scl.y - depth[1];
+    depth[2] = collision->col_scl.z - depth[2];
+    axis = 0;
+    if (depth[1] < depth[0]) {
+        axis = 1;
+        if (depth[2] < depth[1]) {
+            axis = 2;
+        }
+    } else if (depth[2] < depth[0]) {
+        axis = 2;
+    }
+    switch (axis) {
+    case 0:
+        local.x = local.x > 0.0F ? collision->col_scl.x : -collision->col_scl.x;
+        break;
+    case 1:
+        local.y = local.y > 0.0F ? collision->col_scl.y : -collision->col_scl.y;
+        break;
+    case 2:
+        local.z = local.z > 0.0F ? collision->col_scl.z : -collision->col_scl.z;
+        break;
+    }
+    zam_store_vec3(
+        pos, camera_from_collision_local(collision, zam_load_vec3(&local)));
+    return TRUE;
+#else
+    NJS_MATRIX matrix;
+    NJS_POINT3 local;
+    Float depth[3];
+    Angle ang;
+    int axis;
+
+    njUnitMatrix(&matrix);
+    njTranslate(&matrix, collision->col_pos.x, collision->col_pos.y,
+                collision->col_pos.z);
+    TURN_MATRIX_VIA(njRotateX, &matrix, collision->col_ang_x, ang);
+    TURN_MATRIX_VIA(njRotateY, &matrix, collision->col_ang_y, ang);
+    njInvertMatrix(&matrix);
+    njCalcPoint(&matrix, pos, &local);
+    if ((depth[0] = njAbs(local.x)) > collision->col_scl.x) {
+        return FALSE;
+    }
+    if ((depth[1] = njAbs(local.y)) > collision->col_scl.y) {
+        return FALSE;
+    }
+    if ((depth[2] = njAbs(local.z)) > collision->col_scl.z) {
+        return FALSE;
+    }
+    depth[0] = collision->col_scl.x - depth[0];
+    depth[1] = collision->col_scl.y - depth[1];
+    depth[2] = collision->col_scl.z - depth[2];
+    axis = 0;
+    if (depth[1] < depth[0]) {
+        axis = 1;
+        if (depth[2] < depth[1]) {
+            axis = 2;
+        }
+    } else if (depth[2] < depth[0]) {
+        axis = 2;
+    }
+    switch (axis) {
+    case 0:
+        if (local.x > 0.0F) {
+            local.x = collision->col_scl.x;
+        } else {
+            local.x = -collision->col_scl.x;
+        }
+        break;
+    case 1:
+        if (local.y > 0.0F) {
+            local.y = collision->col_scl.y;
+        } else {
+            local.y = -collision->col_scl.y;
+        }
+        break;
+    case 2:
+        if (local.z > 0.0F) {
+            local.z = collision->col_scl.z;
+        } else {
+            local.z = -collision->col_scl.z;
+        }
+        break;
+    }
+    njInvertMatrix(&matrix);
+    njCalcPoint(&matrix, &local, pos);
+    return TRUE;
+#endif
+#else
     NJS_MATRIX matrix;
     NJS_POINT3 local;
     Float depth[3];
@@ -1753,6 +2124,7 @@ static Bool push_out_of_block(struct camera_collision *collision,
     njInvertMatrix(&matrix);
     njCalcPoint(&matrix, &local, pos);
     return TRUE;
+#endif
 }
 
 void camera_ease(NJS_POINT3 *from, NJS_POINT3 *pos)
@@ -2212,7 +2584,12 @@ static void player_trail_record(void)
     moved.y = player_work[0]->pos.y - player_trail[last].y +
               player_get(0)->consts.eye_height;
     moved.z = player_work[0]->pos.z - player_trail[last].z;
+#ifdef NONMATCHING
+    /* faster: compare squared distance without taking a square root */
+    if (njScalor2(&moved) > PLAYER_TRAIL_SPACING * PLAYER_TRAIL_SPACING) {
+#else
     if (njScalor(&moved) > PLAYER_TRAIL_SPACING) {
+#endif
         player_trail[player_trail_next].x = player_work[0]->pos.x;
         player_trail[player_trail_next].y =
             player_work[0]->pos.y + player_get(0)->consts.eye_height;
