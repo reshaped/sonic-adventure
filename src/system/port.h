@@ -558,6 +558,10 @@ enum present_kind {
  * after step 0 */
 Int present_record(enum present_kind kind, const void *what, Int count, Int a,
                    Float pri, Uint32 attr);
+/* TRUE while the presenter is recording draws (!frame_redrawing &&
+ * keeping != KEEP_NONE); lets hot model and sprite drawers skip out-of-line
+ * presenter calls on 30 fps frames and during PASS redraws */
+extern Int present_record_models;
 /* call it after motion_weld where the task's step draws the welded models
  * and the task has no callback. it names the models motion's welds write,
  * which a later step writes again. on step 0, a kept draw of a named model

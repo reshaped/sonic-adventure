@@ -590,9 +590,9 @@ static void perf_write(void)
     for (i = 0; i < PAGE_TIMES; i++) {
         perf_time(perf_lines[i], labels[i], i);
     }
-    string_format(perf_lines[i], "BOTH %d OF %d  T0 %d T1 %d R %d", page.both,
+    string_format(perf_lines[i], "B %d/%d T0 %d T1 %d R %d E %d", page.both,
                   page.wanted, page.held[HELD_FIRST], page.held[HELD_SECOND],
-                  page.held[HELD_PVR]);
+                  page.held[HELD_PVR], page.held[HELD_SPARE]);
     string_format(perf_lines[i + 1], "DROP %d STOP %d LATE %d  OL %u",
                   page.held[HELD_DROPPED], page.held[HELD_STOPPED],
                   page.held[HELD_LATE], at_most(overflows, 99));
@@ -675,9 +675,8 @@ static void tasks_write(void)
          i++) {
         tasks_count++;
     }
-    for (i = 0; i < TASK_STEPS &&
-                task_line_write(tasks_lines[tasks_count], &task_steps, "STEP");
-         i++) {
+    while (tasks_count < TASKS_LINES &&
+           task_line_write(tasks_lines[tasks_count], &task_steps, "STEP")) {
         tasks_count++;
     }
 }
@@ -821,7 +820,13 @@ static void counter_measure(Uint32 now, enum present_shown shown)
         [HELD_LATE] = 'T',   [HELD_STOPPED] = 'T', [HELD_FULL] = 'C',
         [HELD_FIRST] = 'T',  [HELD_PVR] = 'R',     [HELD_SECOND] = 'T',
         [HELD_BITMAP] = 'B', [HELD_SPARE] = 'E'};
+#if REGION > REGION_JAPAN
+    Uint32 budget =
+        frame_interval *
+        (display_mode == DISPLAY_MODE_PAL50 ? PAL_VSYNC_COUNTS : VSYNC_COUNTS);
+#else
     Uint32 budget = frame_interval * VSYNC_COUNTS;
+#endif
     int busy;
     int gpu;
 

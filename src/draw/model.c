@@ -36,7 +36,6 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
-#include "collision/polygon.h"
 #include "draw/draw.h"
 #include "draw/model.h"
 #include "draw/tree.h"
@@ -86,16 +85,17 @@ const Uint32 *sa1_live_palette;
 NJS_VECTOR sa1_live_light;
 static NJS_VECTOR light_base;
 
-/* palette p takes the operand cache's sets 64p to 64p + 63, and
- * draw_unlit_offsets its first 256. the draws' scratch starts past those
- * 256, as SCRATCH_LINE places it, so a model's points and colors take none
- * of palettes 0 to 3's sets unless they run on past the cache's last set.
- * GCC lays out .bss last definition first, after the walk's bakes, so the
- * light, the palette and the walk's other data follow it, 124 bytes, as
- * model.src's did, and what this file defines below lies in its
- * alignment's room */
+/* bake_entries opens .bss.sa1_live_colors on OC_SIZE (16 KB) and runs 0x6000
+ * bytes, so draw_colors starts at OC_SIZE / 2 (O-cache set 256). palette p of
+ * palettes 0 to 3 then takes sets 256 + 64p to 256 + 64p + 63, and
+ * draw_unlit_offsets takes sets 256 to 511, disjoint from the primary draw
+ * kernels' literal pools in sets 5 to 254 (rare, mesh, model, present, matrix)
+ * and from the first 8 KiB of draw scratch (sets 0 to 255, up to 256 points;
+ * larger models wrap into sets 256 and up, and project_points' lead line
+ * writes set 511) */
 #ifdef DREAMCAST
-union draw_colors draw_colors __attribute__((aligned(OC_SIZE), nocommon));
+union draw_colors draw_colors __attribute__((
+    section(".bss.sa1_live_colors"), aligned(OC_LINE), no_reorder, nocommon));
 #else
 /* a host has no operand cache to place it by, and COFF aligns 8 KB at most */
 union draw_colors draw_colors __attribute__((nocommon));
@@ -114,41 +114,29 @@ _Static_assert(OC_SIZE + (DRAW_MOST_POINTS * 32) <= DRAW_SCRATCH_SIZE &&
                    DRAW_MOST_POINTS >= 4,
                "the draws' scratch may run past DRAW_SCRATCH_SIZE");
 
-/* the first byte of the operand cache's set that the line the draws'
- * scratch follows takes, for code, an address on a line: code's set, from
- * set OC_SETS / 2, since palettes 0 to 3 take the sets under it, to set
- * OC_SETS - 2, since the scratch starts a line on and the set after the
- * cache's last is its first */
-#define SCRATCH_SET(code)                                                      \
-    (((code) & (OC_SIZE - 1)) < OC_SIZE / 2 ? OC_SIZE / 2                      \
-     : ((code) & (OC_SIZE - 1)) > OC_SIZE - (2 * OC_LINE)                      \
-         ? OC_SIZE - (2 * OC_LINE)                                             \
-         : ((code) & (OC_SIZE - 1)))
 /* the bytes from buffer, a buffer's start, to the line the draws' scratch
- * follows: the first line there on SCRATCH_SET's set for code. so the
- * scratch starts on a set from OC_SETS / 2 + 1 to the cache's last, past
- * the palettes' sets, whichever lines config/1st_read/kernel.txt's windows
- * give the code. the sets it has before it runs on past the last follow
- * code's line */
-#define SCRATCH_LINE(buffer, code)                                             \
-    ((SCRATCH_SET(code) - (buffer)) & (OC_SIZE - 1))
+ * follows: the first line there on the cache's last set (set OC_SETS - 1), so
+ * the scratch itself starts on set 0. project_points' first pass writes that
+ * lead line, and a model's points and colors then have all 256 sets (0 to 255,
+ * up to 256 points) before reaching palettes 0 to 3 and draw_unlit_offsets in
+ * sets 256 to 511 */
+#define SCRATCH_LINE(buffer) (((OC_SIZE - OC_LINE) - (buffer)) & (OC_SIZE - 1))
 
 /* give the walk port_draw_aspect, in place of Ninja's x aspect, as it takes
  * Ninja's screen, and place its scratch in _nj_vertex_buf_ */
 void draw_model_init(void)
 {
     Uint32 buffer = (Uint32)_nj_vertex_buf_;
-    Uint32 sweep = ((Uint32)polygon_sweep + OC_LINE - 1) & ~(OC_LINE - 1);
     /* the line SCRATCH_LINE gives lies under OC_SIZE bytes in, and the
      * walk's project_points' first pass writes it. a model's n points take 16n
-     * bytes from the next line, the scratch, and their lit and unlit colors
-     * 8n each after them. while project_points runs, its two lines of XMTRX
-     * lie past the points, which takes them past the colors' end only for n
-     * under 4, by at most 128 bytes past the scratch. so the scratch reaches
-     * DRAW_SCRATCH_SIZE bytes into the buffer at most, as the assert above
-     * holds. Ninja's draws and texture loads, which run between the draws
-     * here, take the buffer from its start */
-    void *scratch = (void *)(buffer + SCRATCH_LINE(buffer, sweep) + OC_LINE);
+     * bytes from the next line, the scratch (set 0), and their lit and unlit
+     * colors 8n each after them. while project_points runs, its two lines of
+     * XMTRX lie past the points, which takes them past the colors' end only
+     * for n under 4, by at most 128 bytes past the scratch. so the scratch
+     * reaches DRAW_SCRATCH_SIZE bytes into the buffer at most, as the assert
+     * above holds. Ninja's draws and texture loads, which run between the
+     * draws here, take the buffer from its start */
+    void *scratch = (void *)(buffer + SCRATCH_LINE(buffer) + OC_LINE);
 
     sa1_live_screen(port_draw_aspect, scratch);
     sa1_live_palette = draw_colors.words;
@@ -162,16 +150,39 @@ ALWAYS_INLINE void draw_live(NJS_MODEL *model, Uint32 how)
     sa_present_live(SA_DC_ENGINE, &draw);
 }
 
+/* tracked model draw when the presenter needs timing or recording; stays out
+ * of line so draw_model and draw_model_nested keep the model kernel lean */
+static void draw_framed_tracked(NJS_MODEL *model, Uint32 how)
+    __attribute__((noinline));
+static void draw_framed_tracked(NJS_MODEL *model, Uint32 how)
+{
+    int untimed = frame_step == 1;
+
+    if (untimed) {
+        present_untimed(TRUE);
+    }
+    present_record(PRESENT_MODEL, model, 0, 0, 0.0F, 0);
+    draw_live(model, how);
+    if (untimed) {
+        present_untimed(FALSE);
+    }
+}
+
 /* draw_model's and draw_model_nested's draw, as how says */
 ALWAYS_INLINE void draw_framed(NJS_MODEL *model, Uint32 how)
 {
     if (!FRAME_DRAWS() || event_skipping) {
         return;
     }
-    present_untimed(TRUE);
-    present_record(PRESENT_MODEL, model, 0, 0, 0.0F, 0);
+#ifdef DREAMCAST
+    if (present_record_models) {
+        draw_framed_tracked(model, how);
+        return;
+    }
     draw_live(model, how);
-    present_untimed(FALSE);
+#else
+    draw_framed_tracked(model, how);
+#endif
 }
 
 void draw_model(NJS_MODEL *model)

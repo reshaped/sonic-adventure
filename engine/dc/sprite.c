@@ -80,8 +80,12 @@ void sprite_draw_3d(NJS_SPRITE *sprite, Int entry, Uint32 attr)
     }
     /* the opaque list would take the vertices ahead of the header */
     assert(attr & NJD_SPRITE_ALPHA);
-    present_untimed(TRUE);
-    present_record(PRESENT_SPRITE, sprite, 0, entry, 0.0F, attr);
+    if (frame_step == 1) {
+        present_untimed(TRUE);
+    }
+    if (present_record_models) {
+        present_record(PRESENT_SPRITE, sprite, 0, entry, 0.0F, attr);
+    }
     njGetkmPointer();
     list = (Uint32)(attr & NJD_SPRITE_ALPHA ? _nj_parameterkm_.trans_polygon
                                             : _nj_parameterkm_.opaque_polygon);
@@ -104,5 +108,7 @@ void sprite_draw_3d(NJS_SPRITE *sprite, Int entry, Uint32 attr)
         njEndVertex((Uint32 *)end);
     }
     njSetkmPointer();
-    present_untimed(FALSE);
+    if (frame_step == 1) {
+        present_untimed(FALSE);
+    }
 }
