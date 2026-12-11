@@ -185,10 +185,10 @@ LOADS = {'src/stage/stage.h': '#define STAGE_ONE 1\n#define STAGE_TWO 2\n#define
 # 0x0c900000. mod and two each define an a_init at 0x0c900000, which
 # 1ST_READ.BIN imports from both, two's as two__a_init
 KEYED = {**MODULE, **LOADS,
-         'config/1st_read/symbols.txt': MODULE['config/1st_read/symbols.txt'] + '0x8c010000  path_lists\n',
-         'config/two/splits.txt': 'D  0x0c900000  0x0c900100\n', 'config/two/symbols.txt': '0x0c900000  a_init\n',
-         'config/three/splits.txt': 'D  0x0c900000  0x0c900100\n', 'config/three/symbols.txt': '',
-         'config/1st_read/imports.txt': 'a_init  mod\ntwo__a_init  two  a_init\n',
+         'config/jp/1st_read/symbols.txt': MODULE['config/jp/1st_read/symbols.txt'] + '0x8c010000  path_lists\n',
+         'config/jp/two/splits.txt': 'D  0x0c900000  0x0c900100\n', 'config/jp/two/symbols.txt': '0x0c900000  a_init\n',
+         'config/jp/three/splits.txt': 'D  0x0c900000  0x0c900100\n', 'config/jp/three/symbols.txt': '',
+         'config/jp/1st_read/imports.txt': 'a_init  mod\ntwo__a_init  two  a_init\n',
          '1ST_READ.BIN': words(0x100, 0x0C900000, 0x200, 0x0C900000, 0x300, 0x0C900010, 0xFFFF, 0, 0x0C900000)}
 
 
@@ -200,10 +200,10 @@ class Imports(unittest.TestCase):
         # import, as it lists only the names the C makes up. three's row's
         # 0x0c900010, which no import holds, stays a number
         files = {**KEYED,
-                 'config/1st_read/symbols.txt': MODULE['config/1st_read/symbols.txt'] + '0x8c1755e0  path_lists\n',
-                 'config/1st_read/splits.txt': (MODULE['config/1st_read/splits.txt']
+                 'config/jp/1st_read/symbols.txt': MODULE['config/jp/1st_read/symbols.txt'] + '0x8c1755e0  path_lists\n',
+                 'config/jp/1st_read/splits.txt': (MODULE['config/jp/1st_read/splits.txt']
                                                 + 'gen/1st_read/d_8c1755e0.c  D  0x8c1755e0  0x8c175604\n'),
-                 'config/1st_read/data.txt': '0x8c1755e0  mixed[9]\n',
+                 'config/jp/1st_read/data.txt': '0x8c1755e0  mixed[9]\n',
                  '1ST_READ.BIN': bytes(0x8C1755E0 - data.FIRST_BASE) + KEYED['1ST_READ.BIN']}
         out = Path('build/gen/1st_read/d_8c1755e0.c')
         with tree(files):
@@ -218,9 +218,9 @@ class Imports(unittest.TestCase):
         # outside 1ST_READ.BIN's window. The import still makes 1ST_READ.BIN's
         # word that holds the address loader_entry. mod imports nothing, and
         # the address lies outside its windows, so its own word stays a number
-        files = {**KEYED, 'config/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS),
-                 'config/loader/symbols.txt': '0x8ce000a0  loader_entry\n',
-                 'config/1st_read/imports.txt': KEYED['config/1st_read/imports.txt'] + 'loader_entry  loader\n',
+        files = {**KEYED, 'config/jp/loader/splits.txt': ''.join(f'{row}\n' for row in LOADER_SECTIONS),
+                 'config/jp/loader/symbols.txt': '0x8ce000a0  loader_entry\n',
+                 'config/jp/1st_read/imports.txt': KEYED['config/jp/1st_read/imports.txt'] + 'loader_entry  loader\n',
                  '1ST_READ.BIN': words(0x8CE000A0), 'MOD.BIN': words(0x8CE000A0)}
         for name, path, value in (('1st_read', '1ST_READ.BIN', 'loader_entry'),
                                   ('mod', 'MOD.BIN', '(void *)0x8ce000a0')):
@@ -482,10 +482,10 @@ class Texts(unittest.TestCase):
 
 # a gen/ range of a table that points past it, at a name and at an address with none
 GENERATE = {
-    'config/1st_read/symbols.txt': '',
-    'config/test/splits.txt': 'D  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  D  0x0c000000  0x0c000040\n',
-    'config/test/symbols.txt': '0x0c000080  later\n',
-    'config/test/data.txt': '0x0c000000  pointers[1]\n0x0c000004  motion\n0x0c000010  words[12]\n',
+    'config/jp/1st_read/symbols.txt': '',
+    'config/jp/test/splits.txt': 'D  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  D  0x0c000000  0x0c000040\n',
+    'config/jp/test/symbols.txt': '0x0c000080  later\n',
+    'config/jp/test/data.txt': '0x0c000000  pointers[1]\n0x0c000004  motion\n0x0c000010  words[12]\n',
     'TEST.BIN': words(BASE + 0x80, BASE + 0x90, 2, 3) + bytes(0xF0),
 }
 GENERATED = Path('build/gen/test/d_0c000000.c')
@@ -519,9 +519,9 @@ class Generate(unittest.TestCase):
 
     def test_takes_no_definition_but_data_txt_s(self):
         # a range data.txt gives no row, and one whose rows run past it
-        for rows, problem in (('', r'gen/test/d_0c000000\.c: no row of config/test/data\.txt lies in its range$'),
+        for rows, problem in (('', r'gen/test/d_0c000000\.c: no row of config/jp/test/data\.txt lies in its range$'),
                               ('0x0c000000  words[17]\n', r'dat_0c000000, to 0x0c000044, lies outside the ranges')):
-            with self.subTest(rows=rows), tree(dict(GENERATE, **{'config/test/data.txt': rows})):
+            with self.subTest(rows=rows), tree(dict(GENERATE, **{'config/jp/test/data.txt': rows})):
                 with self.assertRaisesRegex(SystemExit, problem):
                     generate()
 
@@ -529,11 +529,11 @@ class Generate(unittest.TestCase):
         # a.c's header defines struct pair, which lays out the row's 16 words as 8 pairs, a pointer and a count each:
         # the first pair points at later. a.c lies outside the range
         files = dict(GENERATE, **{
-            'config/test/splits.txt': (GENERATE['config/test/splits.txt']
+            'config/jp/test/splits.txt': (GENERATE['config/jp/test/splits.txt']
                                        + 'modules/test/a.c  D  0x0c000040  0x0c000080\n'),
             'modules/test/a.c': '#include "test/pair.h"\n',
             'modules/test/pair.h': 'struct pair { void *data; long count; };\n',
-            'config/test/data.txt': '0x0c000000  struct pair[8]\n'})
+            'config/jp/test/data.txt': '0x0c000000  struct pair[8]\n'})
         with tree(files):
             generate()
             text = GENERATED.read_text()
@@ -542,8 +542,8 @@ class Generate(unittest.TestCase):
         self.assertEqual(depends, 'build/gen/test/d_0c000000.c: modules/test/a.c modules/test/pair.h\n'
                                   'modules/test/a.c:\nmodules/test/pair.h:\n')
         self.assertIn('struct pair dat_0c000000[] = {\n    { later, 201326736 },\n', text)
-        with tree(dict(files, **{'config/test/data.txt': '0x0c000000  struct none[8]\n'})), \
-                self.assertRaisesRegex(SystemExit, r"config/test/data\.txt:1: struct none: no kind, and no type the "
+        with tree(dict(files, **{'config/jp/test/data.txt': '0x0c000000  struct none[8]\n'})), \
+                self.assertRaisesRegex(SystemExit, r"config/jp/test/data\.txt:1: struct none: no kind, and no type the "
                                                    r"image's declarations lay out"):
             generate()
 
@@ -552,12 +552,12 @@ class Generate(unittest.TestCase):
         with tree(GENERATE):
             generate()
             unmarked = GENERATED.read_text()
-        rows = GENERATE['config/test/data.txt'].replace('pointers[1]', 'pointers[1]  vouched')
-        with tree(dict(GENERATE, **{'config/test/data.txt': rows})):
+        rows = GENERATE['config/jp/test/data.txt'].replace('pointers[1]', 'pointers[1]  vouched')
+        with tree(dict(GENERATE, **{'config/jp/test/data.txt': rows})):
             generate()
             self.assertEqual(GENERATED.read_text(), unmarked)
-        with tree(dict(GENERATE, **{'config/test/data.txt': rows.replace('motion', 'motion  vouched')})), \
-                self.assertRaisesRegex(SystemExit, r'config/test/data\.txt:2: motion: vouched, and only pointers, mixed '
+        with tree(dict(GENERATE, **{'config/jp/test/data.txt': rows.replace('motion', 'motion  vouched')})), \
+                self.assertRaisesRegex(SystemExit, r'config/jp/test/data\.txt:2: motion: vouched, and only pointers, mixed '
                                                    r'or a C type holds words a row vouches for$'):
             generate()
 
@@ -573,8 +573,8 @@ class Generate(unittest.TestCase):
             self.assertNotIn('#pragma section', GENERATED.read_text())
 
     def test_a_row_in_dhead_writes_its_data_under_head(self):
-        splits = GENERATE['config/test/splits.txt'].replace('D ', 'DHEAD ')
-        with tree(dict(GENERATE, **{'config/test/splits.txt': splits})):
+        splits = GENERATE['config/jp/test/splits.txt'].replace('D ', 'DHEAD ')
+        with tree(dict(GENERATE, **{'config/jp/test/splits.txt': splits})):
             generate()
             text = GENERATED.read_text()
         before, pragma, after = text.partition('\n#pragma section HEAD\n')
@@ -589,8 +589,8 @@ class Generate(unittest.TestCase):
             self.assertNotIn('const', GENERATED.read_text())
 
     def test_a_row_in_constants_defines_its_data_const(self):
-        splits = GENERATE['config/test/splits.txt'].replace('D ', 'C ')
-        with tree(dict(GENERATE, **{'config/test/splits.txt': splits})):
+        splits = GENERATE['config/jp/test/splits.txt'].replace('D ', 'C ')
+        with tree(dict(GENERATE, **{'config/jp/test/splits.txt': splits})):
             generate()
             text = GENERATED.read_text()
         self.assertNotIn('#pragma section', text)
@@ -599,8 +599,8 @@ class Generate(unittest.TestCase):
 
     def test_a_string_in_constants_is_const(self):
         files = dict(GENERATE, **{
-            'config/test/splits.txt': 'C  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  C  0x0c000000  0x0c000008\n',
-            'config/test/data.txt': '0x0c000000  string[8]\n', 'TEST.BIN': b'abcdef\0\0' + words(BASE) + bytes(0xF4)})
+            'config/jp/test/splits.txt': 'C  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  C  0x0c000000  0x0c000008\n',
+            'config/jp/test/data.txt': '0x0c000000  string[8]\n', 'TEST.BIN': b'abcdef\0\0' + words(BASE) + bytes(0xF4)})
         with tree(files):
             generate()
             self.assertIn('char const dat_0c000000[8] = "abcdef";', GENERATED.read_text())
@@ -608,8 +608,8 @@ class Generate(unittest.TestCase):
     def test_a_row_that_ends_at_its_last_null_ends_with_a_string(self):
         # its last string is a char array, not words and a byte
         files = dict(GENERATE, **{
-            'config/test/splits.txt': 'C  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  C  0x0c000000  0x0c000007\n',
-            'config/test/data.txt': '0x0c000000  string[7]\n', 'TEST.BIN': b'abcdef\0\0' + words(BASE) + bytes(0xF4)})
+            'config/jp/test/splits.txt': 'C  0x0c000000  0x0c000100\ngen/test/d_0c000000.c  C  0x0c000000  0x0c000007\n',
+            'config/jp/test/data.txt': '0x0c000000  string[7]\n', 'TEST.BIN': b'abcdef\0\0' + words(BASE) + bytes(0xF4)})
         with tree(files):
             generate()
             text = GENERATED.read_text()
@@ -617,8 +617,8 @@ class Generate(unittest.TestCase):
         self.assertNotIn('Uint8', text)
 
     def test_a_row_in_bss_fails(self):
-        splits = GENERATE['config/test/splits.txt'].replace('D ', 'B ')
-        with tree(dict(GENERATE, **{'config/test/splits.txt': splits})), self.assertRaisesRegex(
+        splits = GENERATE['config/jp/test/splits.txt'].replace('D ', 'B ')
+        with tree(dict(GENERATE, **{'config/jp/test/splits.txt': splits})), self.assertRaisesRegex(
                 SystemExit, r'gen/test/d_0c000000\.c: its row lies in B, and the C it takes defines data for D, DHEAD or C'):
             generate()
 
@@ -645,9 +645,9 @@ def stub(table=False, text=False, headers=('src/a.h',)):
 
 # a texture list of three names elsewhere, two words, and the text abcd
 BODIES = {
-    'config/1st_read/symbols.txt': '',
-    'config/test/splits.txt': 'D  0x0c000000  0x0c000100\nsrc/a.c  D  0x0c000000  0x0c000020\n',
-    'config/test/symbols.txt': '0x0c000080  names\n',
+    'config/jp/1st_read/symbols.txt': '',
+    'config/jp/test/splits.txt': 'D  0x0c000000  0x0c000100\nsrc/a.c  D  0x0c000000  0x0c000020\n',
+    'config/jp/test/symbols.txt': '0x0c000080  names\n',
     'TEST.BIN': words(BASE + 0x80, 3, 7, 8) + b'abcd\0' + bytes(0xEB),
     'src/a.h': 'extern NJS_TEXNAME names[3];\n',
     # a header the source doesn't include, which declares names another way
@@ -659,7 +659,7 @@ FORMER = {'build/gen/src/a/texlist.inc': 'old\n', 'build/gen/src/a/dropped.inc':
           'build/gen/src/a/bodies.txt': 'old\n'}
 GROUP = Path('build/gen/src/a')
 # src/a.c's stub listing, its reads, and its table
-LISTING, READS, TABLE = 'build/stub/src/a.lis', 'build/reads/src/a.d', Path('offsets/src/a.txt')
+LISTING, READS, TABLE = 'build/stub/src/a.lis', 'build/reads/src/a.d', Path('offsets/jp/src/a.txt')
 # asmsh's listing of BODIES' two bodies, as a patched source's stub build writes it
 ASSEMBLED = [(0, 'L1:                              ; static: texlist'),
              (0, ".DATA.L     H'00000000", '00000000'),
@@ -721,7 +721,7 @@ class Bodies(unittest.TestCase):
                      ('0x0c000000  0x0c000008', '0x0c000010  0x0c000020', '0x0c000008  0x0c000010')):
             with self.subTest(rows=rows):
                 splits = 'D  0x0c000000  0x0c000100\n' + ''.join(f'src/a.c  D  {row}\n' for row in rows)
-                with tree(dict(BODIES, **stub(table=True, text=True), **{'config/test/splits.txt': splits})):
+                with tree(dict(BODIES, **stub(table=True, text=True), **{'config/jp/test/splits.txt': splits})):
                     bodies()
                     self.assertEqual(group()['texlist.inc'], '    names, 3,\n')
                     self.assertEqual(group()['bodies.txt'].splitlines()[:2],
@@ -769,12 +769,12 @@ class Bodies(unittest.TestCase):
                  'src/a.c': 'Uint32 table[2];\n' + BODIES['src/a.c']}
         for files, code, problem in (
                 (dict(BODIES, **empty), [], 'its offsets give table no bytes'),
-                (dict(BODIES, **{'config/test/splits.txt': hole}), [],
-                 r"table, 0x0c000008 to 0x0c000010, lies outside its D's rows in config/test/splits\.txt"),
+                (dict(BODIES, **{'config/jp/test/splits.txt': hole}), [],
+                 r"table, 0x0c000008 to 0x0c000010, lies outside its D's rows in config/jp/test/splits\.txt"),
                 (BODIES, [(BASE + 0xC, BASE + 0x10)], r"table, 0x0c000008 to 0x0c000010, lies in TEST\.BIN's code"),
-                (dict(BODIES, **stub(table=True, text=True), **{'config/test/splits.txt': short}), [],
+                (dict(BODIES, **stub(table=True, text=True), **{'config/jp/test/splits.txt': short}), [],
                  r"TEXT_1 with its null, 0x0c000010 to 0x0c000015, lies outside its D's rows"),
-                (dict(laid(KIND_SOURCE, HELD), **{'config/test/splits.txt': four}), [],
+                (dict(laid(KIND_SOURCE, HELD), **{'config/jp/test/splits.txt': four}), [],
                  r"VALUE_3, 0x0c000004 to 0x0c000008, lies outside its D's rows")):
             with self.subTest(problem=problem), tree(files), \
                     mock.patch.object(data.Config, 'code', return_value=(code, [])), \
@@ -829,7 +829,7 @@ class Bodies(unittest.TestCase):
 
     def test_a_missing_table_fails_and_says_what_writes_it(self):
         with tree(BODIES), self.assertRaisesRegex(
-                SystemExit, r": offsets/src/a\.txt: missing; it records where src/a\.c's data sits in the original\. "
+                SystemExit, r": offsets/jp/src/a\.txt: missing; it records where src/a\.c's data sits in the original\. "
                             r'make offsets writes it on x86 Linux; a renamed source takes a git mv; see '
                             r'TOOLCHAIN\.md#stub-and-full-builds$'):
             from_table()
@@ -883,9 +883,11 @@ def laid(lines, *held):
     # places each (name, bytes) of held in turn from 0x0c000000, and an
     # image that holds those bytes there
     files = dict(BODIES)
-    files['config/test/splits.txt'] = 'D  0x0c000000  0x0c000100\nsrc/a.c  D  0x0c000000  0x0c000080\n'
+    files['config/jp/test/splits.txt'] = 'D  0x0c000000  0x0c000100\nsrc/a.c  D  0x0c000000  0x0c000080\n'
     files['src/a.c'] = '\n'.join(['#include "a.h"', *lines]) + '\n'
     files['sdk/include/sg_xpt.h'], files['sdk/include/njtypes.h'], files['sdk/include/ninja.h'] = SDK
+    # the repository's headers test REGION, which the tree's table of regions resolves
+    files['config/regions.txt'] = (ROOT / 'config/regions.txt').read_text()
     files[READS] = ('build/reads/src/a.d: src/a.c sdk/include/sg_xpt.h sdk/include/njtypes.h sdk/include/ninja.h '
                     'src/a.h\n')
     listing, payload = [], b''
@@ -900,9 +902,9 @@ def laid(lines, *held):
 
 def coded(files):
     # files, with code at 0x0c000100 whose first function the tables name step
-    files['config/test/splits.txt'] = files['config/test/splits.txt'].replace(
+    files['config/jp/test/splits.txt'] = files['config/jp/test/splits.txt'].replace(
         'D  0x0c000000  0x0c000100\n', 'D  0x0c000000  0x0c000100\nP  0x0c000100  0x0c000200\n')
-    files['config/test/symbols.txt'] += '0x0c000100  step\n'
+    files['config/jp/test/symbols.txt'] += '0x0c000100  step\n'
     files['TEST.BIN'] += bytes(0x100)
     return files
 
@@ -930,7 +932,7 @@ class Records(unittest.TestCase):
         lines = ['struct path { Sint16 count; void (*step)(void); };', 'void path_step(void);',
                  'static struct path paths[1] = {', '#include "a/paths.inc"', '};']
         files = laid(lines, ('paths', struct.pack('<h2xI', 3, BASE + 0xc0)))
-        files['config/test/symbols.txt'] += '0x0c0000c0  path_step\n'
+        files['config/jp/test/symbols.txt'] += '0x0c0000c0  path_step\n'
         with tree(files):
             bodies()
             self.assertEqual(group()['paths.inc'], '    { 3, path_step },\n')
@@ -939,7 +941,7 @@ class Records(unittest.TestCase):
         lines = ['struct path { Sint16 count; void (*step)(void); };', 'void path_step(void (*done)(int), int when);',
                  'static struct path paths[1] = {', '#include "a/paths.inc"', '};']
         files = laid(lines, ('paths', struct.pack('<h2xI', 3, BASE + 0xc0)))
-        files['config/test/symbols.txt'] += '0x0c0000c0  path_step\n'
+        files['config/jp/test/symbols.txt'] += '0x0c0000c0  path_step\n'
         with tree(files):
             bodies()
             self.assertEqual(group()['paths.inc'], '    { 3, path_step },\n')
@@ -948,7 +950,7 @@ class Records(unittest.TestCase):
         lines = ['struct path { Sint16 count; void (*step)(void); };',
                  'static struct path paths[1] = {', '#include "a/paths.inc"', '};']
         files = laid(lines, ('paths', struct.pack('<h2xI', 3, BASE + 0xc0)))
-        files['config/test/symbols.txt'] += '0x0c0000c0  path_step\n'
+        files['config/jp/test/symbols.txt'] += '0x0c0000c0  path_step\n'
         with tree(files), self.assertRaisesRegex(SystemExit, "a body points at path_step, which it doesn't declare"):
             bodies()
 
@@ -957,7 +959,7 @@ class Records(unittest.TestCase):
         lines = ['struct path { Sint16 count; void (*step)(void); };', 'const char *note = "\\', 'void path_step(void);";',
                  'static struct path paths[1] = {', '#include "a/paths.inc"', '};']
         files = laid(lines, ('paths', struct.pack('<h2xI', 3, BASE + 0xc0)))
-        files['config/test/symbols.txt'] += '0x0c0000c0  path_step\n'
+        files['config/jp/test/symbols.txt'] += '0x0c0000c0  path_step\n'
         with tree(files), self.assertRaisesRegex(SystemExit, "a body points at path_step, which it doesn't declare"):
             bodies()
 
@@ -1080,7 +1082,7 @@ class Records(unittest.TestCase):
         lines = ['struct kind { Sint16 level; void (*step)(void); };', 'static struct kind kinds[2] = {',
                  '#include "a/kinds.inc"', '};']
         files = laid(lines, ('kinds', struct.pack('<h2xIh2xI', 3, BASE + 0x90, 2, 0)))
-        files['config/test/symbols.txt'] += '0x0c000090  step\n'
+        files['config/jp/test/symbols.txt'] += '0x0c000090  step\n'
         files['src/a.h'] += 'void step(void);\n'
         with tree(files):
             bodies()
@@ -1487,7 +1489,7 @@ class Tables(unittest.TestCase):
         # and a datum under an automatic array's name; and no row for a datum that holds values. A size, a row that
         # is missing and a row the source has nothing for are the stale table's, and the failure names the table and
         # what writes one
-        stale = (r'\. offsets/src/a\.txt records its offsets, and make offsets writes it on x86 Linux; see '
+        stale = (r'\. offsets/jp/src/a\.txt records its offsets, and make offsets writes it on x86 Linux; see '
                  r'TOOLCHAIN\.md#stub-and-full-builds$')
         text = dict(BODIES, **stub(table=True, text=True))
         for files, old, new, problem in (
@@ -1495,11 +1497,11 @@ class Tables(unittest.TestCase):
                  r'src/a\.c: table is 8 bytes as it declares it, and its offsets give it 4' + stale),
                 (BODIES, f'{BODY_ROWS[1]}\n', '', r'src/a\.c: its offsets give table no place' + stale),
                 (BODIES, BODY_ROWS[1], 'datum  table  D  0x00000020  8',
-                 r"src/a\.c: table, 0x0c000020 to 0x0c000028, lies outside its D's rows in config/test/splits\.txt$"),
+                 r"src/a\.c: table, 0x0c000020 to 0x0c000028, lies outside its D's rows in config/jp/test/splits\.txt$"),
                 (automatic(2), TEMPLATE_ROW, 'template  pair  D  0x00000010  4',
                  r'src/a\.c: pair is 8 bytes as it declares it, and its offsets give its template 4' + stale),
                 (automatic(2), TEMPLATE_ROW, 'template  pair  D  0x00000020  8',
-                 r"src/a\.c: pair, 0x0c000020 to 0x0c000028, lies outside its D's rows in config/test/splits\.txt$"),
+                 r"src/a\.c: pair, 0x0c000020 to 0x0c000028, lies outside its D's rows in config/jp/test/splits\.txt$"),
                 (automatic(2), f'{TEMPLATE_ROW}\n', '', r'src/a\.c: its offsets give pair no template' + stale),
                 (automatic(2), TEMPLATE_ROW, f'template  other  D  0x00000010  4\n{TEMPLATE_ROW}',
                  r'src/a\.c: its offsets give other a template, and no automatic array of that name takes a '

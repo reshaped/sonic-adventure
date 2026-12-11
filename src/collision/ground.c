@@ -449,6 +449,7 @@ Float shadow_draw_slope(struct task_work *work, Float scale,
     return floor;
 }
 
+#if REGION <= REGION_JAPAN
 void shadow_update(struct task_work *work, struct shadow *shadow)
 {
     struct height_query query;
@@ -568,7 +569,135 @@ void shadow_update(struct task_work *work, struct shadow *shadow)
     }
 #endif
 }
+#else
+void shadow_draw_found(struct task_work *work, struct shadow *shadow)
+{
+    Float scale;
 
+#ifdef NONMATCHING
+    if (shadow->below > work->pos.y - 20000.0F) {
+        scale = SHADOW_SCALE(shadow->scale, work->pos.y - shadow->below + 1.0F);
+        shadow_cast(work->pos.x, shadow->below + SHADOW_LIFT, work->pos.z,
+                    shadow->ang_z, shadow->ang_x, -work->ang.y, scale,
+                    SHADOW_OBJECT);
+    }
+#else
+    if (frame_step == 0 && shadow->below > work->pos.y - 20000.0F) {
+        scale = SHADOW_SCALE(shadow->scale, work->pos.y - shadow->below + 1.0F);
+        texture_set_regular();
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, shadow->below + SHADOW_LIFT,
+                    work->pos.z);
+        TURN(njRotateZ, shadow->ang_z);
+        TURN(njRotateX, shadow->ang_x);
+        TURN(njRotateY, -work->ang.y);
+        njScale(NULL, scale, scale, scale * SHADOW_LENGTH);
+        njEasyDrawObject(shadow_object);
+        njPopMatrix(1);
+    }
+#endif
+}
+
+void shadow_update(struct task_work *work, struct shadow *shadow)
+{
+    struct height_query query;
+    /* @hack spelling: pos, the ripple's place and then each object's offset,
+     * which keeps the frame at 112 bytes (ADD #-112,R15 at 0x8c0925b2); with
+     * a point of its own for the offset, 76 of 327 words differ */
+    NJS_POINT3 pos;
+    Angle ang[3];
+    struct world_object *objects;
+    struct world_object *entry;
+    NJS_OBJECT *object;
+    Uint16 i;
+
+    if (shadow->above_flags & WORLD_LIQUID) {
+        if (!(shadow->last_above_flags & WORLD_LIQUID)) {
+            player_make_splash(work);
+        }
+        pos.x = work->pos.x;
+        pos.y = shadow->above;
+        pos.z = work->pos.z;
+        ang[0] = shadow->ang_x;
+        ang[1] = work->ang.y;
+        ang[2] = shadow->ang_z;
+        player_make_ripple(PLAYER_VARS(work)->player, &pos, ang);
+    }
+    shadow->last_above_flags = shadow->above_flags;
+    shadow->last_below_flags = shadow->below_flags;
+    shadow->above_flags = 0;
+    shadow->below_flags = 0;
+    query.pos = work->pos;
+    query.pos.y += 1.0F;
+    objects = world_objects;
+    world_list_near(work->pos.x, work->pos.y, work->pos.z, 200.0F);
+    shadow->above = GROUND_FAR;
+    shadow->below = -GROUND_FAR;
+    for (i = 0; i < world_count; i++) {
+        entry = &objects[i];
+        object = entry->object;
+        /* @hack spelling: entry->object handed to the height test below, not
+         * object, which keeps work in R11 (MOV R4,R11 at 0x8c0925be); handed
+         * object, 21 of 327 words differ */
+        if (entry->flags & WORLD_LIQUID) {
+            NJS_OBJECT *model = entry->object;
+
+            if (polygon_find_model_heights(&query, model) &&
+                query.above.found == TRUE && query.pos.y < query.above.level &&
+                query.above.level < shadow->above) {
+                shadow->above = query.above.level;
+                shadow->above_flags = entry->flags;
+            }
+        } else if (entry->owner != NULL) {
+            Float distance;
+            Float size;
+
+            pos.x = object->pos[0] - work->pos.x;
+            pos.y = 0.0F;
+            pos.z = object->pos[2] - work->pos.z;
+            distance = njScalor(&pos);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            if (distance > size * object->model->r) {
+                continue;
+            }
+        }
+        if (polygon_find_heights(&query, entry->object, entry->flags)) {
+            if (entry->owner != NULL) {
+                /* @hack spelling: objects[i], not entry, for the force here,
+                 * which keeps work in R11 (0x8c0925be); with entry, 144 of
+                 * 327 words differ */
+                struct task_force *force = objects[i].owner->force;
+
+                if (force != NULL) {
+                    query.above.level += force->speed.y;
+                    query.below.level += force->speed.y;
+                }
+            }
+            if (query.above.found == TRUE && query.pos.y < query.above.level &&
+                query.above.level < shadow->above) {
+                shadow->above = query.above.level;
+                shadow->above_flags = objects[i].flags;
+            }
+            if (query.below.found == TRUE && query.pos.y >= query.below.level &&
+                query.below.level > shadow->below) {
+                shadow->below = query.below.level;
+                shadow->below_flags = objects[i].flags;
+                shadow->ang_x = query.below.ang_x;
+                shadow->ang_z = query.below.ang_z;
+            }
+        }
+    }
+    shadow_draw_found(work, shadow);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 Bool ground_find_sides(struct sides_query *result)
 {
     NJS_VECTOR away;
@@ -678,6 +807,117 @@ Bool ground_find_sides(struct sides_query *result)
     }
     return found;
 }
+#else
+Bool ground_find_sides(struct sides_query *result)
+{
+    NJS_VECTOR away;
+    struct sides_query query;
+    NJS_POINT3 *pos;
+    struct world_object *objects;
+    NJS_OBJECT *object;
+    Bool found;
+    int side;
+    Uint16 i;
+    Float was;
+    Float now;
+
+    found = FALSE;
+    pos = &result->pos;
+    query.pos = result->pos;
+    for (side = 0; side < SIDES; side++) {
+        result->sides[side].found = FALSE;
+    }
+    result->sides[SIDE_MINUS_X].level = -GROUND_FAR;
+    result->sides[SIDE_PLUS_X].level = GROUND_FAR;
+    result->sides[SIDE_BELOW].level = -GROUND_FAR;
+    result->sides[SIDE_ABOVE].level = GROUND_FAR;
+    result->sides[SIDE_MINUS_Z].level = -GROUND_FAR;
+    result->sides[SIDE_PLUS_Z].level = GROUND_FAR;
+    objects = world_objects;
+    world_list_near(pos->x, pos->y, pos->z, 1.0F);
+    for (i = 0; i < world_count; i++) {
+        object = objects[i].object;
+        if (objects[i].owner != NULL) {
+            Float distance;
+            Float size;
+
+            away.x = object->pos[0] - pos->x;
+            away.y = object->pos[1] - pos->y;
+            away.z = object->pos[2] - pos->z;
+            distance = njScalor(&away);
+            size = object->scl[0];
+            if (size < object->scl[1]) {
+                size = object->scl[1];
+            }
+            if (size < object->scl[2]) {
+                size = object->scl[2];
+            }
+            if (distance > size * object->model->r) {
+                continue;
+            }
+        }
+        if (objects[i].flags & WORLD_LIQUID) {
+            continue;
+        }
+        /* @hack spelling: the test handed objects[i].object, not object, which
+         * it reads through the pointer in R9 (MOV.L @(4,R9),R5 at
+         * 0x8c097bd8); handed object, the pointers into objects in R8, R9
+         * and the frame word at R15 trade places and 16 of 414 words
+         * differ */
+        if (polygon_find_sides(&query, objects[i].object, objects[i].flags)) {
+            found = TRUE;
+            /* @hack spelling: now < was for minus x and above, and was > now
+             * for the rest, which keep the image's choice of FR4 and FR5 for
+             * was and now on each side, as at 0x8c0929f2 and 0x8c0929fa; as
+             * was > now for all six, the two trade on two sides and 6 of 432
+             * words differ */
+            if (query.sides[SIDE_MINUS_X].found) {
+                was = njAbs(pos->x - result->sides[SIDE_MINUS_X].level);
+                now = njAbs(pos->x - query.sides[SIDE_MINUS_X].level);
+                if (now < was) {
+                    result->sides[SIDE_MINUS_X] = query.sides[SIDE_MINUS_X];
+                }
+            }
+            if (query.sides[SIDE_PLUS_X].found) {
+                was = njAbs(result->sides[SIDE_PLUS_X].level - pos->x);
+                now = njAbs(query.sides[SIDE_PLUS_X].level - pos->x);
+                if (was > now) {
+                    result->sides[SIDE_PLUS_X] = query.sides[SIDE_PLUS_X];
+                }
+            }
+            if (query.sides[SIDE_BELOW].found) {
+                was = njAbs(pos->y - result->sides[SIDE_BELOW].level);
+                now = njAbs(pos->y - query.sides[SIDE_BELOW].level);
+                if (was > now) {
+                    result->sides[SIDE_BELOW] = query.sides[SIDE_BELOW];
+                }
+            }
+            if (query.sides[SIDE_ABOVE].found) {
+                was = njAbs(result->sides[SIDE_ABOVE].level - pos->y);
+                now = njAbs(query.sides[SIDE_ABOVE].level - pos->y);
+                if (now < was) {
+                    result->sides[SIDE_ABOVE] = query.sides[SIDE_ABOVE];
+                }
+            }
+            if (query.sides[SIDE_MINUS_Z].found) {
+                was = njAbs(pos->z - result->sides[SIDE_MINUS_Z].level);
+                now = njAbs(pos->z - query.sides[SIDE_MINUS_Z].level);
+                if (was > now) {
+                    result->sides[SIDE_MINUS_Z] = query.sides[SIDE_MINUS_Z];
+                }
+            }
+            if (query.sides[SIDE_PLUS_Z].found) {
+                was = njAbs(result->sides[SIDE_PLUS_Z].level - pos->z);
+                now = njAbs(query.sides[SIDE_PLUS_Z].level - pos->z);
+                if (was > now) {
+                    result->sides[SIDE_PLUS_Z] = query.sides[SIDE_PLUS_Z];
+                }
+            }
+        }
+    }
+    return found;
+}
+#endif
 
 Bool ground_find_sides_water(struct sides_query *result)
 {

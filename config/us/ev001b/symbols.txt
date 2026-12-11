@@ -1,0 +1,41 @@
+# EV001B.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev001b_head
+0x0cb80020  ev001b_script
+0x0cb81ee0  event_lightning_destroy
+0x0cb81ee4  event_lightning_draw_spark
+0x0cb81f6c  event_lightning_spark_step
+0x0cb81ff0  event_lightning_step
+0x0cb82040  event_lightning_init
+0x0cb8212e  event_lightning_create
+0x0cb82180  event_lightning_kill
+0x0cb821e0  event_fade_in_destroy
+0x0cb821e4  event_fade_in_draw
+0x0cb82290  event_fade_in_step
+0x0cb822b2  event_fade_in_init
+0x0cb822d0  event_fade_in_create
+0x0cb82312  event_fade_in_kill
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev001b/script.c:D at +0x0: 0x0cb821a8  dat_0cb821a8
+0x0cb82c04  ev001b_textures
+0x0cb82c24  dat_0cb821d0
+0x0cb82c30  dat_0cb821dc
+0x0cb82c38  dat_0cb821e4
+0x0cb830c8  ev001b_sonic_fingers
+0x0cb84248  ev001b_sonic_action_0
+0x0cb85ffc  ev001b_sonic_action_1
+0x0cb889e0  ev001b_sonic_action_2
+0x0cb8a6f4  ev001b_sonic_action_3
+0x0cb8d468  ev001b_sonic_action_4
+0x0cb8f28c  ev001b_sonic_action_5
+0x0cb91510  ev001b_tails_action_0
+0x0cb93274  ev001b_amy_action_0
+0x0cb95d58  ev001b_amy_action_1
+0x0cb9c740  ev001b_e102_action_0
+0x0cba1d44  ev001b_e102_action_1
+0x0cba3be8  ev001b_e102_action_2
+0x0cba5bac  ev001b_e102_action_3
+0x0cba5bb4  event_lightning_sprite
+0x0cba5bd4  event_lightning_task
+0x0cba5bd8  event_fade_in_corners
+0x0cba5bf8  event_fade_in

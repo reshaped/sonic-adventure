@@ -356,9 +356,11 @@ static struct debris *debris_create(NJS_POINT3 *pos, struct angles *ang,
                                     NJS_VECTOR *speed, NJS_VECTOR *accel,
                                     Float floor, struct debris_spec *spec)
 {
+#if REGION <= REGION_JAPAN
     /* @hack spelling: floor copied to a local, which the image keeps in its
      * frame; read as floor, 8 of 186 words differ */
     Float start_floor = floor;
+#endif
     struct debris *debris;
     NJS_OBJECT *object;
     int count;
@@ -385,7 +387,11 @@ static struct debris *debris_create(NJS_POINT3 *pos, struct angles *ang,
     if (debris->spec.flags) {
     }
     debris_wind(pos, &wind);
+#if REGION <= REGION_JAPAN
     debris->spec.floor += start_floor;
+#else
+    debris->spec.floor += floor;
+#endif
     debris->spec.pos.x += pos->x;
     debris->spec.pos.y += pos->y;
     debris->spec.pos.z += pos->z;
@@ -399,8 +405,12 @@ static struct debris *debris_create(NJS_POINT3 *pos, struct angles *ang,
     debris->spec.ang.y += ang->y;
     debris->spec.ang.z += ang->z;
     njPushMatrix(&_unit_matrix_);
+#if REGION <= REGION_JAPAN
     /* @hack type: a bare 0 for the matrix; as NULL, 8 of 186 words differ */
     njTranslateV(0, &debris->spec.pos);
+#else
+    njTranslateV(NULL, &debris->spec.pos);
+#endif
     TURN_VIA(njRotateY, debris->spec.ang.y, turn);
     object = debris->spec.object;
     index = 0;

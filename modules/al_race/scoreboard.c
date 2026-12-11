@@ -13,6 +13,9 @@
 #include "chao/chao.h"
 #include "draw/draw.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/texlists.h"
 #include "system/util.h"
 
@@ -77,27 +80,66 @@ struct time_style {
     int set; /* the digits' set, as race_draw_digit takes it */
 };
 
+#if REGION <= REGION_JAPAN
 /* the names race_rival_name_by_type gives a rival of type CHAO_CHILD, and
  * of any other type */
+#else
+/* the names race_rival_name_by_type gives a rival of type CHAO_CHILD, and
+ * of any other type, under TEXT_JAPANESE, then in the Latin alphabet under
+ * the other text languages */
+#endif
 static const Uint8 child_rival_names[RIVAL_NAMES][CHAO_NAME_SIZE] = {
 #include "al_race/scoreboard/child_rival_names.inc"
 };
+#if REGION > REGION_JAPAN
+static const Uint8 child_rival_names_latin[RIVAL_NAMES][CHAO_NAME_SIZE] = {
+#include "al_race/scoreboard/child_rival_names_latin.inc"
+};
+#endif
 static const Uint8 adult_rival_names[RIVAL_NAMES][CHAO_NAME_SIZE] = {
 #include "al_race/scoreboard/adult_rival_names.inc"
 };
+#if REGION <= REGION_JAPAN
 /* the names race_rival_name_by_egg gives the silver egg's rivals, for gold
  * 0, and the gold egg's. race_rival_init passes 0 for its CHAO_PAL rival, the
  * silver egg's Chao, and 1 for its CHAO_GOLD one */
+#else
+static const Uint8 adult_rival_names_latin[RIVAL_NAMES][CHAO_NAME_SIZE] = {
+#include "al_race/scoreboard/adult_rival_names_latin.inc"
+};
+/* the names race_rival_name_by_egg gives the silver egg's rivals, for gold
+ * 0, and the gold egg's, each in both alphabets. race_rival_init passes 0
+ * for its CHAO_PAL rival, the silver egg's Chao, and 1 for its CHAO_GOLD
+ * one */
+#endif
 static const Uint8 silver_rival_names[RIVAL_NAMES][CHAO_NAME_SIZE] = {
 #include "al_race/scoreboard/silver_rival_names.inc"
 };
+#if REGION > REGION_JAPAN
+static const Uint8 silver_rival_names_latin[RIVAL_NAMES][CHAO_NAME_SIZE] = {
+#include "al_race/scoreboard/silver_rival_names_latin.inc"
+};
+#endif
 static const Uint8 gold_rival_names[RIVAL_NAMES][CHAO_NAME_SIZE] = {
 #include "al_race/scoreboard/gold_rival_names.inc"
 };
+#if REGION <= REGION_JAPAN
 /* the name each place takes in a reset record, from the first */
+#else
+static const Uint8 gold_rival_names_latin[RIVAL_NAMES][CHAO_NAME_SIZE] = {
+#include "al_race/scoreboard/gold_rival_names_latin.inc"
+};
+/* the name each place takes in a reset record, from the first, in both
+ * alphabets */
+#endif
 static const Uint8 default_names[RACE_BEST][CHAO_NAME_SIZE] = {
 #include "al_race/scoreboard/default_names.inc"
 };
+#if REGION > REGION_JAPAN
+static const Uint8 default_names_latin[RACE_BEST][CHAO_NAME_SIZE] = {
+#include "al_race/scoreboard/default_names_latin.inc"
+};
+#endif
 /* the styles of the clock's time, and of the best time beside it */
 static const struct time_style clock_style = {
     230.0F, 430.0F, 1.0F, 1.0F, 30.0F, 20.0F, 1,
@@ -204,6 +246,7 @@ static void race_time_set(struct race_time *time, int minutes, int seconds,
     time->minutes = minutes;
 }
 
+#if REGION <= REGION_JAPAN
 void race_time_copy(struct race_time *dst, const struct race_time *src)
 {
     int i = 0;
@@ -217,7 +260,26 @@ void race_time_copy(struct race_time *dst, const struct race_time *src)
         i++;
     }
 }
+#else
+/* a race time seen as its bytes, which the copies go through */
+struct race_time_bytes {
+    Uint8 bytes[sizeof(struct race_time)];
+};
 
+void race_time_copy(struct race_time *dst, const struct race_time *src)
+{
+    int i;
+    const Uint8 *from = (const Uint8 *)src;
+    register struct race_time_bytes *to = (struct race_time_bytes *)dst;
+
+    for (i = 0; i < (int)sizeof(*dst); i++) {
+        to->bytes[i] = *from;
+        from++;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void race_time_copy_to(const struct race_time *src, struct race_time *dst)
 {
     int i = 0;
@@ -230,6 +292,20 @@ void race_time_copy_to(const struct race_time *src, struct race_time *dst)
         i++;
     }
 }
+#else
+void race_time_copy_to(const struct race_time *src, struct race_time *dst)
+{
+    int i;
+    Uint8 *to = (Uint8 *)dst;
+    register const struct race_time_bytes *from =
+        (const struct race_time_bytes *)src;
+
+    for (i = 0; i < (int)sizeof(*dst); i++) {
+        *to = from->bytes[i];
+        to++;
+    }
+}
+#endif
 
 int race_time_compare(const struct race_time *left,
                       const struct race_time *right)
@@ -363,11 +439,27 @@ void race_rival_name_by_type(Uint8 *name, int type, int index)
     while (index >= RIVAL_NAMES) {
         index -= RIVAL_NAMES;
     }
+#if REGION <= REGION_JAPAN
     if (type == CHAO_CHILD) {
         from = child_rival_names[index];
     } else {
         from = adult_rival_names[index];
     }
+#else
+    if (type == CHAO_CHILD) {
+        if (text_language == TEXT_JAPANESE) {
+            from = child_rival_names[index];
+        } else {
+            from = child_rival_names_latin[index];
+        }
+    } else {
+        if (text_language == TEXT_JAPANESE) {
+            from = adult_rival_names[index];
+        } else {
+            from = adult_rival_names_latin[index];
+        }
+    }
+#endif
     to = (Uint8(*)[CHAO_NAME_SIZE])name;
     while (*from) {
         (*to)[i] = *from++;
@@ -387,11 +479,27 @@ void race_rival_name_by_egg(Uint8 *name, int gold, int index)
     while (index >= RIVAL_NAMES) {
         index -= RIVAL_NAMES;
     }
+#if REGION <= REGION_JAPAN
     if (gold == 0) {
         from = silver_rival_names[index];
     } else {
         from = gold_rival_names[index];
     }
+#else
+    if (gold == 0) {
+        if (text_language == TEXT_JAPANESE) {
+            from = silver_rival_names[index];
+        } else {
+            from = silver_rival_names_latin[index];
+        }
+    } else {
+        if (text_language == TEXT_JAPANESE) {
+            from = gold_rival_names[index];
+        } else {
+            from = gold_rival_names_latin[index];
+        }
+    }
+#endif
     to = (Uint8(*)[CHAO_NAME_SIZE])name;
     while (*from) {
         (*to)[i] = *from++;
@@ -402,6 +510,7 @@ void race_rival_name_by_egg(Uint8 *name, int gold, int index)
 
 /* copy the letters of place's default name over the start of name, without
  * the null */
+#if REGION <= REGION_JAPAN
 static void race_name_default(Uint8 *name, int place)
 {
     int i = 0;
@@ -415,6 +524,25 @@ static void race_name_default(Uint8 *name, int place)
         name[i] = default_names[place][i];
     }
 }
+#else
+static void race_name_default(Uint8 *name, int place)
+{
+    const Uint8 *from;
+    Uint8 *to;
+    int i = 0;
+
+    if (text_language == TEXT_JAPANESE) {
+        from = default_names[place];
+    } else {
+        from = default_names_latin[place];
+    }
+    to = name;
+    while (*from) {
+        to[i] = *from++;
+        i++;
+    }
+}
+#endif
 
 /* clear name, then copy from's letters into it, to from's null or
  * CHAO_NAME_SIZE letters */
@@ -440,6 +568,7 @@ static void race_name_copy(Uint8 (*name)[CHAO_NAME_SIZE], Uint8 *from)
 /* set name's eighth byte to null, then draw its letters, each size on a
  * side. the first is centred on x and y, and each after it LETTER_GAP times
  * size past the one before */
+#if REGION <= REGION_JAPAN
 static void race_name_draw(Uint8 *name, Float x, Float y, Float size)
 {
     /* @hack type: name in a struct of its own, home, which SHC keeps at sp+4.
@@ -471,6 +600,42 @@ static void race_name_draw(Uint8 *name, Float x, Float y, Float size)
         x += step;
     }
 }
+#else
+static void race_name_draw(Uint8 *name, Float x, Float y, Float size)
+{
+    Uint8 character;
+    /* @hack type: name in a struct of its own, home, which SHC keeps in
+     * the frame and loads back into R14 for the letters, as the image does;
+     * as a scalar local, the function runs 8 bytes short and 40 of 41 words
+     * differ */
+    struct {
+        Uint8 *name;
+    } home;
+    Uint8 *letter;
+    Float extra;
+
+    /* @hack redundant: taking home's address, which keeps it in the frame;
+     * without it, the function runs 2 bytes long and 32 of 41 words
+     * differ */
+    (void)&home;
+    home.name = name;
+    /* @hack redundant: a block that never runs, storing name to home twice
+     * and drawing character, which keeps x in FR14 and size in FR15
+     * (0x0cb908ee to 0x0cb9091e); without it, the two trade and 7 of 41
+     * words differ */
+    if (0) {
+        home.name = name;
+        home.name = name;
+        race_draw_letter(character, x, y, size);
+    }
+    extra = size * LETTER_GAP;
+    home.name[7] = 0;
+    for (letter = home.name; *letter; x += extra + size) {
+        character = *letter++;
+        race_draw_letter(character, x, y, size);
+    }
+}
+#endif
 
 static void race_name_swap(Uint8 *first, Uint8 *second)
 {
@@ -854,6 +1019,10 @@ void race_records_draw(struct race_records *records, int kind)
     struct time_style style;
     int place;
     int frame;
+#if REGION > REGION_JAPAN
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    int shown;
+#endif
 
     style.x = 200.0F;
     style.y = 278.0F;
@@ -863,6 +1032,13 @@ void race_records_draw(struct race_records *records, int kind)
     style.separator_step = 15.0F;
     style.set = 1;
     for (place = 0, frame = 3; place < RACE_BEST; place++) {
+#if REGION > REGION_JAPAN
+        /* @hack redundant: shown, a copy of place nobody reads, which keeps
+         * place a counter in R14 and each row's addresses worked out from it
+         * (0x0cb91a20 to 0x0cb91b1c), not stepped pointers; without it, the
+         * function runs 64 bytes short */
+        shown = place;
+#endif
         race_time_draw(&records->times[kind][place], &style);
         race_name_draw(records->names[kind][place], style.x + 170.0F, style.y,
                        14.0F);

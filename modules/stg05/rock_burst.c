@@ -663,6 +663,7 @@ static void rock_burst_blast_spots(struct rock_burst_spot *spots, int count)
  * its gravity. from above y, y plays no part. the upward speed then depends
  * on player 0's gravity and fall limit. it also depends on the steps the
  * fling takes across x and z */
+#if REGION <= REGION_JAPAN
 static void rock_burst_0_throw(Float x, Float y, Float z)
 {
     Float px = player_work[0]->pos.x;
@@ -707,6 +708,48 @@ static void rock_burst_0_throw(Float x, Float y, Float z)
     njUnitVector(&line);
     player_fling(0, njScalor(&speed), &line);
 }
+#else
+static void rock_burst_0_throw(Float x, Float y, Float z)
+{
+    Float px = player_work[0]->pos.x;
+    Float time;
+    Float py = player_work[0]->pos.y;
+    Float pz = player_work[0]->pos.z;
+    Float limit;
+    Float gravity = player_get(0)->consts.gravity;
+    NJS_VECTOR speed;
+    NJS_VECTOR line;
+
+    limit = player_get(0)->consts.fall_limit;
+    time = njSqrt(((px - x) * (px - x)) + ((pz - z) * (pz - z)));
+    /* @hack redundant: time stored to itself. without it, the object no
+     * longer matches */
+    /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+    time = time;
+    time = time / rock_burst_0_throw_speed;
+    speed.x = (x - px) / time;
+    speed.z = (z - pz) / time;
+    if (py > y) {
+        /* from here, time holds a height, not a count of steps */
+        time = py + (limit * (time - (limit / gravity)));
+        speed.y =
+            ((time = ((limit / gravity) * (limit / gravity) * gravity * 0.5F) +
+                     time) -
+             py) /
+            (limit / gravity);
+    } else {
+        speed.y = (y + (time * time * gravity * 0.5F) - py) / time;
+    }
+    line = speed;
+    njUnitVector(&line);
+    /* @hack redundant: a call that never runs. without it, the object no
+     * longer matches */
+    if (0U) {
+        njSqrt(x);
+    }
+    player_fling(0, njScalor(&speed), &line);
+}
+#endif
 
 /* fling player 0 toward x, y, z, at rock_burst_1_throw_speed a step across
  * x and z. from any height, it reaches y as it reaches x and z, under its

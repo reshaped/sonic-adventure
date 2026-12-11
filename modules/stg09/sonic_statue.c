@@ -149,15 +149,22 @@ static void sonic_statue_run(struct task *task)
 static void sonic_statue_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT **trees;
+#endif
     NJS_OBJECT *first;
     NJS_OBJECT *second;
     Angle ang;
 
     if (!placement_try_leave_by(task, RANGE)) {
+#if REGION <= REGION_JAPAN
         trees = &sonic_statue_trees[LEVEL(work) * LEVEL_TREES];
         first = trees[0];
         second = trees[1];
+#else
+        first = sonic_statue_trees[LEVEL(work) * LEVEL_TREES];
+        second = sonic_statue_trees[(LEVEL(work) * LEVEL_TREES) + 1];
+#endif
         casino_set_texture(CASINO_TEXTURES_ACTS_12);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);

@@ -228,7 +228,14 @@ void egg_walker_feet_attack(struct task_work *work)
     }
 }
 
+#if REGION <= REGION_JAPAN
 NJS_POINT3 *egg_walker_part_pos(int part)
 {
     return &part_positions[part];
 }
+#else
+NJS_POINT3 *egg_walker_part_pos(Uint8 part)
+{
+    return &part_positions[part];
+}
+#endif

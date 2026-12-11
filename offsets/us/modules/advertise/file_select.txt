@@ -1,0 +1,7 @@
+datum  detail_textures  C  0x00000000  4
+datum  open_character_textures  C  0x00000004  7
+datum  closed_character_textures  C  0x0000000b  7
+datum  erase_file_textures  C  0x00000012  3
+datum  frame_layers  C  0x00000018  48
+datum  erase_file_x  D  0x00000000  4
+datum  file_select_task  B  0x00000000  4

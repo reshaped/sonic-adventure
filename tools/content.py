@@ -48,10 +48,11 @@ from cdata import (EXTENT, INTEGERS, EmitError, Emitted, Items, Writer, converts
 from config import IMPORTS, configs, imports
 from csource import included, matches, uncommented
 from data import DECLARATION, GEN_SECTIONS, definitions, qualify
-from images import CONFIG, FIRST, FIRST_BASE, FIRST_END, images
+from images import FIRST, FIRST_BASE, FIRST_END, home, images
 from items import GENERIC, KINDS, MDATA_KIND, RAM, SAME, SINGLE, Image, Item, ReadError, Struct
 from layout import LayoutError, Scalar, Types, spelled
 from memory import VIEW_BIT
+from regions import viewed
 from stages import STAGE_HEADER, STAGE_LOADER, stages
 from tables import named
 from tool import content, fail, publish
@@ -92,9 +93,9 @@ class Config(data.Config):
 
     def __init__(self, name):
         super().__init__(name)
-        if self.path == FIRST:
+        if self.name == FIRST:
             self.names = {}
-            for address, symbol in named(FIRST / 'symbols.txt'):
+            for address, symbol in named(home(FIRST) / 'symbols.txt'):
                 self.names.setdefault(address, symbol)
 
     def image(self, path):
@@ -121,7 +122,7 @@ def keyed(image):
     - only another image's import holds a pointer, or more than one of
       the stage's do, naming the row;
     - the rows run past the image before a row keyed PATH_LIST_END."""
-    row = next((address for address, name in named(FIRST / 'symbols.txt') if name == PATH_LISTS), None)
+    row = next((address for address, name in named(home(FIRST) / 'symbols.txt') if name == PATH_LISTS), None)
     if row is None:
         return {}
     taken, loads, found = {}, stages(), {}
@@ -229,7 +230,7 @@ class Content(Writer):
                                                      "doesn't name")
             return f'({pointee} *)0x{value:08x}'
         name, offset = self.keys.get(address), 0
-        beside = name is None and self.provided.config.path == FIRST and not self.provided.holds(FIRST.name, value) \
+        beside = name is None and self.provided.config.name == FIRST and not self.provided.holds(FIRST, value) \
             and self.provided.beside(value)
         if beside:
             # the images beside 1ST_READ.BIN share their addresses, so the
@@ -450,7 +451,7 @@ class Providers:
         self.config = config
         self.configs = {config.name: config}
         self.imported = {name: (image, symbol) for name, image, symbol, _, _ in imports()} \
-            if config.path == FIRST else {}
+            if config.name == FIRST else {}
         # each other image's own names, by address, read once a name lies in
         # neither the content's image's span nor 1ST_READ.BIN's
         self.owned = None
@@ -481,13 +482,13 @@ class Providers:
         The files it reads join read."""
         if name in self.imported:
             return [self.imported[name]]
-        for image in (self.config.name, FIRST.name):
+        for image in (self.config.name, FIRST):
             if self.holds(image, value):
                 return [(image, name)]
         if self.owned is None:
-            self.owned = {image: owned_names(CONFIG / image / 'symbols.txt')
-                          for image in images() if image not in (self.config.name, FIRST.name)}
-            self.read |= {CONFIG / image / 'symbols.txt' for image in self.owned}
+            self.owned = {image: owned_names(home(image) / 'symbols.txt')
+                          for image in images() if image not in (self.config.name, FIRST)}
+            self.read |= {home(image) / 'symbols.txt' for image in self.owned}
         return [(image, name) for image, table in self.owned.items() if name in table.get(value, ())
                 and self.holds(image, value)]
 
@@ -504,7 +505,7 @@ class Providers:
 
     def beside(self, value):
         """The images but 1ST_READ.BIN whose span holds value."""
-        return [image for image in images() if image != FIRST.name and self.holds(image, value)]
+        return [image for image in images() if image != FIRST and self.holds(image, value)]
 
     def holder(self, image, symbol, value):
         """The source of image's that holds symbol at value: the one whose row
@@ -584,7 +585,7 @@ class Providers:
         as declarations() gives them. The source joins read."""
         if source not in self.defined:
             self.read.add(Path(source))
-            text = uncommented(content(source).decode(errors='replace'))
+            text = uncommented(viewed(source, errors='replace'))
             self.declared[source] = {}
             for qualifiers, ctype, pointer, found, dims in (match.groups() for match in matches(DECLARATION, text)):
                 self.declared[source].setdefault(found, []).append(
@@ -784,7 +785,7 @@ def gcc_content(path, out):
         if not image.inside(low, high - low):
             fail(f'{config.splits}: 0x{low:08x} to 0x{high:08x} lies outside {path}, '
                  f'0x{image.base:08x} to 0x{image.end:08x}')
-    keys = keyed(image) if config.path == FIRST else {}
+    keys = keyed(image) if config.name == FIRST else {}
     ranges = [(low, high) for low, high, _ in rows]
     names = config.names
     declarations = config.declarations
@@ -797,7 +798,7 @@ def gcc_content(path, out):
     text = writer.source(f"{Path(path).name}'s content, as tools/content.py writes it for GCC", headers).text
     placed = writer.placed()
     script, expected = check(image, ranges, placed, writer.copies)
-    read = {Path(path), config.splits, config.path / 'symbols.txt', config.path / 'data.txt', FIRST / 'symbols.txt',
+    read = {Path(path), config.splits, config.path / 'symbols.txt', config.path / 'data.txt', home(FIRST) / 'symbols.txt',
             *declarations.texts, *providers.read}
     read |= {each for each in (IMPORTS, STAGE_LOADER, STAGE_HEADER) if each.exists()}
     listed = sorted(each.as_posix() for each in read)

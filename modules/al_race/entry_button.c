@@ -289,12 +289,20 @@ static void entry_base_start(struct task *task, void *arg)
     NJS_OBJECT *object = ((struct entry_base_arg *)arg)->object;
     NJS_OBJECT *world = object_world_copy(object);
     struct entry_base *base = BASE(task);
+#if REGION > REGION_JAPAN
+    struct task_work *work;
+#endif
 
     base->world = world;
     if (world == NULL) {
         task_kill(task);
     } else {
+#if REGION <= REGION_JAPAN
         object_world_place(world, task->work, 1.0F);
+#else
+        work = task->work;
+        object_world_place(world, work, 1.0F);
+#endif
         object_world_add_sized(task, world, WORLD_SOLID, 1.0F);
         object_force_clear(task->force);
         base->reach = object->model->r * 2.0F;

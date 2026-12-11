@@ -29,6 +29,7 @@
 /* the cage's nodes. the monkey walks about the inside node, and the plus and
  * minus x parts hang from the swinging part. the pieces fly apart when the
  * cage blows up */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT monkey_cage_object;
 extern NJS_OBJECT monkey_cage_inside_object;
 extern NJS_OBJECT monkey_cage_swing_object;
@@ -47,9 +48,30 @@ extern NJS_OBJECT monkey_cage_piece_10;
 extern NJS_OBJECT monkey_cage_piece_11;
 extern NJS_OBJECT monkey_cage_piece_12;
 extern NJS_OBJECT monkey_cage_piece_13;
+#else
+extern NJS_OBJECT monkey_cage_object[];
+extern NJS_OBJECT monkey_cage_inside_object[];
+extern NJS_OBJECT monkey_cage_swing_object[];
+extern NJS_OBJECT monkey_cage_swing_plus_x_object[];
+extern NJS_OBJECT monkey_cage_swing_minus_x_object[];
+extern NJS_OBJECT monkey_cage_piece_1[];
+extern NJS_OBJECT monkey_cage_piece_2[];
+extern NJS_OBJECT monkey_cage_piece_3[];
+extern NJS_OBJECT monkey_cage_piece_4[];
+extern NJS_OBJECT monkey_cage_piece_5[];
+extern NJS_OBJECT monkey_cage_piece_6[];
+extern NJS_OBJECT monkey_cage_piece_7[];
+extern NJS_OBJECT monkey_cage_piece_8[];
+extern NJS_OBJECT monkey_cage_piece_9[];
+extern NJS_OBJECT monkey_cage_piece_10[];
+extern NJS_OBJECT monkey_cage_piece_11[];
+extern NJS_OBJECT monkey_cage_piece_12[];
+extern NJS_OBJECT monkey_cage_piece_13[];
+#endif
 
 /* translate Ninja's current matrix by the position of the node that node
  * points at */
+#if REGION <= REGION_JAPAN
 /* @hack spelling: the node passed by its address, which SHC pools and adds
  * pos's offset to, ADD #8,R10 at 0x0c906316; passed by name and read as
  * (node).pos, monkey_cage_draw shrinks, the functions after it move, and 152
@@ -68,6 +90,10 @@ extern NJS_OBJECT monkey_cage_piece_13;
                                                                                \
         njTranslate(0, pos_[0], pos_[1], pos_[2]);                             \
     } while (0)
+#else
+#define TRANSLATE_TO(node)                                                     \
+    njTranslate(NULL, (node)->pos[0], (node)->pos[1], (node)->pos[2])
+#endif
 
 /* placement_try_leave_by ends the task once the camera and player 0 are
  * both beyond 500 */
@@ -210,6 +236,7 @@ static void monkey_cage_blend_to(struct task_work *work, int action);
 static void monkey_cage_blend_step(struct task_work *work);
 static void monkey_cage_draw_monkey(struct task_work *work);
 
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT *monkey_cage_pieces[CAGE_PIECES] = {
     &monkey_cage_piece_1,  &monkey_cage_piece_2,  &monkey_cage_piece_3,
     &monkey_cage_piece_4,  &monkey_cage_piece_5,  &monkey_cage_piece_6,
@@ -217,6 +244,15 @@ static NJS_OBJECT *monkey_cage_pieces[CAGE_PIECES] = {
     &monkey_cage_piece_10, &monkey_cage_piece_11, &monkey_cage_piece_12,
     &monkey_cage_piece_13,
 };
+#else
+static NJS_OBJECT *monkey_cage_pieces[CAGE_PIECES] = {
+    monkey_cage_piece_1,  monkey_cage_piece_2,  monkey_cage_piece_3,
+    monkey_cage_piece_4,  monkey_cage_piece_5,  monkey_cage_piece_6,
+    monkey_cage_piece_7,  monkey_cage_piece_8,  monkey_cage_piece_9,
+    monkey_cage_piece_10, monkey_cage_piece_11, monkey_cage_piece_12,
+    monkey_cage_piece_13,
+};
+#endif
 static NJS_ACTION *monkey_cage_actions[] = {
     &saru_jump_action,  &saru_flip_action, &saru_walk_action,
     &saru_throw_action, &saru_hop_action,  &saru_fidget_action,
@@ -388,6 +424,7 @@ static void monkey_cage_read_index(struct task *task)
  * Sonic's attack or E-102's shot sets the cage's flag, and the kill switch
  * sets it for Knuckles. once the flag is set, the cage blows apart, and its
  * parts fly for BLOWN_STEPS */
+#if REGION <= REGION_JAPAN
 static void monkey_cage_move(struct task *task)
 {
     struct task_work *work = task->work;
@@ -686,10 +723,316 @@ static void monkey_cage_move(struct task *task)
         }
     }
 }
+#else
+static void monkey_cage_move(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct monkey_cage *cage = VARS(work)->cage;
+    /* a walking step copies this, puts -speed in its x, and turns it by the
+     * monkey's y angle */
+    static const NJS_POINT3 zero = {0.0F, 0.0F, 0.0F};
+    NJS_POINT3 point;
+    NJS_VECTOR speed;
+    Float x;
+    Float y;
+    Float z;
+    Float length;
+    Angle ang;
+    struct monkey_cage_piece *piece;
+    NJS_OBJECT **pieces;
+    int i;
+
+    if (work->submode == CAGE_SHUT) {
+        x = cage->pos.x;
+        y = cage->pos.y;
+        z = cage->pos.z;
+        if (cage->move == MOVE_WALK) {
+            if (!cage->blending) {
+                point = zero;
+                point.x = -cage->speed;
+                njPushMatrix(&_unit_matrix_);
+                TURN(njRotateY, cage->ang.y);
+                njCalcVector(NULL, &point, &speed);
+                njPopMatrix(1);
+                monkey_cage_blend_to(work, ACTION_WALK);
+                x += speed.x;
+                y += speed.y;
+                z += speed.z;
+                cage->speed += WALK_GAIN;
+                cage->speed *= WALK_DRAG;
+                if (cage->speed > WALK_TOP) {
+                    cage->speed = WALK_TOP;
+                }
+                if ((length = (x * x) + (z * z)) > WALK_RADIUS * WALK_RADIUS) {
+                    /* @hack redundant: a test of length that never runs,
+                     * which weighs length more in SHC's sort of the values
+                     * that want a register: the constant 2 keeps R8 (MOV
+                     * #2,R8 at 0x0c905900) and njPopMatrix is loaded at its
+                     * call; without it, the function is 36 bytes shorter and
+                     * 444 of 1114 words differ */
+                    if (0U) {
+                        if (length) {
+                        }
+                    }
+                    length = WALK_RADIUS / njSqrt(length);
+                    x *= length;
+                    z *= length;
+                    /* at the edge, turn the monkey to walk along it, the way
+                     * round it was going. the sign of the cross product of
+                     * its position and speed gives that way */
+                    if (!((x * speed.z) - (z * speed.x) < 0.0F)) {
+                        int turn;
+                        Sint16 diff;
+
+                        ang = atan2f(x, z) * ANGLE_PER_RADIAN;
+                        diff = ang - cage->ang.y;
+                        if ((turn = diff) > WALK_TURN) {
+                            cage->ang.y += WALK_TURN;
+                        } else if (turn < -WALK_TURN) {
+                            cage->ang.y -= WALK_TURN;
+                        } else {
+                            cage->ang.y = (Sint16)ang;
+                        }
+                    } else {
+                        int turn;
+                        Sint16 diff;
+
+                        ang = atan2f(-x, -z) * ANGLE_PER_RADIAN;
+                        diff = ang - cage->ang.y;
+                        if ((turn = diff) > WALK_TURN) {
+                            cage->ang.y += WALK_TURN;
+                        } else if (turn < -WALK_TURN) {
+                            cage->ang.y -= WALK_TURN;
+                        } else {
+                            cage->ang.y = (Sint16)ang;
+                        }
+                        /* @hack redundant: a test of turn that never runs,
+                         * which puts diff in R6 and turn in R5 here (0x0c905a46
+                         * to 0x0c905a5c); without it, the two trade and 5 of
+                         * 1114 words differ */
+                        if (0U) {
+                            if (turn) {
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (cage->move == MOVE_FACE) {
+            int turn;
+            Sint16 diff;
+
+            ang = atan2f(z, -x) * ANGLE_PER_RADIAN;
+            diff = ang - cage->ang.y;
+            if ((turn = diff) > FACE_TURN) {
+                if (!cage->blending) {
+                    cage->ang.y += FACE_TURN;
+                    monkey_cage_blend_to(work, ACTION_FIDGET);
+                }
+            } else if (turn < -FACE_TURN) {
+                /* @hack redundant: a test of turn that never runs, which
+                 * weighs turn more in SHC's sort of the values that want a
+                 * register: diff takes R6 and turn R5 in the first walking
+                 * arm (0x0c905a18 to 0x0c905a2e) and here (0x0c905adc to
+                 * 0x0c905ae4); without it, the function is 32 bytes shorter
+                 * and 425 of 1114 words differ */
+                if (0U) {
+                    if (turn) {
+                    }
+                }
+                if (!cage->blending) {
+                    cage->ang.y -= FACE_TURN;
+                    monkey_cage_blend_to(work, ACTION_FIDGET);
+                }
+            } else if (!cage->blending) {
+                cage->ang.y = (Sint16)ang;
+                monkey_cage_blend_to(work, ACTION_FIDGET);
+            }
+        } else if (cage->move == MOVE_TURN) {
+            int turn;
+            Sint16 diff;
+
+            diff = cage->target - cage->ang.y;
+            if ((turn = diff) > FACE_TURN) {
+                if (!cage->blending) {
+                    cage->ang.y += FACE_TURN;
+                    monkey_cage_blend_to(work, ACTION_FIDGET);
+                }
+            } else if (turn < -FACE_TURN) {
+                if (!cage->blending) {
+                    cage->ang.y -= FACE_TURN;
+                    monkey_cage_blend_to(work, ACTION_FIDGET);
+                }
+            } else if (!cage->blending) {
+                cage->ang.y = cage->target;
+                VARS(work)->wait = 0;
+                VARS(work)->next = MOVE_WALK;
+            }
+        }
+        cage->pos.x = x;
+        cage->pos.y = y;
+        cage->pos.z = z;
+        /* once a move's wait runs out, the next move starts. after a walk
+         * comes a face. after a face comes a turn or a walk, at even odds. a
+         * turn lasts until the monkey faces its target, and then a walk
+         * comes */
+        if (VARS(work)->wait == 0) {
+            if (!cage->blending) {
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+                switch (cage->move = VARS(work)->next) {
+                case MOVE_WALK:
+                    VARS(work)->wait =
+                        WALK_STEPS + (rand() * (WALK_EXTRA * RAND_SCALE));
+                    VARS(work)->next = MOVE_FACE;
+                    cage->speed = 0.0F;
+                    break;
+                case MOVE_FACE:
+                    if (rand() * RAND_SCALE < 0.5F) {
+                        VARS(work)->wait =
+                            FACE_STEPS + (rand() * (FACE_EXTRA * RAND_SCALE));
+                        VARS(work)->next = MOVE_TURN;
+                    } else {
+                        VARS(work)->wait =
+                            FACE_STEPS + (rand() * (FACE_EXTRA * RAND_SCALE));
+                        VARS(work)->next = MOVE_WALK;
+                    }
+                    break;
+                case MOVE_TURN:
+                    cage->target =
+                        (cage->ang.y + 0x8000) +
+                        (((rand() * (2.0F * RAND_SCALE)) - 1.0F) * TURN_SPREAD);
+                    VARS(work)->wait = -1;
+                    VARS(work)->next = MOVE_TURN;
+                    break;
+                }
+            }
+        } else {
+            --VARS(work)->wait;
+        }
+        VARS(work)->frame += FRAME_SPEED;
+        if (VARS(work)->frame >
+            monkey_cage_actions[work->tick]->motion->nbFrame - 1.0F) {
+            VARS(work)->frame -=
+                monkey_cage_actions[work->tick]->motion->nbFrame - 1.0F;
+        } else if (VARS(work)->frame < 0.0F) {
+            VARS(work)->frame +=
+                monkey_cage_actions[work->tick]->motion->nbFrame - 1.0F;
+        }
+        monkey_cage_blend_step(work);
+        cage->swing = njSin((Uint16)work->timer * SWING_SPEED) * SWING_ANGLE;
+        switch (player_get_character(0)) {
+        case CHARACTER_SONIC:
+            if (work->flags & COLLISION_DAMAGED) {
+                monkey_cage_set_flag(cage->index, TRUE);
+            }
+            break;
+        case CHARACTER_E102:
+            if (work->flags & COLLISION_DAMAGED) {
+                monkey_cage_set_flag(cage->index, TRUE);
+                lockon_release(task);
+            }
+            break;
+        }
+        if (monkey_cage_flag(cage->index)) {
+            /* each piece flies outward from the cage's center, and up */
+            piece = cage->pieces;
+            for (pieces = &monkey_cage_pieces[0];
+                 pieces < &monkey_cage_pieces[CAGE_PIECES]; ++piece) {
+                NJS_OBJECT *object = *pieces++;
+
+                x = monkey_cage_object->pos[0] + object->pos[0];
+                y = monkey_cage_object->pos[1] + object->pos[1];
+                z = monkey_cage_object->pos[2] + object->pos[2];
+                piece->pos.x = x;
+                piece->pos.y = y;
+                piece->pos.z = z;
+                piece->speed.x = x * 0.1F;
+                piece->speed.y = 1.0F + (y * 0.1F);
+                piece->speed.z = z * 0.1F;
+                piece->ang.x = 0;
+                piece->ang.y = 0;
+                piece->ang.z = 0;
+                piece->spin.x = rand() * 0.125F;
+                piece->spin.y = rand() * 0.125F;
+                piece->spin.z = rand() * 0.125F;
+            }
+            /* the swinging part starts at its x in all three coordinates,
+             * not at its own y and z */
+            x = monkey_cage_object->pos[0] + monkey_cage_swing_object->pos[0];
+            y = z = x;
+            piece->pos.x = x;
+            piece->pos.y = y;
+            piece->pos.z = z;
+            piece->speed.x = x * 0.1F;
+            piece->speed.y = 1.0F + (y * 0.1F);
+            piece->speed.z = z * 0.1F;
+            piece->ang.x = 0;
+            piece->ang.y = 0;
+            piece->ang.z = 0;
+            piece->spin.x = rand() * 0.125F;
+            piece->spin.y = rand() * 0.125F;
+            piece->spin.z = rand() * 0.125F;
+            njPushMatrix(&_unit_matrix_);
+            njTranslateV(NULL, &work->pos);
+            TURN(njRotateY, work->ang.y);
+            {
+                Float *center = monkey_cage_object->pos;
+                Float *inside = monkey_cage_inside_object->pos;
+
+                njTranslate(NULL, center[0] + inside[0], center[1] + inside[1],
+                            center[2] + inside[2]);
+            }
+            njCalcPoint(NULL, &monkey_cage_blast, &point);
+            bomb_create(&point, 1.0F);
+            sound_play(SE_BLOW_UP, 0, 0, 0);
+            njPopMatrix(1);
+            cage->steps = 0;
+            cage->fade = 0.0F;
+            work->submode = CAGE_BLOWN;
+        }
+        collision_register(work);
+        ++work->timer;
+    } else if (work->submode == CAGE_BLOWN) {
+        /* the parts fall, slow, spin down and trail dust */
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateY, work->ang.y);
+        piece = cage->pieces;
+        for (i = PIECES; i; ++piece, --i) {
+            njAddVector(&piece->pos, &piece->speed);
+            piece->ang.x += piece->spin.x;
+            piece->ang.y += piece->spin.y;
+            piece->ang.z += piece->spin.z;
+            piece->speed.y -= PIECE_GRAVITY;
+            piece->speed.x *= PIECE_DRAG;
+            piece->speed.y *= PIECE_DRAG;
+            piece->speed.z *= PIECE_DRAG;
+            piece->spin.x *= SPIN_DRAG;
+            piece->spin.y *= SPIN_DRAG;
+            piece->spin.z *= SPIN_DRAG;
+            if (!(cage->steps % DUST_STEPS)) {
+                monkey_cage_dust.scale = 2.0F;
+                njCalcPoint(NULL, &piece->pos, &monkey_cage_dust.pos);
+                njCalcVector(NULL, &piece->speed, &monkey_cage_dust.speed);
+                dust_create_from(&monkey_cage_dust);
+            }
+        }
+        njPopMatrix(1);
+        cage->fade -= FADE_SPEED;
+        if (cage->fade < -1.0F) {
+            cage->fade = -1.0F;
+        }
+        ++cage->steps;
+        if (cage->steps >= BLOWN_STEPS) {
+            work->submode = CAGE_GONE;
+        }
+    }
+}
+#endif
 
 /* while the cage is shut, draw it whole, with the swinging part and the
  * monkey inside. once it is blown apart, draw the flying parts, and the
  * hanging parts as they darken */
+#if REGION <= REGION_JAPAN
 static void monkey_cage_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -773,6 +1116,75 @@ static void monkey_cage_draw(struct task *task)
     }
     njPopMatrix(1);
 }
+#else
+static void monkey_cage_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct monkey_cage *cage = VARS(work)->cage;
+    struct monkey_cage_piece *piece;
+    NJS_OBJECT **pieces;
+    NJS_OBJECT *object;
+
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateY, work->ang.y);
+    texture_set_stage();
+    if (work->submode == CAGE_SHUT) {
+        TRANSLATE_TO(monkey_cage_object);
+        draw_model(monkey_cage_object->model);
+        for (pieces = monkey_cage_pieces;
+             pieces < &monkey_cage_pieces[CAGE_PIECES];) {
+            object = *pieces++;
+            njPushMatrix(NULL);
+            TRANSLATE_TO(object);
+            draw_model(object->model);
+            njPopMatrix(1);
+        }
+        njPushMatrix(NULL);
+        TRANSLATE_TO(monkey_cage_swing_object);
+        TURN(njRotateY, cage->swing);
+        draw_model(monkey_cage_swing_object->model);
+        njPushMatrix(NULL);
+        TRANSLATE_TO(monkey_cage_swing_plus_x_object);
+        draw_model(monkey_cage_swing_plus_x_object->model);
+        njPopMatrix(1);
+        TRANSLATE_TO(monkey_cage_swing_minus_x_object);
+        draw_model(monkey_cage_swing_minus_x_object->model);
+        njPopMatrix(1);
+        monkey_cage_draw_monkey(work);
+    } else if (work->submode == CAGE_BLOWN) {
+        piece = cage->pieces;
+        for (pieces = &monkey_cage_pieces[0];
+             pieces < &monkey_cage_pieces[CAGE_PIECES]; ++piece) {
+            object = *pieces++;
+            njPushMatrix(NULL);
+            njTranslateV(NULL, &piece->pos);
+            TURN(njRotateX, piece->ang.x);
+            TURN(njRotateY, piece->ang.y);
+            TURN(njRotateZ, piece->ang.z);
+            draw_model(object->model);
+            njPopMatrix(1);
+        }
+        piece = &cage->pieces[CAGE_PIECES];
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &piece->pos);
+        TURN(njRotateX, piece->ang.x);
+        TURN(njRotateY, piece->ang.y);
+        TURN(njRotateZ, piece->ang.z);
+        draw_model(monkey_cage_swing_object->model);
+        draw_set_material(0.0F, cage->fade, cage->fade, cage->fade);
+        njPushMatrix(NULL);
+        TRANSLATE_TO(monkey_cage_swing_plus_x_object);
+        draw_model(monkey_cage_swing_plus_x_object->model);
+        njPopMatrix(1);
+        TRANSLATE_TO(monkey_cage_swing_minus_x_object);
+        draw_model(monkey_cage_swing_minus_x_object->model);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        njPopMatrix(1);
+    }
+    njPopMatrix(1);
+}
+#endif
 
 static void monkey_cage_destroy(struct task *task)
 {
@@ -787,6 +1199,9 @@ static void monkey_cage_destroy(struct task *task)
         *(&monkey_cages[0] + cage->index) = NULL;
     }
     heap_free(cage);
+#if REGION > REGION_JAPAN
+    VARS(work)->cage = NULL;
+#endif
 }
 
 /* start blending the monkey's action into another, which plays from its first
@@ -867,7 +1282,11 @@ static void monkey_cage_draw_monkey(struct task_work *work)
          * pools at 0x0c90688c and adds pos's offset to, ADD #8,R10 at
          * 0x0c90680a; read by name, 50 of the function's 309 words and a pool
          * word differ */
+#if REGION <= REGION_JAPAN
         Float *pos = (&monkey_cage_inside_object)->pos;
+#else
+        Float *pos = monkey_cage_inside_object->pos;
+#endif
 
         translate(NULL, pos[0], pos[1], pos[2]);
     }

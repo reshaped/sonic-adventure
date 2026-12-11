@@ -33,11 +33,20 @@ struct debris_vars {
 #define DEBRIS_BOUNCED 0x100 /* it bounced this step */
 #define DEBRIS_GONE 0x200 /* its next step kills it */
 
+#if REGION <= REGION_JAPAN
 /* the pieces' models, indexed by a kind's model. the last two are NULL */
 static NJS_OBJECT *debris_objects[8] = {
     &debris_0_object, &debris_1_object, &debris_2_object,
     &debris_3_object, &debris_4_object, &debris_5_object,
 };
+#else
+/* the pieces' models, indexed by a kind's model. the last is NULL: in US
+ * 1.005 one NULL, where Japan 1.007 has two */
+static NJS_OBJECT *debris_objects[7] = {
+    &debris_0_object, &debris_1_object, &debris_2_object,
+    &debris_3_object, &debris_4_object, &debris_5_object,
+};
+#endif
 
 static void debris_start(struct task *task);
 static void debris_step(struct task *task);

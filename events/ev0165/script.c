@@ -9,11 +9,24 @@
 #include "shared/light.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 25
 #define TEXT_2_LENGTH 62
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 26
+#define TEXT_4_LENGTH 70
+#define TEXT_5_LENGTH 26
+#define TEXT_6_LENGTH 67
+#define TEXT_7_LENGTH 25
+#define TEXT_8_LENGTH 64
+#define TEXT_9_LENGTH 18
+#define TEXT_10_LENGTH 60
+#endif
 #include "ev0165/script/text.inc"
 
 /* @hack type: ev0165_sonic_action_0 declared as an array, which script.c passes
@@ -32,6 +45,18 @@ static struct event_path_point ev0165_light_points[472] = {
 
 static struct event_path ev0165_light_path = {472, ev0165_light_points};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0165_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev0165_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev0165_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev0165_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev0165_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev0165_messages[TEXT_LANGUAGES] = {
+    ev0165_japanese_messages, ev0165_english_messages, ev0165_french_messages,
+    ev0165_spanish_messages, ev0165_german_messages};
+
+#endif
 static struct task *ev0165_light = NULL;
 
 struct texture_pvm ev0165_textures[] = {{NULL, NULL}};
@@ -70,12 +95,21 @@ void ev0165_script(int phase)
         event_clear_paths(ev0165_light);
         event_play_path(ev0165_light, &ev0165_light_path, 2.5F,
                         EVENT_FROM_HERE);
+#if REGION <= REGION_JAPAN
         event_voice_play(753);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1867);
+        event_message_wait(0, ev0165_messages[text_language][0]);
+#endif
         event_play_action(event_get_player(0), &ev0165_sonic_action_1,
                           &sonic_texlist, 0.3F, EVENT_REPEAT, 16);
         event_wait(20);
+#if REGION <= REGION_JAPAN
         event_message_wait(0, TEXT_2);
+#else
+        event_message_wait(0, ev0165_messages[text_language][1]);
+#endif
         event_wait(50);
         event_play_action(event_get_player(0), &ev0165_sonic_action_2,
                           &sonic_texlist, 0.3F, 0, 16);

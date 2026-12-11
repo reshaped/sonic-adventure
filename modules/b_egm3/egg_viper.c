@@ -32,6 +32,9 @@
 #include "sound/stream.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
@@ -49,15 +52,45 @@
 #define TEXT_10_LENGTH 5
 #define TEXT_11_LENGTH 5
 #define TEXT_12_LENGTH 3
+#if REGION <= REGION_JAPAN
 #define TEXT_13_LENGTH 52
 #define TEXT_14_LENGTH 36
 #define TEXT_15_LENGTH 46
 #define TEXT_16_LENGTH 52
 #define TEXT_17_LENGTH 32
+#else
+#define TEXT_13_LENGTH 54
+#define TEXT_14_LENGTH 37
+#define TEXT_15_LENGTH 48
+#define TEXT_16_LENGTH 54
+#define TEXT_17_LENGTH 33
+#endif
 #define TEXT_18_LENGTH 9
 #define TEXT_19_LENGTH 8
 #define TEXT_20_LENGTH 9
 #define TEXT_21_LENGTH 5
+#if REGION > REGION_JAPAN
+#define TEXT_22_LENGTH 66
+#define TEXT_23_LENGTH 33
+#define TEXT_24_LENGTH 25
+#define TEXT_25_LENGTH 62
+#define TEXT_26_LENGTH 34
+#define TEXT_27_LENGTH 59
+#define TEXT_28_LENGTH 42
+#define TEXT_29_LENGTH 21
+#define TEXT_30_LENGTH 62
+#define TEXT_31_LENGTH 35
+#define TEXT_32_LENGTH 59
+#define TEXT_33_LENGTH 43
+#define TEXT_34_LENGTH 20
+#define TEXT_35_LENGTH 51
+#define TEXT_36_LENGTH 34
+#define TEXT_37_LENGTH 40
+#define TEXT_38_LENGTH 36
+#define TEXT_39_LENGTH 26
+#define TEXT_40_LENGTH 47
+#define TEXT_41_LENGTH 27
+#endif
 #include "b_egm3/egg_viper/text.inc"
 
 #define RECORD(task) ((struct egg_viper_record *)(task)->extra)
@@ -591,6 +624,7 @@ static Uint8 dat_0c938db8[44] = {0};
 /* TRUE while a hint's task lives. Eggman says no line while it is */
 static Bool hint_showing = FALSE;
 /* the voice of each of Eggman's lines, by enum eggman_line */
+#if REGION <= REGION_JAPAN
 static Sint32 eggman_voices[10] = {179, 180, 788, 789, 174,
                                    175, 178, 173, 176, 177};
 /* Tikal's five hints: each one's voice, and its page of text with the
@@ -606,6 +640,42 @@ static struct script_page *hint_pages[5] = {
     (struct script_page *)hint_3, (struct script_page *)hint_4,
     (struct script_page *)hint_5,
 };
+#else
+static Sint32 eggman_voices[10] = {
+#include "b_egm3/egg_viper/eggman_voices.inc"
+};
+/* Tikal's five hints: each one's voice, and its page of text with the
+ * steps it shows. only the three with HINT_ names show */
+static Sint32 hint_voices[5] = {
+#include "b_egm3/egg_viper/hint_voices.inc"
+};
+/* clang-format off */
+static const struct script_page hint_texts[TEXT_LANGUAGES][5][2] = {
+    {{{TEXT_13, 120}, {NULL, 0}}, {{TEXT_14, 120}, {NULL, 0}}, {{TEXT_15, 120}, {NULL, 0}}, {{TEXT_16, 300}, {NULL, 0}}, {{TEXT_17, 120}, {NULL, 0}}},
+    {{{TEXT_22, 120}, {NULL, 0}}, {{TEXT_23, 120}, {NULL, 0}}, {{TEXT_24, 120}, {NULL, 0}}, {{TEXT_25, 300}, {NULL, 0}}, {{TEXT_26, 120}, {NULL, 0}}},
+    {{{TEXT_27, 120}, {NULL, 0}}, {{TEXT_28, 120}, {NULL, 0}}, {{TEXT_29, 120}, {NULL, 0}}, {{TEXT_30, 300}, {NULL, 0}}, {{TEXT_31, 120}, {NULL, 0}}},
+    {{{TEXT_32, 120}, {NULL, 0}}, {{TEXT_33, 120}, {NULL, 0}}, {{TEXT_34, 120}, {NULL, 0}}, {{TEXT_35, 300}, {NULL, 0}}, {{TEXT_36, 120}, {NULL, 0}}},
+    {{{TEXT_37, 120}, {NULL, 0}}, {{TEXT_38, 120}, {NULL, 0}}, {{TEXT_39, 120}, {NULL, 0}}, {{TEXT_40, 300}, {NULL, 0}}, {{TEXT_41, 120}, {NULL, 0}}},
+};
+/* clang-format on */
+#define HINT_PAGES(lang)                                                       \
+    {(struct script_page *)hint_texts[lang][0],                                \
+     (struct script_page *)hint_texts[lang][1],                                \
+     (struct script_page *)hint_texts[lang][2],                                \
+     (struct script_page *)hint_texts[lang][3],                                \
+     (struct script_page *)hint_texts[lang][4]}
+static struct script_page *hint_pages[TEXT_LANGUAGES][5] = {
+    HINT_PAGES(TEXT_JAPANESE), HINT_PAGES(TEXT_ENGLISH),
+    HINT_PAGES(TEXT_FRENCH),   HINT_PAGES(TEXT_SPANISH),
+    HINT_PAGES(TEXT_GERMAN),
+};
+/* the five hints' pages in each text language */
+static struct script_page **hint_language_pages[TEXT_LANGUAGES] = {
+    hint_pages[TEXT_JAPANESE], hint_pages[TEXT_ENGLISH],
+    hint_pages[TEXT_FRENCH],   hint_pages[TEXT_SPANISH],
+    hint_pages[TEXT_GERMAN],
+};
+#endif
 /* each mode's step, by enum viper_mode */
 static void (*viper_modes[VIPER_MODES])(struct task *task) = {
     viper_init,   viper_wait,   viper_laser1, viper_laser2,
@@ -845,8 +915,14 @@ static void hint_show(int hint)
 {
     struct task *task = task_create(TASK_WORK, 1, hint_step);
 
+#if REGION <= REGION_JAPAN
     task->work->vars.l[0] = hint_pages[hint]->steps;
     tikal_hint_create(hint_pages[hint], hint_voices[hint]);
+#else
+    task->work->vars.l[0] = hint_language_pages[text_language][hint]->steps;
+    tikal_hint_create(hint_language_pages[text_language][hint],
+                      hint_voices[hint]);
+#endif
 }
 
 void egg_viper_step(struct task *task)
@@ -971,6 +1047,9 @@ static void viper_wait(struct task *task)
             camera_override_mode(CAMERA_MODE_EGM3, CAMERA_ADJUST_NONE);
             egg_viper_camera_reset();
             pad_enable();
+#if REGION > REGION_JAPAN
+            pause_enable();
+#endif
             time_start();
             sound_play(SE_RUSH, 0, 0, 0);
             work->submode++;
@@ -1195,6 +1274,7 @@ static void viper_laser2(struct task *task)
         /* @hack spelling: across set in the ?:'s test, which stores it to sp+0
          * in the branch's delay slot (0x0c901638); set in a statement before
          * it, it takes FR15 and 147 of 576 words differ */
+#if REGION <= REGION_JAPAN
         record->target_ang_x =
             (Angle)(atan2f(-player->pos.y + work->pos.y,
                            (across = player->pos.x - work->pos.x) >= 0.0F
@@ -1202,6 +1282,15 @@ static void viper_laser2(struct task *task)
                                : work->pos.x - player->pos.x) *
                     ANGLE_PER_RADIAN) &
             0xffff;
+#else
+        record->target_ang_x =
+            (Angle)(atan2f(-player->pos.y + work->pos.y,
+                           (across = player->pos.x - work->pos.x) >= 0.0F
+                               ? across
+                               : -player->pos.x + work->pos.x) *
+                    ANGLE_PER_RADIAN) &
+            0xffff;
+#endif
         work->submode = 6;
     case 6:
         work->ang.x =
@@ -1385,6 +1474,7 @@ static void viper_laser3(struct task *task)
  * gathers energy for 420 steps, and its wave fires the ball. after a hit
  * while it's open, or after the ball, it closes as it climbs nose up. it
  * then dives below the floor */
+#if REGION <= REGION_JAPAN
 static void viper_energy(struct task *task)
 {
     int hit = 0;
@@ -1639,13 +1729,238 @@ static void viper_energy(struct task *task)
         egg_viper_camera_next = TRUE;
     }
 }
+#else
+static void viper_energy(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct egg_viper_record *record = task->extra;
+    struct task_work *player = player_work[0];
+    int hit = 0;
+    NJS_POINT3 last;
+    struct angles ang;
+    NJS_POINT3 ball;
+    int i;
+
+    /* @hack redundant: a discarded read of target.x, which gives
+     * ANGLE_PER_RADIAN FR12 (FMOV.S at 0x0c901f3a); without it, 6 of 867
+     * words differ */
+    (void)record->target.x;
+    switch (work->submode) {
+    case 0:
+        record->motion = egg_viper_motions[EGG_VIPER_BACK_OPEN];
+        record->shape = egg_viper_motions[EGG_VIPER_BACK_OPEN_SHAPE];
+        record->frame = 0.0F;
+        record->speed = 1.0F;
+        record->side = player->pos.x < 0.0F ? 0 : 1;
+        energy_misses++;
+        work->submode = 1;
+    case 1:
+        record->target.x = record->side == 0 ? -110.0F : 110.0F;
+        record->target.y = -200.0F;
+        record->target.z = player->pos.z;
+        work->submode = 2;
+    case 2:
+        work->pos.x = record->target.x;
+        work->pos.y = record->target.y;
+        work->pos.z = record->target.z;
+        work->submode = 3;
+        break;
+    case 3:
+        if (record->side == 0) {
+            record->target.x = -100.0F;
+            work->ang.y = 0x4000;
+        } else {
+            record->target.x = 100.0F;
+            work->ang.y = 0xc000;
+        }
+        record->target.y = 40.0F;
+        work->ang.x = 0xc000;
+        sound_play(SE_RUSH, 0, 0, 0);
+        work->submode = 4;
+    case 4:
+        if (move_to(&work->pos, &record->target, 4.0F)) {
+            work->submode = 5;
+        }
+        break;
+    case 5:
+        work->submode = 6;
+    case 6:
+        work->ang.x = (Uint16)(work->ang.x + 0x400);
+        if (work->ang.x == 0) {
+            work->submode = 7;
+        }
+        break;
+    case 7:
+        sound_play(SE_OPEN, 0, 0, 0);
+        work->submode = 8;
+    case 8:
+        if (motion_play(record)) {
+            work->submode = 9;
+        }
+        break;
+    case 9:
+        eggman_energy_create();
+        record->flags |= VIPER_BACK_OPEN;
+        record->flags |= VIPER_GENTLE_THROW;
+        work->collision->shapes[1].flags |= SHAPE_OFF;
+        work->collision->shapes[2].flags &= ~SHAPE_OFF;
+        work->collision->shapes[3].flags &= ~SHAPE_OFF;
+        work->collision->shapes[4].flags &= ~SHAPE_OFF;
+        work->timer = 0;
+        eggman_say(LINE_OPEN);
+        work->submode = 10;
+    case 10:
+        if ((Uint16)++work->timer >= egg_viper_energy_time) {
+            work->submode = 11;
+        }
+        if (viper_was_hit(work, record)) {
+            pads_hold(60);
+            energy_misses = 0;
+            work->submode = 17;
+        }
+        break;
+    case 11:
+        if (record->side == 0) {
+            energy_path.x = energy_x_left;
+        } else {
+            energy_path.x = energy_x_right;
+        }
+        for (i = 0; i < 5; i++) {
+            energy_z[i] = work->pos.z;
+        }
+        egg_viper_spline_init(&energy_path);
+        record->along = 0.0F;
+        sound_play(SE_RUSH, 0, 0, 0);
+        work->submode = 12;
+    case 12:
+        record->along += 1.0F / 90.0F;
+        last = work->pos;
+        egg_viper_spline_point(&energy_path, record->along, &work->pos);
+        record->moved.x = work->pos.x - last.x;
+        record->moved.y = work->pos.y - last.y;
+        record->moved.z = work->pos.z - last.z;
+        ang.y = (Angle)(atan2f(record->moved.x, record->moved.z) *
+                        ANGLE_PER_RADIAN);
+        ang.x = (Angle)(atan2f(-record->moved.y,
+                               njSqrt((record->moved.x * record->moved.x) +
+                                      (record->moved.z * record->moved.z))) *
+                        ANGLE_PER_RADIAN);
+        work->ang.x = egg_viper_angle_approach(work->ang.x, ang.x, 0x38e);
+        work->ang.y = egg_viper_angle_approach(work->ang.y, ang.y, 0x38e);
+        if (record->along >= 1.0F) {
+            work->submode = 13;
+        } else if (record->along >= 0.7F) {
+            record->flags &= ~VIPER_GENTLE_THROW;
+        }
+        if (viper_was_hit(work, record)) {
+            energy_misses = 0;
+            hit = 1;
+            work->submode = 17;
+        }
+        break;
+    case 13:
+        gather_create(&work->pos, &work->ang);
+        record->flags |= VIPER_GATHERING;
+        record->flags |= VIPER_SEGMENTS_HANG;
+        work->timer = 0;
+        sound_play_held(SE_GATHER, (int)work, 1, 0);
+        work->submode = 14;
+    case 14:
+        if (viper_was_hit(work, record)) {
+            energy_misses = 0;
+            hit = 1;
+            pads_hold(150);
+            work->submode = 17;
+        } else if ((Uint16)++work->timer >= 420) {
+            work->submode = 15;
+        } else if (stage_get_retries() > 0 && energy_misses >= 3) {
+            if ((Uint16)work->timer == 10) {
+                hint_show(HINT_GATHER);
+            }
+        } else if ((Uint16)work->timer == 210) {
+            eggman_say(LINE_GATHER);
+        }
+        break;
+    case 15:
+        record->motion = egg_viper_motions[EGG_VIPER_WAVE];
+        record->shape = egg_viper_motions[EGG_VIPER_WAVE_SHAPE];
+        record->frame = 0.0F;
+        record->speed = 1.0F;
+        work->timer = 0;
+        record->flags &= ~VIPER_GATHERING;
+        work->submode = 16;
+    case 16:
+        if (viper_was_hit(work, record)) {
+            energy_misses = 0;
+            hit = 1;
+            pads_hold(150);
+            work->submode = 17;
+        }
+        if (motion_play(record)) {
+            viper_ball_point(work, &ball);
+            ball_create(&ball);
+            work->submode = 17;
+        }
+        break;
+    case 17:
+        record->flags &= ~(VIPER_SEGMENTS_HANG | VIPER_GENTLE_THROW |
+                           VIPER_GATHERING | VIPER_BACK_OPEN);
+        record->flags |= VIPER_HELD_OFF;
+        work->collision->shapes[1].flags &= ~SHAPE_OFF;
+        work->collision->shapes[2].flags |= SHAPE_OFF;
+        work->collision->shapes[3].flags |= SHAPE_OFF;
+        work->collision->shapes[4].flags |= SHAPE_OFF;
+        record->target_ang_x = 0xc000;
+        sound_stop_id((int)work);
+        work->submode = 18;
+    case 18:
+        motion_rewind(record);
+        work->ang.x =
+            egg_viper_angle_approach(work->ang.x, record->target_ang_x, 0x2d8);
+        work->pos.y += 4.0F;
+        if (work->ang.x == record->target_ang_x) {
+            work->submode = 19;
+        }
+        if (viper_was_hit(work, record)) {
+            pads_hold(150);
+            energy_misses = 0;
+            hit = 1;
+        }
+        break;
+    case 19:
+        record->target.x = 0.0F;
+        record->target.y = -400.0F;
+        record->target.z = work->pos.z;
+        work->submode = 20;
+    case 20:
+        if (viper_fly_to(work, record, &record->target, 0x222, 4.0F)) {
+            record->flags &= ~VIPER_HELD_OFF;
+            viper_next_mode(work, record);
+        }
+        if (viper_was_hit(work, record)) {
+            pads_hold(150);
+            energy_misses = 0;
+            hit = 1;
+        }
+        break;
+    }
+    if (hit) {
+        egg_viper_camera_next = TRUE;
+    }
+}
+#endif
 
 /* after 30 steps, the boss rises past the far end of player 0's row. it
  * comes in level to 100 past the row's end, where VIPER_BOOM starts */
 static void viper_boomp(struct task *task)
 {
+#if REGION <= REGION_JAPAN
     struct task_work *player = player_work[0];
     struct egg_viper_record *record = task->extra;
+#else
+    struct egg_viper_record *record = task->extra;
+    struct task_work *player = player_work[0];
+#endif
     struct task_work *work = task->work;
 
     switch (work->submode) {
@@ -2036,6 +2351,12 @@ static void viper_break(struct task *task)
      * is 20 and 29 of 770 words differ */
     NJS_POINT3 last;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of egg_viper_angle_approach, which
+     * loads task_create into R9 first (MOV.L at 0x0c902fd4); without it, 5
+     * of 715 words differ */
+    (void)egg_viper_angle_approach;
+#endif
     switch (work->submode) {
     case 0:
         record->shape = NULL;
@@ -2764,7 +3085,9 @@ static void part_top_step(struct task *task)
     NJS_POINT3 last;
     NJS_POINT3 relative;
     NJS_POINT3 turned;
+#if REGION <= REGION_JAPAN
     struct collision_shape *shape;
+#endif
     Angle ang;
 
     switch (work->mode) {
@@ -2772,9 +3095,16 @@ static void part_top_step(struct task *task)
         task->destructor = part_top_destroy;
         task->draw = part_top_draw;
         collision_init(task, &part_top_shape, COLLISION_OBJECT, 1, 1);
+#if REGION <= REGION_JAPAN
         shape = work->collision->shapes;
         shape->center.y = part_work->collision->shapes->center.y +
                           part_work->collision->shapes->size_y + shape->size_y;
+#else
+        work->collision->shapes->center.y =
+            part_work->collision->shapes->center.y +
+            part_work->collision->shapes->size_y +
+            work->collision->shapes->size_y;
+#endif
         record->flags = 0;
         work->mode++;
     }
@@ -2825,6 +3155,7 @@ static void part_top_destroy(struct task *task)
  * joint then lets no hit register for 60 steps. while VIPER_FIRING is set, a
  * joint fires as it tops its arc above y 0. the segment falls once FALL is set
  */
+#if REGION <= REGION_JAPAN
 void egg_viper_segment_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -3065,6 +3396,206 @@ void egg_viper_segment_step(struct task *task)
     }
     segment_draw(task);
 }
+#else
+void egg_viper_segment_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_work *boss_work = egg_viper_task->work;
+    struct egg_viper_record *boss = RECORD(egg_viper_task);
+    struct lockon_target *target = LOCKON_TARGET(task);
+    struct egg_viper_record *record = task->extra;
+    int index = work->tick & EGG_VIPER_SEGMENT_NUMBER;
+    int kind = work->tick & EGG_VIPER_SEGMENT_KIND;
+    NJS_POINT3 anchor;
+    struct angles anchor_ang;
+    NJS_POINT3 direction;
+    /* @hack redundant: unused, 12 bytes of the frame at sp+64 that no
+     * instruction reads or writes. the frame's 112 bytes (ADD #-112,R15 at
+     * 0x0c904470) hold spills from sp+0, then turned at sp+16, local at
+     * sp+28, last_moved at sp+40 and last at sp+52. after unused come
+     * direction at sp+76, anchor_ang at sp+88 and anchor at sp+100; without
+     * unused, 33 of 802 words differ */
+    NJS_POINT3 unused;
+    NJS_POINT3 last;
+    NJS_VECTOR last_moved;
+    NJS_POINT3 local;
+    NJS_POINT3 turned;
+    NJS_POINT3 *point;
+    struct angles *angles;
+    Angle ang;
+
+    switch (work->mode) {
+    case SEGMENT_INIT:
+        task->destructor = segment_destroy;
+        task->draw = segment_draw;
+        switch (kind) {
+        case EGG_VIPER_PLAIN:
+            collision_init(task, &segment_shape, COLLISION_OBJECT, 1, 1);
+            break;
+        case EGG_VIPER_JOINT:
+            collision_init(task, &joint_shape, COLLISION_ITEM, 1, 1);
+            break;
+        case EGG_VIPER_TAIL:
+            collision_init(task, &tail_shape, COLLISION_OBJECT, 1, 1);
+            break;
+        }
+        if (index == 0) {
+            NJS_MATRIX *matrix = &egg_viper_anchor_matrix;
+            work->pos.x = (*matrix)[12];
+            work->pos.y = (*matrix)[13];
+            work->pos.z = (*matrix)[14];
+        } else {
+            local = segment_gap;
+            njPushMatrix(NULL);
+            njUnitMatrix(NULL);
+            TURN_VIA(njRotateY, boss_work->ang.y, ang);
+            njCalcPoint(NULL, &local, &turned);
+            njPopMatrix(1);
+            work->pos.x = egg_viper_segment_pos[index - 1]->x + turned.x;
+            work->pos.y = egg_viper_segment_pos[index - 1]->y + turned.y;
+            work->pos.z = egg_viper_segment_pos[index - 1]->z + turned.z;
+        }
+        HIT_PAUSE(work) = 0;
+        work->mode = SEGMENT_FOLLOW;
+        break;
+    case SEGMENT_FOLLOW:
+        last = work->pos;
+        if (index == 0) {
+            NJS_MATRIX *matrix = &egg_viper_anchor_matrix;
+            anchor.x = (*matrix)[12];
+            anchor.y = (*matrix)[13];
+            anchor.z = (*matrix)[14];
+            anchor_ang.x = boss_work->ang.x;
+            anchor_ang.y = boss_work->ang.y;
+            anchor_ang.z = boss_work->ang.z;
+            point = &anchor;
+            angles = &anchor_ang;
+        } else {
+            point = egg_viper_segment_pos[index - 1];
+            angles = egg_viper_segment_ang[index - 1];
+        }
+        direction.x = point->x - work->pos.x;
+        direction.y = point->y - work->pos.y;
+        direction.z = point->z - work->pos.z;
+        if ((direction.x * direction.x) + (direction.y * direction.y) +
+                (direction.z * direction.z) <
+            0.001F) {
+            direction.x = 0.0F;
+            direction.y = 0.0F;
+            direction.z = -1.0F;
+        }
+        work->ang.x =
+            (Angle)(atan2f(-direction.y, njSqrt((direction.x * direction.x) +
+                                                (direction.z * direction.z))) *
+                    ANGLE_PER_RADIAN);
+        if (!(direction.x * direction.x > 0.1F) &&
+            !(direction.z * direction.z > 0.1F)) {
+            work->ang.y = angles->y;
+        } else {
+            work->ang.y =
+                (Angle)(atan2f(direction.x, direction.z) * ANGLE_PER_RADIAN);
+        }
+        njUnitVector(&direction);
+        work->pos.x = point->x - (direction.x * 20.0F);
+        work->pos.y = point->y - (direction.y * 20.0F);
+        work->pos.z = point->z - (direction.z * 20.0F);
+        /* while VIPER_SEGMENTS_HANG is set, a segment that moved less than 0.1
+         * this step hangs back. its pitch turns toward 0xf400 */
+        if (boss->flags & VIPER_SEGMENTS_HANG) {
+            NJS_POINT3 *moved = &local;
+
+            moved->x = work->pos.x - last.x;
+            moved->y = work->pos.y - last.y;
+            moved->z = work->pos.z - last.z;
+            if ((moved->x * moved->x) + (moved->y * moved->y) +
+                    (moved->z * moved->z) <
+                0.009999998F) {
+                turned = segment_back;
+                work->ang.x =
+                    egg_viper_angle_approach(work->ang.x, 0xf400, 0x5b0);
+                njPushMatrix(NULL);
+                njUnitMatrix(NULL);
+                TURN_VIA(njRotateY, boss_work->ang.y, ang);
+                TURN_VIA(njRotateX, work->ang.x, ang);
+                njCalcPoint(NULL, &turned, &direction);
+                njPopMatrix(1);
+                work->pos.x = point->x + (direction.x * 20.0F);
+                work->pos.y = point->y + (direction.y * 20.0F);
+                work->pos.z = point->z + (direction.z * 20.0F);
+            }
+        }
+        /* @hack redundant: a discarded address of last_moved, which keeps
+         * SHC from holding &last_moved in R4 for the store and the laser's
+         * test: both reach sp+44 directly (0x0c9048b4, 0x0c9048f8); without
+         * it, 120 of 802 words differ */
+        (void)&last_moved;
+        last_moved.y = record->moved.y;
+        record->moved.x = work->pos.x - last.x;
+        record->moved.y = work->pos.y - last.y;
+        record->moved.z = work->pos.z - last.z;
+        if (kind == EGG_VIPER_JOINT && (boss->flags & VIPER_FIRING)) {
+            if (work->pos.y > 0.0F) {
+                if (last_moved.y > 0.0F) {
+                    if (!(record->moved.y > 0.0F)) {
+                        laser_create(&work->pos, LASER_JOINT);
+                    }
+                }
+            }
+        }
+        if (kind == EGG_VIPER_JOINT) {
+            if (HIT_PAUSE(work) == 0) {
+                work->collision->kind = COLLISION_ITEM;
+                if (work->flags & COLLISION_DAMAGED) {
+                    player_set_speed(0, 0.0F, 3.5F, 0.0F);
+                    HIT_PAUSE(work) = 60;
+                    local.x = work->pos.x;
+                    local.y = work->pos.y + 15.0F;
+                    local.z = work->pos.z;
+                    bomb_create(&local, 1.0F);
+                    sound_play(SE_JOINT, 0, 0, 0);
+                }
+            } else {
+                work->collision->kind = COLLISION_OBJECT;
+                if (--HIT_PAUSE(work) == 0) {
+                    /* @hack spelling: the explicit assignment, which with
+                     * the compound one gives the direction test's FR4-FR6
+                     * in another order (0x0c9046d8); 8 of 802 words
+                     * differ */
+                    work->flags = work->flags & ~COLLISION_DAMAGED;
+                }
+            }
+        }
+        if (record->flags & FALL) {
+            work->mode = SEGMENT_FALL;
+        }
+        break;
+    case SEGMENT_FALL:
+        record->moved.y = 2.0F;
+        bomb_create(&work->pos, 1.5F);
+        work->mode = SEGMENT_FALLING;
+    case SEGMENT_FALLING:
+        record->moved.y += -GRAVITY;
+        work->pos.y += record->moved.y;
+        if (work->pos.y < -200.0F) {
+            task_kill(task);
+        }
+        break;
+    }
+    /* @hack redundant: a never-run store of 1, which keeps 1 out of R11 in
+     * the setup, so that each collision_init call loads its own MOV #1
+     * (0x0c90453e); without it, 146 of 802 words differ */
+    if (0) {
+        work->mode = 1;
+    }
+    if ((kind == EGG_VIPER_JOINT) && task->step != task_destroy &&
+        !(boss->flags & VIPER_UNK_80) && !(boss->flags & VIPER_HELD_OFF) &&
+        HIT_PAUSE(work) == 0) {
+        collision_register(work);
+        enemy_save_pos(work, target);
+    }
+    segment_draw(task);
+}
+#endif
 
 static void segment_draw(struct task *task)
 {
@@ -4896,7 +5427,14 @@ void egg_viper_spline_init(struct egg_viper_spline *spline)
 static Float spline_value(Float along, const Float *knots, const Float *values,
                           const Float *dd, int count)
 {
+#if REGION <= REGION_JAPAN
     int low = 0;
+#else
+    /* @hack redundant: register on low, which gives low + 1 the count's
+     * freed R7 and low R1 (MOV R14,R7 at 0x0c907a66); without it, they
+     * trade and 11 of 69 words differ */
+    register int low = 0;
+#endif
     int high = count - 1;
     int middle;
     Float width;

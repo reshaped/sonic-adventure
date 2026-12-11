@@ -26,6 +26,7 @@
 #define TEXT_20_LENGTH 7
 #define TEXT_21_LENGTH 8
 #define TEXT_22_LENGTH 9
+#if REGION <= REGION_JAPAN
 #define TEXT_23_LENGTH 9
 #define TEXT_24_LENGTH 4
 #define TEXT_25_LENGTH 9
@@ -46,6 +47,7 @@
 #define TEXT_40_LENGTH 9
 #define TEXT_41_LENGTH 9
 #define TEXT_42_LENGTH 10
+#endif
 #include "player/knuckles_textures/text.inc"
 
 static NJS_TEXNAME knuckles_textures[22] = {
@@ -60,6 +62,7 @@ NJS_TEXLIST knuckles_texlist = {
 #include "player/knuckles_textures/knuckles_texlist.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME knu_eff_textures[20] = {
     {TEXT_23, 0, 0}, {TEXT_24, 0, 0}, {TEXT_25, 0, 0}, {TEXT_26, 0, 0},
     {TEXT_27, 0, 0}, {TEXT_28, 0, 0}, {TEXT_29, 0, 0}, {TEXT_30, 0, 0},
@@ -67,6 +70,12 @@ static NJS_TEXNAME knu_eff_textures[20] = {
     {TEXT_35, 0, 0}, {TEXT_36, 0, 0}, {TEXT_37, 0, 0}, {TEXT_38, 0, 0},
     {TEXT_39, 0, 0}, {TEXT_40, 0, 0}, {TEXT_41, 0, 0}, {TEXT_42, 0, 0},
 };
+#else
+/* US 1.005's effect textures, one more than Japan 1.007's, name no texture */
+static NJS_TEXNAME knu_eff_textures[21] = {
+#include "player/knuckles_textures/knu_eff_textures.inc"
+};
+#endif
 NJS_TEXLIST knu_eff_texlist = {
 #include "player/knuckles_textures/knu_eff_texlist.inc"
 };

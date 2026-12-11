@@ -10,11 +10,24 @@
 #include "shared/light.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 23
 #define TEXT_2_LENGTH 58
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 24
+#define TEXT_4_LENGTH 67
+#define TEXT_5_LENGTH 22
+#define TEXT_6_LENGTH 72
+#define TEXT_7_LENGTH 24
+#define TEXT_8_LENGTH 78
+#define TEXT_9_LENGTH 28
+#define TEXT_10_LENGTH 69
+#endif
 #include "ev016c/script/text.inc"
 
 extern NJS_ACTION ev016c_amy_action_0;
@@ -32,6 +45,18 @@ static struct event_path_point ev016c_light_points[483] = {
 
 static struct event_path ev016c_light_path = {483, ev016c_light_points};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev016c_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev016c_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev016c_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev016c_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev016c_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev016c_messages[TEXT_LANGUAGES] = {
+    ev016c_japanese_messages, ev016c_english_messages, ev016c_french_messages,
+    ev016c_spanish_messages, ev016c_german_messages};
+
+#endif
 static struct task *ev016c_light = NULL;
 
 void ev016c_script(int phase)
@@ -62,8 +87,13 @@ void ev016c_script(int phase)
                            0xf8e4, 0, 0, 0x1555, 0, 16.0F, 16.0F);
         event_play_action(event_get_player(0), ev016c_amy_action_1,
                           &amy_texlist, 0.2F, EVENT_REPEAT, 8);
+#if REGION <= REGION_JAPAN
         event_voice_play(413);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1556);
+        event_message_wait(0, ev016c_messages[text_language][0]);
+#endif
         ev016c_light =
             event_light_create(event_get_player(0)->work->pos.x + 7.535F,
                                event_get_player(0)->work->pos.y + 27.0F,
@@ -75,7 +105,11 @@ void ev016c_script(int phase)
                         EVENT_FROM_HERE);
         event_wait(35);
         event_sound_stop(0);
+#if REGION <= REGION_JAPAN
         event_message_wait(0, TEXT_2);
+#else
+        event_message_wait(50, ev016c_messages[text_language][1]);
+#endif
         event_wait(80);
         event_play_action(event_get_player(0), &ev016c_amy_action_2,
                           &amy_texlist, 0.4F, 0, 8);

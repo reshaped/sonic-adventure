@@ -8,7 +8,14 @@
 #define BOOT_EXIT 1
 #define BOOT_CHECK_DISC 2
 
+#if REGION <= REGION_JAPAN
 const char *const sygBtBuild = "\nsyBt Ver 1.01 Build:Oct 09 1998 14:31:23\n";
+#else
+#define TEXT_1_LENGTH 42
+#include "shinobi/sg_sybt/text.inc"
+
+const char *const sygBtBuild = TEXT_1;
+#endif
 
 void syBtExit(void)
 {

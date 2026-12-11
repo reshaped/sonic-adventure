@@ -225,6 +225,15 @@ static void floating_island_run(struct task *task)
             ang = (Float)work->ang.z;
             back = 0.0F - ang;
             ang += tip;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: a dead use of back, never run, which has SHC 5.1
+             * deal FR12 and FR13 as the image does (FMOV FR12,FR5 at
+             * 0x0c910c18); without it, they trade and 8 of 348 words differ */
+            if (0) {
+                /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                back = back;
+            }
+#endif
             tip += back * spring;
             tip *= damping;
             work->ang.z = (Angle)ang;

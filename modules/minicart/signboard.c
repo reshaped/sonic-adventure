@@ -124,6 +124,13 @@ static void signboard_init(struct task *task, void *arg)
     if (world == NULL) {
         task_kill(task);
     } else {
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a discarded read of task->work, which moves
+         * the image's load of object_world_place's address to 0x0c90c24a,
+         * ahead of the FLDI1 and the read of task->work for the call;
+         * without it, 3 of 73 words differ */
+        (void)task->work;
+#endif
         object_world_place(world, task->work, 1.0F);
         object_world_add_sized(task, world, WORLD_SOLID, 1.0F);
         object_force_clear(task->force);

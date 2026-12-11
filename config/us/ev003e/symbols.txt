@@ -1,0 +1,42 @@
+# EV003E.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev003e_head
+0x0cb80020  ev003e_script
+0x0cb80f60  event_fade_draw
+0x0cb81014  event_fade_step
+0x0cb81036  event_fade_destroy
+0x0cb8103a  event_fade_init
+0x0cb81048  event_fade_create
+0x0cb810a2  event_fade_set_speed
+0x0cb81100  event_fade_set_alpha
+0x0cb81108  event_fade_set_color
+0x0cb81118  event_fade_set_depth
+0x0cb81120  event_sound_destroy
+0x0cb81130  event_sound_step
+0x0cb811d2  event_sound_hold
+0x0cb81232  event_sound_move_volume
+0x0cb81258  event_sound_move_pan
+0x0cb8127e  event_sound_move_pitch
+0x0cb81300  event_sound_init
+0x0cb81328  event_sound_stop_all
+0x0cb81386  event_sound_start
+0x0cb813c6  event_sound_stop
+0x0cb81406  event_sound_fade_volume
+0x0cb81460  event_sound_fade_pan
+0x0cb8148c  event_sound_fade_pitch
+0x0cb814b8  event_sound_play
+0x0cb8154c  ev003e_points
+0x0cb8229c  ev003e_path
+0x0cb822a4  ev003e_amber
+0x0cb822a8  ev003e_black
+0x0cb822ac  ev003e_upgrades
+0x0cb822b0  ev003e_upgrades_saved
+0x0cb822b4  ev003e_textures
+0x0cb920b8  ev003e_tails_action_0
+0x0cb9411c  ev003e_tails_action_1
+0x0cb94970  ev003e_tails_action_2
+0x0cb96c40  event_fade_corners
+0x0cb96c60  event_sound_count
+0x0cb96c64  event_sounds
+0x0cb96c68  event_sound_next

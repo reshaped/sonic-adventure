@@ -137,12 +137,13 @@ from config import Config, gcc_object
 from content import pointer_words
 from csource import GCC, SHC, code, macro_directives, pairs, tokens
 from gcclink import RAM, exports
-from images import CONFIG, FIRST, FIRST_BASE, FIRST_END, SOURCE_ROOTS, files, images, motions
+from images import CONFIG, FIRST, FIRST_BASE, FIRST_END, SOURCE_ROOTS, files, home, images, motions
+from regions import viewed
 from tables import ADDRESS, GENERATED, NAME, address, hexa, named, rows
 from tool import content, fail
 
-CENSUS = FIRST / 'census.txt'
-SYMBOLS = FIRST / 'symbols.txt'
+CENSUS = home(FIRST) / 'census.txt'
+SYMBOLS = home(FIRST) / 'symbols.txt'
 # the starts of the views the game and its SDK reach RAM through: P0's and
 # P1's, which the cache serves, and P2's, which it doesn't. Each start is a
 # multiple of RAM's size, so an address's offset into RAM is address % RAM
@@ -232,7 +233,7 @@ def census(sources):
             if file != str(SYMBOLS) or end is not None:
                 fail(f"{at}: a placed row is {SYMBOLS}'s, at one name's address")
             if rest[0] not in sources:
-                fail(f"{at}: {rest[0]}: no source {FIRST / 'splits.txt'} places")
+                fail(f"{at}: {rest[0]}: no source {home(FIRST) / 'splits.txt'} places")
         row = Row(file, start, last + 1, int(count), disposition, rest[0] if disposition == 'placed' else None, at)
         other = next((other for other in found if other.file == file and other.start < row.end
                       and row.start < other.end), None)
@@ -335,7 +336,7 @@ def assembled(path, kept=past):
     """The numbers of the assembly at path that kept() takes, each as
     (value, place), place its path:line."""
     found = []
-    for line, text in enumerate(content(path).decode(errors='replace').splitlines(), 1):
+    for line, text in enumerate(viewed(path, errors='replace').splitlines(), 1):
         for match in ASSEMBLY_NUMBER.finditer(ASSEMBLY_STRING.sub('""', text).split(';')[0]):
             value = int(match.group(1), 16) if match.group(1) else int(match.group(2))
             if kept(value):
@@ -514,7 +515,7 @@ def gcc_candidates(added, replaced):
     # a macro's number may be any address of RAM, since a sum may reach a
     # name's address from one that isn't
     known = macros(units, texts, ram)
-    name_offsets = {value % RAM for name in images() for value, _ in named(CONFIG / name / 'symbols.txt')
+    name_offsets = {value % RAM for name in images() for value, _ in named(home(name) / 'symbols.txt')
                     if ram(value)}
 
     def at_name(value):
@@ -575,11 +576,11 @@ def misplaced(table, sources, added):
             objects[obj] = exports(elf.read(content(obj), obj))
         return objects[obj]
 
-    linked = list(dict.fromkeys([*(gcc_object(source, FIRST.name) for source in sources),
+    linked = list(dict.fromkeys([*(gcc_object(source, FIRST) for source in sources),
                                  *(Path('build/dc', source).with_suffix('.o') for source in added)]))
     for row in table:
         if row.disposition == 'placed':
-            obj = gcc_object(row.source, FIRST.name)
+            obj = gcc_object(row.source, FIRST)
             exported = global_names(obj)
             if row.start not in names:
                 lines.append(f'{row.at}: {SYMBOLS} gives {hexa(row.start)} no name')
@@ -645,7 +646,7 @@ def main(argv):
     unknown = [name for name in added if name not in known]
     if unknown:
         fail(f'{", ".join(unknown)}: no such image, a directory in {CONFIG}/')
-    sources = Config(FIRST.name).sources()
+    sources = Config(FIRST).sources()
     table = census(sources)
     units, generated = shc_files(sources)
     shc_paths = {str(SYMBOLS), *flat(units)}
@@ -654,7 +655,7 @@ def main(argv):
     shc_rows = {row for row in table
                 if past(row.start) and (row.file in shc_paths or row.file.startswith('build/gen/'))}
     if args.dc:
-        lines = misplaced(table, sources, added.get(FIRST.name, ()))
+        lines = misplaced(table, sources, added.get(FIRST, ()))
         found = gcc_candidates(added, dict(args.replace))
         gcc_rows = [row for row in table if row not in shc_rows]
         lines += problems(table, found, [row for row in gcc_rows if row.file in found])

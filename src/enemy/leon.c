@@ -20,12 +20,16 @@
 #include "player/knuckles.h"
 #include "player/lockon.h"
 #include "player/player.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #ifdef NONMATCHING
 #include "system/frame.h"
 #endif
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 3
 #define TEXT_2_LENGTH 12
 #define TEXT_3_LENGTH 8
@@ -46,6 +50,7 @@
 #define TEXT_18_LENGTH 9
 #include "enemy/leon/text.inc"
 
+#endif
 enum leon_mode {
     /* it walks ahead, hidden, until player 0 comes within STALK_RANGE */
     LEON_WAIT = 0,
@@ -68,7 +73,11 @@ enum leon_submode { LEON_BLENDING, LEON_PLAYING };
 /* leon_step registers the leon for collision only while this is set.
  * leon_take_hit clears it as the leon bursts */
 #define LEON_SOLID 0x400
+#if REGION <= REGION_JAPAN
 #define LEON_HIDDEN 0x1000 /* leon_fade fades the leon out, not in */
+#else
+#define LEON_HIDDEN 0x1000 /* leon_move_fade fades the leon out, not in */
+#endif
 /* it targets player 0 itself, not a spot near it. leon_pick_target clears
  * the bit once the leon is off screen */
 #define LEON_FOUND 0x2000
@@ -1472,6 +1481,7 @@ static NJS_ACTION leon_walk_action[1] = {
 #include "enemy/leon/leon_walk_action.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME e_leon_textures[18] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -1479,6 +1489,11 @@ static NJS_TEXNAME e_leon_textures[18] = {
     {TEXT_13, 0, 0}, {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0},
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0},
 };
+#else
+static NJS_TEXNAME e_leon_textures[18] = {
+#include "enemy/leon/e_leon_textures.inc"
+};
+#endif
 
 NJS_TEXLIST e_leon_texlist = {
 #include "enemy/leon/e_leon_texlist.inc"
@@ -1569,6 +1584,7 @@ static void leon_creep(struct task_work *work, struct lockon_target *record)
         (ahead * njSin(-work->ang.y)) + (across * njCos(work->ang.y));
 }
 
+#if REGION <= REGION_JAPAN
 /* start LEON_BURST when enemy_take_hit returns TRUE on a step the leon's
  * collision record touched another */
 static void leon_take_hit(struct task_work *work, struct lockon_target *record)
@@ -1593,6 +1609,27 @@ static void leon_take_hit(struct task_work *work, struct lockon_target *record)
     work->scl.z = 0.35F;
     work->flags &= ~LEON_SOLID;
 }
+#else
+/* start LEON_BURST when enemy_take_hit returns TRUE */
+static void leon_take_hit(struct task_work *work, struct lockon_target *record)
+{
+    enemy_ignore((void *)player_work);
+    /* @hack redundant: hit_shape and hit read and dropped. the image makes
+     * the first read and never uses it (MOV.W @R3,R3 at 0x8c0f5f42).
+     * the second makes no code, but with it SHC 5.1 loads enemy_take_hit's
+     * address into R2 ahead of the first. with hit handed to enemy_ignore
+     * instead, R3 takes the address after it */
+    (void)work->collision->hit_shape;
+    (void)work->collision->hit;
+    if (!enemy_take_hit(work, record)) {
+        return;
+    }
+    work->mode = LEON_BURST;
+    ENEMY_MARK_BEATEN(work);
+    work->scl.z = 0.35F;
+    work->flags &= ~LEON_SOLID;
+}
+#endif
 
 /* spring scl.y back toward 1 at speed scl.z. each call damps scl.z by 0.2
  * of itself and pulls it by 0.32 of 1 - scl.y. scl.x becomes 2 - scl.y, and
@@ -1794,6 +1831,7 @@ static void leon_draw_end(const struct leon_again *again)
  * waist's place in the action, and shape 2 lies along the tongue. the
  * scale's spring, the tail and shapes 1 and 2 change only on a step that
  * draws */
+#if REGION <= REGION_JAPAN
 static void leon_draw_body(struct task_work *work, struct lockon_target *record)
 {
     NJS_ACTION *action = record->action;
@@ -1971,10 +2009,206 @@ static void leon_draw_body(struct task_work *work, struct lockon_target *record)
     leon_draw_end(&again);
 #endif
 }
+#else
+static void leon_draw_body(struct task_work *work, struct lockon_target *record)
+{
+    NJS_ACTION *action = record->action;
+    Angle ang;
+    Float along;
+    Float frame;
+    NJS_MATRIX matrix;
+    NJS_MATRIX jaw;
+    NJS_POINT3 current;
+    NJS_POINT3 next;
+    Angle pitch;
+    Angle yaw;
+    /* @hack redundant: head set at its declaration as well as before the
+     * tail, which keeps 0x8000 in R6 and the head's angles in R5
+     * (0x8c0f6902, 0x8c0f6918); set only before the tail, the two trade and
+     * 11 of 738 words differ */
+    Angle *head = record->angles;
+    Float size;
+    int i;
+#ifdef NONMATCHING
+    struct leon_again again;
+#endif
+
+#ifdef NONMATCHING
+    if (!leon_draw_begin(&again, &work, &record)) {
+        return;
+    }
+#else
+    /* @hack redundant: a discarded read of work->pos, which does the same
+     * as head's early set (0x8c0f6902, 0x8c0f6918); without it, 11 of 738
+     * words differ */
+    (void)work->pos;
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
+        return;
+    }
+#endif
+    leon_spring_scale(work);
+    njSetTexture(&e_leon_texlist);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    draw_set_material(FADE(record), 0.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateZ, work->ang.z);
+    TURN(njRotateX, work->ang.x);
+    TURN(njRotateY, work->ang.y);
+    njRotateY(NULL, Z_TURN);
+    njScale(NULL, work->scl.x * 1.5F, work->scl.y * 1.5F, work->scl.x * 1.5F);
+    njTranslate(NULL, 0.0F, 0.0F, 3.0F);
+    draw_action(action, record->frame);
+    {
+        NJS_POINT3 offset = {0.0F, 0.0F, 0.0F};
+
+        pose_action(&_unit_matrix_, record->action, record->frame, 1, &matrix);
+        njCalcPoint(&matrix, &offset, &current);
+        frame = record->frame + 1.0F;
+        if (frame >= (Float)record->action->motion->nbFrame) {
+            frame -= (Float)record->action->motion->nbFrame;
+        }
+        pose_action(&_unit_matrix_, record->action, frame, 1, &matrix);
+        njCalcPoint(&matrix, &offset, &next);
+        along = njFraction(record->frame);
+        njTranslate(NULL, (current.x * (1.0F - along)) + (next.x * along),
+                    (current.y * (1.0F - along)) + (next.y * along),
+                    (current.z * (1.0F - along)) + (next.z * along));
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, 1.9F, 0.4F);
+        TURN(njRotateY, record->angles[LEON_HEAD_YAW]);
+        TURN(njRotateX, record->angles[LEON_HEAD_PITCH]);
+        njTranslate(NULL, 0.0F, -4.8F, 0.8F);
+        draw_action(leon_jaw_action, HEAD_FRAME(record));
+        if (work->flags & LEON_TONGUE_OUT) {
+            pose_action(&_unit_matrix_, leon_jaw_action, HEAD_FRAME(record), 0,
+                        &jaw);
+            njMultiMatrix(NULL, &jaw);
+            njTranslate(NULL, 0.0F, -1.6F, 1.6F);
+            njRotateX(NULL, 0x400);
+            njPushMatrix(NULL);
+            njTranslate(NULL, 0.0F, 0.0F, TONGUE_LENGTH(record) * 0.5F);
+            njScale(NULL, 1.0F, 1.0F, TONGUE_LENGTH(record));
+            draw_model(&leon_tongue_model);
+            njPopMatrix(1);
+            njPushMatrix(NULL);
+            njTranslate(NULL, 0.0F, 0.0F,
+                        (TONGUE_LENGTH(record) * 1.095F) + 1.0F);
+            draw_model(&leon_tongue_tip_model);
+            njPopMatrix(1);
+        }
+        njPopMatrix(1);
+        /* @hack spelling: offset.x and offset.y in one chained store, which
+         * stores offset.y first (0x8c0f671a, 0x8c0f6720); as two stores, the
+         * two stores trade and 2 of 738 words differ */
+        offset.x = offset.y = 0.0F;
+        offset.z = TONGUE_LENGTH(record) * 0.8F;
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        TURN(njRotateY, work->ang.y);
+        njRotateY(NULL, Z_TURN);
+        njTranslate(NULL, (current.x * (1.0F - along)) + (next.x * along),
+                    (current.y * (1.0F - along)) + (next.y * along),
+                    (current.z * (1.0F - along)) + (next.z * along));
+        njTranslate(NULL, 0.0F, 1.9F, 0.4F);
+        TURN(njRotateY, record->angles[LEON_HEAD_YAW]);
+        TURN(njRotateX, record->angles[LEON_HEAD_PITCH]);
+        njTranslate(NULL, 0.0F, 1.8F, 6.2F);
+        njCalcPoint(NULL, &offset, &work->collision->shapes[2].center);
+        njPopMatrix(1);
+    }
+    work->collision->shapes[2].ang.x =
+        record->angles[LEON_HEAD_PITCH] + work->ang.x + 0x4000;
+    work->collision->shapes[2].ang.y =
+        record->angles[LEON_HEAD_YAW] + work->ang.y + 0x4000;
+    work->collision->shapes[2].ang.z = work->ang.z;
+    work->collision->shapes[2].size_y = TONGUE_LENGTH(record) * 0.85F;
+    /* the tail turns against the head. its root's pitch is TAIL_LIFT less a
+     * quarter of the head's pitch. each segment turns from the one before
+     * by an eighth of the head's yaw, negated. each share shifts the head's
+     * angle plus 0x8000, as a Uint16, so that a negative angle shifts in
+     * order. 0xe000 and 0xf000 carry the shifted 0x8000 out of the low 16
+     * bits */
+    /* @hack redundant: head set again here, which keeps it out of the frame
+     * (0x8c0f6496); without this set, head is worked out at entry and kept
+     * at sp+4, and 65 of 738 words differ */
+    head = record->angles;
+    /* @hack spelling: ang worked out in three statements before pitch takes
+     * it, with 0xe000 added as ang += 0xe000, which leave the head's angles
+     * in R5 (0x8c0f690a to 0x8c0f6918); as ang = ang + 0xe000, R4, and 13 of
+     * 738 words differ; as one expression, as leon_draw_blend writes it, 99
+     * of 738 words differ */
+    ang = (Uint16)(head[LEON_HEAD_PITCH] + 0x8000) >> 2;
+    ang += 0xe000;
+    ang = -(Uint16)ang;
+    pitch = TAIL_LIFT(record) + ang;
+    yaw = (Uint16)(((Uint16)(head[LEON_HEAD_YAW] + 0x8000) >> 3) + 0xf000);
+    size = 2.0F;
+    njPushMatrix(NULL);
+    njTranslate(NULL, 0.0F, 2.2F, -5.5F);
+    njPushMatrix(NULL);
+    /* @hack redundant: a never-run copy of the njScale below, which keeps
+     * njScale's address in R9 and draw_model's in R8 (0x8c0f651e,
+     * 0x8c0f668a); without it, the two trade and 21 of 738 words differ */
+    if (0) {
+        njScale(NULL, 2.0F, 2.0F, 1.0F);
+    }
+    njScale(NULL, 2.0F, 2.0F, 1.0F);
+    draw_model(&leon_tail_segment_model);
+    njPopMatrix(1);
+    if (!stage_paused()) {
+        if (work->flags & LEON_TONGUE_OUT) {
+            CURL(record) -= 0.8F;
+            if (CURL(record) < CURL_OUT) {
+                CURL(record) = CURL_OUT;
+            }
+            TAIL_LIFT(record) -= 0x200;
+            if (TAIL_LIFT(record) < LIFT_OUT) {
+                TAIL_LIFT(record) = LIFT_OUT;
+            }
+            work->collision->shapes[1].flags &= ~SHAPE_OFF;
+            work->collision->shapes[2].flags &= ~SHAPE_OFF;
+        } else {
+            CURL(record) += 0.4F;
+            if (CURL(record) > CURL_IN) {
+                CURL(record) = CURL_IN;
+            }
+            TAIL_LIFT(record) += 0x80;
+            if (TAIL_LIFT(record) > LIFT_IN) {
+                TAIL_LIFT(record) = LIFT_IN;
+            }
+            work->collision->shapes[1].flags |= SHAPE_OFF;
+            work->collision->shapes[2].flags |= SHAPE_OFF;
+        }
+    }
+    yaw = -yaw;
+    for (i = 0; i < 9; i++) {
+        pitch += (Angle)((CURL(record) + (njSin(record->phase) * 0.6F)) *
+                         ANGLE_PER_DEGREE);
+        size -= 0.13F;
+        njTranslate(NULL, 0.0F, 0.0F, -2.7F);
+        TURN(njRotateY, yaw);
+        TURN(njRotateX, pitch);
+        njPushMatrix(NULL);
+        njScale(NULL, size, size, 1.0F);
+        draw_model(&leon_tail_segment_model);
+        njPopMatrix(1);
+    }
+    njPopMatrix(1);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+    leon_draw_end(&again);
+#endif
+}
+#endif
 
 /* draw the leon while action blends into next_action. the blend advances
  * only on a step that draws. once it passes 1, next_action plays from frame
  * 0. unlike leon_draw_body, this leaves shapes 1 and 2 as they are */
+#if REGION <= REGION_JAPAN
 static void leon_draw_blend(struct task_work *work,
                             struct lockon_target *record)
 {
@@ -2134,6 +2368,170 @@ static void leon_draw_blend(struct task_work *work,
     leon_draw_end(&again);
 #endif
 }
+#else
+static void leon_draw_blend(struct task_work *work,
+                            struct lockon_target *record)
+{
+    Angle ang;
+    NJS_MATRIX matrix;
+    NJS_MATRIX jaw;
+    NJS_POINT3 current;
+    NJS_POINT3 next;
+    Float blend;
+    Angle pitch;
+    Angle yaw;
+    Float size;
+    int i;
+#ifdef NONMATCHING
+    struct leon_again again;
+#endif
+
+#ifdef NONMATCHING
+    if (!leon_draw_begin(&again, &work, &record)) {
+        return;
+    }
+#else
+    if (!draw_in_view(work->pos.x, work->pos.y, work->pos.z, 10.0F)) {
+        return;
+    }
+#endif
+    leon_spring_scale(work);
+    njSetTexture(&e_leon_texlist);
+    draw_set_material(FADE(record), 0.0F, 0.0F, 0.0F);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateZ, work->ang.z);
+    TURN(njRotateX, work->ang.x);
+    TURN(njRotateY, work->ang.y);
+    njRotateY(NULL, Z_TURN);
+    njScale(NULL, work->scl.x * 1.5F, work->scl.y * 1.5F, work->scl.x * 1.5F);
+    njTranslate(NULL, 0.0F, 0.0F, 3.0F);
+    {
+        NJS_MOTION_LINK link;
+        NJS_ACTION_LINK action;
+
+        action.motionlink = &link;
+        action.object = record->action->object;
+        link.motion[0] = record->action->motion;
+        link.motion[1] = record->next_action->motion;
+        link.frame[0] = record->frame;
+        link.frame[1] = 0.0F;
+        draw_action_link(&action, BLEND(record));
+    }
+    if (!stage_paused()) {
+        BLEND(record) += 0.07F;
+        if (BLEND(record) > 1.0F) {
+            BLEND(record) = 0.0F;
+            record->frame = 0.0F;
+            work->submode = LEON_PLAYING;
+            record->action = record->next_action;
+        }
+    }
+    {
+        NJS_POINT3 offset = {0.0F, 0.0F, 0.0F};
+
+        pose_action(&_unit_matrix_, record->action, record->frame, 1, &matrix);
+        njCalcPoint(&matrix, &offset, &current);
+        pose_action(&_unit_matrix_, record->next_action, 0.0F, 1, &matrix);
+        njCalcPoint(&matrix, &offset, &next);
+    }
+    blend = BLEND(record);
+    /* @hack spelling: 1.0F - blend written in each argument, not kept in a
+     * local, which with the never-run store below keeps the head's angles
+     * in R4 and 0x8000 in R6 (0x8c0f6e56, 0x8c0f6e58); through a local
+     * rest, the two trade and 8 of 554 words differ */
+    njTranslate(NULL, (current.x * (1.0F - blend)) + (next.x * blend),
+                (current.y * (1.0F - blend)) + (next.y * blend),
+                (current.z * (1.0F - blend)) + (next.z * blend));
+    njPushMatrix(NULL);
+    njTranslate(NULL, 0.0F, 1.9F, 0.4F);
+    TURN(njRotateX, record->angles[LEON_HEAD_PITCH]);
+    TURN(njRotateY, record->angles[LEON_HEAD_YAW]);
+    njTranslate(NULL, 0.0F, -4.8F, 0.8F);
+    draw_action(leon_jaw_action, HEAD_FRAME(record));
+    if (work->flags & LEON_TONGUE_OUT) {
+        pose_action(&_unit_matrix_, leon_jaw_action, HEAD_FRAME(record), 0,
+                    &jaw);
+        njMultiMatrix(NULL, &jaw);
+        njTranslate(NULL, 0.0F, -1.6F, 1.6F);
+        njRotateX(NULL, 0x400);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, 0.0F, TONGUE_LENGTH(record) * 0.5F);
+        njScale(NULL, 1.0F, 1.0F, TONGUE_LENGTH(record));
+        draw_model(&leon_tongue_model);
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, 0.0F, (TONGUE_LENGTH(record) * 1.1F) + 1.0F);
+        draw_model(&leon_tongue_tip_model);
+        njPopMatrix(1);
+    }
+    njPopMatrix(1);
+    /* the tail's angles, as leon_draw_body works them out */
+    ang = -(Uint16)(((Uint16)(record->angles[LEON_HEAD_PITCH] + 0x8000) >> 2) +
+                    0xe000);
+    pitch = TAIL_LIFT(record) + ang;
+    yaw = (Uint16)(((Uint16)(record->angles[LEON_HEAD_YAW] + 0x8000) >> 3) +
+                   0xf000);
+    size = 2.0F;
+    njPushMatrix(NULL);
+    njTranslate(NULL, 0.0F, 2.2F, -5.5F);
+    njSetTexture(&e_leon_texlist);
+    njPushMatrix(NULL);
+    /* @hack spelling: the first segment's size written out, which keeps
+     * njScale's address in R8 (0x8c0f6c4a); as size, njScale's and
+     * pose_action's addresses trade, the code is 4 bytes short and 41 of
+     * 554 words differ */
+    njScale(NULL, 2.0F, 2.0F, 1.0F);
+    draw_model(&leon_tail_segment_model);
+    njPopMatrix(1);
+    if (!stage_paused()) {
+        if (work->flags & LEON_TONGUE_OUT) {
+            CURL(record) -= 0.8F;
+            if (CURL(record) < CURL_OUT) {
+                /* @hack redundant: a never-run copy of the store, which
+                 * does the same as 1.0F - blend above (0x8c0f6e56,
+                 * 0x8c0f6e58); without it, 8 of 554 words differ */
+                if (0) {
+                    CURL(record) = CURL_OUT;
+                }
+                CURL(record) = CURL_OUT;
+            }
+            TAIL_LIFT(record) -= 0x200;
+            if (TAIL_LIFT(record) < LIFT_OUT) {
+                TAIL_LIFT(record) = LIFT_OUT;
+            }
+        } else {
+            CURL(record) += 0.25F;
+            if (CURL(record) > CURL_IN) {
+                CURL(record) = CURL_IN;
+            }
+            TAIL_LIFT(record) += 0x20;
+            if (TAIL_LIFT(record) > LIFT_IN) {
+                TAIL_LIFT(record) = LIFT_IN;
+            }
+        }
+    }
+    yaw = -yaw;
+    for (i = 0; i < 9; i++) {
+        pitch += (Angle)((CURL(record) + (njSin(record->phase) * 0.6F)) *
+                         ANGLE_PER_DEGREE);
+        size -= 0.13F;
+        njTranslate(NULL, 0.0F, 0.0F, -2.7F);
+        TURN_VIA(njRotateY, yaw, ang);
+        TURN(njRotateX, pitch);
+        njPushMatrix(NULL);
+        njScale(NULL, size, size, 1.0F);
+        draw_model(&leon_tail_segment_model);
+        njPopMatrix(1);
+    }
+    njPopMatrix(1);
+    njPopMatrix(1);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+#ifdef NONMATCHING
+    leon_draw_end(&again);
+#endif
+}
+#endif
 
 /* every call in leon.c expands leon_collide. SHC still keeps its body, at
  * 0x8c104e32, because it is external */
@@ -2167,6 +2565,7 @@ static void leon_move_fade(struct task_work *work, struct lockon_target *record)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: leon_move_fade through an inline function, which puts
  * enemy_save_pos's address in R2 and knuckles_find_piece's in R3 in
  * leon_step (0x8c105ae6, 0x8c105aee). called directly, 4 of 147 words
@@ -2181,6 +2580,7 @@ static void leon_fade(struct task_work *work, struct lockon_target *record)
     return;
 }
 
+#endif
 static void leon_edit_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2404,6 +2804,39 @@ static void leon_hit(struct task_work *work, struct lockon_target *record)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* end the leon and its placement */
+static void leon_end(struct task *task, struct task_work *work,
+                     struct lockon_target *record)
+{
+    enemy_end(task, work, record);
+    placement_kill(task);
+    /* @hack redundant: a return where the function ends, which puts the 0
+     * leon_step stores in the task's draw after the expansion in R2, not R3
+     * (US 0x8c0f7c54). without it, 2 of 236 words differ */
+    /* NOLINTNEXTLINE(readability-redundant-control-flow) */
+    return;
+}
+
+/* the task's draw while the leon plays one action */
+static void leon_task_draw_body(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+
+    leon_draw_body(work, record);
+}
+
+/* the task's draw while the leon blends into its next action */
+static void leon_task_draw_blend(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct lockon_target *record = LOCKON_TARGET(task);
+
+    leon_draw_blend(work, record);
+}
+
+#endif
 /* each step, knuckles_find_piece notes the leon's place as where its piece
  * of the master emerald lies. the piece goes to Knuckles as the leon
  * bursts. while the leon is wholly seen, its body can hurt players and be
@@ -2427,6 +2860,7 @@ static void leon_step(struct task *task)
         return;
     }
     leon_take_hit(work, record);
+#if REGION <= REGION_JAPAN
     switch (work->mode) {
     case LEON_WAIT:
         leon_wait(work, record);
@@ -2450,6 +2884,41 @@ static void leon_step(struct task *task)
         return;
     }
     leon_fade(work, record);
+#else
+    switch (work->mode) {
+    case LEON_WAIT:
+        leon_wait(work, record);
+        task->draw = leon_task_draw_body;
+        break;
+    case LEON_STALK:
+        leon_stalk(work, record);
+        if (work->submode == LEON_BLENDING) {
+            task->draw = leon_task_draw_blend;
+        } else {
+            task->draw = leon_task_draw_body;
+        }
+        break;
+    case LEON_LICK:
+        leon_lick(work, record);
+        if (work->submode == LEON_BLENDING) {
+            task->draw = leon_task_draw_blend;
+        } else {
+            task->draw = leon_task_draw_body;
+        }
+        break;
+    case LEON_HIT:
+        leon_hit(work, record);
+        task->draw = leon_task_draw_body;
+        break;
+    case LEON_BURST:
+        knuckles_take_piece(PIECE(record), &work->pos);
+        leon_burst(work, record);
+        leon_end(task, work, record);
+        task->draw = NULL;
+        return;
+    }
+    leon_move_fade(work, record);
+#endif
     enemy_save_pos(work, record);
     knuckles_find_piece(PIECE(record), &work->pos);
     work->timer++;

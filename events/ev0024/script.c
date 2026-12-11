@@ -12,6 +12,9 @@
 #include "shared/sound.h"
 #include "sound/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "vmu/vibration.h"
@@ -19,14 +22,34 @@
 #define TEXT_1_LENGTH 19
 #define TEXT_2_LENGTH 34
 #define TEXT_3_LENGTH 21
+#if REGION > REGION_JAPAN
+#define TEXT_4_LENGTH 33
+#define TEXT_5_LENGTH 37
+#define TEXT_6_LENGTH 30
+#define TEXT_7_LENGTH 40
+#define TEXT_8_LENGTH 48
+#define TEXT_9_LENGTH 23
+#define TEXT_10_LENGTH 36
+#define TEXT_11_LENGTH 43
+#define TEXT_12_LENGTH 28
+#define TEXT_13_LENGTH 46
+#define TEXT_14_LENGTH 54
+#define TEXT_15_LENGTH 23
+#endif
 #include "ev0024/script/text.inc"
 
 /* set the speed of the fade in slot, unless slot is NULL */
+#if REGION <= REGION_JAPAN
 /* @hack spelling: the test and the call as one expression, as
  * src/event/play.h's EVENT_KILL has them. SHC then loads 3.0F and 0.4F, the
  * wreckage drops' speed and scale, into FR13 and FR14 at 0x0cb804e0 and
  * 0x0cb804e4. it keeps them there for all three drops. as an if, the two trade
  * registers, and 6 of ev0024_script's 2066 words differ */
+#else
+/* @hack spelling: the test and the call as one expression, as
+ * src/event/play.h's EVENT_KILL has them. as an if, the callee-saved registers
+ * are dealt otherwise, and 23 of ev0024_script's 2606 words differ */
+#endif
 #define SET_FADE_SPEED(slot, speed)                                            \
     ((slot) != NULL && (event_fade_set_speed((slot), (speed)), 0))
 
@@ -42,6 +65,18 @@ static const struct event_pad_key ev0024_run_keys[41] = {
 static const struct event_pad_recording ev0024_run = {
     ev0024_run_keys, sizeof(ev0024_run_keys) / sizeof(ev0024_run_keys[0])};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0024_japanese_messages[3] = {TEXT_1, TEXT_2, TEXT_3};
+static const char *ev0024_english_messages[3] = {TEXT_4, TEXT_5, TEXT_6};
+static const char *ev0024_french_messages[3] = {TEXT_7, TEXT_8, TEXT_9};
+static const char *ev0024_spanish_messages[3] = {TEXT_10, TEXT_11, TEXT_12};
+static const char *ev0024_german_messages[3] = {TEXT_13, TEXT_14, TEXT_15};
+static const char **ev0024_messages[TEXT_LANGUAGES] = {
+    ev0024_japanese_messages, ev0024_english_messages, ev0024_french_messages,
+    ev0024_spanish_messages, ev0024_german_messages};
+
+#endif
 static struct task *ev0024_fade = NULL;
 static struct task *ev0024_drop_0 = NULL;
 static struct task *ev0024_drop_1 = NULL;
@@ -49,6 +84,19 @@ static struct task *ev0024_drop_2 = NULL;
 
 void ev0024_script(int phase)
 {
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a read that is dropped. it numbers event_get_player's
+     * symbol before the first call does, and SHC 5.1 then deals the
+     * callee-saved registers as US's build does. without it, 42 of 2606
+     * words differ */
+    (void)event_get_player;
+    /* @hack redundant: a read that is dropped and never runs. it numbers
+     * vibration_start's symbol before the first call does, as the read above
+     * does event_get_player's. without it, 55 of 2606 words differ */
+    if (0) {
+        (void)vibration_start;
+    }
+#endif
     switch (phase) {
     case EVENT_LOAD:
         break;
@@ -120,12 +168,27 @@ void ev0024_script(int phase)
         egg_viper_event_open();
         egg_viper_event_talk();
         event_wait(60);
+#if REGION <= REGION_JAPAN
         event_voice_play(1143);
         event_message_show(TEXT_1);
         event_wait(1);
         event_voice_wait();
         event_voice_play(1144);
         event_message_show(TEXT_2);
+#else
+        /* @hack redundant: a read that is dropped. it numbers
+         * event_message_show and ev0024_messages before event_voice_play, and
+         * the three take R12, R10 and R9 for the calls below as in US (from
+         * 0x0cb804b6). without it, 13 of 2606 words differ */
+        /* NOLINTNEXTLINE(clang-diagnostic-unused-value) */
+        (void)(event_message_show, ev0024_messages);
+        event_voice_play(601);
+        event_message_show(ev0024_messages[text_language][0]);
+        event_wait(1);
+        event_voice_wait();
+        event_voice_play(602);
+        event_message_show(ev0024_messages[text_language][1]);
+#endif
         event_wait(1);
         event_voice_wait();
         egg_viper_event_hush();
@@ -146,8 +209,13 @@ void ev0024_script(int phase)
                                              3.0F, 0.4F, 50.0F, 30);
         ev0024_drop_2 = wreckage_drop_create(-122.556F, -49500.231F, 174.875F,
                                              3.0F, 0.4F, 50.0F, 10);
+#if REGION <= REGION_JAPAN
         event_voice_play(1145);
         event_message_show(TEXT_3);
+#else
+        event_voice_play(603);
+        event_message_show(ev0024_messages[text_language][2]);
+#endif
         vibration_start(0, 4, 30, 10);
         /* the camera shakes about the angles 0x1b00, 0xc000 and 0. each
          * step it eases toward angles 0x100 to one side of these, then to the

@@ -401,10 +401,17 @@ static int read_integer(int radix, void *destination, struct input_state *state)
                                 result = (unsigned long)-32768;
                             }
                             break;
+#if REGION <= REGION_JAPAN
                         case 'o':
                         case 'u':
                         case 'x':
                         case 'X':
+#else
+                        case 'x':
+                        case 'X':
+                        case 'o':
+                        case 'u':
+#endif
                             result = 65535;
                         }
                     } else {
@@ -423,10 +430,17 @@ static int read_integer(int radix, void *destination, struct input_state *state)
                                 result = 0x80000000UL;
                             }
                             break;
+#if REGION <= REGION_JAPAN
                         case 'o':
                         case 'u':
                         case 'x':
                         case 'X':
+#else
+                        case 'x':
+                        case 'X':
+                        case 'o':
+                        case 'u':
+#endif
                             result = 0xffffffffUL;
                         }
                     } else {
@@ -445,10 +459,17 @@ static int read_integer(int radix, void *destination, struct input_state *state)
                                 result = 0x80000000UL;
                             }
                             break;
+#if REGION <= REGION_JAPAN
                         case 'o':
                         case 'u':
                         case 'x':
                         case 'X':
+#else
+                        case 'x':
+                        case 'X':
+                        case 'o':
+                        case 'u':
+#endif
                             result = 0xffffffffU;
                         }
                     } else {
@@ -512,6 +533,7 @@ static int read_integer(int radix, void *destination, struct input_state *state)
     return 1;
 }
 
+#if REGION <= REGION_JAPAN
 /* a result's bytes: 8, a double's size. under -fpu=single the destination
  * takes a float, from bytes 0 to 3, which value aligns for that read */
 union decimal_value {
@@ -519,9 +541,11 @@ union decimal_value {
     unsigned char bytes[8];
 };
 
+#endif
 /* read a float and store it through destination as the length's float.
  * returns 0 if it read a digit, and 1 if not. conversion goes unread: %e, %f
  * and %g read alike */
+#if REGION <= REGION_JAPAN
 static int read_decimal(char conversion, void *destination,
                         struct input_state *state)
 {
@@ -801,6 +825,285 @@ store_decimal:
     }
     return !matched;
 }
+#else
+static int read_decimal(char conversion, void *destination,
+                        struct input_state *state)
+{
+    char digits[SCAN_DIGITS];
+    char exponent_digits[EXPONENT_DIGITS];
+    /* a zero result's bytes: 8, a double's size. under -fpu=single the
+     * destination takes a float from bytes 0 to 3 */
+    unsigned char zero[8];
+    /* @hack type: suffix.range_errno stored over the low byte of words[1],
+     * byte 36 of the frame (MOV.B R13,@(R0,R15) at 0x0cb85bf2 in EV001E).
+     * words holds a double's +infinity, which nothing reads as one. as a char
+     * of its own, 21 of 541 words differ */
+    union {
+        unsigned long words[2];
+        struct {
+            unsigned long pad;
+            char range_errno;
+        } suffix;
+    } wide_limit;
+    struct decimal_limit {
+        /* a float's +infinity */
+        union {
+            unsigned long encoding;
+            float value;
+        } narrow;
+        int range; /* 1 for an overflow, -1 for an underflow, else 0 */
+    } limit;
+    float converted;
+    char *result;
+    int digit_count;
+    /* the power of 10 that the significant digits take, read as 0.digits. it
+     * is their count before the point, or where none stands there, minus the
+     * zeros between the point and the first. it is unsigned, so a power below
+     * 0 wraps, and its sum with exponent wraps back */
+    unsigned int before_point;
+    int exponent_digit_count;
+    int sign;
+    int exponent_sign;
+    int matched;
+    int exponent;
+    int index;
+    unsigned char *clear;
+    unsigned long *word;
+
+    clear = zero;
+    do {
+        *clear = 0;
+        clear++;
+    } while (clear < zero + 8);
+    word = wide_limit.words;
+    word[0] = 0;
+    word[1] = 2047UL << 20;
+    /* @hack spelling: the float infinity stored through a pointer of its
+     * own, so that the store goes through R4 (MOV R15,R4; ADD #24,R4 and
+     * MOV.L R3,@R4, US EV001E 0x0cb85c5e to 0x0cb85c64). stored to
+     * limit.narrow.encoding by member, it is MOV.L R3,@(24,R15) and the
+     * function 4 bytes shorter; through word, matched and #17 trade R9 and
+     * R10 */
+    {
+        unsigned long *narrow = &limit.narrow.encoding;
+
+        *narrow = 255UL << 23;
+    }
+    digit_count = 0;
+    exponent_digit_count = 0;
+    sign = 1;
+    exponent_sign = 1;
+    before_point = 0;
+    limit.range = 0;
+    matched = 0;
+    if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+        (state->current.signed_byte == '+' ||
+         state->current.signed_byte == '-')) {
+        if (state->current.signed_byte == '-') {
+            sign = -1;
+        }
+        advance_input(state);
+    }
+    while (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+           state->current.signed_byte == '0') {
+        matched = 1;
+        advance_input(state);
+    }
+    while (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+           (_ctype[state->current.code] & _DIGIT)) {
+        matched = 1;
+        if (digit_count < SCAN_DIGITS) {
+            digits[digit_count++] = state->current.signed_byte;
+        } else {
+            errno = ETLN;
+        }
+        advance_input(state);
+        ++before_point;
+    }
+    if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+        state->current.signed_byte == '.') {
+        advance_input(state);
+        if (!digit_count) {
+            while (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+                   state->current.signed_byte == '0') {
+                matched = 1;
+                advance_input(state);
+                --before_point;
+            }
+        }
+        while (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+               (_ctype[state->current.code] & _DIGIT)) {
+            matched = 1;
+            if (digit_count < SCAN_DIGITS) {
+                digits[digit_count++] = state->current.signed_byte;
+            } else {
+                errno = ETLN;
+            }
+            advance_input(state);
+        }
+    }
+    if (!digit_count) {
+        result = (char *)zero;
+        if (matched == 1) {
+            if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+                ((_ctype[state->current.code] & _UPPER)
+                     ? state->current.signed_byte + 32
+                     : state->current.signed_byte) == 'e') {
+                advance_input(state);
+                if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+                    (state->current.signed_byte == '+' ||
+                     state->current.signed_byte == '-')) {
+                    advance_input(state);
+                }
+                while (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+                       (_ctype[state->current.code] & _DIGIT)) {
+                    advance_input(state);
+                }
+            }
+        }
+        if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+            (((_ctype[state->current.code] & _UPPER)
+                  ? state->current.signed_byte + 32
+                  : state->current.signed_byte) == 'f' ||
+             ((_ctype[state->current.code] & _UPPER)
+                  ? state->current.signed_byte + 32
+                  : state->current.signed_byte) == 'l')) {
+            advance_input(state);
+        }
+        goto store_decimal;
+    }
+    if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+        ((_ctype[state->current.code] & _UPPER)
+             ? state->current.signed_byte + 32
+             : state->current.signed_byte) == 'e') {
+        advance_input(state);
+        if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+            (state->current.signed_byte == '+' ||
+             state->current.signed_byte == '-')) {
+            if (state->current.signed_byte == '-') {
+                exponent_sign = -1;
+            }
+            advance_input(state);
+        }
+        while (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+               state->current.signed_byte == '0') {
+            advance_input(state);
+        }
+        while (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+               (_ctype[state->current.code] & _DIGIT)) {
+            if (exponent_digit_count < EXPONENT_DIGITS) {
+                exponent_digits[exponent_digit_count++] =
+                    state->current.signed_byte;
+            } else {
+                errno = EEXP;
+                limit.range = exponent_sign;
+            }
+            advance_input(state);
+        }
+    }
+    if (((state->flags & SCAN_UNLIMITED) || state->width > 0) &&
+        (((_ctype[state->current.code] & _UPPER)
+              ? state->current.signed_byte + 32
+              : state->current.signed_byte) == 'f' ||
+         ((_ctype[state->current.code] & _UPPER)
+              ? state->current.signed_byte + 32
+              : state->current.signed_byte) == 'l')) {
+        /* @hack type: the signed byte masked to index _ctype in place of code,
+         * so that one load gives both the index and the value (MOV.B
+         * @R14,R4 at 0x0cb85bcc in EV001E); through code, 29 of 541 words
+         * differ */
+        if (((_ctype[state->current.signed_byte & 0xff] & _UPPER)
+                 ? state->current.signed_byte + 32
+                 : state->current.signed_byte) == 'l') {
+            wide_limit.suffix.range_errno = RANGE_ERRNO_LONG_DOUBLE;
+        } else {
+            wide_limit.suffix.range_errno = RANGE_ERRNO_FLOAT;
+        }
+        advance_input(state);
+    } else {
+        wide_limit.suffix.range_errno = RANGE_ERRNO_DOUBLE;
+    }
+#ifdef NONMATCHING
+    /* GCC can't see that result is set wherever it is read. the switch has a
+     * case for each value limit.range takes */
+    result = (char *)zero;
+#endif
+    if (!limit.range) {
+        while (digit_count < SCAN_DIGITS) {
+            digits[digit_count++] = '0';
+        }
+        exponent = 0;
+        for (index = 0; index < exponent_digit_count; ++index) {
+            exponent = (exponent * 10) + exponent_digits[index] - '0';
+        }
+        if (exponent_sign == -1) {
+            exponent = -exponent;
+        }
+        exponent += before_point - 1;
+        if (exponent >= 1000) {
+            errno = EEXPN;
+            limit.range = 1;
+        } else if (exponent <= -1000) {
+            errno = EEXPN;
+            limit.range = -1;
+        }
+    }
+    switch (limit.range) {
+    case 1:
+        /* @hack redundant: a switch of only a default, which loads the length
+         * and tests nothing (MOV.B @(1,R14),R0 at 0x0cb85c88 in EV001E);
+         * without it, 86 of 541 words differ */
+        switch (state->length) {
+        default:
+            result = (char *)&limit;
+            break;
+        }
+        /* @bug logic: a negative overflow sets the sign bit in limit's
+         * byte 7, where a double keeps its sign. here that byte is range's
+         * high byte (MOV.B R0,@(7,R12) at 0x0cb85c9a in EV001E). the
+         * destination takes the float in bytes 0 to 3 (FMOV.S @R12,FR3 at
+         * 0x0cb85cd2 or 0x0cb85cda), so -inf comes back as +inf */
+        if (sign == -1) {
+            result[7] |= 0x80;
+        }
+        break;
+    case -1:
+        result = (char *)zero;
+        /* @bug logic: a negative underflow sets the sign bit of zero's
+         * byte 7 (MOV.B R0,@(7,R12) at 0x0cb85cac in EV001E). the destination
+         * takes the float in bytes 0 to 3, so -0 comes back as +0 */
+        if (sign == -1) {
+            result[7] |= 0x80;
+        }
+        break;
+    case 0:
+        /* @hack redundant: a switch of only a default, as above (MOV.B
+         * @(1,R14),R0 at 0x0cb85cb2 in EV001E); without it, 70 of 541 words
+         * differ */
+        switch (state->length) {
+        default:
+            converted =
+                _stf(sign, digits, exponent, wide_limit.suffix.range_errno);
+            result = (char *)&converted;
+            break;
+        }
+        break;
+    }
+store_decimal:
+    /* under -fpu=single, double and long double are floats too, so each
+     * store writes one float */
+    if (destination) {
+        if (state->length == 'L') {
+            *(long double *)destination = *(float *)result;
+        } else if (state->length == 'l') {
+            *(double *)destination = *(float *)result;
+        } else {
+            *(float *)destination = *(float *)result;
+        }
+    }
+    return !matched;
+}
+#endif
 
 /* read the set after the '[' at *format, leave *format at the set's ']',
  * and store the bytes it matches through destination. returns 1 when the input

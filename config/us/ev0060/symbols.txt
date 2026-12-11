@@ -1,0 +1,176 @@
+# EV0060.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0caba5c0  dat_0cabaec8
+0x0cac8174  dat_0cac8a7c
+0x0cad06f4  dat_0cad0ffc
+0x0cadfa58  dat_0cae0360
+0x0caedfdc  dat_0caee8e4
+0x0cb0b90c  dat_0cb0c214
+0x0cb1051c  dat_0cb10e24
+0x0cb170b4  dat_0cb179bc
+0x0cb17d10  dat_0cb18618
+0x0cb20fc0  dat_0cb218c8
+0x0cb2742c  dat_0cb27d34
+0x0cb2c024  ss_people_texlist
+0x0cb80000  ev0060_head
+0x0cb80020  ev0060_script
+0x0cb81e60  event_sprite_load_texture
+0x0cb81e66  event_sprite_loop_draw
+0x0cb81f18  event_sprite_loop_step
+0x0cb81f1c  event_sprite_destroy
+0x0cb81f80  event_sprite_draw
+0x0cb82164  event_sprite_step
+0x0cb82168  event_sprite_kill
+0x0cb821e0  event_sprite_loop_start
+0x0cb8227c  event_sprite_create_loop
+0x0cb82400  event_sprite_start
+0x0cb8249c  event_sprite_create
+0x0cb82660  event_sprite_set_scale
+0x0cb8267e  event_sprite_set_color
+0x0cb826a6  event_sprite_turn
+0x0cb826c6  event_sprite_set_growth
+0x0cb826e6  event_sprite_nop
+0x0cb826ea  event_sprite_set_speed
+0x0cb82740  event_black_destroy
+0x0cb82744  event_black_draw
+0x0cb8277c  event_black_step
+0x0cb8278c  event_black_init
+0x0cb827a2  event_black_set_rate
+0x0cb827d0  event_black_kill
+0x0cb82840  event_picture_destroy
+0x0cb82844  event_picture_draw
+0x0cb828ae  event_picture_step
+0x0cb828d8  event_picture_create
+0x0cb8293a  event_picture_set_color
+0x0cb8294a  event_picture_fade
+0x0cb82954  event_picture_set_depth
+0x0cb8295c  event_picture_set_texture
+0x0cb82962  event_picture_set_blend
+0x0cb829c0  event_picture_set_height
+0x0cb82a00  find_slot
+0x0cb82a20  event_move
+0x0cb82b40  event_move_turn_degrees
+0x0cb82cdc  event_move_turn
+0x0cb82e40  event_follow
+0x0cb82efc  event_follow_turn
+0x0cb83002  event_follow_angles
+0x0cb83100  event_follow_facing
+0x0cb83228  event_follow_weld0
+0x0cb832d2  event_follow_weld1
+0x0cb833a0  event_move_stop
+0x0cb833fe  event_move_stop_all
+0x0cb83448  event_mover_init
+0x0cb83480  event_mover_step
+0x0cb83c22  event_mover_draw
+0x0cb83c26  event_mover_destroy
+0x0cb83c60  event_dust_destroy
+0x0cb83c6c  event_dust_draw
+0x0cb83c70  event_dust_step
+0x0cb83cd2  event_dust_create
+0x0cb83da0  event_fade_draw
+0x0cb83e54  event_fade_step
+0x0cb83e76  event_fade_destroy
+0x0cb83e7a  event_fade_init
+0x0cb83e88  event_fade_create
+0x0cb83ee2  event_fade_set_speed
+0x0cb83f40  event_fade_set_alpha
+0x0cb83f48  event_fade_set_color
+0x0cb83f58  event_fade_set_depth
+0x0cb83f60  event_sound_destroy
+0x0cb83f70  event_sound_step
+0x0cb84012  event_sound_hold
+0x0cb84072  event_sound_move_volume
+0x0cb84098  event_sound_move_pan
+0x0cb840be  event_sound_move_pitch
+0x0cb84140  event_sound_init
+0x0cb84168  event_sound_stop_all
+0x0cb841c6  event_sound_start
+0x0cb84206  event_sound_stop
+0x0cb84246  event_sound_fade_volume
+0x0cb842a0  event_sound_fade_pan
+0x0cb842cc  event_sound_fade_pitch
+0x0cb842f8  event_sound_play
+0x0cb84380  event_floor_destroy
+0x0cb84398  event_floor_step
+0x0cb843b4  event_floor_init
+0x0cb84440  event_floor_create
+0x0cb844c0  event_shapes_set_firm
+0x0cb844ec  event_shapes_clear_firm_players
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x0: 0x0cb846f8  ev0060_run_points_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x2c0: 0x0cb849b8  ev0060_run_path_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x2c8: 0x0cb849c0  ev0060_run_points_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x4c8: 0x0cb84bc0  ev0060_run_path_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x4d0: 0x0cb84bc8  ev0060_metal_sonic_points
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x800: 0x0cb84ef8  ev0060_metal_sonic_path
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x808: 0x0cb84f00  ev0060_smoke_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x80c: 0x0cb84f04  ev0060_smoke_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x810: 0x0cb84f08  ev0060_metal_sonic
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x814: 0x0cb84f0c  ev0060_bag_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x818: 0x0cb84f10  ev0060_bag_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x81c: 0x0cb84f14  ev0060_person_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x820: 0x0cb84f18  ev0060_person_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x824: 0x0cb84f1c  ev0060_person_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x828: 0x0cb84f20  ev0060_person_3
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x82c: 0x0cb84f24  ev0060_person_4
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x830: 0x0cb84f28  ev0060_person_5
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x834: 0x0cb84f2c  ev0060_fade
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x838: 0x0cb84f30  ev0060_picture_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x83c: 0x0cb84f34  ev0060_picture_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x840: 0x0cb84f38  ev0060_picture_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x844: 0x0cb84f3c  ev0060_floor_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0060/script.c:D at +0x848: 0x0cb84f40  ev0060_floor_1
+0x0cb85ae4  ev0060_textures
+0x0cb85b0c  dat_0cb84f70
+0x0cb88bf8  ev0060_amy_action_0
+0x0cb8a7ec  ev0060_amy_action_1
+0x0cb8b720  ev0060_amy_action_2
+0x0cb8bf74  ev0060_amy_action_3
+0x0cb90c08  ev0060_amy_action_4
+0x0cb9151c  ev0060_amy_action_5
+0x0cb92950  ev0060_amy_action_6
+0x0cb93284  ev0060_amy_action_7
+0x0cb96958  ev0060_amy_action_8
+0x0cb994ec  ev0060_amy_action_9
+0x0cb9b710  ev0060_amy_action_10
+0x0cb9ec54  ev0060_sonic_action
+0x0cb9ec5c  ev0060_bag_textures
+0x0cb9ecbc  ev0060_bag_texlist
+0x0cba24c4  ev0060_bag_action_0
+0x0cba2908  ev0060_bag_action_1
+0x0cba2c9c  ev0060_bag_action_2
+0x0cba4680  ev0060_bag_action_3
+0x0cba4ce4  ev0060_bag_action_4
+0x0cba5568  ev0060_bag_action_5
+0x0cba5bcc  ev0060_bag_action_6
+0x0cba6ca0  ev0060_bag_action_7
+0x0cba7684  ev0060_bag_action_8
+0x0cba7fe8  ev0060_bag_action_9
+0x0cbe0ef0  ev0060_picture_texlist
+0x0cbe86e0  ev0060_metal_sonic_texlist
+0x0cbeaaf4  ev0060_metal_sonic_action
+0x0cbeaafc  event_sprite_slots
+0x0cbeab4c  event_sprite_splash_textures
+0x0cbeabac  event_sprite_texlists
+0x0cbeabbc  event_sprite_bomb_texlist
+0x0cbeac5c  event_sprite_frames
+0x0cbead9c  event_black_corners
+0x0cbeadbc  event_black_colors
+0x0cbeadcc  event_black_polygon
+0x0cbeaddc  event_black_unused
+0x0cbeadec  event_black
+0x0cbeadf0  event_picture_texanim
+0x0cbeae04  event_picture_sprite
+0x0cbeae24  event_movers
+0x0cbeae4c  event_fade_corners
+0x0cbeae6c  event_sound_count
+0x0cbeae70  event_sounds
+0x0cbeae74  event_sound_next
+0x0cbeae78  event_floor_materials
+0x0cbeae8c  event_floor_meshes
+0x0cbeae94  event_floor_meshsets
+0x0cbeaeac  event_floor_points
+0x0cbeaed0  event_floor_normals
+0x0cbeaef4  event_floor_model
+0x0cbeaf1c  event_floor_object
+0x0cbeaf50  event_dust_puff

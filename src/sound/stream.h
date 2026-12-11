@@ -131,6 +131,10 @@ void stream_destroy(void);
  * keep it as the music asked for last. music must be below MUSIC_COUNT,
  * and nothing checks it. a negative one starts nothing */
 void stream_request_music(int music);
+#if REGION > REGION_JAPAN
+/* the music asked for last, or -1 */
+extern int music_current;
+#endif
 /* stop the music playing, if the stream exists, and forget it for
  * stream_restart_music. a pending request still starts; stream_reset_music
  * drops it */

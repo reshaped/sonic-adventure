@@ -17,7 +17,12 @@
 #include "system/texture.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT billboard_board_object;
+#else
+/* an array of one object, as Ninja's exported models are */
+extern NJS_OBJECT billboard_board_object[];
+#endif
 extern NJS_OBJECT billboard_cracked_object;
 extern NJS_OBJECT billboard_lamp_object;
 /* OBJ_HIGHWAY2's texture names, among them the board's with each of its five
@@ -178,7 +183,11 @@ static void billboard_board_step(struct task *task)
     switch (work->mode) {
     case BOARD_INIT:
         work->mode = BOARD_WHOLE;
+#if REGION <= REGION_JAPAN
         MODEL(work)->object = &billboard_board_object;
+#else
+        MODEL(work)->object = billboard_board_object;
+#endif
         MODEL(work)->texlist = MODEL(billboard)->texlist;
         task->destructor = billboard_piece_destroy;
         task->draw = billboard_piece_draw;
@@ -358,12 +367,16 @@ void billboard_step(struct task *task)
         njTranslateV(NULL, &pos);
         TURN(njRotateY, work->ang.y);
         njSetTexture(MODEL(work)->texlist);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the model reached through the object's address, which
          * loads that address from the pool and the model at @(4,R4)
          * (0x0c909862, 0x0c909866); as billboard_board_object.model, the
          * pool holds the field's own address, 1 of the pool's words differs
          * too, and 2 of 298 words differ */
         draw_model((&billboard_board_object)->model);
+#else
+        draw_model(billboard_board_object->model);
+#endif
         njPopMatrix(1);
         return;
     }

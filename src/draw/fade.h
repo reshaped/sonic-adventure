@@ -36,6 +36,7 @@ void game_over_start(void);
 Sint16 game_over_step(int choice);
 void game_over_end(void);
 
+#if REGION <= REGION_JAPAN
 /* the coming soon screen. coming_soon_start stops the streams, loads its
  * textures and draws it. coming_soon_step draws it and returns 0. its 120th
  * call returns -1 instead, once it releases the textures and makes the back
@@ -43,6 +44,7 @@ void game_over_end(void);
 void coming_soon_start(void);
 Sint16 coming_soon_step(void);
 
+#endif
 /* steps of tasks that fade the screen, 4 of 255 a step. each step draws the
  * black at the task's alpha as it fades, and so does the task's draw.
  * fade_task_black_and_back fades to black, waits 62 steps, in which only the

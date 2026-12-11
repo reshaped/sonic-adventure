@@ -9,11 +9,24 @@
 #include "shared/light.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 23
 #define TEXT_2_LENGTH 64
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 31
+#define TEXT_4_LENGTH 61
+#define TEXT_5_LENGTH 30
+#define TEXT_6_LENGTH 76
+#define TEXT_7_LENGTH 53
+#define TEXT_8_LENGTH 60
+#define TEXT_9_LENGTH 37
+#define TEXT_10_LENGTH 65
+#endif
 #include "ev0169/script/text.inc"
 
 extern NJS_ACTION ev0169_tails_action_0;
@@ -25,10 +38,30 @@ static struct event_path_point ev0169_light_points[472] = {
 
 static struct event_path ev0169_light_path = {472, ev0169_light_points};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0169_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev0169_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev0169_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev0169_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev0169_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev0169_messages[TEXT_LANGUAGES] = {
+    ev0169_japanese_messages, ev0169_english_messages, ev0169_french_messages,
+    ev0169_spanish_messages, ev0169_german_messages};
+
+#endif
 static struct task *ev0169_light = NULL;
 
 void ev0169_script(int phase)
 {
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of event_camera_look_clear. SHC 5.1
+     * then keeps event_clear_paths in R10 and event_play_action in R9, as the
+     * image does (0x0cb80036, 0x0cb800c0). without it, the two trade
+     * registers, and 8 of 476 words differ */
+    (void)event_camera_look_clear;
+
+#endif
     switch (phase) {
     case EVENT_LOAD:
         break;
@@ -52,8 +85,13 @@ void ev0169_script(int phase)
                                   0.0F, 3.5F, 0.0F, 0);
         event_camera_orbit(EVENT_EASE_LINEAR, 230, event_get_player(0), 6.0F, 0,
                            0x4000, 0, 0, -0x1071b, 0, 20.6F, 20.6F);
+#if REGION <= REGION_JAPAN
         event_voice_play(474);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1624);
+        event_message_wait(0, ev0169_messages[text_language][0]);
+#endif
         event_play_action(event_get_player(0), &ev0169_tails_action_1,
                           &tails_texlist, 0.2F, EVENT_REPEAT, 8);
         ev0169_light =
@@ -66,7 +104,11 @@ void ev0169_script(int phase)
         event_play_path(ev0169_light, &ev0169_light_path, 3.0F,
                         EVENT_FROM_HERE);
         event_wait(35);
+#if REGION <= REGION_JAPAN
         event_message_wait(0, TEXT_2);
+#else
+        event_message_wait(0, ev0169_messages[text_language][1]);
+#endif
         event_wait(40);
         event_play_action(event_get_player(0), &ev0169_tails_action_2,
                           &tails_texlist, 0.6F, 0, 8);

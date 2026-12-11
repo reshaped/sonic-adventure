@@ -790,6 +790,7 @@ static void gacha_robot_drive(struct task_work *work,
         motion->thrust = motion->frame_speed * 0.2F;
     }
     ang = work->ang.y;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the speed read, and the accel read and written, through
      * Float cursors, which take the accel with @R14+ and store it with @-R14
      * (0x0c90d442, 0x0c90d474); through the fields, the function runs long
@@ -803,6 +804,20 @@ static void gacha_robot_drive(struct task_work *work,
     accel = &motion->accel.x;
     speed++;
     z = *speed++;
+#else
+    /* @hack spelling: the speed read, and the accel read and written, through
+     * Float cursors, which take the accel with @R14+ and store it with @-R14
+     * (0x0c90ce52, 0x0c90ce7e); through the fields, the function runs 8 bytes
+     * long and 59 of 69 words differ */
+    /* @hack spelling: each step of accel a statement of its own, two of them
+     * written as accel = accel + 1, which keep the accel's y in FR12
+     * (0x0c90ce56); folded into the reads, 23 of 69 words differ */
+    speed = &motion->speed.x;
+    x = *speed++;
+    speed++;
+    z = *speed++;
+    accel = &motion->accel.x;
+#endif
     ax = *accel;
     accel = accel + 1;
     ay = *accel;
@@ -813,9 +828,15 @@ static void gacha_robot_drive(struct task_work *work,
     ax += thrust * njCos(ang);
     az += -(thrust * njSin(ang));
     ax -= x * WALK_DRAG;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: az's sum written out, which keeps ax in FR14 and az in
      * FR15 (FMAC FR0,FR13,FR14 at 0x0c90d452); as az -= z * WALK_DRAG, the
      * two trade and 18 of 70 words differ */
+#else
+    /* @hack spelling: az's sum written out, which keeps ax in FR14 and az in
+     * FR15 (FMAC FR0,FR13,FR14 at 0x0c90ce5e); as az -= z * WALK_DRAG, the
+     * two trade and 23 of 69 words differ */
+#endif
     az = az - (z * WALK_DRAG);
     accel--;
     *accel = az;

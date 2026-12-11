@@ -18,6 +18,9 @@
 #include "hud/menu.h"
 #include "object/common.h"
 #include "save/card.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 
@@ -27,6 +30,28 @@
 #define TEXT_4_LENGTH 26
 #define TEXT_5_LENGTH 38
 #define TEXT_6_LENGTH 24
+#if REGION > REGION_JAPAN
+#define TEXT_7_LENGTH 32
+#define TEXT_8_LENGTH 24
+#define TEXT_9_LENGTH 25
+#define TEXT_10_LENGTH 23
+#define TEXT_11_LENGTH 21
+#define TEXT_12_LENGTH 43
+#define TEXT_13_LENGTH 27
+#define TEXT_14_LENGTH 33
+#define TEXT_15_LENGTH 65
+#define TEXT_16_LENGTH 30
+#define TEXT_17_LENGTH 10
+#define TEXT_18_LENGTH 33
+#define TEXT_19_LENGTH 33
+#define TEXT_20_LENGTH 7
+#define TEXT_21_LENGTH 34
+#define TEXT_22_LENGTH 32
+#define TEXT_23_LENGTH 30
+#define TEXT_24_LENGTH 16
+#define TEXT_25_LENGTH 27
+#define TEXT_26_LENGTH 38
+#endif
 #include "advertise/drive_select/text.inc"
 
 #define SAVE_BLOCKS 10 /* the free blocks a new save needs */
@@ -61,6 +86,9 @@ struct drive_select {
     enum screen_mode mode;
     int back;
     int next;
+#if REGION > REGION_JAPAN
+    int other;
+#endif
     Float z;
     Float fade;
     Uint32 tint;
@@ -107,12 +135,59 @@ static const Uint8 port_textures[4] = {VMSSEL_PORT_A, VMSSEL_PORT_B,
 static const Uint8 unit_textures[8] = {
     VMSSEL_NUMBER_1, VMSSEL_NUMBER_2, VMSSEL_NUMBER_3, VMSSEL_NUMBER_4,
     VMSSEL_NUMBER_5, VMSSEL_NUMBER_6, VMSSEL_NUMBER_7, VMSSEL_NUMBER_8};
+#if REGION <= REGION_JAPAN
 static char *drive_warning_lines[6];
 static const struct dialog_spec space_warning = {
     drive_warning_lines, 6, 1, 320.0F, 200.0F, 10.0F, -1, -16};
 static char *drive_warning_lines[6] = {
     TEXT_1, TEXT_2, TEXT_3, TEXT_4, TEXT_5, TEXT_6,
 };
+#else
+/* the warning that the card has too little room, in each text language: its
+ * lines, and the dialog that shows them */
+static char *japanese_warning_lines[6];
+static char *english_warning_lines[5];
+static char *french_warning_lines[4];
+static char *german_warning_lines[7];
+static char *spanish_warning_lines[4];
+static const struct dialog_spec japanese_space_warning = {
+    japanese_warning_lines, 6, 1, 320.0F, 200.0F, 10.0F, -1, -16};
+static const struct dialog_spec english_space_warning = {
+    english_warning_lines, 5, 1, 320.0F, 200.0F, 10.0F, -1, -16};
+static const struct dialog_spec french_space_warning = {
+    french_warning_lines, 4, 1, 320.0F, 200.0F, 10.0F, -1, -16};
+static const struct dialog_spec spanish_space_warning = {
+    spanish_warning_lines, 4, 1, 320.0F, 200.0F, 10.0F, -1, -16};
+static const struct dialog_spec german_space_warning = {
+    german_warning_lines, 7, 1, 320.0F, 200.0F, 10.0F, -1, -16};
+static char *japanese_warning_lines[6] = {
+    TEXT_1, TEXT_2, TEXT_3, TEXT_4, TEXT_5, TEXT_6,
+};
+static char *english_warning_lines[5] = {
+    TEXT_7, TEXT_8, TEXT_9, TEXT_10, TEXT_11,
+};
+static char *french_warning_lines[4] = {
+    TEXT_12,
+    TEXT_13,
+    TEXT_14,
+    TEXT_15,
+};
+static char *german_warning_lines[7] = {
+    TEXT_16, TEXT_17, TEXT_18, TEXT_19, TEXT_20, TEXT_21, TEXT_22,
+};
+static char *spanish_warning_lines[4] = {
+    TEXT_23,
+    TEXT_24,
+    TEXT_25,
+    TEXT_26,
+};
+/* the warning by text_language. every language but Japanese shows the
+ * English one */
+static const struct dialog_spec *space_warnings[TEXT_LANGUAGES] = {
+    &japanese_space_warning, &english_space_warning, &english_space_warning,
+    &english_space_warning,  &english_space_warning,
+};
+#endif
 static void previous_slot(struct drive_select *work);
 static void next_slot(struct drive_select *work);
 static void previous_port(struct drive_select *work);
@@ -292,7 +367,11 @@ static void drive_select_run(struct drive_select *work)
                 screen_go(work->next);
                 work->state = DRIVE_DONE;
             } else if (card_free_blocks() < SAVE_BLOCKS) {
+#if REGION <= REGION_JAPAN
                 work->dialog = dialog_create(3, &space_warning);
+#else
+                work->dialog = dialog_create(3, space_warnings[text_language]);
+#endif
                 advertise_menu_popup_default(DRIVE_MENU);
                 work->state = DRIVE_WARNING;
             } else {
@@ -360,7 +439,11 @@ static void drive_select_run(struct drive_select *work)
             struct menu_state *state = &menu_state;
             state->mode_visits++;
         }
+#if REGION <= REGION_JAPAN
         screen_go(work->back);
+#else
+        screen_go(work->other);
+#endif
         work->state = DRIVE_DONE;
         break;
     case DRIVE_DONE:
@@ -534,6 +617,9 @@ static void drive_select_init(struct task *task, struct screen_links *links)
 
     work->back = links->back;
     work->next = links->next;
+#if REGION > REGION_JAPAN
+    work->other = links->other;
+#endif
     work->z = 57000.0F;
     work->mode = SCREEN_HIDDEN;
     work->port = 0;

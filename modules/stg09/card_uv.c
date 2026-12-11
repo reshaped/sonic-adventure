@@ -48,6 +48,7 @@ static void card_uv_destroy(struct task *task)
     uv_scroll_release(card_uv_scrolls, CARD_UV_MODELS);
 }
 
+#if REGION <= REGION_JAPAN
 static void card_uv_draw(struct task *task)
 {
 #ifdef NONMATCHING
@@ -73,6 +74,49 @@ static void card_uv_draw(struct task *task)
         uv_scroll_restore(card_uv_scrolls, CARD_UV_MODELS);
     }
 }
+#else
+static void card_uv_draw(struct task *task)
+{
+#ifdef NONMATCHING
+    /* uv_scroll_move points the meshsets' vertuv here, and model.c's
+     * clipped strips read each u and v pair as one longword, which faults
+     * on an address off 4. GCC aligns this array only to its Sint16s */
+    NJS_TEX room[CARD_UV_UVS] __attribute__((aligned(4)));
+#else
+    NJS_TEX room[CARD_UV_UVS];
+#endif
+    NJS_POINT3 *place;
+    NJS_POINT3 *point;
+    NJS_MODEL **models;
+
+    if (!frame_step) {
+        casino_set_texture(CASINO_TEXTURES_ACTS_34);
+        uv_scroll_move(card_uv_scrolls, CARD_UV_MODELS, room, card_uv_phase);
+        models = card_uv_models;
+        place = card_uv_places;
+        while (place < &card_uv_places[CARD_UV_MODELS]) {
+            njPushMatrix(NULL);
+            /* @hack implicit: point stepped inside the last argument,
+             * unsequenced against the reads of point in the others and
+             * undefined in C89 (3.3), which SHC evaluates last argument first,
+             * so x and y read the new point, as the image does (0x0c909b32 to
+             * 0x0c909b40); with point = place++ as a statement of its own, 10
+             * of 69 words differ */
+#ifdef NONMATCHING
+            point = place++;
+            njTranslate(NULL, point->x, point->y, point->z);
+#else
+            /* NOLINTNEXTLINE(clang-diagnostic-unsequenced) */
+            njTranslate(NULL, point->x, point->y, (point = place++)->z);
+#endif
+            draw_model(*models);
+            models = models + 1;
+            njPopMatrix(1);
+        }
+        uv_scroll_restore(card_uv_scrolls, CARD_UV_MODELS);
+    }
+}
+#endif
 
 static void card_uv_run(struct task *task)
 {

@@ -167,10 +167,12 @@ void alife_go_to_place(struct task_work *work, struct alife_chao *chao)
     int kind;
     int index;
     Float distance;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: ICON_GLAD_1 through a local, which SHC loads into R11
      * once (MOV #1,R11 at 0x0c901024); spelled in place, the function runs 2
      * bytes long and 128 of 351 words differ */
     int glad_icon = ICON_GLAD_1;
+#endif
 
     for (i = 0; i < 4; i++) {
         near_places[i].distance = 1.0e8F;
@@ -202,7 +204,11 @@ void alife_go_to_place(struct task_work *work, struct alife_chao *chao)
             if (kind == ALIFE_TREE || kind == ALIFE_FRUIT) {
                 if (rand() * RAND_SCALE < 0.4F) {
                     chosen = near_places[i].entry;
+#if REGION <= REGION_JAPAN
                     chao->icon.kind = glad_icon;
+#else
+                    chao->icon.kind = ICON_GLAD_1;
+#endif
                     chao->icon.symbol.state = 0;
                     chao->icon.ball.state = 0;
                     chao->icon.timer = 60;
@@ -229,12 +235,14 @@ void alife_go_to_place(struct task_work *work, struct alife_chao *chao)
         work->submode = 0;
         work->timer = 0;
     }
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a never-run store of 1 to the chosen place's kind, which
      * keeps the image's R10, R11 and R12 (0x0c900ffe, 0x0c901024, 0x0c9010b4);
      * without it, the three rotate and 34 of 351 words differ */
     if (0) {
         chosen->kind = 1;
     }
+#endif
     chao->mode_timer = 0;
 }
 

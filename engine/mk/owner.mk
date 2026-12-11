@@ -44,7 +44,7 @@ ifeq ($(HOST),Linux x86_64)
 build/engine/tests/owner-dma: engine/tests/owner_dma.c sdk/ninja/dma_kamui_lib.c engine/tests/host/machine.h sdk/include/kamui.h \
 		sdk/include/sg_xpt.h engine/mk/owner.mk $(ENGINE_CC)
 	$(Q)mkdir -p $(@D)
-	$(Q)$(CC) -O1 -w -std=gnu17 -Dlong=int -DNONMATCHING -Iengine/tests/host -Isdk/include -c -o $@.o sdk/ninja/dma_kamui_lib.c
+	$(Q)$(CC) -O1 -w -std=gnu17 -Dlong=int -DNONMATCHING $(REGION_CPP) -Iengine/tests/host -Isdk/include -c -o $@.o sdk/ninja/dma_kamui_lib.c
 	$(Q)$(CC) -O1 -Wall -Wextra -Werror -std=gnu17 -o $@ $< $@.o
 engine-test-owner: engine-test-owner-dma
 engine-test-owner-dma: build/engine/tests/owner-dma

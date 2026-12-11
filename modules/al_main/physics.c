@@ -63,6 +63,7 @@ int alife_find_sides(struct chao_terrain *terrain)
     result = &terrain->query;
     pos = &result->pos;
     query.pos = result->pos;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: side = side + 1, which keeps the cursors that read
      * objects[i].flags after a find in the frame words at sp+8 and sp+12
      * (0x0c90a3fe, 0x0c90a554); as side++, the two trade and 8 of 575 words
@@ -70,6 +71,11 @@ int alife_find_sides(struct chao_terrain *terrain)
     for (side = 0; side < SIDES; side = side + 1) {
         result->sides[side].found = FALSE;
     }
+#else
+    for (side = 0; side < SIDES; side++) {
+        result->sides[side].found = FALSE;
+    }
+#endif
     terrain->flags &=
         ~(TERRAIN_WATER_ABOVE | TERRAIN_WATER_BELOW | TERRAIN_DEEP);
     terrain->flags &= ~(TERRAIN_CEILING | TERRAIN_FLOOR | 0x200);
@@ -100,6 +106,16 @@ int alife_find_sides(struct chao_terrain *terrain)
                 continue;
             }
         }
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a never-run call taking flags, which adds one to
+         * its count and so deals the water and land branches' cursors to
+         * objects[i] into the image's frame slots (sp+16 and sp+12, stored at
+         * 0x0c909fa8 and 0x0c909fae); without it, 8 of 602 instructions
+         * differ */
+        if (0U) {
+            njSqrt(flags);
+        }
+#endif
         if (objects[i].flags & WORLD_WATER) {
             if (polygon_find_sides(&query, objects[i].object,
                                    objects[i].flags)) {
@@ -107,9 +123,16 @@ int alife_find_sides(struct chao_terrain *terrain)
                 if (query.sides[SIDE_BELOW].found) {
                     was = njAbs(pos->y - result->sides[SIDE_BELOW].level);
                     now = njAbs(pos->y - query.sides[SIDE_BELOW].level);
+#if REGION <= REGION_JAPAN
                     /* @hack spelling: now < was, which keeps was in FR5 and now
                      * in FR4 for the FCMP/GT at 0x0c90a428; as was > now, the
                      * two trade and 3 of 575 words differ */
+#else
+                    /* @hack spelling: the test written now < was here, which
+                     * with the call above keeps was in FR4 and now in FR5
+                     * (0x0c90a0c6 to 0x0c90a0d0); as was > now, 3 of 602
+                     * instructions differ */
+#endif
                     if (now < was) {
                         result->sides[SIDE_BELOW] = query.sides[SIDE_BELOW];
                         terrain->flags |= TERRAIN_WATER_BELOW;
@@ -189,6 +212,7 @@ int alife_find_sides(struct chao_terrain *terrain)
  * point but water. the shadow's size and tilt follow the nearest floor found so
  * far, in list order. drawing leaves texture_set_regular's texlist current and
  * the constant material at 0 */
+#if REGION <= REGION_JAPAN
 static int terrain_find_sides_and_draw_shadow(struct chao_terrain *terrain)
 {
     struct sides_query *result;
@@ -348,6 +372,155 @@ static int terrain_find_sides_and_draw_shadow(struct chao_terrain *terrain)
     }
     return flags;
 }
+#else
+static int terrain_find_sides_and_draw_shadow(struct chao_terrain *terrain)
+{
+    struct sides_query *result;
+    NJS_VECTOR away;
+    struct sides_query query;
+    NJS_POINT3 *pos;
+    struct world_object *objects;
+    NJS_OBJECT *object;
+    Float distance;
+    Float size;
+    Float was;
+    Float now;
+    int side;
+    int flags = 0;
+    Uint16 i;
+
+    result = &terrain->query;
+    pos = &result->pos;
+    query.pos = result->pos;
+    for (side = 0; side < SIDES; side++) {
+        result->sides[side].found = FALSE;
+    }
+    terrain->flags &=
+        ~(TERRAIN_WATER_ABOVE | TERRAIN_WATER_BELOW | TERRAIN_DEEP);
+    terrain->flags &= ~(TERRAIN_CEILING | TERRAIN_FLOOR | 0x200);
+    terrain->flags &= ~(TERRAIN_WALL | TERRAIN_FACING_WALL | 0x100 | 0x2000);
+    result->sides[SIDE_MINUS_X].level = -GROUND_FAR;
+    result->sides[SIDE_PLUS_X].level = GROUND_FAR;
+    result->sides[SIDE_BELOW].level = -GROUND_FAR;
+    result->sides[SIDE_ABOVE].level = GROUND_FAR;
+    result->sides[SIDE_MINUS_Z].level = -GROUND_FAR;
+    result->sides[SIDE_PLUS_Z].level = GROUND_FAR;
+    terrain->water_level = -GROUND_FAR;
+    objects = world_objects;
+    world_list_near(pos->x, pos->y, pos->z, 1.0F);
+    for (i = 0; i < world_count; i++) {
+        object = objects[i].object;
+        if (objects[i].owner != NULL) {
+            away.x = object->pos[0] - pos->x;
+            away.y = object->pos[1] - pos->y;
+            away.z = object->pos[2] - pos->z;
+            distance = njScalor(&away);
+            size = object->scl[0];
+            if (object->scl[1] > size) {
+                size = object->scl[1];
+            }
+            if (object->scl[2] > size) {
+                size = object->scl[2];
+            }
+            if (distance > size * object->model->r) {
+                continue;
+            }
+        }
+        if (objects[i].flags & WORLD_WATER) {
+            if (polygon_find_sides(&query, objects[i].object,
+                                   objects[i].flags)) {
+                flags = objects[i].flags;
+                if (query.sides[SIDE_BELOW].found) {
+                    if (query.sides[SIDE_BELOW].level > terrain->water_level) {
+                        terrain->water_level = query.sides[SIDE_BELOW].level;
+                    }
+                }
+                if (query.sides[SIDE_ABOVE].found) {
+                    if (query.sides[SIDE_ABOVE].level > terrain->water_level) {
+                        terrain->water_level = query.sides[SIDE_ABOVE].level;
+                    }
+                }
+            }
+            continue;
+        }
+        if (polygon_find_sides(&query, objects[i].object, objects[i].flags)) {
+            flags = objects[i].flags;
+            if (query.sides[SIDE_MINUS_X].found) {
+                was = njAbs(pos->x - result->sides[SIDE_MINUS_X].level);
+                now = njAbs(pos->x - query.sides[SIDE_MINUS_X].level);
+                if (was > now) {
+                    result->sides[SIDE_MINUS_X] = query.sides[SIDE_MINUS_X];
+                }
+            }
+            if (query.sides[SIDE_PLUS_X].found) {
+                was = njAbs(result->sides[SIDE_PLUS_X].level - pos->x);
+                now = njAbs(query.sides[SIDE_PLUS_X].level - pos->x);
+                if (was > now) {
+                    result->sides[SIDE_PLUS_X] = query.sides[SIDE_PLUS_X];
+                }
+            }
+            if (query.sides[SIDE_BELOW].found) {
+                was = njAbs(pos->y - result->sides[SIDE_BELOW].level);
+                now = njAbs(pos->y - query.sides[SIDE_BELOW].level);
+                if (was > now) {
+                    result->sides[SIDE_BELOW] = query.sides[SIDE_BELOW];
+                }
+                if (!frame_step) {
+                    Float scale;
+                    Float alpha;
+                    Float height;
+
+                    scale = 0.3F /
+                            (1.0F +
+                             (njAbs(pos->y - result->sides[SIDE_BELOW].level) *
+                              0.03F));
+                    texture_set_regular();
+                    height = query.pos.y - query.sides[SIDE_BELOW].level;
+                    alpha = -(height * 0.02F);
+                    if (alpha > 0.0F) {
+                        alpha = 0.0F;
+                    }
+                    draw_set_material(alpha - 0.2F, 0.0F, 0.0F, 0.0F);
+                    njPushMatrix(NULL);
+                    njTranslate(NULL, pos->x,
+                                query.sides[SIDE_BELOW].level + 0.01F, pos->z);
+                    njRotateXYZ(NULL, result->sides[SIDE_BELOW].ang_x, 0,
+                                result->sides[SIDE_BELOW].ang_z);
+                    njScale(NULL, scale, scale, scale);
+                    njSimpleDrawObject(shadow_object);
+                    njPopMatrix(1);
+                    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+                }
+            }
+            if (query.sides[SIDE_ABOVE].found) {
+                was = njAbs(result->sides[SIDE_ABOVE].level - pos->y);
+                now = njAbs(query.sides[SIDE_ABOVE].level - pos->y);
+                if (was > now) {
+                    result->sides[SIDE_ABOVE] = query.sides[SIDE_ABOVE];
+                }
+            }
+            if (query.sides[SIDE_MINUS_Z].found) {
+                was = njAbs(pos->z - result->sides[SIDE_MINUS_Z].level);
+                now = njAbs(pos->z - query.sides[SIDE_MINUS_Z].level);
+                if (was > now) {
+                    result->sides[SIDE_MINUS_Z] = query.sides[SIDE_MINUS_Z];
+                }
+            }
+            if (query.sides[SIDE_PLUS_Z].found) {
+                was = njAbs(result->sides[SIDE_PLUS_Z].level - pos->z);
+                now = njAbs(query.sides[SIDE_PLUS_Z].level - pos->z);
+                if (now < was) {
+                    result->sides[SIDE_PLUS_Z] = query.sides[SIDE_PLUS_Z];
+                }
+            }
+        }
+    }
+    if (terrain->water_level > 0.0F) {
+        terrain->water_level = 0.0F;
+    }
+    return flags;
+}
+#endif
 
 /* the Chao's head is head_height above the query's point. where it is over
  * the surface above, the Chao stops on y and drops by a tenth of the

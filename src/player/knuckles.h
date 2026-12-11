@@ -7,8 +7,13 @@
 
 struct task;
 
+#if REGION <= REGION_JAPAN
 /* what Knuckles is doing, in work->mode. knuckles_mode_names in knuckles.c
  * gives the image's name for each, in this order */
+#else
+/* what Knuckles is doing, in work->mode. knuckles_mode_names in Japan's
+ * knuckles.c gives the image's name for each, in this order */
+#endif
 enum knuckles_mode {
     KNUCKLES_INIT,
     KNUCKLES_STAND,

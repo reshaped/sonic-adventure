@@ -5,22 +5,38 @@
 
 #include "shinobi/gdfs.h"
 
+#if REGION <= REGION_JAPAN
 /* how many vertical blanks gdFsWaitCompleteReq waits for a request whose
  * trnsed doesn't change */
 #define WAIT_TOUT 1200
+#else
+/* 20 seconds, in syTmrGetCount's counts of 1.28 microseconds.
+ * gdFsWaitCompleteReq gives up on a request that moves no byte for so long,
+ * and gdFsStopRd on a request whose wait value doesn't reach 1 */
+#define WAIT_TOUT 15625000
+#endif
 /* how many times gdFsRead makes a request that is refused, and the passes
  * of the empty loop it waits between them */
 #define READ_TRIES 20000
 #define READ_DELAY 50000
+#if REGION <= REGION_JAPAN
 /* the longest gdFsStopRd waits for the drive's wait value to reach 1: 20
  * seconds, in CPU timer counts of 1.28 microseconds */
 #define STOP_TOUT 15625000
 /* how long gdFsStopRd then waits before the abort: 2 milliseconds, in the
  * same counts */
 #define STOP_DELAY 1563
+#else
+/* how long gdFsStopRd waits between the wait value reaching 1 and the
+ * abort: 2 milliseconds, in the same counts */
+#define STOP_DELAY 1563
+/* a sector's bytes, GDD_FS_SCTSIZE, as a shift */
+#define SCT_SHIFT 11
+#endif
 
 static Sint32 request_cpu_read(GDFS gdfs, Sint32 nsct, void *buf);
 
+#if REGION <= REGION_JAPAN
 Sint32 gdFsWaitCompleteReq(GDFS gdfs)
 {
     Uint32 start = gdg_fs_vcnt;
@@ -67,6 +83,52 @@ Sint32 gdFsWaitCompleteReq(GDFS gdfs)
         }
     }
 }
+#else
+Sint32 gdFsWaitCompleteReq(GDFS gdfs)
+{
+    Uint32 start;
+    Sint32 trnsed;
+    Sint32 stat;
+    Uint32 elapsed;
+    Uint32 now;
+
+    trnsed = gdfs->trnsed;
+    start = syTmrGetCount();
+    for (;;) {
+        gdfs->wk->liftbl->ExecServer();
+        /* @hack spelling: stat, where the call in the switch would do (as
+         * SA2's source) */
+        stat = gdFsGetStat(gdfs);
+        switch (stat) {
+        case GDD_STAT_IDLE:
+            return GDD_ERR_ILLREQ;
+        case GDD_STAT_COMPLETE:
+            return GDD_ERR_OK;
+        case GDD_STAT_READ:
+        case GDD_STAT_SEEK:
+        case GDD_STAT_BUSY:
+            /* the timeout runs from the request's last progress */
+            if (trnsed != gdfs->trnsed) {
+                start = syTmrGetCount();
+                trnsed = gdfs->trnsed;
+            }
+            break;
+        case GDD_STAT_ERR:
+        case GDFS_STAT_FATAL:
+            return gdfs->err;
+        default:
+            return GDD_ERR_FATAL;
+        }
+        /* @hack spelling: now and elapsed, where the calls in the test would
+         * do (as SA2's source) */
+        now = syTmrGetCount();
+        elapsed = syTmrDiffCount(start, now);
+        if (elapsed > WAIT_TOUT) {
+            return GDD_ERR_TOUT;
+        }
+    }
+}
+#endif
 
 GDFS gdFsReopenHn(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)
 {
@@ -79,7 +141,11 @@ GDFS gdFsReopenHn(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)
     gdfs->fid = fid;
     gdfs->fad = fad;
     gdfs->fsize = fsize;
+#if REGION <= REGION_JAPAN
     gdfs->fsctsize = (gdfs->fsize + GDD_FS_SCTSIZE - 1) / GDD_FS_SCTSIZE;
+#else
+    gdfs->fsctsize = (gdfs->fsize + (GDD_FS_SCTSIZE - 1)) >> SCT_SHIFT;
+#endif
     gdfs->ofs = 0;
     gdfs->trnsed = 0;
     gdfs->rsize = 0;
@@ -111,19 +177,28 @@ Sint32 gdFsChangeDir(const char *dirname)
 
 void gdFsClose(GDFS gdfs)
 {
+#if REGION <= REGION_JAPAN
     Sint32 stat;
 
+#endif
     if (gdfs == NULL) {
         return;
     }
     if (gdfs->used == FALSE) {
         return;
     }
+#if REGION <= REGION_JAPAN
     stat = gdfs->stat;
     if (stat == GDD_STAT_READ || stat == GDD_STAT_SEEK ||
         stat == GDD_STAT_BUSY) {
         gdFsStopRd(gdfs);
     }
+#else
+    if (gdfs->stat == GDD_STAT_READ || gdfs->stat == GDD_STAT_SEEK ||
+        gdfs->stat == GDD_STAT_BUSY) {
+        gdFsStopRd(gdfs);
+    }
+#endif
     gdfs->used = FALSE;
 }
 
@@ -589,10 +664,23 @@ Sint32 gdFsStopRd(GDFS gdfs)
     }
     start = syTmrGetCount();
     while (gdfs->gdchn_wait != 1) {
+#if REGION <= REGION_JAPAN
         elapsed = syTmrDiffCount(start, syTmrGetCount());
         if (elapsed > STOP_TOUT) {
             return GDD_ERR_TOUT;
         }
+#else
+        /* the server can end the request while it waits */
+        if (gdfs->stat != GDD_STAT_READ && gdfs->stat != GDD_STAT_BUSY) {
+            gdfs->stat = GDD_STAT_IDLE;
+            return GDD_ERR_OK;
+        }
+        elapsed = syTmrDiffCount(start, syTmrGetCount());
+        if (elapsed > WAIT_TOUT) {
+            return GDD_ERR_TOUT;
+        }
+        gdfs->wk->liftbl->ExecServer();
+#endif
     }
     start = syTmrGetCount();
     do {

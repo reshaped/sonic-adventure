@@ -1,12 +1,19 @@
+#if REGION <= REGION_JAPAN
 /* menus: the debug menu titled <SELECT PROGRAM>, and the menu task that
  * grows a menu open, moves its cursor and shrinks it closed */
+#else
+/* menus: the menu task that grows a menu open, moves its cursor and
+ * shrinks it closed */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
 
+#if REGION <= REGION_JAPAN
 #include "debug/editor.h"
 #include "debug/fog_editor.h"
 #include "debug/seq_editor.h"
+#endif
 #include "draw/screen.h"
 #include "hud/menu.h"
 #include "sound/sound.h"
@@ -14,6 +21,7 @@
 #include "system/pad.h"
 #include "system/task.h"
 
+#if REGION <= REGION_JAPAN
 /* program_select_step's modes. 1 is skipped: nothing sets program_mode to
  * it */
 enum program_mode {
@@ -29,6 +37,7 @@ struct program {
     int (*exec)(void);
 };
 
+#endif
 #define SCALE_STEPS 16 /* to grow a menu open, or to shrink it closed */
 #define CHOSEN_STEPS 4 /* between a choice and the close */
 
@@ -81,6 +90,9 @@ struct menu_work {
     Sint8 cursor;
     Uint8 alpha; /* the cursor's, from its pulse */
     Sint8 disabled[DISABLED_SIZE]; /* items to skip, ending in a negative */
+#if REGION > REGION_JAPAN
+    int locked; /* an item the cursor rests on but can't choose, or -1 */
+#endif
 };
 
 struct menu_scale {
@@ -91,13 +103,16 @@ struct menu_keys {
     Uint32 prev, next;
 };
 
+#if REGION <= REGION_JAPAN
 static void program_select_draw(void);
+#endif
 static Bool menu_list_has(Sint8 *list, Sint8 value);
 static void menu_set_disabled(Sint8 *disabled);
 static void menu_step(struct task *task);
 static void menu_draw(struct task *task);
 static void menu_set_cursor(Sint8 cursor);
 
+#if REGION <= REGION_JAPAN
 static struct program program_table[] = {
     {"SEQ EDITOR", seq_editor_init, seq_editor_exec},
     {"DUMMY", NULL, NULL},
@@ -176,6 +191,7 @@ static void program_select_draw(void)
     njPrintColor(0xffffffff);
 }
 
+#endif
 const struct menu_sounds menu_default_sounds = {SE_MENU_OPEN, SE_MENU_CLOSE,
                                                 SE_MOVE, SE_CHOOSE, SE_CANCEL};
 
@@ -189,10 +205,19 @@ static const struct menu_scale menu_close_scales[SCALE_STEPS] = {
 #include "hud/menu/menu_close_scales.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static const struct menu_keys menu_keys[2] = {
     {PDD_DGT_KL, PDD_DGT_KR},
     {PDD_DGT_KU, PDD_DGT_KD},
 };
+#else
+/* US 1.005 adds a third pair, up and down again */
+static const struct menu_keys menu_keys[3] = {
+    {PDD_DGT_KL, PDD_DGT_KR},
+    {PDD_DGT_KU, PDD_DGT_KD},
+    {PDD_DGT_KU, PDD_DGT_KD},
+};
+#endif
 
 static NJS_TEXNAME row_texnames[4] = {
     {NULL, 0, 0}, {NULL, 0, 0}, {NULL, 0, 0}, {NULL, 0, 0}};
@@ -315,6 +340,9 @@ static void menu_reset(struct menu_work *work)
     work->idle = 0;
     work->step = 0;
     menu_set_disabled(NULL);
+#if REGION > REGION_JAPAN
+    work->locked = -1;
+#endif
 }
 
 /* copy disabled, a list of items to skip that a negative ends, or clear
@@ -336,7 +364,12 @@ static void menu_set_disabled(Sint8 *disabled)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* whether value is in list, which a negative ends */
+#else
+/* whether value is in list, which a negative ends. the menu's locked item
+ * is in none */
+#endif
 static Bool menu_list_has(Sint8 *list, Sint8 value)
 {
     Bool found = FALSE;
@@ -347,6 +380,11 @@ static Bool menu_list_has(Sint8 *list, Sint8 value)
         }
         list++;
     }
+#if REGION > REGION_JAPAN
+    if (value == ((struct menu_work *)menu_task->extra)->locked) {
+        found = FALSE;
+    }
+#endif
     return found;
 }
 
@@ -426,6 +464,7 @@ static void menu_draw_items(struct menu_work *work)
             scale_x = work->scale_x * 1.0F;
             scale_y = work->scale_y * 1.0F;
         }
+#if REGION <= REGION_JAPAN
         if (menu_list_has(work->disabled, i)) {
             color = (work->item_color & 0xffffff) | 0x30000000;
             tint = 0xb0ffffff;
@@ -445,6 +484,28 @@ static void menu_draw_items(struct menu_work *work)
                                   menu->item_scale_y * scale_y);
             break;
         }
+#else
+        if (work->locked == i || menu_list_has(work->disabled, i)) {
+            color = (work->item_color & 0xffffff) | 0x30000000;
+            tint = 0xb0ffffff;
+        } else {
+            color = work->cursor == i ? work->cursor_color : work->item_color;
+            tint = 0xffffffff;
+        }
+        switch (menu->kind) {
+        case MENU_ROW:
+        case MENU_GRID:
+            menu_draw_row_item(color, x, y, menu->z - 6.0F,
+                               menu->item_scale_x * scale_x,
+                               menu->item_scale_y * scale_y);
+            break;
+        case MENU_COLUMN:
+            menu_draw_column_item(color, x, y, menu->z - 6.0F,
+                                  menu->item_scale_x * scale_x,
+                                  menu->item_scale_y * scale_y);
+            break;
+        }
+#endif
         njSetTexture(menu->texlist);
         screen_quad_color(tint);
         screen_quad_draw_scaled(menu->items[i].texture | QUAD_CENTERED, x, y,
@@ -459,6 +520,9 @@ static void menu_draw_items(struct menu_work *work)
             menu->item_scale_y * work->scale_y * work->pulse * CURSOR_SCALE;
         switch (menu->kind) {
         case MENU_ROW:
+#if REGION > REGION_JAPAN
+        case MENU_GRID:
+#endif
             menu_draw_row_cursor(
                 alpha, menu->x + (menu->items[work->cursor].x * work->scale_x),
                 menu->y + (menu->items[work->cursor].y * work->scale_y),
@@ -485,6 +549,7 @@ static void menu_init(struct task *task)
 
 /* step the menu through its modes: grow it open, wait for a choice, pause,
  * and shrink it closed. the cursor's blink and pulse step in every mode */
+#if REGION <= REGION_JAPAN
 static void menu_step(struct task *task)
 {
     struct menu_work *work = task->extra;
@@ -606,6 +671,355 @@ static void menu_step(struct task *task)
         break;
     }
 }
+#elif REGION <= REGION_EUROPE
+static void menu_step(struct task *task)
+{
+    struct menu_work *work = task->extra;
+    const struct menu *menu = work->menu;
+    Sint8 cursor;
+    Sint8 moved;
+    Float best;
+    Float distance;
+    Float x;
+    Float y;
+    Float dx;
+    Float dy;
+    Float row_dy;
+    int i;
+
+    menu_cursor_step(&work->alpha, &work->blink, &work->pulse);
+    work->cursor_color = CURSOR_ITEM_COLOR;
+    if (menu != NULL) {
+        switch (menu->kind) {
+        case MENU_ROW:
+        case MENU_GRID:
+            work->item_color = ROW_ITEM_COLOR;
+            break;
+        case MENU_COLUMN:
+            work->item_color = COLUMN_ITEM_COLOR;
+            break;
+        }
+    } else {
+        work->item_color = COLUMN_ITEM_COLOR;
+    }
+    /* @hack redundant: the store again, never run, which weighs
+     * COLUMN_ITEM_COLOR's use so that it takes R12 and CURSOR_ITEM_COLOR R8
+     * (MOV.L into R8 at 0x8c0a60ee); without it, 9 of 536 words differ */
+    if (0) {
+        work->item_color = COLUMN_ITEM_COLOR;
+    }
+    switch (work->mode) {
+    case MENU_IDLE:
+        menu_reset(work);
+        break;
+    case MENU_OPEN:
+        work->tint = 0xffffffff;
+        work->scale_x = menu_open_scales[work->step].x;
+        work->scale_y = menu_open_scales[work->step].y;
+        work->step++;
+        if (work->step >= SCALE_STEPS) {
+            work->blink = 0;
+            work->mode = MENU_CHOOSE;
+        }
+        break;
+    case MENU_CHOOSE:
+        work->tint = 0xffffffff;
+        work->scale_x = work->scale_y = 1.0F;
+        moved = FALSE;
+        switch (menu->kind) {
+        case MENU_ROW:
+        case MENU_GRID:
+            work->cursor_color =
+                menu_blend_color(ROW_ITEM_COLOR, CURSOR_ITEM_COLOR,
+                                 (njCos(work->blink) + 1.0F) * 0.5F);
+            break;
+        case MENU_COLUMN:
+            work->cursor_color =
+                menu_blend_color(COLUMN_ITEM_COLOR, CURSOR_ITEM_COLOR,
+                                 (njCos(work->blink) + 1.0F) * 0.5F);
+            break;
+        }
+        cursor = work->cursor;
+        if (menu->kind == MENU_GRID) {
+            /* a direction moves the cursor to the nearest item that lies
+             * more than 5 that way. rows count double in the distance */
+            if (pad_press_repeat[0] &
+                (PDD_DGT_KU | PDD_DGT_KD | PDD_DGT_KL | PDD_DGT_KR)) {
+                x = menu->items[work->cursor].x;
+                y = menu->items[work->cursor].y;
+                for (i = 0; i < menu->count; i++) {
+                    dy = menu->items[i].y - y;
+                    dx = menu->items[i].x - x;
+                    /* @hack redundant: dx assigned to itself, a use the
+                     * allocator counts, which gives dx FR15 (0x8c0a62a6);
+                     * without it, 21 of 536 words differ */
+                    /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                    dx = dx;
+                    row_dy = dy * 2.0F;
+                    distance = (dx * dx) + (row_dy * row_dy);
+                    /* @hack redundant: distance assigned to itself, never
+                     * run, which gives distance FR4 and dy FR5 (0x8c0a62a2,
+                     * 0x8c0a62be); without it, 11 of 536 words differ */
+                    if (0) {
+                        /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                        distance = distance;
+                    }
+                    if (i != work->cursor &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KL) || dx < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KR) || dx > 5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KU) || dy < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KD) || dy > 5.0F) &&
+                        (!moved || distance < best)) {
+                        work->cursor = i;
+                        moved = TRUE;
+                        best = distance;
+                    }
+                }
+                /* @hack redundant: a read of best that never runs, which
+                 * gives best FR6 and x FR8 (0x8c0a6288, 0x8c0a62fe); without
+                 * it, 4 of 536 words differ */
+                if (0U) {
+                    if (best) {
+                    }
+                }
+            }
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].prev) &&
+                   work->cursor > 0) {
+            work->cursor = menu_prev_item(work->disabled, work->cursor);
+            moved = TRUE;
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].next) &&
+                   work->cursor < menu->count - 1) {
+            work->cursor =
+                menu_next_item(work->disabled, work->cursor, menu->count);
+            moved = TRUE;
+        }
+        if (!moved) {
+            if ((pad_press_repeat[0] & PDD_DGT_TA) |
+                (pad_press_repeat[0] & PDD_DGT_ST)) {
+                if (!menu_list_has(work->disabled, work->cursor)) {
+                    work->step = 0;
+                    work->mode = MENU_CHOSEN;
+                    if (menu->sounds != NULL) {
+                        sound_play(work->cursor == menu->cancel
+                                       ? menu->sounds->cancel
+                                       : menu->sounds->select,
+                                   0, 0, 0);
+                    }
+                }
+            } else if ((pad_press_repeat[0] & PDD_DGT_TB) |
+                       (pad_press_repeat[0] & PDD_DGT_TX)) {
+                work->cursor = menu->cancel;
+                work->step = 0;
+                work->mode = MENU_CHOSEN;
+                if (menu->sounds != NULL) {
+                    sound_play(menu->sounds->cancel, 0, 0, 0);
+                }
+            }
+        }
+        if (cursor != work->cursor) {
+            work->idle = 0;
+            work->pulse = PULSE_MOVED;
+            if (menu->sounds != NULL) {
+                sound_play(menu->sounds->move, 0, 0, 0);
+            }
+        } else if (work->idle < 0x7fff) {
+            work->idle++;
+        }
+        break;
+    case MENU_CHOSEN:
+        work->step++;
+        if (work->step >= CHOSEN_STEPS) {
+            work->step = 0;
+            work->mode = MENU_CLOSE;
+            if (menu->sounds != NULL) {
+                sound_play(menu->sounds->close, 0, 0, 0);
+            }
+        }
+        break;
+    case MENU_CLOSE:
+        work->tint = 0xffffffff;
+        work->scale_x = menu_close_scales[work->step].x;
+        work->scale_y = menu_close_scales[work->step].y;
+        work->step++;
+        if (work->step >= SCALE_STEPS) {
+            menu_reset(work);
+            work->mode = MENU_DONE;
+        }
+        break;
+    case MENU_DONE:
+        break;
+    }
+}
+#else
+static void menu_step(struct task *task)
+{
+    struct menu_work *work = task->extra;
+    const struct menu *menu = work->menu;
+    Sint8 cursor;
+    Sint8 moved;
+    Float best;
+    Float distance;
+    Float x;
+    Float y;
+    Float dx;
+    Float dy;
+    Float row_dy;
+    int i;
+
+    menu_cursor_step(&work->alpha, &work->blink, &work->pulse);
+    work->cursor_color = CURSOR_ITEM_COLOR;
+    if (menu != NULL) {
+        switch (menu->kind) {
+        case MENU_ROW:
+        case MENU_GRID:
+            work->item_color = ROW_ITEM_COLOR;
+            break;
+        case MENU_COLUMN:
+            work->item_color = COLUMN_ITEM_COLOR;
+            break;
+        }
+    } else {
+        work->item_color = COLUMN_ITEM_COLOR;
+    }
+    switch (work->mode) {
+    case MENU_IDLE:
+        menu_reset(work);
+        break;
+    case MENU_OPEN:
+        work->tint = 0xffffffff;
+        work->scale_x = menu_open_scales[work->step].x;
+        work->scale_y = menu_open_scales[work->step].y;
+        work->step++;
+        if (work->step >= SCALE_STEPS) {
+            work->blink = 0;
+            work->mode = MENU_CHOOSE;
+        }
+        break;
+    case MENU_CHOOSE:
+        work->tint = 0xffffffff;
+        work->scale_x = work->scale_y = 1.0F;
+        moved = FALSE;
+        switch (menu->kind) {
+        case MENU_ROW:
+        case MENU_GRID:
+            work->cursor_color =
+                menu_blend_color(ROW_ITEM_COLOR, CURSOR_ITEM_COLOR,
+                                 (njCos(work->blink) + 1.0F) * 0.5F);
+            break;
+        case MENU_COLUMN:
+            work->cursor_color =
+                menu_blend_color(COLUMN_ITEM_COLOR, CURSOR_ITEM_COLOR,
+                                 (njCos(work->blink) + 1.0F) * 0.5F);
+            break;
+        }
+        cursor = work->cursor;
+        if (menu->kind == MENU_GRID) {
+            /* a direction moves the cursor to the nearest item that lies
+             * more than 5 that way. rows count double in the distance */
+            if (pad_press_repeat[0] &
+                (PDD_DGT_KU | PDD_DGT_KD | PDD_DGT_KL | PDD_DGT_KR)) {
+                y = menu->items[work->cursor].y;
+                x = menu->items[work->cursor].x;
+                for (i = 0; i < menu->count; i++) {
+                    /* @hack spelling: dy read and then reduced by y, which
+                     * gives 0xffff0000 R8 and x FR9 (0x8c0a61ae,
+                     * 0x8c0a6348); as one subtraction, 21 of 536 words
+                     * differ */
+                    dy = menu->items[i].y;
+                    dy = dy - y;
+                    dx = menu->items[i].x - x;
+                    /* @hack redundant: dx assigned to itself, a use the
+                     * allocator counts, which gives dx FR15 (0x8c0a6366);
+                     * without it, 27 of 536 words differ */
+                    /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                    dx = dx;
+                    row_dy = dy * 2.0F;
+                    distance = (dx * dx) + (row_dy * row_dy);
+                    if (i != work->cursor &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KL) || dx < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KR) || dx > 5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KU) || dy < -5.0F) &&
+                        (!(pad_press_repeat[0] & PDD_DGT_KD) || dy > 5.0F) &&
+                        (!moved || distance < best)) {
+                        work->cursor = i;
+                        moved = TRUE;
+                        best = distance;
+                    }
+                }
+            }
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].prev) &&
+                   work->cursor > 0) {
+            work->cursor = menu_prev_item(work->disabled, work->cursor);
+            moved = TRUE;
+        } else if ((pad_press_repeat[0] & menu_keys[menu->kind].next) &&
+                   work->cursor < menu->count - 1) {
+            work->cursor =
+                menu_next_item(work->disabled, work->cursor, menu->count);
+            moved = TRUE;
+        }
+        if (!moved) {
+            if ((pad_press_repeat[0] & PDD_DGT_TA) |
+                (pad_press_repeat[0] & PDD_DGT_ST)) {
+                if (!menu_list_has(work->disabled, work->cursor) &&
+                    work->cursor != work->locked) {
+                    work->step = 0;
+                    work->mode = MENU_CHOSEN;
+                    if (menu->sounds != NULL) {
+                        sound_play(work->cursor == menu->cancel
+                                       ? menu->sounds->cancel
+                                       : menu->sounds->select,
+                                   0, 0, 0);
+                    }
+                }
+            } else if ((pad_press_repeat[0] & PDD_DGT_TB) |
+                       (pad_press_repeat[0] & PDD_DGT_TX)) {
+                work->cursor = menu->cancel;
+                work->step = 0;
+                work->mode = MENU_CHOSEN;
+                if (menu->sounds != NULL) {
+                    sound_play(menu->sounds->cancel, 0, 0, 0);
+                }
+            }
+        }
+        if (cursor != work->cursor) {
+            work->idle = 0;
+            work->pulse = PULSE_MOVED;
+            if (menu->sounds != NULL) {
+                sound_play(menu->sounds->move, 0, 0, 0);
+            }
+        } else if (work->idle < 0x7fff) {
+            work->idle++;
+        }
+        break;
+    case MENU_CHOSEN:
+        work->step++;
+        if (work->step >= CHOSEN_STEPS) {
+            work->step = 0;
+            work->mode = MENU_CLOSE;
+            /* @hack redundant: a read of the menu kind's next key, dropped,
+             * which gives 2.0F FR7 and y FR8 in the grid search (0x8c0a6336,
+             * 0x8c0a6342); without it, 5 of 536 words differ */
+            (void)menu_keys[menu->kind].next;
+            if (menu->sounds != NULL) {
+                sound_play(menu->sounds->close, 0, 0, 0);
+            }
+        }
+        break;
+    case MENU_CLOSE:
+        work->tint = 0xffffffff;
+        work->scale_x = menu_close_scales[work->step].x;
+        work->scale_y = menu_close_scales[work->step].y;
+        work->step++;
+        if (work->step >= SCALE_STEPS) {
+            menu_reset(work);
+            work->mode = MENU_DONE;
+        }
+        break;
+    case MENU_DONE:
+        break;
+    }
+}
+#endif
 
 /* draw the frame, the items and the cursor, then call the menu's own
  * draw. nothing draws while tint is 0, or while both scales are */
@@ -661,6 +1075,7 @@ void menu_kill(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
 {
     struct menu_work *work;
@@ -677,7 +1092,43 @@ void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
     work->blink = 0;
     work->mode = MENU_CHOOSE;
 }
+#else
+void menu_show(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
+{
+    struct menu_work *work;
 
+    /* @hack spelling: the first store through menu_task->extra, not work, which
+     * keeps menu_task's address in R14 across the calls (0x8c0ac85a to
+     * 0x8c0ac866); with work set once here for every store, 18 of 29 words
+     * differ */
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    menu_set_disabled(disabled);
+    ((struct menu_work *)menu_task->extra)->locked = -1;
+    menu_set_cursor(cursor);
+    menu_set_idle(0);
+    work = menu_task->extra;
+    work->blink = 0;
+    work->mode = MENU_CHOOSE;
+}
+
+void menu_show_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,
+                      Sint8 locked)
+{
+    struct menu_work *work;
+
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    menu_set_disabled(disabled);
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    ((struct menu_work *)menu_task->extra)->locked = locked;
+    menu_set_cursor(cursor);
+    menu_set_idle(0);
+    work = menu_task->extra;
+    work->blink = 0;
+    work->mode = MENU_CHOOSE;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
 {
     /* @hack spelling: both stores through menu_task->extra, which loads
@@ -692,6 +1143,38 @@ void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
         sound_play(menu->sounds->open, 0, 0, 0);
     }
 }
+#else
+void menu_popup(const struct menu *menu, Sint8 cursor, Sint8 *disabled)
+{
+    /* @hack spelling: both stores through menu_task->extra, which loads
+     * menu_task and its extra again for the second (0x8c0ac8a0 to
+     * 0x8c0ac8a8); through a local, 40 of 43 words differ */
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    ((struct menu_work *)menu_task->extra)->mode = MENU_OPEN;
+    menu_set_disabled(disabled);
+    ((struct menu_work *)menu_task->extra)->locked = -1;
+    menu_set_cursor(cursor);
+    menu_set_idle(0);
+    if (menu->sounds != NULL) {
+        sound_play(menu->sounds->open, 0, 0, 0);
+    }
+}
+
+void menu_popup_locked(const struct menu *menu, Sint8 cursor, Sint8 *disabled,
+                       Sint8 locked)
+{
+    ((struct menu_work *)menu_task->extra)->menu = menu;
+    ((struct menu_work *)menu_task->extra)->mode = MENU_OPEN;
+    menu_set_disabled(disabled);
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    ((struct menu_work *)menu_task->extra)->locked = locked;
+    menu_set_cursor(cursor);
+    menu_set_idle(0);
+    if (menu->sounds != NULL) {
+        sound_play(menu->sounds->open, 0, 0, 0);
+    }
+}
+#endif
 
 void menu_popup_default(const struct menu *menu)
 {

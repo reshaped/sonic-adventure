@@ -6,7 +6,7 @@ and the split only where the lists say, and the slice's link wraps neither call 
 a datum is assigned only in the functions the list says: frame_end sets the window and the split, and the chord, a
 save's load and the PC's two settings set the toggles. What passes between the game's port.c and a machine's
 overlay is declared apart, in src/system/chord.h, which they alone include. The link places port.c by the first
-cold row of config/1st_read/kernel.txt. tests/test_wide.py holds the window's places, and engine/tests/pace.c runs
+cold row of config/jp/1st_read/kernel.txt. tests/test_wide.py holds the window's places, and engine/tests/pace.c runs
 frame_end beside an engine of its own for when the frames want the split."""
 
 import re
@@ -128,7 +128,7 @@ WRITERS = {
 ASSIGNS_NEXT = {'++', '--'}
 ASSIGNS = csource.ASSIGNMENTS | ASSIGNS_NEXT
 # the kernel table whose cold rows place port.c, and the source of its first
-KERNEL = 'config/1st_read/kernel.txt'
+KERNEL = 'config/jp/1st_read/kernel.txt'
 FIRST_COLD = 'src/system/port.c'
 
 
@@ -199,15 +199,15 @@ class Play(unittest.TestCase):
                          'other, and another source includes it: declare what that source reaches in port.h')
 
     def test_make_dc_and_the_slice_compile_each_source_that_defines_one_and_shc_none(self):
-        # config/compilers.mk's NONMATCHING_C is the game's C that make dc adds to 1ST_READ.BIN and the native slice
+        # config/jp/compilers.mk's NONMATCHING_C is the game's C that make dc adds to 1ST_READ.BIN and the native slice
         # compiles with it, which the SHC routes leave out
         status, output = database()
         self.assertIn(status, (0, 1), output[-3000:])
         listed = re.search(r'(?m)^NONMATCHING_C := (.*)$', output)[1].split()
-        objects = re.search(r'(?m)^R32_GAME_OBJ := (.*)$', output)[1].split()
+        objects = re.search(r'(?m)^GAME_OBJ := (.*)$', output)[1].split()
         for source in sorted(set(DEFINED.values())):
             with self.subTest(source=source):
-                self.assertIn(source, listed, f"config/compilers.mk's NONMATCHING_C lacks {source}, so make dc and "
+                self.assertIn(source, listed, f"config/jp/compilers.mk's NONMATCHING_C lacks {source}, so make dc and "
                               'the native slice compile no definition of what it defines: add it there')
                 self.assertNotIn(f'build/{source[:-2]}.obj', objects)
 

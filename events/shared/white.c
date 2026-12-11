@@ -6,6 +6,9 @@
 
 #include "event/play.h"
 #include "shared/white.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 /* the white's modes, in work->mode, in the order it runs them */
@@ -180,6 +183,11 @@ static void event_white_draw(struct task *task)
     NJS_POINT2 points[4];
     NJS_COLOR colors[4];
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     polygon.p = points;
     polygon.col = colors;
     polygon.tex = NULL;

@@ -10,10 +10,17 @@
 #include "system/frame.h"
 #include "system/task.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT tornado_object;
 extern NJS_OBJECT tornado_funnel_0_object;
 extern NJS_OBJECT tornado_funnel_1_object;
 extern NJS_OBJECT tornado_funnel_2_object;
+#else
+extern NJS_OBJECT tornado_object[];
+extern NJS_OBJECT tornado_funnel_0_object[];
+extern NJS_OBJECT tornado_funnel_1_object[];
+extern NJS_OBJECT tornado_funnel_2_object[];
+#endif
 
 /* a tornado's record, at task->extra */
 struct tornado {
@@ -103,6 +110,7 @@ static void tornado_draw(struct task *task)
     if (frame_step != 0) {
         return;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: each funnel reached through its address, which SHC pools
      * to store ang[1] at 24 past it (MOV.L R3,@(24,R2) at 0x0c9188dc);
      * through a member access, SHC pools ang[1]'s own address, and 3 of 57
@@ -110,6 +118,11 @@ static void tornado_draw(struct task *task)
     (&tornado_funnel_0_object)->ang[1] = work->ang.x;
     (&tornado_funnel_1_object)->ang[1] = work->ang.z;
     (&tornado_funnel_2_object)->ang[1] = work->ang.x;
+#else
+    tornado_funnel_0_object->ang[1] = work->ang.x;
+    tornado_funnel_1_object->ang[1] = work->ang.z;
+    tornado_funnel_2_object->ang[1] = work->ang.x;
+#endif
     njSetTexture(&chaos7_texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
@@ -206,11 +219,17 @@ void chaos7_tornado_start(struct task *task)
     task->draw = tornado_draw;
     /* no funnel has NJD_EVAL_UNIT_ANG to clear. draw_action, the tornado's
      * only draw of them, doesn't read it */
+#if REGION <= REGION_JAPAN
     /* @hack spelling: each funnel reached through its address, which loads the
      * 1 collision_init takes twice into R0 between the second clear and the
      * third (MOV #1,R0 at 0x0c918ba6); without it, 15 of 68 words differ */
     (&tornado_funnel_0_object)->evalflags &= ~NJD_EVAL_UNIT_ANG;
     (&tornado_funnel_1_object)->evalflags &= ~NJD_EVAL_UNIT_ANG;
     (&tornado_funnel_2_object)->evalflags &= ~NJD_EVAL_UNIT_ANG;
+#else
+    tornado_funnel_0_object->evalflags &= ~NJD_EVAL_UNIT_ANG;
+    tornado_funnel_1_object->evalflags &= ~NJD_EVAL_UNIT_ANG;
+    tornado_funnel_2_object->evalflags &= ~NJD_EVAL_UNIT_ANG;
+#endif
     collision_init(task, tornado_shape, COLLISION_OBJECT, 1, 1);
 }

@@ -3,16 +3,25 @@
 #include "advertise/sound_test_music.h"
 
 #define TEXT_1_LENGTH 15
+#if REGION <= REGION_JAPAN
 #define TEXT_2_LENGTH 23
 #define TEXT_3_LENGTH 23
 #define TEXT_4_LENGTH 26
 #define TEXT_5_LENGTH 20
 #define TEXT_6_LENGTH 34
+#else
+#define TEXT_2_LENGTH 25
+#define TEXT_3_LENGTH 25
+#define TEXT_4_LENGTH 28
+#define TEXT_5_LENGTH 22
+#define TEXT_6_LENGTH 36
+#endif
 #define TEXT_7_LENGTH 16
 #define TEXT_8_LENGTH 20
 #define TEXT_9_LENGTH 22
 #define TEXT_10_LENGTH 16
 #define TEXT_11_LENGTH 15
+#if REGION <= REGION_JAPAN
 #define TEXT_12_LENGTH 20
 #define TEXT_13_LENGTH 20
 #define TEXT_14_LENGTH 25
@@ -53,10 +62,53 @@
 #define TEXT_49_LENGTH 12
 #define TEXT_50_LENGTH 11
 #define TEXT_51_LENGTH 14
+#else
+#define TEXT_12_LENGTH 22
+#define TEXT_13_LENGTH 22
+#define TEXT_14_LENGTH 27
+#define TEXT_15_LENGTH 23
+#define TEXT_16_LENGTH 23
+#define TEXT_17_LENGTH 18
+#define TEXT_18_LENGTH 25
+#define TEXT_19_LENGTH 22
+#define TEXT_20_LENGTH 22
+#define TEXT_21_LENGTH 24
+#define TEXT_22_LENGTH 34
+#define TEXT_23_LENGTH 27
+#define TEXT_24_LENGTH 17
+#define TEXT_25_LENGTH 17
+#define TEXT_26_LENGTH 20
+#define TEXT_27_LENGTH 20
+#define TEXT_28_LENGTH 29
+#define TEXT_29_LENGTH 26
+#define TEXT_30_LENGTH 23
+#define TEXT_31_LENGTH 23
+#define TEXT_32_LENGTH 29
+#define TEXT_33_LENGTH 27
+#define TEXT_34_LENGTH 28
+#define TEXT_35_LENGTH 27
+#define TEXT_36_LENGTH 30
+#define TEXT_37_LENGTH 30
+#define TEXT_38_LENGTH 21
+#define TEXT_39_LENGTH 21
+#define TEXT_40_LENGTH 18
+#define TEXT_41_LENGTH 18
+#define TEXT_42_LENGTH 13
+#define TEXT_43_LENGTH 19
+#define TEXT_44_LENGTH 26
+#define TEXT_45_LENGTH 26
+#define TEXT_46_LENGTH 22
+#define TEXT_47_LENGTH 20
+#define TEXT_48_LENGTH 12
+#define TEXT_49_LENGTH 14
+#define TEXT_50_LENGTH 13
+#define TEXT_51_LENGTH 16
+#endif
 #define TEXT_52_LENGTH 14
 #define TEXT_53_LENGTH 11
 #define TEXT_54_LENGTH 11
 #define TEXT_55_LENGTH 23
+#if REGION <= REGION_JAPAN
 #define TEXT_56_LENGTH 26
 #define TEXT_57_LENGTH 25
 #define TEXT_58_LENGTH 19
@@ -64,22 +116,41 @@
 #define TEXT_60_LENGTH 30
 #define TEXT_61_LENGTH 19
 #define TEXT_62_LENGTH 26
+#else
+#define TEXT_56_LENGTH 28
+#define TEXT_57_LENGTH 27
+#define TEXT_58_LENGTH 21
+#define TEXT_59_LENGTH 27
+#define TEXT_60_LENGTH 32
+#define TEXT_61_LENGTH 21
+#define TEXT_62_LENGTH 28
+#endif
 #define TEXT_63_LENGTH 7
 #define TEXT_64_LENGTH 6
 #define TEXT_65_LENGTH 7
 #define TEXT_66_LENGTH 9
 #define TEXT_67_LENGTH 8
 #define TEXT_68_LENGTH 21
+#if REGION <= REGION_JAPAN
 #define TEXT_69_LENGTH 16
 #define TEXT_70_LENGTH 16
 #define TEXT_71_LENGTH 19
 #define TEXT_72_LENGTH 14
 #define TEXT_73_LENGTH 16
 #define TEXT_74_LENGTH 14
+#else
+#define TEXT_69_LENGTH 18
+#define TEXT_70_LENGTH 18
+#define TEXT_71_LENGTH 21
+#define TEXT_72_LENGTH 16
+#define TEXT_73_LENGTH 18
+#define TEXT_74_LENGTH 16
+#endif
 #define TEXT_75_LENGTH 5
 #define TEXT_76_LENGTH 10
 #define TEXT_77_LENGTH 18
 #define TEXT_78_LENGTH 5
+#if REGION <= REGION_JAPAN
 #define TEXT_79_LENGTH 14
 #define TEXT_80_LENGTH 14
 #define TEXT_81_LENGTH 17
@@ -90,6 +161,18 @@
 #define TEXT_86_LENGTH 8
 #define TEXT_87_LENGTH 8
 #define TEXT_88_LENGTH 9
+#else
+#define TEXT_79_LENGTH 16
+#define TEXT_80_LENGTH 16
+#define TEXT_81_LENGTH 19
+#define TEXT_82_LENGTH 14
+#define TEXT_83_LENGTH 16
+#define TEXT_84_LENGTH 14
+#define TEXT_85_LENGTH 15
+#define TEXT_86_LENGTH 10
+#define TEXT_87_LENGTH 10
+#define TEXT_88_LENGTH 11
+#endif
 #define TEXT_89_LENGTH 8
 #define TEXT_90_LENGTH 10
 #define TEXT_91_LENGTH 11
@@ -97,10 +180,17 @@
 #define TEXT_93_LENGTH 4
 #define TEXT_94_LENGTH 5
 #define TEXT_95_LENGTH 9
+#if REGION <= REGION_JAPAN
 #define TEXT_96_LENGTH 20
 #define TEXT_97_LENGTH 17
 #define TEXT_98_LENGTH 24
 #define TEXT_99_LENGTH 17
+#else
+#define TEXT_96_LENGTH 22
+#define TEXT_97_LENGTH 19
+#define TEXT_98_LENGTH 26
+#define TEXT_99_LENGTH 19
+#endif
 #define TEXT_100_LENGTH 8
 #define TEXT_101_LENGTH 8
 #define TEXT_102_LENGTH 8

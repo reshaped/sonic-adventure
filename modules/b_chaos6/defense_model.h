@@ -4,6 +4,10 @@
 
 #include <ninja.h>
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos6_defense_object;
+#else
+extern NJS_OBJECT chaos6_defense_object[];
+#endif
 
 #endif

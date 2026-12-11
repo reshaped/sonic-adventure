@@ -18,8 +18,14 @@
  * increment in bits 4 to 9. an entry may also take in the macroblock type
  * code that follows the increment code. such an entry holds the type's
  * MPV_MB_* bits from bit 10 up, and its bit count covers both codes */
+#if REGION <= REGION_JAPAN
 #define MBAI(increment, type, bits)                                            \
     ((Sint16)((increment) << 4 | ((type) << 10 | (bits))))
+#else
+#define MBAI_INCREMENT(increment) ((increment) << 4)
+#define MBAI(increment, type, bits)                                            \
+    ((Sint16)(MBAI_INCREMENT(increment) | ((type) << 10 | (bits))))
+#endif
 /* an entry that takes in its type code. it also sets MPV_MB_TYPED, which
  * tells a P or B picture's decoder to read no type code */
 #define MBAI_TYPED(increment, type, bits)                                      \
@@ -326,6 +332,7 @@ static void mpvvlc_InitMbaiIpic(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* the address increment codes of a P picture. mbai_p_0 holds those that
  * start with four zeros, by their next 7 bits, and mbai_p_1 the rest, by
  * their first 5. where the type code after an increment code lies within the
@@ -463,8 +470,135 @@ static void mpvvlc_InitMbaiPpic(void)
     *out++ = value;
     *out++ = value;
 }
+#else
+/* the address increment codes of a P picture. mbai_p_0 holds those that
+ * start with four zeros, by their next 7 bits, and mbai_p_1 the rest, by
+ * their first 5. where the type code after an increment code lies within the
+ * bits that index the entry, the entry takes it in. i holds the increment
+ * alone, as MBAI_INCREMENT shifts it. each entry is i ORed with
+ * MBAI(0, type, bits). this function, the B picture's and mpvvlc_InitMotion
+ * are SA2's (Sofdec of 2000): US 1.005 builds the tables the same way */
+static void mpvvlc_InitMbaiPpic(void)
+{
+    Sint16 *out = mpvvlt_mbai_p_0;
+    Sint32 i;
+    /* @hack spelling: entries stored through value, not directly */
+    Sint16 value;
+
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    for (i = 8; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MBAI(MBAI_ESCAPE, 0, 11);
+    *out++ = value;
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    for (i = 6; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MBAI(MBAI_STUFFING, 0, 11);
+    *out++ = value;
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    for (i = 8; i != 0; i--) {
+        *out++ = value;
+    }
+    /* @hack spelling: here and in the do loops below, i is the increment
+     * shifted into its field, where for loops over the increment would do */
+    i = MBAI_INCREMENT(33);
+    do {
+        *out++ = i | MBAI(0, 0, 11);
+        i -= MBAI_INCREMENT(1);
+    } while (i >= MBAI_INCREMENT(22));
+    i = MBAI_INCREMENT(21);
+    do {
+        *out++ = i | MBAI(0, 0, 10);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 10 + 1);
+        i -= MBAI_INCREMENT(1);
+    } while (i >= MBAI_INCREMENT(16));
+    i = MBAI_INCREMENT(15);
+    do {
+        *out++ = i | MBAI(0, 0, 8);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD, 8 + 3);
+        value = i | MBAI_TYPED(0, MPV_MB_PATTERN, 8 + 2);
+        *out++ = value;
+        *out++ = value;
+        value = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 8 + 1);
+        *out++ = value;
+        *out++ = value;
+        *out++ = value;
+        *out++ = value;
+        i -= MBAI_INCREMENT(1);
+    } while (i >= MBAI_INCREMENT(10));
+    i = MBAI_INCREMENT(9);
+    do {
+        *out++ = i | MBAI(0, 0, 7);
+        *out++ = i | MBAI(0, 0, 7);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD, 7 + 3);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD, 7 + 3);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_PATTERN, 7 + 2);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_PATTERN, 7 + 2);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_PATTERN, 7 + 2);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_PATTERN, 7 + 2);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 1);
+        /* @hack spelling: the step spelled out, where i -= MBAI_INCREMENT(1)
+         * would do */
+        i = i - MBAI_INCREMENT(1);
+    } while (i >= MBAI_INCREMENT(8));
+    /* @hack spelling: value set before out moves to the other table, not
+     * after */
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    out = mpvvlt_mbai_p_1;
+    for (i = 2; i != 0; i--) {
+        *out++ = value;
+    }
+    i = MBAI_INCREMENT(7);
+    do {
+        *out++ = i | MBAI(0, 0, 5);
+        i -= MBAI_INCREMENT(1);
+    } while (i >= MBAI_INCREMENT(6));
+    i = MBAI_INCREMENT(5);
+    do {
+        *out++ = i | MBAI(0, 0, 4);
+        *out++ = i | MBAI_TYPED(0, MPV_MB_FORWARD | MPV_MB_PATTERN, 4 + 1);
+        i -= MBAI_INCREMENT(1);
+    } while (i >= MBAI_INCREMENT(4));
+    for (i = 3; i >= 2; i--) {
+        *out++ = MBAI(i, 0, 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_PATTERN, 3 + 2);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_PATTERN, 3 + 1);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_PATTERN, 3 + 1);
+    }
+    value = MBAI(1, 0, 1);
+    *out++ = value;
+    *out++ = value;
+    value = MBAI_TYPED(1, MPV_MB_FORWARD, 1 + 3);
+    *out++ = value;
+    *out++ = value;
+    value = MBAI_TYPED(1, MPV_MB_PATTERN, 1 + 2);
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    value = MBAI_TYPED(1, MPV_MB_FORWARD | MPV_MB_PATTERN, 1 + 1);
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+}
+#endif
 
 /* the address increment codes of a B picture, in the form of a P picture's */
+#if REGION <= REGION_JAPAN
 static void mpvvlc_InitMbaiBpic(void)
 {
     Sint16 *out = mpvvlt_mbai_b_0;
@@ -589,6 +723,127 @@ static void mpvvlc_InitMbaiBpic(void)
     *out++ = value;
     *out++ = value;
 }
+#else
+static void mpvvlc_InitMbaiBpic(void)
+{
+    Sint16 *out = mpvvlt_mbai_b_0;
+    Sint32 i;
+    Sint32 j;
+    /* @hack spelling: entries stored through value, not directly */
+    Sint16 value;
+
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    for (i = 8; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MBAI(MBAI_ESCAPE, 0, 11);
+    *out++ = value;
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    for (i = 6; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MBAI(MBAI_STUFFING, 0, 11);
+    *out++ = value;
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    for (i = 8; i != 0; i--) {
+        *out++ = value;
+    }
+    for (i = 33; i >= 22; i--) {
+        *out++ = MBAI(i, 0, 11);
+    }
+    for (i = 21; i >= 16; i--) {
+        /* @hack redundant: here and below, loops of one pass around the
+         * stores of a code that fills one entry, where plain stores would do */
+        /* @hack spelling: here and below, the one-pass loops test j > 0,
+         * where the other loops test != 0 */
+        for (j = 1; j > 0; j--) {
+            *out++ = MBAI(i, 0, 10);
+        }
+        for (j = 1; j > 0; j--) {
+            *out++ = MBAI(i, 0, 10);
+        }
+    }
+    for (i = 15; i >= 10; i--) {
+        *out++ = MBAI(i, 0, 8);
+        *out++ = MBAI(i, 0, 8);
+        *out++ = MBAI_TYPED(i, MPV_MB_BACKWARD, 8 + 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_BACKWARD | MPV_MB_PATTERN, 8 + 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_BACKWARD, 8 + 2);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_BACKWARD, 8 + 2);
+        *out++ = MBAI_TYPED(
+            i, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 8 + 2);
+        *out++ = MBAI_TYPED(
+            i, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 8 + 2);
+    }
+    for (i = 9; i >= 8; i--) {
+        *out++ = MBAI(i, 0, 7);
+        *out++ = MBAI(i, 0, 7);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD, 7 + 4);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_PATTERN, 7 + 4);
+        *out++ = MBAI_TYPED(i, MPV_MB_BACKWARD, 7 + 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_BACKWARD, 7 + 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_BACKWARD | MPV_MB_PATTERN, 7 + 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_BACKWARD | MPV_MB_PATTERN, 7 + 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_BACKWARD, 7 + 2);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_BACKWARD, 7 + 2);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_BACKWARD, 7 + 2);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_BACKWARD, 7 + 2);
+        *out++ = MBAI_TYPED(
+            i, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 7 + 2);
+        *out++ = MBAI_TYPED(
+            i, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 7 + 2);
+        *out++ = MBAI_TYPED(
+            i, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 7 + 2);
+        *out++ = MBAI_TYPED(
+            i, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 7 + 2);
+    }
+    out = mpvvlt_mbai_b_1;
+    value = MBAI(MBAI_NO_CODE, 0, 0);
+    for (i = 2; i != 0; i--) {
+        *out++ = value;
+    }
+    for (i = 7; i >= 6; i--) {
+        *out++ = MBAI(i, 0, 5);
+    }
+    for (i = 5; i >= 4; i--) {
+        for (j = 1; j > 0; j--) {
+            *out++ = MBAI(i, 0, 4);
+        }
+        for (j = 1; j > 0; j--) {
+            *out++ = MBAI(i, 0, 4);
+        }
+    }
+    for (i = 3; i >= 2; i--) {
+        *out++ = MBAI(i, 0, 3);
+        *out++ = MBAI(i, 0, 3);
+        *out++ = MBAI_TYPED(i, MPV_MB_FORWARD | MPV_MB_BACKWARD, 3 + 2);
+        *out++ = MBAI_TYPED(
+            i, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 3 + 2);
+    }
+    value = MBAI(1, 0, 1);
+    *out++ = value;
+    *out++ = value;
+    *out++ = MBAI_TYPED(1, MPV_MB_FORWARD, 1 + 4);
+    *out++ = MBAI_TYPED(1, MPV_MB_FORWARD | MPV_MB_PATTERN, 1 + 4);
+    value = MBAI_TYPED(1, MPV_MB_BACKWARD, 1 + 3);
+    *out++ = value;
+    *out++ = value;
+    value = MBAI_TYPED(1, MPV_MB_BACKWARD | MPV_MB_PATTERN, 1 + 3);
+    *out++ = value;
+    *out++ = value;
+    value = MBAI_TYPED(1, MPV_MB_FORWARD | MPV_MB_BACKWARD, 1 + 2);
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    value =
+        MBAI_TYPED(1, MPV_MB_FORWARD | MPV_MB_BACKWARD | MPV_MB_PATTERN, 1 + 2);
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+    *out++ = value;
+}
+#endif
 
 void mpvvlc_InitMbType(void)
 {
@@ -702,6 +957,7 @@ static void mpvvlc_InitMbTypeBpic(void)
 
 /* the motion codes. motion_0 holds those that start with four zeros, by their
  * next 7 bits, and motion_1 the rest, by their first 5 */
+#if REGION <= REGION_JAPAN
 static void mpvvlc_InitMotion(void)
 {
     Sint16 *out = mpvvlt_motion_0;
@@ -812,6 +1068,95 @@ static void mpvvlc_InitMotion(void)
         i--;
     }
 }
+#else
+static void mpvvlc_InitMotion(void)
+{
+    Sint16 *out = mpvvlt_motion_0;
+    Sint32 i;
+    Sint32 j;
+    /* @hack spelling: entries stored through value, not directly */
+    Sint16 value;
+    /* @hack redundant: mark, a local nothing reads, and the two stores to
+     * it */
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    Sint16 *mark;
+
+    value = MOTION(MOTION_NO_CODE, 0);
+    for (i = 24; i != 0; i--) {
+        *out++ = value;
+    }
+    /* @hack spelling: the loops over the codes as do loops, where for loops
+     * would do */
+    i = 16;
+    do {
+        value = MOTION(i, 11);
+        *out++ = value;
+        value = MOTION(-i, 11);
+        *out++ = value;
+    } while (--i >= 11);
+    i = 10;
+    do {
+        value = MOTION(i, 10);
+        mark = out;
+        for (j = 2; j != 0; j--) {
+            *out++ = value;
+        }
+        value = MOTION(-i, 10);
+        mark = out;
+        for (j = 2; j != 0; j--) {
+            *out++ = value;
+        }
+    } while (--i >= 8);
+    i = 7;
+    do {
+        value = MOTION(i, 8);
+        for (j = 8; j != 0; j--) {
+            *out++ = value;
+        }
+        value = MOTION(-i, 8);
+        for (j = 8; j != 0; j--) {
+            *out++ = value;
+        }
+    } while (--i >= 5);
+    value = MOTION(4, 7);
+    for (i = 16; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MOTION(-4, 7);
+    for (i = 16; i != 0; i--) {
+        *out++ = value;
+    }
+    out = mpvvlt_motion_1;
+    value = MOTION(MOTION_NO_CODE, 0);
+    for (i = 2; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MOTION(3, 5);
+    *out++ = value;
+    value = MOTION(-3, 5);
+    *out++ = value;
+    value = MOTION(2, 4);
+    for (i = 2; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MOTION(-2, 4);
+    for (i = 2; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MOTION(1, 3);
+    for (i = 4; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MOTION(-1, 3);
+    for (i = 4; i != 0; i--) {
+        *out++ = value;
+    }
+    value = MOTION(0, 1);
+    for (i = 16; i != 0; i--) {
+        *out++ = value;
+    }
+}
+#endif
 
 /* the coded block pattern codes, by their first 9 bits. 0 is no code */
 static void mpvvlc_InitCbp(void)

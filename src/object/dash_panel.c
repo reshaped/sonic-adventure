@@ -14,6 +14,9 @@
 #include "player/e102_effects.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -69,6 +72,7 @@ static void dash_panel_draw(struct task *task)
     draw_action(VARS(work)->action, VARS(work)->frame);
 #endif
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     if (!placement_editing(task)) {
         /* @hack spelling: the frame advanced inside the test, which compares
          * the sum in FR2 as it stores it (FCMP/GT FR2,FR1 at 0x8c05cc06);
@@ -79,6 +83,18 @@ static void dash_panel_draw(struct task *task)
             VARS(work)->frame = 0.0F;
         }
     }
+#else
+    if (!placement_editing(task) && !stage_paused()) {
+        /* @hack spelling: the frame advanced inside the test, which compares
+         * the sum in FR2 as it stores it (FCMP/GT FR2,FR1 at 0x8c05cc06);
+         * advanced before it, SHC reloads the frame, the function runs 2
+         * bytes long and 14 of 92 words differ */
+        if ((VARS(work)->frame += 1.0F) >=
+            VARS(work)->action->motion->nbFrame) {
+            VARS(work)->frame = 0.0F;
+        }
+    }
+#endif
 }
 
 static void dash_panel_destroy(struct task *task)

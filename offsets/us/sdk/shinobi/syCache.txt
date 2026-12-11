@@ -1,0 +1,5 @@
+datum  sygCacheBuild  CSG  0x00000000  4
+datum  sygCacheVer  CSG  0x00000004  4
+datum  cache_ram_pages  BSG  0x00000000  4
+datum  cache_ram_page_offset  BSG  0x00000004  16
+text  TEXT_1  CSG  0x00000008  46

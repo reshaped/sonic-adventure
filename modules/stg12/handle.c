@@ -258,6 +258,7 @@ static void handle_follow(struct task_work *work)
  * quarter last recorded. when the ring then holds a whole turn, the turn is
  * counted, SE_TURN plays and the ring empties. the next turn then takes
  * QUARTERS new quarters */
+#if REGION <= REGION_JAPAN
 static void handle_turn(int key, Angle ang)
 {
     struct handle_turns *turns;
@@ -340,6 +341,71 @@ static void handle_turn(int key, Angle ang)
         }
     }
 }
+#else
+/* @hack redundant: register on key, which deals the first loop's slot offsets
+ * as US does: the fourth in R1 (0x0c9015c0), the third in R8 (0x0c9015a8)
+ * and the first two at R15 and R15+4 (0x0c9015ba, 0x0c9015bc); without it,
+ * 118 of 213 words differ */
+static void handle_turn(register int key, Angle ang)
+{
+    struct handle_turns *turns;
+    int i;
+    int found;
+    int next;
+
+    turns = &handle_turns[key];
+    ang = (Uint16)(ang - HALF_QUARTER);
+    ang = (ang / QUARTER) + 1;
+    /* @hack spelling: the rest in an else after the return, which leaves no
+     * label before it, so handle_turns' address stays known in R3 and the
+     * ring's slot takes R2 and its base R1 (0x0c901580 to 0x0c901592);
+     * as a plain return, R9 is pushed and 194 of 213 words differ */
+    if (ang == turns->quarter) {
+        return;
+    } else {
+        turns->quarter = ang;
+        turns->quarters[turns->next] = ang;
+        turns->next = WRAP(turns->next + 1);
+        found = FALSE;
+        next = turns->next;
+        for (i = 0; i < QUARTERS; i++) {
+            if (turns->quarters[WRAP(next)] == handle_right_turns[i][0] &&
+                turns->quarters[WRAP(next + 1)] == handle_right_turns[i][1] &&
+                turns->quarters[WRAP(next + 2)] == handle_right_turns[i][2] &&
+                turns->quarters[WRAP(next + 3)] == handle_right_turns[i][3]) {
+                found = TRUE;
+                break;
+            }
+        }
+        if (found) {
+            turns->quarters[0] = 0;
+            turns->quarters[1] = 0;
+            turns->quarters[2] = 0;
+            turns->quarters[3] = 0;
+            turns->right++;
+            sound_play(SE_TURN, 0, 0, 0);
+        }
+        next = turns->next;
+        for (found = FALSE, i = 0; i < QUARTERS; i++) {
+            if (turns->quarters[WRAP(next)] == handle_left_turns[i][0] &&
+                turns->quarters[WRAP(next + 1)] == handle_left_turns[i][1] &&
+                turns->quarters[WRAP(next + 2)] == handle_left_turns[i][2] &&
+                turns->quarters[WRAP(next + 3)] == handle_left_turns[i][3]) {
+                found = TRUE;
+                break;
+            }
+        }
+        if (found) {
+            turns->quarters[0] = 0;
+            turns->quarters[1] = 0;
+            turns->quarters[2] = 0;
+            turns->quarters[3] = 0;
+            turns->left++;
+            sound_play(SE_TURN, 0, 0, 0);
+        }
+    }
+}
+#endif
 
 /* mark a step the stick isn't pushed with a 0 on key's ring. a whole turn
  * needs QUARTERS new quarters after it */

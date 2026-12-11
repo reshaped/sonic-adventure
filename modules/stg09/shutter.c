@@ -296,7 +296,15 @@ static void shutter_draw(struct task *task)
 static void shutter_run(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     struct shutter_kind *kind = &shutter_kinds[KIND(work)];
+#else
+    /* @hack spelling: the kind's index through a local of its own, which SHC
+     * sign-extends apart from the load (EXTS.B R4,R11 at 0x0c916d90).
+     * indexed by KIND(work) itself, 21 of 467 words differ */
+    Sint8 index = KIND(work);
+    struct shutter_kind *kind = &shutter_kinds[index];
+#endif
     Sint8 first;
     Sint8 second;
 

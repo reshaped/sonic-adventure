@@ -473,6 +473,7 @@ void racer_print_record(struct racer *racer, int x, int y)
     njPrintC(NJM_LOCATION(x, y + 7), "STRESS:");
     njPrintD(NJM_LOCATION(x + 7, y + 7), record->unk_65, 6);
     if (race_get_kind(&kind)) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: each time indexed from the first time's address,
          * which adds kind's offset at its full width (0x0cb8747e); as
          * race_times[kind], SHC narrows it to a byte with EXTS.B, the function
@@ -483,6 +484,16 @@ void racer_print_record(struct racer *racer, int x, int y)
                  (&record->race_times[0])[kind].seconds, 2);
         njPrintD(NJM_LOCATION(x + 13, y + 8),
                  (&record->race_times[0])[kind].steps, 2);
+#else
+        /* the race's time read as bytes, three to a race: its steps, seconds
+         * and minutes */
+        njPrintD(NJM_LOCATION(x + 7, y + 8),
+                 ((Uint8 *)record->race_times)[(kind * 3) + 2], 2);
+        njPrintD(NJM_LOCATION(x + 10, y + 8),
+                 ((Uint8 *)record->race_times)[(kind * 3) + 1], 2);
+        njPrintD(NJM_LOCATION(x + 13, y + 8),
+                 ((Uint8 *)record->race_times)[kind * 3], 2);
+#endif
     }
 }
 
@@ -1240,6 +1251,7 @@ static void racer_hold_item(struct racer *racer, struct task_work *work,
     NJS_VECTOR offset;
     int node;
     VECTOR_CLEAR(&offset);
+#if REGION <= REGION_JAPAN
     /* @hack redundant: cases for WATERING_CAN_KIND and SCOOP_KIND with the
      * default's node, whose CMP/EQ #3 and #5 the image keeps at 0x0cb88572 and
      * 0x0cb88580; without them, the function shrinks and 108 of 120 words
@@ -1258,6 +1270,25 @@ static void racer_hold_item(struct racer *racer, struct task_work *work,
         node = 7;
         break;
     }
+#else
+    /* @hack redundant: cases for WATERING_CAN_KIND and SCOOP_KIND with the
+     * default's node, whose CMP/EQ #3 and #5 the image keeps; without them,
+     * the function shrinks and most of its words differ */
+    switch (kind) {
+    case WATERING_CAN_KIND:
+        node = 7;
+        break;
+    case BUGLE_KIND:
+        node = 4;
+        break;
+    case SCOOP_KIND:
+        node = 7;
+        break;
+    default:
+        node = 7;
+        break;
+    }
+#endif
     /* @bug memory: a null work skips race_chao_node_pos, but the turn and the
      * position are written through it all the same. TST R14,R14 at 0x0cb8858e
      * branches to the stores from 0x0cb885a4 */

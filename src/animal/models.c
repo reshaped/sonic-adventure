@@ -1,3 +1,4 @@
+#if REGION <= REGION_JAPAN
 /* the animals' models and textures, and the barrier's. kind by kind from the
  * seal (goma) to the otter (rako), each kind's model, motion and action come
  * first, then its texture table and texlist. the barrier's texture table,
@@ -14,6 +15,23 @@
  * tie no other data to that object file. in the constants, each name starts on
  * the first multiple of 4 past the end of the one before, as one object file's
  * strings do */
+#else
+/* the animals' models and textures, and the barrier's. kind by kind from the
+ * seal (goma) to the otter (rako), each kind's model, motion and action come
+ * first, then its texture table and texlist. US 1.005 declares the barrier's
+ * texture table, texlist and model first, ahead of the seal's. only the
+ * barrier's texture table names its texture, a string in this file's
+ * constants: the animals' name none
+ *
+ * one object file can hold all of this, as this file does. R32, which compiles
+ * the game's own sources, starts an object file's data on a multiple of 8 and
+ * aligns no item past 4. so an item 4 past a multiple of 8, straight after the
+ * item before, lies in that item's object file. goma_texlist and the penguin's
+ * first material each lie so (0x8c17a244, 0x8c17a24c). that puts goma_textures,
+ * goma_texlist and the material in one object file. the data either side meets
+ * them on a multiple of 8 with no gap (0x8c17a208, 0x8c17a260). so the bytes
+ * tie no other data to that object file (Japan 1.007's addresses) */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 
@@ -23,6 +41,7 @@
 #include "animal/textures.h"
 
 #define TEXT_1_LENGTH 9
+#if REGION <= REGION_JAPAN
 #define TEXT_2_LENGTH 8
 #define TEXT_3_LENGTH 7
 #define TEXT_4_LENGTH 8
@@ -85,8 +104,42 @@
 #define TEXT_61_LENGTH 10
 #define TEXT_62_LENGTH 8
 #define TEXT_63_LENGTH 9
+#endif
 #include "animal/models/text.inc"
 
+#if REGION > REGION_JAPAN
+static NJS_TEXNAME al_barria_textures[1] = {
+    {TEXT_1, 0, 0},
+};
+NJS_TEXLIST al_barria_texlist = {
+#include "animal/models/al_barria_texlist.inc"
+};
+static NJS_MATERIAL dat_8c1a0004[1] = {
+#include "animal/models/dat_8c1a0004.inc"
+};
+static Sint16 dat_8c1a0018[338] = {
+#include "animal/models/dat_8c1a0018.inc"
+};
+static NJS_COLOR dat_8c1a02bc[300] = {
+#include "animal/models/dat_8c1a02bc.inc"
+};
+static NJS_MESHSET dat_8c1a076c[1] = {
+#include "animal/models/dat_8c1a076c.inc"
+};
+static NJS_POINT3 dat_8c1a0784[114] = {
+#include "animal/models/dat_8c1a0784.inc"
+};
+static NJS_VECTOR dat_8c1a0cdc[114] = {
+#include "animal/models/dat_8c1a0cdc.inc"
+};
+static NJS_MODEL dat_8c1a1234 = {
+#include "animal/models/dat_8c1a1234.inc"
+};
+NJS_OBJECT al_barria_object = {
+#include "animal/models/al_barria_object.inc"
+};
+
+#endif
 static NJS_MATERIAL dat_8c177eb8[1] = {
 #include "animal/models/dat_8c177eb8.inc"
 };
@@ -511,10 +564,16 @@ NJS_ACTION goma_action = {
 #include "animal/models/goma_action.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME goma_textures[5] = {
     {TEXT_1, 0, 0}, {TEXT_2, 0, 0}, {TEXT_3, 0, 0},
     {TEXT_4, 0, 0}, {TEXT_5, 0, 0},
 };
+#else
+static NJS_TEXNAME goma_textures[5] = {
+#include "animal/models/goma_textures.inc"
+};
+#endif
 NJS_TEXLIST goma_texlist = {
 #include "animal/models/goma_texlist.inc"
 };
@@ -1070,10 +1129,16 @@ static NJS_MOTION pen_motion = {
 NJS_ACTION pen_action = {
 #include "animal/models/pen_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME pen_textures[5] = {
     {TEXT_6, 0, 0}, {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
     {TEXT_9, 0, 0}, {TEXT_10, 0, 0},
 };
+#else
+static NJS_TEXNAME pen_textures[5] = {
+#include "animal/models/pen_textures.inc"
+};
+#endif
 NJS_TEXLIST pen_texlist = {
 #include "animal/models/pen_texlist.inc"
 };
@@ -1632,10 +1697,16 @@ static NJS_MOTION tuba_motion = {
 NJS_ACTION tuba_action = {
 #include "animal/models/tuba_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME tuba_textures[5] = {
     {TEXT_11, 0, 0}, {TEXT_12, 0, 0}, {TEXT_13, 0, 0},
     {TEXT_14, 0, 0}, {TEXT_15, 0, 0},
 };
+#else
+static NJS_TEXNAME tuba_textures[5] = {
+#include "animal/models/tuba_textures.inc"
+};
+#endif
 NJS_TEXLIST tuba_texlist = {
 #include "animal/models/tuba_texlist.inc"
 };
@@ -2164,10 +2235,16 @@ static NJS_MOTION kuja_motion = {
 NJS_ACTION kuja_action = {
 #include "animal/models/kuja_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME kuja_textures[5] = {
     {TEXT_16, 0, 0}, {TEXT_17, 0, 0}, {TEXT_18, 0, 0},
     {TEXT_19, 0, 0}, {TEXT_20, 0, 0},
 };
+#else
+static NJS_TEXNAME kuja_textures[5] = {
+#include "animal/models/kuja_textures.inc"
+};
+#endif
 NJS_TEXLIST kuja_texlist = {
 #include "animal/models/kuja_texlist.inc"
 };
@@ -2726,10 +2803,16 @@ static NJS_MOTION oum_motion = {
 NJS_ACTION oum_action = {
 #include "animal/models/oum_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME oum_textures[5] = {
     {TEXT_21, 0, 0}, {TEXT_22, 0, 0}, {TEXT_23, 0, 0},
     {TEXT_24, 0, 0}, {TEXT_25, 0, 0},
 };
+#else
+static NJS_TEXNAME oum_textures[5] = {
+#include "animal/models/oum_textures.inc"
+};
+#endif
 NJS_TEXLIST oum_texlist = {
 #include "animal/models/oum_texlist.inc"
 };
@@ -3285,12 +3368,18 @@ static NJS_MOTION koar_motion = {
 NJS_ACTION koar_action = {
 #include "animal/models/koar_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME koar_textures[4] = {
     {TEXT_26, 0, 0},
     {TEXT_27, 0, 0},
     {TEXT_28, 0, 0},
     {TEXT_29, 0, 0},
 };
+#else
+static NJS_TEXNAME koar_textures[4] = {
+#include "animal/models/koar_textures.inc"
+};
+#endif
 NJS_TEXLIST koar_texlist = {
 #include "animal/models/koar_texlist.inc"
 };
@@ -3942,12 +4031,18 @@ static NJS_MOTION wara_motion = {
 NJS_ACTION wara_action = {
 #include "animal/models/wara_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME wara_textures[4] = {
     {TEXT_30, 0, 0},
     {TEXT_31, 0, 0},
     {TEXT_32, 0, 0},
     {TEXT_33, 0, 0},
 };
+#else
+static NJS_TEXNAME wara_textures[4] = {
+#include "animal/models/wara_textures.inc"
+};
+#endif
 NJS_TEXLIST wara_texlist = {
 #include "animal/models/wara_texlist.inc"
 };
@@ -4482,12 +4577,18 @@ static NJS_MOTION banb_motion = {
 NJS_ACTION banb_action = {
 #include "animal/models/banb_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME banb_textures[4] = {
     {TEXT_34, 0, 0},
     {TEXT_35, 0, 0},
     {TEXT_36, 0, 0},
     {TEXT_37, 0, 0},
 };
+#else
+static NJS_TEXNAME banb_textures[4] = {
+#include "animal/models/banb_textures.inc"
+};
+#endif
 NJS_TEXLIST banb_texlist = {
 #include "animal/models/banb_texlist.inc"
 };
@@ -5022,12 +5123,18 @@ static NJS_MOTION usa_motion = {
 NJS_ACTION usa_action = {
 #include "animal/models/usa_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME usa_textures[4] = {
     {TEXT_38, 0, 0},
     {TEXT_39, 0, 0},
     {TEXT_40, 0, 0},
     {TEXT_41, 0, 0},
 };
+#else
+static NJS_TEXNAME usa_textures[4] = {
+#include "animal/models/usa_textures.inc"
+};
+#endif
 NJS_TEXLIST usa_texlist = {
 #include "animal/models/usa_texlist.inc"
 };
@@ -5448,12 +5555,18 @@ static NJS_MOTION mogu_motion = {
 NJS_ACTION mogu_action = {
 #include "animal/models/mogu_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME mogu_textures[4] = {
     {TEXT_42, 0, 0},
     {TEXT_43, 0, 0},
     {TEXT_44, 0, 0},
     {TEXT_45, 0, 0},
 };
+#else
+static NJS_TEXNAME mogu_textures[4] = {
+#include "animal/models/mogu_textures.inc"
+};
+#endif
 NJS_TEXLIST mogu_texlist = {
 #include "animal/models/mogu_texlist.inc"
 };
@@ -6045,11 +6158,17 @@ static NJS_MOTION zou_motion = {
 NJS_ACTION zou_action = {
 #include "animal/models/zou_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME zou_textures[3] = {
     {TEXT_46, 0, 0},
     {TEXT_47, 0, 0},
     {TEXT_48, 0, 0},
 };
+#else
+static NJS_TEXNAME zou_textures[3] = {
+#include "animal/models/zou_textures.inc"
+};
+#endif
 NJS_TEXLIST zou_texlist = {
 #include "animal/models/zou_texlist.inc"
 };
@@ -6680,12 +6799,18 @@ static NJS_MOTION lion_motion = {
 NJS_ACTION lion_action = {
 #include "animal/models/lion_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME lion_textures[4] = {
     {TEXT_49, 0, 0},
     {TEXT_50, 0, 0},
     {TEXT_51, 0, 0},
     {TEXT_52, 0, 0},
 };
+#else
+static NJS_TEXNAME lion_textures[4] = {
+#include "animal/models/lion_textures.inc"
+};
+#endif
 NJS_TEXLIST lion_texlist = {
 #include "animal/models/lion_texlist.inc"
 };
@@ -6992,10 +7117,16 @@ static NJS_MOTION gori_motion = {
 NJS_ACTION gori_action = {
 #include "animal/models/gori_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME gori_textures[2] = {
     {TEXT_53, 0, 0},
     {TEXT_54, 0, 0},
 };
+#else
+static NJS_TEXNAME gori_textures[2] = {
+#include "animal/models/gori_textures.inc"
+};
+#endif
 NJS_TEXLIST gori_texlist = {
 #include "animal/models/gori_texlist.inc"
 };
@@ -7476,12 +7607,18 @@ static NJS_MOTION suka_motion = {
 NJS_ACTION suka_action = {
 #include "animal/models/suka_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME suka_textures[4] = {
     {TEXT_55, 0, 0},
     {TEXT_56, 0, 0},
     {TEXT_57, 0, 0},
     {TEXT_58, 0, 0},
 };
+#else
+static NJS_TEXNAME suka_textures[4] = {
+#include "animal/models/suka_textures.inc"
+};
+#endif
 NJS_TEXLIST suka_texlist = {
 #include "animal/models/suka_texlist.inc"
 };
@@ -8106,15 +8243,22 @@ static NJS_MOTION rako_motion = {
 NJS_ACTION rako_action = {
 #include "animal/models/rako_action.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME rako_textures[4] = {
     {TEXT_59, 0, 0},
     {TEXT_60, 0, 0},
     {TEXT_61, 0, 0},
     {TEXT_62, 0, 0},
 };
+#else
+static NJS_TEXNAME rako_textures[4] = {
+#include "animal/models/rako_textures.inc"
+};
+#endif
 NJS_TEXLIST rako_texlist = {
 #include "animal/models/rako_texlist.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME al_barria_textures[1] = {
     {TEXT_63, 0, 0},
 };
@@ -8145,3 +8289,4 @@ static NJS_MODEL dat_8c1a1234 = {
 NJS_OBJECT al_barria_object = {
 #include "animal/models/al_barria_object.inc"
 };
+#endif

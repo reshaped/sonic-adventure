@@ -18,6 +18,9 @@
 #include "player/s_mot.h"
 #include "player/sonic_effect_models.h"
 #include "player/sonic_ice_piece.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "system/frame.h"
 #include "system/task.h"
 #include "system/texlists.h"
@@ -520,9 +523,13 @@ static struct bubble *bubble_create(struct task_work *work)
 void bubbles_start(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     /* @hack type: i unsigned, which SHC tests with CMP/HS (0x8c0baac2); as
      * an int, 1 of 63 words differ */
     Uint32 i;
+#else
+    int i;
+#endif
 
     task->draw = bubbles_draw;
     task->step = bubbles_step;
@@ -533,12 +540,23 @@ void bubbles_start(struct task *task)
     if (!placement_editing(task)) {
         work->tick = BUBBLES_UNDER_WATER;
         BUBBLES(work)->sources = NULL;
+#if REGION <= REGION_JAPAN
         for (i = 0; i < BUBBLE_SOURCES; i += CHARACTER_SOURCES) {
             if (player_get_character(0) == bubble_sources[i].start.character) {
                 BUBBLES(work)->sources = &bubble_sources[i];
                 return;
             }
         }
+#else
+        /* NOLINTNEXTLINE(clang-diagnostic-sign-compare) */
+        for (i = 0; i < sizeof(bubble_sources) / sizeof(bubble_sources[0]);
+             i += CHARACTER_SOURCES) {
+            if (player_get_character(0) == bubble_sources[i].start.character) {
+                BUBBLES(work)->sources = &bubble_sources[i];
+                return;
+            }
+        }
+#endif
     }
 }
 
@@ -682,6 +700,12 @@ static void bubbles_step(struct task *task)
     cy = center.y;
     cz = center.z;
     source = SOURCE(work);
+#if REGION > REGION_JAPAN
+    /* @hack redundant: source->motion read and dropped, which keeps px and
+     * pz in FR9 and FR8 (0x8c0b3d90 to 0x8c0b3dbe); without it, 6 of 521
+     * words differ */
+    (void)source->motion;
+#endif
     drag = source->motion.drag;
     lift = source->motion.lift;
     growth = source->motion.growth;
@@ -701,6 +725,7 @@ static void bubbles_step(struct task *task)
         vx = *speed_axis++;
         vy = *speed_axis++;
         vz = *speed_axis;
+#if REGION <= REGION_JAPAN
         /* @hack spelling: py stepped first, then pz, then px, which keeps px,
          * py and pz in FR9, FR7 and FR8 (0x8c0bad66 to 0x8c0bad6e); in x, y
          * and z order, px and pz trade registers and 6 of 482 words
@@ -712,6 +737,18 @@ static void bubbles_step(struct task *task)
         vx *= drag;
         vz *= drag;
         vy *= drag;
+#else
+        /* @hack spelling: the three steps first, then the lift, then the
+         * drag on x, y and z; in Japan's order (py, the lift, pz, px, then
+         * the drag on x, z and y), 10 of 521 words differ */
+        px += vx;
+        py += vy;
+        pz += vz;
+        vy += lift;
+        vx *= drag;
+        vy *= drag;
+        vz *= drag;
+#endif
         *speed_axis = vz;
         *--speed_axis = vy;
         *--speed_axis = vx;
@@ -1104,6 +1141,7 @@ static void ball_jitter_draw(struct task *task)
 }
 
 /* draw the ball for BALL_STEPS steps, then end */
+#if REGION <= REGION_JAPAN
 static void ball_jitter_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -1114,6 +1152,19 @@ static void ball_jitter_step(struct task *task)
         ball_jitter_draw(task);
     }
 }
+#else
+static void ball_jitter_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (TASK_TIMER(work)++ >= BALL_STEPS) {
+        task_kill(task);
+        task->draw = NULL;
+        return;
+    }
+    ball_jitter_draw(task);
+}
+#endif
 
 /* the ball where the player was, turned as it faced, and fading */
 static void ball_follow_draw(struct task *task)
@@ -1155,6 +1206,9 @@ static void ball_follow_step(struct task *task)
 
     if (TASK_TIMER(work)++ >= BALL_STEPS) {
         task_kill(task);
+#if REGION > REGION_JAPAN
+        task->draw = NULL;
+#endif
         return;
     }
     ball_follow_draw(task);
@@ -1200,6 +1254,9 @@ static void ball_shrink_step(struct task *task)
 
     if (TASK_TIMER(work)++ >= SHRINK_STEPS) {
         task_kill(task);
+#if REGION > REGION_JAPAN
+        task->draw = NULL;
+#endif
         return;
     }
     ball_shrink_draw(task);
@@ -1348,6 +1405,9 @@ static void dash_step(struct task *task)
      * and 2 of 370 words differ */
     if (TASK_TIMER(work)++ >= DASH_STEPS) {
         task_kill(task);
+#if REGION > REGION_JAPAN
+        task->draw = NULL;
+#endif
         return;
     } else if ((work->flags & DASH_SECOND_SET) &&
                TASK_TIMER(work) >= SECOND_SET_END) {
@@ -1378,13 +1438,27 @@ static void dash_step(struct task *task)
             njSubVector(&vec, &offset);
             dash_angles(&vec, &work->ang.x);
             work->scl.x = njScalor(&vec) * (1.0F / STREAK_LENGTH);
+#if REGION > REGION_JAPAN
+            if (work->scl.x >= 5.0F) {
+                task_kill(task);
+                return;
+            }
+#endif
             work->scl.y = 1.0F;
             work->scl.z = 1.0F;
             record = player_motion[DASH(work)->player]->record;
+#if REGION <= REGION_JAPAN
             if ((record->own.sonic.dashes[0] & 4) &&
                 !(record->own.sonic.dashes[0] & 2)) {
                 work->flags |= DASH_SECOND_SET;
             }
+#else
+            if (((record->own.sonic.dashes[0] & 4) != 0 &&
+                 !(record->own.sonic.dashes[0] & 2)) ||
+                !(record->own.sonic.dashes[0] & 4)) {
+                work->flags |= DASH_SECOND_SET;
+            }
+#endif
         }
     } else if (TASK_TIMER(work) == 2) {
         struct task_work *player = player_work[DASH(work)->player];
@@ -1505,7 +1579,11 @@ void aura_draw(struct task_work *work, struct task_motion *motion,
     } else {
         action.motion = record->anim.blend->motion;
     }
+#if REGION <= REGION_JAPAN
     phase = (Float)(play_time_get() & 0x7f);
+#else
+    phase = (Float)(time_steps & 0x7f);
+#endif
     if (phase >= 64.0F) {
         phase = 128.0F - phase;
     }
@@ -1721,6 +1799,9 @@ static void trail_fade(struct task *task)
     }
     if (!fading) {
         task_kill(task);
+#if REGION > REGION_JAPAN
+        task->draw = NULL;
+#endif
     }
 }
 
@@ -1751,6 +1832,7 @@ static void trail_step(struct task *task)
 /* make the strip with room for count points: the first at work->pos, and
  * two more toward what the trail follows. the task ends if the heap has no
  * room, or if the strip has fewer than three points or no room for more */
+#if REGION <= REGION_JAPAN
 static void trail_start(struct task *task)
 {
     struct task_work *work;
@@ -1819,6 +1901,90 @@ static void trail_start(struct task *task)
         task_kill(task);
     }
 }
+#else
+static void trail_start(struct task *task)
+{
+    struct task_work *work;
+    NJS_POINT3COL *strip;
+    NJS_POINT3 *points;
+    NJS_COLOR *colors;
+    NJS_COLOR *uvs;
+    int count;
+    int size;
+    NJS_POINT3 *follow;
+    NJS_VECTOR vec;
+
+    /* @hack redundant: heap_free's address read and dropped, one more use
+     * of it, which leaves vec.z in FR14 and vec.x in FR13 (FMOV.S
+     * @(R0,R11),FR14 at 0x8c0b560c); without it, 6 of 184 words differ */
+    (void)heap_free;
+    /* @hack redundant: count's address taken and dropped, which keeps it in
+     * a frame slot of its own at @R15; without it, count takes R8 and the
+     * function runs 364 bytes */
+    (void)&count;
+    work = task->work;
+    if ((task->motion = heap_alloc(sizeof(NJS_POINT3COL))) != NULL) {
+        strip = STRIP(task);
+        count = TRAIL(work)->count;
+        if ((points = heap_alloc(count * sizeof(NJS_POINT3))) == NULL) {
+            task_kill(task);
+            return;
+        }
+        size = count * sizeof(NJS_COLOR);
+        if ((colors = heap_alloc(size)) == NULL) {
+            heap_free(points);
+            task_kill(task);
+            return;
+        }
+        if ((uvs = heap_alloc(size)) == NULL) {
+            heap_free(colors);
+            heap_free(points);
+            task_kill(task);
+            return;
+        }
+        strip->p = points;
+        strip->col = colors;
+        strip->tex = uvs;
+        strip->num = 1;
+        VECTOR_COPY(&points[0], &work->pos);
+        colors[0].color = TRAIL(work)->color.color;
+        uvs[0].tex.u = 0;
+        uvs[0].tex.v = 0;
+        follow = TRAIL(work)->follow;
+        work->scl = *follow;
+        vec.x = work->scl.x - work->pos.x;
+        vec.y = work->scl.y - work->pos.y;
+        vec.z = work->scl.z - work->pos.z;
+        work->ang.x =
+            (Angle)(atan2f(vec.y, njSqrt((vec.x * vec.x) + (vec.z * vec.z))) *
+                    ANGLE_PER_RADIAN);
+        work->ang.y = (Angle)(atan2f(vec.x, vec.z) * ANGLE_PER_RADIAN);
+        /* @hack redundant: a never-run store of ANGLE_PER_RADIAN, one more
+         * use of the constant, which keeps it in FR15 (FMOV.S @R0,FR15 at
+         * 0x8c0b5608); without it, 6 of 184 words differ */
+        if (0) {
+            work->scl.x = ANGLE_PER_RADIAN;
+        }
+        /* @hack redundant: strip's count read and dropped, which keeps strip
+         * in R12 beside the never-run store (MOV.L @(36,R13),R12 at
+         * 0x8c0b5550); without it, 23 of 184 words differ */
+        (void)strip->num;
+        trail_extend(work, strip, 2);
+        task->step = trail_step;
+        task->draw = trail_draw;
+        task->destructor = trail_destroy;
+        if (strip->num < 3 || strip->num >= TRAIL(work)->count) {
+            task_kill(task);
+            task->draw = NULL;
+            return;
+        }
+        trail_draw(task);
+    } else {
+        task_kill(task);
+        return;
+    }
+}
+#endif
 
 void trail_create(NJS_POINT3 *follow, int count)
 {
@@ -2007,6 +2173,9 @@ void charge_create(struct task_work *work, int count)
         trail_work->tick = look;
     } else {
         task_kill(charge);
+#if REGION > REGION_JAPAN
+        return;
+#endif
     }
     collision_init(charge, &charge_shape, COLLISION_ATTACK, 1, 1);
     charge->draw = charge_draw;

@@ -96,11 +96,20 @@ static void collision_draw_shape(struct collision_shape *shape,
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: a marker's model read through its object's address, which
  * the image loads and reads 4 bytes past (MOV.L @(4,R4),R4 at 0x8c0a61d4);
  * written object.model, SHC loads the model field's own address, and 30 of
  * the 399 words of the four functions that use it differ */
 #define MARKER_MODEL(object) ((&(object))->model)
+#else
+/* @hack spelling: a marker's model read through its object taken as an array
+ * of one, as marker_cube_object is declared, which the image loads and reads
+ * 4 bytes past (MOV.L @(4,R4),R4 at 0x8c0a02f4); written object.model or
+ * (&object)->model, SHC loads the model field's own address, and all four
+ * functions that use it differ, collision_draw_sphere in 4 of 34 words */
+#define MARKER_MODEL(object) ((*(NJS_OBJECT(*)[1]) & (object))->model)
+#endif
 
 static void collision_draw_sphere(struct collision_shape *shape,
                                   struct task_work *work)

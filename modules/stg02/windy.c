@@ -222,6 +222,7 @@ static void windy_sky_run(struct task *task)
     windy_sky_draw(task);
 }
 
+#if REGION <= REGION_JAPAN
 /* run the sky's mode. windy_sky_run calls it once a step. it is also the task's
  * draw, which runs on paused frames. so the sky turns and the storm gathers
  * while the game is paused */
@@ -391,9 +392,182 @@ static void windy_sky_draw(struct task *task)
     }
     draw_control_restore();
 }
+#else
+/* run the sky's mode. windy_sky_run calls it once a step. it is also the task's
+ * draw, which runs on paused frames. the sky stops turning and the storm stops
+ * gathering while the game is paused */
+static void windy_sky_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Angle ang;
+    NJS_POINT3 sun;
+
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step leaves the sky at act 0's
+     * start, which loads its sky's textures and sets the fog that the steps
+     * read. the second picture's pass calls this as the frame left the sky,
+     * so it draws only a drawing mode */
+    if (frame_redrawing && work->mode % SKY_MODES != SKY_DRAW) {
+        return;
+    }
+#endif
+    draw_control_save();
+    draw_control_set(NJD_CONTROL_3D_NO_CLIP_CHECK);
+    draw_control_clear(NJD_CONTROL_3D_DEPTH_QUEUE);
+    switch (work->mode) {
+    case SKY_MODE(0, SKY_START):
+        njSetBackColor(0, 0, 0);
+        texture_load_pvm("WINDY_BACK", &windy_back_texlist);
+        njSetFogColor(0xffffffff);
+        /* act 0 leaves setting this table to 1ST_READ.BIN's windy_set_fog, at
+         * the end of each frame */
+        njGenerateFogTable3(windy_fog_table, -10.0F, ACT0_FOG_FAR);
+        SKY_VARS(work)->unk_04 = 0;
+        windy_fog_color.argb.a = 0xff;
+        windy_fog_color.argb.r = 0xff;
+        windy_fog_color.argb.g = 0xff;
+        windy_fog_color.argb.b = 0xff;
+        windy_fog_shown = windy_fog_color.color;
+        njFogEnable();
+        SKY_VARS(work)->fade = 0.0F;
+        work->mode = SKY_MODE(0, SKY_DRAW);
+        /* no break: SKY_START falls into SKY_DRAW, so the sky draws on this
+         * step too */
+    case SKY_MODE(0, SKY_DRAW):
+        /* the storm gathers for every character but E-102 */
+#ifdef NONMATCHING
+        /* the storm darkens windy_fog_color, which the next step reads. the
+         * second picture's pass draws again and leaves it as the steps did,
+         * so the storm gathers as at 30 fps */
+        if (get_character() != CHARACTER_E102) {
+            if (!stage_paused() && !frame_redrawing) {
+                windy_storm(task);
+            }
+        }
+#else
+        if (get_character() != CHARACTER_E102) {
+            if (!stage_paused()) {
+                windy_storm(task);
+            }
+        }
+#endif
+        njSetTexture(&windy_back_texlist);
+        njFogDisable();
+        draw_attr_save();
+        draw_attr_set(0, NJD_FLAG_USE_ALPHA);
+        draw_set_material(SKY_VARS(work)->fade, 0.0F, 0.0F, 0.0F);
+        njPushMatrix(NULL);
+        njTranslate(NULL, camera_work->pos.x, 0.0F, camera_work->pos.z);
+        draw_tree(&windy_back_object_0);
+        draw_tree(&windy_back_object_1);
+        draw_tree(&windy_back_object_2);
+        draw_tree(&windy_back_object_3);
+        draw_tree(&windy_back_object_4);
+        njPopMatrix(1);
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+        njFogEnable();
+        draw_attr_restore();
+        break;
+    case SKY_MODE(0, SKY_RESET):
+        windy_sky_destroy(task);
+        work->mode = 0;
+        break;
+    case SKY_MODE(1, SKY_START):
+        njSetBackColor(0xffffff, 0xffffff, 0xffffff);
+        texture_load_pvm("WINDY_BACK2", &windy_back2_texlist);
+        njSetFogColor(0xffffffff);
+        njGenerateFogTable3(windy_fog_table, -10.0F, -1200.0F);
+        njSetFogTable(windy_fog_table);
+        njFogEnable();
+        work->mode = SKY_MODE(1, SKY_DRAW);
+        /* no break: SKY_START falls into SKY_DRAW, so the sky draws on this
+         * step too */
+    case SKY_MODE(1, SKY_DRAW):
+        /* before the sky's first layer, the matrix turns by work->ang.y.
+         * before the second it turns by twice that, and before the third by
+         * three times */
+        njSetTexture(&windy_back2_texlist);
+        njFogDisable();
+        if (!stage_paused()) {
+            work->ang.y += SKY_TURN;
+        }
+        njPushMatrix(NULL);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        draw_tree(&windy_back2_object_0);
+        TURN(njRotateY, work->ang.y * 2.0F);
+        draw_tree(&windy_back2_object_1);
+        TURN(njRotateY, work->ang.y * 3.0F);
+        draw_tree(&windy_back2_object_2);
+        njPopMatrix(1);
+        njFogEnable();
+        break;
+    case SKY_MODE(1, SKY_RESET):
+        windy_sky_destroy(task);
+        work->mode = 0;
+        break;
+    case SKY_MODE(2, SKY_START):
+        njSetBackColor(0, 0, 0);
+        texture_load_pvm("WINDY_BACK3", &windy_back3_texlist);
+        njSetFogColor(0xffffffff);
+        njGenerateFogTable3(windy_fog_table, -10.0F, -3000.0F);
+        njSetFogTable(windy_fog_table);
+        work->mode = SKY_MODE(2, SKY_DRAW);
+        break;
+    case SKY_MODE(2, SKY_DRAW):
+        /* act 2 picks its land blocks, draws the sun's flare and keeps
+         * gravity straight down */
+#ifdef NONMATCHING
+        /* the land blocks, the gravity and windy_zone_entered follow player
+         * 0, and the steps read them. the second picture's pass draws the
+         * flare and the sky alone, and leaves them as the steps set them */
+        if (!frame_redrawing) {
+            windy_act2_land_blocks();
+        }
+#else
+        windy_act2_land_blocks();
+#endif
+        sun.x = 1096.0F;
+        sun.y = 2000.0F;
+        sun.z = -1251.0F;
+        lens_draw(&sun);
+        njSetTexture(&windy_back3_texlist);
+        njFogDisable();
+        if (!stage_paused()) {
+            work->ang.y += 4;
+        }
+        njPushMatrix(NULL);
+        njTranslate(NULL, camera_work->pos.x, camera_work->pos.y,
+                    camera_work->pos.z);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        draw_tree(&windy_back3_object_0);
+        draw_tree(&windy_back3_object_1);
+        draw_tree(&windy_back3_object_2);
+        draw_tree(&windy_back3_object_3);
+        njPopMatrix(1);
+#ifdef NONMATCHING
+        if (!frame_redrawing) {
+            windy_keep_gravity(task);
+        }
+#else
+        windy_keep_gravity(task);
+#endif
+        njFogEnable();
+        break;
+    case SKY_MODE(2, SKY_RESET):
+        windy_sky_destroy(task);
+        work->mode = 0;
+        break;
+    default:
+        task_kill(task);
+        break;
+    }
+    draw_control_restore();
+}
+#endif
 
 /* release the sky's textures, in the modes that have loaded them. act 2's sky
  * releases them only in SKY_RESET */
+#if REGION <= REGION_JAPAN
 static void windy_sky_destroy(struct task *task)
 {
     switch (task->work->mode) {
@@ -423,6 +597,32 @@ static void windy_sky_destroy(struct task *task)
         return;
     }
 }
+#else
+static void windy_sky_destroy(struct task *task)
+{
+    switch (task->work->mode) {
+    case SKY_MODE(0, SKY_DRAW):
+    case SKY_MODE(0, SKY_RESET):
+        njReleaseTexture(&windy_back_texlist);
+        break;
+    case SKY_MODE(1, SKY_DRAW):
+    case SKY_MODE(1, SKY_RESET):
+        njReleaseTexture(&windy_back2_texlist);
+        break;
+    case SKY_MODE(2, SKY_DRAW):
+        break;
+    case SKY_MODE(2, SKY_RESET):
+        njReleaseTexture(&windy_back3_texlist);
+        break;
+    case SKY_MODE(0, SKY_START):
+    case SKY_MODE(1, SKY_START):
+    case SKY_MODE(2, SKY_START):
+        break;
+    default:
+        return;
+    }
+}
+#endif
 
 /* gather the storm as player 0 nears the tornado's eye. the storm's modes only
  * advance. STORM_CLEAR keeps the sky and the fog clear. in the other modes, the

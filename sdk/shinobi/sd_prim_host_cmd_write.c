@@ -16,7 +16,9 @@ SDE_ERR sdPrimaryHostCmdWrite(struct sd_host_command_entry *command)
     slot->command = command->command.command;
     memcpy(slot->params, command->command.params, sizeof(slot->params));
     command->pending = false;
+#if REGION <= REGION_JAPAN
     command->command.command = 0;
+#endif
     sdgWrkPtr->host.second_num--;
 
 error:

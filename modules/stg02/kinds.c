@@ -47,6 +47,9 @@
 #include "stg02/tree.h"
 #include "stg02/weathervane.h"
 #include "stg02/wind.h"
+#if REGION > REGION_JAPAN
+#include "stg02/yure.h"
+#endif
 
 #define TEXT_1_LENGTH 7
 #define TEXT_2_LENGTH 7

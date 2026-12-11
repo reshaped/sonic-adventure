@@ -62,6 +62,7 @@ void njInitTexMemList(NJS_TEXMEMLIST *addr, Uint32 n)
 #endif
 }
 
+#if REGION <= REGION_JAPAN
 void njEntryTexMemList(Uint32 *handle, NJS_TEXINFO *info, Uint32 globalIndex,
                        Uint32 texaddr, Uint32 bank)
 {
@@ -129,6 +130,65 @@ void njEntryTexMemList(Uint32 *handle, NJS_TEXINFO *info, Uint32 globalIndex,
     search_slots_clear();
 #endif
 }
+#else
+void njEntryTexMemList(Uint32 *handle, NJS_TEXINFO *info, Uint32 globalIndex,
+                       Uint32 texaddr, Uint32 bank)
+{
+    Uint32 i;
+    Uint32 next;
+
+    next = texmem_next_free;
+    if (_nj_texmemlist[next].globalIndex == TEXMEM_FREE) {
+        i = next;
+    } else {
+        for (i = 0; i < _nj_texmemsize; i++) {
+            /* @hack redundant: the else with a continue, which keeps the loop's
+             * test at its bottom (CMP/HS R13,R12 at 0x8c66b0f4 in
+             * 1ST_READ.BIN); without it, 106 of 128 words differ */
+            if (_nj_texmemlist[i].globalIndex == TEXMEM_FREE) {
+                break;
+            }
+        }
+    }
+    if (i != _nj_texmemsize - 1) {
+        texmem_next_free = i + 1;
+    } else {
+        texmem_next_free = 0;
+    }
+    *handle = (Uint32)&_nj_texmemlist[i];
+    _nj_texmemlist[i].texinfo.texsurface.Type = info->texsurface.Type;
+    _nj_texmemlist[i].texinfo.texsurface.BitDepth = info->texsurface.BitDepth;
+    _nj_texmemlist[i].texinfo.texsurface.PixelFormat =
+        info->texsurface.PixelFormat;
+    _nj_texmemlist[i].texinfo.texsurface.nWidth = info->texsurface.nWidth;
+    _nj_texmemlist[i].texinfo.texsurface.nHeight = info->texsurface.nHeight;
+    _nj_texmemlist[i].texinfo.texsurface.TextureSize =
+        info->texsurface.TextureSize;
+    _nj_texmemlist[i].texinfo.texsurface.fSurfaceFlags =
+        info->texsurface.fSurfaceFlags;
+    _nj_texmemlist[i].texinfo.texsurface.pSurface = info->texsurface.pSurface;
+    _nj_texmemlist[i].texinfo.texaddr = info->texaddr;
+    _nj_texmemlist[i].globalIndex = globalIndex;
+    _nj_texmemlist[i].bank = bank;
+    _nj_texmemlist[i].texaddr = texaddr;
+    /* @hack spelling: the list through tex, which reads _nj_texmemlist once
+     * for both arms, in the test's slot (MOV.L @R14,R4 at 0x8c66b17e in
+     * 1ST_READ.BIN); as _nj_texmemlist[i] in each, 26 of 128 words differ */
+    /* a record whose texaddr holds TEXMEM_LOADED or TEXMEM_UNK_4 starts
+     * with one user, and any other with none */
+    if (texaddr & (TEXMEM_LOADED | TEXMEM_UNK_4)) {
+        _nj_texmemlist[i].count = 1;
+    } else {
+        _nj_texmemlist[i].count = 0;
+    }
+    if ((Uint32)_nj_tex_count <= i) {
+        _nj_tex_count++;
+    }
+#ifdef NONMATCHING
+    search_slots_clear();
+#endif
+}
+#endif
 
 void njFreeTexMemList(NJS_TEXMEMLIST *tex)
 {

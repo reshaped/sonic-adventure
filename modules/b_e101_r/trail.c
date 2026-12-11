@@ -67,8 +67,13 @@ static const NJS_ARGB trail_colors[3] = {
 static const Float blur_alphas[COPIES] = {0.4F, 0.3F, 0.2F, 0.1F};
 
 static NJS_OBJECT *trail_objects[2] = {
+#if REGION <= REGION_JAPAN
     &e101_mk2_trail_0_object,
     &e101_mk2_trail_1_object,
+#else
+    e101_mk2_trail_0_object,
+    e101_mk2_trail_1_object,
+#endif
 };
 
 /* the sway of the pose being drawn, for pose_sway_node */
@@ -84,6 +89,15 @@ void e101_mk2_trails_reset(struct task *task)
     int i;
 
     for (i = 0; i < 2; i++) {
+#if REGION > REGION_JAPAN
+        /* @hack redundant: an unused pointer to the trail's matrices, which
+         * has SHC step the loop through trail_matrices and test it against
+         * their end (0x0c903d40 to 0x0c903d64); without it, the loop runs
+         * through trail_heads, and 22 of 22 words differ */
+        /* NOLINTNEXTLINE(clang-diagnostic-unused-variable) */
+        NJS_MATRIX *matrices = trail_matrices[i];
+
+#endif
         trail_heads[i] = 0;
     }
 }
@@ -196,15 +210,25 @@ void e101_mk2_poses_reset(struct task *task)
 
 void e101_mk2_pose_add(struct task *task)
 {
+#if REGION <= REGION_JAPAN
     int head;
     struct task_work *work;
     struct e101_mk2 *boss;
+#else
+    struct task_work *work = task->work;
+    struct e101_mk2 *boss = task->extra;
+    int head = pose_head;
+#endif
 
+#if REGION <= REGION_JAPAN
     head = RING(pose_head + 1);
     /* @hack spelling: boss and work set in one statement, which loads work into
      * R6 and boss into R5 (0x0c9043c4, 0x0c9043ca); as two statements, 12 of
      * 45 words differ */
     boss = task->extra, work = task->work;
+#else
+    head = RING(head + 1);
+#endif
     pose_head = head;
     poses[head].pos = work->pos;
     poses[head].ang = work->ang;

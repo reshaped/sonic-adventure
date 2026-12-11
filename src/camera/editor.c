@@ -57,6 +57,7 @@ enum page { PAGE_ALL, PAGE_SHORT, PAGE_NONE, PAGES };
 /* how near the camera a collision must be for its marker to show */
 #define MARKER_RANGE 400.0F
 
+#if REGION <= REGION_JAPAN
 static char camera_mode_names[CAMERA_MODES][32] = {
     "FOLLOW",       "A_FOLLOW",    "C_FOLLOW",    "COL_FOLLOW",
     "KNUCKLES",     "A_KNUCKLES",  "C_KNUCKLES",  "COL_KNUCKLES",
@@ -77,6 +78,11 @@ static char camera_mode_names[CAMERA_MODES][32] = {
     "SURVEY",       "TAIHO",       "TORNADE",     "TWO_HARES",
     "LEAVE",        "EDITOR",      "GURIGURI",    "PATHCAM",
 };
+#else
+static char camera_mode_names[CAMERA_MODES][32] = {
+#include "camera/editor/camera_mode_names.inc"
+};
+#endif
 static char adjust_mode_names[CAMERA_ADJUSTS][32] = {
     "NONE",       "NORMAL",     "NORMAL_S",   "SLOW",       "SLOW_S",
     "TIME",       "THREE1",     "THREE1C",    "THREE2",     "THREE2C",
@@ -179,7 +185,9 @@ static void edited_draw_markers(struct task_work *work);
 static void marker_draw_sphere(struct camera_collision *collision);
 static void marker_draw_plane(struct camera_collision *collision);
 static void marker_draw_block(struct camera_collision *collision);
+#if REGION <= REGION_JAPAN
 static void marker_draw_camera(struct camera_collision *collision);
+#endif
 static void marker_draw_target(struct camera_collision *collision);
 static void camera_editor_print(struct task_work *work);
 static void cam_format_float(char *buffer, Float value, Sint16 element,
@@ -205,7 +213,9 @@ static void camera_editor_step(struct task *task)
         task->destructor = camera_editor_destroy;
         return;
     case CAMERA_EDITOR_CLOSED:
+#if REGION <= REGION_JAPAN
     case CAMERA_EDITOR_WAIT:
+#endif
         break;
     case CAMERA_EDITOR_OPENING:
         camera_editor_open(work);
@@ -221,6 +231,10 @@ static void camera_editor_step(struct task *task)
         pause_enable();
         camera_editor_close(work);
         return;
+#if REGION > REGION_JAPAN
+    case CAMERA_EDITOR_WAIT:
+        break;
+#endif
     }
 }
 
@@ -770,6 +784,7 @@ static void element_edit(struct task_work *work)
             point = &cam_edited.dir_pos;
             break;
         }
+#if REGION <= REGION_JAPAN
         y = &point->y;
         /* @hack spelling: z set inside the test, which loads the delta ahead of
          * it and puts z's ADD #8,R6 in the BT/S's slot (0x8c01dcf0,
@@ -796,6 +811,34 @@ static void element_edit(struct task_work *work)
                 *z -= cam_float_delta;
             }
         }
+#else
+        /* @hack spelling: y and z set inside the test, which loads the delta
+         * ahead of it and puts z's ADD #8,R6 in the BT/S's slot (0x8c01d262,
+         * 0x8c01d264); with y set ahead of the test, 4 of 370 words differ,
+         * and with both ahead of it, 5 */
+        if (y = &point->y, z = &point->z, per_info[0]->on & PDD_DGT_TX) {
+            if (per_info[0]->on & PDD_DGT_KU) {
+                point->x += cam_float_delta;
+            }
+            if (per_info[0]->on & PDD_DGT_KD) {
+                point->x -= cam_float_delta;
+            }
+        } else if (per_info[0]->on & PDD_DGT_TY) {
+            if (per_info[0]->on & PDD_DGT_KU) {
+                *y += cam_float_delta;
+            }
+            if (per_info[0]->on & PDD_DGT_KD) {
+                *y -= cam_float_delta;
+            }
+        } else if (per_info[0]->on & PDD_DGT_TB) {
+            if (per_info[0]->on & PDD_DGT_KU) {
+                *z += cam_float_delta;
+            }
+            if (per_info[0]->on & PDD_DGT_KD) {
+                *z -= cam_float_delta;
+            }
+        }
+#endif
         /* the cursor follows an edited point. a scale isn't a place: the
          * cursor stays, and no axis of the scale goes below 0 */
         if (cam_element != ELEMENT_COLSCL) {
@@ -818,6 +861,7 @@ static void element_edit(struct task_work *work)
 
 /* draw the cursor's axes and the edited collision's markers. while the pad
  * edits one of the camera's elements, the shape's marker blinks */
+#if REGION <= REGION_JAPAN
 static void edited_draw_markers(struct task_work *work)
 {
     debug_draw_axes(work);
@@ -840,6 +884,31 @@ static void edited_draw_markers(struct task_work *work)
     marker_draw_target(&cam_edited);
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
 }
+#else
+static void edited_draw_markers(struct task_work *work)
+{
+    debug_draw_axes(work);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    if (cam_element == ELEMENT_COLPOS || cam_element == ELEMENT_COLSCL ||
+        cam_element == ELEMENT_COLANG || (cam_shape_blink++ & 8)) {
+        switch (cam_edited.type) {
+        case CAMCOL_SPHERE:
+            marker_draw_sphere(&cam_edited);
+            break;
+        case CAMCOL_PLANE:
+            marker_draw_plane(&cam_edited);
+            break;
+        case CAMCOL_BLOCK:
+            marker_draw_block(&cam_edited);
+            break;
+        default:
+            break;
+        }
+    }
+    marker_draw_target(&cam_edited);
+    draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+}
+#endif
 
 /* draw the marker of a sphere, a plane or a block at the collision's
  * col_pos. a sphere's takes its radius. a plane's or block's takes its half
@@ -892,6 +961,7 @@ static void marker_draw_block(struct camera_collision *collision)
     njPopMatrix(1);
 }
 
+#if REGION <= REGION_JAPAN
 /* draw the yellow ball at the collision's cam_pos, and the red one at its
  * dir_pos, where its camera looks */
 static void marker_draw_camera(struct camera_collision *collision)
@@ -903,6 +973,9 @@ static void marker_draw_camera(struct camera_collision *collision)
     njPopMatrix(1);
 }
 
+#else
+/* draw the red ball at the collision's dir_pos, where its camera looks */
+#endif
 static void marker_draw_target(struct camera_collision *collision)
 {
     njPushMatrix(NULL);

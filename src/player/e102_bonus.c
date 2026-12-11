@@ -1,5 +1,10 @@
+#if REGION <= REGION_JAPAN
 /* E-102's time bonuses, seconds shown on a sign and then added to his time,
  * and the strips his lock-ons' cubes draw */
+#else
+/* E-102's time bonuses, seconds shown on a sign and then added to his time,
+ * and the cubes his lock-ons draw, which e102_strip.c builds */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 
@@ -152,10 +157,20 @@ static Sint16 cube_edges[CUBE_EDGES * 2] = {
 
 /* his lock-ons' cubes, 10 across, which e102_make_strips copies into his
  * record: the inner red and the outer yellow */
+#if REGION <= REGION_JAPAN
 static struct lockon_strip inner_cube = {
     cube_corners, cube_red, cube_edges, CUBE_EDGES, {NULL, NULL, NULL, 0}};
 static struct lockon_strip outer_cube = {
     cube_corners, cube_yellow, cube_edges, CUBE_EDGES, {NULL, NULL, NULL, 0}};
+#else
+/* e102_strip.c declares both extern for itself, so neither is static */
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+struct lockon_strip inner_cube = {
+    cube_corners, cube_red, cube_edges, CUBE_EDGES, {NULL, NULL, NULL, 0}};
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+struct lockon_strip outer_cube = {
+    cube_corners, cube_yellow, cube_edges, CUBE_EDGES, {NULL, NULL, NULL, 0}};
+#endif
 
 void e102_draw_two_digits(int number)
 {
@@ -546,6 +561,7 @@ void e102_bonus_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* build strip->lines on the heap: for each segment, the two points its
  * indices name, with their colors */
 static void strip_make(struct lockon_strip *strip)
@@ -598,3 +614,5 @@ void e102_free_strips(struct lockon_strip *inner, struct lockon_strip *outer)
     e102_free_strip(inner);
     e102_free_strip(outer);
 }
+
+#endif

@@ -1,4 +1,12 @@
+#if REGION <= REGION_JAPAN
 /* ADX mono and stereo decoders, in integer arithmetic */
+#else
+/* ADX mono decoder. US 1.005 decodes mono in floating point, as
+ * ADX_DecodeSteFloat (adx_dcda.c) decodes stereo: SA2's adx_dcd3.c holds the
+ * same pair. Japan's integer decoders, ADX_DecodeMono2 and ADX_DecodeSte2,
+ * are gone; the mono decoder keeps ADX_DecodeMono2's name, which
+ * ADXSJD's expander (adx_xpnd.c) calls */
+#endif
 #include <sg_xpt.h>
 #include <sofdec.h>
 
@@ -9,14 +17,22 @@
  * less one */
 #define SCALE_END 0x8000
 #define SCALE_MASK 0x1fff
+#if REGION <= REGION_JAPAN
 #define SAMPLE_MAX 32767
 #define SAMPLE_MIN (-32768)
+#endif
 
+#if REGION <= REGION_JAPAN
 /* each byte's low code as a signed step; the high code is the signed byte
  * shifted right 4 */
 static const int code_step[16] = {0,  1,  2,  3,  4,  5,  6,  7,
                                   -8, -7, -6, -5, -4, -3, -2, -1};
+#else
+/* a halfword byte swap, for a block's big-endian scale */
+#define BIG_HALF(w) ((((w) >> 8) & 0xff) | (((w) << 8) & ~0xff))
+#endif
 
+#if REGION <= REGION_JAPAN
 /* decode up to nblk blocks at ibuf into BLOCK_CODES samples each at obuf,
  * stopping at a block whose scale has SCALE_END. returns the blocks decoded.
  * delay holds the last two samples, newest first, and is updated unless
@@ -200,3 +216,64 @@ Sint32 ADX_DecodeSte2(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl, Sint16 *delayl,
     delayr[1] = older_r;
     return nblk;
 }
+#else
+/* decode up to nblk blocks at ibuf into BLOCK_CODES samples each at obuf,
+ * stopping at a block whose scale has SCALE_END, as ADX_DecodeSteFloat does
+ * for one channel. returns the blocks decoded. delay holds the last two
+ * samples, newest first, and is updated unless SCALE_END stops the decoder */
+Sint32 ADX_DecodeMono2(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf, Sint16 *delay,
+                       Sint16 k0, Sint16 k1)
+{
+    /* @hack spelling: the locals declared in this order, as SA2's
+     * ADX_DecodeMonoFloat declares them */
+    Uint8 *in;
+    int blk;
+    Sint16 scale;
+    int i;
+    /* @hack redundant: register on code, sample and the floats, as in SA2 */
+    register int code;
+    register int sample;
+    register Float c0;
+    register Float c1;
+    register Float newer;
+    register Float older;
+    register Float gain;
+    register Float step;
+    register Float x;
+
+    in = (Uint8 *)ibuf;
+    newer = (Float)(delay[0] << 16);
+    older = (Float)(delay[1] << 16);
+    c0 = (Float)(k0 << 4) / 65536.0F;
+    c1 = (Float)(k1 << 4) / 65536.0F;
+
+    for (blk = 0; blk < nblk; blk++) {
+        scale = BIG_HALF(*(Sint16 *)in);
+        if (scale & SCALE_END) {
+            return blk;
+        }
+        gain = (Float)((scale & SCALE_MASK) + 1);
+        in += 2;
+        for (i = 0; i < BLOCK_CODES; i += 2) {
+            code = *in++;
+
+            step = AdxQtblFloat0[code];
+            x = (c0 * newer) + (c1 * older) + (gain * step);
+            older = newer;
+            newer = x;
+            sample = (int)x;
+            *obuf++ = sample >> 16;
+
+            step = AdxQtblFloat1[code];
+            x = (c0 * newer) + (c1 * older) + (gain * step);
+            older = newer;
+            newer = x;
+            sample = (int)x;
+            *obuf++ = sample >> 16;
+        }
+    }
+    delay[0] = (int)newer >> 16;
+    delay[1] = (int)older >> 16;
+    return nblk;
+}
+#endif

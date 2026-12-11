@@ -1,5 +1,11 @@
+#if REGION <= REGION_JAPAN
 /* ADX basic decoders, which read an ADX, SPSD or WAV stream's header and turn
  * the data after it into samples in a ring */
+#else
+/* ADX basic decoders, which read an ADX stream's header and expand the data
+ * after it into samples in a ring. each other format's reader, in a member of
+ * its own, copies or converts its samples into the rings */
+#endif
 #include <sg_xpt.h>
 #include <sofdec.h>
 #include <string.h>
@@ -15,9 +21,19 @@
 #define ADX_MARK 0x8000
 /* x with its two low bytes swapped, which reads a big-endian halfword */
 #define ADX_SWAP16(x) ((((x) >> 8) & 0xff) | (((x) << 8) & 0xff00))
+#if REGION <= REGION_JAPAN
 /* where ADX_DecodeInfoWav reads a WAV file's fmt chunk: past the RIFF header's
  * 12 bytes and the chunk's ID and length */
 #define WAV_FMT_BODY 20
+#else
+/* the formats sofdec.h doesn't name, which adx_baif.c and adx_bau.c read */
+#define ADXB_FORMAT_AIFF 3
+#define ADXB_FORMAT_AU 4
+/* pcm_encoding's codes: the width of a PCM format's samples */
+#define ADXB_PCM16 0
+#define ADXB_PCM8 1
+#define ADXB_PCM4 2
+#endif
 
 /* one decode step's parameters. ADXB_EntryData sets the input. a header
  * reader sets the block layout, the ring and the filter, and get_wr sets where
@@ -83,14 +99,36 @@ typedef struct adxb_obj {
     Sint32 wpos; /* adxb_DefGetWr's write position in pcmbuf */
     Sint32 dec_nsmpl; /* the samples of each channel the last step decoded */
     Sint32 dec_dtlen; /* the input bytes the last step decoded */
+#if REGION <= REGION_JAPAN
     Sint32 format;
+#else
+    Sint16 format;
+    Sint16 pcm_encoding; /* a PCM format's ADXB_PCM code */
+#endif
 } ADXB_OBJ;
 
 ADXB_OBJ adxb_obj[ADXB_MAX_OBJ];
+#if REGION <= REGION_JAPAN
 /* the RIFF form type and the data chunk's ID. ADX_DecodeInfoWav looks for the
  * data chunk alone, so adxb_wave_id is unused */
 static char *adxb_wave_id = "WAVE";
 static char *adxb_data_id = "data";
+#else
+
+/* each other format's reader, in a member of its own */
+Sint32 ADXB_CheckSpsd(Uint8 *hdr);
+Sint32 ADXB_CheckWav(Uint8 *hdr);
+Sint32 ADXB_CheckAiff(Sint8 *hdr);
+Sint32 ADXB_CheckAu(Sint8 *hdr);
+Sint32 ADXB_DecodeHeaderSpsd(ADXB adxb, Uint8 *hdr, Sint32 size);
+Sint32 ADXB_DecodeHeaderWav(ADXB adxb, Uint8 *hdr, Sint32 size);
+Sint32 ADXB_DecodeHeaderAiff(ADXB adxb, Sint8 *hdr, Sint32 size);
+Sint32 ADXB_DecodeHeaderAu(ADXB adxb, Sint8 *hdr, Sint32 size);
+void ADXB_ExecOneSpsd(ADXB adxb);
+void ADXB_ExecOneWav(ADXB adxb);
+void ADXB_ExecOneAiff(ADXB adxb);
+void ADXB_ExecOneAu(ADXB adxb);
+#endif
 
 void ADXB_Init(void)
 {
@@ -160,6 +198,7 @@ void ADXB_Destroy(ADXB adxb)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* the body of a WAV file's fmt chunk */
 typedef struct {
     Sint16 tag;
@@ -334,6 +373,7 @@ Sint32 ADXB_DecodeHeaderSpsd(ADXB adxb, Sint8 *hdr, Sint32 size)
     return dtofs;
 }
 
+#endif
 Sint32 ADXB_DecodeHeaderAdx(ADXB adxb, Sint8 *hdr, Sint32 size)
 {
     Sint16 dtofs;
@@ -372,6 +412,7 @@ Sint32 ADXB_DecodeHeaderAdx(ADXB adxb, Sint8 *hdr, Sint32 size)
     return dtofs;
 }
 
+#if REGION <= REGION_JAPAN
 /* ADX_MARK starts an ADX header, "SPSD" an SPSD one, and any other header is
  * read as WAV */
 Sint32 ADXB_DecodeHeader(ADXB adxb, Sint8 *hdr, Sint32 size)
@@ -393,6 +434,33 @@ Sint32 ADXB_DecodeHeader(ADXB adxb, Sint8 *hdr, Sint32 size)
         return ADXB_DecodeHeaderWav(adxb, hdr, size);
     }
 }
+#else
+/* read the header as whichever format its signature names. returns the
+ * header's length, or 0 for a header no reader knows */
+Sint32 ADXB_DecodeHeader(ADXB adxb, Sint8 *hdr, Sint32 size)
+{
+    /* @hack type: the mark through a Uint16 local, which SHC zero-extends
+     * before its test (EXTU.W R4,R4 at 0x8c675940). tested in place, the
+     * function is 4 bytes shorter and 42 of 54 words differ */
+    Uint16 mark;
+
+    mark = ADX_SWAP16(*(Uint16 *)hdr);
+    /* @hack redundant: the elses after the returns. as separate ifs, 8 of the
+     * 93 instructions take other registers */
+    if (mark == ADX_MARK) {
+        return ADXB_DecodeHeaderAdx(adxb, hdr, size);
+    } else if (ADXB_CheckSpsd((Uint8 *)hdr)) {
+        return ADXB_DecodeHeaderSpsd(adxb, (Uint8 *)hdr, size);
+    } else if (ADXB_CheckWav((Uint8 *)hdr)) {
+        return ADXB_DecodeHeaderWav(adxb, (Uint8 *)hdr, size);
+    } else if (ADXB_CheckAiff(hdr)) {
+        return ADXB_DecodeHeaderAiff(adxb, hdr, size);
+    } else if (ADXB_CheckAu(hdr)) {
+        return ADXB_DecodeHeaderAu(adxb, hdr, size);
+    }
+    return 0;
+}
+#endif
 
 void ADXB_EntryGetWrFunc(ADXB adxb, ADXB_GETWR func, void *obj)
 {
@@ -436,12 +504,25 @@ Sint32 ADXB_GetOutBps(ADXB adxb)
     if (adxb->format == ADXB_FORMAT_ADX) {
         return 16;
     }
+#if REGION <= REGION_JAPAN
     if (adxb->format == ADXB_FORMAT_SPSD) {
         return adxb->bps;
     }
     if (adxb->format == ADXB_FORMAT_WAV) {
         return adxb->bps;
     }
+#else
+    if (adxb->format == ADXB_FORMAT_SPSD) {
+        if (adxb->pcm_encoding == ADXB_PCM4) {
+            return 4;
+        } else if (adxb->pcm_encoding == ADXB_PCM8) {
+            return 8;
+        }
+    } else if (adxb->format == ADXB_FORMAT_WAV &&
+               adxb->pcm_encoding == ADXB_PCM4) {
+        return 4;
+    }
+#endif
     return 16;
 }
 
@@ -510,7 +591,11 @@ void ADXB_EntryData(ADXB adxb, Sint8 *ibuf, Sint32 ibuflen)
         adxb->dec.nblk = ibuflen / adxb->blklen;
     } else {
         adxb->dec.ibuf = ibuf;
+#if REGION <= REGION_JAPAN
         adxb->dec.nblk = ibuflen / (adxb->nch * sizeof(Sint16));
+#else
+        adxb->dec.nblk = ibuflen / ((adxb->bps / 8) * adxb->nch);
+#endif
     }
     adxb->dec.unk_34 = 0;
     adxb->dec_nsmpl = 0;
@@ -737,6 +822,7 @@ void ADXB_EndDecode(ADXB adxb)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* run one step on 16-bit WAV data. it copies as many samples of each channel
  * as the ring's end, the room and the data allow. two channels' interleaved
  * samples go to their two rings */
@@ -882,6 +968,7 @@ void ADXB_ExecOneSpsd(ADXB adxb)
     }
 }
 
+#endif
 void ADXB_ExecOneAdx(ADXB adxb)
 {
     ADXB_DEC *dec = &adxb->dec;
@@ -904,6 +991,7 @@ void ADXB_ExecOneAdx(ADXB adxb)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void ADXB_ExecHndl(ADXB adxb)
 {
     if (adxb->format == ADXB_FORMAT_ADX) {
@@ -916,14 +1004,40 @@ void ADXB_ExecHndl(ADXB adxb)
         ADXB_ExecOneWav16(adxb);
     }
 }
+#else
+void ADXB_ExecHndl(ADXB adxb)
+{
+    if (adxb->format == ADXB_FORMAT_ADX) {
+        ADXB_ExecOneAdx(adxb);
+    } else if (adxb->format == ADXB_FORMAT_SPSD) {
+        ADXB_ExecOneSpsd(adxb);
+    } else if (adxb->format == ADXB_FORMAT_AIFF) {
+        ADXB_ExecOneAiff(adxb);
+    } else if (adxb->format == ADXB_FORMAT_AU) {
+        ADXB_ExecOneAu(adxb);
+    } else if (adxb->format == ADXB_FORMAT_WAV) {
+        ADXB_ExecOneWav(adxb);
+    }
+}
+#endif
 
 void ADXB_ExecServer(void)
 {
     Sint32 i;
+#if REGION > REGION_JAPAN
+    ADXB adxb;
+#endif
 
     for (i = 0; i < ADXB_MAX_OBJ; i++) {
+#if REGION <= REGION_JAPAN
         if (adxb_obj[i].used == 1) {
             ADXB_ExecHndl(&adxb_obj[i]);
         }
+#else
+        adxb = &adxb_obj[i];
+        if (adxb->used == 1) {
+            ADXB_ExecHndl(adxb);
+        }
+#endif
     }
 }

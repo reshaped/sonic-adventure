@@ -1,0 +1,46 @@
+# EV00B8.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00b8_head
+0x0cb80020  ev00b8_script
+0x0cb803a0  event_fade_draw
+0x0cb80454  event_fade_step
+0x0cb80476  event_fade_destroy
+0x0cb8047a  event_fade_init
+0x0cb80488  event_fade_create
+0x0cb804e2  event_fade_set_speed
+0x0cb80540  event_fade_set_alpha
+0x0cb80548  event_fade_set_color
+0x0cb80558  event_fade_set_depth
+0x0cb80560  event_sound_destroy
+0x0cb80570  event_sound_step
+0x0cb80612  event_sound_hold
+0x0cb80672  event_sound_move_volume
+0x0cb80698  event_sound_move_pan
+0x0cb806be  event_sound_move_pitch
+0x0cb80740  event_sound_init
+0x0cb80768  event_sound_stop_all
+0x0cb807c6  event_sound_start
+0x0cb80806  event_sound_stop
+0x0cb80846  event_sound_fade_volume
+0x0cb808a0  event_sound_fade_pan
+0x0cb808cc  event_sound_fade_pitch
+0x0cb808f8  event_sound_play
+0x0cb80980  event_light_destroy
+0x0cb80986  event_light_draw
+0x0cb8098a  event_light_step
+0x0cb809fc  event_light_create
+0x0cb80aec  ev00b8_light_points
+0x0cb80f5c  ev00b8_light_path
+0x0cb80f64  ev00b8_light
+0x0cb80f68  ev00b8_fade
+0x0cb80f6c  ev00b8_frog
+0x0cb80f70  ev00b8_textures
+0x0cb80f80  dat_0cb80e78
+0x0cb81dc0  dat_0cb81cb8
+0x0cb81eb0  ev00b8_frog_motion
+0x0cb81ebc  ev00b8_frog_action
+0x0cb81ec4  event_fade_corners
+0x0cb81ee4  event_sound_count
+0x0cb81ee8  event_sounds
+0x0cb81eec  event_sound_next

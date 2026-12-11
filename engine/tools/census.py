@@ -18,6 +18,10 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+from images import elsewhere  # noqa: E402
+from regions import defines, viewed  # noqa: E402
+
 ROOTS = ['src', 'modules', 'events', 'sdk']
 # the game's own include route, and the SDK's, as the Makefile's GAME_INC and
 # SDK_INC give them, with build/gen/'s bodies, and where model.c and pace.c
@@ -38,14 +42,17 @@ DIAGNOSTIC = re.compile(r'^(?P<path>[^:\s]+):(?P<line>\d+):\d+: (?P<level>warnin
 EXAMPLES = 3
 
 
-def sources(left_out):
-    return sorted(p for root in ROOTS for p in Path(root).rglob('*.c') if p.as_posix() not in left_out)
+def sources(left_out, suffix='.c'):
+    """each source of the tree with suffix that the build's region takes, but those of left_out"""
+    left_out = left_out | elsewhere()
+    return sorted(p for root in ROOTS for p in Path(root).rglob(f'*{suffix}') if p.as_posix() not in left_out)
 
 
 def compile_one(cc, path, resource):
     include = SDK_INC if path.parts[0] == 'sdk' else GAME_INC
     command = [cc, '-std=gnu89', '-ffreestanding', '-nostdinc', '-isystem', f'{resource}/include', '-fsyntax-only',
-               '-DNONMATCHING', '-include', 'engine/native/intrinsics.h', *WARNINGS, *(f'-I{d}' for d in include),
+               '-DNONMATCHING', *(f'-D{macro}={value}' for macro, value in defines()), '-include',
+               'engine/native/intrinsics.h', *WARNINGS, *(f'-I{d}' for d in include),
                str(path)]
     run = subprocess.run(command, capture_output=True, text=True)
     found = [m.groupdict() for m in map(DIAGNOSTIC.match, run.stderr.splitlines()) if m]
@@ -54,7 +61,7 @@ def compile_one(cc, path, resource):
 
 def line_of(path, number, cache={}):
     if path not in cache:
-        cache[path] = Path(path).read_text(errors='replace').splitlines()
+        cache[path] = viewed(path, errors='replace').splitlines()
     return cache[path][int(number) - 1].strip()
 
 
@@ -195,7 +202,7 @@ def main(cc, out, *left_out):
     headers = sorted(p for root in ROOTS for p in Path(root).rglob('*.h'))
     for path in files + headers:
         source = path.suffix == '.c'
-        lines = path.read_text(errors='replace').splitlines()
+        lines = viewed(path, errors='replace').splitlines()
         for number, text in enumerate(lines, 1):
             where = f'{path}:{number}'
             if COMMENT.match(text):
@@ -240,7 +247,7 @@ def main(cc, out, *left_out):
     for path in files + headers:
         if path.parts[0] == 'sdk':
             continue
-        text = path.read_text(errors='replace')
+        text = viewed(path, errors='replace')
         for m in STRUCT.finditer(text):
             bodies[m[1]].setdefault(str(path), re.sub(r'/\*.*?\*/', '', m[2], flags=re.S))
         for m in OVERLAY.finditer(text):
@@ -253,8 +260,8 @@ def main(cc, out, *left_out):
         if POINTER.search(bodies[name].get(home, '')):
             census.add(f"layout: a struct laid over a task's {record} that holds a pointer, so its fields move on "
                        'the host', where, f'struct {name}')
-    for path in sorted(p for root in ROOTS for p in Path(root).rglob('*.src')):
-        lines = path.read_text(errors='replace').splitlines()
+    for path in sources(set(), '.src'):
+        lines = viewed(path, errors='replace').splitlines()
         exports = [m[1] for m in map(EXPORT.match, lines) if m]
         census.add('assembly: a .src file, its functions SH-4 code', str(path),
                    f'{len(lines)} lines, {len(exports)} exports: {" ".join(exports[:6])}')

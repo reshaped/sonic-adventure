@@ -321,9 +321,21 @@ static void jdai_run(struct task *task)
         ALONG(work) += RAIL_SPEED;
         if (ALONG(work) >= END(work)) {
             player_set_mode(0, PLAYER_MODE_SLOPE_ROLL);
+#if REGION <= REGION_JAPAN
             if (SIDE(work) == 0) {
                 world_tilt_gravity(0, 0);
             }
+#else
+            /* @hack redundant: Japan's reset of the left side's gravity, which
+             * US 1.005 no longer runs, kept as code that never runs: it has
+             * SHC keep pinball_view's address in R10 and task in R9. without
+             * it, 10 of 464 words differ */
+            if (0) {
+                if (SIDE(work) == 0) {
+                    world_tilt_gravity(0, 0);
+                }
+            }
+#endif
             speed.x = DROP_SPEED;
             speed.y = 0.0F;
             speed.z = 0.0F;

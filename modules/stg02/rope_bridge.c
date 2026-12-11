@@ -1,7 +1,14 @@
+#if REGION <= REGION_JAPAN
 /* O TURI1, O TURIBR, O TURIBR2 and O E102BR: rope bridges that bridge_init
  * builds. O TURI1 stands, and O TURIBR and O TURIBR2 drop their planks.
  * O E102BR has a sai, the rhino enemy, under it, and breaks once a hit
  * damages the sai. O STBRID and O YURE: models */
+#else
+/* O TURI1, O TURIBR, O TURIBR2 and O E102BR: rope bridges that bridge_init
+ * builds. O TURI1 stands, and O TURIBR and O TURIBR2 drop their planks.
+ * O E102BR has a sai, the rhino enemy, under it, and breaks once a hit
+ * damages the sai. O STBRID: a model */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <stdlib.h>
@@ -25,7 +32,9 @@
 #include "stg02/bridge.h"
 #include "stg02/rope_bridge.h"
 #include "system/task.h"
+#if REGION <= REGION_JAPAN
 #include "system/texture.h"
+#endif
 #include "system/util.h"
 
 extern NJS_TEXLIST obj_windy_texlist;
@@ -36,7 +45,9 @@ extern NJS_MODEL windy_rope_bridge_rope_model;
 extern NJS_MODEL windy_rope_bridge_plank_model;
 extern NJS_OBJECT sai_object;
 extern NJS_OBJECT windy_stbrid_object;
+#if REGION <= REGION_JAPAN
 extern NJS_ACTION windy_yure_action;
+#endif
 
 /* a falling bridge's work->submode. past FALLING_BROKEN, it counts on as the
  * bridge sinks */
@@ -44,6 +55,7 @@ enum falling_mode { FALLING_WHOLE, FALLING_COLLAPSE, FALLING_BROKEN };
 /* a sai bridge's work->submode, which counts on past SAI_BROKEN the same way */
 enum sai_mode { SAI_WAIT, SAI_HIT, SAI_BROKEN };
 
+#if REGION <= REGION_JAPAN
 /* O YURE's modes. in YURE_STOP and YURE_END its step does nothing, and no step
  * here sets either */
 enum yure_mode { YURE_START, YURE_RUN, YURE_STOP, YURE_END };
@@ -54,6 +66,7 @@ struct yure_vars {
 
 #define YURE_VARS(work) ((struct yure_vars *)&(work)->vars)
 
+#endif
 /* the bridges' collision reach, far past their shapes */
 #define BRIDGE_REACH 250000.0F
 
@@ -78,8 +91,10 @@ static void falling_bridge_step(struct task *task);
 static void falling_bridge_collapse(struct task_work *work);
 static void sai_bridge_step(struct task *task);
 static void sai_bridge_end(struct task *task);
+#if REGION <= REGION_JAPAN
 static void windy_yure_draw(struct task *task);
 static void windy_yure_destroy(struct task *task);
+#endif
 
 /* bridge_init's defaults, nine floats of struct bridge_params' ten. in the
  * image, windy_rope_bridge_parts follows with no room for a tenth */
@@ -177,11 +192,13 @@ static const NJS_POINT3 sai_burst = {100.0F, -20.0F, 0.0F};
 /* where the bridge breaks first, in its frame. the loop sets x for each
  * break, so only y and z count */
 static const NJS_POINT3 break_place = {0.0F, 0.0F, 0.0F};
+#if REGION <= REGION_JAPAN
 /* a word of 0 the image holds here, which no code reads. its type is
  * unknown */
 /* NOLINTNEXTLINE(clang-diagnostic-unused-const-variable) */
 static const Uint32 dat_0ca15744 = 0;
 
+#endif
 void windy_rope_bridge_step(struct task *task)
 {
     BRIDGE_VARS(task->work)->parts = &windy_rope_bridge_parts;
@@ -229,6 +246,9 @@ static void falling_bridge_step(struct task *task)
                 if (work->collision->own_shape == 0) {
                     work->submode++;
                 }
+#if REGION > REGION_JAPAN
+                task->draw = bridge_broken_draw;
+#endif
             }
             collision_register(work);
             break;
@@ -273,6 +293,7 @@ static void falling_bridge_step(struct task *task)
  * -0.2, where bridge_collapse's planks fly off faster. dust puffs under every
  * plank it drops, where bridge_collapse's puffs under every other one. the
  * dust's test skips only a 100th plank, and these bridges have 36 and 53 */
+#if REGION <= REGION_JAPAN
 static void falling_bridge_collapse(struct task_work *work)
 {
     Angle ang;
@@ -356,6 +377,90 @@ static void falling_bridge_collapse(struct task_work *work)
     }
     njPopMatrix(1);
 }
+#else
+static void falling_bridge_collapse(struct task_work *work)
+{
+    Angle ang;
+    NJS_POINT3 *points;
+    Float scale;
+    NJS_POINT3 origin;
+    NJS_POINT3 pos;
+    NJS_VECTOR speed;
+    struct bridge_plank *planks;
+    NJS_POINT3 *foot;
+    struct task *child;
+    struct task_work *cwork;
+    struct plank_motion *motion;
+    int i;
+    int corner;
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    Float post;
+
+    /* @hack redundant: points' address taken, which puts points in the
+     * frame above scale, MOV.L R1,@(4,R15) at 0x0c90902e; without it, the two
+     * swap slots, and 4 of 307 words differ */
+    (void)&points;
+    planks = BRIDGE_VARS(work)->planks;
+    points = BRIDGE_VARS(work)->object->model->points;
+    scale = BRIDGE_VARS(work)->parts->scale;
+    njPushMatrix(&_unit_matrix_);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    for (i = 1; i < BRIDGE_PLANK_COUNT(work) - 1; i++) {
+        /* @hack redundant: post, set and never read, which leaves its
+         * offset unused in R2, from MOV #36,R2 at 0x0c909080; without it, 92
+         * of 307 words differ */
+        post = planks[i].post;
+        corner = planks[i].corner[CORNER_FOOT_PLUS_Z];
+        foot = &points[corner];
+        njPushMatrix(NULL);
+        njTranslate(NULL, foot->x, planks[i].height - 1.5F, 0.0F);
+        origin = plank_origin;
+        njCalcPoint(NULL, &origin, &pos);
+        child = task_create(TASK_WORK | TASK_MOTION, 5, bridge_plank_step);
+        if (child != NULL) {
+            cwork = child->work;
+            motion = (struct plank_motion *)child->motion;
+            cwork->pos = pos;
+            cwork->scl.x = scale;
+            cwork->ang.x = planks[i].tilt * ANGLE_PER_DEGREE;
+            cwork->ang.y = work->ang.y;
+            PLANK_VARS(cwork)->model = BRIDGE_VARS(work)->parts->plank;
+            PLANK_VARS(cwork)->texlist = BRIDGE_VARS(work)->parts->texlist;
+            /* @hack spelling: the whole wait written in each arm. SHC joins
+             * the arms' tails at the LDS at 0x0c909184, and the joined tail
+             * reads the distance from R2 and COLLAPSE_SPREAD from FR13, at
+             * 0x0c909190. with the wait written once after the if, 230 of 307
+             * words differ */
+            if (i < COLLAPSE_MIDDLE) {
+                cwork->tick =
+                    (int)((Float)(COLLAPSE_MIDDLE - i) *
+                          (Float)(COLLAPSE_MIDDLE - i) * COLLAPSE_SPREAD) +
+                    COLLAPSE_WAIT;
+            } else {
+                cwork->tick =
+                    (int)((Float)(i - COLLAPSE_MIDDLE) *
+                          (Float)(i - COLLAPSE_MIDDLE) * COLLAPSE_SPREAD) +
+                    COLLAPSE_WAIT;
+            }
+            motion->speed.x = -0.2F;
+            motion->speed.y = RANDOM(-1.5F, 0.5F);
+            motion->speed.z = -0.2F;
+            motion->spin_x = RANDOM(-7.5F, 7.5F) * ANGLE_PER_DEGREE;
+            motion->spin_y = RANDOM(-2.5F, 2.5F) * ANGLE_PER_DEGREE;
+            child->draw = bridge_plank_draw;
+        }
+        if (i % 100) {
+            speed = collapse_dust_speed;
+            pos.y += 5.0F;
+            pos.x -= 20.0F;
+            dust_create(&pos, &speed, 4.5F);
+        }
+        njPopMatrix(1);
+    }
+    njPopMatrix(1);
+}
+#endif
 
 void windy_sai_bridge_step(struct task *task)
 {
@@ -396,6 +501,9 @@ static void sai_bridge_step(struct task *task)
             bridge_step_whole(task);
             if (enemy_take_hit(work, LOCKON_TARGET(task))) {
                 work->submode++;
+#if REGION > REGION_JAPAN
+                task->draw = bridge_broken_draw;
+#endif
             } else {
                 pos = sai_place;
                 njPushMatrix(&_unit_matrix_);
@@ -504,6 +612,7 @@ static void sai_bridge_end(struct task *task)
     task_destroy_children(task);
 }
 
+#if REGION <= REGION_JAPAN
 void windy_yure_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -553,3 +662,5 @@ static void windy_yure_draw(struct task *task)
 static void windy_yure_destroy(struct task *task)
 {
 }
+
+#endif

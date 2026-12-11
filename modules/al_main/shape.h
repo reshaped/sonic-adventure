@@ -18,6 +18,7 @@
 /* a jewel Chao's, by its record's jewel: ame, eme, rub and saf */
 #define COAT_JEWELS {217, 218, 219, 220}
 
+#if REGION <= REGION_JAPAN
 /* each part's tree, by animal kind and part slot. a CHAO_CHILD takes its
  * parts from child_part_objects, and any other type from adult_part_objects.
  * of each pair only the second is read, and it is NULL where the kind gives
@@ -25,6 +26,19 @@
  * and its child in the rest. every first tree is NULL */
 extern NJS_OBJECT *child_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS][2];
 extern NJS_OBJECT *adult_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS][2];
+#else
+/* each part's tree, by animal kind and part slot. a CHAO_CHILD takes its
+ * parts from child_part_objects, and any other type from adult_part_objects.
+ * of each pair only the tree is read, and it is NULL where the kind gives
+ * the slot no part. the part is the tree's model in the first three slots,
+ * and its child in the rest */
+struct chao_part_trees {
+    NJS_OBJECT *unused; /* NULL in every pair */
+    NJS_OBJECT *tree;
+};
+extern struct chao_part_trees child_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS];
+extern struct chao_part_trees adult_part_objects[ANIMAL_KINDS][CHAO_PART_SLOTS];
+#endif
 
 /* set up the Chao's shape from its record's type, which must be CHAO_CHILD
  * to CHAO_EGG. an egg takes a child's trees. the shape's model becomes a

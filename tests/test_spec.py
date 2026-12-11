@@ -42,7 +42,7 @@ TALLYING = TAKING.replace('int ev0001_count;', 'extern int ev0001_tally;\nint ev
 # names a definition
 SPELLED = 'unresolved.stga.0c900104.0c900200'
 # stga's gen/ range that holds the word, and the content's record
-GENERATED = {'config/stga/splits.txt': GAME_TREE['config/stga/splits.txt'] + 'gen/stga/d_0c900104.c  D  0x0c900104  '
+GENERATED = {'config/jp/stga/splits.txt': GAME_TREE['config/jp/stga/splits.txt'] + 'gen/stga/d_0c900104.c  D  0x0c900104  '
                                                                               '0x0c900108\n',
              'build/gen/stga/content.txt': (f'dat_0c900104  0x0c900104  4  void *[]\n{SPELLED}  0x0c900200  -  '
                                             'unresolved: the word at 0x0c900104 points where no table names a '
@@ -165,7 +165,7 @@ class Generator(unittest.TestCase):
 
     def test_fails_where_two_images_define_a_name_though_only_one_s_tables_name_it(self):
         # stgb's table gives its stage_flag no address, so stgb still provides the name, and it stays ambiguous
-        with self.game_tree({'config/imports.txt': ALIAS, 'config/stgb/symbols.txt': ''}), \
+        with self.game_tree({'config/imports.txt': ALIAS, 'config/jp/stgb/symbols.txt': ''}), \
                 self.assertRaisesRegex(SystemExit, r': 1st_read: 1 names nothing binds: ambiguous 1 \(stage_flag\)\n'):
             self.written()
 
@@ -177,16 +177,16 @@ class Generator(unittest.TestCase):
     def test_takes_main_s_provider_from_its_own_table_of_imports(self):
         # main's own table of imports names stga for stage_flag, which both stages define. The import takes the view
         # stga's table spells
-        files = {'config/imports.txt': ALIAS, 'config/1st_read/imports.txt': 'stage_flag  stga\n',
-                 'config/1st_read/symbols.txt':
-                     GAME_TREE['config/1st_read/symbols.txt'].replace('0x8c900010  stage_flag\n', '')}
+        files = {'config/imports.txt': ALIAS, 'config/jp/1st_read/imports.txt': 'stage_flag  stga\n',
+                 'config/jp/1st_read/symbols.txt':
+                     GAME_TREE['config/jp/1st_read/symbols.txt'].replace('0x8c900010  stage_flag\n', '')}
         with self.game_tree(files):
             lines = self.written()
         self.assertIn('import    1st_read  stage_flag  stga  stage_flag  0x0c', lines)
         # a row of config/imports.txt for the name too fails, as a second row for it
         with self.game_tree({**files, 'config/imports.txt': PROVIDER}), \
                 self.assertRaisesRegex(SystemExit, 'config/imports.txt:2: 1st_read binds stage_flag already, at '
-                                                   'config/1st_read/imports.txt:1'):
+                                                   'config/jp/1st_read/imports.txt:1'):
             self.written()
 
     def test_takes_a_row_for_a_name_no_table_gives_in_the_row_s_view(self):
@@ -198,7 +198,7 @@ class Generator(unittest.TestCase):
 
     def test_a_row_for_every_image_binds_each_image_that_takes_the_name(self):
         files = {'config/imports.txt': ALIAS + '*  stage_flag  stga  stage_flag  0x8c  the beach is the stage meant\n',
-                 'config/ev0001/symbols.txt': GAME_TREE['config/ev0001/symbols.txt'] + '0x8c900010  stage_flag\n'}
+                 'config/jp/ev0001/symbols.txt': GAME_TREE['config/jp/ev0001/symbols.txt'] + '0x8c900010  stage_flag\n'}
         with self.game_tree(files, {**self.objects, 'build/dc/events/ev0001/script.o': self.taking}):
             lines = self.written()
         self.assertIn('import    1st_read  stage_flag  stga  stage_flag  0x8c', lines)
@@ -207,7 +207,7 @@ class Generator(unittest.TestCase):
     def test_fails_on_a_row_whose_view_the_image_s_tables_don_t_spell(self):
         row = ALIAS + '1st_read  stage_flag  stga  stage_flag  0x0c  the beach is the stage main means\n'
         with self.game_tree({'config/imports.txt': row}), \
-                self.assertRaisesRegex(SystemExit, r'config/imports.txt:2: config/1st_read/ gives stage_flag at '
+                self.assertRaisesRegex(SystemExit, r'config/imports.txt:2: config/jp/1st_read/ gives stage_flag at '
                                                    r'0x8c900010, in the 0x8c view, and the row takes the 0x0c view'):
             self.written()
 
@@ -257,7 +257,7 @@ class Generator(unittest.TestCase):
 
     def test_binds_what_each_member_the_link_takes_refers_to_and_takes_none_else(self):
         # the member that defines main's copy_lines reads stage_bss, which main's tables put in stga's span
-        tables = {'config/1st_read/symbols.txt': GAME_TREE['config/1st_read/symbols.txt'] + '0x8c900014  stage_bss\n'}
+        tables = {'config/jp/1st_read/symbols.txt': GAME_TREE['config/jp/1st_read/symbols.txt'] + '0x8c900014  stage_bss\n'}
         files = {'config/imports.txt': PROVIDER, **COPYING, **tables, 'build/dc/library.a': self.reading}
         with self.game_tree(files, self.copying):
             lines = self.written('--archive', 'build/dc/library.a')
@@ -300,8 +300,8 @@ class Generator(unittest.TestCase):
     def test_classifies_each_name_nothing_binds_by_what_its_holder_s_tables_put_there(self):
         # stage_secret is a static of stga's, at an address in stga's bss, which only stga's span holds
         files = {'config/imports.txt': PROVIDER, **STATIC,
-                 'config/1st_read/symbols.txt': GAME_TREE['config/1st_read/symbols.txt'] + '0x8c900250  stage_secret\n',
-                 'config/stga/symbols.txt': GAME_TREE['config/stga/symbols.txt'] + '0x0c900250  stage_secret\n'}
+                 'config/jp/1st_read/symbols.txt': GAME_TREE['config/jp/1st_read/symbols.txt'] + '0x8c900250  stage_secret\n',
+                 'config/jp/stga/symbols.txt': GAME_TREE['config/jp/stga/symbols.txt'] + '0x0c900250  stage_secret\n'}
         with self.game_tree(files, self.static):
             with self.assertRaisesRegex(SystemExit, r': 1st_read: 1 names nothing binds: static 1 \(stage_secret\)\n'):
                 spec.main(['--list', 'unbound.txt', 'spec.txt'])
@@ -311,8 +311,8 @@ class Generator(unittest.TestCase):
         # both stages' spans hold 0x0c900020, and only stga's tables name stage_secret there: no image's own table
         # makes it the holder
         files = {'config/imports.txt': PROVIDER, **STATIC,
-                 'config/1st_read/symbols.txt': GAME_TREE['config/1st_read/symbols.txt'] + '0x8c900020  stage_secret\n',
-                 'config/stga/symbols.txt': GAME_TREE['config/stga/symbols.txt'] + '0x0c900020  stage_secret\n'}
+                 'config/jp/1st_read/symbols.txt': GAME_TREE['config/jp/1st_read/symbols.txt'] + '0x8c900020  stage_secret\n',
+                 'config/jp/stga/symbols.txt': GAME_TREE['config/jp/stga/symbols.txt'] + '0x0c900020  stage_secret\n'}
         with self.game_tree(files, self.static), \
                 self.assertRaisesRegex(SystemExit, r': 1st_read: 1 names nothing binds: ambiguous 1 '
                                                    r'\(stage_secret\)\n'):
@@ -333,14 +333,14 @@ class Generator(unittest.TestCase):
     def test_writes_a_kernel_row_for_each_function_of_the_image_s_kernel_table_and_its_other_rows(self):
         # engine/dc/port.c is no table's placement, and an --add gives main its object. stga's over row names
         # 1st_read's draw. A window row that names warm, the warm rows' window, goes with the kernels'
-        kernel = {'config/1st_read/kernel.txt': ('# the kernel\ndraw  src/main.c  main\n'
+        kernel = {'config/jp/1st_read/kernel.txt': ('# the kernel\ndraw  src/main.c  main\n'
                                                  'port  engine/dc/port.c  port_step\nwindow  draw  4\n'
                                                  'window  port  2  1\nwarm  engine/dc/port.c  port_warm\n'
                                                  'window  warm  12\n'
                                                  'data  src/main.c  main_count\n'
                                                  'over  port  draw\nlast  engine/dc/port.c\nlast  src/main.c\n'
                                                  'cold  engine/dc/port.c\n'),
-                  'config/stga/kernel.txt': 'sweep  modules/stga/a.c  stage_a\nover  sweep  draw  1st_read\n'}
+                  'config/jp/stga/kernel.txt': 'sweep  modules/stga/a.c  stage_a\nover  sweep  draw  1st_read\n'}
         objects = {**self.objects, 'build/dc/engine/dc/port.o': compiled('int port_step(void)\n{\n    return 1;\n}\n'
                                                                           'int port_warm(void)\n{\n    return 2;\n}\n')}
         with self.game_tree({'config/imports.txt': PROVIDER, **kernel}, objects):
@@ -364,13 +364,13 @@ class Generator(unittest.TestCase):
 
     def test_writes_the_heat_s_path_and_hash_and_each_searched_row_of_an_image_s_record_of_its_order(self):
         # the record's rows go to the spec as they stand, and the heat row names the image's heat. stga has no record
-        record = {'config/1st_read/order.txt': (f'# the record\nheat  {"5a" * 32}\n'
+        record = {'config/jp/1st_read/order.txt': (f'# the record\nheat  {"5a" * 32}\n'
                                                 'searched  build/dc/src/main.o  .text.startup.main  0  0x1c\n'
                                                 'searched  build/dc/src/main.o  P  0x40  12\n')}
         with self.game_tree({'config/imports.txt': PROVIDER, **record}):
             lines = self.written()
         self.assertEqual([line for line in lines if line.split()[0] in ('heat', 'searched')],
-                         [f'heat      1st_read  config/1st_read/heat.txt  {"5a" * 32}',
+                         [f'heat      1st_read  config/jp/1st_read/heat.txt  {"5a" * 32}',
                           'searched  1st_read  build/dc/src/main.o  .text.startup.main  0  0x1c',
                           'searched  1st_read  build/dc/src/main.o  P  0x40  12'])
 
@@ -379,22 +379,22 @@ class Generator(unittest.TestCase):
         heat, row = f'heat  {"5a" * 32}\n', 'searched  build/dc/src/main.o  P  0x40  12\n'
         for text, written in (('text  0xa0\n', ['text      1st_read  0xa0']), ('', [])):
             with self.subTest(text), self.game_tree({'config/imports.txt': PROVIDER,
-                                                    'config/1st_read/order.txt': heat + text + row}):
+                                                    'config/jp/1st_read/order.txt': heat + text + row}):
                 self.assertEqual([line for line in self.written() if line.split()[0] in ('heat', 'text', 'searched')],
-                                 [f'heat      1st_read  config/1st_read/heat.txt  {"5a" * 32}', *written,
+                                 [f'heat      1st_read  config/jp/1st_read/heat.txt  {"5a" * 32}', *written,
                                   'searched  1st_read  build/dc/src/main.o  P  0x40  12'])
 
     def test_fails_on_a_text_row_of_a_record_of_an_order_that_isn_t_its_second_row_or_gives_no_offset(self):
         heat, row = f'heat  {"5a" * 32}\n', 'searched  build/dc/src/main.o  P  0x40  12\n'
-        second = 'config/1st_read/order.txt:2: not a row: text ADDRESS, or searched PATH INPUT PLACE SIZE'
-        rows = {'text  0xa0\n': 'config/1st_read/order.txt:1: not a row: heat HASH',
+        second = 'config/jp/1st_read/order.txt:2: not a row: text ADDRESS, or searched PATH INPUT PLACE SIZE'
+        rows = {'text  0xa0\n': 'config/jp/1st_read/order.txt:1: not a row: heat HASH',
                 f'{heat}text\n': second, f'{heat}text  0xA0\n': second, f'{heat}text  0xa0  4\n': second,
-                f'{heat}{row}text  0xa0\n': 'config/1st_read/order.txt:3: not a row: searched PATH INPUT PLACE SIZE',
-                f'{heat}text  0xa0\ntext  0xa0\n': ('config/1st_read/order.txt:3: not a row: searched PATH INPUT PLACE '
+                f'{heat}{row}text  0xa0\n': 'config/jp/1st_read/order.txt:3: not a row: searched PATH INPUT PLACE SIZE',
+                f'{heat}text  0xa0\ntext  0xa0\n': ('config/jp/1st_read/order.txt:3: not a row: searched PATH INPUT PLACE '
                                                     'SIZE')}
         for record, problem in rows.items():
             with self.subTest(record), self.game_tree({'config/imports.txt': PROVIDER,
-                                                       'config/1st_read/order.txt': record}):
+                                                       'config/jp/1st_read/order.txt': record}):
                 with self.assertRaisesRegex(SystemExit, f'{re.escape(problem)}$'):
                     self.written()
 
@@ -403,81 +403,81 @@ class Generator(unittest.TestCase):
         # which gcclink.py refuses, would leave nothing to write the record again
         heat, row = f'heat  {"5a" * 32}\ntext  0x8c0100a0\n', 'searched  build/dc/src/main.o  P  0x40  12\n'
         record = heat + row + 'searched  build/dc/src/main.o  .text.startup.main  0  0x1c\n' + row.replace('0x40', '0x60')
-        with self.game_tree({'config/imports.txt': PROVIDER, 'config/1st_read/order.txt': record}), \
+        with self.game_tree({'config/imports.txt': PROVIDER, 'config/jp/1st_read/order.txt': record}), \
                 self.assertRaisesRegex(SystemExit, re.escape(
-                    "config/1st_read/order.txt:5: a second searched row of build/dc/src/main.o's P, which "
-                    'config/1st_read/order.txt:3 places; remove one of the two') + '$'):
+                    "config/jp/1st_read/order.txt:5: a second searched row of build/dc/src/main.o's P, which "
+                    'config/jp/1st_read/order.txt:3 places; remove one of the two') + '$'):
             self.written()
 
     def test_fails_on_a_row_of_a_record_of_an_order_that_is_no_heat_row_first_or_searched_row_after(self):
         heat = f'heat  {"5a" * 32}\n'
-        second = 'config/1st_read/order.txt:2: not a row: text ADDRESS, or searched PATH INPUT PLACE SIZE'
-        rows = {'searched  build/dc/src/main.o  P  0x40  12\n': 'config/1st_read/order.txt:1: not a row: heat HASH',
-                'heat  5a5a\n': 'config/1st_read/order.txt:1: not a row: heat HASH',
+        second = 'config/jp/1st_read/order.txt:2: not a row: text ADDRESS, or searched PATH INPUT PLACE SIZE'
+        rows = {'searched  build/dc/src/main.o  P  0x40  12\n': 'config/jp/1st_read/order.txt:1: not a row: heat HASH',
+                'heat  5a5a\n': 'config/jp/1st_read/order.txt:1: not a row: heat HASH',
                 f'{heat}{heat}': second,
                 f'{heat}searched  build/dc/src/main.o  P  0x40\n': second,
                 f'{heat}searched  build/dc/src/main.o  main  0x40  012\n': second}
         for record, problem in rows.items():
             with self.subTest(record), self.game_tree({'config/imports.txt': PROVIDER,
-                                                       'config/1st_read/order.txt': record}):
+                                                       'config/jp/1st_read/order.txt': record}):
                 with self.assertRaisesRegex(SystemExit, f'{re.escape(problem)}$'):
                     self.written()
 
     def test_fails_on_a_kernel_row_whose_object_doesn_t_define_its_function_or_whose_section_a_row_places(self):
         # src/main.src and stga's a.c name objects make dc builds, but main's tables place neither
-        rows = {'src/main.c  main\n': 'config/1st_read/kernel.txt:1: not a row: KERNEL SOURCE FUNCTION',
-                'Draw  src/main.c  main\n': 'config/1st_read/kernel.txt:1: not a row: KERNEL SOURCE FUNCTION',
-                'draw  src/main.c  main  pool\n': 'config/1st_read/kernel.txt:1: not a row: KERNEL SOURCE FUNCTION',
-                'window  draw\n': 'config/1st_read/kernel.txt:1: not a row: window KERNEL LINES [OFFSET]',
-                'window  draw  4  1  1\n': 'config/1st_read/kernel.txt:1: not a row: window KERNEL LINES [OFFSET]',
-                'data  src/main.c\n': 'config/1st_read/kernel.txt:1: not a row: data SOURCE NAME',
-                'warm  src/main.c\n': 'config/1st_read/kernel.txt:1: not a row: warm SOURCE FUNCTION',
-                'warm  src/main.c  absent\n': ('config/1st_read/kernel.txt:1: build/dc/src/main.o defines no absent '
+        rows = {'src/main.c  main\n': 'config/jp/1st_read/kernel.txt:1: not a row: KERNEL SOURCE FUNCTION',
+                'Draw  src/main.c  main\n': 'config/jp/1st_read/kernel.txt:1: not a row: KERNEL SOURCE FUNCTION',
+                'draw  src/main.c  main  pool\n': 'config/jp/1st_read/kernel.txt:1: not a row: KERNEL SOURCE FUNCTION',
+                'window  draw\n': 'config/jp/1st_read/kernel.txt:1: not a row: window KERNEL LINES [OFFSET]',
+                'window  draw  4  1  1\n': 'config/jp/1st_read/kernel.txt:1: not a row: window KERNEL LINES [OFFSET]',
+                'data  src/main.c\n': 'config/jp/1st_read/kernel.txt:1: not a row: data SOURCE NAME',
+                'warm  src/main.c\n': 'config/jp/1st_read/kernel.txt:1: not a row: warm SOURCE FUNCTION',
+                'warm  src/main.c  absent\n': ('config/jp/1st_read/kernel.txt:1: build/dc/src/main.o defines no absent '
                                                'in an allocated section'),
-                'draw  src/main.c  main\nwarm  src/main.c  main\n': ('config/1st_read/kernel.txt:2: main lies in '
+                'draw  src/main.c  main\nwarm  src/main.c  main\n': ('config/jp/1st_read/kernel.txt:2: main lies in '
                                                                     "build/dc/src/main.o's .text.startup.main, "
                                                                     'which an earlier row places'),
-                'data  src/main.c  main\n': ('config/1st_read/kernel.txt:1: build/dc/src/main.o defines no main in an '
+                'data  src/main.c  main\n': ('config/jp/1st_read/kernel.txt:1: build/dc/src/main.o defines no main in an '
                                              'allocated section that is no code'),
                 'data  src/main.c  main_count\ndata  src/main.c  main_count\n': (
-                    "config/1st_read/kernel.txt:2: main_count lies in build/dc/src/main.o's .data, which an earlier "
+                    "config/jp/1st_read/kernel.txt:2: main_count lies in build/dc/src/main.o's .data, which an earlier "
                     'row places'),
-                'draw  src/main.src  main\n': ('config/1st_read/kernel.txt:1: config/1st_read/ places no '
+                'draw  src/main.src  main\n': ('config/jp/1st_read/kernel.txt:1: config/jp/1st_read/ places no '
                                                'src/main.src, and no --add gives 1st_read its object'),
-                'draw  modules/stga/a.c  stage_a\n': ('config/1st_read/kernel.txt:1: config/1st_read/ places no '
+                'draw  modules/stga/a.c  stage_a\n': ('config/jp/1st_read/kernel.txt:1: config/jp/1st_read/ places no '
                                                       'modules/stga/a.c, and no --add gives 1st_read its object'),
                 # make dc would compile engine/dc/main.c to build/dc/engine/dc/main.o, which no --add gives main
-                'draw  engine/dc/main.c  main\n': ('config/1st_read/kernel.txt:1: config/1st_read/ places no '
+                'draw  engine/dc/main.c  main\n': ('config/jp/1st_read/kernel.txt:1: config/jp/1st_read/ places no '
                                                    'engine/dc/main.c, and no --add gives 1st_read its object'),
-                'over  draw\n': 'config/1st_read/kernel.txt:1: not a row: over KERNEL KERNEL [OTHER]',
-                'draw  src/main.c  main\nover  draw  draw  stga  stga\n': ('config/1st_read/kernel.txt:2: not a row: '
+                'over  draw\n': 'config/jp/1st_read/kernel.txt:1: not a row: over KERNEL KERNEL [OTHER]',
+                'draw  src/main.c  main\nover  draw  draw  stga  stga\n': ('config/jp/1st_read/kernel.txt:2: not a row: '
                                                                          'over KERNEL KERNEL [OTHER]'),
-                'draw  src/main.c  main\nover  sweep  draw\n': ('config/1st_read/kernel.txt:2: no row makes sweep '
+                'draw  src/main.c  main\nover  sweep  draw\n': ('config/jp/1st_read/kernel.txt:2: no row makes sweep '
                                                                  'a kernel'),
                 # a row that names OTHER names one kernel of the table's, its first
-                'draw  src/main.c  main\nover  sweep  draw  stga\n': ('config/1st_read/kernel.txt:2: no row makes '
+                'draw  src/main.c  main\nover  sweep  draw  stga\n': ('config/jp/1st_read/kernel.txt:2: no row makes '
                                                                        'sweep a kernel'),
-                'draw  src/main.c  main\nover  draw  draw\n': 'config/1st_read/kernel.txt:2: names draw twice',
-                'last\n': 'config/1st_read/kernel.txt:1: not a row: last SOURCE',
-                'last  src/main.c  main\n': 'config/1st_read/kernel.txt:1: not a row: last SOURCE',
-                'last  src/main.src\n': ('config/1st_read/kernel.txt:1: config/1st_read/ places no src/main.src, and no '
+                'draw  src/main.c  main\nover  draw  draw\n': 'config/jp/1st_read/kernel.txt:2: names draw twice',
+                'last\n': 'config/jp/1st_read/kernel.txt:1: not a row: last SOURCE',
+                'last  src/main.c  main\n': 'config/jp/1st_read/kernel.txt:1: not a row: last SOURCE',
+                'last  src/main.src\n': ('config/jp/1st_read/kernel.txt:1: config/jp/1st_read/ places no src/main.src, and no '
                                          '--add gives 1st_read its object'),
-                'last  src/main.c\nlast  src/main.c\n': ('config/1st_read/kernel.txt:2: an earlier last row names '
+                'last  src/main.c\nlast  src/main.c\n': ('config/jp/1st_read/kernel.txt:2: an earlier last row names '
                                                          'build/dc/src/main.o'),
-                'cold  src/main.c  main\n': 'config/1st_read/kernel.txt:1: not a row: cold SOURCE',
-                'cold  src/main.c\ncold  src/main.c\n': ('config/1st_read/kernel.txt:2: an earlier cold row names '
+                'cold  src/main.c  main\n': 'config/jp/1st_read/kernel.txt:1: not a row: cold SOURCE',
+                'cold  src/main.c\ncold  src/main.c\n': ('config/jp/1st_read/kernel.txt:2: an earlier cold row names '
                                                          'build/dc/src/main.o'),
-                'draw  src/main.c  absent\n': ('config/1st_read/kernel.txt:1: build/dc/src/main.o defines no '
+                'draw  src/main.c  absent\n': ('config/jp/1st_read/kernel.txt:1: build/dc/src/main.o defines no '
                                                'absent in an allocated section'),
-                'draw  src/main.c  main\nsweep  src/main.c  main\n': ('config/1st_read/kernel.txt:2: main lies in '
+                'draw  src/main.c  main\nsweep  src/main.c  main\n': ('config/jp/1st_read/kernel.txt:2: main lies in '
                                                                      "build/dc/src/main.o's .text.startup.main, "
                                                                      'which an earlier row places'),
                 # a table's rows stand apart before any row's object is read
                 'draw  src/main.c  main\nsweep  src/main.c  main\ndraw  src/main.c  main\n': (
-                    "config/1st_read/kernel.txt:3: draw's rows stand apart")}
+                    "config/jp/1st_read/kernel.txt:3: draw's rows stand apart")}
         for table, problem in rows.items():
             with self.subTest(table), self.game_tree({'config/imports.txt': PROVIDER,
-                                                      'config/1st_read/kernel.txt': table}):
+                                                      'config/jp/1st_read/kernel.txt': table}):
                 with self.assertRaisesRegex(SystemExit, f'{re.escape(problem)}$'):
                     self.written()
 
@@ -505,9 +505,9 @@ class Bound(unittest.TestCase):
         # main's own table of imports names stga for stage_flag, in a contract where stga never runs beside main. The
         # row binds only as a hand-off, and only where a state holds main whole and stga's file, read and not yet
         # started
-        files = {'config/imports.txt': ALIAS, 'config/1st_read/imports.txt': 'stage_flag  stga{}\n',
-                 'config/1st_read/symbols.txt':
-                     GAME_TREE['config/1st_read/symbols.txt'].replace('0x8c900010  stage_flag\n', '')}
+        files = {'config/imports.txt': ALIAS, 'config/jp/1st_read/imports.txt': 'stage_flag  stga{}\n',
+                 'config/jp/1st_read/symbols.txt':
+                     GAME_TREE['config/jp/1st_read/symbols.txt'].replace('0x8c900010  stage_flag\n', '')}
         contract = memory.contract
 
         def stga_never_live(known, hand_offs=()):
@@ -516,17 +516,17 @@ class Bound(unittest.TestCase):
                                   states=[*terms.states, *hand_offs])
 
         with self.game_tree({**files,
-                             'config/1st_read/imports.txt': files['config/1st_read/imports.txt'].format('')}), \
+                             'config/jp/1st_read/imports.txt': files['config/jp/1st_read/imports.txt'].format('')}), \
                 mock.patch.object(memory, 'contract', stga_never_live), \
-                self.assertRaisesRegex(SystemExit, "config/1st_read/imports.txt:1: 1st_read takes stage_flag from "
+                self.assertRaisesRegex(SystemExit, "config/jp/1st_read/imports.txt:1: 1st_read takes stage_flag from "
                                                    "stga, which the memory contract's states never hold live with it, "
                                                    'and the row gives no reason that opens with hand-off:'):
             self.written()
-        handoff_table = files['config/1st_read/imports.txt'].format('  hand-off: main reads the beach, then starts it')
+        handoff_table = files['config/jp/1st_read/imports.txt'].format('  hand-off: main reads the beach, then starts it')
         main_hands_off = memory.State('main hands off', {'1st_read': 'whole', 'stga': 'file'}, [], False)
-        with self.game_tree({**files, 'config/1st_read/imports.txt': handoff_table}):
+        with self.game_tree({**files, 'config/jp/1st_read/imports.txt': handoff_table}):
             with mock.patch.object(memory, 'contract', stga_never_live), \
-                    self.assertRaisesRegex(SystemExit, "config/1st_read/imports.txt:1: a hand-off, and no state of the "
+                    self.assertRaisesRegex(SystemExit, "config/jp/1st_read/imports.txt:1: a hand-off, and no state of the "
                                                        "memory contract holds stga's file, read and not yet started, "
                                                        'with 1st_read'):
                 self.written()
@@ -616,7 +616,7 @@ class Bound(unittest.TestCase):
                 (record + 'main_count  0x8c1755e0  -  taken: 1st_read main_count int\n',
                  rf': {where}:3: main_count has a row already, at {where}:2'),
                 (record.replace('0x8c1755e0', '0x8c1755e4'),
-                 rf": {where}:2: gives main_count at 0x8c1755e4, and config/stga/'s tables give it at 0x8c1755e0"),
+                 rf": {where}:2: gives main_count at 0x8c1755e4, and config/jp/stga/'s tables give it at 0x8c1755e0"),
                 ('bad-name  0x0c900104  4  int\n' + record, rf": {where}:1: not a row of a content's record"),
                 (record.replace('taken: 1st_read', 'taken: stgc'), rf": {where}:2: not a row of a content's record"),
                 # a size that is no number, an address that isn't hex, a definition with no type after its size, a
@@ -670,9 +670,9 @@ class Bound(unittest.TestCase):
         # main's table gives stage_secret where stga's gives its static. stgb defines a global stage_secret, but its own
         # table puts it elsewhere, so stgb doesn't provide it, and nothing binds it
         files = {'config/imports.txt': PROVIDER,
-                 'config/1st_read/symbols.txt': GAME_TREE['config/1st_read/symbols.txt'] + '0x8c900250  stage_secret\n',
-                 'config/stga/symbols.txt': GAME_TREE['config/stga/symbols.txt'] + '0x0c900250  stage_secret\n',
-                 'config/stgb/symbols.txt': GAME_TREE['config/stgb/symbols.txt'] + '0x0c900020  stage_secret\n'}
+                 'config/jp/1st_read/symbols.txt': GAME_TREE['config/jp/1st_read/symbols.txt'] + '0x8c900250  stage_secret\n',
+                 'config/jp/stga/symbols.txt': GAME_TREE['config/jp/stga/symbols.txt'] + '0x0c900250  stage_secret\n',
+                 'config/jp/stgb/symbols.txt': GAME_TREE['config/jp/stgb/symbols.txt'] + '0x0c900020  stage_secret\n'}
         units = {**UNITS, 'build/dc/src/main.o': spec.Unit({'main', 'main_count'}, set(),
                                                             {'_main_count_alias', '_stage_flag', '_stage_secret'}),
                  'build/dc/modules/stga/a.o': spec.Unit({'stage_a', 'stage_bss', 'stage_flag'}, {'stage_secret'},
@@ -686,8 +686,8 @@ class Bound(unittest.TestCase):
         # as above, but stgb's table gives stage_secret no address. stgb's span ends at 0x0c900200, short of main's
         # address for it, so nothing binds it
         files = {'config/imports.txt': PROVIDER,
-                 'config/1st_read/symbols.txt': GAME_TREE['config/1st_read/symbols.txt'] + '0x8c900250  stage_secret\n',
-                 'config/stga/symbols.txt': GAME_TREE['config/stga/symbols.txt'] + '0x0c900250  stage_secret\n'}
+                 'config/jp/1st_read/symbols.txt': GAME_TREE['config/jp/1st_read/symbols.txt'] + '0x8c900250  stage_secret\n',
+                 'config/jp/stga/symbols.txt': GAME_TREE['config/jp/stga/symbols.txt'] + '0x0c900250  stage_secret\n'}
         units = {**UNITS, 'build/dc/src/main.o': spec.Unit({'main', 'main_count'}, set(),
                                                             {'_main_count_alias', '_stage_flag', '_stage_secret'}),
                  'build/dc/modules/stga/a.o': spec.Unit({'stage_a', 'stage_bss', 'stage_flag'}, {'stage_secret'},
@@ -700,9 +700,9 @@ class Bound(unittest.TestCase):
     def test_takes_of_two_providers_the_one_whose_span_holds_the_address(self):
         # main's tables give stage_flag in stga's bss, past stgb's span, and both stages define it
         files = {'config/imports.txt': ALIAS,
-                 'config/1st_read/symbols.txt': GAME_TREE['config/1st_read/symbols.txt'].replace(
+                 'config/jp/1st_read/symbols.txt': GAME_TREE['config/jp/1st_read/symbols.txt'].replace(
                      '0x8c900010  stage_flag', '0x8c900210  stage_flag'),
-                 'config/stga/symbols.txt': '0x0c900210  stage_flag\n', 'config/stgb/symbols.txt': ''}
+                 'config/jp/stga/symbols.txt': '0x0c900210  stage_flag\n', 'config/jp/stgb/symbols.txt': ''}
         with self.game_tree(files):
             self.assertIn('import    1st_read  stage_flag  stga  stage_flag  0x8c', self.written())
         # where no state holds stga live with main, nothing binds stage_flag. Neither main's span nor that of an image
@@ -720,7 +720,7 @@ class Bound(unittest.TestCase):
     def test_links_an_image_s_content_where_its_gen_ranges_lie_among_its_objects(self):
         # stga's gen/ range follows a.c's row of D, and c.c's row follows the range
         files = {**GENERATED, 'modules/stga/c.c': '',
-                 'config/stga/splits.txt': GENERATED['config/stga/splits.txt'] + 'modules/stga/c.c  D  0x0c900108  '
+                 'config/jp/stga/splits.txt': GENERATED['config/jp/stga/splits.txt'] + 'modules/stga/c.c  D  0x0c900108  '
                                                                                  '0x0c90010c\n'}
         with self.game_tree(files):
             inputs = [str(path) for path in spec.inputs(spec.Config('stga'))]
@@ -795,7 +795,7 @@ class Bound(unittest.TestCase):
 
     def test_fails_on_a_row_for_every_image_that_binds_nothing_or_that_main_s_own_table_gives(self):
         # a row for every image binds nothing where no image takes its name, or where only main takes it, by a row of
-        # its own. It fails too where config/1st_read/imports.txt gives 1ST_READ.BIN the name, as a second row for it
+        # its own. It fails too where config/jp/1st_read/imports.txt gives 1ST_READ.BIN the name, as a second row for it
         for row in ('*  stage_none  stga  stage_flag  0x0c  no image takes it\n',
                     '*  stage_flag  stgb  stage_flag  0x8c  main takes it by its own row\n'):
             wanted = row.split()[1]
@@ -804,12 +804,12 @@ class Bound(unittest.TestCase):
                                                        f'{wanted} from outside, so the row binds nothing$'):
                 self.written()
         files = {'config/imports.txt': ALIAS + '*  stage_flag  stga  stage_flag  0x0c  the beach is the stage meant\n',
-                 'config/1st_read/imports.txt': 'stage_flag  stga\n',
-                 'config/1st_read/symbols.txt':
-                     GAME_TREE['config/1st_read/symbols.txt'].replace('0x8c900010  stage_flag\n', '')}
+                 'config/jp/1st_read/imports.txt': 'stage_flag  stga\n',
+                 'config/jp/1st_read/symbols.txt':
+                     GAME_TREE['config/jp/1st_read/symbols.txt'].replace('0x8c900010  stage_flag\n', '')}
         with self.game_tree(files), \
                 self.assertRaisesRegex(SystemExit, 'config/imports.txt:2: 1st_read binds stage_flag already, at '
-                                                   'config/1st_read/imports.txt:1$'):
+                                                   'config/jp/1st_read/imports.txt:1$'):
             self.written()
 
     def test_takes_main_s_row_of_config_imports_txt_over_one_for_every_image_in_either_order(self):
@@ -817,7 +817,7 @@ class Bound(unittest.TestCase):
         # comes first. A row for one image and a row for every image can give one name
         rows = ('1st_read  stage_flag  stga  stage_flag  0x8c  the beach is the stage main means\n',
                 '*  stage_flag  stgb  stage_flag  0x8c  the other stage is the one meant\n')
-        files = {'config/ev0001/symbols.txt': GAME_TREE['config/ev0001/symbols.txt'] + '0x8c900010  stage_flag\n'}
+        files = {'config/jp/ev0001/symbols.txt': GAME_TREE['config/jp/ev0001/symbols.txt'] + '0x8c900010  stage_flag\n'}
         units = {**UNITS, 'build/dc/events/ev0001/script.o': spec.Unit({'ev0001_count', 'ev0001_script'}, set(),
                                                                          {'_stage_flag'})}
         for order in (rows, rows[::-1]):
@@ -840,13 +840,13 @@ class Bound(unittest.TestCase):
         # stga's table puts stage_a at 0x0c900000, and main's gives stage_flag 0x8c900010 and main_count_alias
         # 0x8c1755e0. A row that binds either name to a symbol at another address fails, though its provider defines
         # the symbol
-        files = {'config/stga/symbols.txt': GAME_TREE['config/stga/symbols.txt'] + '0x0c900000  stage_a\n'}
+        files = {'config/jp/stga/symbols.txt': GAME_TREE['config/jp/stga/symbols.txt'] + '0x0c900000  stage_a\n'}
         for row, problem in ((ALIAS + '1st_read  stage_flag  stga  stage_a  0x8c  the beach is the stage main means\n',
-                              'config/imports.txt:2: config/1st_read/ gives stage_flag at 0x8c900010, and '
-                              'config/stga/symbols.txt gives stage_a at 0x0c900000'),
+                              'config/imports.txt:2: config/jp/1st_read/ gives stage_flag at 0x8c900010, and '
+                              'config/jp/stga/symbols.txt gives stage_a at 0x0c900000'),
                              (PROVIDER.replace(ALIAS, '1st_read  main_count_alias  1st_read  main  -  a second name\n'),
-                              'config/imports.txt:1: config/1st_read/ gives main_count_alias at 0x8c1755e0, and '
-                              'config/1st_read/symbols.txt gives main at 0x8c0101a0')):
+                              'config/imports.txt:1: config/jp/1st_read/ gives main_count_alias at 0x8c1755e0, and '
+                              'config/jp/1st_read/symbols.txt gives main at 0x8c0101a0')):
             with self.subTest(row), self.game_tree({**files, 'config/imports.txt': row}), \
                     self.assertRaisesRegex(SystemExit, f': {problem}$'):
                 self.written()
@@ -868,9 +868,9 @@ class Bound(unittest.TestCase):
         # stage_inner lies in a.c's row of stga's bss, where a.o defines no name, and stage_far in the motion area,
         # where no image lies, past main's interval
         files = {'config/imports.txt': PROVIDER,
-                 'config/1st_read/symbols.txt': (GAME_TREE['config/1st_read/symbols.txt']
+                 'config/jp/1st_read/symbols.txt': (GAME_TREE['config/jp/1st_read/symbols.txt']
                                                  + '0x8c900204  stage_inner\n0x8cc00000  stage_far\n'),
-                 'config/stga/splits.txt': (GAME_TREE['config/stga/splits.txt']
+                 'config/jp/stga/splits.txt': (GAME_TREE['config/jp/stga/splits.txt']
                                             + 'modules/stga/a.c  B  0x0c900200  0x0c900208\n')}
         units = {**UNITS, 'build/dc/src/main.o': spec.Unit({'main', 'main_count'}, set(), {
             '_main_count_alias', '_stage_flag', '_stage_inner', '_stage_far'})}
@@ -888,7 +888,7 @@ class Starts(unittest.TestCase):
 
     def test_writes_a_starts_row_after_the_image_row_of_each_image_whose_kernel_table_names_output_sections(self):
         # stga's table names two, out of the script's order, and stgb's is packed. No option gives the others any
-        tables = {'config/stga/kernel.txt': '# its models\nstarts  .bss  .data\n', 'config/stgb/kernel.txt': 'packed\n'}
+        tables = {'config/jp/stga/kernel.txt': '# its models\nstarts  .bss  .data\n', 'config/jp/stgb/kernel.txt': 'packed\n'}
         with self.game_tree({'config/imports.txt': PROVIDER, **tables}):
             lines = self.written()
         self.assertEqual([line for line in lines if line.split()[0] == 'starts'], ['starts    stga  .data  .bss'])
@@ -896,7 +896,7 @@ class Starts(unittest.TestCase):
 
     def test_starts_the_option_s_output_sections_in_each_image_whose_tables_place_code_but_one_with_a_row_of_its_own(self):
         # every image of the tree places code. stga's own row names fewer, and stgb, packed, starts none
-        tables = {'config/stga/kernel.txt': 'starts  .rodata\n', 'config/stgb/kernel.txt': 'packed  # it has no room\n'}
+        tables = {'config/jp/stga/kernel.txt': 'starts  .rodata\n', 'config/jp/stgb/kernel.txt': 'packed  # it has no room\n'}
         with self.game_tree({'config/imports.txt': PROVIDER, **tables}):
             lines = self.written('--starts', '.bss,.rodata,.data')
             self.assertEqual([line for line in lines if line.split()[0] == 'starts'],
@@ -909,16 +909,16 @@ class Starts(unittest.TestCase):
 
     def test_an_image_whose_tables_place_no_code_starts_none_but_by_a_row_of_its_own(self):
         # s_mot is motions alone: no code's size moves them
-        motions = {'config/s_mot/splits.txt': 'D  0x0cc00000  0x0cc00100\nmotion/s.c  D  0x0cc00000  0x0cc00004\n',
-                   'config/s_mot/symbols.txt': '', 'motion/s.c': ''}
+        motions = {'config/jp/s_mot/splits.txt': 'D  0x0cc00000  0x0cc00100\nmotion/s.c  D  0x0cc00000  0x0cc00004\n',
+                   'config/jp/s_mot/symbols.txt': '', 'motion/s.c': ''}
         with tree({**GAME_TREE, **motions}):
             self.assertEqual(spec.starts(spec.Config('s_mot'), ['.rodata', '.data', '.bss']), [])
             self.assertEqual(spec.starts(spec.Config('stga'), ['.rodata', '.bss']), ['.rodata', '.bss'])
-            Path('config/s_mot/kernel.txt').write_text('starts  .data\n')
+            Path('config/jp/s_mot/kernel.txt').write_text('starts  .data\n')
             self.assertEqual(spec.starts(spec.Config('s_mot'), []), ['.data'])
 
     def test_fails_on_a_starts_or_packed_row_of_another_form_a_second_of_them_and_an_option_that_names_no_output(self):
-        table = 'config/stga/kernel.txt'
+        table = 'config/jp/stga/kernel.txt'
         form = 'not a row: starts OUTPUT [OUTPUT] [OUTPUT], OUTPUT .rodata, .data or .bss'
         rows = {'starts\n': f'{table}:1: {form}',
                 'starts  .text\n': f'{table}:1: {form}',
@@ -962,7 +962,7 @@ class Starts(unittest.TestCase):
                 ('starts  .rodata  .bss\n', ('--starts', '.rodata,.data,.bss')): relinked,
                 ('packed\n', ('--starts', '.rodata,.data,.bss')): relinked}
         for (row, options), inputs in rows.items():
-            with self.subTest(row), self.game_tree({**files, 'config/stga/kernel.txt': row}, units):
+            with self.subTest(row), self.game_tree({**files, 'config/jp/stga/kernel.txt': row}, units):
                 lines = self.written(*options)
                 self.assertEqual([line.split()[2] for line in lines if line.split()[:2] == ['input', 'stga']], inputs)
         # an image without a content keeps its order
@@ -982,7 +982,7 @@ class Starts(unittest.TestCase):
         grown = {**objects, 'build/dc/modules/stga/a.o': compiled(GAME_TREE['modules/stga/a.c']
                                                                   + 'int stage_more = 5;\n')}
         placed = {}
-        own = {'config/stga/kernel.txt': 'starts  .rodata  .data  .bss\n'}
+        own = {'config/jp/stga/kernel.txt': 'starts  .rodata  .data  .bss\n'}
         for case, options, table in (('none', (), {}), ('option', ('--starts', '.rodata,.data,.bss'), {}),
                                      ('row', (), own)):
             for built in (objects, grown):
@@ -1009,7 +1009,7 @@ class Starts(unittest.TestCase):
             code = {image for image in known
                     if any(name.startswith('P') for _, name, _, _ in spec.Config(image).placements)}
         excepted = {}
-        for table in sorted(ROOT.glob('config/*/kernel.txt')):
+        for table in sorted(ROOT.glob('config/jp/*/kernel.txt')):
             rows = [line.split('#')[0].split() for line in table.read_text().splitlines()]
             for row in rows:
                 if row[:1] in (['starts'], ['packed']):
@@ -1020,7 +1020,7 @@ class Starts(unittest.TestCase):
         for image, found in excepted.items():
             with self.subTest(image):
                 self.assertLess(len(found), len(every))
-                self.assertRegex((ROOT / 'config' / image / 'kernel.txt').read_text(), r'(?m)^# .*\broom\b')
+                self.assertRegex((ROOT / 'config/jp' / image / 'kernel.txt').read_text(), r'(?m)^# .*\broom\b')
         self.assertEqual(len(known) - len(code), 7)
 
 

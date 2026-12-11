@@ -45,6 +45,7 @@ SDE_ERR sd2ndHostCmdSendList(void)
                 goto error;
             }
             sent++;
+#if REGION <= REGION_JAPAN
             /* @bug logic: sent is compared with the commands still
              * waiting, which sdPrimaryHostCmdWrite counts down, not with those
              * waiting at the start. with 2n waiting, the loop stops after n
@@ -54,6 +55,13 @@ SDE_ERR sd2ndHostCmdSendList(void)
                 sent == sdgWrkPtr->host.second_num) {
                 break;
             }
+#else
+            /* sdPrimaryHostCmdWrite counts the waiting commands down */
+            if (sent == SD_PRIMARY_COMMAND_MAX ||
+                sdgWrkPtr->host.second_num == 0) {
+                break;
+            }
+#endif
         }
     }
     err = sdPrimaryHostCmdFlush();

@@ -8,6 +8,9 @@
 #include "camera/camera.h"
 #include "draw/draw.h"
 #include "shared/clouds.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -322,6 +325,11 @@ static void event_clouds_draw_stream(struct cloud_stream *stream)
     if (stream->alpha < 0.01F) {
         return;
     }
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     njTextureFilterMode(NJD_TEXTUREFILTER_BILINEAR);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);

@@ -71,6 +71,7 @@ static void confetti_draw(struct task_work *work)
     njPopMatrix(1);
 }
 
+#if REGION <= REGION_JAPAN
 static void confetti_run(struct task *task)
 {
     struct task_work *cannon = task->parent->work;
@@ -112,6 +113,53 @@ static void confetti_run(struct task *task)
     }
     confetti_draw(work);
 }
+#else
+static void confetti_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    /* @hack redundant: the cannon's record taken and never read, beside the
+     * test's own read of it. SHC then keeps task->parent in a slot of the
+     * frame (MOV.L R4,@R15 at 0x0c9068b2). without it, 15 of 128 words
+     * differ */
+    struct task_work *cannon = task->parent->work;
+
+    if (!(task->parent->work->flags & CANNON_HELD)) {
+        VARS(work)->spin = RANDOM_ANGLE();
+        switch (work->tick) {
+        case 0:
+        case 1:
+        case 2:
+        case 3:
+        case 4:
+        case 5:
+        case 6:
+        case 7:
+        case 8:
+        case 9:
+            ++work->tick;
+            break;
+        case CONFETTI_FALL:
+            if (work->pos.y > CONFETTI_FLOOR) {
+                work->pos.x += njSin(VARS(work)->spin);
+                work->pos.z += njCos(VARS(work)->spin);
+                work->pos.y -= VARS(work)->speed;
+            } else {
+                task_kill(task);
+            }
+            break;
+        default:
+            work->pos.x += work->scl.x * VARS(work)->speed;
+            work->pos.y += work->scl.y * VARS(work)->speed;
+            work->pos.z += work->scl.z * VARS(work)->speed;
+            if (++work->tick == CONFETTI_FALL) {
+                VARS(work)->speed *= CONFETTI_DRAG;
+            }
+            break;
+        }
+    }
+    confetti_draw(work);
+}
+#endif
 
 /* fire a piece of confetti. a piece from CANNON_LEFT's side flies against the
  * way the cannon's angles face. one from CANNON_RIGHT's flies along it */

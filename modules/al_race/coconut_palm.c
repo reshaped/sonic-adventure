@@ -123,6 +123,7 @@ void coconut_palm_create(void)
     const NJS_POINT3 *pos;
 
     for (i = 0, pos = coconut_palm_places; i < RACE_LANES; i++, pos++) {
+#if REGION <= REGION_JAPAN
         /* @hack type: lane stored through &coconut_palm_kind, and pos, its
          * last member, through a byte offset from its start. each store
          * then loads its own address from the pool, as the image's do
@@ -131,6 +132,18 @@ void coconut_palm_create(void)
          * instead. the function runs 2 bytes short, 32 of 35 words differ,
          * and 32 of coconut_palm_tell's 52 */
         (&coconut_palm_kind)->lane = i;
+#else
+        /* @hack type: lane stored through coconut_palm_kind seen as an array
+         * of one, and pos, its last member, through a byte offset from its
+         * start. pos's address then comes from the pool, and the record's
+         * address is loaded once per palm, takes the lane and is copied
+         * into the argument, as the image does (0x0cb97752, 0x0cb97758,
+         * 0x0cb9775e). with the lane stored through &coconut_palm_kind
+         * the function runs 2 bytes long and 27 of 35 words differ; as
+         * coconut_palm_kind.lane and coconut_palm_kind.pos it runs 2 bytes
+         * short */
+        (*(struct coconut_palm_start(*)[1]) & coconut_palm_kind)->lane = i;
+#endif
         *(const NJS_POINT3 **)((char *)&coconut_palm_kind +
                                sizeof coconut_palm_kind -
                                sizeof(NJS_POINT3 *)) = pos;
@@ -187,8 +200,13 @@ static void coconut_palm_start(struct task *task, void *arg)
     struct coconut_palm_start *start = arg;
     struct collision_list *list;
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     struct coconut_palm *palm = COCONUT_PALM(task);
     NJS_ACTION *action = start->action;
+#else
+    NJS_ACTION *action = start->action;
+    struct coconut_palm *palm = COCONUT_PALM(task);
+#endif
 
     list = &start->list;
     work->pos = *start->pos;

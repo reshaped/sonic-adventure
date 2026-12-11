@@ -1,0 +1,13 @@
+datum  chaos7_hint_pages  C  0x00000000  120
+datum  chaos7_hint_language_pages  D  0x00000000  20
+datum  chaos7_hints_shown  D  0x00000014  16
+text  TEXT_1  C  0x00000078  57
+text  TEXT_2  C  0x000000b4  32
+text  TEXT_3  C  0x000000d4  69
+text  TEXT_4  C  0x0000011c  37
+text  TEXT_5  C  0x00000144  50
+text  TEXT_6  C  0x00000178  38
+text  TEXT_7  C  0x000001a0  74
+text  TEXT_8  C  0x000001ec  40
+text  TEXT_9  C  0x00000214  47
+text  TEXT_10  C  0x00000244  35

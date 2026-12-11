@@ -6,7 +6,9 @@
 #include <stdlib.h>
 
 #include "collision/collision.h"
+#if REGION <= REGION_JAPAN
 #include "collision/world.h"
+#endif
 #include "draw/model.h"
 #include "object/common.h"
 #include "player/player.h"
@@ -44,7 +46,9 @@ extern NJS_MODEL bumper_lit_model;
 #define BUMPER2_POST2_Z (-36.5F)
 
 #define BUMPER2_STEER 0.05F /* the stick's push along z */
+#if REGION <= REGION_JAPAN
 #define BUMPER2_TILT (-NJM_DEG_ANG(15)) /* gravity's tilt about x */
+#endif
 
 #define SE_BUMPER 245
 
@@ -200,7 +204,9 @@ static void bumper2_run(struct task *task)
     task_step_children(task);
     if (work->flags & BUMPER2_BOUNCED) {
         if (work->pos.y > player_work[0]->pos.y) {
+#if REGION <= REGION_JAPAN
             world_tilt_gravity(BUMPER2_TILT, 0);
+#endif
             work->flags &= ~BUMPER2_BOUNCED;
         } else if (!(player_work[0]->flags & PLAYER_ON_LAND)) {
             stick = per_info[0]->x1 << 8;

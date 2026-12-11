@@ -210,7 +210,14 @@ void spline_set_path(struct spline *spline, const Float *x, const Float *y,
 Float spline_eval(int count, const Float *knots, const Float *values,
                   Float time, const Float *coefficients)
 {
+#if REGION <= REGION_JAPAN
     int low = 0;
+#else
+    /* @hack redundant: register on low, which gives low + 1 the count's
+     * freed R4 and low R1 (MOV R14,R4 at 0x0c901b02); without it, they
+     * trade and 11 of 69 words differ */
+    register int low = 0;
+#endif
     int high = count - 1;
     int middle;
     Float width;

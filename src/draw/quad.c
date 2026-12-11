@@ -147,6 +147,16 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
         ang = quad->ang;
         sine = njSin(ang);
         cosine = njCos(ang);
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a store of cosine to itself that never runs. it
+         * tips the allocator's ties so that the 4 takes R12 and ang R11 (MOV
+         * R0,R12 at 0x8c0a19ac) and x, y take FR6, FR5; without it, 42 of
+         * 152 words differ */
+        if (0) {
+            /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+            cosine = cosine;
+        }
+#endif
         for (i = 0, offset = quad_offsets; i < 4; i++, offset++) {
             x = offset->x;
             y = offset->y;
@@ -156,6 +166,7 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
     }
     x = quad->pos[0];
     y = quad->pos[1];
+#if REGION <= REGION_JAPAN
     /* @hack redundant: offset set to quad_offsets, which the loop indexes
      * instead. the store starts the loop's pointer with MOV R13,R4 at
      * 0x8c0a7aaa; without it, SHC adds R13 to a 0 there and 33 of 136 words
@@ -165,4 +176,17 @@ static void quad_set_corners(NJS_TEXTURE_VTX *corners, struct quad *quad)
         corner->y = y + quad_offsets[i].y;
         corner++;
     }
+#else
+    /* @hack spelling: i and offset set ahead of the loop, which keeps i
+     * counting up from 0 against the 4 in R12 (MOV #0,R6 at 0x8c0a1a26); set
+     * in the loop's head, SHC counts i down and 14 of 152 words differ */
+    i = 0;
+    offset = quad_offsets;
+    for (corner = corners; i < 4; i++) {
+        corner->x = x + offset->x;
+        corner->y = y + offset->y;
+        corner++;
+        offset++;
+    }
+#endif
 }

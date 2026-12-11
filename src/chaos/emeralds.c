@@ -218,8 +218,15 @@ void chaos_emerald_return_all(void)
 
     for (i = 0; i < EMERALD_SLOTS; i++) {
         task = chaos_emerald_slots[i];
+#if REGION <= REGION_JAPAN
         if (task != NULL && task->work->mode != EMERALD_SHRINK) {
             task->work->mode = EMERALD_RETURN;
         }
+#else
+        if (task != NULL && task->work != NULL &&
+            task->work->mode != EMERALD_SHRINK) {
+            task->work->mode = EMERALD_RETURN;
+        }
+#endif
     }
 }

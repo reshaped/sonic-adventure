@@ -22,7 +22,11 @@
 /* @hack type: declared an array, not the one NJS_ACTION it is, so SHC pools
  * its address and reads motion through it, MOV.L @(4,R2),R3 at 0x0c90de16;
  * declared as one, 19 of beach_crash_draw's 210 words differ */
+#if REGION <= REGION_JAPAN
 extern NJS_ACTION beach_crash_tails_action[];
+#else
+extern NJS_ACTION beach_crash_tails_action;
+#endif
 extern NJS_OBJECT beach_crash_wreck_object;
 
 enum beach_crash_mode {
@@ -107,11 +111,17 @@ void beach_crash_step(struct task *task)
         made->work->pos.z = work->pos.z;
         work->mode = CRASH_GONE;
         break;
+#if REGION <= REGION_JAPAN
     case CRASH_GONE:
         break;
+#endif
     case CRASH_CLEARED:
         beach_crash_draw(task);
         break;
+#if REGION > REGION_JAPAN
+    case CRASH_GONE:
+        break;
+#endif
     }
 }
 
@@ -129,9 +139,15 @@ static void beach_crash_draw(struct task *task)
     NJS_POINT3 ahead = {3.0F, 0.0F, 0.0F};
     Angle ang;
 
+#if REGION <= REGION_JAPAN
     if (VARS(work)->frame >= beach_crash_tails_action->motion->nbFrame - 1) {
         VARS(work)->frame = 0.0F;
     }
+#else
+    if (VARS(work)->frame >= beach_crash_tails_action.motion->nbFrame - 1) {
+        VARS(work)->frame = 0.0F;
+    }
+#endif
     TASK_TIMER(work)++;
     njSetTexture(&tails_texlist);
     njPushMatrix(NULL);
@@ -139,7 +155,11 @@ static void beach_crash_draw(struct task *task)
     TURN_VIA(njRotateZ, work->ang.z, ang);
     TURN_VIA(njRotateX, work->ang.x, ang);
     TURN_VIA(njRotateY, work->ang.y + TAILS_TURN, ang);
+#if REGION <= REGION_JAPAN
     draw_action(beach_crash_tails_action, VARS(work)->frame);
+#else
+    draw_action(&beach_crash_tails_action, VARS(work)->frame);
+#endif
     njPopMatrix(1);
     ahead.x = WRECK_AHEAD;
     ahead.y = 0.0F;

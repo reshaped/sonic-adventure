@@ -243,7 +243,7 @@ class Published(unittest.TestCase):
         the two, so that its check is of each image the spec holds. prskit stands in for build/prskit, and ev0001's
         script takes stage_flag from stga and ev0001_tally, a second name for its count. objects replace or add to the
         tree's GCC objects, by path."""
-        files = {'config/ev0001/symbols.txt': GAME_TREE['config/ev0001/symbols.txt'] + '0x0c900010  stage_flag\n',
+        files = {'config/jp/ev0001/symbols.txt': GAME_TREE['config/jp/ev0001/symbols.txt'] + '0x0c900010  stage_flag\n',
                  'config/imports.txt': (test_spec.PROVIDER
                                         + 'ev0001  stage_flag  stga  stage_flag  0x0c  the event plays on the beach\n'
                                         'ev0001  ev0001_tally  ev0001  ev0001_count  -  the count under a second '
@@ -392,7 +392,7 @@ class Published(unittest.TestCase):
         # MOVIE.BIN, none of the bounds MPVASEC_CheckSectionSeq reads
         for patched, problem in ((mock.patch.object(memory, 'STARTUP', ('stga',)),
                                   "stga: its startup's tables give no _B_BGN or _B_END"),
-                                 (mock.patch.object(publish, 'MOVIE', Path('config/stga')),
+                                 (mock.patch.object(publish, 'MOVIE', 'stga'),
                                   'stga: its link gives no bounds for PSGSFD00 or PSGSFD01, which '
                                   'MPVASEC_CheckSectionSeq reads')):
             with self.subTest(problem), self.linked(), patched, self.assertRaisesRegex(SystemExit, f'(?m): {problem}$'):

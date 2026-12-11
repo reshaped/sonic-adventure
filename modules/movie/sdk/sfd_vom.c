@@ -33,6 +33,11 @@ Sint32 SFVOM_ExecServer(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
 {
     Sint32 err;
 
+#if REGION > REGION_JAPAN
+    if (SFSET_GetCond(hn, SFD_COND_VIDEO) == 0) {
+        return 0;
+    }
+#endif
     sfvom_ChkTermFlg(hn);
     err = sfvom_OutputServer(hn);
     sfvom_ChkPrepFlg(hn);
@@ -40,6 +45,7 @@ Sint32 SFVOM_ExecServer(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
 }
 
 /* the output stage ends once its input buffer has ended */
+#if REGION <= REGION_JAPAN
 static void sfvom_ChkTermFlg(struct sfd_handle *hn)
 {
     struct sfd_trn *trn;
@@ -57,13 +63,48 @@ static void sfvom_ChkTermFlg(struct sfd_handle *hn)
         }
     }
 }
+#else
+static void sfvom_ChkTermFlg(struct sfd_handle *hn)
+{
+    struct sfd_trn *trn;
+    Sint32 bufno;
 
+    if (SFTRN_GetTermFlg(hn, SFD_TR_VIDEO_OUT) == TRUE) {
+        return;
+    }
+    trn = &hn->trntbl.trn[SFD_TR_VIDEO_OUT];
+    bufno = trn->ibuf;
+    if (SFBUF_GetTermFlg(hn, bufno) != TRUE) {
+        return;
+    }
+    if (!sfvom_IsTerm(hn)) {
+        return;
+    }
+    SFTRN_SetTermFlg(hn, SFD_TR_VIDEO_OUT, TRUE);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static Bool sfvom_IsTerm(struct sfd_handle *hn)
 {
     return TRUE;
 }
+#else
+/* the output stage has ended once the handle's time passes the end of its
+ * video */
+static Bool sfvom_IsTerm(struct sfd_handle *hn)
+{
+    /* @hack spelling: a test of SFTIM_IsVideoTerm that returns FALSE or TRUE,
+     * where returning its result would do */
+    if (!SFTIM_IsVideoTerm(hn)) {
+        return FALSE;
+    }
+    return TRUE;
+}
+#endif
 
 /* the output stage is ready once its input buffer is */
+#if REGION <= REGION_JAPAN
 static void sfvom_ChkPrepFlg(struct sfd_handle *hn)
 {
     struct sfd_trn *trn;
@@ -81,6 +122,26 @@ static void sfvom_ChkPrepFlg(struct sfd_handle *hn)
         }
     }
 }
+#else
+static void sfvom_ChkPrepFlg(struct sfd_handle *hn)
+{
+    struct sfd_trn *trn;
+    Sint32 bufno;
+
+    if (SFTRN_GetPrepFlg(hn, SFD_TR_VIDEO_OUT) == TRUE) {
+        return;
+    }
+    trn = &hn->trntbl.trn[SFD_TR_VIDEO_OUT];
+    bufno = trn->ibuf;
+    if (SFBUF_GetPrepFlg(hn, bufno) != TRUE) {
+        return;
+    }
+    if (!sfvom_IsPrepEnd(hn)) {
+        return;
+    }
+    SFTRN_SetPrepFlg(hn, SFD_TR_VIDEO_OUT, TRUE);
+}
+#endif
 
 static Bool sfvom_IsPrepEnd(struct sfd_handle *hn)
 {
@@ -137,10 +198,17 @@ Sint32 SFVOM_AddWrite(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
     return SFLIB_SetErr(hn, SFVOM_ERR_NOWRITE);
 }
 
+#if REGION <= REGION_JAPAN
 /* arg1 is a struct sfd_frm **. while the handle plays, store through it the
  * input buffer's next picture if that picture is due, and NULL otherwise.
  * returns 0, or the error of the buffer's read, after which *arg1 is as that
  * read left it */
+#else
+/* arg1 is a struct sfd_frm **. while the handle stands by or plays, store
+ * through it the input buffer's next picture if that picture is due, and NULL
+ * otherwise. returns 0, or the error of the buffer's read, after which *arg1 is
+ * as that read left it */
+#endif
 /* @hack redundant: register on hn, which puts hn in R14 and frm in R13 (MOV
  * R4,R14 at 0x8ced93fa, MOV R5,R13 at 0x8ced9406); without it, the two trade
  * and 11 of 36 words differ */
@@ -152,6 +220,7 @@ Sint32 SFVOM_GetRead(register struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
     struct sfd_trn *trn;
     Sint32 bufno;
 
+#if REGION <= REGION_JAPAN
     if (hn->stat == SFD_STAT_PLAY) {
         trn = &hn->trntbl.trn[SFD_TR_VIDEO_OUT];
         bufno = trn->ibuf;
@@ -161,10 +230,22 @@ Sint32 SFVOM_GetRead(register struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
             return 0;
         }
     }
+#else
+    if (hn->stat == SFD_STAT_STBY || hn->stat == SFD_STAT_PLAY) {
+        trn = &hn->trntbl.trn[SFD_TR_VIDEO_OUT];
+        bufno = trn->ibuf;
+        if ((err = SFBUF_VfrmGetRead(hn, bufno, (Sint32)frm)) != 0) {
+            return err;
+        } else if (sfvom_IsDispTime(hn, *frm)) {
+            return 0;
+        }
+    }
+#endif
     *frm = NULL;
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 /* TRUE when frm is due: always under SFD_COND_DISP_ALWAYS, and otherwise once
  * the handle's time has started and reaches frm's, or is SFTIM_NONE. FALSE
  * for a NULL frm */
@@ -192,6 +273,30 @@ static Bool sfvom_IsDispTime(struct sfd_handle *hn, struct sfd_frm *frm)
     }
     return SFD_IsDispTime(frm_time, frm_tunit, time, tunit);
 }
+#else
+/* TRUE when frm is due: always under SFD_COND_DISP_ALWAYS, and otherwise as
+ * SFTIM_IsExecTime judges frm's time, SFD_COND_DISP_DELAY ahead. FALSE for a
+ * NULL frm */
+static Bool sfvom_IsDispTime(struct sfd_handle *hn, struct sfd_frm *frm)
+{
+    Sint32 *cond;
+    Bool due;
+    Sint32 time;
+    Sint32 tunit;
+
+    if (frm == NULL) {
+        return FALSE;
+    }
+    cond = hn->cond;
+    if (cond[SFD_COND_DISP_ALWAYS] != 0) {
+        return TRUE;
+    }
+    time = frm->time;
+    tunit = frm->tunit;
+    SFTIM_IsExecTime(hn, time, tunit, &due, cond[SFD_COND_DISP_DELAY]);
+    return due;
+}
+#endif
 
 /* release arg1, the struct sfd_frm * SFVOM_GetRead stored, through the input
  * buffer. returns 0 or the buffer's error */

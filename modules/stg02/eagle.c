@@ -106,6 +106,9 @@ void windy_eagle_step(struct task *task)
             VARS(work)->steer_x = (motion->target.x - extra->from.x) * 0.5F;
             VARS(work)->steer_y = (motion->target.y - extra->from.y) * 0.5F;
             VARS(work)->steer_z = (motion->target.z - extra->from.z) * 0.5F;
+#if REGION > REGION_JAPAN
+            task->draw = windy_eagle_draw;
+#endif
             break;
         case EAGLE_FLY:
             if (!placement_editing(task)) {

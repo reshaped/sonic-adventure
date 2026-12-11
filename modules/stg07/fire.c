@@ -10,6 +10,9 @@
 #include "effect/panlight.h"
 #include "object/placement.h"
 #include "stg07/fire.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 /* a fire's work->mode. no code sets FIRE_OUT */
@@ -58,6 +61,9 @@ void ruin_fire_step(struct task *task)
         case FIRE_START:
             fire_glow_init(task);
             task->destructor = fire_destroy;
+#if REGION > REGION_JAPAN
+            task->draw = fire_glow_draw;
+#endif
             work->mode = FIRE_BURN;
             break;
         case FIRE_BURN:
@@ -84,13 +90,23 @@ static void fire_destroy(struct task *task)
 {
 }
 
+#if REGION <= REGION_JAPAN
 /* draw the glow at the fire with fog off, added to what's behind it in a
  * dim amber */
+#else
+/* draw the glow at the fire with fog off, added to what's behind it in a
+ * dim amber, on a frame's first step */
+#endif
 static void fire_glow_draw(struct task *task)
 {
     struct task_work *work = task->work;
     NJS_ARGB color;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     njSetTexture(&panlight_texlist);
     color.a = -1.0F;
     color.r = 0.14F;

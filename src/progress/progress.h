@@ -276,6 +276,28 @@ struct story_section;
 #define FLAG_AMY_RAFT 341
 #define FLAG_E102_RAFT 409
 #define FLAG_BIG_RAFT 468
+#if REGION > REGION_JAPAN
+/* three more flags for each character, which story_complete sets with its
+ * train, boat and raft flags */
+#define FLAG_SONIC_UNK_183 183
+#define FLAG_SONIC_UNK_184 184
+#define FLAG_SONIC_UNK_185 185
+#define FLAG_TAILS_UNK_238 238
+#define FLAG_TAILS_UNK_239 239
+#define FLAG_TAILS_UNK_240 240
+#define FLAG_KNUCKLES_UNK_295 295
+#define FLAG_KNUCKLES_UNK_296 296
+#define FLAG_KNUCKLES_UNK_297 297
+#define FLAG_AMY_UNK_347 347
+#define FLAG_AMY_UNK_348 348
+#define FLAG_AMY_UNK_349 349
+#define FLAG_E102_UNK_418 418
+#define FLAG_E102_UNK_419 419
+#define FLAG_E102_UNK_420 420
+#define FLAG_BIG_UNK_474 474
+#define FLAG_BIG_UNK_475 475
+#define FLAG_BIG_UNK_476 476
+#endif
 /* set once Amy's score at the Egg Carrier's Hedgehog Hammer reaches
  * Eggman's best */
 #define FLAG_AMY_HAMMER_WON 331
@@ -322,10 +344,16 @@ extern struct story_record story_records[CHARACTER_COUNT];
 /* a byte for each character, which save_store and save_load carry */
 extern Uint8 dat_8c7a2718[CHARACTER_COUNT];
 extern Sint8 events_played[EVENT_COUNT];
+#if REGION <= REGION_JAPAN
 /* only progress.c uses the next eight. they stay extern because bss
  * follows each name's first declaration: as statics, they would move past
  * story_steps, story_ended and story_event_delay */
 extern Uint8 dat_8c7a2920[512];
+#else
+/* only progress.c uses the next seven. they stay extern because bss
+ * follows each name's first declaration: as statics, they would move past
+ * story_steps, story_ended and story_event_delay */
+#endif
 extern Uint8 dat_8c7a2b20[512];
 extern Uint8 dat_8c7a2d20[16];
 extern Uint8 dat_8c7a2d30[512];

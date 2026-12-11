@@ -221,7 +221,9 @@ static void explosion_draw(struct task *task)
     struct blast_params *params = &explosion->params;
     Float scale;
     int i;
+#if REGION <= REGION_JAPAN
     Angle ang;
+#endif
 
     njSetTexture(erobo_textures);
     scale = explosion->size * BALL_SCALE;
@@ -248,7 +250,11 @@ static void explosion_draw(struct task *task)
     for (i = 0; i < RINGS; i++) {
         njPushMatrix(NULL);
         njTranslate(NULL, 0.0F, explosion->rings[i].height, 0.0F);
+#if REGION <= REGION_JAPAN
         TURN_VIA(njRotateY, explosion->rings[i].ang, ang);
+#else
+        TURN(njRotateY, explosion->rings[i].ang);
+#endif
         njScale(NULL, 1.0F, explosion->ring_scale, 1.0F);
         draw_tree((NJS_OBJECT *)(erobo_models + ring_models[i].object));
         njPopMatrix(1);
@@ -261,7 +267,11 @@ static void explosion_draw(struct task *task)
     for (i = 0; i < RINGS; i++) {
         njPushMatrix(NULL);
         njTranslate(NULL, 0.0F, explosion->rings[i].height, 0.0F);
+#if REGION <= REGION_JAPAN
         TURN_VIA(njRotateY, -explosion->rings[i].ang, ang);
+#else
+        TURN(njRotateY, -explosion->rings[i].ang);
+#endif
         njScale(NULL, 1.0F, explosion->ring_scale, 1.0F);
         draw_tree((NJS_OBJECT *)(erobo_models + ring_models[i].object));
         njPopMatrix(1);

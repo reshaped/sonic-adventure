@@ -167,8 +167,13 @@ void grave_step(struct task *task)
             TURN_VIA(njRotateZ, work->ang.z, ang);
             TURN_VIA(njRotateX, work->ang.x, ang);
             TURN_VIA(njRotateY, work->ang.y, ang);
+#if REGION <= REGION_JAPAN
             scale = work->scl.x + 1.0F;
             njScale(NULL, scale, scale, scale);
+#else
+            njScale(NULL, work->scl.x + 1.0F, work->scl.x + 1.0F,
+                    work->scl.x + 1.0F);
+#endif
             njTranslate(NULL, stone->pos[0], stone->pos[1], stone->pos[2]);
             TURN_VIA(njRotateZ, stone->ang[2], ang);
             TURN_VIA(njRotateX, stone->ang[0], ang);

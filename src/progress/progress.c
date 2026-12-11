@@ -196,10 +196,17 @@ static struct clear_flag tails_clear_flags[] = {
     {STAGE_SUNABOARD, FLAG_TAILS_CLEAR_SAND_BOARD},
     {STAGE_CHAOS4, FLAG_TAILS_CLEAR_CHAOS4},
     {STAGE_EGGMOBILE1, FLAG_TAILS_CLEAR_EGGMOBILE1},
+#if REGION <= REGION_JAPAN
     /* @bug logic: clearing the Egg Walker sets no flag. Tails fights it in
      * STAGE_EGGMOBILE2, but this row pairs its flag with STAGE_EGGMOBILE3 (22
      * and 232 at 0x8c1d6634) */
     {STAGE_EGGMOBILE3, FLAG_TAILS_CLEAR_EGGMOBILE2},
+#else
+    /* Tails fights the Egg Walker in STAGE_EGGMOBILE2. Japan's row paired
+     * its flag with STAGE_EGGMOBILE3 (22 and 232 at 0x8c1d6634), so clearing
+     * it set no flag; US 1.005 pairs it with STAGE_EGGMOBILE2 */
+    {STAGE_EGGMOBILE2, FLAG_TAILS_CLEAR_EGGMOBILE2},
+#endif
     {STAGE_SHOOTING1, FLAG_TAILS_CLEAR_SHOOTING1},
     {STAGE_SHOOTING2, FLAG_TAILS_CLEAR_SHOOTING2},
     {STAGE_BEACH, FLAG_TAILS_CLEAR_BEACH},
@@ -291,7 +298,9 @@ Uint8 event_flags[FLAG_COUNT];
 struct story_record story_records[CHARACTER_COUNT];
 Uint8 dat_8c7a2718[CHARACTER_COUNT];
 Sint8 events_played[EVENT_COUNT];
+#if REGION <= REGION_JAPAN
 Uint8 dat_8c7a2920[512];
+#endif
 Uint8 dat_8c7a2b20[512];
 Uint8 dat_8c7a2d20[16];
 Uint8 dat_8c7a2d30[512];
@@ -387,6 +396,7 @@ void story_set_character(int character)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void story_set_next_stage(int section)
 {
     struct story_record *record;
@@ -422,6 +432,77 @@ void story_set_next_stage(int section)
     }
     battle_rival = -1;
 }
+#else
+void story_set_next_stage(int section)
+{
+    struct story_record *record;
+    struct story_section *first;
+    Uint8 *flags;
+
+    if (!story_is_enabled()) {
+        return;
+    }
+    if (story_table == NULL) {
+        return;
+    }
+    if (!(record = player_record)->seq && !record->section) {
+        first = &story_table[record->section];
+        stage_set_entrance(first->entrance);
+        stage_set_stage_act(first->stage, first->act);
+        /* @bug logic: the store leaves first->stage unshifted (MOV.W
+         * R0,@(8,R3) at 0x8c095194). until story_save stores the stage and
+         * act, the record reads back as stage 0 and act first->stage */
+        player_record->stage_act = first->stage;
+        player_record->entrance = first->entrance;
+        player_record->wait_at = stage_get_stage_act();
+    } else if (record->section < 0) {
+        if (story_character == STORY_LAST) {
+            last_story_restart();
+        } else {
+            stage_set_entrance(0);
+            stage_set_stage_act(STAGE_STATION_SQUARE, STATION_SQUARE_STATION);
+        }
+    } else {
+        stage_set_stage_act(record->stage_act >> 8, record->stage_act);
+        stage_set_entrance(player_record->entrance);
+    }
+    battle_rival = -1;
+    flags = event_flags;
+    /* a Sonic who came into the sewers but hasn't left them, with the light
+     * shoes, starts there again. so does an E102 with the booster who hasn't
+     * taken the Egg Carrier's egg lift, inside the Egg Carrier */
+    if (get_character() == CHARACTER_SONIC &&
+        flags[FLAG_SONIC_SS_ENTRANCE_SEWER] == 1 &&
+        flags[FLAG_SONIC_SS_EXIT_SEWER] == 0 &&
+        flags[FLAG_SONIC_LIGHT_SHOES] == 1) {
+        stage_set_entrance(0);
+        stage_set_stage_act(STAGE_STATION_SQUARE, STATION_SQUARE_GESUI);
+    }
+    if (get_character() == CHARACTER_E102) {
+        /* @hack redundant: the flags' address held as an int, which SHC
+         * does not fold back into flags, so the E102 flags are read through
+         * a copy of it (mov r14,r4 at 0x8c08ffea), and three never-run tests
+         * that weigh flags and the copy as US does; without them, 38 of 182
+         * words differ */
+        int address = (int)flags;
+
+        /* @hack redundant: the three never-run tests the tag above counts */
+        if (0U) {
+            if (flags) {
+            }
+            if (flags) {
+            }
+            if (address) {
+            }
+        }
+        if (((Uint8 *)address)[FLAG_E102_EC_EGG_LIFT] == 0 &&
+            ((Uint8 *)address)[FLAG_E102_BOOSTER] == 1) {
+            stage_set_entrance(0);
+            stage_set_stage_act(STAGE_EGG_CARRIER_INSIDE, 0);
+        }
+    }
+}
+#endif
 
 void story_start_act(void)
 {
@@ -504,9 +585,11 @@ void story_step(void)
     if (bitmap_pages_active()) {
         return;
     }
+#if REGION <= REGION_JAPAN
     if (event_in_control()) {
         return;
     }
+#endif
     /* @hack redundant: the store of STORY_NO_WAIT in an else, which puts it
      * through R3 (0x8c095442, 0x8c095444); without it, the store goes through
      * R2 and 2 of 181 words differ */
@@ -993,6 +1076,7 @@ static void story_fade_out_step(struct task *task)
  * and its _TRAIN, _BOAT, _RAFT and _UNK_ flags. Knuckles and Big also set
  * their _EC_SINK flags. FLAG_ALL_CLEAR follows once all six stories have
  * ended. the last story sets none of them */
+#if REGION <= REGION_JAPAN
 static void story_complete(void)
 {
     if (story_character == STORY_LAST) {
@@ -1055,6 +1139,88 @@ static void story_complete(void)
         }
     }
 }
+#else
+static void story_complete(void)
+{
+    if (story_character == STORY_LAST) {
+        return;
+    }
+    switch (story_character) {
+    case CHARACTER_SONIC:
+        event_flags[FLAG_CLEAR_SONIC] = 1;
+        event_flags[FLAG_SONIC_TRAIN] = 1;
+        event_flags[FLAG_SONIC_BOAT] = 1;
+        event_flags[FLAG_SONIC_RAFT] = 1;
+        event_flags[FLAG_SONIC_UNK_82] = 1;
+        event_flags[FLAG_SONIC_UNK_183] = 1;
+        event_flags[FLAG_SONIC_UNK_184] = 1;
+        event_flags[FLAG_SONIC_UNK_185] = 1;
+        break;
+    case CHARACTER_TAILS:
+        event_flags[FLAG_CLEAR_TAILS] = 1;
+        event_flags[FLAG_TAILS_TRAIN] = 1;
+        event_flags[FLAG_TAILS_BOAT] = 1;
+        event_flags[FLAG_TAILS_RAFT] = 1;
+        event_flags[FLAG_TAILS_UNK_83] = 1;
+        event_flags[FLAG_TAILS_UNK_238] = 1;
+        event_flags[FLAG_TAILS_UNK_239] = 1;
+        event_flags[FLAG_TAILS_UNK_240] = 1;
+        break;
+    case CHARACTER_KNUCKLES:
+        event_flags[FLAG_KNUCKLES_EC_SINK] = 1;
+        event_flags[FLAG_CLEAR_KNUCKLES] = 1;
+        event_flags[FLAG_KNUCKLES_TRAIN] = 1;
+        event_flags[FLAG_KNUCKLES_BOAT] = 1;
+        event_flags[FLAG_KNUCKLES_RAFT] = 1;
+        event_flags[FLAG_KNUCKLES_UNK_84] = 1;
+        event_flags[FLAG_KNUCKLES_UNK_295] = 1;
+        event_flags[FLAG_KNUCKLES_UNK_296] = 1;
+        event_flags[FLAG_KNUCKLES_UNK_297] = 1;
+        break;
+    case CHARACTER_AMY:
+        event_flags[FLAG_CLEAR_AMY] = 1;
+        event_flags[FLAG_AMY_TRAIN] = 1;
+        event_flags[FLAG_AMY_BOAT] = 1;
+        event_flags[FLAG_AMY_RAFT] = 1;
+        event_flags[FLAG_AMY_UNK_85] = 1;
+        event_flags[FLAG_AMY_UNK_347] = 1;
+        event_flags[FLAG_AMY_UNK_348] = 1;
+        event_flags[FLAG_AMY_UNK_349] = 1;
+        break;
+    case CHARACTER_BIG:
+        event_flags[FLAG_BIG_EC_SINK] = 1;
+        event_flags[FLAG_CLEAR_BIG] = 1;
+        event_flags[FLAG_BIG_TRAIN] = 1;
+        event_flags[FLAG_BIG_BOAT] = 1;
+        event_flags[FLAG_BIG_RAFT] = 1;
+        event_flags[FLAG_BIG_UNK_87] = 1;
+        event_flags[FLAG_BIG_UNK_474] = 1;
+        event_flags[FLAG_BIG_UNK_475] = 1;
+        event_flags[FLAG_BIG_UNK_476] = 1;
+        break;
+    case CHARACTER_E102:
+        event_flags[FLAG_CLEAR_E102] = 1;
+        event_flags[FLAG_E102_TRAIN] = 1;
+        event_flags[FLAG_E102_BOAT] = 1;
+        event_flags[FLAG_E102_RAFT] = 1;
+        event_flags[FLAG_E102_UNK_86] = 1;
+        event_flags[FLAG_E102_UNK_418] = 1;
+        event_flags[FLAG_E102_UNK_419] = 1;
+        event_flags[FLAG_E102_UNK_420] = 1;
+        break;
+    }
+    if (!event_flag_check(FLAG_ALL_CLEAR)) {
+        if (event_flag_check(FLAG_CLEAR_SONIC) &&
+            event_flag_check(FLAG_CLEAR_TAILS) &&
+            event_flag_check(FLAG_CLEAR_KNUCKLES) &&
+            event_flag_check(FLAG_CLEAR_AMY) &&
+            event_flag_check(FLAG_CLEAR_BIG) &&
+            event_flag_check(FLAG_CLEAR_E102)) {
+            event_flags[FLAG_ALL_CLEAR] = 1;
+        }
+    }
+}
+#endif
 
 /* start the last story over at its first section, and mark
  * last_story_events unplayed so they play again */

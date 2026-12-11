@@ -25,6 +25,9 @@
 #include "save/card.h"
 #include "sound/sound.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/util.h"
@@ -94,10 +97,19 @@ extern NJS_SPRITE card_menu_sprite;
 extern NJS_POINT3 card_cursor_positions[CARD_SLOTS];
 extern NJS_TEXLIST card_message_texlist;
 extern NJS_SPRITE card_message_sprite;
+#if REGION <= REGION_JAPAN
 /* by message: its offset from MESSAGE_X, and the one or two textures it
  * draws, the second -1 for none */
 extern Float card_message_offsets[];
 extern Sint32 card_message_parts[][2];
+#else
+/* the messages the panel and the notice show */
+#define CARD_MESSAGES 6
+/* by language and message: the message's offset from MESSAGE_X */
+extern Float card_message_offsets[TEXT_LANGUAGES][CARD_MESSAGES];
+/* by message: the one or two textures it draws, the second -1 for none */
+extern Sint32 card_message_parts[CARD_MESSAGES][2];
+#endif
 
 struct card_menu card_menu;
 /* 4 bytes between card_menu and card_menu_cursor_steps, which no code
@@ -666,6 +678,10 @@ static void card_menu_panel_step(struct task *task)
     case PART_HIDDEN:
         if (card_menu.open) {
             work->mode++;
+#if REGION > REGION_JAPAN
+            camera_set_perspective(NJM_DEG_ANG(80));
+            garden_camera_fov_held = TRUE;
+#endif
         }
         break;
     case PART_FADING_IN:
@@ -683,6 +699,9 @@ static void card_menu_panel_step(struct task *task)
     case PART_FADING_OUT:
         work->scl.z -= 0.05F;
         if (work->scl.z < 0.0F) {
+#if REGION > REGION_JAPAN
+            garden_camera_fov_held = FALSE;
+#endif
             task_kill(task);
         }
         break;
@@ -713,7 +732,12 @@ static void card_menu_panel_step(struct task *task)
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
         njPopMatrix(1);
         message = card_menu.message;
+#if REGION <= REGION_JAPAN
         card_message_sprite.p.x = card_message_offsets[message] + MESSAGE_X;
+#else
+        card_message_sprite.p.x =
+            card_message_offsets[text_language][message] + MESSAGE_X;
+#endif
         card_message_sprite.p.y = MESSAGE_Y;
         card_message_sprite.sx = 1.5F;
         card_message_sprite.sy = scale * 1.5F;
@@ -738,6 +762,10 @@ static void notice_step(struct task *task)
     case PART_HIDDEN:
         work->mode++;
         sound_play(SE_CARD_NOTICE, 0, 0, 0);
+#if REGION > REGION_JAPAN
+        camera_set_perspective(NJM_DEG_ANG(80));
+        garden_camera_fov_held = TRUE;
+#endif
         break;
     case PART_FADING_IN:
         work->scl.z += 0.05F;
@@ -754,6 +782,9 @@ static void notice_step(struct task *task)
     case PART_FADING_OUT:
         work->scl.z -= 0.05F;
         if (work->scl.z < 0.0F) {
+#if REGION > REGION_JAPAN
+            garden_camera_fov_held = FALSE;
+#endif
             task_kill(task);
         }
         break;
@@ -774,7 +805,12 @@ static void notice_step(struct task *task)
         njPopMatrix(1);
         /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
         message = work->submode;
+#if REGION <= REGION_JAPAN
         card_message_sprite.p.x = card_message_offsets[message] + MESSAGE_X;
+#else
+        card_message_sprite.p.x =
+            card_message_offsets[text_language][message] + MESSAGE_X;
+#endif
         card_message_sprite.p.y = MESSAGE_Y;
         card_message_sprite.sx = 1.5F;
         card_message_sprite.sy = scale * 1.5F;
@@ -948,6 +984,9 @@ static void preview_setup(struct task *task)
     work->ang.z = 0;
     chao->spin = 0;
     chao->unk_080 = 0;
+#if REGION > REGION_JAPAN
+    chao->unk_084 = 0;
+#endif
     chao->v_pos = chao->record->v_pos;
     chao->h_pos = chao->record->h_pos;
     chao->growth = chao->record->growth;

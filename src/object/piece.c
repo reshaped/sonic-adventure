@@ -1,6 +1,11 @@
+#if REGION <= REGION_JAPAN
 /* O EME P, a place where a piece of the master emerald can lie for
  * Knuckles to find, and the piece as he takes it. also the sprite that
  * blinks over a target */
+#else
+/* O EME P, a place where a piece of the master emerald can lie for
+ * Knuckles to find, and the piece as he takes it */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <stdlib.h>
@@ -74,6 +79,7 @@ struct glint_vars {
     Float frame;
 };
 
+#if REGION <= REGION_JAPAN
 /* the blink's vars: the phase of its blinking, which gains blink_speed a
  * step */
 struct blink_vars {
@@ -83,10 +89,20 @@ struct blink_vars {
 #define VARS(work) ((struct piece_vars *)&(work)->vars)
 #define GLINT(work) ((struct glint_vars *)&(work)->vars)
 #define BLINK(work) ((struct blink_vars *)&(work)->vars)
+#else
+#define VARS(work) ((struct piece_vars *)&(work)->vars)
+#define GLINT(work) ((struct glint_vars *)&(work)->vars)
+#endif
 
+#if REGION <= REGION_JAPAN
 static void piece_step(struct task *task);
 static void piece_destroy(struct task *task);
 static void blink_draw(struct task *task);
+#else
+static void piece_draw_task(struct task *task);
+static void piece_step(struct task *task);
+static void piece_destroy(struct task *task);
+#endif
 
 static NJS_TEXNAME eme_kiran_textures[] = {
     {TEXT_1, 0, 0},
@@ -115,6 +131,7 @@ static NJS_POINT3COL piece_marker = {
 #include "object/piece/piece_marker.inc"
 };
 
+#if REGION <= REGION_JAPAN
 /* the blink is EFF_REGULAR's hit texture cut in two: the top, and the
  * bottom, which drops away from it a notch at a time */
 static NJS_TEXLIST blink_texlist = {
@@ -159,6 +176,7 @@ static Float blink_green = 0.0F;
 static Float blink_blue = 0.0F;
 #endif
 
+#endif
 /* a glint draws at the scale in its scl.x, frames 1 to 3 on its first
  * three steps. its fourth step kills it */
 static void piece_glint_step(struct task *task)
@@ -166,6 +184,7 @@ static void piece_glint_step(struct task *task)
     struct task_work *work = task->work;
     Float scale;
 
+#if REGION <= REGION_JAPAN
     if ((GLINT(work)->frame += 16.0F / 15.0F) >= 4.0F) {
         task_kill(task);
 #ifdef NONMATCHING
@@ -175,6 +194,16 @@ static void piece_glint_step(struct task *task)
         return;
 #endif
     }
+#else
+    task->draw = piece_glint_step;
+    if (!stage_paused()) {
+        GLINT(work)->frame += 16.0F / 15.0F;
+    }
+    if (GLINT(work)->frame >= 4.0F) {
+        task_kill(task);
+        return;
+    }
+#endif
     draw_set_material(0.5F, 1.0F, 1.0F, 1.0F);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
@@ -183,17 +212,25 @@ static void piece_glint_step(struct task *task)
     njTranslateV(NULL, &work->pos);
     scale = work->scl.x;
     njScale(NULL, scale, scale, scale);
+#if REGION <= REGION_JAPAN
     /* @bug memory: on its fourth step the glint's frame is 4.27, so
      * after task_kill it draws texanim 4 of piece_glint_texanims' four,
      * which reads piece_glint_sprite's bytes (FTRC at 0x8c05e444,
      * njDrawSprite3D at 0x8c05e44a) */
+#endif
     njDrawSprite3D(&piece_glint_sprite, (Uint32)GLINT(work)->frame,
                    NJD_SPRITE_ALPHA | NJD_SPRITE_SCALE | NJD_SPRITE_COLOR);
     njPopMatrix(1);
     draw_set_material(1.0F, 1.0F, 1.0F, 1.0F);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_BOTHSRCALPHA);
+#if REGION <= REGION_JAPAN
     placement_try_leave(task);
+#else
+    if (!stage_paused()) {
+        placement_try_leave(task);
+    }
+#endif
 }
 
 #ifdef NONMATCHING
@@ -265,17 +302,42 @@ static void piece_draw(NJS_POINT3 *pos, Angle *ang)
     texture_set_regular();
     njPushMatrix(NULL);
     njTranslateV(NULL, pos);
+#if REGION <= REGION_JAPAN
     /* TURN reads its angle once to test it and again to rotate by it, so
      * the add runs twice. the spin advances 0x200 a draw, or 0x100 when the
      * first add leaves it at 0, which skips the turn */
     TURN(njRotateY, *ang += 0x100);
+#else
+    if (!stage_paused()) {
+        *ang += 0x100;
+    }
+    TURN(njRotateY, *ang);
+    /* @hack redundant: a turn that never runs and a draw of the piece that
+     * never runs. together they deal ang and i R12, njScale R11 and
+     * njSimpleDrawObject R13 (US 0x8c05b3c0 on); without the turn, 12 of 275
+     * words differ, without the draw 16 */
+    if (0) {
+        TURN(njRotateY, *ang);
+    }
+#endif
     njScale(NULL, 2.0F, 2.0F, 2.0F);
     draw_attr_save();
     draw_attr_clear(0, NJD_FLAG_IGNORE_SPECULAR);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: piece assigned inside the call, which loads
      * emerald_piece_object's address into R14 and njSimpleDrawObject's into
      * R13 (0x8c05e530, 0x8c05e532); assigned apart, the two trade and 2 of
      * 271 words differ */
+#else
+    /* @hack redundant: a draw of the piece that never runs. without it,
+     * piece_draw (0x8c05b3c0) no longer matches; count unmeasured */
+    if (0) {
+        njSimpleDrawObject(piece);
+    }
+    /* @hack spelling: piece assigned inside the call, which loads
+     * emerald_piece_object's address into R14 (0x8c05b43c); assigned apart,
+     * 12 of 275 words differ */
+#endif
     njSimpleDrawObject(piece = &emerald_piece_object);
     draw_attr_restore();
     draw_set_material(0.2F, 1.0F, 1.0F, 1.0F);
@@ -291,6 +353,7 @@ static void piece_draw(NJS_POINT3 *pos, Angle *ang)
     piece->model->mats->diffuse.argb.a = 204;
     draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     if (rand() * RAND_SCALE < 0.1F) {
         if ((task = task_create(TASK_WORK, 6, piece_glint_step)) != NULL) {
             way = RANDOM_ANGLE();
@@ -310,6 +373,27 @@ static void piece_draw(NJS_POINT3 *pos, Angle *ang)
             task->work->scl.x = RANDOM(0.5F, 1.0F);
         }
     }
+#else
+    if (!stage_paused() && rand() * RAND_SCALE < 0.1F) {
+        if ((task = task_create(TASK_WORK, 6, piece_glint_step)) != NULL) {
+            way = RANDOM_ANGLE();
+            offset.x = njCos(way) * 5.0F;
+            offset.y = RANDOM(1.0F, 6.0F);
+            offset.z = njSin(way) * 5.0F;
+            dx = camera_work->pos.x - pos->x;
+            dz = camera_work->pos.z - pos->z;
+            if ((dx * offset.x) + (dz * offset.z) < 0.0F) {
+                offset.x *= -1.0F;
+                offset.z *= -1.0F;
+            }
+            task->work->pos = *pos;
+            task->work->pos.x += offset.x;
+            task->work->pos.y += offset.y;
+            task->work->pos.z += offset.z;
+            task->work->scl.x = RANDOM(0.5F, 1.0F);
+        }
+    }
+#endif
 }
 
 static void piece_draw_marker(NJS_POINT3 *pos)
@@ -341,6 +425,13 @@ void piece_start(struct task *task)
     task->step = piece_step;
 }
 
+#if REGION > REGION_JAPAN
+static void piece_draw_task(struct task *task)
+{
+    piece_draw(&task->work->pos, &task->work->ang.y);
+}
+
+#endif
 /* Knuckles takes the piece as DIG_REACH and TAKE_REACH say. a buried piece
  * isn't drawn. the place ends once its piece is taken, or when the piece
  * isn't one Knuckles has yet to take. it ends too when there is no player
@@ -356,6 +447,7 @@ static void piece_step(struct task *task)
         return;
     }
     if (edit_mode != 0) {
+#if REGION <= REGION_JAPAN
         if (!(++TASK_TIMER(work) & 16) ||
             ((Uint8)PIECE_ID(work) >= PIECE_ID_FIRST &&
              (Uint8)PIECE_ID(work) <= PIECE_ID_LAST &&
@@ -365,6 +457,32 @@ static void piece_step(struct task *task)
                 piece_draw_marker(&work->pos);
             }
         }
+#else
+        if ((++TASK_TIMER(work) & 16) &&
+            ((Uint8)PIECE_ID(work) < PIECE_ID_FIRST ||
+             (Uint8)PIECE_ID(work) > PIECE_ID_LAST ||
+             PIECE_KIND(work) > PIECE_MARK)) {
+            task->draw = NULL;
+            return;
+        }
+        piece_draw(&work->pos, &work->ang.y);
+        /* @hack redundant: the store of the draw made again around it in
+         * blocks that never run, which loads piece_draw_task's address into
+         * R2 (0x8c05b790); without the first, 8 of 198 words differ, and
+         * without the second, 6 */
+        if (0) {
+            task->draw = piece_draw_task;
+        }
+        task->draw = piece_draw_task;
+        /* @hack redundant: the second store that never runs, which the tag
+         * above counts */
+        if (0) {
+            task->draw = piece_draw_task;
+        }
+        if (PIECE_KIND(work) == PIECE_MARK) {
+            piece_draw_marker(&work->pos);
+        }
+#endif
         return;
     } else if (get_character() != CHARACTER_KNUCKLES || player == NULL ||
                !knuckles_find_piece(PIECE_ID(work), &work->pos)) {
@@ -387,9 +505,18 @@ static void piece_step(struct task *task)
             return;
         }
     }
+#if REGION <= REGION_JAPAN
     if ((PIECE_ID(work) & 0xf0) != PIECE_BURIED) {
         piece_draw(&work->pos, &work->ang.y);
     }
+#else
+    if ((PIECE_ID(work) & 0xf0) != PIECE_BURIED) {
+        piece_draw(&work->pos, &work->ang.y);
+        task->draw = piece_draw_task;
+    } else {
+        task->draw = NULL;
+    }
+#endif
 }
 
 static void piece_destroy(struct task *task)
@@ -462,6 +589,7 @@ void piece_taken_step(struct task *task)
     piece_draw(&work->pos, &work->ang.y);
 }
 
+#if REGION <= REGION_JAPAN
 /* the blink faces the camera at a scale that keeps its size on the screen,
  * and draws only at a depth between 1 and 500. its top is red while
  * |sin(phase)| is at least 0.5, and yellow otherwise. its bottom is yellow.
@@ -526,3 +654,5 @@ void target_blink_start(struct task *task)
     task->step = blink_step;
     task->draw = blink_draw;
 }
+
+#endif

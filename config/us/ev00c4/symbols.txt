@@ -1,0 +1,81 @@
+# EV00C4.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev00c4_head
+0x0cb80020  ev00c4_script
+0x0cb80720  event_scanlines_create
+0x0cb80772  event_scanlines_kill
+0x0cb8078e  event_scanlines_init
+0x0cb8079c  event_scanlines_step
+0x0cb807a4  event_scanlines_draw_lines
+0x0cb80878  event_scanlines_draw
+0x0cb808e0  event_scanlines_destroy
+0x0cb80920  event_sound_destroy
+0x0cb80930  event_sound_step
+0x0cb809d2  event_sound_hold
+0x0cb80a32  event_sound_move_volume
+0x0cb80a58  event_sound_move_pan
+0x0cb80a7e  event_sound_move_pitch
+0x0cb80b00  event_sound_init
+0x0cb80b28  event_sound_stop_all
+0x0cb80b86  event_sound_start
+0x0cb80bc6  event_sound_stop
+0x0cb80c06  event_sound_fade_volume
+0x0cb80c60  event_sound_fade_pan
+0x0cb80c8c  event_sound_fade_pitch
+0x0cb80cb8  event_sound_play
+# retarget: unplaced, the database has no exact address for it (weak); it lies in events/ev00c4/script.c:C at +0x0: 0x0cb80bd0  ev00c4_fall_keys
+# retarget: unplaced, the database has no exact address for it (weak); it lies in events/ev00c4/script.c:C at +0x350: 0x0cb80f20  ev00c4_fall
+0x0cb81120  event_scanlines_width
+0x0cb81124  event_scanlines_height
+0x0cb81168  ev00c4_textures
+0x0cb85280  dat_0cb850a8
+0x0cb85750  ev00c4_e102_motion
+0x0cb8575c  ev00c4_e102_action
+0x0cb85764  event_scanlines
+0x0cb85768  event_scanlines_row
+0x0cb8576c  event_sound_count
+0x0cb85770  event_sounds
+0x0cb85774  event_sound_next
+#
+# retarget: names another image defines, pinned where this image's own bytes bind them
+0x8c10ea9c  _divls  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c10ca5c
+0x8c42ef48  e102_object  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c42cc34
+0x8c439860  e102_slide_stand_action  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c43754c
+0x8c43861c  e102_slide_stop_action  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c436308
+0x8c435df8  e102_stand_action  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c433ae4
+0x8c425768  e102_texlist  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c423454
+0x8c04c100  event_camera_release  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04a840
+0x8c04c8c2  event_camera_set_ang  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04b002
+0x8c04c8de  event_camera_set_pos  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04b01e
+0x8c04c01a  event_camera_take  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04a75a
+0x8c04ba28  event_clear_motions  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04a168
+0x8c04b660  event_get_player  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049da0
+0x8c04b568  event_message_close  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049ca8
+0x8c04b440  event_message_wait  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049b80
+0x8c04aada  event_pads_off  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04921a
+0x8c04aad4  event_pads_on  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049214
+0x8c04b9e0  event_play_action  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04a120
+0x8c04bbc6  event_play_pad  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04a306
+0x8c04b940  event_reset_player  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04a080
+0x8c04b800  event_set_ang  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049f40
+0x8c04b79a  event_set_pos  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049eda
+0x8c04aae0  event_take_control  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049220
+0x8c04ccb4  event_voice_play  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c04b3f4
+0x8c04b320  event_wait  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049a60
+0x8c099da0  heap_alloc  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c098a80
+0x8c099e2c  heap_calloc  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c098b0c
+0x8c099e62  heap_free  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c098b42
+0x8c6431fc  njDrawLine2D  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c63e1d4
+0x8c094c70  sound_load_file  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c0939b0
+0x8c0955f0  sound_play_for  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c094330
+0x8c095904  sound_set_pan  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c094644
+0x8c095948  sound_set_pitch  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c094688
+0x8c0958c0  sound_set_volume  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c094600
+0x8c095890  sound_stop_id  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c0945d0
+0x8c10a666  stream_request_music  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c107ac6
+0x8c09984e  task_create  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c09852e
+0x8c099aa6  task_kill  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c098786
+0x8c75761c  text_language  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c754bfc
+0x8c09ae8a  thread_get_data  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c099d2a
+0x8c10cc4c  vibration_start  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c109eac

@@ -14,16 +14,25 @@ SYE_G2_ERR syG2DmaReset(struct g2_dma_channel *channel)
 {
     volatile Uint32 *words;
 
+#if REGION > REGION_JAPAN
+    sygG2WrkPtr->channels[channel->type].type = channel->type;
+#endif
     sygG2WrkPtr->channels[channel->type].open = false;
     sygG2WrkPtr->channels[channel->type].busy = false;
     sygG2WrkPtr->channels[channel->type].ended = false;
+#if REGION <= REGION_JAPAN
     sygG2WrkPtr->channels[channel->type].type = channel->type;
+#endif
     sygG2WrkPtr->channels[channel->type].g2_address = 0;
     sygG2WrkPtr->channels[channel->type].root_bus_address = 0;
     sygG2WrkPtr->channels[channel->type].length = 0;
     sygG2WrkPtr->channels[channel->type].direction = 0;
     sygG2WrkPtr->channels[channel->type].flags = 0;
+#if REGION <= REGION_JAPAN
     sygG2WrkPtr->channels[channel->type].unk_1c = 3;
+#else
+    sygG2WrkPtr->channels[channel->type].unk_18 = 3;
+#endif
     sygG2WrkPtr->channels[channel->type].callback = NULL;
     sygG2WrkPtr->channels[channel->type].callback_arg = NULL;
     /* @hack type: the channel's registers taken as words, which sums the bank's

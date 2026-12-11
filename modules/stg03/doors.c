@@ -1,6 +1,12 @@
+#if REGION <= REGION_JAPAN
 /* the doors, which the set editor names O DOOR, O DOOR B and O DOUBLE DOOR.
  * the first two are rows of panels. they rise for player 0 from one side,
  * and shut for good from the other. a double door's two leaves swing open */
+#else
+/* the doors, which the set editor names O DOOR, O DOOR B and O DOUBLE DOOR.
+ * the first two are rows of panels. they rise for player 0 from one side,
+ * and stay shut from the other. a double door's two leaves swing open */
+#endif
 #include <mathf.h>
 #include <ninja.h>
 #include <sg_xpt.h>
@@ -76,12 +82,21 @@ struct door_vars {
 #define RISE(work) ((work)->scl.y)
 #define SIDE(work) ((work)->scl.z)
 
+#if REGION <= REGION_JAPAN
 enum door_mode {
     DOOR_INIT,
     DOOR_WAIT, /* the panels lower */
     DOOR_OPEN, /* the panels rise */
     DOOR_SHUT /* the panels lower, and the door is solid for good */
 };
+#else
+enum door_mode {
+    DOOR_INIT,
+    DOOR_WAIT, /* the panels lower */
+    DOOR_OPEN, /* the panels rise */
+    DOOR_SHUT /* the panels lower, and the door is solid */
+};
+#endif
 
 enum panel_mode { PANEL_INIT, PANEL_RUN };
 
@@ -169,10 +184,16 @@ static void door_draw(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* set the door's mode while player 0 is within DOOR_WATCH. within
  * OPEN_NEAR, player 0 opens the door. farther, the door waits while player
  * 0 comes at it within a quarter turn of its way in. otherwise it shuts for
  * good */
+#else
+/* set the door's mode while player 0 is within DOOR_WATCH. within
+ * OPEN_NEAR, player 0 opens the door. farther, the door waits while player
+ * 0 comes at it within a quarter turn of its way in. otherwise it shuts */
+#endif
 static void door_set_mode(struct task_work *work)
 {
     Float distance = njDistanceP2P(&work->pos, &player_work[0]->pos);
@@ -192,6 +213,23 @@ static void door_set_mode(struct task_work *work)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* set a shut door's mode: it stays shut while player 0 is more than a
+ * quarter turn from its way in, and waits again once the player is back on
+ * that side */
+static void door_shut_set_mode(struct task_work *work)
+{
+    if (angle_distance(work->ang.y - (Angle)(SIDE(work) * ANGLE_PER_DEGREE),
+                       (Angle)(atan2f(work->pos.x - player_work[0]->pos.x,
+                                      work->pos.z - player_work[0]->pos.z) *
+                               ANGLE_PER_RADIAN)) > 0x4000) {
+        work->mode = DOOR_SHUT;
+    } else {
+        work->mode = DOOR_WAIT;
+    }
+}
+
+#endif
 static void door_panel_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -256,6 +294,9 @@ void door_step(struct task *task)
         task_step_children(task);
         break;
     case DOOR_SHUT:
+#if REGION > REGION_JAPAN
+        door_shut_set_mode(work);
+#endif
         RISE(work) -= RISE_SPEED;
         if (RISE(work) < 0.0F) {
             RISE(work) = 0.0F;
@@ -330,6 +371,9 @@ void door_b_step(struct task *task)
         task_step_children(task);
         break;
     case DOOR_SHUT:
+#if REGION > REGION_JAPAN
+        door_shut_set_mode(work);
+#endif
         RISE(work) -= RISE_SPEED;
         if (RISE(work) < 0.0F) {
             RISE(work) = 0.0F;

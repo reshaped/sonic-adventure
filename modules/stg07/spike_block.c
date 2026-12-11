@@ -1,5 +1,10 @@
+#if REGION <= REGION_JAPAN
 /* the spike blocks: TogedaiUD and TogedaiD. each drops along its own y axis
  * once player 0 comes near, and raises dust as it lands */
+#else
+/* the spike blocks: TogedaiUD and TogedaiD. each drops along its own y axis
+ * once player 0 comes near any of them, and raises dust as it lands */
+#endif
 #include <mathf.h>
 #include <ninja.h>
 
@@ -12,6 +17,9 @@
 #include "object/placement.h"
 #include "player/player.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg07/spike_block.h"
 #include "system/task.h"
 #include "system/texture.h"
@@ -35,6 +43,7 @@ struct spike_block_vars {
 /* in the work's flags: the block stays down once it drops */
 #define BLOCK_STAYS 0x100
 
+#if REGION <= REGION_JAPAN
 enum spike_block_mode {
     BLOCK_WAIT,
     BLOCK_DROP,
@@ -43,7 +52,27 @@ enum spike_block_mode {
     BLOCK_REST,
     BLOCK_DOWN
 };
+#else
+enum spike_block_mode {
+    BLOCK_WAIT = 0,
+    BLOCK_DROP = 1,
+    BLOCK_LAND = 2,
+    BLOCK_RISE = 3,
+    BLOCK_REST = 4,
+    BLOCK_DOWN = 5,
+    /* a drop is called, and the block holds until it starts */
+    BLOCK_HOLD = 20
+};
+#endif
 
+#if REGION > REGION_JAPAN
+/* spike_block_drop's values. a waiting block calls a drop once player 0 is
+ * near it, and every waiting block then holds. the drop starts once the
+ * time's step has moved on since the last block ran, and a dropping block
+ * clears it */
+enum spike_block_drop_state { DROP_NONE, DROP_CALLED, DROP_STARTED };
+
+#endif
 /* the block drops once player 0 is within BLOCK_REACH. it then waits
  * LAND_STEPS down, and REST_STEPS back up */
 #define BLOCK_REACH 60.0F
@@ -73,6 +102,13 @@ static struct collision_shape spike_block_shapes[] = {
 };
 /* clang-format on */
 
+#if REGION > REGION_JAPAN
+/* time_steps as the last block to run left it */
+static int spike_block_last_steps;
+/* the drop all the blocks share */
+static int spike_block_drop;
+
+#endif
 static void spike_block_destroy(struct task *task)
 {
 }
@@ -109,12 +145,33 @@ static void spike_block_run(struct task *task)
     }
     switch (work->mode) {
     case BLOCK_WAIT:
+#if REGION <= REGION_JAPAN
         if (njDistanceP2P(player, pos) < BLOCK_REACH) {
             sound_play(SE_DROP, 0, 0, 0);
             work->mode++;
         }
         break;
     case BLOCK_DROP:
+#else
+        if (njDistanceP2P(player, pos) < BLOCK_REACH) {
+            sound_play(SE_DROP, 0, 0, 0);
+            spike_block_drop = DROP_CALLED;
+        }
+        if (spike_block_drop != DROP_NONE) {
+            work->mode = BLOCK_HOLD;
+        }
+        break;
+    case BLOCK_HOLD:
+        if (time_steps != spike_block_last_steps) {
+            spike_block_drop = DROP_STARTED;
+        }
+        if (spike_block_drop == DROP_STARTED) {
+            work->mode = BLOCK_DROP;
+        }
+        break;
+    case BLOCK_DROP:
+        spike_block_drop = DROP_NONE;
+#endif
         move.y = BLOCK_SPEED(work);
         BLOCK_MOVED(work) += move.y;
         if (BLOCK_MOVED(work) < BLOCK_DEPTH(work)) {
@@ -184,6 +241,9 @@ static void spike_block_run(struct task *task)
         collision_register(work);
         object_clear_touch(work, NULL);
     }
+#if REGION > REGION_JAPAN
+    spike_block_last_steps = time_steps;
+#endif
 }
 
 static void spike_block_start(struct task *task)

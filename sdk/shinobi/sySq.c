@@ -36,8 +36,18 @@
  * 29-bit physical address */
 #define UNBOUNDED_SIZE 0x1fffffff
 
+#if REGION <= REGION_JAPAN
 const char *sygSqBuild = "\r\nsySq Ver 1.00 Build:Sep 16 1998 14:38:15\r\n";
 const Uint32 sygSqVer = 1;
+#else
+#define TEXT_1_LENGTH 42
+#include "shinobi/sySq/text.inc"
+
+const char *const sygSqBuild = TEXT_1;
+const Uint32 sygSqVer = {
+#include "shinobi/sySq/sygSqVer.inc"
+};
+#endif
 
 void sySqInit(void)
 {

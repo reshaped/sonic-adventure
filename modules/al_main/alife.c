@@ -33,8 +33,22 @@ static Uint8 dat_0cb1e8f6[6];
 /* 1 from the task's draw until its next step sets it to 0. nothing reads
  * it */
 static Sint32 dat_0cb1e8fc;
+#if REGION <= REGION_JAPAN
 /* 152 bytes no code reads or writes */
 static Uint8 dat_0cb1e900[0x98];
+#else
+/* 88 bytes no code reads or writes */
+static Uint8 dat_0cb1e900[0x58];
+/* vms.c's music to start again after a put. US 1.005 links it here, in this
+ * object's bss: vms.c's code names it at 0x0cb1dcf0, 88 bytes into what was
+ * one run of 152 unread bytes, and its own bss, 4 bytes shorter for it,
+ * starts 4 bytes later, at 0x0cb1dd34. vms.c declares it extern for itself,
+ * so it isn't static */
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+int vms_music;
+/* 64 bytes no code reads or writes */
+static Uint8 dat_0cb1e95c[0x40];
+#endif
 
 /* where player 0 starts in a garden, and its heading */
 struct garden_start {
@@ -543,12 +557,25 @@ static struct garden_start egg_carrier_starts[4] = {
     {{-272.3F, 4.5F, -134.0F}, 0xce3a},
     {{-272.3F, 4.5F, -134.0F}, 0xce3a},
 };
+#if REGION <= REGION_JAPAN
 static struct garden_start mystic_ruins_starts[4] = {
     {{74.8F, 12.1F, -159.6F}, 0x12bf},
     {{199.2F, 15.4F, -80.9F}, 0x5d75},
     {{74.8F, 12.1F, -159.6F}, 0x12bf},
     {{74.8F, 12.1F, -159.6F}, 0x12bf},
 };
+#else
+#include "al_main/alife/values.inc"
+
+/* US 1.005 moves the Mystic Ruins garden's first start: it comes from the
+ * disc, through values.inc */
+static struct garden_start mystic_ruins_starts[4] = {
+    {{VALUE_1, VALUE_2, VALUE_3}, VALUE_4},
+    {{199.2F, 15.4F, -80.9F}, 0x5d75},
+    {{74.8F, 12.1F, -159.6F}, 0x12bf},
+    {{74.8F, 12.1F, -159.6F}, 0x12bf},
+};
+#endif
 
 struct alife_entry *alife_entry_touching(struct task_work *work,
                                          struct alife_chao *chao, int kind)

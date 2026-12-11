@@ -18,6 +18,9 @@
 #include "enemy/zero_handle.h"
 #include "event/event.h"
 #include "event/play.h"
+#if REGION > REGION_JAPAN
+#include "hud/hud.h"
+#endif
 #include "minicart/riders.h"
 #include "object/common.h"
 #include "object/panel.h"
@@ -41,8 +44,13 @@
 #include "system/util.h"
 #include "vmu/vibration.h"
 
+#if REGION <= REGION_JAPAN
 /* her modes, the values of her work->mode. amy_mode_names holds the game's
  * own name for each, in this order */
+#else
+/* her modes, the values of her work->mode. amy_mode_names, in Japan's
+ * image, holds the game's own name for each, in this order */
+#endif
 enum amy_mode {
     AMY_INIT,
     AMY_STAND,
@@ -211,7 +219,14 @@ enum amy_action_index {
 #define SE_HAMMER_SWING 1178
 #define SE_HAMMER_JUMP 1179
 #define SE_DIZZY 1180
+#if REGION > REGION_JAPAN
+#define SE_LEDGE_MOVE 1183
+#define SE_CAUGHT 1283
+#endif
 
+#if REGION > REGION_JAPAN
+#define SE_LIFT 1173
+#endif
 #define SE_THROW 1175
 #define SE_PUSH_START 1176
 
@@ -307,6 +322,13 @@ enum shock_kind { SHOCK_RING, SHOCK_WAVE, SHOCK_KINDS };
  * them, as at the last */
 #define LEDGE_FRAMES 32.0F
 #define LEDGE_HOLD 15.0F
+#if REGION > REGION_JAPAN
+/* where she passes one of those frames without stopping, SE_LEDGE_MOVE plays
+ * while the play time's bits in LEDGE_SOUND_MASK are below
+ * LEDGE_SOUND_STEPS */
+#define LEDGE_SOUND_MASK 127
+#define LEDGE_SOUND_STEPS 31
+#endif
 
 /* how far ahead of her she sets a drum down, and how high over her feet
  * she holds one */
@@ -587,6 +609,7 @@ static Bool amy_draw_drum(struct task_work *work, struct task_motion *motion,
 static void amy_afterimage_create(struct task_work *work,
                                   struct player *record);
 
+#if REGION <= REGION_JAPAN
 /* the game's own name for each mode. nothing reads the table, but this
  * object's data opens with it */
 static char amy_mode_names[AMY_MODES][8] = {
@@ -599,12 +622,23 @@ static char amy_mode_names[AMY_MODES][8] = {
     "MD_PNJP", "MD_PNWT", "MD_CAPT", "EVENT",   "MD_DOZA", "MD_KILL", "MD_S3A2",
     "MD_EDIT",
 };
+#else
+/* Japan opens this object's data with amy_mode_names, the game's own name
+ * for each mode (MD_INIT, MD_STND, ... MD_EDIT, 8 bytes each), which nothing
+ * reads. US 1.005 has no such table: its data opens with amy_actions */
+#endif
 
 #define AMY_NODES 78 /* in the model each of her actions moves */
 
+#if REGION > REGION_JAPAN
+/* the hold-stand row's speed is another in US 1.005: VALUE_1 */
+#include "player/amy/values.inc"
+
+#endif
 /* her actions, indexed by enum amy_action_index. a row's next is a name from
  * that enum, or a bare index where her code names no row. her steps change
  * two rows as she plays: ACTION_HAMMER's next and ACTION_DIZZY's speed */
+#if REGION <= REGION_JAPAN
 static struct player_action amy_actions[] = {
     {&amy_stand_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_STAND, 0.0625F,
      1.0F},
@@ -772,6 +806,176 @@ static struct player_action amy_actions[] = {
     {&amy_hammer_jump_land_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND,
      0.25F, 1.0F},
 };
+#else
+static struct player_action amy_actions[98] = {
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_STAND, 0.0625F,
+     1.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_LANDED, 0.25F,
+     2.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_LANDED, 0.25F,
+     1.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.0F},
+    {&amy_fidget_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FIDGET,
+     0.25F, 0.25F},
+    {&amy_fidget_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FIDGET_END, 0.25F,
+     0.25F},
+    {&amy_fidget_start_action, AMY_NODES, PLAYER_ANIM_BACK, ACTION_STAND, 0.25F,
+     0.25F},
+    {&amy_stand_uphill_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_STAND_UPHILL,
+     0.25F, 1.0F},
+    {&amy_stand_downhill_action, AMY_NODES, PLAYER_ANIM_LOOP,
+     ACTION_STAND_DOWNHILL, 0.25F, 1.0F},
+    {&amy_walk_action, AMY_NODES, PLAYER_ANIM_LOOP_SPEED, ACTION_WALK, 0.25F,
+     3.4F},
+    {&amy_trot_action, AMY_NODES, PLAYER_ANIM_LOOP_SPEED, ACTION_TROT, 0.25F,
+     1.4F},
+    {&amy_run_action, AMY_NODES, PLAYER_ANIM_LOOP_SPEED, ACTION_RUN, 0.25F,
+     1.0F},
+    {&amy_sprint_action, AMY_NODES, PLAYER_ANIM_LOOP_SPEED, ACTION_SPRINT,
+     0.25F, 1.0F},
+    {&amy_sprint_action, AMY_NODES, PLAYER_ANIM_LOOP_SPEED, ACTION_FULL_SPEED,
+     0.25F, 1.0F},
+    {&amy_jump_action, AMY_NODES, PLAYER_ANIM_LOOP_PACE, ACTION_JUMP, 0.25F,
+     0.2F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_LOOP_SPEED, 15, 0.25F, 0.7F},
+    {&amy_jump_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&amy_fall_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FALL, 0.125F,
+     1.0F},
+    {&amy_fall_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_FALL, 0.25F, 1.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F, 1.0F},
+    {&amy_stop_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.0F},
+    {&amy_turn_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F, 1.0F},
+    {&amy_grip_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_PUSH, 0.125F,
+     3.0F},
+    {&amy_push_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_PUSH, 0.25F, 1.0F},
+    {&amy_hurt_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HURT, 0.25F, 1.0F},
+    {&amy_hurt_land_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F,
+     1.0F},
+    {&amy_down_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_DOWN_LAND, 0.25F,
+     1.0F},
+    {&amy_down_land_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_DOWN_LAND,
+     0.25F, 1.0F},
+    {&amy_stop_action, AMY_NODES, PLAYER_ANIM_LOOP, 28, 0.25F, 1.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_UPDRAFT, 0.0625F,
+     1.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_CRASH_END, 0.25F,
+     1.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F,
+     1.0F},
+    {&amy_hang_on_slow_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HANG_ON_SLOW,
+     0.0625F, 0.2F},
+    {&amy_handle_action, AMY_NODES, PLAYER_ANIM_ONCE, 34, 0.25F, 1.0F},
+    {&dat_0cc3cb8c, AMY_NODES, PLAYER_ANIM_DRIVEN, 34, 0.25F, 1.0F},
+    {&amy_balance_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_BALANCE,
+     0.25F, 1.0F},
+    {&amy_balance_action, AMY_NODES, PLAYER_ANIM_LOOP_PACE, ACTION_BALANCE,
+     0.25F, 0.8F},
+    {&amy_drown_action, AMY_NODES, PLAYER_ANIM_HOLD, ACTION_DROWN, 1.0F, 0.5F},
+    {&amy_take_drum_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_RAISE_DRUM,
+     1.0F, 1.0F},
+    {&amy_raise_drum_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F,
+     1.0F},
+    {&dat_0cc18708, AMY_NODES, PLAYER_ANIM_LOOP, 40, 1.0F, 1.0F},
+    {&amy_raise_drum_action, AMY_NODES, PLAYER_ANIM_DRIVEN, ACTION_SET_DRUM,
+     1.0F, 1.0F},
+    {&amy_clear_action, AMY_NODES, PLAYER_ANIM_HOLD, ACTION_CLEAR, 1.0F, 0.5F},
+    {&amy_lift_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND, 0.5F,
+     1.0F},
+    {&amy_hold_run_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HOLD_RUN, 0.5F,
+     1.0F},
+    {&amy_hold_stop_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND,
+     0.5F, 1.0F},
+    {&amy_hold_turn_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND,
+     0.5F, 1.0F},
+    {&amy_hold_stand_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HOLD_STAND,
+     0.5F, VALUE_1},
+    {&amy_hold_walk_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HOLD_WALK, 0.5F,
+     1.0F},
+    {&amy_jump_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&amy_fall_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F,
+     1.0F},
+    {&amy_jump_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&amy_fall_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F,
+     1.0F},
+    {&amy_fall_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_SPRING, 0.25F, 1.0F},
+    {&amy_jump_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_SPRING, 0.5F, 1.0F},
+    {&amy_hang_on_slow_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HANG_ON,
+     0.5F, 0.5F},
+    {&amy_pull_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_PULL, 0.5F, 1.0F},
+    {&amy_shake_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_SHAKE, 0.5F, 0.5F},
+    {&amy_hold_shake_action, AMY_NODES, PLAYER_ANIM_ONCE, 59, 0.5F, 0.5F},
+    {&dat_0cc1beb0, AMY_NODES, PLAYER_ANIM_LOOP, 59, 0.5F, 0.5F},
+    {&amy_hold_shake_end_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND,
+     0.5F, 0.5F},
+    {&amy_grip_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_GRIP, 0.5F,
+     1.0F},
+    {&amy_grip_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_GRIP, 0.5F, 1.0F},
+    {&amy_hold_jump_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HOLD_JUMP, 0.5F,
+     1.0F},
+    {&amy_hold_fall_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HOLD_FALL,
+     0.5F, 1.0F},
+    {&amy_hold_fall_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_HOLD_FALL, 0.5F,
+     1.0F},
+    {&amy_hold_land_fast_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND,
+     0.5F, 1.0F},
+    {&amy_throw_at_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 0.5F,
+     1.0F},
+    {&amy_throw_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 0.5F, 1.0F},
+    {&amy_throw_at_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F,
+     1.0F},
+    {&amy_throw_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F, 1.0F},
+    {&amy_lift_action, AMY_NODES, PLAYER_ANIM_BACK, ACTION_STAND, 1.0F, 1.0F},
+    {&amy_ledge_action, AMY_NODES, PLAYER_ANIM_DRIVEN, ACTION_LEDGE, 1.0F,
+     0.5F},
+    {&amy_jump_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_PANEL_JUMP, 0.25F,
+     1.0F},
+    {&amy_stand_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_PANEL_WAIT, 0.25F,
+     1.0F},
+    {&amy_caught_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_CAUGHT, 0.25F,
+     1.0F},
+    {&amy_cart_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_RIDE, 0.25F, 1.0F},
+    {&amy_grip_start_action, AMY_NODES, PLAYER_ANIM_ONCE, 78, 0.125F, 1.0F},
+    {&amy_grip_action, AMY_NODES, PLAYER_ANIM_LOOP, 78, 0.125F, 1.0F},
+    {&amy_rocket_along_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_ROCKET_ALONG,
+     0.125F, 1.0F},
+    {&amy_rocket_up_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_ROCKET_UP,
+     0.125F, 1.0F},
+    {&amy_hammer_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HAMMER,
+     0.25F, 1.0F},
+    {&amy_hammer_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_SPIN_START, 0.25F,
+     1.0F},
+    {&amy_hammer_end_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F,
+     1.0F},
+    {&amy_spin_start_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_SPIN_WIND_UP,
+     0.25F, 1.0F},
+    {&amy_spin_wind_up_action, AMY_NODES, PLAYER_ANIM_LOOP_PACE,
+     ACTION_SPIN_WIND_UP, 0.25F, 1.0F},
+    {&amy_spin_action, AMY_NODES, PLAYER_ANIM_LOOP_PACE, ACTION_SPIN, 0.25F,
+     1.0F},
+    {&amy_caught_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_DIZZY, 0.25F,
+     0.5F},
+    {&amy_dizzy_walk_action, AMY_NODES, PLAYER_ANIM_LOOP_SPEED,
+     ACTION_DIZZY_WALK, 0.25F, 3.0F},
+    {&amy_hammer_jump_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HAMMER_LEAP,
+     0.25F, 1.0F},
+    {&amy_hammer_leap_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_HAMMER_LEAP_2,
+     0.25F, 1.0F},
+    {&amy_hammer_leap_2_action, AMY_NODES, PLAYER_ANIM_ONCE,
+     ACTION_HAMMER_LEAP_3, 0.25F, 1.0F},
+    {&amy_hammer_leap_3_action, AMY_NODES, PLAYER_ANIM_ONCE,
+     ACTION_HAMMER_LEAP_4, 0.25F, 1.0F},
+    {&amy_hammer_leap_4_action, AMY_NODES, PLAYER_ANIM_ONCE,
+     ACTION_HAMMER_LEAP_2, 0.25F, 1.0F},
+    {&amy_hammer_jump_land_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FALL,
+     0.25F, 1.0F},
+    {&amy_air_hammer_action, AMY_NODES, PLAYER_ANIM_ONCE,
+     ACTION_AIR_HAMMER_FALL, 0.25F, 1.0F},
+    {&amy_fall_action, AMY_NODES, PLAYER_ANIM_LOOP, ACTION_AIR_HAMMER_FALL,
+     0.25F, 1.0F},
+    {&amy_hammer_jump_land_action, AMY_NODES, PLAYER_ANIM_ONCE, ACTION_FALL,
+     0.25F, 1.0F},
+};
+#endif
 
 /* her body, and her hammer, which strikes only as she swings it */
 /* clang-format off */
@@ -1311,6 +1515,7 @@ void amy_step(struct task *task)
  * asked of her. AMY_HAMMER, AMY_HAMMER_SPIN and AMY_SET_DRUM each call
  * amy_try_request twice. the second call can take a mode only where the
  * first follows an event's turn, which ends the event's action */
+#if REGION <= REGION_JAPAN
 /* NOLINTNEXTLINE(readability-function-size) */
 static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
                             struct player *record)
@@ -2572,6 +2777,1277 @@ static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
         }
     }
 }
+#else
+/* NOLINTNEXTLINE(readability-function-size) */
+static void amy_choose_mode(struct task_work *work, struct task_motion *motion,
+                            struct player *record)
+{
+    if (record != NULL && (record->effects & PLAYER_INVINCIBLE)) {
+        work->flags |= PLAYER_RECOILING;
+        work->timer = 0;
+    } else if (work->timer == 0) {
+        if (amy_try_hurt(work, motion, record)) {
+            work->flags |= PLAYER_RECOILING;
+            if (work->flags & PLAYER_HOLDING) {
+                amy_let_go(work, motion, record);
+            }
+            work->flags &= ~(PLAYER_ON_PATH | PLAYER_REQUEST | PLAYER_HOLDING |
+                             PLAYER_BALL);
+            if (record->effects & (PLAYER_BARRIER | PLAYER_MAGNETIC_BARRIER)) {
+                record->effects &= ~(PLAYER_BARRIER | PLAYER_MAGNETIC_BARRIER);
+            } else {
+                ring_lose(PLAYER_VARS(work)->player);
+            }
+        } else {
+            work->flags &= ~PLAYER_RECOILING;
+        }
+    } else {
+        work->timer--;
+        work->flags &= ~PLAYER_HURT;
+    }
+    switch (work->mode) {
+    case AMY_STAND:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_set_drum(work, record)) {
+            break;
+        }
+        if (amy_try_take_drum(work, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (amy_try_grab(work, motion, record)) {
+            break;
+        }
+        if (amy_try_handle(work, motion, record)) {
+            break;
+        }
+        if (amy_try_balance(work, motion, record)) {
+            break;
+        }
+        if (amy_try_hammer(work, motion, record)) {
+            break;
+        }
+        if (player_read_stick(work, NULL, NULL) || record->speed.x != 0.0F) {
+            work->mode = AMY_WALK;
+            record->anim.action = ACTION_WALK;
+        }
+        break;
+    case AMY_WALK:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_set_drum(work, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (record->speed.x > FULL_SPEED) {
+            if (amy_try_hammer_jump(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (amy_try_take_drum(work, record)) {
+                break;
+            }
+            if (amy_try_handle(work, motion, record)) {
+                break;
+            }
+            if (amy_try_hammer(work, motion, record)) {
+                break;
+            }
+            if (amy_try_balance(work, motion, record)) {
+                break;
+            }
+        }
+        if (amy_try_stop(work, motion, record)) {
+            break;
+        }
+        if ((work->collision->flags & COLLISION_PUSHED) &&
+            !(work->flags & PLAYER_HURT) &&
+            (work->collision->flags & COLLISION_HIT_SIDE) &&
+            (work->collision->hit->shapes[work->collision->hit_shape].push &
+             PUSH_ALL)) {
+            /* @hack spelling: a switch of one case, which puts work in R2 and
+             * AMY_PUSH in R3 for the arm's stores (0x8c0e126c, 0x8c0e126e);
+             * as an if, the two trade and 6 of 4039 words differ */
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                work->mode = AMY_PUSH;
+                record->anim.action = ACTION_PUSH_START;
+                break;
+            }
+        }
+        if (player_stick_back_or_end_event(work, motion) &&
+            record->speed.x >= record->consts.trot_speed) {
+            work->mode = AMY_STOP;
+            record->anim.action = ACTION_STOP;
+            sound_play(SE_SKID, 0, 0, 0);
+        }
+        break;
+    case AMY_PATH:
+        work->flags &= ~PLAYER_ATTACKING;
+        if (amy_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (record->speed.x < record->consts.trot_speed) {
+            work->mode = AMY_WALK;
+            record->anim.action = ACTION_WALK;
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_stop(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+        }
+        break;
+    case AMY_PATH_SPIN:
+        if (amy_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ATTACKING;
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            record->anim.action = ACTION_JUMP;
+            record->action_speed = 1.2F;
+            work->ang.x = work->ang.z = 0;
+            work->flags |= PLAYER_ATTACKING;
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (record->speed.x < PLAYER_SPIN_SPEED) {
+            record->anim.action = ACTION_JUMP;
+            record->action_speed = 1.2F;
+            work->ang.x = work->ang.z = 0;
+            work->flags |= PLAYER_ATTACKING;
+            work->flags &= ~PLAYER_ON_PATH;
+        }
+        break;
+    case AMY_JUMP:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = AMY_STOP;
+                record->anim.action = ACTION_STOP;
+            } else if (amy_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                record->anim.action = ACTION_LAND;
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = AMY_WALK;
+                amy_set_walk_action(work, motion, record);
+            }
+            work->flags &= ~PLAYER_ATTACKING;
+            break;
+        }
+        if (amy_try_air_hammer(work, motion, record)) {
+            break;
+        }
+        if (player_count_jump_hold(work, record)) {
+            record->speed.y += record->consts.jump_hold_speed * 0.8F;
+        }
+        if (record->anim.action == ACTION_JUMP && motion->speed.y <= 0.0F) {
+            record->anim.action = ACTION_FALL_START;
+        }
+        break;
+    case AMY_SPRING:
+        if (motion->speed.y <= 0.0F) {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL_START;
+        }
+        break;
+    case AMY_LAUNCH:
+        if (motion->speed.y <= 0.0F) {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL_START;
+        }
+        break;
+    case AMY_FALL:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = AMY_STOP;
+                record->anim.action = ACTION_STOP;
+            } else if (amy_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                record->anim.action = ACTION_LAND;
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = AMY_WALK;
+                amy_set_walk_action(work, motion, record);
+            }
+        }
+        if (amy_try_air_hammer(work, motion, record)) {
+            break;
+        }
+        break;
+    case AMY_STOP:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_STOP) {
+            amy_stand(work, motion, record);
+        }
+        break;
+    case AMY_PUSH:
+        if (amy_try_request(work, motion, record) ||
+            amy_try_jump(work, motion, record) ||
+            amy_try_fall(work, motion, record) ||
+            amy_try_stop(work, motion, record)) {
+            sound_stop(SE_PUSH);
+            break;
+        }
+        if ((work->collision->flags & COLLISION_PUSHED) &&
+            !(work->flags & PLAYER_HURT) &&
+            !(work->collision->hit->shapes[work->collision->hit_shape].flags &
+              SHAPE_NO_PUSH) &&
+            (work->collision->flags & COLLISION_HIT_SIDE)) {
+            switch (player_stick_into_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                break;
+            case PLAYER_WALL_ASKEW:
+                if (!(work->flags & PLAYER_HOLDING)) {
+                    work->mode = AMY_WALK;
+                    record->anim.action = ACTION_WALK;
+                    sound_stop(SE_PUSH);
+                }
+                break;
+            default:
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = AMY_PULL;
+                    record->anim.action = ACTION_PULL;
+                } else {
+                    work->mode = AMY_WALK;
+                    record->anim.action = ACTION_WALK;
+                }
+                sound_stop(SE_PUSH);
+                break;
+            }
+            break;
+        }
+        amy_let_go(work, motion, record);
+        work->mode = AMY_WALK;
+        record->anim.action = ACTION_WALK;
+        sound_stop(SE_PUSH);
+        break;
+    case AMY_HURT:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (TASK_TIMER(work) == PLAYER_HURT_STEPS) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            if (amy_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                record->anim.action = ACTION_HURT_LAND;
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = AMY_WALK;
+                amy_set_walk_action(work, motion, record);
+            }
+        }
+        break;
+    case AMY_BACK:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (amy_try_stop(work, motion, record)) {
+            break;
+        }
+        if (record->speed.x >= 0.0F) {
+            work->mode = AMY_WALK;
+            amy_set_walk_action(work, motion, record);
+            /* @hack redundant: a break where another follows, which puts work
+             * in R2 for AMY_POSE's test (0x8c0e1ab8); without it, R3, and 3 of
+             * 4039 words differ */
+            break;
+        }
+        break;
+    case AMY_POSE:
+        if (work->flags & PLAYER_HOLDING) {
+            if (amy_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (amy_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        break;
+    case AMY_CRASH:
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_CRASH &&
+            record->anim.action != ACTION_CRASH_END) {
+            amy_stand(work, motion, record);
+        }
+        break;
+    case AMY_HANDLE:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_handle_off(work, motion, record)) {
+            break;
+        }
+        break;
+    case AMY_BALANCE:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (amy_try_balance_fall(work, motion, record)) {
+            break;
+        }
+        break;
+    case AMY_HAMMER:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action == ACTION_HAMMER_END) {
+            HAMMER_AIM(record) = 0.0F;
+        } else {
+            HAMMER_AIM(record) = 1.0F;
+        }
+        /* as her hammer comes down, a shock of waves and a burst of hearts
+         * start SHOCK_AHEAD ahead of her, and the pad shakes */
+        if (record->anim.action == ACTION_HAMMER &&
+            record->anim.frame >= HAMMER_STRIKE_FRAME &&
+            record->anim.frame < HAMMER_STRIKE_FRAME + 1.0F) {
+            struct task *child;
+            NJS_VECTOR ahead;
+            NJS_VECTOR offset;
+
+            child = task_create(TASK_WORK, 6, amy_shock_step);
+            if (child != NULL) {
+                ahead.x = SHOCK_AHEAD;
+                ahead.y = ahead.z = 0.0F;
+#ifdef NONMATCHING
+                zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z,
+                                  &ahead, &offset);
+#else
+                njPushMatrix(&_unit_matrix_);
+                TURN(njRotateZ, work->ang.z);
+                TURN(njRotateX, work->ang.x);
+                TURN(njRotateY, -work->ang.y);
+                njCalcVector(NULL, &ahead, &offset);
+                njPopMatrix(1);
+#endif
+                child->work->pos.x = work->pos.x + offset.x;
+                child->work->pos.y = work->pos.y + offset.y;
+                child->work->pos.z = work->pos.z + offset.z;
+                child->work->ang.x = work->ang.x;
+                child->work->ang.z = work->ang.z;
+                child->work->timer = 10;
+                child->work->tick = SHOCK_WAVE;
+                amy_heart_burst(&child->work->pos, work->ang.x, work->ang.z);
+            }
+            if (record->upgrades & PLAYER_AMY_LONG_HAMMER) {
+                sound_play(SE_LONG_HAMMER, 0, 0, 0);
+            } else {
+                sound_play(SE_HAMMER, 0, 0, 0);
+            }
+            vibration_start(PLAYER_VARS(work)->player, 3, 15, 0);
+        }
+        if (record->anim.action == ACTION_STAND) {
+            amy_stand(work, motion, record);
+            break;
+        }
+        if (record->anim.action == ACTION_SPIN_START) {
+            STICK_HEADING_KNOWN(record) = FALSE;
+            work->mode = AMY_HAMMER_SPIN;
+            break;
+        }
+        /* without the warrior feather, or with the action button let go,
+         * the swing ends instead of going on into a spin */
+        if (!(record->upgrades & PLAYER_AMY_WARRIOR_FEATHER) ||
+            !(pad_records[PLAYER_VARS(work)->player].on & pad_action_buttons)) {
+            amy_actions[ACTION_HAMMER].next = ACTION_HAMMER_END;
+        }
+        if (record->anim.action >= ACTION_HAMMER_END) {
+            if (amy_try_hammer(work, motion, record)) {
+                break;
+            }
+        }
+        break;
+    case AMY_HAMMER_SPIN:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        /* @hack spelling: an empty arm for the ground, with the fall in the
+         * else, which puts work in R3 and AMY_FALL in R2 (0x8c0e1f24,
+         * 0x8c0e1f26); as one test of !PLAYER_ON_GROUND, the two trade and 8 of
+         * 4039 words differ */
+        if (work->flags & PLAYER_ON_GROUND) {
+        } else {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL;
+            break;
+        }
+        if (record->anim.action != ACTION_DIZZY &&
+            record->anim.action != ACTION_DIZZY_WALK) {
+            if (!PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                             pad_action_buttons)) {
+                amy_stand(work, motion, record);
+                break;
+            }
+        }
+        switch (record->anim.action) {
+        case ACTION_SPIN_START:
+            HAMMER_AIM(record) = 1.0F;
+            break;
+        case ACTION_SPIN_WIND_UP: {
+            /* @hack spelling: the scale through this local, which SHC keeps
+             * in a frame slot (FMOV.S FR2,@(R0,R15) at 0x8c0e1ff0); stored
+             * straight into HAMMER_AIM, 43 of 4039 words differ */
+            Float scale;
+
+            /* her hammer grows as the stick spins, to 1.5 at WIND_UP_SPIN.
+             * the further the stick turned at its last step, the faster her
+             * action plays */
+            scale = (STICK_SPIN(record) * (1.0F / 56.0F)) + 1.0F;
+            HAMMER_AIM(record) = scale;
+            record->action_speed =
+                (_builtin_fabsf((Float)STICK_TURN(record)) * 0.06F) + 0.1F;
+            if (amy_spin_stick(work, record)) {
+                if (STICK_TURN(record) > 0) {
+                    record->action_speed = -1.0F;
+                } else {
+                    record->action_speed = 1.0F;
+                }
+                SPIN_STEPS(record) = 0;
+                record->anim.action = ACTION_SPIN;
+                sound_play(SE_HAMMER_SPIN, 0, 0, 0);
+            }
+            break;
+        }
+        case ACTION_SPIN:
+            HAMMER_AIM(record) = 1.5F;
+            /* after SPIN_LENGTH steps the spin ends, and she's dizzy, with
+             * chicks round her head */
+            if (++SPIN_STEPS(record) > SPIN_LENGTH) {
+                record->speed.x = record->speed.y = record->speed.z = 0.0F;
+                SPIN_STEPS(record) = 0;
+                record->anim.action = ACTION_DIZZY;
+                sound_play(SE_DIZZY, 0, 0, 0);
+                task_create(TASK_WORK, 6, amy_chicks_step);
+            }
+            /* every eighth step a shock of rings starts at her middle, and
+             * the pad shakes */
+            if (!(SPIN_STEPS(record) & 7)) {
+                struct task *child;
+
+                if ((child = task_create(TASK_WORK, 6, amy_shock_step)) !=
+                    NULL) {
+                    child->work->pos = work->pos;
+                    child->work->pos.y += record->consts.height * 0.5F;
+                    child->work->ang = work->ang;
+                    child->work->timer = 4;
+                    child->work->tick = SHOCK_RING;
+                }
+                vibration_start(PLAYER_VARS(work)->player, 1, 15, 0);
+            }
+            break;
+        case ACTION_DIZZY:
+        case ACTION_DIZZY_WALK: {
+            Float dizziness;
+            Angle ang;
+
+            HAMMER_AIM(record) = 0.0F;
+            if (SPIN_STEPS(record) < SPIN_LENGTH / 2.0F &&
+                (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                             pad_jump_buttons) ||
+                 (pad_records[PLAYER_VARS(work)->player].press &
+                  pad_action_buttons))) {
+                SPIN_STEPS(record) += DIZZY_PRESS;
+            }
+            if (++SPIN_STEPS(record) > SPIN_LENGTH) {
+                amy_stand(work, motion, record);
+                break;
+            }
+            /* she staggers, less and less as her dizziness wears off.
+             * dizziness is the part of it left, from 1 down to 0 */
+            dizziness = 1.0F - (SPIN_STEPS(record) * (1.0F / SPIN_LENGTH));
+            ang = SPIN_STEPS(record) << 9;
+            if (record->speed.x > 0.17F) {
+                record->speed.x -= ((dizziness * 0.5F) + 0.5F) *
+                                   record->speed.x *
+                                   _builtin_fabsf(njSin(ang)) * 0.8F;
+                record->speed.z =
+                    ((dizziness * 0.5F) + 0.5F) * njCos(ang) * 0.3F;
+            }
+            if (_builtin_fabsf(record->speed.x) > 0.0F) {
+                record->anim.action = ACTION_DIZZY_WALK;
+                break;
+            }
+            amy_actions[ACTION_DIZZY].speed = (dizziness * 0.5F) + 0.3F;
+            record->anim.action = ACTION_DIZZY;
+            break;
+        }
+        }
+        break;
+    case AMY_HAMMER_JUMP:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        switch (record->anim.action) {
+        case ACTION_HAMMER_JUMP: {
+            /* @hack spelling: the frame count through this local, which takes
+             * a frame slot (ADD #-44,R15 at 0x8c0e0e54); compared in place,
+             * the locals take 40 bytes, not 44, and 1097 of 4039 words
+             * differ */
+            Float frames;
+            struct task *child;
+            NJS_VECTOR ahead;
+            NJS_VECTOR offset;
+
+            /* two frames before the swing's end, a shock of waves starts
+             * SHOCK_AHEAD ahead of her, and she leaps */
+            HAMMER_AIM(record) = 1.0F;
+            frames =
+                (Float)amy_actions[ACTION_HAMMER_JUMP].action->motion->nbFrame;
+            if (record->anim.frame >= frames - 2.0F) {
+                if ((child = task_create(TASK_WORK, 6, amy_shock_step)) !=
+                    NULL) {
+                    ahead.x = SHOCK_AHEAD;
+                    ahead.y = ahead.z = 0.0F;
+#ifdef NONMATCHING
+                    zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z,
+                                      &ahead, &offset);
+#else
+                    njPushMatrix(&_unit_matrix_);
+                    TURN(njRotateZ, work->ang.z);
+                    TURN(njRotateX, work->ang.x);
+                    TURN(njRotateY, -work->ang.y);
+                    njCalcVector(NULL, &ahead, &offset);
+                    njPopMatrix(1);
+#endif
+                    child->work->pos.x = work->pos.x + offset.x;
+                    child->work->pos.y = work->pos.y + offset.y;
+                    child->work->pos.z = work->pos.z + offset.z;
+                    child->work->ang = work->ang;
+                    child->work->timer = 10;
+                    child->work->tick = SHOCK_WAVE;
+                }
+                if (record->upgrades & PLAYER_AMY_LONG_HAMMER) {
+                    sound_play(SE_LONG_HAMMER, 0, 0, 0);
+                } else {
+                    sound_play(SE_HAMMER, 0, 0, 0);
+                }
+                vibration_start(PLAYER_VARS(work)->player, 6, 15, 0);
+                record->speed.y = record->consts.jump_speed * 1.9F;
+                /* @hack redundant: a break where another follows, which puts
+                 * the record in R3 for the leap's first store (0x8c0e2576);
+                 * without it, R2, and 2 of 4039 words differ */
+                break;
+            }
+            break;
+        }
+        case ACTION_HAMMER_LEAP:
+        case ACTION_HAMMER_LEAP_2:
+        case ACTION_HAMMER_LEAP_3:
+        case ACTION_HAMMER_LEAP_4:
+            HAMMER_AIM(record) = 0.0F;
+            if (work->flags & PLAYER_ON_GROUND) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (amy_try_stop(work, motion, record)) {
+                    record->anim.action = ACTION_LAND;
+                } else {
+                    work->mode = AMY_WALK;
+                    amy_set_walk_action(work, motion, record);
+                }
+                break;
+            }
+            if (amy_try_air_hammer(work, motion, record)) {
+                break;
+            }
+            break;
+        default:
+            HAMMER_AIM(record) = 0.0F;
+            HAMMER_SCALE(record) = 0.0F;
+            if (record->anim.action != ACTION_HAMMER_JUMP_LAND) {
+                if (work->flags & PLAYER_ON_GROUND) {
+                    work->mode = AMY_STAND;
+                } else {
+                    work->mode = AMY_JUMP;
+                    record->jump_steps = record->consts.jump_hold_steps;
+                    record->anim.action = ACTION_FALL;
+                }
+            }
+            break;
+        }
+        break;
+    case AMY_AIR_HAMMER:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action == ACTION_AIR_HAMMER_FALL) {
+            if (work->flags & PLAYER_ON_GROUND) {
+                work->mode = AMY_STAND;
+            } else {
+                work->mode = AMY_FALL;
+            }
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            work->ang.x = motion->aim.x;
+            work->ang.z = motion->aim.z;
+            record->anim.action = ACTION_AIR_HAMMER_LAND;
+            work->mode = AMY_STAND;
+            break;
+        }
+        if (record->anim.action == ACTION_AIR_HAMMER &&
+            record->anim.frame <
+                (Float)amy_actions[ACTION_AIR_HAMMER].action->motion->nbFrame -
+                    2.0F) {
+            HAMMER_AIM(record) = 1.0F;
+            HAMMER_SCALE(record) = 1.0F;
+            break;
+        }
+        HAMMER_AIM(record) = 0.0F;
+        HAMMER_SCALE(record) = 0.0F;
+        break;
+    case AMY_TAKE_DRUM:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action == ACTION_STAND) {
+            amy_stand(work, motion, record);
+            HAS_DRUM(record) = TRUE;
+            /* @hack redundant: a break where another follows, which puts the
+             * record in R2 for AMY_SET_DRUM's first store (0x8c0e2782);
+             * without it, R1, and 3 of 4039 words differ */
+            break;
+        }
+        break;
+    case AMY_SET_DRUM:
+        DRUM_FRAME(record) -= 1.0F;
+        record->anim.frame = DRUM_FRAME(record);
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        /* she sets the drum down DRUM_AHEAD ahead of her once DRUM_FRAME is
+         * down to 1, or once the second amy_try_request takes a mode */
+        if (DRUM_FRAME(record) <= 1.0F) {
+            NJS_POINT3 pos;
+
+            pos = work->pos;
+            pos.x += njCos(work->ang.y) * DRUM_AHEAD;
+            pos.z += njSin(work->ang.y) * DRUM_AHEAD;
+            amy_drum_create(&pos);
+            amy_stand(work, motion, record);
+            /* @hack redundant: a break where another follows, which lets SHC
+             * join this call of amy_stand to AMY_CAUGHT's (BRA at 0x8c0e2816
+             * to 0x8c0e2ca4); without it, each case keeps its own call, the
+             * object's code runs 64 bytes longer and 1579 of 4039 words
+             * differ */
+            break;
+        }
+        break;
+    case AMY_HANG: {
+        Angle ang;
+
+        if (amy_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        /* @hack redundant: an else after an arm that breaks, which puts work in
+         * R2 and AMY_FALL in R1 for its stores (0x8c0e28ca, 0x8c0e28cc);
+         * without it, R3 and R2, and 13 of 4039 words differ */
+        if (work->flags & PLAYER_ON_PATH) {
+            if (!player_read_stick(work, &ang, NULL)) {
+                break;
+            }
+            if (angle_distance(work->ang.y, ang) < 0x4000) {
+                record->speed.x = 0.1875F;
+                work->mode = AMY_HANG_GO;
+                /* @hack redundant: a break where another follows, which puts
+                 * work in R2 and AMY_FALL in R1 for the fall's stores below
+                 * (0x8c0e28ca, 0x8c0e28cc); without it, R0 and R2, and 7 of
+                 * 4039 words differ */
+                break;
+            }
+            break;
+        } else {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL;
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+    }
+    case AMY_HANG_GO:
+        if (amy_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        /* @hack spelling: an empty arm for the path, with the fall in the else,
+         * which puts work in R2 and AMY_FALL in R1 (0x8c0e296c, 0x8c0e296e);
+         * as one test of !PLAYER_ON_PATH, the two trade and 6 of 4039 words
+         * differ */
+        if (work->flags & PLAYER_ON_PATH) {
+        } else {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL;
+            work->flags &= ~PLAYER_ON_PATH;
+            /* @hack redundant: a break where another follows, which leaves a
+             * NOP in the JMP's delay slot (0x8c0e2988); without it, the flags'
+             * store fills the slot and 24 of 4039 words differ */
+            break;
+        }
+        break;
+    case AMY_LEDGE: {
+        Angle ang;
+
+        if (amy_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        /* @hack redundant: an else after an arm that breaks, which puts work in
+         * R1 and AMY_FALL in R2 for its stores (0x8c0e2aa0, 0x8c0e2aa2);
+         * without it, R2 and R3, and 13 of 4039 words differ */
+        if (work->flags & PLAYER_ON_PATH) {
+            if (!player_read_stick(work, &ang, NULL)) {
+                break;
+            }
+            /* she moves along the ledge one way or the other, as the stick
+             * points, seen from the camera */
+            /* @hack redundant: an else after an arm that breaks, which puts the
+             * record in R2 for its store and JMP (0x8c0e2a46, 0x8c0e2a50);
+             * without it, R3, and 10 of 4039 words differ */
+            if (angle_distance(0xc000 - camera_work->ang.y, ang) < 0x4000) {
+                record->speed.x = 0.1875F;
+                /* @hack redundant: a break that keeps the two arms apart, each
+                 * with its own store and JMP (0x8c0e2a38, 0x8c0e2a46); without
+                 * it, SHC joins the else's store and jump to this arm's and 11
+                 * of 4039 words differ */
+                break;
+            } else {
+                record->speed.x = -0.1875F;
+                /* @hack redundant: a break where another follows, which leaves
+                 * a NOP in the JMP's delay slot (0x8c0e2a52); without it, the
+                 * store fills the slot and 5 of 4039 words differ */
+                break;
+            }
+            /* @hack redundant: a break that no path reaches, which puts work
+             * in R1 and AMY_FALL in R2 for the fall's stores (0x8c0e2aa0,
+             * 0x8c0e2aa2); without it, the two trade and 6 of 4039 words
+             * differ */
+            break;
+        } else {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL;
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+    }
+    case AMY_LEDGE_GO:
+        if (amy_try_request(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        /* @hack spelling: an empty arm for the path, with the fall in the else,
+         * which puts work in R2 and AMY_FALL in R1 (0x8c0e2b0a, 0x8c0e2b0c);
+         * as one test of !PLAYER_ON_PATH, the two trade and 6 of 4039 words
+         * differ */
+        if (work->flags & PLAYER_ON_PATH) {
+        } else {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL;
+            work->flags &= ~PLAYER_ON_PATH;
+            /* @hack redundant: a break where another follows, which leaves a
+             * NOP in the JMP's delay slot (0x8c0e2b26); without it, the flags'
+             * store fills the slot and 9 of 4039 words differ */
+            break;
+        }
+        break;
+    case AMY_PANEL_JUMP:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            record->speed.x = record->speed.y = record->speed.z = 0.0F;
+            motion->speed.x = motion->speed.y = motion->speed.z = 0.0F;
+            if (panel_jump_ready_or_idle(work)) {
+                work->mode = AMY_PANEL_WAIT;
+                record->anim.action = ACTION_PANEL_WAIT;
+                break;
+            }
+            work->mode = AMY_STAND;
+            record->anim.action = ACTION_LANDED;
+        }
+        break;
+    case AMY_PANEL_WAIT:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (!panel_jump_ready_or_idle(work)) {
+            work->mode = AMY_STAND;
+            record->anim.action = ACTION_LANDED;
+            break;
+        }
+        if (player_jump_pressed(work, record) != PLAYER_JUMP_PANEL) {
+            break;
+        }
+        panel_jump(work);
+        work->mode = AMY_PANEL_JUMP;
+        record->anim.action = ACTION_PANEL_JUMP;
+        break;
+    case AMY_CAUGHT:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (pad_press_live[PLAYER_VARS(work)->player] & PAD_MASH_BUTTONS) {
+            STRUGGLE(record) -= STRUGGLE_PRESS;
+        }
+        if (STRUGGLE(record) <= 0) {
+            amy_stand(work, motion, record);
+            /* @hack redundant: a break where another follows, which keeps this
+             * call of amy_stand (0x8c0e2ca4) for AMY_SET_DRUM's to join (BRA
+             * at 0x8c0e2816); without it, each case keeps its own call, the
+             * object's code runs 64 bytes longer and 1651 of 4039 words
+             * differ */
+            break;
+        }
+        break;
+    case AMY_LIFT:
+        if (work->flags & PLAYER_HOLDING) {
+            if (amy_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (amy_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_take_lifted(work, motion, record)) {
+            break;
+        }
+        break;
+    case AMY_GRIP:
+        if (amy_try_grip(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        break;
+    case AMY_HOLD_STAND:
+        if (amy_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].on,
+                        pad_grab_buttons) &&
+            player_read_stick(work, NULL, NULL) &&
+            record->held->work->id == CARRY_KIND_SMALL) {
+            work->mode = AMY_HOLD_SHAKE;
+            record->anim.action = ACTION_HOLD_SHAKE;
+            break;
+        }
+        if (amy_try_throw(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (player_read_stick(work, NULL, NULL)) {
+            work->mode = AMY_HOLD_WALK;
+            record->anim.action = ACTION_HOLD_WALK;
+        }
+        break;
+    case AMY_HOLD_WALK:
+        if (amy_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record) ||
+            amy_try_jump(work, motion, record) ||
+            amy_try_throw(work, motion, record) ||
+            amy_try_stop(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            break;
+        }
+        if (player_stick_back_or_end_event(work, motion) &&
+            record->speed.x >= record->consts.trot_speed) {
+            work->mode = AMY_HOLD_STOP;
+            record->anim.action = ACTION_HOLD_STOP;
+            sound_play(SE_SKID, 0, 0, 0);
+            work->flags &= ~PLAYER_ON_PATH;
+            /* @hack redundant: a break where another follows, which puts work
+             * in R3 for AMY_PUT_DOWN's test (0x8c0e2fa0); without it, R1, and 3
+             * of 4039 words differ */
+            break;
+        }
+        break;
+    case AMY_PUT_DOWN:
+    case AMY_THROW:
+        if (work->flags & PLAYER_HOLDING) {
+            if (amy_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (amy_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        if (amy_try_release(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_THROW_AT &&
+            record->anim.action != ACTION_THROW &&
+            record->anim.action != ACTION_PUT_DOWN) {
+            amy_stand(work, motion, record);
+        }
+        break;
+    case AMY_HOLD_STOP:
+        if (amy_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (record->speed.x <= 0.0F &&
+            player_stick_back_or_end_event(work, motion)) {
+            work->mode = AMY_HOLD_WALK;
+            record->anim.action = ACTION_HOLD_TURN;
+            player_turn_to_stick(work, motion, record);
+            work->ang.y = motion->aim.y;
+            break;
+        }
+        if (record->anim.action != ACTION_HOLD_STOP) {
+            work->mode = AMY_HOLD_STAND;
+            record->anim.action = ACTION_HOLD_STAND;
+        }
+        break;
+    case AMY_HOLD_FALL:
+        if (amy_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = AMY_HOLD_STOP;
+                record->anim.action = ACTION_HOLD_STOP;
+            } else if (amy_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (motion->speed.y > -5.0F) {
+                    record->anim.action = ACTION_HOLD_STAND;
+                } else {
+                    record->anim.action = ACTION_HOLD_LAND_FAST;
+                }
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = AMY_HOLD_WALK;
+                amy_set_walk_action(work, motion, record);
+            }
+            break;
+        }
+        if (amy_try_throw(work, motion, record)) {
+            work->flags &= ~PLAYER_ON_PATH;
+        }
+        break;
+    case AMY_HOLD_JUMP:
+        if (amy_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = AMY_HOLD_STOP;
+                record->anim.action = ACTION_HOLD_STOP;
+            } else if (amy_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (motion->speed.y > -5.0F) {
+                    record->anim.action = ACTION_HOLD_STAND;
+                } else {
+                    record->anim.action = ACTION_HOLD_LAND_FAST;
+                }
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                work->mode = AMY_HOLD_WALK;
+                amy_set_walk_action(work, motion, record);
+            }
+            work->flags &= ~PLAYER_ATTACKING;
+            break;
+        }
+        if (player_count_jump_hold(work, record)) {
+            record->speed.y += record->consts.jump_hold_speed * 0.4F;
+        }
+        if (amy_try_throw(work, motion, record)) {
+            break;
+        }
+        if (motion->speed.y <= 0.0F) {
+            work->mode = AMY_HOLD_FALL;
+            record->anim.action = ACTION_HOLD_FALL_START;
+        }
+        break;
+    case AMY_HOLD_SPRING:
+        if (motion->speed.y <= 0.0F) {
+            work->mode = AMY_HOLD_FALL;
+            record->anim.action = ACTION_HOLD_FALL_START;
+        }
+        break;
+    case AMY_HOLD_LAUNCH:
+        if (motion->speed.y <= 0.0F) {
+            work->mode = AMY_HOLD_FALL;
+            record->anim.action = ACTION_HOLD_FALL_START;
+        }
+        break;
+    case AMY_PULL:
+        if (amy_try_request(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (!(pad_records[PLAYER_VARS(work)->player].on & pad_grab_buttons)) {
+            amy_stand(work, motion, record);
+            amy_let_go(work, motion, record);
+        }
+        if ((work->collision->flags & COLLISION_PUSHED) &&
+            !(work->flags & PLAYER_HURT) &&
+            !(work->collision->hit->shapes[work->collision->hit_shape].flags &
+              SHAPE_NO_PUSH) &&
+            (work->collision->flags & COLLISION_HIT_SIDE)) {
+            switch (player_stick_into_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                work->mode = AMY_PUSH;
+                record->anim.action = ACTION_PUSH_START;
+                break;
+            case PLAYER_WALL_NO_STICK:
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = AMY_GRIP;
+                    record->anim.action = ACTION_GRIP;
+                }
+                break;
+            default:
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = AMY_PULL;
+                    record->anim.action = ACTION_PULL;
+                } else {
+                    work->mode = AMY_WALK;
+                    record->anim.action = ACTION_WALK;
+                }
+                break;
+            }
+            break;
+        } else {
+            amy_let_go(work, motion, record);
+            work->mode = AMY_WALK;
+            record->anim.action = ACTION_WALK;
+            /* @hack redundant: a break where another follows, which puts work
+             * in R2 for AMY_AIR_THROW's test (0x8c0e35a0); without it, R1, and
+             * 2 of 4039 words differ */
+            break;
+        }
+        /* @hack redundant: a break that no path reaches, which puts work in R2
+         * for AMY_AIR_THROW's test (0x8c0e35a0); without it, R1, and 2 of
+         * 4039 words differ */
+        break;
+    case AMY_AIR_THROW:
+        if (work->flags & PLAYER_HOLDING) {
+            if (amy_try_request_holding(work, motion, record)) {
+                break;
+            }
+        } else {
+            if (amy_try_request(work, motion, record)) {
+                break;
+            }
+        }
+        if (work->flags & PLAYER_ON_GROUND) {
+            if (player_stick_back_or_end_event(work, motion) &&
+                record->speed.x > 0.0F) {
+                work->mode = AMY_HOLD_STOP;
+                record->anim.action = ACTION_HOLD_STOP;
+            } else if (amy_try_stop(work, motion, record)) {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (work->flags & PLAYER_HOLDING) {
+                    if (motion->speed.y > -5.0F) {
+                        record->anim.action = ACTION_HOLD_STAND;
+                    } else {
+                        record->anim.action = ACTION_HOLD_LAND_FAST;
+                    }
+                } else {
+                    if (motion->speed.y > -5.0F) {
+                        amy_set_stand_action(work, motion, record);
+                    } else {
+                        record->anim.action = ACTION_LAND_FAST;
+                    }
+                }
+            } else {
+                work->ang.x = motion->aim.x;
+                work->ang.z = motion->aim.z;
+                if (work->flags & PLAYER_HOLDING) {
+                    work->mode = AMY_HOLD_WALK;
+                } else {
+                    work->mode = AMY_WALK;
+                }
+                amy_set_walk_action(work, motion, record);
+            }
+            break;
+        }
+        if (amy_try_release(work, motion, record)) {
+            break;
+        }
+        if (record->anim.action != ACTION_AIR_THROW_AT &&
+            record->anim.action != ACTION_AIR_THROW) {
+            work->mode = AMY_FALL;
+            record->anim.action = ACTION_FALL;
+        }
+        break;
+    case AMY_SHAKE:
+        if (amy_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (!player_touches_shakable(work, motion, record)) {
+            amy_stand(work, motion, record);
+            amy_let_go(work, motion, record);
+            break;
+        }
+        if (!player_read_stick(work, NULL, NULL)) {
+            work->mode = AMY_GRIP;
+            record->anim.action = ACTION_GRIP;
+        }
+        break;
+    case AMY_HOLD_SHAKE:
+        if (amy_try_request_holding(work, motion, record)) {
+            break;
+        }
+        if (amy_try_fall(work, motion, record)) {
+            break;
+        }
+        if (amy_try_jump(work, motion, record)) {
+            break;
+        }
+        if (record->held == NULL ||
+            record->held->work->id != CARRY_KIND_SMALL) {
+            amy_stand(work, motion, record);
+            amy_let_go(work, motion, record);
+            break;
+        }
+        if (!player_read_stick(work, NULL, NULL)) {
+            work->mode = AMY_HOLD_STAND;
+            record->anim.action = ACTION_HOLD_SHAKE_END;
+            /* @hack redundant: a break where another follows, which puts work
+             * in R3 and work->event in R2 for AMY_EVENT's test (0x8c0e38a0,
+             * 0x8c0e38a4); without it, R1 and R3, and 7 of 4039 words
+             * differ */
+            break;
+        }
+        break;
+    case AMY_EVENT:
+        if (work->event->paths == NULL) {
+            work->ang.x = motion->aim.x;
+            work->ang.z = motion->aim.z;
+            amy_stand(work, motion, record);
+        }
+        break;
+    case AMY_RIDE:
+        if ((work->flags & PLAYER_REQUEST) &&
+            work->submode == PLAYER_MODE_RIDE_OFF) {
+            work->mode = AMY_SPRING;
+            record->anim.action = ACTION_SPRING;
+            work->flags &= ~PLAYER_ATTACKING;
+            work->flags &= ~PLAYER_ON_PATH;
+        }
+        break;
+    case AMY_EDIT:
+        if (pad_records[0].press & PDD_DGT_TA) {
+            work->mode = AMY_WALK;
+            record->anim.action = ACTION_WALK;
+        }
+    }
+}
+#endif
 
 static void amy_destroy(struct task *task)
 {
@@ -2664,6 +4140,7 @@ static void amy_draw(struct task *task)
         amy_draw_feather(work, motion, record);
     }
 #endif
+#if REGION <= REGION_JAPAN
     if (TASK_TIMER(work) & BLINK_HIDDEN) {
         return;
     }
@@ -2726,6 +4203,72 @@ static void amy_draw(struct task *task)
     }
     njPopMatrix(1);
     draw_set_palette(0);
+#else
+    if (!(TASK_TIMER(work) & BLINK_HIDDEN)) {
+        njSetTexture(&amy_texlist);
+        carried = amy_draw_drum(work, motion, record);
+        draw_set_palette(DRAW_PLAYER_PALETTE);
+        {
+            NJS_VECTOR offset;
+            NJS_VECTOR middle;
+            NJS_VECTOR squash;
+
+            njPushMatrix(NULL);
+            offset.x = offset.z = 0.0F;
+            offset.y = record->consts.height * 0.5F;
+#ifdef NONMATCHING
+            zam_vec3_turn_yxz(work->ang.x, -work->ang.y, work->ang.z, &offset,
+                              &middle);
+#else
+            njPushMatrix(&_unit_matrix_);
+            TURN(njRotateZ, work->ang.z);
+            TURN(njRotateX, work->ang.x);
+            TURN(njRotateY, -work->ang.y);
+            njCalcVector(NULL, &offset, &middle);
+            njPopMatrix(1);
+#endif
+            njAddVector(&middle, &work->pos);
+            njTranslateV(NULL, &middle);
+            shape = work->collision->shapes;
+            shape->center = middle;
+            if (!carried) {
+                TURN(njRotateZ, work->ang.z);
+                TURN(njRotateX, work->ang.x);
+                TURN(njRotateY, 0x8000 - work->ang.y);
+                /* curled up on the ground, she's drawn low, tipped and
+                 * squashed */
+                if (action == ACTION_JUMP && (work->flags & PLAYER_ON_GROUND)) {
+                    squash.x = 0.0F;
+                    squash.y = -1.0F;
+                    squash.z = 0.0F;
+                    njTranslateV(NULL, &squash);
+                    njRotateZ(NULL, 0x2000);
+                    squash.x = 0.7F;
+                    squash.y = 1.1F;
+                    squash.z = 0.8F;
+                    njScaleV(NULL, &squash);
+                }
+                if (work->event->motions != NULL) {
+                    event_motions_draw(work);
+                } else if ((pad_records[0].on & PDD_DGT_TX) &&
+                           work->mode == AMY_EDIT) {
+                    draw_tree(record->anim.actions[record->anim.action]
+                                  .action->object);
+                } else if (record->anim.state != PLAYER_ANIM_BLENDING) {
+                    draw_action(record->anim.actions[action].action,
+                                record->anim.frame);
+                } else {
+                    draw_action(record->anim.blend, record->anim.frame);
+                }
+            }
+        }
+        njPopMatrix(1);
+        draw_set_palette(0);
+    }
+    if (stage_paused()) {
+        shadow_draw_found(work, &record->shadow);
+    }
+#endif
 }
 
 /* TRUE while an event plays a motion on her, with its action in *action
@@ -2849,6 +4392,9 @@ static void amy_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#if REGION > REGION_JAPAN
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                slope > njCos(NJM_DEG_ANG(45))) {
@@ -3053,11 +4599,24 @@ static void amy_ledge_move(struct task_work *work, struct task_motion *motion,
     } else if (record->speed.x > 0.0F) {
         if (record->anim.frame >= 0.0F && record->anim.frame < LEDGE_HOLD) {
             record->anim.frame += 1.0F;
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == LEDGE_HOLD &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = AMY_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == LEDGE_HOLD &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = AMY_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == LEDGE_HOLD) {
+                if (((Uint32)play_time_get() & LEDGE_SOUND_MASK) <
+                    LEDGE_SOUND_STEPS) {
+                    sound_play(SE_LEDGE_MOVE, 0, 0, 0);
+                }
+            }
+#endif
         } else {
             record->anim.frame += 1.0F;
             if (record->anim.frame >= LEDGE_FRAMES) {
@@ -3083,11 +4642,24 @@ static void amy_ledge_move(struct task_work *work, struct task_motion *motion,
             if (record->anim.frame < 0.0F) {
                 record->anim.frame = LEDGE_FRAMES - 1.0F;
             }
+#if REGION <= REGION_JAPAN
             if (record->anim.frame == LEDGE_FRAMES - 1.0F &&
                 !player_read_stick(work, NULL, NULL)) {
                 work->mode = AMY_LEDGE;
                 record->speed.x = 0.0F;
             }
+#else
+            if (record->anim.frame == LEDGE_FRAMES - 1.0F &&
+                !player_read_stick(work, NULL, NULL)) {
+                work->mode = AMY_LEDGE;
+                record->speed.x = 0.0F;
+            } else if (record->anim.frame == LEDGE_FRAMES - 1.0F) {
+                if (((Uint32)play_time_get() & LEDGE_SOUND_MASK) <
+                    LEDGE_SOUND_STEPS) {
+                    sound_play(SE_LEDGE_MOVE, 0, 0, 0);
+                }
+            }
+#endif
         }
     } else {
         record->speed.x = 0.0F;
@@ -3148,6 +4720,9 @@ static Bool amy_try_hurt(struct task_work *work, struct task_motion *motion,
         record->speed.x = -record->consts.running_speed;
         work->timer = PLAYER_HURT_STEPS;
         vibration_start_fading(PLAYER_VARS(work)->player, 7, 59, 6);
+#if REGION > REGION_JAPAN
+        player_mouth_set_script(0, 8);
+#endif
         return TRUE;
     }
     return FALSE;
@@ -3371,10 +4946,15 @@ static Bool amy_follow_event(struct task_work *work, struct task_motion *motion,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#if REGION <= REGION_JAPAN
     case EVENT_ACTION_DONE:
+#endif
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#if REGION > REGION_JAPAN
+    case EVENT_ACTION_DONE:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -3599,6 +5179,9 @@ static Bool amy_try_request(struct task_work *work, struct task_motion *motion,
             work->flags &= ~PLAYER_ATTACKING;
         }
         work->flags &= ~PLAYER_ON_PATH;
+#if REGION > REGION_JAPAN
+        sound_play(SE_CAUGHT, 0, 0, 0);
+#endif
         break;
     case PLAYER_MODE_DROWN:
         work->mode = AMY_DROWN;
@@ -3792,6 +5375,9 @@ static Bool amy_try_request_holding(struct task_work *work,
             work->flags &= ~PLAYER_ATTACKING;
         }
         work->flags &= ~PLAYER_ON_PATH;
+#if REGION > REGION_JAPAN
+        sound_play(SE_CAUGHT, 0, 0, 0);
+#endif
         break;
     case PLAYER_MODE_DROWN:
         amy_let_go(work, motion, record);
@@ -3814,6 +5400,7 @@ static Bool amy_try_request_holding(struct task_work *work,
 /* take what she faces head on at the grab button. she grips it if she can
  * push it. otherwise she lifts it if she can carry it, and grips it if she
  * can only shake it. TRUE when she takes it */
+#if REGION <= REGION_JAPAN
 static Bool amy_try_grab(struct task_work *work, struct task_motion *motion,
                          struct player *record)
 {
@@ -3849,9 +5436,49 @@ static Bool amy_try_grab(struct task_work *work, struct task_motion *motion,
     }
     return FALSE;
 }
+#else
+static Bool amy_try_grab(struct task_work *work, struct task_motion *motion,
+                         struct player *record)
+{
+    int flags;
+
+    if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                    pad_grab_buttons)) {
+        if ((flags = player_carry_flags(work)) != 0) {
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = AMY_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = AMY_LIFT;
+                    record->anim.action = ACTION_LIFT;
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = AMY_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+                break;
+            }
+        }
+    }
+    return FALSE;
+}
+#endif
 
 /* from LIFT_FRAME of ACTION_LIFT on, take what she faces head on if she can
  * carry it, or else stand. TRUE when she takes it */
+#if REGION <= REGION_JAPAN
 static Bool amy_try_take_lifted(struct task_work *work,
                                 struct task_motion *motion,
                                 struct player *record)
@@ -3877,6 +5504,38 @@ static Bool amy_try_take_lifted(struct task_work *work,
     }
     return FALSE;
 }
+#else
+static Bool amy_try_take_lifted(struct task_work *work,
+                                struct task_motion *motion,
+                                struct player *record)
+{
+    int flags;
+
+    player_approach_touched(work, motion);
+    if (record->anim.frame >= LIFT_FRAME) {
+        if ((flags = player_carry_flags(work)) != 0) {
+            /* @hack spelling: a switch of one case, which puts amy_stand's
+             * address in R2 (0x8c0dc268); as an if, R3 takes it and 2 of 79
+             * instructions differ */
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+                if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = AMY_HOLD_STAND;
+                    sound_play(SE_LIFT, 0, 0, 0);
+                    record->held = work->collision->hit->owner;
+                    record->held->work->flags |= CARRY_HELD;
+                    work->flags |= PLAYER_HOLDING;
+                    work->flags &= ~COLLISION_TOUCHING;
+                    return TRUE;
+                }
+                break;
+            }
+        }
+        amy_stand(work, motion, record);
+    }
+    return FALSE;
+}
+#endif
 
 /* throw what she holds at the grab button, in the air or on the run, or
  * else put it down. without the button, once PLAYER_HOLDING is clear, she
@@ -3930,6 +5589,7 @@ static Bool amy_try_throw(struct task_work *work, struct task_motion *motion,
  * ACTION_THROW and ACTION_AIR_THROW toss it ahead, and ACTION_PUT_DOWN puts
  * it down. TRUE when she lets go. with record->held null, she clears
  * PLAYER_HOLDING instead, and the result is TRUE if it was set */
+#if REGION <= REGION_JAPAN
 static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
                             struct player *record)
 {
@@ -4019,6 +5679,99 @@ static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
     }
     return FALSE;
 }
+#else
+static Bool amy_try_release(struct task_work *work, struct task_motion *motion,
+                            struct player *record)
+{
+    struct near_task *near;
+    struct task_work *held;
+    struct task_work *target;
+    struct collision_shape *shape;
+    Float distance;
+    NJS_VECTOR toss;
+
+    if (PLAYER_VARS(work)->player == 0) {
+        near = near_tasks;
+    } else {
+        near = near_tasks_player1;
+    }
+    if (record->held == NULL) {
+        if (!(work->flags & PLAYER_HOLDING)) {
+            return FALSE;
+        }
+        work->flags &= ~PLAYER_HOLDING;
+        return TRUE;
+    }
+    if (((record->anim.action == ACTION_THROW_AT &&
+          record->anim.frame == 20.0F) ||
+         (record->anim.action == ACTION_AIR_THROW_AT &&
+          record->anim.frame == 7.0F)) &&
+        near->work != NULL) {
+        held = record->held->work;
+        if (held != NULL) {
+            held->flags &= ~CARRY_HELD;
+            target = near->work;
+            distance = near->distance;
+            for (; near->work != NULL; near++) {
+                if (near->distance < distance) {
+                    distance = near->distance;
+                    target = near->work;
+                }
+            }
+            shape = target->collision->shapes;
+            toss.x = target->pos.x + shape->center.x - work->pos.x;
+            toss.y = target->pos.y + shape->center.y - work->pos.y;
+            toss.z = target->pos.z + shape->center.z - work->pos.z;
+            /* @hack redundant: a store of distance that never runs. its use
+             * of distance keeps 0.0F in FR13 (FLDI0 FR13 at 0x8c0dc40a) and
+             * njSqrt's copies in FR15 and FR14; without it, 6 of 337 words
+             * differ */
+            if (0) {
+                toss.y = distance;
+            }
+            toss.x = njSqrt((toss.x * toss.x) + (toss.z * toss.z));
+            toss.z = 0.0F;
+            njUnitVector(&toss);
+            toss.x *= 3.0F;
+            toss.y *= 3.0F;
+            player_turn_to_world(work, &toss);
+            record->held->motion->speed = toss;
+        }
+        work->flags &= ~PLAYER_HOLDING;
+        record->held = NULL;
+        sound_play(SE_THROW, 0, 0, 0);
+        return TRUE;
+    }
+    if ((record->anim.action == ACTION_THROW && record->anim.frame == 24.0F) ||
+        (record->anim.action == ACTION_AIR_THROW &&
+         record->anim.frame == 6.0F)) {
+        held = record->held->work;
+        if (held != NULL) {
+            held->flags &= ~CARRY_HELD;
+            toss.x = 2.0F;
+            toss.y = 0.8F;
+            toss.z = 0.0F;
+            player_turn_to_world(work, &toss);
+            record->held->motion->speed = toss;
+        }
+        work->flags &= ~PLAYER_HOLDING;
+        record->held = NULL;
+        sound_play(SE_THROW, 0, 0, 0);
+        return TRUE;
+    }
+    if (record->anim.action == ACTION_PUT_DOWN && record->anim.frame == 12.0F) {
+        held = record->held->work;
+        if (held != NULL) {
+            held->flags &= ~CARRY_HELD;
+            player_put_down_clear(work, held, record);
+        }
+        work->flags &= ~PLAYER_HOLDING;
+        record->held = NULL;
+        return TRUE;
+    }
+    return FALSE;
+}
+#endif
 
 /* with the grab button held, shake what she grips if she can. otherwise
  * she pushes it while the stick points into it head on, and pulls it while
@@ -4287,6 +6040,7 @@ static Bool amy_try_set_drum(struct task_work *work, struct player *record)
     return FALSE;
 }
 
+#if REGION <= REGION_JAPAN
 /* turn off her hammer's shape, which stays off until she swings it */
 /* @hack spelling: the store as a helper SHC expands in amy_set_shapes, which
  * keeps shapes there in R12, saved at its entry (MOV.L R12,@-R15 at
@@ -4297,6 +6051,7 @@ static void amy_hammer_shape_off(struct collision_shape *shapes)
     shapes[1].flags |= SHAPE_OFF;
 }
 
+#endif
 /* set her body's attack and guard levels by what she's doing. while she
  * swings her hammer, its shape strikes and an afterimage trails her. the
  * shape then follows HAMMER_NODE where her pose has it, and a heart drifts
@@ -4311,7 +6066,12 @@ static void amy_set_shapes(struct task_work *work, struct player *record)
 
     if (work->collision != NULL) {
         shapes = work->collision->shapes;
+#if REGION <= REGION_JAPAN
         amy_hammer_shape_off(shapes);
+#else
+        /* her hammer's shape stays off until she swings it */
+        work->collision->shapes[1].flags |= SHAPE_OFF;
+#endif
         work->flags &= ~PLAYER_GUARD;
         if (record->effects & PLAYER_INVINCIBLE) {
             attack = 3;
@@ -4520,6 +6280,7 @@ static void amy_sway_destroy(struct task *task)
  * model that takes the model's place. both parts swing by amy_base_matrix's
  * tilt. amy_node_matrix gets half the tilt too, which the step never
  * reads */
+#if REGION <= REGION_JAPAN
 static void amy_sway_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -4626,6 +6387,118 @@ static void amy_sway_step(struct task *task)
     }
     amy_head->model = amy_head_sway_model;
 }
+#else
+static void amy_sway_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct player_sway *sway = PLAYER_SWAY(task);
+    struct task_motion *owner_motion;
+    struct player *owner;
+    NJS_POINT3 *from;
+    NJS_POINT3 *to;
+    Uint32 count;
+    Uint32 i;
+    Float speed;
+    Float tilt;
+    Angle step;
+    /* @hack spelling: 0x800 through this local, which holds it in R4 beside
+     * step in R5 (0x8c0dd2e0, 0x8c0dd2ea); written in its place, 7 of 397
+     * words differ */
+    Angle limit;
+    NJS_VECTOR point;
+
+    if (player_work[PLAYER_VARS(work)->player] == NULL) {
+        task_destroy(task);
+        return;
+    }
+    owner_motion = player_motion[PLAYER_VARS(work)->player];
+    owner = player_get(PLAYER_VARS(work)->player);
+    to = amy_head_sway_model->points;
+    /* @hack spelling: the return in an else, whose jump SHC deletes, which puts
+     * amy_sway_destroy's address in R3 and 1 in R2 (0x8c0dd260, 0x8c0dd262);
+     * as an early return before the loads, 8 of 397 words differ */
+    if (amy_actions[owner->anim.action].action->object == &amy_object) {
+        from = amy_head_model.points;
+        count = amy_head_model.nbPoint;
+    } else {
+        return;
+    }
+    switch (work->mode) {
+    case SWAY_INIT:
+        work->mode = SWAY_SWAY;
+        task->destructor = amy_sway_destroy;
+        break;
+    case SWAY_SWAY:
+        speed = njSqrt((owner_motion->speed.x * owner_motion->speed.x) +
+                       (owner_motion->speed.y * owner_motion->speed.y) +
+                       (owner_motion->speed.z * owner_motion->speed.z)) *
+                2.0F;
+        if (speed > _builtin_fabsf(sway->bob)) {
+            /* @hack spelling: the absolute value of speed, a length and never
+             * negative, by ?:, which keeps the task in R10 (MOV R4,R10 at
+             * 0x8c0dd188); as _builtin_fabsf, 184 of 397 words differ */
+            speed = speed < 0.0F ? -speed : speed;
+            /* @hack redundant: the same again, never run. its uses of speed
+             * keep the owner's motion in R9 and the sway in R8 (MOV.L
+             * @(R0,R9),R9 at 0x8c0dd1b4, MOV.L @(8,R4),R8 at 0x8c0dd1dc);
+             * without it, the two trade and 11 of 397 words differ */
+            if (0) {
+                speed = speed < 0.0F ? -speed : speed;
+            }
+            if (speed > 6.0F) {
+                speed = 6.0F;
+            }
+            sway->bob = speed;
+        }
+        if (sway->bob >= 0.2F || sway->bob <= -0.2F) {
+            sway->bob = sway->bob * 0.99F;
+        } else {
+            sway->bob = 0.0F;
+        }
+        limit = 0x800;
+        step = (Angle)_builtin_fabsf(sway->bob * 512.0F) + limit;
+        if (step > limit) {
+            step = limit;
+        }
+        sway->bob_phase += step;
+        /* @hack spelling: the tilt in two statements, which keeps the owner's
+         * motion in R9 and the sway in R8 (0x8c0dd1b4, 0x8c0dd1dc); in one,
+         * 35 of 397 words differ */
+        tilt = njCos(sway->bob_phase);
+        tilt = tilt * sway->bob * 819.2F;
+        work->ang.z = (Angle)tilt;
+        njUnitMatrix(&amy_base_matrix);
+        TURN_MATRIX(njRotateZ, &amy_base_matrix, work->ang.z);
+        njUnitMatrix(&amy_node_matrix);
+        TURN_MATRIX(njRotateZ, &amy_node_matrix, work->ang.z >> 1);
+        for (i = 0; i < count; i++) {
+            if (from->y >= SWAY_TOP_Y) {
+                point.x = from->x + SWAY_TOP_ORIGIN_X;
+                point.y = from->y + SWAY_TOP_ORIGIN_Y;
+                point.z = from->z;
+                njCalcVector(&amy_base_matrix, &point, to);
+                to->x -= SWAY_TOP_ORIGIN_X;
+                to->y -= SWAY_TOP_ORIGIN_Y;
+            } else if (from->y < SWAY_LOW_Y &&
+                       _builtin_fabsf(from->z) > SWAY_LOW_Z) {
+                point.x = from->x + SWAY_LOW_ORIGIN_X;
+                point.y = from->y + SWAY_LOW_ORIGIN_Y;
+                point.z = from->z;
+                njCalcVector(&amy_base_matrix, &point, to);
+                to->x -= SWAY_LOW_ORIGIN_X;
+                to->y -= SWAY_LOW_ORIGIN_Y;
+            }
+            from++;
+            to++;
+        }
+        break;
+    default:
+        task_destroy(task);
+        break;
+    }
+    amy_head->model = amy_head_sway_model;
+}
+#endif
 
 static void amy_skirt_destroy(struct task *task)
 {
@@ -4636,6 +6509,7 @@ static void amy_skirt_destroy(struct task *task)
  * the flow goes into amy_skirt_moved_model, a copy of her skirt's model
  * that takes the model's place. each point of the hem hangs from its pivot,
  * and the copy's point eases toward where it hangs */
+#if REGION <= REGION_JAPAN
 static void amy_skirt_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -4829,6 +6703,181 @@ static void amy_skirt_step(struct task *task)
     }
     amy_skirt->model = amy_skirt_moved_model;
 }
+#else
+static void amy_skirt_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct player *owner;
+    NJS_POINT3 *from;
+    NJS_POINT3 *to;
+    Uint32 count;
+    Uint32 i;
+    int j;
+    NJS_POINT3 joints[4];
+    Float move;
+    Float squared;
+
+    /* @hack spelling: the first test reads the work through task->work, which
+     * keeps the task in R14 (MOV R4,R14 at 0x8c0dd4aa); through work, the
+     * function runs 2 bytes short and 73 of 550 words differ */
+    if (player_work[PLAYER_VARS(task->work)->player] == NULL) {
+        task_destroy(task);
+        return;
+    }
+    owner = player_get(PLAYER_VARS(work)->player);
+    to = amy_skirt_moved_model->points;
+    if (amy_actions[owner->anim.action].action->object == &amy_object) {
+        from = amy_skirt_model.points;
+        count = amy_skirt_model.nbPoint;
+    } else {
+        return;
+    }
+    switch (work->mode) {
+    case SKIRT_INIT:
+        work->mode = SKIRT_FLOW;
+        task->destructor = amy_skirt_destroy;
+        break;
+    case SKIRT_FLOW: {
+        /* @hack spelling: two bare scopes, whose locals share frame slots:
+         * origin and offset at 32, and the two pos at 20 (ADD #20,R6 at
+         * 0x8c0dd5a2, ADD #32,R5 at 0x8c0dd5a6); in one block, the locals
+         * take 104 bytes, not 92, and 51 of 550 words differ */
+        {
+            NJS_POINT3 origin;
+            NJS_POINT3 pos;
+
+            origin.x = 0.0F;
+            origin.y = 0.0F;
+            origin.z = 0.0F;
+            njUnitMatrix(&amy_base_matrix);
+            if (pose_action(&amy_base_matrix,
+                            amy_actions[owner->anim.action].action,
+                            owner->anim.frame, KNEE_PLUS_Z_NODE,
+                            &amy_node_matrix) == TRUE) {
+                njCalcPoint(&amy_node_matrix, &origin, &pos);
+                joints[2] = pos;
+            }
+            if (pose_get_matrix(KNEE_MINUS_Z_NODE, &amy_node_matrix)) {
+                njCalcPoint(&amy_node_matrix, &origin, &pos);
+                joints[3] = pos;
+            }
+            if (pose_get_matrix(HIP_PLUS_Z_NODE, &amy_node_matrix)) {
+                njCalcPoint(&amy_node_matrix, &origin, &pos);
+                joints[0] = pos;
+            }
+            if (pose_get_matrix(HIP_MINUS_Z_NODE, &amy_node_matrix)) {
+                njCalcPoint(&amy_node_matrix, &origin, &pos);
+                joints[1] = pos;
+            }
+        }
+        {
+            NJS_POINT3 offset;
+            NJS_POINT3 pos;
+            NJS_VECTOR delta;
+
+            for (i = 0; i < count; i++) {
+                squared = (from->x * from->x) + (from->z * from->z);
+                if (squared > HEM_RADIUS * HEM_RADIUS) {
+                    /* offset is the point's pivot, and pos the point from
+                     * its pivot, moved by her speed */
+                    offset.x = from->x * HEM_PIVOT_SCALE;
+                    offset.y = -HEM_DROP;
+                    offset.z = from->z * HEM_PIVOT_SCALE;
+                    pos.x = from->x + owner->speed.x - offset.x;
+                    pos.y = from->y - owner->speed.y - offset.y;
+                    pos.z = from->z + owner->speed.z - offset.z;
+                    /* pos never points in past the pivot: along x or z, a
+                     * part of the other sign from the pivot's becomes 0 */
+                    if (pos.x * offset.x < 0.0F) {
+                        pos.x = 0.0F;
+                    }
+                    if (pos.z * offset.z < 0.0F) {
+                        pos.z = 0.0F;
+                    }
+                    /* @hack redundant: a call of njScale that never runs, a use
+                     * of 1.31F, HEM_PIVOT_SCALE and 0.001F that keeps them in
+                     * FR14, FR12 and FR13 and loads HEM_RISE_MOST at each use
+                     * (US 0x8c0dd6e0); without it, the function runs 16
+                     * bytes short and 278 of 550 words differ */
+                    if (0) {
+                        njScale(NULL, 1.31F, HEM_PIVOT_SCALE, 0.001F);
+                    }
+                    if (pos.y > HEM_RISE_MOST) {
+                        pos.y = HEM_RISE_MOST;
+                    }
+                    /* the first of her posed hips and knees whose squared
+                     * distance from the point is under HEM_NEAR_SQUARED
+                     * pushes it away. it moves as far again from the joint,
+                     * and never down */
+                    for (j = 0; j < 4; j++) {
+                        delta.x = pos.x + offset.x - joints[j].x;
+                        delta.y = pos.y + offset.y - joints[j].y;
+                        delta.z = pos.z + offset.z - joints[j].z;
+                        squared = (delta.x * delta.x) + (delta.y * delta.y) +
+                                  (delta.z * delta.z);
+                        if (squared < HEM_NEAR_SQUARED) {
+                            if (delta.y < 0.0F) {
+                                delta.y *= -1.0F;
+                            }
+                            pos.x += delta.x;
+                            pos.y += delta.y;
+                            pos.z += delta.z;
+                            break;
+                        }
+                    }
+                    if (njScalor(&pos) == 0.0F) {
+                        pos.x = 1.0F;
+                        pos.y = pos.z = 0.0F;
+                    } else {
+                        njUnitVector(&pos);
+                    }
+                    pos.x *= HEM_LENGTH;
+                    pos.y *= HEM_LENGTH;
+                    pos.z *= HEM_LENGTH;
+                    /* the copy's point eases a fifth of the way there a
+                     * step */
+                    move = (pos.x + offset.x - to->x) * 0.2F;
+                    if (_builtin_fabsf(move) < 0.001F) {
+                        move = 0.0F;
+                    }
+                    to->x += move;
+                    move = (pos.y + offset.y - to->y) * 0.2F;
+                    if (_builtin_fabsf(move) < 0.001F) {
+                        move = 0.0F;
+                    }
+                    to->y += move;
+                    move = (pos.z + offset.z - to->z) * 0.2F;
+                    if (_builtin_fabsf(move) < 0.001F) {
+                        move = 0.0F;
+                    }
+                    to->z += move;
+                }
+                from++;
+                to++;
+            }
+            /* @hack redundant: a store of 0.376 to pos.y that never runs,
+             * which gives the squared distance's delta.y and delta.z FR5 and
+             * FR4 (0x8c0dd72a to 0x8c0dd73e); without it, the two trade and 6
+             * of 550 words differ */
+            if (0) {
+                pos.y = 0.47F * 0.8F;
+            }
+        }
+        break;
+    }
+    default:
+        task_destroy(task);
+        break;
+    }
+    amy_skirt->model = amy_skirt_moved_model;
+    /* @hack redundant: an empty do-while (0), which gives the hem's loop
+     * US's entry: i, the end of the joints and the joints' spill set before
+     * the test (0x8c0dd62c to 0x8c0dd63a), the constants loaded after it;
+     * without it, 20 of 550 words differ */
+    do {
+    } while (0);
+}
+#endif
 
 /* make the task that turns her head and eyes, nodes[0] to nodes[2]. FALSE
  * when there's no task or no heap for it. with the task made, it returns

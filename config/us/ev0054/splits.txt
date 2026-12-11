@@ -1,0 +1,37 @@
+# EV0054.PRS, the Tornado 2 comes in to land on the Egg Carrier, as Tails' story plays it. its script is EV0029's with voices of its own and other messages, 28 bytes longer in C, so that every address from tornado_textures.c's C on is EV0029's plus 0x1c. In Japan 1.007 the file held EV0029.PRS's bytes
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb8561c
+C          0x0cb8561c  0x0cb86020
+D          0x0cb86020  0x0cb96920
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list, as EV0029's
+events/ev0054/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0054/script.c                 P        0x0cb80020  0x0cb80620
+events/ev0054/script.c                 C        0x0cb8561c  0x0cb859b0
+events/ev0054/script.c                 D        0x0cb86020  0x0cb866dc
+events/shared/sprite.c                 P        0x0cb80620  0x0cb80f00
+events/shared/sprite.c                 C        0x0cb85bb4  0x0cb85c33
+events/shared/sprite.c                 D        0x0cb96164  0x0cb96404
+events/shared/path_editor.c            P        0x0cb80f00  0x0cb83de0
+events/shared/path_editor.c            C        0x0cb85c34  0x0cb86004
+events/shared/path_editor.c            D        0x0cb96404  0x0cb96910
+events/shared/sound.c                  P        0x0cb83de0  0x0cb84200
+events/shared/sound.c                  D        0x0cb96910  0x0cb9691c
+events/shared/stopwatch.c              P        0x0cb84200  0x0cb843e0
+events/shared/stopwatch.c              C        0x0cb86004  0x0cb8601d
+events/shared/stopwatch.c              D        0x0cb9691c  0x0cb96920
+events/shared/sdk/sscanf.c             P        0x0cb843e0  0x0cb8441c
+events/shared/sdk/strchr.c             P        0x0cb8441c  0x0cb84438
+events/shared/sdk/_fmtin.c             P        0x0cb84438  0x0cb852b8
+events/shared/sdk/_stf.c               P        0x0cb852b8  0x0cb85344
+events/shared/sdk/_calcfpow.c          P        0x0cb85344  0x0cb85504
+events/shared/sdk/_calcint.c           P        0x0cb85504  0x0cb855b0
+events/shared/sdk/_packf.c             P        0x0cb855b0  0x0cb8561c
+events/ev0029/tornado_textures.c       C        0x0cb859b0  0x0cb85bb2
+events/ev0029/tornado_textures.c       D        0x0cb866dc  0x0cb868bc
+gen/ev0054/d_0cb868bc.c                D        0x0cb868bc  0x0cb96164

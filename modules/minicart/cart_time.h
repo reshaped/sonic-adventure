@@ -25,5 +25,11 @@ void cart_time_draw_final(int hundredths, int best);
  * yellow after a minus. a loss draws in the constant material's color after
  * a plus. a tie draws with no sign. the constant material is then white */
 void cart_time_draw_gap(int hundredths, int best);
+#if REGION > REGION_JAPAN
+/* draw the table of the laps: each lap's best time and, once the lap is
+ * over, its time. lap is the race's lap, -1 before the start. then the best
+ * time of the lap shown */
+void cart_time_draw_laps(Sint8 lap, const int *splits, const int *bests);
+#endif
 
 #endif

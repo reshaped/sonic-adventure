@@ -1,0 +1,17 @@
+datum  rgb_option_items  C  0x00000000  336
+datum  option_items  C  0x00000150  336
+datum  cd_textures  C  0x000002a0  2
+datum  sonic_textures  C  0x000002a2  2
+datum  letter_xs  C  0x000002a4  24
+datum  letter_textures  C  0x000002bc  6
+datum  tv_setting_frame_steps  D  0x00000000  4
+datum  language_frame_steps  D  0x00000004  4
+datum  box_x  D  0x00000008  4
+datum  box_y  D  0x0000000c  4
+datum  box_w  D  0x00000010  4
+datum  box_h  D  0x00000014  4
+datum  voice_picture_x  D  0x00000018  4
+datum  text_picture_x  D  0x0000001c  4
+datum  voice_picture_y  D  0x00000020  4
+datum  text_picture_y  D  0x00000024  4
+datum  options_task  B  0x00000000  4

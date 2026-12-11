@@ -1,0 +1,4 @@
+datum  pdgLcdBuild  CSG  0x00000000  44
+datum  directions  CSG  0x0000002c  16
+datum  pdgLcdNo  CSG  0x0000003c  24
+datum  root_ports  CSG  0x00000054  24

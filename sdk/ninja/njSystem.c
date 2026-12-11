@@ -2,16 +2,49 @@
  * frame's render, and the current vertex context's render state */
 #include <kamui.h>
 #include <ninja.h>
+#if REGION <= REGION_JAPAN
 #include <sg_chain.h>
+#else
+#include <machine.h>
+#include <sg_chain.h>
+#include <sg_syg2.h>
+#endif
 #include <sg_xpt.h>
 #include <shinobi.h>
 
 #include "ninja/njkamui.h"
 
+#if REGION <= REGION_JAPAN
 /* the video chip's sync status. SYNC_VERTICAL is set while a vertical sync
  * lasts */
 #define SYNC_STATUS (*(volatile Uint32 *)0xa05f810c)
 #define SYNC_VERTICAL 0x2000
+#else
+/* the video chip's sync status. SYNC_LINE holds the scan line it draws */
+#define SYNC_STATUS (*(volatile Uint32 *)0xa05f810c)
+#define SYNC_LINE 0x1ff
+/* the system bus's FIFO status. FIFO_SH4 is the bit of the SH-4's FIFO onto
+ * the bus, which G2FifoIsEmpty tests */
+#define FIFO_STATUS (*(volatile Uint32 *)0xa05f688c)
+#define FIFO_SH4 0x20
+/* a G2 DMA channel's start register holds G2_DMA_START while the channel
+ * runs. its suspend register takes G2_DMA_SUSPEND to suspend the channel, and
+ * G2_DMA_RESUME to resume it */
+#define G2_DMA_START 1
+#define G2_DMA_SUSPEND 1
+#define G2_DMA_RESUME 0
+/* the G2 DMA channels' registers, the first at G2_DMA_ADDRESS */
+#define G2_DMA_ADDRESS 0xa05f7800
+/* the system bus's revision, in BUS_REVISION_MASK. Ninja needs
+ * BUS_REVISION_MIN or above */
+#define SB_REVISION (*(volatile Uint32 *)0xa05f689c)
+#define BUS_REVISION_MASK 0xff
+#define BUS_REVISION_MIN 10
+/* the border njInitSystem shows before it calls _NJ_GO_TO_LOOP */
+#define BORDER_ORANGE 0xffff6600
+/* the start of main memory, in P1 */
+#define RAM_P1 0x8c000000
+#endif
 /* the video output's control. setting VIDEO_BLANK blanks the picture */
 #define VIDEO_CONTROL (*(volatile Uint32 *)0xa05f80e8)
 #define VIDEO_BLANK 8
@@ -21,7 +54,12 @@
 #define INT_VBLANK_IN 8
 /* an AICA register whose bits AICA_VIDEO_CABLE hold the video cable's type.
  * CABLE_SHIFT moves a SYE_CBL_CABLE_ value into them */
+#if REGION <= REGION_JAPAN
 #define AICA_VIDEO (*(volatile Uint32 *)0xa0702c00)
+#else
+#define AICA_VIDEO_ADDRESS 0xa0702c00
+#define AICA_VIDEO (*(volatile Uint32 *)AICA_VIDEO_ADDRESS)
+#endif
 #define AICA_VIDEO_CABLE 0x300
 #define CABLE_SHIFT 8
 
@@ -30,6 +68,10 @@
 #define VBLANK_PRIORITY 88
 /* the words njInitVertexBuffer adds to the lists' for Kamui's vertex buffer */
 #define BUFFER_EXTRA 88
+#if REGION > REGION_JAPAN
+/* the words njInitVertexBuffer counts for a list with no buffer */
+#define NOBUF_WORDS 100
+#endif
 /* the uncached area, P2, which starts at address P2. an address of main
  * memory ORed with P2 is its P2 address, and so is its cached P1 address ORed
  * with P1_TO_P2. a P2 address of main memory ANDed with P2_TO_P1 is its P1
@@ -44,21 +86,61 @@
 #define DSP_VIDEO 3
 /* the width and height of the tiles njUserClipping takes, in pixels */
 #define TILE_SIZE 32.0F
+#if REGION > REGION_JAPAN
+/* video memory's 32-bit view, through P2 */
+#define VIDEO_MEMORY_P2 0xa5000000
+/* the microseconds in one of the counts Kamui's metrics give the times in */
+#define MICROSECONDS_PER_COUNT 1.28F
+#endif
 
 void njInitGlobal(void);
 void njChangeGlobal(void);
 void njSetCurrentContext(Int n);
 void njInitContext(KMVERTEXCONTEXT *context);
 void njExeEORFunction(void);
+#if REGION <= REGION_JAPAN
 #ifdef NONMATCHING
 /* the 32 Floats after _nj_cnk_easy_multilight_buffer_ in njGlobal.c's
  * block, which njInitGlobal's non-matching side fills by name */
 extern Float _nj_cnk_easy_multilight_buffer_dst_[32];
 #endif
+#else
+void G2FifoIsEmpty(Bool *empty);
+void njSetVideoModeChange(Uint32 cable);
+extern void (*_nj_eor_function2_)(void);
+extern Uint32 _nj_frame_addr_0_;
+extern Uint32 _nj_frame_addr_1_;
+/* each vertex list's pCurrentPtr in _nj_vertex_buffer_, as njWaitVSync last
+ * left it */
+extern Uint32 _nj_start_vertex_op;
+extern Uint32 _nj_start_vertex_om;
+extern Uint32 _nj_start_vertex_tp;
+extern Uint32 _nj_start_vertex_tm;
+extern Uint32 _nj_start_vertex_pt;
+#ifdef NONMATCHING
+/* the 32 Floats after _nj_cnk_easy_multilight_buffer_ in njGlobal.c's
+ * block, which njInitGlobal's non-matching side fills by name */
+extern Float _nj_cnk_easy_multilight_buffer_dst_[32];
+extern Float _nj_cnk_simple_multilight_buffer_dst_[32];
+#endif
+/* the simple chunk drawers' light buffer, in njGlobal.c's block */
+extern Float _nj_cnk_simple_multilight_buffer_[16];
+#endif
 
+#if REGION <= REGION_JAPAN
 const Uint32 _nj_version = 0x00060068;
 char *copyright = "SEGA Ninja Library";
 char *version = "\nNinja Ver 0x00060068 Build:Nov 04 1998 17:17:49\n";
+#else
+const Uint32 _nj_version = {
+#include "ninja/njSystem/_nj_version.inc"
+};
+char *copyright = "SEGA Ninja Library";
+#define TEXT_1_LENGTH 47
+#include "ninja/njSystem/text.inc"
+
+char *version = TEXT_1;
+#endif
 /* the vertical blanks njBlank has counted */
 volatile Int _nj_blank_count_ = 0;
 /* the list njInitVertexBuffer gave no buffer under Kamui's 2V latency:
@@ -67,6 +149,12 @@ volatile Int _nj_blank_count_ = 0;
 #define NOBUF_OPAQUE 1
 #define NOBUF_TRANS 2
 Int _nj_vertex_2v_type_ = NOBUF_NONE;
+#if REGION > REGION_JAPAN
+/* the code njInitSystem calls where the system bus's revision is too old */
+void (*_NJ_GO_TO_LOOP)(void) = (void (*)(void))RAM_P1;
+volatile struct g2_dma_registers *_nj_img =
+    (volatile struct g2_dma_registers *)G2_DMA_ADDRESS;
+#endif
 
 /* the handles of njSetVSyncFunction's and njBlank's handlers on the vertical
  * blank chain */
@@ -105,11 +193,21 @@ void njSetVertexBuffer(Uint32 *buffer, Sint32 size)
     _nj_usr_vertex_buffer_size_ = size;
 }
 
+#if REGION <= REGION_JAPAN
 /* Kamui calls njSetEORflag at the end of each render */
+#else
+/* Kamui calls njSetEORflag at the end of each render. it then calls the
+ * function njSetEORCallBackFunction set, if any */
+#endif
 void njSetEORflag(void *arg)
 {
     _nj_eor_flag_ = 0;
     _nj_render_flag_ = 1;
+#if REGION > REGION_JAPAN
+    if (_nj_eor_function2_) {
+        _nj_eor_function2_();
+    }
+#endif
 }
 
 /* Kamui calls njSetEOVflag at the end of the vertices */
@@ -135,6 +233,7 @@ void njBlank(void *arg)
     _nj_blank_count_++;
 }
 
+#if REGION <= REGION_JAPAN
 /* wait for a vertical sync to end: the one under way, or else the next */
 void waitVsync(void)
 {
@@ -143,7 +242,18 @@ void waitVsync(void)
     while (SYNC_STATUS & SYNC_VERTICAL) {
     }
 }
+#else
+/* wait until the video output reaches scan line 0, then until it leaves it */
+void waitVsync(void)
+{
+    while (SYNC_STATUS & SYNC_LINE) {
+    }
+    while (!(SYNC_STATUS & SYNC_LINE)) {
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 /* set the video output for a cable. cable is a SYE_CBL_CABLE_ type moved into
  * AICA_VIDEO_CABLE by CABLE_SHIFT. any other bit cable holds is set in the
  * register too */
@@ -159,6 +269,64 @@ void njSetVideoMode(Uint32 cable)
     cable |= value;
     AICA_VIDEO = cable;
 }
+#else
+/* set *empty to TRUE where FIFO_STATUS's FIFO_SH4 bit is clear, else FALSE */
+void G2FifoIsEmpty(Bool *empty)
+{
+    *empty = (FIFO_STATUS & FIFO_SH4) ? FALSE : TRUE;
+}
+
+/* set the video output for a cable. cable is a SYE_CBL_CABLE_ type moved into
+ * AICA_VIDEO_CABLE by CABLE_SHIFT. any other bit cable holds is set in the
+ * register too. the write runs with every interrupt masked, once the G2 FIFO
+ * is empty; a G2 DMA channel that runs at the call is resumed before the
+ * wait and suspended after the write */
+void njSetVideoMode(Uint32 cable)
+{
+    Bool empty;
+    Int mask;
+    Int i;
+    Bool running[G2_DMA_CHANNELS];
+    Uint32 value;
+
+    empty = FALSE;
+    mask = get_imask();
+    set_imask(IMASK_ALL);
+    for (i = 0; i < G2_DMA_CHANNELS; i++) {
+        if (_nj_img[i].start & G2_DMA_START) {
+            _nj_img[i].suspend = G2_DMA_RESUME;
+            running[i] = TRUE;
+        } else {
+            running[i] = FALSE;
+        }
+    }
+    while (empty != TRUE) {
+        G2FifoIsEmpty(&empty);
+    }
+    value = AICA_VIDEO;
+    value = (value & ~AICA_VIDEO_CABLE) | cable;
+    AICA_VIDEO = value;
+    for (i = 0; i < G2_DMA_CHANNELS; i++) {
+        if (running[i] == TRUE) {
+            _nj_img[i].suspend = G2_DMA_SUSPEND;
+        }
+    }
+    set_imask(mask);
+}
+
+/* set AICA_VIDEO_CABLE to cable, as njSetVideoMode does, but read and write
+ * the register through syG2Read and syG2Write alone */
+void njSetVideoModeChange(Uint32 cable)
+{
+    Uint32 value;
+
+    syG2Read((void *)AICA_VIDEO_ADDRESS, &value, SYE_G2_DATA_WIDTH_32BIT, 1,
+             SYE_G2_ADR_MODE_FIX, SYE_G2_ADR_MODE_FIX);
+    value = (value & ~AICA_VIDEO_CABLE) | cable;
+    syG2Write(&value, (void *)AICA_VIDEO_ADDRESS, SYE_G2_DATA_WIDTH_32BIT, 1,
+              SYE_G2_ADR_MODE_FIX, SYE_G2_ADR_MODE_FIX);
+}
+#endif
 
 void njInitSystem(Int mode, Int frame, Int count)
 {
@@ -287,6 +455,12 @@ void njInitSystem(Int mode, Int frame, Int count)
     kmfSetFatalErrorCallback(njSetERRflag);
     kmSetWaitVsyncCount(_nj_waitvsync_count);
     njInitGlobal();
+#if REGION > REGION_JAPAN
+    if ((SB_REVISION & BUS_REVISION_MASK) < BUS_REVISION_MIN) {
+        njSetBorderColor(BORDER_ORANGE);
+        _NJ_GO_TO_LOOP();
+    }
+#endif
 }
 
 void njChangeSystem(Int mode, Int frame, Int count)
@@ -327,6 +501,7 @@ void njChangeSystem(Int mode, Int frame, Int count)
         waitVsync();
         switch (cable) {
         case SYE_CBL_CABLE_RGB:
+#if REGION <= REGION_JAPAN
             njSetVideoMode(SYE_CBL_CABLE_RGB << CABLE_SHIFT);
             break;
         case SYE_CBL_CABLE_VBS:
@@ -337,6 +512,18 @@ void njChangeSystem(Int mode, Int frame, Int count)
             break;
         default:
             njSetVideoMode(SYE_CBL_CABLE_VBS << CABLE_SHIFT);
+#else
+            njSetVideoModeChange(SYE_CBL_CABLE_RGB << CABLE_SHIFT);
+            break;
+        case SYE_CBL_CABLE_VBS:
+            njSetVideoModeChange(SYE_CBL_CABLE_VBS << CABLE_SHIFT);
+            break;
+        case SYE_CBL_CABLE_RESERVED:
+            njSetVideoModeChange(SYE_CBL_CABLE_RESERVED << CABLE_SHIFT);
+            break;
+        default:
+            njSetVideoModeChange(SYE_CBL_CABLE_VBS << CABLE_SHIFT);
+#endif
             break;
         }
     }
@@ -474,6 +661,38 @@ void njInitGlobal(void)
         *(Sint32 *)&_nj_cnk_easy_multilight_buffer_[16] = 3;
 #endif
     }
+#if REGION > REGION_JAPAN
+    {
+        /* the simple chunk lights' defaults, the same 48 Floats for
+         * _nj_cnk_simple_multilight_buffer_ and the
+         * _nj_cnk_simple_multilight_buffer_dst_ after it */
+        Float lights[48] = {
+            0.0F, 0.0F, -1.0F, 0.0F, 0.0F,     0.0F, 0.0F, 0.0F,
+            0.0F, 0.0F, 0.0F,  0.0F, 0.0F,     0.2F, 0.2F, 0.2F,
+            0.0F, 0.0F, 0.0F,  1.0F, 0.0F,     1.0F, 1.0F, 1.0F,
+            0.0F, 0.0F, 0.0F,  1.0F, 65535.0F, 1.0F, 1.0F, 1.0F,
+            0.0F, 0.0F, 0.0F,  1.0F, 65535.0F, 1.0F, 1.0F, 1.0F,
+            0.0F, 0.0F, 0.0F,  1.0F, 65535.0F, 1.0F, 1.0F, 1.0F,
+        };
+
+        /* @bug memory: as above, the copy runs on into
+         * _nj_cnk_simple_multilight_buffer_dst_ */
+#ifdef NONMATCHING
+        for (i = 0; i < 16; i++) {
+            _nj_cnk_simple_multilight_buffer_[i] = lights[i];
+        }
+        for (i = 0; i < 32; i++) {
+            _nj_cnk_simple_multilight_buffer_dst_[i] = lights[16 + i];
+        }
+        *(Sint32 *)&_nj_cnk_simple_multilight_buffer_dst_[0] = 3;
+#else
+        for (i = 0; i < 48; i++) {
+            _nj_cnk_simple_multilight_buffer_[i] = lights[i];
+        }
+        *(Sint32 *)&_nj_cnk_simple_multilight_buffer_[16] = 3;
+#endif
+    }
+#endif
     vsync_handle = 0;
 }
 
@@ -499,6 +718,7 @@ void njChangeGlobal(void)
     _nj_2d_clip_[1].y = clip[1].y;
 }
 
+#if REGION <= REGION_JAPAN
 void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
 {
     Int blanks;
@@ -599,6 +819,92 @@ void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
     kmSetSystemConfiguration(&_nj_SystemConfigStruct_);
     _nj_tex_max_free_size = njCalcTexture(NJD_TEXMEM_FREESIZE);
 }
+#else
+void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
+{
+    Float total;
+    Float op_percent;
+    Float om_percent;
+    Float tp_percent;
+    Float tm_percent;
+    Float pt_percent;
+
+    _nj_vertex_2v_type_ = NOBUF_NONE;
+    if (op < 0) {
+        _nj_SystemConfigStruct_.flags = KM_CONFIGFLAG_NOWAIT_FINISH_TEXTUREDMA |
+                                        KM_CONFIGFLAG_ENABLE_2V_LATENCY;
+        _nj_SystemConfigStruct_.nVbufModel = KM_VERTEXBUFMODEL_NOBUF_OPAQUE;
+        op = NOBUF_WORDS;
+        _nj_vertex_2v_type_ = NOBUF_OPAQUE;
+    } else if (tp < 0) {
+        _nj_SystemConfigStruct_.flags = KM_CONFIGFLAG_NOWAIT_FINISH_TEXTUREDMA |
+                                        KM_CONFIGFLAG_ENABLE_2V_LATENCY;
+        _nj_SystemConfigStruct_.nVbufModel = KM_VERTEXBUFMODEL_NOBUF_TRANS;
+        tp = NOBUF_WORDS;
+        _nj_vertex_2v_type_ = NOBUF_TRANS;
+    } else if (pt < 0) {
+        /* @bug logic: the punch-through list's arm sets the flag of a cleared
+         * frame buffer, where the arms above set 2V latency and no wait for
+         * texture DMA */
+        _nj_SystemConfigStruct_.flags = KM_CONFIGFLAG_ENABLE_CLEAR_FRAMEBUFFER;
+        _nj_SystemConfigStruct_.nVbufModel =
+            KM_VERTEXBUFMODEL_NOBUF_PUNCH_THROUGH;
+        pt = NOBUF_WORDS;
+        _nj_vertex_2v_type_ = NOBUF_TRANS;
+    } else {
+        _nj_SystemConfigStruct_.flags = KM_CONFIGFLAG_NOWAIT_FINISH_TEXTUREDMA;
+        _nj_SystemConfigStruct_.nVbufModel = KM_VERTEXBUFMODEL_NORMAL;
+    }
+    _nj_vertex_buffer_op_ = op;
+    _nj_vertex_buffer_om_ = om;
+    _nj_vertex_buffer_tp_ = tp;
+    _nj_vertex_buffer_tm_ = tm;
+    _nj_vertex_buffer_pt_ = pt;
+    _nj_vertex_buffer_size_ = op + om + tp + tm + pt;
+    /* Kamui gets a buffer from syMalloc by its uncached address. syFree takes
+     * the cached address syMalloc returned */
+    if (_nj_usr_vertex_buffer_ptr_ == NULL) {
+        if (_nj_SystemConfigStruct_.pVertexBuffer) {
+            syFree((void *)((Uint32)_nj_SystemConfigStruct_.pVertexBuffer &
+                            P2_TO_P1));
+        }
+        /* @hack spelling: the total converted in each arm, where one
+         * conversion after them would do */
+        total = (Float)_nj_vertex_buffer_size_;
+        _nj_SystemConfigStruct_.pVertexBuffer =
+            (Uint32 *)((Uint32)syMalloc((_nj_vertex_buffer_size_ * 4) +
+                                        (BUFFER_EXTRA * 4)) |
+                       P1_TO_P2);
+        _nj_SystemConfigStruct_.nVertexBufferSize =
+            _nj_vertex_buffer_size_ + BUFFER_EXTRA;
+    } else if (_nj_usr_vertex_buffer_size_ >=
+               (_nj_vertex_buffer_size_ * 4) + (BUFFER_EXTRA * 4)) {
+        total = (Float)_nj_vertex_buffer_size_;
+        _nj_SystemConfigStruct_.pVertexBuffer = _nj_usr_vertex_buffer_ptr_;
+        _nj_SystemConfigStruct_.nVertexBufferSize =
+            _nj_vertex_buffer_size_ + BUFFER_EXTRA;
+    } else {
+        total = (Float)_nj_vertex_buffer_size_;
+        _nj_SystemConfigStruct_.pVertexBuffer = NULL;
+        _nj_SystemConfigStruct_.nVertexBufferSize = 0;
+    }
+    /* @hack spelling: each list's percent through a local, where a store as
+     * each is made would do */
+    op_percent = (Float)op * 100.0F / total;
+    om_percent = (Float)om * 100.0F / total;
+    tp_percent = (Float)tp * 100.0F / total;
+    tm_percent = (Float)tm * 100.0F / total;
+    pt_percent = (Float)pt * 100.0F / total;
+    _nj_SystemConfigStruct_.fBufferSize[0] = op_percent;
+    _nj_SystemConfigStruct_.fBufferSize[1] = om_percent;
+    _nj_SystemConfigStruct_.fBufferSize[2] = tp_percent;
+    _nj_SystemConfigStruct_.fBufferSize[3] = tm_percent;
+    _nj_SystemConfigStruct_.fBufferSize[4] = pt_percent;
+    waitVsync();
+    kmSetSystemConfiguration(&_nj_SystemConfigStruct_);
+    _nj_tex_max_free_size = njCalcTexture(NJD_TEXMEM_FREESIZE);
+}
+#endif
 
 void njSetCurrentContext(Int n)
 {
@@ -659,6 +965,13 @@ void njSetEORFunction(void (*func)(void))
     _nj_eor_function_ = func;
 }
 
+#if REGION > REGION_JAPAN
+void njSetEORCallBackFunction(void (*func)(void))
+{
+    _nj_eor_function2_ = func;
+}
+
+#endif
 void njExeEORFunction(void)
 {
     if (_nj_eor_function_) {
@@ -666,6 +979,7 @@ void njExeEORFunction(void)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void njWaitVSync(void)
 {
     Uint32 elapsed;
@@ -695,11 +1009,73 @@ void njWaitVSync(void)
     pdExecPeripheralServer();
     _nj_wait_vsync_out_ = syTmrGetCount();
 }
+#else
+void njWaitVSync(void)
+{
+    Uint32 elapsed;
+    PKMDWORD *next;
+
+    elapsed = 0;
+    _nj_wait_vsync_in_ = syTmrGetCount();
+    if (_nj_render_flag_) {
+        while (_nj_eor_flag_ && elapsed < RENDER_WAIT_COUNT) {
+            elapsed = syTmrDiffCount(_nj_wait_vsync_in_, syTmrGetCount());
+            /* @bug logic: elapsed holds a timer count, which
+             * syTmrMicroToCount converts as if it were microseconds. the wait
+             * then reaches RENDER_WAIT_COUNT at a count of 212480, about 272 ms
+             * (0x8c657de0 in 1ST_READ.BIN) */
+            elapsed = syTmrMicroToCount(elapsed);
+        }
+        if (elapsed < RENDER_WAIT_COUNT) {
+            njExeEORFunction();
+        }
+    }
+    _nj_eor_flag_ = 1;
+    kmRender();
+    _nj_calc_vertex_ = 0;
+    _nj_calc_polygon_ = 0;
+    _nj_draw_polygon_ = 0;
+    _nj_vsync_count_++;
+    kmFlipFrameBuffer();
+    pdExecPeripheralServer();
+    _nj_wait_vsync_out_ = syTmrGetCount();
+    /* @hack spelling: next, a local for the lists' addresses, where
+     * pCurrentPtr read for each would do */
+    next = _nj_vertex_buffer_.pCurrentPtr;
+    _nj_start_vertex_op = (Uint32)next[KM_OPAQUE_POLYGON];
+    _nj_start_vertex_om = (Uint32)next[KM_OPAQUE_MODIFIER];
+    _nj_start_vertex_tp = (Uint32)next[KM_TRANS_POLYGON];
+    _nj_start_vertex_tm = (Uint32)next[KM_TRANS_MODIFIER];
+    _nj_start_vertex_pt = (Uint32)next[KM_PUNCHTHROUGH_POLYGON];
+}
+
+/* start the render of the vertices so far, and zero the counts */
+void njRenderStart(void)
+{
+    _nj_eor_flag_ = 1;
+    kmRender();
+    _nj_calc_vertex_ = 0;
+    _nj_calc_polygon_ = 0;
+    _nj_draw_polygon_ = 0;
+}
+
+/* show the frame the last render drew */
+void njFlipFrameBuffer(void)
+{
+    _nj_wait_vsync_in_ = syTmrGetCount();
+    kmFlipFrameBuffer();
+    _nj_vsync_count_++;
+    _nj_wait_vsync_out_ = syTmrGetCount();
+}
+#endif
 
 void njSetVSyncFunction(void (*func)(void))
 {
     if (vsync_handle) {
         syChainDeleteHandler(vsync_handle);
+#if REGION > REGION_JAPAN
+        vsync_handle = 0;
+#endif
     }
     if (func) {
         /* @bug mismatched-call: func takes no argument, but the chain calls it
@@ -1199,3 +1575,47 @@ void njSetBorderColor(Uint32 color)
      * 1ST_READ.BIN); with a KMPACKEDARGB local, 12 of 12 words differ */
     kmSetBorderColor(*(KMPACKEDARGB *)&color);
 }
+
+#if REGION > REGION_JAPAN
+/* US 1.005's njSystem.c ends with the call, as SA2's Ninja does. nothing in
+ * the image calls it */
+void njGetSystemInfo(NJS_SYSTEMINFO *info)
+{
+    KMISYSTEMMETRICS metrics;
+
+    kmfGetInternalSystemMetrics(&metrics);
+    info->NativeLimit = metrics.NativeParams[0].NativeITPLimit;
+    info->NativeCurrent = metrics.NativeParams[0].NativeLastITPCurrent;
+    if (info->NativePeak < info->NativeCurrent) {
+        /* @hack spelling: the peak taken from metrics again, where info's
+         * copy would do */
+        info->NativePeak = metrics.NativeParams[0].NativeLastITPCurrent;
+    }
+    njMemCopy(info->InternalVertexBufSize, metrics.InternalVertexBufSize,
+              sizeof(info->InternalVertexBufSize));
+    njMemCopy(info->MaxVertexBufSize, metrics.MaxVertexBufSize,
+              sizeof(info->MaxVertexBufSize));
+    info->LastTATime =
+        (Uint32)((Float)metrics.LastTATime * MICROSECONDS_PER_COUNT);
+    info->LastRenderTime =
+        (Uint32)((Float)metrics.LastRenderTime * MICROSECONDS_PER_COUNT);
+    _nj_frame_addr_0_ = metrics.FBParams.FBStartAddr[0] | VIDEO_MEMORY_P2;
+    _nj_frame_addr_1_ = metrics.FBParams.FBStartAddr[1] | VIDEO_MEMORY_P2;
+    info->CurrentVertexBufSize[KM_OPAQUE_POLYGON] =
+        (Uint32)_nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_POLYGON] -
+        _nj_start_vertex_op;
+    info->CurrentVertexBufSize[KM_OPAQUE_MODIFIER] =
+        (Uint32)_nj_vertex_buffer_.pCurrentPtr[KM_OPAQUE_MODIFIER] -
+        _nj_start_vertex_om;
+    info->CurrentVertexBufSize[KM_TRANS_POLYGON] =
+        (Uint32)_nj_vertex_buffer_.pCurrentPtr[KM_TRANS_POLYGON] -
+        _nj_start_vertex_tp;
+    info->CurrentVertexBufSize[KM_TRANS_MODIFIER] =
+        (Uint32)_nj_vertex_buffer_.pCurrentPtr[KM_TRANS_MODIFIER] -
+        _nj_start_vertex_tm;
+    info->CurrentVertexBufSize[KM_PUNCHTHROUGH_POLYGON] =
+        (Uint32)_nj_vertex_buffer_.pCurrentPtr[KM_PUNCHTHROUGH_POLYGON] -
+        _nj_start_vertex_pt;
+}
+
+#endif

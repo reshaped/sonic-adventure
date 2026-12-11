@@ -1,17 +1,27 @@
+#if REGION <= REGION_JAPAN
 /* O TENBOU ELE, O HOTEL ELE and O HIGH ELE elevators to the lookout, the Chao
  * Garden and the highway. O ROUKA and the lights on the way to Twinkle Park are
  * here too */
+#else
+/* O TENBOU ELE, O HOTEL ELE and O HIGH ELE elevators to the lookout, the Chao
+ * Garden and the highway. O ROUKA and the lights on the way to Twinkle Park are
+ * in corridor.c */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 
 #include "adv00/elevators.h"
+#if REGION <= REGION_JAPAN
 #include "adv00/station_square.h"
 #include "adv00/texlists.h"
+#endif
 #include "collision/collision.h"
 #include "collision/world.h"
 #include "debug/editor.h"
 #include "draw/model.h"
+#if REGION <= REGION_JAPAN
 #include "draw/tree.h"
+#endif
 #include "object/placement.h"
 #include "player/player.h"
 #include "progress/progress.h"
@@ -23,8 +33,10 @@
 
 extern NJS_OBJECT elevator_object;
 extern NJS_OBJECT highway_elevator_object;
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT twinkle_light_object;
 extern NJS_OBJECT twinkle_light_lit_object;
+#endif
 
 /* player 0 opens the doors from within DOOR_REACH across and DOOR_HEIGHT above
  * or below the elevator */
@@ -65,6 +77,7 @@ enum elevator_mode {
     DOORS_GONE = 7 /* shut, with the fade asked for */
 };
 
+#if REGION <= REGION_JAPAN
 /* the first LIGHTS_ALONG_X lights stand in a row along x, and the rest, turned
  * a quarter turn, in a row along z */
 #define LIGHTS 29
@@ -77,6 +90,7 @@ enum elevator_mode {
 #define LIGHT_SIDE 6.0F /* each light's offset to one side of its place */
 #define LIT_TEXTURE 12 /* the lit model's texture */
 
+#endif
 struct elevator_vars {
     /* the elevator's model, or for the floor task, its object in the world */
     NJS_OBJECT *object;
@@ -84,6 +98,7 @@ struct elevator_vars {
     int inside; /* steps in a row player 0 has stood inside */
 };
 
+#if REGION <= REGION_JAPAN
 struct twinkle_lights_vars {
     Uint8 unk_00[4];
     int steps; /* steps into the two models' cycle */
@@ -91,13 +106,18 @@ struct twinkle_lights_vars {
 
 #define VARS(work) ((struct elevator_vars *)&(work)->vars)
 #define LIGHTS_VARS(work) ((struct twinkle_lights_vars *)&(work)->vars)
+#else
+#define VARS(work) ((struct elevator_vars *)&(work)->vars)
+#endif
 #define DOORS(work) ((work)->scl.x) /* each door's slide from shut */
 #define TO_STAGE(work) ((work)->tick) /* the stage the elevator leads to */
 #define TO_ACT(work) ((work)->submode) /* the act it leads to */
+#if REGION <= REGION_JAPAN
 #define LIT(work) ((work)->submode) /* 1 while the lit model shows */
 /* the stage and act the lights started in, as stage_get_stage_act gives
  * them */
 #define LIGHTS_STAGE_ACT(work) TASK_TIMER(work)
+#endif
 
 static Bool highway_elevator_open(void);
 static Bool lookout_elevator_open(void);
@@ -109,10 +129,12 @@ static void elevator_place_shapes(struct task_work *work);
 static void elevator_floor_init(struct task *task);
 static void elevator_floor_step(struct task *task);
 static void elevator_floor_destroy(struct task *task);
+#if REGION <= REGION_JAPAN
 static void twinkle_lights_init(struct task *task);
 static void twinkle_lights_step(struct task *task);
 static void twinkle_lights_draw(struct task *task);
 static void twinkle_lights_destroy(struct task *task);
+#endif
 
 /* shapes of the lookout and Chao Garden elevators: the two sliding doors, a
  * wall across the shut doorway, and its two jambs */
@@ -144,6 +166,7 @@ static struct collision_shape highway_elevator_shapes[] = {
 };
 /* clang-format on */
 
+#if REGION <= REGION_JAPAN
 /* the unlit model's textures, of which only the first is used */
 static Uint32 twinkle_light_textures[] = {10, 11, 14};
 /* each light's x and z */
@@ -151,6 +174,7 @@ static Float twinkle_light_places[LIGHTS][2] = {
 #include "adv00/elevators/twinkle_light_places.inc"
 };
 
+#endif
 /* TRUE for Sonic or Tails once his story opens the way to the highway */
 static Bool highway_elevator_open(void)
 {
@@ -515,6 +539,7 @@ static void elevator_floor_destroy(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void corridor_step(struct task *task)
 {
     if (!placement_editing(task)) {
@@ -609,3 +634,5 @@ static void twinkle_lights_draw(struct task *task)
 static void twinkle_lights_destroy(struct task *task)
 {
 }
+
+#endif

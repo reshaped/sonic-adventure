@@ -6,11 +6,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from support import REGION_CPP
+
 # engine/engine.mk's flags for build/engine/tests/present, less -g and the dependency file it writes, and less
 # build/stub/src, where make stub-bodies writes the zero bodies of src/draw/fade.c's tables: the test writes them,
 # as that rule does, in a directory of its own
 FLAGS = ['-std=gnu17', '-Wall', '-Wextra', '-Werror', '-Wno-pointer-to-int-cast', '-Wno-int-to-pointer-cast',
-         '-Wno-missing-field-initializers', '-Wno-unused-variable', '-DNONMATCHING',
+         '-Wno-missing-field-initializers', '-Wno-unused-variable', '-DNONMATCHING', *REGION_CPP,
          '-include', 'engine/native/prelude.h', '-Iengine/include', '-Isrc', '-I.', '-idirafter', 'sdk/include']
 
 

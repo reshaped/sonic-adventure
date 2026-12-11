@@ -62,12 +62,19 @@ enum njb_motion_kind {
 #define MDATA_HEAD 8
 
 /* make field, an offset from base, a pointer. an offset of 0 stays NULL */
+#if REGION <= REGION_JAPAN
 #define RELOCATE(field, base)                                                  \
     do {                                                                       \
         if ((field) != NULL) {                                                 \
             (field) = (void *)((base) + (int)(field));                         \
         }                                                                      \
     } while (0)
+#else
+#define RELOCATE(field, base)                                                  \
+    if ((field) != NULL) {                                                     \
+        (field) = (void *)((base) + (int)(field));                             \
+    }
+#endif
 
 struct pvb_header {
     char magic[3]; /* the letters PVB, unchecked */
@@ -112,12 +119,18 @@ Bool njb_relocate(void *file)
     switch (header->version) {
     case 4:
         break;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: case labels for versions 1 to 3, which share the
      * default's return and keep the image's CMP/EQ #1, #2 and #3 (0x8c0a4f34 to
      * 0x8c0a4f3c); without them, 53 of 80 words differ */
     case 1:
     case 2:
     case 3:
+#else
+    case 3:
+    case 2:
+    case 1:
+#endif
     default:
         return FALSE;
     }
@@ -152,10 +165,16 @@ static struct pvb_texlist *pvb_alloc(void)
 {
     struct pvb_texlist *textures;
 
+#if REGION <= REGION_JAPAN
     textures = heap_alloc(sizeof(struct pvb_texlist));
     if (textures != NULL) {
         pvb_clear(textures);
     }
+#else
+    if ((textures = heap_alloc(sizeof(struct pvb_texlist))) != NULL) {
+        pvb_clear(textures);
+    }
+#endif
     return textures;
 }
 

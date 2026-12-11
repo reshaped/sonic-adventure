@@ -435,9 +435,15 @@ static void lightning_draw_segments(struct task *task)
     for (seg = bolts->segments; seg != NULL; seg = seg->next) {
         if (seg->delay == 0) {
             bolt_dx = across_x * seg->start_width;
+#if REGION <= REGION_JAPAN
             bolt_dz = seg->start_width * across_z;
             glow_dx = glow_x * seg->end_width;
             glow_dz = seg->end_width * glow_z;
+#else
+            bolt_dz = across_z * seg->start_width;
+            glow_dx = glow_x * seg->end_width;
+            glow_dz = glow_z * seg->end_width;
+#endif
             draw_set_material(0.0F, bright, bright, bright);
             lightning_quad_points[0].x = seg->start.x + bolt_dx;
             lightning_quad_points[0].z = seg->start.z + bolt_dz;

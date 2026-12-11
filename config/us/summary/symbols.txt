@@ -1,0 +1,365 @@
+# SUMMARY.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x8c900000  summary_entries
+0x8c900040  summary_start
+0x8c900166  summary_end
+0x8c900260  summary_step
+0x8c9003ee  summary_text_step
+0x8c900572  summary_text_destroy
+0x8c9005ba  summary_text_create
+0x8c9006e0  summary_window_place
+0x8c9007fc  summary_music_step
+0x8c900860  summary_find_page
+0x8c900940  picture_load
+0x8c900990  picture_release
+0x8c9009a2  picture_draw
+0x8c9009e8  picture_task_draw
+0x8c900a32  picture_task_destroy
+0x8c900aa0  picture_create
+0x8c900b60  tutorial_screen_start
+0x8c900c62  tutorial_screen_end
+0x8c900dc0  tutorial_screen_step
+0x8c900f32  tutorial_controller_step
+0x8c901128  tutorial_controller_destroy
+0x8c901180  tutorial_controller_create
+0x8c9011ec  tutorial_music_step
+0x8c901218  tutorial_play_controls_voice
+0x8c901258  tutorial_play_game_voice
+0x8c9012c0  tutorial_whiten_back_color
+0x8c9012ca  tutorial_back_load
+0x8c9012e8  tutorial_back_draw
+0x8c9014fa  tutorial_back_step
+0x8c901542  tutorial_back_create
+0x8c9015e4  tutorial_back_set_mode
+0x8c901640  tutorial_back_turn
+0x8c901660  tutorial_load_textures
+0x8c9016ea  tutorial_release_textures
+0x8c90176a  tutorial_parts_draw
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/summary/tutorial.c:P at +0x1a0: 0x8c9017a0  tutorial_draw
+0x8c9018fc  tutorial_step
+0x8c9019e0  tutorial_create
+0x8c901a90  tutorial_find_page
+0x8c901ba0  tutorial_controls
+0x8c901baa  tutorial_get_page
+0x8c901bb0  tutorial_set_page
+0x8c901bb6  tutorial_set_next
+0x8c901bbc  tutorial_get_mode
+0x8c901bc2  tutorial_set_mode
+0x8c901bc8  tutorial_get_edge
+0x8c901bce  tutorial_turn
+0x8c901be0  staff_roll_start
+0x8c901cc6  staff_roll_end
+0x8c901e20  staff_roll_step
+0x8c90204c  staff_roll_music_step
+0x8c902078  credits_step
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/summary/staff_roll.c:P at +0x576: 0x8c9020b6  credits_create
+0x8c9021e6  credit_line_draw
+0x8c9021ea  credit_line_step
+0x8c9023a4  credit_line_create
+0x8c9024f4  credits_line_height
+0x8c90260e  credits_height
+0x8c902644  credits_stills_height
+0x8c90268a  stills_step
+0x8c902880  stills_draw
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/summary/staff_roll.c:P at +0xe00: 0x8c902940  stills_create
+0x8c902b66  stills_fade_out
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/summary/staff_roll.c:P at +0xf6c: 0x8c902aac  stills_show_last
+0x8c902c08  stills_count
+0x8c902c2c  stills_load
+0x8c902c76  stills_release
+0x8c902cbc  fun_8c902bb0
+0x8c902ce0  advertise_font_load
+0x8c902cfe  advertise_font_release
+0x8c902d18  advertise_font_init
+0x8c902d6a  advertise_font_use
+0x8c902d96  advertise_font_set_color
+0x8c902da2  advertise_font_set_colors
+0x8c902de0  advertise_font_draw_char
+0x8c902eec  advertise_font_draw_string
+0x8c902f6a  advertise_font_string_width
+0x8c902fe0  dialog_place
+0x8c9030fe  dialog_step
+0x8c9031e8  dialog_destroy
+0x8c90320c  dialog_create
+0x8c9033ee  dialog_mode
+0x8c9033f6  dialog_close
+0x8c90340e  dialog_pixels_size
+0x8c9034ec  summary_tunes
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/summary.c:D at +0x8: 0x8c9032f0  sonic_summary_lines
+0x8c90db3c  sonic_summary_pages
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/summary.c:D at +0x46c: 0x8c903754  tails_summary_lines
+0x8c90dc38  tails_summary_pages
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/summary.c:D at +0x76c: 0x8c903a54  knuckles_summary_lines
+0x8c90dd28  knuckles_summary_pages
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/summary.c:D at +0xa68: 0x8c903d50  amy_summary_lines
+0x8c90de18  amy_summary_pages
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/summary.c:D at +0xcac: 0x8c903f94  e102_summary_lines
+0x8c90df08  e102_summary_pages
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/summary.c:D at +0xf28: 0x8c904210  big_summary_lines
+0x8c90dff8  big_summary_pages
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/summary.c:D at +0x114c: 0x8c904434  supersonic_summary_lines
+0x8c90e0e8  supersonic_summary_pages
+0x8c9090a0  summary_story_scripts
+0x8c9090a8  summary_story_pages
+0x8c9090c4  sonic_summary_flags
+0x8c9090ee  tails_summary_flags
+0x8c90910a  knuckles_summary_flags
+0x8c909124  amy_summary_flags
+0x8c909134  big_summary_flags
+0x8c909144  e102_summary_flags
+0x8c90915e  supersonic_summary_flags
+0x8c909168  summary_scripts
+0x8c9091bc  summary_end_flags
+0x8c9091cc  picture_files
+0x8c9091e8  sonic_picture_textures
+0x8c909248  sonic_picture_texlist
+0x8c909250  tails_picture_textures
+0x8c9092b0  tails_picture_texlist
+0x8c9092b8  knuckles_picture_textures
+0x8c909318  knuckles_picture_texlist
+0x8c909320  amy_picture_textures
+0x8c909380  amy_picture_texlist
+0x8c909388  e102_picture_textures
+0x8c9093e8  e102_picture_texlist
+0x8c9093f0  big_picture_textures
+0x8c909450  big_picture_texlist
+0x8c909458  supersonic_picture_textures
+0x8c9094b8  supersonic_picture_texlist
+0x8c9094c0  picture_texlists
+0x8c9094dc  sonic_picture_parts
+0x8c90950e  tails_picture_parts
+0x8c909540  knuckles_picture_parts
+0x8c909572  amy_picture_parts
+0x8c9095a4  e102_picture_parts
+0x8c9095d6  big_picture_parts
+0x8c909608  supersonic_picture_parts
+0x8c90963c  picture_parts_table
+0x8c909658  picture_colors
+0x8c909674  tutorial_menu_textures
+0x8c9096ec  tutorial_menu_texlist
+0x8c9096f4  tutorial_result
+0x8c9096f8  tutorial_tunes
+0x8c909700  tutorial_controls_voices
+0x8c90976c  tutorial_game_voices
+0x8c909780  back_files
+0x8c909798  tutorial_back_colors
+0x8c9097b0  tutorial_title_textures
+0x8c9097d4  tutorial_title_texlist
+0x8c9097dc  sonic_back_textures
+0x8c90980c  sonic_back_texlist
+0x8c909814  tails_back_textures
+0x8c909844  tails_back_texlist
+0x8c90984c  knuckles_back_textures
+0x8c90987c  knuckles_back_texlist
+0x8c909884  amy_back_textures
+0x8c9098cc  amy_back_texlist
+0x8c9098d4  e102_back_textures
+0x8c909904  e102_back_texlist
+0x8c90990c  big_back_textures
+0x8c90993c  big_back_texlist
+0x8c909944  back_texlists
+0x8c90995c  game_pages
+0x8c909974  controls_pages
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x0: 0x8c904f00  tutorial_files
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x18: 0x8c904f18  tutomsg_sonic_textures
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x18c: 0x8c90508c  tutomsg_sonic_texlist
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x194: 0x8c905094  tutomsg_tails_textures
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x260: 0x8c905160  tutomsg_tails_texlist
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x268: 0x8c905168  tutomsg_knuckles_textures
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x3ac: 0x8c9052ac  tutomsg_knuckles_texlist
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x3b4: 0x8c9052b4  tutomsg_amy_textures
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x4a4: 0x8c9053a4  tutomsg_amy_texlist
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x4ac: 0x8c9053ac  tutomsg_e102_textures
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x5d8: 0x8c9054d8  tutomsg_e102_texlist
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x5e0: 0x8c9054e0  tutomsg_big_textures
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x76c: 0x8c90566c  tutomsg_big_texlist
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x774: 0x8c905674  tutorial_texlists
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x78c: 0x8c90568c  sonic_layout_0
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x7ac: 0x8c9056ac  sonic_layout_1
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x7c6: 0x8c9056c6  sonic_layout_2
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x7e6: 0x8c9056e6  sonic_layout_3
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x806: 0x8c905706  sonic_layout_4
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x826: 0x8c905726  sonic_layout_5
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x83a: 0x8c90573a  sonic_layout_6
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x848: 0x8c905748  sonic_pages
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x8b8: 0x8c9057b8  tails_layout_0
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x8d2: 0x8c9057d2  tails_layout_1
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x8da: 0x8c9057da  tails_layout_2
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x8e8: 0x8c9057e8  tails_layout_3
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x902: 0x8c905802  tails_layout_4
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x910: 0x8c905810  tails_layout_5
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x918: 0x8c905818  tails_layout_6
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x92c: 0x8c90582c  tails_layout_7
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x934: 0x8c905834  tails_layout_8
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x942: 0x8c905842  tails_layout_9
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x950: 0x8c905850  tails_pages
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x9d0: 0x8c9058d0  knuckles_layout_0
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x9d8: 0x8c9058d8  knuckles_layout_1
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x9e0: 0x8c9058e0  knuckles_layout_2
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0x9fa: 0x8c9058fa  knuckles_layout_3
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa14: 0x8c905914  knuckles_layout_4
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa2e: 0x8c90592e  knuckles_layout_5
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa3c: 0x8c90593c  knuckles_layout_6
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa50: 0x8c905950  knuckles_layout_7
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa58: 0x8c905958  knuckles_layout_8
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa66: 0x8c905966  knuckles_layout_9
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa8c: 0x8c90598c  knuckles_layout_10
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xa9c: 0x8c90599c  knuckles_pages
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xb2c: 0x8c905a2c  amy_layout_0
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xb40: 0x8c905a40  amy_layout_1
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xb4e: 0x8c905a4e  amy_layout_2
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xb68: 0x8c905a68  amy_layout_3
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xb82: 0x8c905a82  amy_layout_4
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xb9c: 0x8c905a9c  amy_layout_5
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xba4: 0x8c905aa4  amy_layout_6
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xbb2: 0x8c905ab2  amy_layout_7
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xbc8: 0x8c905ac8  amy_pages
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xc38: 0x8c905b38  e102_layout_0
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xc46: 0x8c905b46  e102_layout_1
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xc4e: 0x8c905b4e  e102_layout_2
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xc74: 0x8c905b74  e102_layout_3
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xc8e: 0x8c905b8e  e102_layout_4
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xcae: 0x8c905bae  e102_layout_5
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xcb6: 0x8c905bb6  e102_layout_6
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xcc4: 0x8c905bc4  e102_layout_7
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xcd8: 0x8c905bd8  e102_layout_8
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xcec: 0x8c905bec  e102_pages
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xd6c: 0x8c905c6c  big_layout_0
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xd74: 0x8c905c74  big_layout_1
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xd7c: 0x8c905c7c  big_layout_2
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xd9c: 0x8c905c9c  big_layout_3
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xda4: 0x8c905ca4  big_layout_4
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xdb8: 0x8c905cb8  big_layout_5
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xdcc: 0x8c905ccc  big_layout_6
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xdec: 0x8c905cec  big_layout_7
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xdf4: 0x8c905cf4  big_layout_8
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xe02: 0x8c905d02  big_layout_9
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xe10: 0x8c905d10  big_layout_10
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xe24: 0x8c905d24  big_layout_11
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/summary/tutorial.c:D at +0xe4c: 0x8c905d4c  big_pages
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/tutorial.c:D at +0xeec: 0x8c905dec  tutorials
+0x8c90bbbc  sonic_stills_0_textures
+0x8c90bc28  sonic_stills_0_texlist
+0x8c90bc30  sonic_stills_1_textures
+0x8c90bca8  sonic_stills_1_texlist
+0x8c90bcb0  sonic_stills_2_textures
+0x8c90bd10  sonic_stills_2_texlist
+0x8c90bd18  tails_stills_0_textures
+0x8c90bd84  tails_stills_0_texlist
+0x8c90bd8c  tails_stills_1_textures
+0x8c90be04  tails_stills_1_texlist
+0x8c90be0c  tails_stills_2_textures
+0x8c90be3c  tails_stills_2_texlist
+0x8c90be44  knuckles_stills_0_textures
+0x8c90beb0  knuckles_stills_0_texlist
+0x8c90beb8  knuckles_stills_1_textures
+0x8c90bf30  knuckles_stills_1_texlist
+0x8c90bf38  knuckles_stills_2_textures
+0x8c90bf98  knuckles_stills_2_texlist
+0x8c90bfa0  amy_stills_0_textures
+0x8c90c00c  amy_stills_0_texlist
+0x8c90c014  amy_stills_1_textures
+0x8c90c080  amy_stills_1_texlist
+0x8c90c088  amy_stills_2_textures
+0x8c90c0c4  amy_stills_2_texlist
+0x8c90c0cc  big_stills_0_textures
+0x8c90c138  big_stills_0_texlist
+0x8c90c140  big_stills_1_textures
+0x8c90c1b8  big_stills_1_texlist
+0x8c90c1c0  big_stills_2_textures
+0x8c90c1fc  big_stills_2_texlist
+0x8c90c204  e102_stills_0_textures
+0x8c90c270  e102_stills_0_texlist
+0x8c90c278  e102_stills_1_textures
+0x8c90c2f0  e102_stills_1_texlist
+0x8c90c2f8  e102_stills_2_textures
+0x8c90c34c  e102_stills_2_texlist
+0x8c90c354  supersonic_stills_0_textures
+0x8c90c3b4  supersonic_stills_0_texlist
+0x8c90c3bc  supersonic_stills_1_textures
+0x8c90c404  supersonic_stills_1_texlist
+0x8c90c40c  supersonic_stills_2_textures
+0x8c90c484  supersonic_stills_2_texlist
+0x8c90c48c  supersonic_stills_3_textures
+0x8c90c4b0  supersonic_stills_3_texlist
+0x8c90c4b8  sonic_last_textures
+0x8c90c518  sonic_last_texlist
+0x8c90c520  tails_last_textures
+0x8c90c580  tails_last_texlist
+0x8c90c588  knuckles_last_textures
+0x8c90c5e8  knuckles_last_texlist
+0x8c90c5f0  amy_last_textures
+0x8c90c650  amy_last_texlist
+0x8c90c658  big_last_textures
+0x8c90c6b8  big_last_texlist
+0x8c90c6c0  e102_last_textures
+0x8c90c720  e102_last_texlist
+0x8c90c728  supersonic_last_textures
+0x8c90c788  supersonic_last_texlist
+0x8c90c790  staff_roll_logo_textures
+0x8c90c7c0  staff_roll_logo_texlist
+0x8c90c7c8  staff_roll_lines
+0x8c90d5d0  staff_roll_script
+0x8c90d5d8  sonic_stills_files
+0x8c90d5e4  sonic_stills_texlists
+0x8c90d5f0  staff_roll_last_parts
+0x8c90d624  tails_stills_files
+0x8c90d630  tails_stills_texlists
+0x8c90d63c  knuckles_stills_files
+0x8c90d648  knuckles_stills_texlists
+0x8c90d654  amy_stills_files
+0x8c90d660  amy_stills_texlists
+0x8c90d66c  big_stills_files
+0x8c90d678  big_stills_texlists
+0x8c90d684  e102_stills_files
+0x8c90d690  e102_stills_texlists
+0x8c90d69c  supersonic_stills_files
+0x8c90d6ac  supersonic_stills_texlists
+0x8c90d6bc  staff_roll_stills
+0x8c90d764  staff_roll_emblem_task
+0x8c90d768  staff_roll_characters
+0x8c90d76f  staff_roll_tunes
+0x8c90d778  staff_roll_steps
+0x8c90d8e4  staffroll_font
+0x8c90d90c  dialog_sample_lines
+0x8c90d920  dialog_sample
+0x8c90db20  summary_mode
+0x8c90db24  summary_flags
+0x8c90db28  dat_8c907cd8
+0x8c90db2c  summary_fade
+0x8c90e1d8  picture_texlist
+0x8c90e1dc  picture_parts
+0x8c90e1e0  picture_color
+0x8c90e1e4  tutorial_fade
+0x8c90e1e8  tutorial_fade_step
+0x8c90e1ec  tutorial_phase
+0x8c90e1f0  tutorial_back_texlist
+0x8c90e1f4  tutorial_controller_task
+0x8c90e1f8  tutorial_menu_task
+0x8c90e1fc  dat_8c907d18
+0x8c90e200  dat_8c907d1c
+0x8c90e204  staff_roll_mode
+0x8c90e208  dat_8c907d24
+0x8c90e20c  staff_roll_timer
+0x8c90e210  dat_8c907d2c
+0x8c90e214  staff_roll_credits_task
+0x8c90e218  staff_roll_stills_task
+0x8c90e21c  advertise_font_loaded
+0x8c90e220  advertise_font_current
+0x8c90e248  dialog_pixels
+0x8c9a6b7c  tutorial_exit_items
+0x8c9a6b94  tutorial_exit_menu
+0x8c9a6c90  sonic_game_parts
+0x8c9a6c9e  sonic_controls_parts
+0x8c9a6cac  tails_game_parts
+0x8c9a6cba  tails_controls_parts
+0x8c9a6cc8  knuckles_game_parts
+0x8c9a6cd6  knuckles_controls_parts
+0x8c9a6ce4  amy_game_parts
+0x8c9a6cfe  amy_controls_parts
+0x8c9a6d0c  big_game_parts
+0x8c9a6d1a  big_controls_parts
+0x8c9a6d28  e102_game_parts
+0x8c9a6d36  e102_controls_parts
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/summary/tutorial.c:C at +0x0: 0x8c98cde8  tutorial_pos

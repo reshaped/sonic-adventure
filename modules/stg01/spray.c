@@ -5,6 +5,9 @@
 #include "effect/dust.h"
 #include "effect/snow.h"
 #include "stg01/spray.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 
 #define TEXT_1_LENGTH 11
@@ -44,6 +47,9 @@ static struct dust_params beach_spray_mist = {0.78F,
 /* the sprite every drop draws, set up again by each drop's first step */
 static NJS_SPRITE beach_spray_sprite;
 
+#if REGION > REGION_JAPAN
+static void beach_spray_task_draw(struct task *task);
+#endif
 static void beach_spray_draw(struct task_work *work);
 
 void beach_spray_step(struct task *task)
@@ -60,6 +66,9 @@ void beach_spray_step(struct task *task)
         beach_spray_sprite.p.y = 0.0F;
         beach_spray_sprite.p.z = 0.0F;
         work->mode = SPRAY_FLY;
+#if REGION > REGION_JAPAN
+        task->draw = beach_spray_task_draw;
+#endif
         break;
     case SPRAY_FLY:
         work->tick++;
@@ -83,11 +92,25 @@ void beach_spray_step(struct task *task)
     }
 }
 
+#if REGION > REGION_JAPAN
+static void beach_spray_task_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    beach_spray_draw(work);
+}
+
+#endif
 /* draw the drop at its size, and leave its mist */
 static void beach_spray_draw(struct task_work *work)
 {
     Float size;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+#endif
     njSetTexture(&beach_spray_texlist);
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);

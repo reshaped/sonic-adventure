@@ -1,0 +1,9 @@
+# EV0102.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0cb80000  ev0102_head
+0x0cb80020  ev0102_script
+0x0cb80ee4  ev0102_textures
+0x0cb82608  ev0102_sonic_action_0
+0x0cb8469c  ev0102_sonic_action_1
+0x0cb86f30  ev0102_tails_action

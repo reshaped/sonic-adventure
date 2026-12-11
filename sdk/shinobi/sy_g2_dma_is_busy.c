@@ -1,13 +1,18 @@
 #include <sg_syg2.h>
 #include <sg_xpt.h>
 
+#if REGION <= REGION_JAPAN
 /* the words of a channel's registers, and the index of its start register
  * among them. the start register's START_BUSY bit is set while a transfer
  * runs */
 #define REGISTER_WORDS 8
 #define REGISTER_START 6
+#else
+/* the bit of a channel's start register that is set while a transfer runs */
+#endif
 #define START_BUSY 1
 
+#if REGION <= REGION_JAPAN
 struct g2_dma_register_words {
     Uint32 channels[G2_DMA_CHANNELS][REGISTER_WORDS];
 };
@@ -26,3 +31,17 @@ SYE_G2_ERR syG2DmaIsBusy(SYG2DMA handle, Bool *flg)
     *flg = (words[REGISTER_START] & START_BUSY) ? true : false;
     return SYE_G2_ERR_NOTHING;
 }
+#else
+SYE_G2_ERR syG2DmaIsBusy(SYG2DMA handle, Bool *flg)
+{
+    struct g2_dma_channel *channel;
+    SYE_G2_DMA_TYPE type;
+    struct g2_dma_registers *registers;
+
+    channel = (struct g2_dma_channel *)handle;
+    type = channel->type;
+    registers = G2_DMA_CHANNEL_REGISTERS(type);
+    *flg = (registers->start & START_BUSY) ? true : false;
+    return SYE_G2_ERR_NOTHING;
+}
+#endif

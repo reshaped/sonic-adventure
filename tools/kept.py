@@ -1,6 +1,7 @@
-"""Read config/kept.txt, the shift test's reasons, for tools/relink.py."""
+"""Read config/<region>/kept.txt, the shift test's reasons, for tools/relink.py."""
 
-from images import CONFIG, binaries
+from images import CONFIG, SHARED, binaries
+from regions import chosen
 from tables import ADDRESS, address, aligned, hexa, interval, rows
 from tool import fail
 
@@ -9,11 +10,16 @@ from tool import fail
 KEPT = CONFIG / 'kept.txt'
 
 
-def reasons():
-    """config/kept.txt's rows by image, as lists of (start, end, reason,
-    where) in table order. start and end bound the aligned 32-bit words the
-    shift test may find keeping a value in the image's span. reason says why
-    each takes no name, and where gives the row's path:line.
+def kept_path(region=None):
+    """Return the active (or specified) region's kept.txt path."""
+    return SHARED / (chosen() if region is None else region) / 'kept.txt'
+
+
+def reasons(region=None):
+    """config/<region>/kept.txt's rows by image, as lists of (start, end,
+    reason, where) in table order. start and end bound the aligned 32-bit
+    words the shift test may find keeping a value in the image's span.
+    reason says why each takes no name, and where gives the row's path:line.
 
     A row is IMAGE START [END] REASON. START alone gives the word at START,
     which must lie on 4. With END, the row gives each aligned word whose
@@ -26,8 +32,8 @@ def reasons():
     - gives no reason;
     - overlaps an earlier row of its image.
     """
-    found, known = {}, set(binaries())
-    for where, row in rows(KEPT):
+    found, known = {}, set(binaries(region))
+    for where, row in rows(kept_path(region)):
         if len(row) < 3:
             fail(f'{where}: not a row: IMAGE START [END] REASON')
         image, start, *rest = row

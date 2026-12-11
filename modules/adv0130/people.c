@@ -18,6 +18,9 @@
 #include "player/textures.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -99,6 +102,19 @@ static void person_shadow(struct task *task, Float size);
 
 /* the people placed, people_count of them, in the order of placement */
 static int people_count = 0;
+#if REGION > REGION_JAPAN
+
+/* the field's script table in each text language, which
+ * egg_carrier_inside_people_init hands to script_set_table */
+static struct script_row *script_tables[TEXT_LANGUAGES] = {
+    (struct script_row *)egg_carrier_inside_script_table[TEXT_JAPANESE],
+    (struct script_row *)egg_carrier_inside_script_table[TEXT_ENGLISH],
+    (struct script_row *)egg_carrier_inside_script_table[TEXT_FRENCH],
+    (struct script_row *)egg_carrier_inside_script_table[TEXT_SPANISH],
+    (struct script_row *)egg_carrier_inside_script_table[TEXT_GERMAN],
+};
+
+#endif
 static struct task *people[PEOPLE_MAX];
 
 void egg_carrier_inside_people_init(void)
@@ -106,7 +122,11 @@ void egg_carrier_inside_people_init(void)
     struct task *task;
     struct people_watch *watch;
 
+#if REGION <= REGION_JAPAN
     script_set_table((struct script_row *)egg_carrier_inside_script_table);
+#else
+    script_set_table(script_tables[text_language]);
+#endif
     /* @hack spelling: task assigned in the test, which tests task_create's R0
      * with the copy to R14 in the BT/S's slot (0x0c92b796, 0x0c92b79a);
      * assigned apart, SHC tests R14 and 3 of 34 words differ */

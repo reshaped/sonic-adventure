@@ -15,10 +15,17 @@
 #include "shared/sound.h"
 #include "sound/sound.h"
 #include "sound/stream.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 11
+#if REGION > REGION_JAPAN
+#define TEXT_2_LENGTH 6
+#define TEXT_3_LENGTH 7
+#endif
 #include "ev00bd/script/text.inc"
 
 extern NJS_ACTION e102_walk_action;
@@ -27,6 +34,18 @@ extern NJS_ACTION e102_stand_action;
 extern NJS_ACTION ev00bd_e102_action_0;
 extern NJS_ACTION ev00bd_e102_action_1;
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev00bd_japanese_messages[1] = {TEXT_1};
+static const char *ev00bd_english_messages[1] = {TEXT_2};
+static const char *ev00bd_french_messages[1] = {TEXT_2};
+static const char *ev00bd_spanish_messages[1] = {TEXT_3};
+static const char *ev00bd_german_messages[1] = {TEXT_2};
+static const char **ev00bd_messages[TEXT_LANGUAGES] = {
+    ev00bd_japanese_messages, ev00bd_english_messages, ev00bd_french_messages,
+    ev00bd_spanish_messages, ev00bd_german_messages};
+
+#endif
 static struct task *ev00bd_floor = NULL;
 static struct task *ev00bd_fade = NULL;
 
@@ -115,8 +134,13 @@ void ev00bd_script(int phase)
         event_camera_set_pos(EVENT_EASE_LINEAR, 140, -103.95F, 500.2F, 23.16F);
         event_camera_set_ang(EVENT_EASE_LINEAR, 140, 0x11c9, 0xd0d6, 0x0400);
         event_wait(70);
+#if REGION <= REGION_JAPAN
         event_voice_play(1759);
         event_message_show(TEXT_1);
+#else
+        event_voice_play(1240);
+        event_message_show(ev00bd_messages[text_language][0]);
+#endif
         /* E-102 backs away 0.2 every 2 steps, from x -77.6 to -86.8. his y
          * moves among 501, 500.5 and 500, so he bobs as he goes */
         event_set_pos(event_get_player(0), -77.6F, top_y, 0.0F);

@@ -97,6 +97,7 @@ static Uint16 crc_update(Uint32 seed, Sint8 *data, Sint32 size)
     return crc;
 }
 
+#if REGION <= REGION_JAPAN
 /* check crc, the CRC a Q channel stores after its first Q_CRC bytes. the
  * channel stores their CRC-16 inverted. it returns 0 when crc matches, and -1
  * otherwise. size is never read */
@@ -115,6 +116,26 @@ static Sint32 crc_check(Sint32 size, Sint8 *data, Uint16 crc)
     }
     return 0;
 }
+#else
+/* check crc, the CRC a Q channel stores after its first Q_CRC bytes. the
+ * channel stores their CRC-16 inverted. it returns 0 when crc matches, and -1
+ * otherwise */
+static Sint32 crc_check(Sint8 *data, Uint16 crc)
+{
+    /* @hack spelling: actual, the inverted CRC through a local of its own.
+     * SHC reads crc back from the stack after the call (MOV.W @R15,R2 at
+     * 0x8c65e81e in 1ST_READ.BIN, 0x8ce0b470 in LOADER.BIN). as one
+     * conditional expression, SHC holds crc across the call in R8, which it
+     * saves. the function is then 4 bytes longer, and 21 of 21 words differ
+     * in each image */
+    Uint16 actual = ~crc_update(0, data, Q_CRC);
+
+    if (crc != actual) {
+        return -1;
+    }
+    return 0;
+}
+#endif
 
 static Sint32 unpack_bcd(Sint8 value)
 {
@@ -166,11 +187,18 @@ Sint32 gdDecSubcode(Sint8 *subcode, struct subcode_position *position)
             return NO_POSITION;
         }
     }
+#if REGION <= REGION_JAPAN
     if (crc_check(CHANNEL_SIZE, channels.q,
                   ((Uint8)channels.q[Q_CRC] << 8) |
                       (Uint8)channels.q[Q_CRC + 1])) {
         return BAD_CRC;
     }
+#else
+    if (crc_check(channels.q, ((Uint8)channels.q[Q_CRC] << 8) |
+                                  (Uint8)channels.q[Q_CRC + 1])) {
+        return BAD_CRC;
+    }
+#endif
     position->track = unpack_bcd(channels.q[Q_TRACK]);
     position->minute = unpack_bcd(channels.q[Q_MINUTE]);
     position->second = unpack_bcd(channels.q[Q_SECOND]);

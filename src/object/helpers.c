@@ -420,6 +420,7 @@ Bool polygon_contains(NJS_POINT3 *point, NJS_POINT3 *corners,
         corners++;
     }
     /* the first offset again after the last, for the last turn */
+#if REGION <= REGION_JAPAN
     /* @hack type: the offset's Floats moved as three Sint32 words through
      * words_copy, which SHC expands to MOV.L moves; without it, member by
      * member, 54 of 96 words differ */
@@ -434,6 +435,18 @@ Bool polygon_contains(NJS_POINT3 *point, NJS_POINT3 *corners,
             return FALSE;
         }
     }
+#else
+    /* @hack type: the offset's Floats moved as three Sint32 words through
+     * words_copy, which SHC expands to MOV.L moves; without it, member by
+     * member, the copy differs */
+    words_copy((Sint32 *)&offsets[0], (Sint32 *)(offsets + i), 3);
+    for (i = 0; i < count; i++) {
+        vector_cross(&offsets[i], &offsets[i + 1], &cross);
+        if (vector_dot(&cross, normal) <= 0.000001F) {
+            return FALSE;
+        }
+    }
+#endif
     return TRUE;
 }
 
@@ -510,6 +523,7 @@ Bool mirror_add(struct task_work *work, NJS_MODEL *model)
     if ((meshset->type_matId & NJD_MESHSET_MASK) != NJD_MESHSET_4) {
     } else {
         meshes = meshset->meshes;
+#if REGION <= REGION_JAPAN
         /* @hack type: mirror set to the list's first ahead of points, then
          * moved on by an offset narrowed to a Sint16, the image's MULS.W and
          * EXTS.W (0x8c06a502, 0x8c06a510). the test above keeps slot below
@@ -520,6 +534,13 @@ Bool mirror_add(struct task_work *work, NJS_MODEL *model)
         points = model->points;
         mirror = (struct mirror *)((char *)mirror +
                                    (Sint16)(slot * sizeof(*mirror)));
+#else
+        /* @hack spelling: mirror set to the list's first ahead of points,
+         * then moved on by slot's bytes (MUL.L at 0x8c066d22) */
+        mirror = mirrors.mirrors;
+        points = model->points;
+        mirror = (struct mirror *)((char *)mirror + (slot * sizeof(*mirror)));
+#endif
         quad = mirror->quads;
         mirror->count = count = meshset->nbMesh;
         njPushMatrix(&_unit_matrix_);
@@ -769,15 +790,21 @@ void jump_aim(struct jump *jump)
     Float dx;
     Float dy;
     Float dz;
+#if REGION <= REGION_JAPAN
     Float level;
+#endif
     Float speed;
     Angle ang;
 
     dx = *target++ - *pos++;
     dy = *target++ - *pos++;
     dz = *target - *pos;
+#if REGION <= REGION_JAPAN
     level = njSqrt((dx * dx) + (dz * dz));
     speed = level / time;
+#else
+    speed = njSqrt((dx * dx) + (dz * dz)) / time;
+#endif
     ang = (Angle)(atan2f(dz, dx) * ANGLE_PER_RADIAN);
     jump->speed.x = speed * njCos(ang);
     jump->speed.z = speed * njSin(ang);

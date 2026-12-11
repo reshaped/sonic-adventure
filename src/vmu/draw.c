@@ -203,7 +203,11 @@ void vmu_draw_chao(struct vmu_screen *screen)
     if (vmu_screen_due(screen)) {
         vmu_unpack(screen->anim[screen->frame].bitmap, picture,
                    VMU_CHAO_SIDE * VMU_CHAO_SIDE);
+#if REGION <= REGION_JAPAN
         out = &screen->pixels[CHAO_TOP][CHAO_LEFT];
+#else
+        out = screen->pixels[0] + CHAO_AT;
+#endif
         in = picture;
         for (y = 0; y < VMU_CHAO_SIDE; y++) {
             for (x = 0; x < VMU_CHAO_SIDE; x++) {
@@ -261,7 +265,15 @@ void vmu_draw_puzzle(struct vmu_screen *screen)
     int which;
 
     vmu_copy(screen->pixels[0], picture, PIXELS);
+#if REGION <= REGION_JAPAN
     left = top = &picture[CHAO_AT];
+#else
+    /* @hack spelling: top first and left copied from it, which puts top in
+     * R4 and left in R5 (MOV R15,R4 at 0x8c108342); as left = top = ..., 18
+     * of 329 words differ */
+    top = &picture[CHAO_AT];
+    left = top;
+#endif
     bottom = top + AT(0, VMU_CHAO_SIDE - 1);
     right = left + VMU_CHAO_SIDE - 1;
     for (i = 0; i < VMU_CHAO_SIDE;
@@ -271,9 +283,27 @@ void vmu_draw_puzzle(struct vmu_screen *screen)
         *left = LIT;
         *right = LIT;
     }
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a store of CHAO_AT that never runs adds a use to
+     * screen and to CHAO_AT, which deals screen R10 before 3 takes R9
+     * (MOV R4,R10 at 0x8c10833c); without it, 28 of 329 words differ */
+    if (0U) {
+        screen->countdown = CHAO_AT;
+    }
+#endif
     vmu_clear(screen->pixels[0]);
     tile = screen->tiles;
     for (row = 0; row < PUZZLE_SIDE; row++) {
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a constant record that never runs and makes no
+         * instruction: 0x12320's hash bucket places it in the register
+         * sort's input, and the sort is not stable, so the cursor box's
+         * edges, length and counters take US's registers (0x8c108534 to
+         * 0x8c108592). without it, 28 of 329 words differ */
+        if (0U) {
+            *(int *)0x12320 = 0x12320;
+        }
+#endif
         for (col = 0; col < PUZZLE_SIDE; col++) {
             if (screen->blank != *tile) {
                 /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
@@ -348,6 +378,7 @@ void vmu_draw_puzzle(struct vmu_screen *screen)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void vmu_draw_tally(struct vmu_screen *screen)
 {
     Uint8 *mark;
@@ -368,6 +399,32 @@ void vmu_draw_tally(struct vmu_screen *screen)
         }
     }
 }
+#else
+void vmu_draw_tally(struct vmu_screen *screen)
+{
+    Uint8 *mark;
+    int i;
+
+    /* @hack spelling: the bottom mark's row as an offset from the first
+     * row, which has SHC copy screen to R7 and add the offset to it (MOV
+     * R4,R7 at 0x8c1085cc, ADD R3,R7 at 0x8c1085e0); as the row's own
+     * address, it adds screen to the offset and 67 of 91 words differ */
+    for (i = 1, mark = screen->pixels[0] + ((VMU_HEIGHT - 2) * VMU_WIDTH);
+         i <= TALLY_MAX && i <= screen->puzzles; i++, mark -= 3 * VMU_WIDTH) {
+        if (!(screen->blink & BLINK_TALLY) || i != screen->puzzles) {
+            mark[0] = LIT;
+            mark[VMU_WIDTH] = LIT;
+            if (i % 5 == 0) {
+                mark[1] = LIT;
+                mark[VMU_WIDTH + 1] = LIT;
+            }
+        }
+        if (i % TALLY_COLUMN == 0) {
+            mark += AT(3, TALLY_COLUMN * 3);
+        }
+    }
+}
+#endif
 
 /* pack the pixels into bitmap, a bit to each, msb first from the top left.
  * a pixel is lit when not 0 */
@@ -395,10 +452,17 @@ static void vmu_pack(const Uint8 *pixels, Uint8 *bitmap)
 /* as vmu_pack, rotated half a turn: the bitmap fills from its last bit back */
 static void vmu_pack_turned(const Uint8 *pixels, Uint8 *bitmap)
 {
+#if REGION <= REGION_JAPAN
     const Uint8 *end = pixels + PIXELS;
+#else
+    const Uint8 *end;
+#endif
     Uint32 mask = 1;
 
     bitmap += BITMAP_BYTES - 1;
+#if REGION > REGION_JAPAN
+    end = pixels + PIXELS;
+#endif
     while (pixels < end) {
         if (mask == 1) {
             *bitmap = 0;

@@ -1,0 +1,1026 @@
+# MOVIE.BIN: every name its sources use, by address, but 1ST_READ.BIN's.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x8ceb0000  movie_entry
+0x8ceb0020  movie_main
+0x8ceb02f6  movie_fade_start
+0x8ceb0380  movie_fade_step
+0x8ceb05a6  movie_display
+0x8ceb067a  movie_vsync
+0x8ceb0740  cast_alloc_states
+0x8ceb0774  cast_draw
+0x8ceb0a0c  cast_bind
+0x8ceb0a2c  cast_load
+0x8ceb0b2c  cast_free
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ceb0ba0  mwg_gsc_libhdl
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ceb0bc0  mwg_sj_rbf_libhdl
+0x8ceb0b80  DCT_FzTrans6Blk
+0x8ceb0bf2  DCT_FzTransCbp
+0x8ceb0c74  MPVCDEC_IntraBlocks
+0x8ceb0d2e  MPVCDEC_NintraBlocks
+0x8ceb0de0  MPVCMC_IntraRt
+0x8ceb0eb2  MPVCMC_IntraTa
+0x8ceb0f48  MPVCMC_ForwardRt
+0x8ceb0f8e  MPVCMC_ForwardTa
+0x8ceb0fc4  MPVCMC_Backward
+0x8ceb0ffc  MPVCMC_BiDirect
+0x8ceb104c  mpvcmc_OneReadMb
+0x8ceb11fc  mpvcmc_OneMakeMbTa
+0x8ceb1264  mpvcmc_BiMakeMbTa
+0x8ceb1304  MPVCMC_PpicSkipped
+0x8ceb1410  MPVCMC_BpicSkipped
+0x8ceb144a  mpvcmc_CalcOfs
+0x8ceb14a0  mpvcmc_CalcMv
+0x8ceb14b8  DCTAFZ_SparseDc
+0x8ceb1504  DCTAFZ_DenseCbp
+0x8ceb17e8  MPVABDEC_IntraBlock
+0x8ceb1888  MPVABDEC_NintraBlock
+0x8ceb1a3c  mpvabdec_IntraAc
+0x8ceb1bb8  MPVABDEC_EraseBlock6
+0x8ceb1c10  MPVACMC_OutputIntra6blk
+0x8ceb1cd4  MPVACMC_OneMakeMbTaSub
+0x8ceb1dc0  MPVACMC_OutputMbRfb
+0x8ceb2028  MPVACMC_BiMakeMbTaSub
+0x8ceb21fc  MPVACMC_PpicSkipBlk
+0x8ceb2260  MPVAMC_OneRef1
+0x8ceb2274  MPVAMC_OneRef1Byte
+0x8ceb22c4  MPVAMC_OneRef1Word
+0x8ceb22ec  MPVAMC_OneRef1Long
+0x8ceb2340  MPVAMC_OneRefV2
+0x8ceb23e4  MPVAMC_OneRefH2
+0x8ceb2488  MPVAMC_OneRef4
+0x8ceb499c  mpvdec_DecIpicMb
+0x8ceb67f8  mpvdec_DecPpicMb
+0x8ceb8640  mpvdec_ResetMv
+0x8ceb864c  mpvdec_ResetDc
+0x8ceb865c  mpvdec_MotionSub
+0x8ceb87b4  mpvdec_DecBpicMb
+0x8ceb8ea8  movies
+0x8ceb8f20  movie_list0
+0x8ceb8f23  movie_list1
+0x8ceb8f25  movie_list2
+0x8ceb8f27  movie_list3
+0x8ceb8f29  movie_list4
+0x8ceb8f2b  movie_list5
+0x8ceb8f2d  movie_list6
+0x8ceb8f2f  movie_list7
+0x8ceb8f31  movie_list8
+0x8ceb8f34  movie_lists
+0x8cec9b70  cast_big_action
+0x8cec9e00  cast_big_texlist
+0x8cecc434  cast_amy_action
+0x8cece498  cast_tails_action
+0x8cece8c0  cast_solo_path
+0x8cecec68  cast_pair_first_path
+0x8ceceeb0  cast_pair_second_path
+0x8ceceeb8  cast_knuckles_members
+0x8ceceedc  cast_big_members
+0x8cecef00  cast_amy_tails_members
+0x8cecef90  cast_knuckles
+0x8cecef98  cast_big
+0x8cecefa0  cast_amy_tails
+0x8cecefa8  cast_cover_points
+0x8cecefc8  cast_cover_colors
+0x8cecefd8  cast_cover
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x0: 0x8cecf048  movie_player
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x4: 0x8cecf04c  movie_params
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x28: 0x8cecf070  movie_stat
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x2c: 0x8cecf074  movie_list
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x30: 0x8cecf078  movie_current
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x34: 0x8cecf07c  movie_ncount
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x38: 0x8cecf080  movie_tscale
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x3c: 0x8cecf084  movie_time
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x40: 0x8cecf088  movie_frame
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x44: 0x8cecf08c  movie_fade_state
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x48: 0x8cecf090  movie_fade_frame
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x4c: 0x8cecf094  movie_skipped
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/movie.c:B at +0x50: 0x8cecf098  movie_result
+0x8cecf050  cast_fade
+0x8cecf054  cast_members
+0x8cecf058  cast_count
+0x8cecf05c  cast_states
+0x8ced0908  mwPlyStartFrame
+0x8ced090e  mwPlyEntryErrFunc
+0x8ced0914  mwPlyExecServer
+0x8ced091a  mwPlyInitSystem
+0x8ced0920  mwPlyExitSystem
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf0ec  mwGscInit
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf0fe  mwGscInitG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf13e  initHn
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf15a  setExecServerVin
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf18a  execServerVin
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf196  mwGscReset
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf1dc  closeAll
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf24a  mwGscFinishG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf26a  mwGscExecServerG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf276  requestRead
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf288  prepRequest
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf314  chkSjBufMin
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf354  isPauseOffStm
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf3a2  getNextReqStm
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf402  isReqRdStm
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf474  deciReqSize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf4d6  execRequest
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf538  resetRdTmr
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf548  checkRead
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf5f2  chkEndTrSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf674  isEndTrSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf692  isRdTout
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf6dc  isEndRdSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf6f4  isEndStm
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf706  procEndStm
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf70c  mwGscOpenFnameG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf762  resetGscHn
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf7de  allocGscHn
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf828  getSjBufSize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf882  mwGscOpenRangeG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf8dc  mwGscCloseG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf908  freeGscHn
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf910  mwGscStart
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf944  mwGscStop
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf97e  stopRead
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecf9d2  waitEndTrSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfa56  stopForce
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfa6a  schRedRdStmno
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfa98  mwGscSeekSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfb48  getSeekSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfbac  execSeekSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfc10  mwGscEntryErrFunc
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfc3c  mwGscSetErrCode
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfc70  mwSjRbfInit
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfc78  mwSjRbfInitG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfc82  mwSjRbfFinishG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfc86  mwSjRbfExecServerG
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfc8a  mwSjRbfCreate
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfce0  mwSjRbfDestroy
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfcfe  mwSjRbfGetUuid
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfd02  mwSjRbfEntryErrFunc
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfd08  mwSjRbfReset
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfd22  mwSjRbfGetNumData
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfd52  mwSjRbfGetChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfdc0  getWriteChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfe4e  getWriteSize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecfe9c  getReadChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecff2a  getReadSize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecff78  mwSjRbfPutChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cecffb8  putWriteChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0016  chkPutWriteChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0042  cpyBgnBuf
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0074  cpyExtBuf
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced00b0  putReadChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced00da  chkPutReadChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0106  mwSjRbfUngetChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced014a  ungetWriteChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0174  chkUngetWriteChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced01a4  ungetReadChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced01d4  chkUngetReadChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0204  mwSjRbfIsGetChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0258  isGetWriteChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced02d2  isGetReadChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced034c  mwSjRbfGetBufPtr
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0350  mwSjRbfGetBufSize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0354  mwSjRbfGetXtrSize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0358  mwSjRbfSetErrCode
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced0388  mwSjRbfLock
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced03a0  mwSjRbfUnlock
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced03b6  satuLoopMaxPtr
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced03ce  satuLoopMaxVal
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced03f8  satuLoopNumPtr
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced040c  satuLoopNumVal
+0x8cecf068  mwPlyLock
+0x8cecf080  mwPlyUnlock
+0x8cecf0f8  mwPlyCreateSofdec
+0x8cecf2f0  mwSfdDestroy
+0x8cecf35e  mwSfdStartFname
+0x8cecf450  mwSfdStop
+0x8cecf4f0  mwSfdGetStat
+0x8cecf512  mwSfdSetErrCode
+0x8cecf550  mwl_ply_draw_cbfn
+0x8cecf6c6  mwl_ply_disp_cbfn
+0x8cecf75c  mwlSfdExecDecSvrPrep
+0x8cecf840  mwl_sfd_dmy
+0x8cecf846  mwlSfdExecDecSvrPlaying
+0x8cecf874  mwSfdExecDecSvrHndl
+0x8cecf91c  mwSfdExecDecServer
+0x8cecf9f2  mwl_sfd_dec_thread
+0x8cecfa68  mwl_sfd_wait_vsync
+0x8cecfaae  mwlSfdSleepDecSvr
+0x8cecfae4  mwSfdExecDispSvrHndl
+0x8cecfba8  mwSfdExecDispServer
+0x8cecfbdc  mwSfdVsync
+0x8cecfc58  mwSfdExecServer
+0x8cecfc92  mwSfdStartFrame
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:PSG at +0xb22: 0x8ced0f4a  mwl_clear_oc_tags
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:PSG at +0xb34: 0x8ced0f5c  mwl_cache_index_on
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:PSG at +0xbb0: 0x8ced0fd8  mwl_cache_index_off
+0x8cecfce4  mwPlyInitSofdec
+0x8cecfe2c  mwPlyFinishSofdec
+0x8cecfec8  mwSfdGetTime
+0x8cecffb8  mwPlySetFastHalfpel
+0x8cecffd6  mwPlySetDispPos
+0x8cecfffc  mwPlySetDispSize
+0x8ced0022  mwPlySetBright
+0x8ced003e  mwPlySetBrightOfst
+0x8ced005a  mwPlyGetBright
+0x8ced0060  mwPlyGetBrightOfst
+0x8cecff74  mwSfdPause
+0x8ced00bc  mwSfdSetOutVol
+0x8ced00d6  mwSfdGetOutVol
+0x8ced00f8  mwSfdSetOutPan
+0x8ced0112  mwSfdGetOutPan
+0x8c5ff134  njRotateViewYAbsolute
+0x8ced5268  copy_lines
+0x8ced5324  mwlMngLockCs
+0x8ced533c  mwlMngUnlockCs
+0x8ced5352  mwMngEntryErrFn
+0x8ced5374  mwMngError
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwmng.c:PSG at +0x50: 0x8ced13a8  mwmng_error_register_args
+0x8ced53c2  mwMngEntryServerFunc
+0x8ced5410  mwMngDeleteServerFunc
+0x8ced5464  mwMngExecServer
+0x8ced5494  mwMngEntryVsyncFunc
+0x8ced54e2  mwMngDeleteVsyncFunc
+0x8ced5518  mwMngVsync
+0x8ced5556  mwMngEntryStartFrameFunc
+0x8ced55a4  mwMngDeleteStartFrameFunc
+0x8ced55da  mwMngStartFrame
+0x8ced5614  mwMngInit
+0x8ced5668  mwMngFinish
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1700  mwGscGdOpenFname
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1742  mwGscGdOpenRange
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced177a  mwGscGdClose
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced17b2  mwGscGdStop
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced17ce  mwGscGdReqRd
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1826  mwGscGdGetNumRd
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1878  mwGscGdGetGdfsStat
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced18ec  mwGscGdIsComplete
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1908  mwGscGdSeek
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1972  mwGscGdExecServer
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1988  gscGdLock
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced19a0  gscGdUnlock
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced19bc  mwGscGetStat
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced19e6  mwGscGetCurOfst
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1a10  mwGscGetStmSize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1a3a  mwGscGetSjHn
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1a5a  mwGscGetFlowLimit
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1a90  mwGscGetRdSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1aba  mwGscGetTrSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1ae4  mwGscSetFlowLimit
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1b3c  mwGscSetRdSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1b7e  mwGscSetTrSct
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1bbc  mwGscSetOfstRange
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1c1a  mwGscIsHnNull
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1c22  mwGscGetGdfsHn
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1c54  mwGscInitOvl
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1ca4  mwGscFinish
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1ce2  mwGscExecServer
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1cf6  mwGscOpenFname
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1d16  mwGscOpenRange
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1d36  mwGscClose
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1d70  mwGscSjGetFreeBsize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1d84  sj_line_bytes
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1dd0  mwGscSjGetDataBsize
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1de4  mwGscSjIsGetFreeChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1e38  sj_can_get_sectors
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1e94  mwGscSjGetFreeChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1ee6  mwGscSjPutDataChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1f20  mwGscSjUngetFreeChunk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced1f4e  mwGscSjReset
+0x8ced56c0  mwRnvLockCs
+0x8ced56d8  mwRnvUnlockCs
+0x8ced5712  mwRnvInit
+0x8ced5724  mwRnvFinish
+0x8ced572e  mwRnvCreate
+0x8ced583c  mwRnvDestroy
+0x8ced587e  mwRnvStart
+0x8ced5966  mwRnvStop
+0x8ced5996  mwlRnvExecOne
+0x8ced59de  mwRnvExecServer
+0x8ced5a0a  mwRnvLoad
+0x8ced5a10  mwRnvEntryDrawCallbackFn
+0x8ced5a1a  mwRnvEntryDispCallbackFn
+0x8ced5a48  mwRnvSetVertexBuffer
+0x8ced5a4e  mwRnvInitVertexContextOpaq
+0x8ced5ade  mwRnvInitDisp
+0x8ced5b0e  mwRnvSetBilinearFilterSw
+0x8ced5b46  mwRnvGetBilinearFilterSw
+0x8ced5b68  mwRnvCalcDef
+0x8ced5d72  mwRnvSetDispPos
+0x8ced5d7c  mwRnvSetDispSize
+0x8ced5da4  mwRnvCalcVtex
+0x8ced5eea  mwRnvSetBright
+0x8ced5f04  mwRnvSetBrightOfst
+0x8ced5f1e  mwRnvGetBright
+0x8ced5f26  mwRnvGetBrightOfst
+0x8ced5f34  mwRnvDispMovieTexture
+0x8ced5f84  mwRnvDispMbTexture
+0x8ced5f92  mwRnvCheckSj
+0x8ced6044  mwRnvDisp
+0x8ced61b2  mwRnvDraw
+0x8ced63dc  mwlrnv_km_error_check
+0x8ced63ea  mwlrnv_calc_texsize
+0x8ced6428  mwRnvAllocTex
+0x8ced64ba  mwRnvFreeTex
+0x8ced6508  mwRnvGetNumRoomTex
+0x8ced652a  mwRnvLoadTexture
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced2fcc  mwSjRbfInitOvl
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced3000  mwSjRbfFinish
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8ced302c  mwSjRbfExecServer
+0x8ced2538  SFD_SetMpvPara
+0x8ced256a  SFMPV_Init
+0x8ced25a0  SFMPV_Finish
+0x8ced25ae  SFMPV_ExecServer
+0x8ced25da  sfmpv_DecodeSomePic
+0x8ced262a  sfmpv_IsPrepEnd
+0x8ced268e  sfmpv_RingGetRead
+0x8ced2780  sfmpv_CopyFlap
+0x8ced2864  sfmpv_SearchEndDlm
+0x8ced2924  sfmpv_RingAddRead
+0x8ced2974  sfmpv_DecodeOneUnit
+0x8ced2b42  sfmpv_IsTerm
+0x8ced2b66  sfmpv_SetMvInf
+0x8ced2bdc  sfmpv_ChkBufSiz
+0x8ced2c5e  sfmpv_IsSkip
+0x8ced2cd8  sfmpv_IsDefect
+0x8ced2d14  sfmpv_SetDefect
+0x8ced2d4c  sfmpv_IsPtypeSkip
+0x8ced2d80  sfmpv_IsLate
+0x8ced2e5c  sfmpv_GetDtime
+0x8ced2ec0  SFD_SetMpvCond
+0x8ced2f4c  SFMPV_Create
+0x8ced2f48  sfmpv_InitInf
+0x8ced2f8c  sfmpv_ErrFn
+0x8ced3058  SFMPV_Destroy
+0x8ced2ff2  sfmpv_DestroySub
+0x8ced309e  SFMPV_Standby
+0x8ced30a2  SFMPV_Start
+0x8ced30a6  SFMPV_Stop
+0x8ced30aa  SFMPV_Pause
+0x8ced30ae  SFMPV_GetWrite
+0x8ced30b6  SFMPV_AddWrite
+0x8ced30be  SFMPV_GetRead
+0x8ced3064  sfmpv_GetTermSrc
+0x8ced307c  sfmpv_GetTermDst
+0x8ced3094  sfmpv_SetTermDst
+0x8ced30d0  sfmpv_ChkPrepFlg
+0x8ced3114  sfmpv_SetFrmInf
+0x8ced3288  SFMPV_AddRead
+0x8ced3276  sfmpv_PicAtr2Time
+0x8ced32e6  sfmpv_InitRfb
+0x8ced33f2  sfmpv_SetFrmPara
+0x8ced348c  sfmpv_TermDec
+0x8ced349c  sfmpv_GetNumFrm
+0x8ced352e  sfmpv_AllocFrm
+0x8ced35a2  sfmpv_FreeFrm
+0x8ced35a8  sfmpv_StbyFrm
+0x8ced35ae  sfmpv_HoldFrm
+0x8ced3662  sfmpv_IsChkFirst
+0x8ced368c  sfmpv_IsBigTime
+0x8ced38a0  SFPLY_Init
+# retarget: unplaced, the database has no exact address for it (weak); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x4: 0x8ced422c  sfply_ChkCondDfl
+0x8ced38ba  SFD_VbIn
+0x8ced38c0  SFD_VbOut
+0x8ced38c4  SFD_ExecServer
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x62: 0x8ced428a  sfply_ExecOne
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x120: 0x8ced4348  sfply_TrExecServer
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x126: 0x8ced434e  sfply_StatStop
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x14e: 0x8ced4376  sfply_StatPrep
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x19e: 0x8ced43c6  sfply_IsPrepEnd
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x1ee: 0x8ced4416  sfply_StatStby
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x226: 0x8ced444e  sfply_StatPlay
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x264: 0x8ced448c  sfply_StatPause
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x26a: 0x8ced4492  sfply_StatFin
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x270: 0x8ced4498  sfply_ChkFin
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x2a0: 0x8ced44c8  sfply_IsEtime
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x2ee: 0x8ced4516  sfply_IsEtrg
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x34c: 0x8ced4574  sfply_Fin
+0x8ced3d10  SFPLY_DecideSvrStat
+0x8ced3dc2  SFD_Create
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x43c: 0x8ced4664  sfply_SearchFreeHn
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x474: 0x8ced469c  sfply_InitHn
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x514: 0x8ced473c  sfply_InitMvInf
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x522: 0x8ced474a  sfply_InitPlyInf
+0x8ced3f42  SFPLY_AddDecPic
+0x8ced3fb0  SFPLY_AddSkipPic
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x59e: 0x8ced47c6  sfply_TrCreate
+0x8ced3ff0  SFD_Destroy
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x604: 0x8ced482c  sfply_TrDestroy
+0x8ced4032  SFD_Start
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x646: 0x8ced486e  sfply_Start
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x650: 0x8ced4878  sfply_TrStart
+0x8ced4084  SFD_Stop
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:PSG at +0x6b2: 0x8ced48da  sfply_TrStop
+0x8ced4124  sfply_ResetHn
+0x8ced41fc  SFD_GetWritePtr
+0x8ced4232  SFD_AddWritePtr
+0x8ced426a  SFD_TermInput
+0x8ced429c  SFD_GetFrm
+0x8ced42d8  SFD_RelFrm
+0x8ced4334  SFD_GetSvrStat
+0x8ced4342  SFD_GetHnStat
+0x8ced436a  SFD_SetCond
+0x8ced43f8  SFSET_SetCond
+0x8ced44ac  SFD_GetCond
+0x8ced44fc  SFSET_GetCond
+0x8ced4508  SFD_GetMvInf
+0x8ced453a  SFD_GetPlyInf
+0x8ced4590  SFD_SetAutoVideo
+0x8ced45ac  SFD_SetAutoAudio
+0x8ced0350  mwPlySfdInit
+0x8ced03c4  mwPlySfdFinish
+0x8ced03f8  mwPlySfdCreate
+0x8ced0604  mwPlySfdDestroy
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfdsub.c:PSG at +0x1da: 0x8ced4ec2  mwSfdIsSkip
+0x8ced0620  mwPlySfdSetCond
+0x8ced071c  mwPlySfdStart
+0x8ced0738  mwPlySfdStop
+0x8ced0754  mwPlySfdGetWritePtr
+0x8ced0782  mwPlySfdAddWritePtr
+0x8ced0798  mwPlySfdExecServer
+0x8ced07e0  mwPlySfdIsEndDec
+0x8ced07fc  mwPlySfdErrFunc
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfdsub.c:PSG at +0x384: 0x8ced506c  mwPlySfdSjInit
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfdsub.c:PSG at +0x38a: 0x8ced5072  mwPlySfdSjFinish
+0x8ced0854  mwPlySfdCreateSj
+0x8ced0862  mwPlySfdSjDestroy
+0x8ced0870  mwPlySfdSjCopyToSfd
+0x8ced08e2  mwPlySetAudioSw
+0x8ced65f0  UTY_CmpTime
+0x8ced6708  UTY_MemcpyDword
+0x8ced67f8  UTY_MemsetDword
+0x8ced7be8  MPV_CheckDelim
+0x8ced7c62  MPV_BsearchDelim
+0x8ced7d0e  MPV_SearchDelim
+0x8ced7da8  MPV_CopyStm
+0x8ced7e44  MPVERR_Init
+0x8ced7e46  MPVERR_InitErrInf
+0x8ced7e54  MPV_SetErrFunc
+0x8ced7e8a  MPV_GetErrInf
+0x8ced7ecc  MPVERR_SetCode
+0x8ced7efa  mpverr_SetCodeSub
+0x8ced7f2c  MPV_DecodeFrm
+0x8ced801c  MPV_SkipFrm
+0x8ced8074  MPVFRM_Init
+0x8ced80ac  MPV_Init
+0x8ced811a  mpvlib_ChkFatal
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/movie/sdk/mpv_lib.c:PSG at +0x120: 0x8ced5848  mpvlib_ChkCacheMode
+0x8ced81f6  MPVLIB_ConvIix
+0x8ced8206  MPVLIB_ConvOix
+# retarget: unplaced, the database has no exact address for it (follows); it lies in modules/movie/sdk/mpv_lib.c:PSG at +0x176: 0x8ced589e  mpvlib_InitObjTbl
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mpv_lib.c:PSG at +0x1bc: 0x8ced58e4  mpvlib_InitObj
+0x8ced82e4  mpvlib_InitUseLib
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mpv_lib.c:PSG at +0x2bc: 0x8ced59e4  mpvlib_InitWork
+0x8ced8532  MPV_Finish
+0x8ced8536  MPV_Create
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mpv_lib.c:PSG at +0x4f8: 0x8ced5c20  mpvlib_InitDctPa
+0x8ced85d2  MPV_GetDctCnt
+0x8ced85de  MPV_Destroy
+0x8ced8604  MPV_SetCond
+0x8ced86ae  MPVLIB_CheckHn
+0x8ced86d8  MPV_DecodePicAtr
+0x8ced87a4  mpvdec_DecShc
+0x8ced8c6e  mpvdec_InitIqm
+0x8ced8c9c  mpvdec_InitNqm
+0x8ced8cae  mpvdec_InitMbAdr2Pos
+0x8ced8ce0  mpvdec_DecGsc
+0x8ced8e3e  mpvdec_DecPsc
+0x8ced9264  mpvdec_GoNextLayer
+0x8ced92e2  mpvdec_GoNextDelim
+0x8ced9338  MPV_GetPicAtr
+0x8ced93b0  MPV_GetBitRate
+0x8ced93e2  MPVDEC_DecPicture
+0x8ced944e  mpvdec_Recover
+0x8ced94fc  mpvdec_DecSlice
+0x8ced9704  mpvdec_DecDpicMb
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/mpvadec.c:PSG at +0x1048: 0x8ced6d50  mpvdec_WaitCnt
+0x8ced0ec4  SFD_SetAdxtPara
+0x8ced0eee  SFADXT_Init
+0x8ced0f00  SFADXT_Finish
+0x8ced0f04  SFADXT_ExecServer
+0x8ced0f4c  sfadxt_SupplyData
+0x8ced0f92  sfadxt_CopyData
+0x8ced106e  sfadxt_ChkPrepFlg
+0x8ced10c2  sfadxt_IsPrepEnd
+0x8ced10c6  sfadxt_ChkTermFlg
+0x8ced111c  sfadxt_RingGetRead
+0x8ced11ea  sfadxt_CopyFlap
+0x8ced128e  sfadxt_RingAddRead
+0x8ced12c2  sfadxt_GetTermSrc
+0x8ced12da  sfadxt_GetTermDst
+0x8ced12f2  sfadxt_SetTermDst
+0x8ced1326  SFADXT_Create
+0x8ced13d8  sfadxt_InitInf
+0x8ced140c  sfadxt_CreateEx
+0x8ced1442  sfadxt_SetTimeFn
+0x8ced1494  sfadxt_GetTime
+0x8ced1530  SFADXT_Destroy
+0x8ced1530  sfadxt_DestroySub
+0x8ced156e  SFADXT_Standby
+0x8ced1572  SFADXT_Start
+0x8ced1588  SFADXT_Stop
+0x8ced159e  SFADXT_Pause
+0x8ced1696  SFADXT_GetWrite
+0x8ced169e  SFADXT_AddWrite
+0x8ced16a6  SFADXT_GetRead
+0x8ced16ae  SFADXT_AddRead
+0x8ced16d4  SFAOAP_Init
+0x8ced16d8  SFAOAP_Finish
+0x8ced16dc  SFAOAP_ExecServer
+0x8ced16e8  sfaoap_OutputServer
+0x8ced16fc  sfaoap_ChkPrepFlg
+0x8ced1736  sfaoap_ChkTermFlg
+0x8ced178c  SFAOAP_Create
+0x8ced179c  SFAOAP_Destroy
+0x8ced17a0  SFAOAP_Standby
+0x8ced1800  SFAOAP_Start
+0x8ced183a  SFAOAP_Stop
+0x8ced1874  SFAOAP_Pause
+0x8ced18b2  SFAOAP_GetWrite
+0x8ced18ba  SFAOAP_AddWrite
+0x8ced18c2  SFAOAP_GetRead
+0x8ced18ca  SFAOAP_AddRead
+0x8ced97a8  SFBUF_Init
+0x8ced97ac  SFBUF_Finish
+0x8ced97b0  SFBUF_InitHn
+0x8ced984e  sfbuf_MakeBufPtr
+0x8ced9864  sfbuf_InitRingBuf
+0x8ced9914  sfbuf_InitVfrmBuf
+0x8ced9974  sfbuf_InitAringBuf
+0x8ced99d4  SFBUF_FixAringBuf
+0x8ced9a2e  SFBUF_RingGetWrite
+0x8ced9aea  SFBUF_RingAddWrite
+0x8ced9ba4  SFBUF_RingGetRead
+0x8ced9c48  SFBUF_RingAddRead
+0x8ced9d2e  SFBUF_RingGetDlm
+0x8ced9d7e  SFBUF_RingSetDlm
+0x8ced9dc0  SFBUF_AringGetWrite
+0x8ced9eec  SFBUF_AringAddWrite
+0x8ced9f84  SFBUF_AringGetRead
+0x8ceda0ac  SFBUF_AringAddRead
+0x8ceda12a  SFBUF_VfrmGetWrite
+0x8ceda13e  SFBUF_VfrmAddWrite
+0x8ceda152  SFBUF_VfrmGetRead
+0x8ceda192  SFBUF_VfrmAddRead
+0x8ceda1f0  SFBUF_TakeBuf
+0x8ceda244  SFBUF_SetPrepFlg
+0x8ceda254  SFBUF_GetPrepFlg
+0x8ceda264  SFBUF_SetTermFlg
+0x8ceda274  SFBUF_GetTermFlg
+0x8ced18e4  SFD_Init
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_lib.c:PSG at +0x20: 0x8ced7e08  sflib_InitLibWork
+0x8ced19c6  SFD_Finish
+0x8ced1a94  sflib_InitErr
+0x8ced1a94  SFLIB_InitErrInf
+0x8ced1aa2  SFLIB_SetErr
+0x8ced1ada  sflib_SetErrSub
+0x8ced1afa  SFD_SetErrFn
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_lib.c:PSG at +0x236: 0x8ced801e  sflib_SetErrFnSub
+0x8ced1b64  SFD_GetErrInf
+0x8ced1baa  SFLIB_CheckHn
+0x8ced1c10  SFMEM_Init
+0x8ced1c14  SFMEM_Finish
+0x8ced1c18  SFMEM_ExecServer
+0x8ced1c36  SFMEM_Create
+0x8ced1c3a  SFMEM_Destroy
+0x8ced1c3e  SFMEM_Standby
+0x8ced1c42  SFMEM_Start
+0x8ced1c46  SFMEM_Stop
+0x8ced1c4a  SFMEM_Pause
+0x8ced1c4e  SFMEM_GetWrite
+0x8ced1c66  SFMEM_AddWrite
+0x8ced1c82  SFMEM_GetRead
+0x8ced1c8a  SFMEM_AddRead
+0x8ced1cac  SFMPS_Init
+0x8ced1ccc  SFMPS_Finish
+0x8ced1cda  SFMPS_ExecServer
+0x8ced1d1e  sfmps_DecodeSomeUnit
+0x8ced1d94  sfmps_RingGetRead
+0x8ced1dfe  sfmps_RingAddRead
+0x8ced1e32  sfmps_DecodeOneUnit
+0x8ced1f46  sfmps_SkipZeroPack
+0x8ced1f58  sfmps_CopyPketData
+0x8ced1fea  sfmps_CopyAudio
+0x8ced2052  sfmps_CopyVideo
+0x8ced209e  sfmps_CopyPrvate
+0x8ced20b4  sfmps_CopyPadding
+0x8ced20b8  sfmps_CopyDstBuft
+0x8ced216e  sfmps_SwitchCopy
+0x8ced21ac  sfmps_SetTermDst
+0x8ced21fc  sfmps_GetTermDst
+0x8ced2252  sfmps_IsTerm
+0x8ced22c0  sfmps_ChkPrepFlg
+0x8ced2348  sfmps_IsPrepEnd
+0x8ced23b4  sfmps_ChkAvPlay
+0x8ced2444  SFMPS_Create
+0x8ced253e  sfmps_InitInf
+0x8ced2544  sfmps_ErrFn
+0x8ced24ae  SFMPS_Destroy
+0x8ced257e  sfmps_DestroySub
+0x8ced24e0  SFMPS_Standby
+0x8ced24e4  SFMPS_Start
+0x8ced24e8  SFMPS_Stop
+0x8ced24ec  SFMPS_Pause
+0x8ced24f0  SFMPS_GetWrite
+0x8ced24f8  SFMPS_AddWrite
+0x8ced2500  SFMPS_GetRead
+0x8ced2508  SFMPS_AddRead
+0x8ced4620  SFTIM_Init
+0x8ced462a  SFTIM_Finish
+0x8ced462e  SFTIM_InitHn
+0x8ced469c  sftim_InitTcode
+0x8ced46f0  SFTIM_UpdateItime
+0x8ced4768  SFTIM_GetNextItime
+0x8ced4734  SFTIM_CntupVbIn
+0x8ced4846  SFD_GetTime
+0x8ced4898  SFTIM_GetTime
+0x8ced47b4  sftim_GetTimeNone
+0x8ced47d8  sftim_GetTimeVsync
+0x8ced4810  sftim_GetTimeUfrm
+0x8ced4956  SFTIM_ChkRegularTime
+0x8ced4984  SFD_OutUsrFrmSync
+0x8ced49cc  SFD_SetUsrIsSkipFn
+0x8ced49fc  SFD_IsDispTime
+0x8ced4a16  SFD_SetUsrTimeFn
+0x8ced4a54  SFTIM_SetTimeFn
+0x8ced4a64  SFTIM_SetMasterTimeFn
+0x8ced4a7a  SFTIM_Tc2Time
+0x8ced49ae  sftim_Tc2TimeN
+0x8ced49f8  sftim_Tc2Time23N
+0x8ced4a12  sftim_Tc2Time29N
+0x8ced4a2c  sftim_Tc2Time59N
+0x8ced4a46  sftim_Tc2Time23D
+0x8ced4aa2  sftim_Tc2Time29D
+0x8ced4b20  sftim_Tc2Time59D
+0x8ceda288  SFTRN_Init
+0x8ceda2a6  SFTRN_Finish
+0x8ceda2b2  sftrn_CallTrEntry
+0x8ceda304  SFTRN_InitHn
+0x8ceda362  sftrn_InitTrData
+0x8ceda388  sftrn_BuildAll
+0x8ceda42c  sftrn_BuildSystem
+0x8ceda486  sftrn_BuildVideo
+0x8ceda4cc  sftrn_BuildAudio
+0x8ceda512  sftrn_BuildUser
+0x8ceda518  sftrn_ConnTrnBuf0
+0x8ceda522  sftrn_ConnTrnBufV
+0x8ceda52c  sftrn_ConnTrnBufA
+0x8ceda53c  sftrn_ConnTrnBufU
+0x8ceda544  sftrn_ConnTrnBuf
+0x8ceda578  sftrn_ConnBufTrn
+0x8ceda59e  SFTRN_CallTrSetup
+0x8ceda5fc  SFTRN_CallTrtTrif
+0x8ceda63e  SFTRN_SetPrepFlg
+0x8ceda64e  SFTRN_GetPrepFlg
+0x8ceda65e  SFTRN_SetTermFlg
+0x8ceda66e  SFTRN_GetTermFlg
+0x8ced5038  SFVOM_Init
+0x8ced503c  SFVOM_Finish
+0x8ced5040  SFVOM_ExecServer
+0x8ced506e  sfvom_ChkTermFlg
+0x8ced50b6  sfvom_IsTerm
+0x8ced50ba  sfvom_ChkPrepFlg
+0x8ced5102  sfvom_IsPrepEnd
+0x8ced5106  sfvom_OutputServer
+0x8ced511a  SFVOM_Create
+0x8ced511e  SFVOM_Destroy
+0x8ced5122  SFVOM_Standby
+0x8ced5126  SFVOM_Start
+0x8ced512a  SFVOM_Stop
+0x8ced512e  SFVOM_Pause
+0x8ced5132  SFVOM_GetWrite
+0x8ced513a  SFVOM_AddWrite
+0x8ced5170  SFVOM_GetRead
+0x8ced51a4  sfvom_IsDispTime
+0x8ced520e  SFVOM_AddRead
+0x8ced5240  mwPlySh4CpyMem
+0x8ceda6b0  UTY_CmpEqUint64
+0x8ceda6ca  UTY_CmpEqSint64
+0x8ceda6e4  UTY_CmpLeUint64
+0x8ceda70a  UTY_CmpLeSint64
+0x8ceda742  UTY_CmpLtUint64
+0x8ceda768  UTY_CmpLtSint64
+0x8ceda7a0  UTY_CmpPlSint64
+0x8ceda7ba  UTY_CmpPzSint64
+0x8ceda7c4  DCT_FzInit
+0x8ceda7f8  DCT_FzInitPa
+0x8ced662c  UTY_MemcpyByte
+0x8ced6778  UTY_MemcpyWord
+0x8ced6840  MPSDEC_Init
+0x8ced6844  MPSDEC_Finish
+0x8ced6848  MPS_DecHd
+0x8ced690a  mpsdec_DecOneHd
+0x8ced69b2  mpsdec_DecPackHd
+0x8ced6c88  mpsdec_DecSysHd
+0x8ced7024  mpsdec_DecPketHd
+0x8ced7800  MPSGET_Init
+0x8ced7804  MPSGET_Finish
+0x8ced7808  MPS_GetPackHd
+0x8ced783a  MPS_GetSysHd
+0x8ced7878  MPS_GetPketHd
+0x8ced78c4  MPS_Init
+0x8ced78ea  mpslib_InitLibWork
+0x8ced7954  MPS_Finish
+0x8ced79a8  mpslib_InitErr
+0x8ced79a8  MPSLIB_InitErrInf
+0x8ced79b2  MPSLIB_SetErr
+0x8ced7a0c  mpslib_SetErrSub
+0x8ced7a2c  MPS_SetErrFn
+0x8ced7a74  mpslib_SetErrFnSub
+0x8ced7a7a  MPS_GetErrInf
+0x8ced7ac4  MPSLIB_CheckHn
+0x8ced7adc  MPS_Create
+0x8ced7b0c  mpslib_SearchFreeHn
+0x8ced7b3e  mpslib_InitHn
+0x8ced7b82  init_pack_hd
+0x8ced7b8c  init_sys_hd
+0x8ced7ba0  init_pket_hd
+0x8ced7bb4  MPS_Destroy
+0x8ceda920  MPVBDEC_Init
+0x8ceda95a  mpvbdec_SetupIxa
+0x8ceda9a4  MPVCMC_Init
+0x8ceda9c8  mpvcmc_InitClip0255
+0x8ceda9fc  MPVCMC_InitObj
+0x8cedaa0e  mpvcmc_InitMcOiTa
+0x8cedaa72  MPVCMC_InitMcOiRt
+0x8cedaae4  MPVMDEC_IntraBlocks
+0x8cedaae8  MPVMDEC_NintraBlocks
+0x8cedaaec  mpvmdec_AwayIntraYblock
+0x8cedaaf0  mpvmdec_AwayIntraCblock
+0x8cedaaf4  mpvmdec_AwayNintraBlock
+0x8cedaaf8  MPVMMC_Intra
+0x8cedaafc  MPVMMC_Forward
+0x8cedab00  MPVMMC_Backward
+0x8cedab04  MPVMMC_BiDirect
+0x8cedab08  MPVMMC_PpicSkipped
+0x8cedab0c  MPVMMC_BpicSkipped
+0x8cedab10  MPVVLC_IsVlcSizErr
+0x8cedab14  MPVVLC_Init
+0x8cedab64  mpvvlc_InitMbai
+0x8cedab72  mpvvlc_InitMbaiIpic
+0x8cedadac  mpvvlc_InitMbaiPpic
+0x8cedafd4  mpvvlc_InitMbaiBpic
+0x8cedb1f2  mpvvlc_InitMbType
+0x8cedb22e  mpvvlc_InitMbTypePpic
+0x8cedb26c  mpvvlc_InitMbTypeBpic
+0x8cedb346  mpvvlc_InitMotion
+0x8cedb486  mpvvlc_InitCbp
+0x8cedbd92  mpvvlc_InitDcSiz
+0x8cedbd9c  mpvvlc_InitDcSizY
+0x8cedbe14  mpvvlc_InitDcSizC
+0x8cedbea2  mpvvlc_InitIntRunLevel
+0x8cedbfe0  mpvvlc_InitRunLevel
+0x8cedc040  mpvvlc_SetDflPtr
+0x8cedc0ba  mpvvlc_SetupVlc
+0x8cedc178  mpvvlc_SetVlcRunLevel
+0x8cedc218  mpvvlc_SetVlcDcSiz
+0x8cedc256  mpvvlc_SetVlcMotion
+0x8cedc2f4  mpvvlc_SetVlcMbType
+0x8cedc348  within
+0x8cedc35c  MPVASEC_CheckSectionSiz
+0x8cedc394  MPVASEC_CheckSectionSeq
+0x8cedc400  UTY_Dmulu
+0x8cedc40c  UTY_Dmuls
+0x8cedc418  UTY_PushFr
+0x8cedc438  UTY_PopFr
+0x8ceda88c  MPSDEL_CheckDelim
+0x8cedc458  MPVMC_Init
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedc9e8  mwg_gsc_build
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedca14  mwg_sj_rbf_cpy
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedca34  mwg_sj_rbf_ver
+0x8cedc470  mwg_sfd_build
+0x8cedca94  mwg_rnv_build
+0x8cedcac0  corner_uv
+0x8cedc8bc  SFD_tr_vd_mpv
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/sfd_ply.c:CSG at +0x0: 0x8cedcc8c  sfply_cond_dfl
+0x8cedcb18  mpvlib_default_cond
+0x8cedcb3c  mpvlib_siz_mpvwork
+0x8cedcb40  mpvlib_siz_mpvobj
+0x8cedcb44  mpvlib_siz_mpvobj_mbpos
+0x8cedcb48  mpvlib_siz_mpvobj_dmy1
+0x8cedcb4c  mpvlib_siz_mpvixa
+0x8cedcb88  mpvdec_mb_decoders
+0x8cedcb9c  mpvdec_skippers
+0x8cedcbc4  mpvdec_intra_blocks
+0x8cedcbcc  mpvdec_nintra_blocks
+0x8cedcbd4  mpvdec_intra_makers
+0x8cedcc24  mpvdec_forward_makers
+0x8cedcc4c  mpvdec_backward_makers
+0x8cedcc74  mpvdec_bidirect_makers
+0x8cedc770  SFD_tr_ad_adxt
+0x8cedc7a4  SFD_tr_ao_auto_p
+0x8cedc844  SFD_tr_in_mem
+0x8cedc878  SFD_tr_sd_mps
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/sfd_mps.c:CSG at +0x34: 0x8cedd0ac  sfmps_CopyPketFn
+0x8cedc9b0  sftim_prate
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/sfd_tim.c:CSG at +0x24: 0x8cedd0e0  sftim_tc2time
+0x8cedca1c  SFD_tr_vo_manu
+0x8cedcc9c  dctfz_mtx_even_tbl
+0x8cedccdc  dctfz_mtx_odd_tbl
+0x8cedcd1c  mpvbdec_masks
+0x8cedcd3c  mpvbdec_zigzag_raster
+0x8cedcd7c  mpvbdec_raster_ixa
+0x8cedcdbc  mpvbdec_intra_matrix
+0x8cedcdfc  mpvcmc_ref_kernels
+0x8cedce1c  mpvvlt_run_level_0c
+0x8cedce3c  mpvvlt_run_level_0b
+0x8cedce5c  mpvvlt_run_level_0a
+0x8cedce7c  mpvvlt_run_level_1
+0x8cedce9c  mpvvlt_run_level_2
+0x8cedcebc  mpvvlt_run_level_4
+0x8cedcecc  mpvmc_ref1_kernels
+0x8cedd090  mwg_ply_build
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd3d8  mwg_gsc_lif
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd3fc  mwg_chid_vblk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd400  sj_rbf_uuid
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd410  mwg_sj_rbf_vtbl
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd440  mwg_sj_rbf_lif
+0x8cedcee0  mwsfd_if
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x3c: 0x8cedd494  mwg_disp_latency
+0x8cedcf2c  mwg_vsync_mhz
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x44: 0x8cedd49c  mwg_frm_term
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x48: 0x8cedd4a0  mwg_frm_delay
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x4c: 0x8cedd4a4  mwg_nvsync_pic
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x50: 0x8cedd4a8  mwg_ply_chain
+0x8cedcf3c  mwg_thread_exec_flag
+0x8cedcf40  mwg_thread_sleep_flag
+0x8cedcf44  mwg_field_no
+0x8cedcfb4  mw_start_time
+0x8cedcfb8  mw_dif_av_time2
+0x8cedcfbc  mw_dif_rv_time2
+0x8cedcfc0  mw_dif_ra_time2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x70: 0x8cedd4c8  mwg_cnt_wait_draw
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x74: 0x8cedd4cc  mwg_cnt_skip_draw
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:DSG at +0x78: 0x8cedd4d0  mwl_last_dfno
+0x8cedcf48  mwg_sfd_hn
+0x8cedcf50  mw_t1a
+0x8cedcf54  mw_t1b
+0x8cedcf58  mw_dectime
+0x8cedcf5c  mw_t2a
+0x8cedcf60  mw_t2b
+0x8cedcf64  mw_splttime
+0x8cedcf68  mw_t3a
+0x8cedcf6c  mw_t3b
+0x8cedcf70  mw_gdfstime
+0x8cedcf74  mw_t4a
+0x8cedcf78  mw_t4b
+0x8cedcf7c  mw_gsctime
+0x8cedcf80  mw_t5a
+0x8cedcf84  mw_t5b
+0x8cedcf88  mw_gdctime
+0x8cedcf8c  mw_t6a
+0x8cedcf90  mw_t6b
+0x8cedcf94  mw_t6c
+0x8cedcf98  mw_t7a
+0x8cedcf9c  mw_t7b
+0x8cedcfa0  mw_t7c
+0x8cedcfb0  vsync_flag
+0x8cedcf4c  mwg_sfd_exec_svr_cnt
+0x8cedd0d0  mwg_mng_build
+0x8cedd0d4  mwg_mng_chain
+0x8cedd0d8  mwg_mng_init_level
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd540  mwg_gsc_lid
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd550  mwg_gsc_ovl
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd554  mwg_gsc_i
+0x8cedd0e4  mwg_VertexBufferDescPtr
+0x8cedd0e8  mwg_bilinear_flag
+0x8cedd0f4  rnv_nwait_disp
+0x8cedd0f8  rnv_nwait_dec
+0x8cedd0fc  rnv_nrend
+0x8cedd100  rnv_nrend_empty
+0x8cedd104  mw_t10a
+0x8cedd108  mw_t10b
+0x8cedd10c  mw_drawtime
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd57c  mwg_sj_rbf_lid
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd58c  mwg_sj_rbf_ovl
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd590  mwg_sj_rbf_i
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd678  mwg_gsc_wk
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd6b4  mwg_gsc_svrcnt
+# retarget: unplaced, the database has no exact address for it (unknown): 0x8cedd6b8  mwg_sj_rbf_obj
+0x8cedd110  mwg_ply_work
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfd.c:BSG at +0xf10: 0x8ceded48  mwsfd_gsc_work
+0x8cede188  g_fbrWork
+0x8cede1b0  g_fbrSub
+0x8cede1b4  g_fbrMain
+0x8cede1b8  g_subStack
+0x8cee21b8  mw_atime_ms2
+0x8cee21bc  mw_vtime_ms2
+0x8cee21c0  mw_rtime_ms2
+0x8cefb2c4  server_funcs
+0x8cefb344  vsync_funcs
+0x8cefb3c4  frame_funcs
+0x8cefb444  err_func
+0x8cefb44c  err_msg
+0x8cefb54c  mwg_rnv_obj
+0x8cefb6e0  mwg_VertexContext01
+0x8cefb7a0  mwg_MPEGTexSurfaceDesc
+0x8cefb8e0  Errorstatus
+0x8cefb8e4  mw_t11a
+0x8cefb8e8  mw_t11b
+0x8cee72a0  sfmpv_work
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/sfd_mpv.c:BSG at +0x14000: 0x8cef73a0  sfmpv_para
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfdsub.c:BSG at +0x0: 0x8cef73c4  mwg_sfd_libwk
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfdsub.c:BSG at +0x3ef0: 0x8cefb2b4  mwg_sfd_sjadr
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfdsub.c:BSG at +0x3ef4: 0x8cefb2b8  mwg_sfd_errcode
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mwsfdsub.c:BSG at +0x3f34: 0x8cefb2f8  mwg_sfd_errcnt
+0x8cefb8f4  mpverrinf
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/mpv_lib.c:BSG at +0x0: 0x8cefb310  mpvlib_libwork
+0x8cefb980  mpvlib_iix
+0x8cefb984  mpvlib_oix
+# retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/movie/sdk/mpv_lib.c:BSG at +0x60: 0x8cefb370  mpvlib_mpvobj
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/sfd_adxt.c:BSG at +0x0: 0x8cefb374  sfadxt_para
+0x8cee6de4  SFLIB_libwork
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/sfd_lib.c:BSG at +0xbc: 0x8cefb44c  sfd_hn_last
+0x8cee6f60  sfmps_libwork
+0x8cefb98c  dctfz_mtx_area
+0x8cefba2c  dctfz_p_mtx_even
+0x8cefba30  dctfz_p_mtx_odd
+0x8cefb8ec  MPSLIB_libwork
+0x8cefb8f0  mpslib_hn_last
+0x8cefba34  mpvbdec_zigzag
+0x8cefba74  mpvbdec_dfl_iqm
+0x8cefbab4  mpv_clip_0_255_base
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in modules/movie/sdk/mpv_cmc.c:BSG at +0x4: 0x8cefb8c4  mpv_clip_0_255_tbl
+0x8cefbeb8  mpvvlc_mbai_i_0
+0x8cefbebc  mpvvlc_mbai_i_1
+0x8cefbec0  mpvvlc_mbai_p_0
+0x8cefbec4  mpvvlc_mbai_p_1
+0x8cefbec8  mpvvlc_mbai_b_0
+0x8cefbecc  mpvvlc_mbai_b_1
+0x8cefbed0  mpvvlc_p_mbtype
+0x8cefbed4  mpvvlc_b_mbtype
+0x8cefbed8  mpvvlc_motion_0
+0x8cefbedc  mpvvlc_motion_1
+0x8cefbee0  mpvvlc_cbp
+0x8cefbee4  mpvvlc_y_dcsiz
+0x8cefbee8  mpvvlc_c_dcsiz
+0x8cefbeec  mpvvlc_run_level_0c
+0x8cefbef0  mpvvlc_run_level_0b
+0x8cefbef4  mpvvlc_run_level_0a
+0x8cefbef8  mpvvlc_run_level_1
+0x8cefbefc  mpvvlc_run_level_2
+0x8cefbf00  mpvvlc_run_level_4
+0x8cefbf04  mpvvlc_run_level_8
+0x8cefbf08  mpvvlt_mbai_i_0
+0x8cefc108  mpvvlt_mbai_i_1
+0x8cefc188  mpvvlt_mbai_p_0
+0x8cefc288  mpvvlt_mbai_p_1
+0x8cefc2c8  mpvvlt_mbai_b_0
+0x8cefc3c8  mpvvlt_mbai_b_1
+0x8cefc408  mpvvlt_p_mbtype
+0x8cefc448  mpvvlt_b_mbtype
+0x8cefc4c8  mpvvlt_motion_0
+0x8cefc5c8  mpvvlt_motion_1
+0x8cefc608  mpvvlt_cbp
+0x8cefca08  mpvvlt_y_dcsiz
+0x8cefca88  mpvvlt_c_dcsiz
+0x8cefcb08  mpvvlt_run_level_8
+#
+# retarget: names another image defines, pinned where this image's own bytes bind them
+0x8c6447e8  ADXT_DiscardSmpl  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8c6446d4  ADXT_GetErrCode  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8c644748  ADXT_Pause  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8cedaaa6  MPVCMC_SetCcnt  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced3858  SFD_Standby  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced1bcc  SFLIB_LockCs  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced1be4  SFLIB_UnlockCs  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8cedc8f0  SFPLY_cond_dfl  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced4d0a  SFTIM_GetTimeOneFrmVideo  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced4e08  SFTIM_IsExecTime  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced4fc0  SFTIM_IsVideoTerm  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced4ca0  SFTIM_Pause  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced478e  SFTIM_VbIn  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ceda67e  SFTRN_IsSetup  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced9708  UTY_MulAbDivC  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8c7a7f28  movie_display_count  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8c7a7f24  movie_display_frame  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8c7a7f20  movie_display_mode  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8c7a7f2c  movie_game_display_mode  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8c10b7e6  movie_restore_display  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+0x8ced02ba  mwPlyCalcWorkSofdec  # modules/movie/sdk/mwsfdsub.c defines it (mwPlyCalcWorkCprmSfd is at 0x8ced0334)
+0x8ced5374  mwmng_error_register_args  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing
+# n8-movie: functions and data US code calls across sources that Japan 1.007 has no row for, at the address
+# the defining object and its splits.txt row give
+0x8ced56ee  mwRnvSetLatency  # n8-movie: modules/movie/sdk/mwrnv.c defines it
+0x8ced5a24  mwRnvSetDispSw  # n8-movie: modules/movie/sdk/mwrnv.c defines it
+0x8ced5a2c  mwRnvGetDispSw  # n8-movie: modules/movie/sdk/mwrnv.c defines it
+0x8ced0700  mwPlySfdStandby  # n8-movie: modules/movie/sdk/mwsfdsub.c defines it
+0x8ced01bc  mwPlySfdCalcWorkStmBuf  # n8-movie: modules/movie/sdk/mwsfdsub.c defines it
+0x8cedd0ec  mwg_rnv_ndrop  # n8-movie: modules/movie/sdk/rnv_disp.c defines it
+0x8ced5d86  mwRnvSetDispZ  # n8-movie: modules/movie/sdk/rnv_disp.c defines it
+0x8ced0948  mwGscFinish  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced09be  mwGscExecServer  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced094c  mwGscOpenFname  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced0952  mwGscClose  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced0976  mwGscStart  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced0960  mwGscSetRdSct  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced0972  mwGscSetTrSct  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced0940  mwGscInitStatic  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced09ac  mwGscIsFsStatErr  # n8-movie: modules/movie/sdk/sfa_gsc.c defines it
+0x8ced09e0  SFA_Init  # n8-movie: modules/movie/sdk/sfa_lib.c defines it
+0x8ced379c  SFD_Pause  # n8-movie: modules/movie/sdk/sfd_pl2.c defines it
+0x8ced45c8  SFD_GetTrHn  # n8-movie: modules/movie/sdk/sfd_set.c defines it
+0x8ced4d2a  SFD_OutDispSync  # n8-movie: modules/movie/sdk/sfd_tim.c defines it
+0x8ced4d6c  SFD_IsDrawTime  # n8-movie: modules/movie/sdk/sfd_tim.c defines it
+0x8ced4f66  SFD_GetPlayFps  # n8-movie: modules/movie/sdk/sfd_tim.c defines it
+0x8ced0a2c  SJUNI_Init  # n8-movie: modules/movie/sdk/sj_uni.c defines it
+0x8ced0a48  SJUNI_Finish  # n8-movie: modules/movie/sdk/sj_uni.c defines it

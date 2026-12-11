@@ -150,12 +150,21 @@ KMSTATUS kmiFBgetfreememEx(KMINT32 *bank0, KMINT32 *bank1);
 static KMINT32 fb_place_mipmap(struct fb_block *block, KMDWORD size,
                                KMSURFACEDESC *surface);
 static KMINT32 fb_find_pair(KMINT32 size, KMSURFACEDESC *surface);
+#if REGION <= REGION_JAPAN
 static KMSTATUS fb_check_free(KMINT32 bank, KMINT32 offset, KMINT32 size);
+#else
+static KMSTATUS fb_check_free(short bank, KMINT32 offset, KMINT32 size);
+#endif
 static KMSTATUS fb_alloc_at(short bank, KMINT32 offset, KMINT32 size,
                             KMSURFACEDESC *surface, KMBOOLEAN paired,
                             KMBOOLEAN live);
+#if REGION <= REGION_JAPAN
 static KMSTATUS fb_alloc_frame(KMINT32 bank, KMINT32 size, void *owner,
                                short kind);
+#else
+static KMSTATUS fb_alloc_frame(short bank, KMINT32 size, void *owner,
+                               short kind);
+#endif
 static KMSTATUS fb_alloc_texture(short bank, KMINT32 size,
                                  KMSURFACEDESC *surface);
 static KMSTATUS fb_alloc_vq(short bank, KMINT32 size, struct fb_vq_page *page);
@@ -1041,6 +1050,7 @@ static KMINT32 fb_find_pair(KMINT32 size, KMSURFACEDESC *surface)
 
 /* KMSTATUS_SUCCESS when one free block in bank holds the size bytes from
  * offset, and else KMSTATUS_NOT_ENOUGH_MEMORY */
+#if REGION <= REGION_JAPAN
 static KMSTATUS fb_check_free(KMINT32 bank, KMINT32 offset, KMINT32 size)
 {
     struct fb_block *block;
@@ -1074,6 +1084,41 @@ static KMSTATUS fb_check_free(KMINT32 bank, KMINT32 offset, KMINT32 size)
     }
     return KMSTATUS_SUCCESS;
 }
+#else
+static KMSTATUS fb_check_free(short bank, KMINT32 offset, KMINT32 size)
+{
+    struct fb_block *block;
+    struct fb_block *found;
+    KMINT32 end;
+
+    end = offset + size;
+    /* @hack redundant: size rounded up to 32, which nothing reads after: the
+     * search tests end, set before it. SHC still calls __modls for it (JSR at
+     * 0x8c672d38); without it, the function changes size and 49 of 49 words
+     * differ */
+    if (size % ALIGN != 0) {
+        size += ALIGN - (size % ALIGN);
+    }
+    found = NULL;
+    block = fb_banks[bank].free;
+    if (block != NULL) {
+        do {
+            if (block->offset <= offset &&
+                block->offset + block->size > offset && block->offset <= end &&
+                block->offset + block->size >= end) {
+                found = block;
+                block = NULL;
+            } else {
+                block = block->next;
+            }
+        } while (block != NULL);
+    }
+    if (found == NULL) {
+        return KMSTATUS_NOT_ENOUGH_MEMORY;
+    }
+    return KMSTATUS_SUCCESS;
+}
+#endif
 
 /* allocate size bytes at offset in bank for surface, cut from the free block
  * that holds them. the cut takes size rounded up to a multiple of 32, though
@@ -1234,6 +1279,7 @@ static KMSTATUS fb_alloc_at(short bank, KMINT32 offset, KMINT32 size,
  * kind and BLOCK_LIVE. the result is KMSTATUS_NOT_ENOUGH_MEMORY when no free
  * block holds the bytes or no block record is left, and else
  * KMSTATUS_SUCCESS */
+#if REGION <= REGION_JAPAN
 static KMSTATUS fb_alloc_frame(KMINT32 bank, KMINT32 size, void *owner,
                                short kind)
 {
@@ -1324,6 +1370,98 @@ static KMSTATUS fb_alloc_frame(KMINT32 bank, KMINT32 size, void *owner,
     }
     return KMSTATUS_SUCCESS;
 }
+#else
+static KMSTATUS fb_alloc_frame(short bank, KMINT32 size, void *owner,
+                               short kind)
+{
+    struct fb_block *block;
+    struct fb_block *found;
+    struct fb_block *taken;
+    KMINT32 rest;
+    /* @hack spelling: the cut's remainder, the free block's size less size,
+     * computed into left before it is stored, which SHC does in R4
+     * (0x8c6731c2); stored straight, in R2, and 7 of 164 words differ */
+    KMINT32 left;
+    KMSURFACEDESC *surface;
+    PKMDWORD *ta;
+
+    rest = size % ALIGN;
+    if (rest != 0) {
+        size += ALIGN - rest;
+    }
+    found = NULL;
+    block = fb_banks[bank].free;
+    if (block != NULL) {
+        do {
+            if (block->size >= size) {
+                found = block;
+                block = NULL;
+            } else {
+                block = block->next;
+            }
+        } while (block != NULL);
+    }
+    if (found == NULL) {
+        return KMSTATUS_NOT_ENOUGH_MEMORY;
+    }
+    if (found->size == size) {
+        fb_list_remove(&fb_banks[bank].free, &fb_banks[bank].free_tail, found);
+        fb_list_push(&fb_banks[bank].used, &fb_banks[bank].used_tail, found);
+        found->flags = BLOCK_TAKEN;
+        switch (kind) {
+        case BLOCK_FRAME:
+            surface = owner;
+            surface->pSurface = (PKMDWORD)found->offset;
+            found->owner.surface = surface;
+            found->flags |= BLOCK_FRAME;
+            break;
+        case BLOCK_TA:
+            ta = (PKMDWORD *)owner;
+            *ta = (PKMDWORD)found->offset;
+            found->owner.ta = ta;
+            found->flags |= BLOCK_TA;
+            break;
+        default:
+            return KMSTATUS_NOT_ENOUGH_MEMORY;
+        }
+        found->flags |= BLOCK_LIVE;
+        fb_banks[bank].free_size -= found->size;
+    } else {
+        taken = fb_block_take();
+        if (taken == NULL) {
+            return KMSTATUS_NOT_ENOUGH_MEMORY;
+        }
+        taken->offset = found->offset;
+        taken->size = size;
+        left = found->size - size;
+        found->size = left;
+        /* @hack spelling: the sum written size + found->offset, which puts it
+         * in size's register, R12 (ADD R2,R12 at 0x8c6731ca); as found->offset
+         * += size, 4 of 164 words differ */
+        found->offset = size + found->offset;
+        fb_list_push(&fb_banks[bank].used, &fb_banks[bank].used_tail, taken);
+        switch (kind) {
+        case BLOCK_FRAME:
+            surface = owner;
+            surface->pSurface = (PKMDWORD)taken->offset;
+            taken->owner.surface = surface;
+            taken->flags |= BLOCK_FRAME;
+            break;
+        case BLOCK_TA:
+            ta = (PKMDWORD *)owner;
+            *ta = (PKMDWORD)taken->offset;
+            taken->owner.ta = ta;
+            taken->flags |= BLOCK_TA;
+            break;
+        default:
+            return KMSTATUS_NOT_ENOUGH_MEMORY;
+        }
+        taken->flags |= BLOCK_LIVE;
+        fb_banks[bank].free_size -= taken->size;
+    }
+    return KMSTATUS_SUCCESS;
+}
+#endif
 
 /* allocate size bytes for surface as fb_alloc_frame does with BLOCK_FRAME, but
  * mark the block BLOCK_TEXTURE0 or BLOCK_TEXTURE1 by bank */

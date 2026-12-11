@@ -1,12 +1,25 @@
+#if REGION <= REGION_JAPAN
 /* GD file system calls through the overlay library interface */
+#else
+/* GD file system calls through the library's interface */
+#endif
 #include <sg_ov.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
 
 #include "shinobi/gdfs.h"
 
+#if REGION <= REGION_JAPAN
 static const UUID gdfs_lid = GDFS_LID;
 static OVLIB gdfs_ovl = NULL;
+#else
+/* the library's ID, which US 1.005's member keeps in its constants though
+ * no call opens the library by it */
+/* NOLINTNEXTLINE(clang-diagnostic-unused-const-variable) */
+static const UUID gdfs_lid = GDFS_LID;
+/* the interface the calls go through, or NULL before gdFsInitOvl and after
+ * gdFsFinish */
+#endif
 static const struct gdfs_lif *gdfs_i = NULL;
 
 Sint32 gdFsReadW(Sint32 fad, Sint32 nsct, void *buf)
@@ -33,6 +46,7 @@ Sint32 gdFsGetGlobalErr(void)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 gdFsInitOvl(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
                    void *dirbuf)
 {
@@ -54,6 +68,19 @@ Sint32 gdFsInitOvl(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
     err = gdfs_i->Init(max_open, gdfs_work, max_dirent, dirbuf);
     return err;
 }
+#else
+Sint32 gdFsInitOvl(Sint32 max_open, void *gdfs_work, Sint32 max_dirent,
+                   void *dirbuf)
+{
+    Sint32 err;
+
+    gdfs_i = &gdg_fs_lif_tbl;
+    /* @hack spelling: Init's result goes through err, where returning the
+     * call would do (as SA2's source) */
+    err = gdfs_i->Init(max_open, gdfs_work, max_dirent, dirbuf, gdfs_i);
+    return err;
+}
+#endif
 
 Sint32 gdFsReinit(void)
 {
@@ -63,6 +90,7 @@ Sint32 gdFsReinit(void)
     return GDD_ERR_INIT;
 }
 
+#if REGION <= REGION_JAPAN
 void gdFsFinish(void)
 {
     if (gdfs_ovl != NULL) {
@@ -72,6 +100,15 @@ void gdFsFinish(void)
         gdfs_i = NULL;
     }
 }
+#else
+void gdFsFinish(void)
+{
+    if (gdfs_i != NULL) {
+        gdfs_i->Finish();
+        gdfs_i = NULL;
+    }
+}
+#endif
 
 GDFS gdFsCreateHn(GDFS gdfs, Sint32 fid, Sint32 fad, Sint32 fsize)
 {

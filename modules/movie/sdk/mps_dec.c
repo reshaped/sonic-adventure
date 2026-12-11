@@ -139,6 +139,7 @@ void mpsdec_DecPketHd(struct mps_pket_hd *pket, const Uint8 *buf, Sint32 nbyte,
 /* read a time stamp into v. it skips 4 bits, then reads the stamp's 33 bits in
  * parts of 3, 15 and 15, each followed by a marker bit. v gets the stamp
  * divided by 4, built in the expanding function's hi, mid and lo */
+#if REGION <= REGION_JAPAN
 #define GET_TIME(v)                                                            \
     do {                                                                       \
         SKIP_BITS(4);                                                          \
@@ -150,6 +151,23 @@ void mpsdec_DecPketHd(struct mps_pket_hd *pket, const Uint8 *buf, Sint32 nbyte,
         SKIP_BITS(1);                                                          \
         (v) = (hi << 28) | (mid << 13) | (lo >> 2);                            \
     } while (0)
+#else
+/* @hack spelling: the parts read in GET_BITS_STEP's bare scope, not
+ * GET_BITS's loop of one pass: with the three stamps of mpsdec_DecPketHd in
+ * loops, SHC 5.1 gives up allocating its registers (every local and argument
+ * on the stack, 2392 bytes against US's 2010 at 0x8ced7024) */
+#define GET_TIME(v)                                                            \
+    do {                                                                       \
+        SKIP_BITS(4);                                                          \
+        GET_BITS_STEP(3, hi);                                                  \
+        SKIP_BITS(1);                                                          \
+        GET_BITS_STEP(15, mid);                                                \
+        SKIP_BITS(1);                                                          \
+        GET_BITS_STEP(15, lo);                                                 \
+        SKIP_BITS(1);                                                          \
+        (v) = (hi << 28) | (mid << 13) | (lo >> 2);                            \
+    } while (0)
+#endif
 
 void MPSDEC_Init(void)
 {
@@ -212,6 +230,11 @@ Bool mpsdec_DecOneHd(struct mps_handle *mps, Uint8 *buf, Sint32 nbyte,
     *used = 0;
     *dlm = MPSDEL_CheckDelim(buf);
     switch (*dlm) {
+#if REGION > REGION_JAPAN
+    /* @hack redundant: the end's empty case, tested first */
+    case MPS_DLM_END:
+        break;
+#endif
     case MPS_DLM_PACK:
         mpsdec_DecPackHd(&mps->pack, buf, nbyte, used);
         more = TRUE;
@@ -223,12 +246,14 @@ Bool mpsdec_DecOneHd(struct mps_handle *mps, Uint8 *buf, Sint32 nbyte,
     case MPS_DLM_PKET:
         mpsdec_DecPketHd(&mps->pket, buf, nbyte, used);
         break;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: the end's case, which shares the default's code, keeps
      * its test (CMP/EQ R1,R0 at 0x8ced9a04); without it, 43 of 66 words differ
      */
     case MPS_DLM_END:
     default:
         break;
+#endif
     }
     return more;
 }
@@ -297,7 +322,11 @@ void mpsdec_DecPackHd(struct mps_pack_hd *pack, const Uint8 *buf, Sint32 nbyte,
     GET_BITS(15, lo);
     SKIP_BITS(1);
     SKIP_BITS(1);
+#if REGION <= REGION_JAPAN
     GET_BITS_IN(15, rate);
+#else
+    GET_BITS_IN(22, rate);
+#endif
     SKIP_BITS(1);
     pack->mpeg1 = mark == 0;
     pack->scr = (hi << 28) | (mid << 13) | (lo >> 2);
@@ -315,7 +344,11 @@ void mpsdec_DecSysHd(struct mps_sys_hd *sys, const Uint8 *buf, Sint32 nbyte,
     register Uint8 *p;
     register Sint32 nbit;
     Bool more;
+#if REGION <= REGION_JAPAN
     Uint32 cur;
+#else
+    register Uint32 cur;
+#endif
     register Uint32 next;
 
     p = (Uint8 *)((Uint32)(buf + 4) & ~3UL);
@@ -364,10 +397,18 @@ void mpsdec_DecSysHd(struct mps_sys_hd *sys, const Uint8 *buf, Sint32 nbyte,
     end = p + nbit;
     *used = end - buf;
     /* one stray byte before a packet's start code counts as the header's */
+#if REGION <= REGION_JAPAN
     if (MPSDEL_CheckDelim(end) == MPS_DLM_NONE &&
         MPSDEL_CheckDelim(end + 1) == MPS_DLM_PKET) {
         ++*used;
     }
+#else
+    if (MPSDEL_CheckDelim(end) == MPS_DLM_NONE) {
+        if (MPSDEL_CheckDelim(end + 1) == MPS_DLM_PKET) {
+            ++*used;
+        }
+    }
+#endif
 }
 
 void mpsdec_DecPketHd(struct mps_pket_hd *pket, const Uint8 *buf, Sint32 nbyte,
@@ -383,23 +424,39 @@ void mpsdec_DecPketHd(struct mps_pket_hd *pket, const Uint8 *buf, Sint32 nbyte,
     Sint32 mid;
     Sint32 lo;
     Uint8 *end;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: register on nbit, cur, next and p, which keeps the
      * reader in R14, R13, R12 and R11 (0x8ceda0f4 to 0x8ceda11e); without it,
      * SHC keeps it on the stack, and 1184 of 1184 words differ */
+#else
+    /* register on the reader, as Japan's (US keeps it in R14, R12, R13 and R6
+     * from 0x8ced7024) */
+#endif
     register Sint32 nbit;
     register Uint32 cur;
     register Uint32 next;
     register Uint8 *p;
 
+#if REGION <= REGION_JAPAN
     p = (Uint8 *)((Uint32)(buf + 3) & ~3UL);
     nbit = ((Sint32)(buf + 3) - (Sint32)p) * 8;
+#else
+    /* nbit built in statements, from buf's address, as mpsdec_DecPackHd */
+    p = (Uint8 *)((Uint32)(buf + 3) & ~3UL);
+    nbit = (Sint32)buf;
+    nbit += 3;
+    nbit -= (Sint32)p;
+    nbit *= 8;
+#endif
     LOAD_WORD(cur);
     LOAD_WORD(next);
     cur <<= nbit;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the stream ID read in GET_BITS_STEP's bare scope, not
      * GET_BITS's loop of one pass, which keeps the test's MOV #24,R2 after
      * next's load (0x8ceda138); with GET_BITS, SHC moves it into the load, and
      * 29 of 1184 words differ */
+#endif
     GET_BITS_STEP(8, id);
     pket->stream_id = id;
     if (id >= 0xe0 && id <= 0xef) {

@@ -143,7 +143,7 @@ class Faults(unittest.TestCase):
     def test_finds_none_where_each_source_takes_a_row_and_each_row_a_source(self):
         # a file that is no source, or lies under none of the roots, needs no row: a root is a whole directory's name
         self.assertEqual(parts.faults(ROWS, [*FILES, 'engine/engine.mk', 'engine/pc/sh4.ld',
-                                             'engine/numeric/a.py', 'tools/parts.py', 'config/a.c', 'README.md',
+                                             'engine/numeric/a.py', 'tools/parts.py', 'config/jp/a.c', 'README.md',
                                              'srcs/a.c', 'engine2/a.c', 'sdk.c']),
                          [])
 

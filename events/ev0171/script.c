@@ -10,11 +10,24 @@
 #include "shared/light.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 50
 #define TEXT_2_LENGTH 64
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 75
+#define TEXT_4_LENGTH 56
+#define TEXT_5_LENGTH 62
+#define TEXT_6_LENGTH 63
+#define TEXT_7_LENGTH 66
+#define TEXT_8_LENGTH 39
+#define TEXT_9_LENGTH 59
+#define TEXT_10_LENGTH 59
+#endif
 #include "ev0171/script/text.inc"
 
 extern NJS_ACTION ev0171_big_action_0;
@@ -26,6 +39,18 @@ static struct event_path_point ev0171_light_points[662] = {
 
 static struct event_path ev0171_light_path = {662, ev0171_light_points};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0171_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev0171_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev0171_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev0171_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev0171_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev0171_messages[TEXT_LANGUAGES] = {
+    ev0171_japanese_messages, ev0171_english_messages, ev0171_french_messages,
+    ev0171_spanish_messages, ev0171_german_messages};
+
+#endif
 static struct task *ev0171_light = NULL;
 
 void ev0171_script(int phase)
@@ -65,8 +90,13 @@ void ev0171_script(int phase)
                            0, 0xd555, 0, 0, -0x4e38, 0, 30.0F, 30.0F);
         play_action(event_get_player(0), &ev0171_big_action_1, &big_texlist,
                     0.5F, EVENT_REPEAT, 8);
+#if REGION <= REGION_JAPAN
         event_voice_play(478);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1628);
+        event_message_wait(0, ev0171_messages[text_language][0]);
+#endif
         ev0171_light =
             event_light_create(event_get_player(0)->work->pos.x + 6.803F,
                                event_get_player(0)->work->pos.y + 35.9997F,
@@ -78,7 +108,11 @@ void ev0171_script(int phase)
         event_wait(40);
         event_sound_stop(0);
         event_wait(50);
+#if REGION <= REGION_JAPAN
         event_message_wait(0, TEXT_2);
+#else
+        event_message_wait(0, ev0171_messages[text_language][1]);
+#endif
         event_camera_follow_clear();
         event_camera_look_clear();
         event_camera_set_pos(EVENT_EASE_SMOOTH, 120, -973.63F, 42.014F,

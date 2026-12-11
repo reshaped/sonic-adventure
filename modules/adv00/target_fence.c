@@ -117,15 +117,25 @@ static struct collision_shape fence_target_shape[] = {
 static Bool target_fence_gone(void)
 {
     switch (player_get_character(0)) {
+#if REGION <= REGION_JAPAN
     case CHARACTER_E102:
         return event_flags[FLAG_E102_SS_HOTEL_POOL];
     case CHARACTER_SONIC:
     case CHARACTER_BIG:
+#else
+    case CHARACTER_SONIC:
+#endif
         return TRUE;
     case CHARACTER_TAILS:
     case CHARACTER_KNUCKLES:
     case CHARACTER_AMY:
         break;
+#if REGION > REGION_JAPAN
+    case CHARACTER_E102:
+        return event_flags[FLAG_E102_SS_HOTEL_POOL];
+    case CHARACTER_BIG:
+        return TRUE;
+#endif
     }
     return FALSE;
 }
@@ -252,6 +262,10 @@ static void target_fence_step(struct task *task)
             collision_register(work);
         }
         break;
+#if REGION > REGION_JAPAN
+    case FENCE_GONE:
+        break;
+#endif
     case FENCE_SHAKING: {
         Angle rock;
 
@@ -311,10 +325,12 @@ static void target_fence_step(struct task *task)
         VARS(work)->fade = fade;
         break;
     }
+#if REGION <= REGION_JAPAN
     /* no break ends FENCE_GONE's case, the last. with one,
      * task_step_children's address takes R2, not R3 (0x0c90981c), and 2 of
      * 179 words differ */
     case FENCE_GONE:;
+#endif
     }
     if (!placement_editing(task)) {
         task_step_children(task);

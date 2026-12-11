@@ -17,7 +17,11 @@
 #include "system/util.h"
 
 /* the sphere, SPHERE_RADIUS in radius at a scale of 1 */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT explosion_sphere_object;
+#else
+extern NJS_OBJECT explosion_sphere_object[];
+#endif
 
 /* an explosion's record, in task->extra. task_destroy frees a task's extra,
  * so the record comes from the heap */
@@ -156,11 +160,16 @@ static void e100_explosion_grow(struct task *task)
     } else if (explosion->age % 4 == 0) {
         e100_explosion_skin_bomb(params->pos, explosion->radius, 0.5F);
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the model through the sphere's address, a pool word the
      * draw's pool also holds (0x0c903c38); from the sphere itself, the pool
      * holds the member's address and 10 of 127 words differ */
     (&explosion_sphere_object)->model->mats->attr_texId =
         (explosion->age >> 1) % SPHERE_TEXTURES;
+#else
+    explosion_sphere_object->model->mats->attr_texId =
+        (explosion->age >> 1) % SPHERE_TEXTURES;
+#endif
     if (explosion->age > params->fade_start) {
         explosion->light =
             1.0F - ((Float)(explosion->age - params->fade_start) /
@@ -228,9 +237,15 @@ static void e100_explosion_draw(struct task *task)
     draw_attr_set(0, NJD_FLAG_IGNORE_LIGHT);
     njTranslateV(NULL, params->pos);
     njScale(NULL, scale, scale, scale);
+#if REGION <= REGION_JAPAN
     njDrawObject(&explosion_sphere_object);
     njScale(NULL, 1.0F, -1.0F, 1.0F);
     njDrawObject(&explosion_sphere_object);
+#else
+    njDrawObject(explosion_sphere_object);
+    njScale(NULL, 1.0F, -1.0F, 1.0F);
+    njDrawObject(explosion_sphere_object);
+#endif
     draw_attr_restore();
     draw_control_restore();
     njPopMatrix(1);

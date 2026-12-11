@@ -1,6 +1,11 @@
+#if REGION <= REGION_JAPAN
 /* O EME P, a place where a piece of the master emerald can lie for
  * Knuckles to find, and the piece as he takes it. also the sprite that
  * blinks over a target */
+#else
+/* O EME P, a place where a piece of the master emerald can lie for
+ * Knuckles to find, and the piece as he takes it */
+#endif
 #ifndef OBJECT_PIECE_H
 #define OBJECT_PIECE_H
 #include <ninja.h>
@@ -18,7 +23,9 @@ void piece_start(struct task *task);
 /* the step of the piece Knuckles takes, which knuckles_take_piece starts.
  * the piece rises, then flies to above him and goes */
 void piece_taken_step(struct task *task);
+#if REGION <= REGION_JAPAN
 /* the first step of the sprite that blinks over a target */
 void target_blink_start(struct task *task);
+#endif
 
 #endif

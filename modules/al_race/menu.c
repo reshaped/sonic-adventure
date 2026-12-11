@@ -409,8 +409,16 @@ static void menu_icon_draw(struct task_work *work)
     sprite.p.y = work->pos.y;
     sprite.p.z = 0.0F;
     sprite.ang = 0;
+#if REGION <= REGION_JAPAN
     texlist =
         work->tick >= FIRST_WINDOW_ICON ? &alife_window_texlist : &dat_0cbc089c;
+#else
+    if (work->tick >= FIRST_WINDOW_ICON) {
+        texlist = &alife_window_texlist;
+    } else {
+        texlist = &dat_0cbc089c;
+    }
+#endif
     sprite.tlist = texlist;
     sprite.tanim = (NJS_TEXANIM *)menu_icons;
     sprite.sx = work->scl.x;
@@ -419,11 +427,15 @@ static void menu_icon_draw(struct task_work *work)
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
     if (work->submode == LOOK_RED) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the red's 1.0 through a local, which SHC holds in
          * FR15 for every tint's 1.0 (FLDI1 FR15 at 0x0cb93a3a); in place, 11
          * of 120 words differ */
         Float full = 1.0F;
         draw_set_material(work->scl.z, full, 0.6F, 0.6F);
+#else
+        draw_set_material(work->scl.z, 1.0F, 0.6F, 0.6F);
+#endif
     } else if (work->submode == LOOK_PULSE_YELLOW ||
                work->submode == LOOK_YELLOW) {
         draw_set_material(work->scl.z, 1.0F, 1.0F, 0.5F);
@@ -836,8 +848,15 @@ void menu_draw_gardens(int kind)
     sides[1] = menu_garden_after(kind);
     for (i = 0; i <= 1; i++) {
         if (sides[i] != ENTRY_CARD) {
+#if REGION <= REGION_JAPAN
             work.pos.x = side_icons_at[i].x;
             work.pos.y = side_icons_at[i].y;
+#else
+            const NJS_POINT2 *at;
+
+            work.pos.x = (at = &side_icons_at[i])->x;
+            work.pos.y = at->y;
+#endif
             work.scl.x = work.scl.y = 0.45F;
             work.tick = menu_garden_icon(sides[i], 0);
             work.scl.z = 1.0F;
@@ -854,6 +873,7 @@ void menu_draw_gardens(int kind)
         }
     }
     if (kind != ENTRY_CARD) {
+#if REGION <= REGION_JAPAN
         const NJS_POINT2 *at;
 
         /* @hack spelling: chosen_at's address kept in at from the first load,
@@ -862,13 +882,22 @@ void menu_draw_gardens(int kind)
          * 170 words differ */
         work.pos.x = (at = chosen_at)->x;
         work.pos.y = chosen_at->y;
+#else
+        work.pos.x = chosen_at[0].x;
+        work.pos.y = chosen_at[0].y;
+#endif
         work.scl.x = work.scl.y = 1.5F;
         work.tick = menu_garden_icon(kind, 1);
         work.scl.z = 1.0F;
         work.submode = LOOK_YELLOW;
         menu_icon_draw(&work);
+#if REGION <= REGION_JAPAN
         work.pos.x = at[1].x;
         work.pos.y = at[1].y;
+#else
+        work.pos.x = chosen_at[1].x;
+        work.pos.y = chosen_at[1].y;
+#endif
         work.scl.x = work.scl.y = 1.0F;
         work.tick = menu_garden_icon(kind, 0);
         work.scl.z = 0.25F;

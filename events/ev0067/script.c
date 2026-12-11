@@ -6,6 +6,9 @@
 #include "shared/move.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
@@ -13,8 +16,30 @@
 #define TEXT_2_LENGTH 34
 #define TEXT_3_LENGTH 3
 #define TEXT_4_LENGTH 7
+#if REGION > REGION_JAPAN
+#define TEXT_5_LENGTH 5
+#define TEXT_6_LENGTH 19
+#define TEXT_7_LENGTH 6
+#define TEXT_8_LENGTH 16
+#define TEXT_9_LENGTH 6
+#define TEXT_10_LENGTH 20
+#define TEXT_11_LENGTH 5
+#define TEXT_12_LENGTH 13
+#endif
 #include "ev0067/script/text.inc"
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev0067_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev0067_english_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev0067_french_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev0067_spanish_messages[2] = {TEXT_9, TEXT_10};
+static const char *ev0067_german_messages[2] = {TEXT_11, TEXT_12};
+static const char **ev0067_messages[TEXT_LANGUAGES] = {
+    ev0067_japanese_messages, ev0067_english_messages, ev0067_french_messages,
+    ev0067_spanish_messages, ev0067_german_messages};
+
+#endif
 static struct task *ev0067_fade = NULL;
 /* a point for Amy to look at: an actor that plays no motion, so it isn't
  * drawn */
@@ -78,8 +103,13 @@ void ev0067_script(int phase)
                    10);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_3);
+#if REGION <= REGION_JAPAN
         event_voice_play(1451);
         event_message_show(TEXT_1);
+#else
+        event_voice_play(917);
+        event_message_show(ev0067_messages[text_language][0]);
+#endif
         event_wait(22);
         event_move(ev0067_target, 20.0F, -42.0F, 1378.0F, 0.0F, -42.0F, 1371.7F,
                    8);
@@ -100,8 +130,13 @@ void ev0067_script(int phase)
         event_camera_set_ang(EVENT_EASE_SMOOTH, 90, 0xf600, 0x9100, 0xfd00);
         event_talk_stop(event_get_player(0));
         event_talk_start(event_get_player(0), TEXT_4);
+#if REGION <= REGION_JAPAN
         event_voice_play(1452);
         event_message_show(TEXT_2);
+#else
+        event_voice_play(918);
+        event_message_show(ev0067_messages[text_language][1]);
+#endif
         event_wait(190);
         event_talk_stop(event_get_player(0));
         break;

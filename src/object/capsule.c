@@ -8,6 +8,9 @@
 #include "animal/kinds.h"
 #include "collision/collision.h"
 #include "debug/editor.h"
+#if REGION > REGION_JAPAN
+#include "event/play.h"
+#endif
 #include "draw/model.h"
 #include "hud/hud.h"
 #include "object/capsule.h"
@@ -259,11 +262,21 @@ static void capsule_clear_stage(struct task *task)
     /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
     struct capsule_work *work;
 
+#if REGION <= REGION_JAPAN
     stage_clear();
     /* @hack redundant: work, set and never read. SHC drops the read, but
      * pushes task across stage_clear for it and drops it after (MOV.L
      * R4,@-R15 at 0x8c065ce6, ADD #4,R15 at 0x8c065cf0). without it, SHC
      * expands the function into capsule_clear and 12 of 12 words differ */
+#else
+    if (!event_in_control()) {
+        stage_clear();
+    }
+    /* @hack redundant: work, set and never read. SHC drops the read, but
+     * pushes task across the calls for it and drops it after (MOV.L
+     * R4,@-R15 at 0x8c065ce6, ADD #4,R15 at 0x8c065cf0). without it, SHC
+     * expands the function into capsule_clear and 12 of 12 words differ */
+#endif
     work = (struct capsule_work *)task->work;
     sound_play(SE_CLEAR, 0, 0, 0);
 }
@@ -528,8 +541,13 @@ static void capsule_pieces_free(struct task *task)
 /* the triangles in a meshset's strips. the meshset must hold a strip */
 static int capsule_meshset_triangles(NJS_MESHSET *meshset)
 {
+#if REGION <= REGION_JAPAN
     int strips = meshset->nbMesh;
     int total = 0;
+#else
+    int total = 0;
+    int strips = meshset->nbMesh;
+#endif
     Sint16 *strip = meshset->meshes;
 
     do {
@@ -559,6 +577,7 @@ static int capsule_model_triangles(NJS_MODEL *model)
  * return the piece after the last. each piece flies out from the model's
  * origin. each piece's count is *count, which counts down by one a
  * piece */
+#if REGION <= REGION_JAPAN
 static struct capsule_piece *capsule_cut_meshset(NJS_MODEL *model,
                                                  NJS_MESHSET *meshset,
                                                  struct capsule_piece *piece,
@@ -645,6 +664,87 @@ static struct capsule_piece *capsule_cut_meshset(NJS_MODEL *model,
     }
     return piece;
 }
+#else
+static struct capsule_piece *capsule_cut_meshset(NJS_MODEL *model,
+                                                 NJS_MESHSET *meshset,
+                                                 struct capsule_piece *piece,
+                                                 int *count)
+{
+    int strips = meshset->nbMesh;
+    Sint16 *strip = meshset->meshes;
+    NJS_COLOR *uv = meshset->vertuv;
+    Uint32 texture =
+        model->mats[meshset->type_matId & MATERIAL_INDEX].attr_texId &
+        TEXTURE_NUMBER;
+    int triangles;
+    int i;
+    NJS_POINT3 *points;
+    NJS_POINT3 center;
+    Float scale;
+    Angle spin;
+
+    do {
+        triangles = (*strip++ & STRIP_LENGTH) - 2;
+        do {
+            points = piece->points;
+            center = capsule_zero;
+            for (i = 0; i < 3; i++) {
+                int index = strip[i];
+
+                /* @hack redundant: a loop of one pass around the copy, which
+                 * has SHC walk the corners with two pointers, R13 for the
+                 * stores and R12 for njAddVector (0x8c066438, 0x8c066436).
+                 * without it, the stack frame is 4 bytes smaller and 206 of
+                 * 222 words differ */
+                do {
+                    points[i].x = model->points[index].x;
+                    points[i].y = model->points[index].y;
+                    points[i].z = model->points[index].z;
+                } while (0);
+                njAddVector(&center, &points[i]);
+            }
+            /* @hack spelling: center through its address, which SHC forms
+             * again at each use with MOV R15 and ADD #28 (0x8c06648e,
+             * 0x8c066490). as center.x, SHC reads @(R0,R15) and 115 of 222
+             * words differ */
+            piece->pos.x = (&center)->x * (1.0F / 3.0F);
+            piece->pos.y = (&center)->y * (1.0F / 3.0F);
+            piece->pos.z = (&center)->z * (1.0F / 3.0F);
+            scale = 0.005F + (rand() * (0.005F * RAND_SCALE));
+            spin = 182.0F + (rand() * (182.0F / 16384.0F));
+            piece->speed.x = (&center)->x * scale;
+            piece->speed.y = (&center)->y * scale;
+            piece->speed.z = (&center)->z * scale;
+            piece->spin = spin;
+            /* @hack spelling: the loop counted down, which DT counts in R13
+             * from the 3 in R8 (MOV R8,R13 at 0x8c0664d4, DT R13 at
+             * 0x8c066508). as a for over i, 173 of 222 words differ */
+            i = 3;
+            do {
+                njSubVector(points, &piece->pos);
+                points++;
+            } while (--i != 0);
+            piece->ang.x = piece->ang.y = piece->ang.z = 0;
+            strip++;
+            piece->uv = uv;
+            piece->texture = texture;
+            piece->count = *count;
+            (*count)--;
+            /* @hack spelling: piece = piece + 1, which keeps i at @R15 and
+             * the 3 in R8 (0x8c066444, 0x8c0663dc). as piece++, i takes R8,
+             * the 3 becomes an immediate, the stack frame is 4 bytes
+             * smaller and 206 of 222 words differ */
+            piece = piece + 1;
+            uv++;
+        } while (--triangles != 0);
+        /* @hack spelling: strip = strip + 2, which keeps model in R9, strip
+         * in R10 and the 3 in R8 (0x8c0663da, 0x8c0663ea, 0x8c0663dc). as
+         * +=, they take R10, R8 and R9, and 13 of 222 words differ */
+        strip = strip + 2;
+    } while (--strips != 0);
+    return piece;
+}
+#endif
 
 /* cut capsule_body_model into a piece for each triangle. return the
  * pieces, or NULL when the heap has no room. model only sizes them: the

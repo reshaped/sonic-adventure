@@ -18,6 +18,10 @@
 /* the most blobs blob_place puts round a Chaos */
 #define BLOB_MAX 16
 
+#if REGION > REGION_JAPAN
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+#endif
 /* the event puddle's water texture, whose image chaos_animate_surface
  * flows through CHAOS_SURFACE's frames */
 static NJS_TEXNAME puddle_textures[] = {{TEXT_1, 0, 0}};
@@ -86,13 +90,21 @@ void blob_draw(void *unused, struct chaos *chaos)
         size = blob_size[i];
         scale_y = chaos->scale.y * size;
         scale_x = width * size;
+#if REGION <= REGION_JAPAN
         fade = width - 0.75F;
         fade = fade > 0.0F ? fade : 0.0F;
+#else
+        fade = MAX(width - 0.75F, 0.0F);
+#endif
         njPushMatrix(NULL);
         njTranslate(NULL, blob_pos[i].x * fade, blob_pos[i].y,
                     blob_pos[i].z * fade);
         njScale(NULL, scale_x, scale_y, scale_x);
+#if REGION <= REGION_JAPAN
         draw_tree(&chaos_blob);
+#else
+        draw_tree(chaos_blob);
+#endif
         njPopMatrix(1);
     }
 }
@@ -107,17 +119,29 @@ void blob_draw_spread(void *unused, struct chaos *chaos, Float spread)
     Float size;
 
     for (i = 0; i < blob_count; i++) {
+#if REGION <= REGION_JAPAN
         scale_x = width = chaos->scale.x;
         size = blob_size[i];
         scale_y = chaos->scale.y * size;
         scale_x *= size;
         width *= spread;
         reach = width * 0.5F;
+#else
+        width = chaos->scale.x;
+        size = blob_size[i];
+        scale_x = width * size;
+        scale_y = chaos->scale.y * size;
+        reach = width * spread * 0.5F;
+#endif
         njPushMatrix(NULL);
         njTranslate(NULL, blob_pos[i].x * reach, blob_pos[i].y,
                     blob_pos[i].z * reach);
         njScale(NULL, scale_x, scale_y, scale_x);
+#if REGION <= REGION_JAPAN
         draw_tree(&chaos_blob);
+#else
+        draw_tree(chaos_blob);
+#endif
         njPopMatrix(1);
     }
 }
@@ -133,9 +157,15 @@ static void puddle_draw(struct task *task)
     njSetTexture(puddle->texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
+#if REGION <= REGION_JAPAN
     chaos_puddle_deform(work, puddle, &chaos_puddle);
     njScaleV(NULL, &puddle->scale);
     draw_tree(&chaos_puddle);
+#else
+    chaos_puddle_deform(work, puddle, chaos_puddle);
+    njScaleV(NULL, &puddle->scale);
+    draw_tree(chaos_puddle);
+#endif
     njPopMatrix(1);
 }
 
@@ -146,7 +176,11 @@ static void puddle_destroy(struct task *task)
     struct chaos *puddle = task->extra;
 
     puddle->puddle_mode = PUDDLE_FREE;
+#if REGION <= REGION_JAPAN
     chaos_puddle_deform(work, puddle, &chaos_puddle);
+#else
+    chaos_puddle_deform(work, puddle, chaos_puddle);
+#endif
 }
 
 struct task *puddle_create(Angle ang)
@@ -163,7 +197,11 @@ struct task *puddle_create(Angle ang)
     work->ang.y = ang;
     puddle->texlist = &puddle_texlist;
     puddle->puddle_mode = PUDDLE_MAKE;
+#if REGION <= REGION_JAPAN
     object = &chaos_puddle;
+#else
+    object = chaos_puddle;
+#endif
     chaos_puddle_deform(work, puddle, object);
     object->model->mats->attrflags |= NJD_FLAG_USE_ALPHA;
     object->model->mats->diffuse.argb.a = 0x99;

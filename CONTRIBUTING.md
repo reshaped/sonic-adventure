@@ -21,11 +21,11 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | Command | Result |
 |---|---|
 | `make` | Every binary rebuilds byte for byte against the disc, PRS compression and all. |
-| `make relink` | Each binary's objects link in one pass and match its splice byte for byte ([Build model](TOOLCHAIN.md#build-model)). |
-| `make shift` | Each whole link is tested at two shifted bases. Every aligned 32-bit word moves by both shifts or stays unchanged under both; `config/kept.txt` accounts for unchanged values in the binary's span ([Build model](TOOLCHAIN.md#build-model)). |
+| `make relink` | Each binary's objects link in one pass and match its splice byte for byte (`REGION=jp` only; [Build model](TOOLCHAIN.md#build-model)). |
+| `make shift` | Each whole link is tested at two shifted bases. Every aligned 32-bit word moves by both shifts or stays unchanged under both; `config/jp/kept.txt` accounts for unchanged values in the binary's span (`REGION=jp` only; [Build model](TOOLCHAIN.md#build-model)). |
 | `make check` | Without the disc, checks linked-source hashes, imported definitions, tracked offset tables and README.md's numbers. It also checks that every byte of code has a writer. |
 | `make test` | The tests for the tools, builds and ports pass, and the vendored tools match their pins. |
-| `make lint` | C and engine C++ formatting, C diagnostics, `.src` checks, tags ([What lint checks](TAGS.md#what-lint-checks)), guards ([Switches](PORTS.md#switches)), the port's `asm` statements ([SHC's C under GCC](PORTS.md#shcs-c-under-gcc)) and turn-kernel windows ([SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)). |
+| `make lint` | C and engine C++ formatting, C diagnostics, `.src` checks, tags ([What lint checks](TAGS.md#what-lint-checks)), guards ([Switches](PORTS.md#switches)), tests of `REGION` ([Regions](TOOLCHAIN.md#regions)), the port's `asm` statements ([SHC's C under GCC](PORTS.md#shcs-c-under-gcc)) and turn-kernel windows ([SH4ZAM and the runtime](PORTS.md#sh4zam-and-the-runtime)). |
 | `make review` | Tag checks and a list of the `@asm open` tags ([Assembly evidence](TAGS.md#assembly-evidence)). |
 | `make dc` | Compiles the GCC Dreamcast port with warnings as errors, checks the disc-derived content, imports and memory limits, and links every image anew ([Build model](PORTS.md#build-model)). |
 | `make dc-disc` | Builds a disc from the port's link, checks replaced files against the manifest and preserves the other files' placements ([Memory contract and disc](PORTS.md#memory-contract-and-disc)). |
@@ -33,7 +33,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | `make pc` | Builds the PC game, `play`, from the disc; it doesn't run it ([Native game](ENGINE.md#native-game)). |
 | `make native` | Runs `play` headless for 600 vsyncs with Emerald Coast's first act as the target, and checks that missing startup symbols are rejected ([Starting the game](ENGINE.md#starting-the-game)). |
 | `make engine-test` | Compiles and runs C17 and C++17 code against the engine's C ABI, and runs the engine tests ([Build goals](ENGINE.md#build-goals)). |
-| `make accept` | On a tree matching `HEAD`, runs the matching, Dreamcast and PC gates and writes their results and the Dreamcast port's output hashes to `build/accept.txt`. |
+| `make accept` | On a tree matching `HEAD`, runs the region's gates (`lint`, `all`, `check`, Dreamcast/PC port gates, and `test` for `REGION=jp`; `lint`, `all`, `check`, and `test` for `REGION=us`/`REGION=eu`) and writes the commit, region, gate results, manifest/output hashes, and verified counts to `build/accept.txt`. Does not run `relink` or `shift`. |
 
 **Host and disc requirements:**
 
@@ -47,7 +47,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 What passing doesn't show:
 
 - **`make relink` doesn't check every reference between sources.** If the tables give an address inside the binary for a name that the objects refer to but don't define, the whole link binds the name at that address, as each source's own link does. `make relink V=1 -W tools/relink.py` lists each one ([Build model](TOOLCHAIN.md#build-model)).
-- **`make shift` doesn't rule out fixed addresses in a binary.** A word that keeps a value inside the binary passes where `config/kept.txt` gives a reason, and a reason is a reviewer's reading of the bytes, not a proof. `make shift` leaves other binaries at their original addresses, so it can't tell a hard-coded address into one from a linked reference ([Build model](TOOLCHAIN.md#build-model)).
+- **`make shift` doesn't rule out fixed addresses in a binary.** A word that keeps a value inside the binary passes where `config/jp/kept.txt` gives a reason, and a reason is a reviewer's reading of the bytes, not a proof. `make shift` leaves other binaries at their original addresses, so it can't tell a hard-coded address into one from a linked reference ([Build model](TOOLCHAIN.md#build-model)).
 - **`make check` is not a full rebuild.** It doesn't build any binaries or `gen/` ranges. For a source with initializers from the disc, it checks the [stub build](TOOLCHAIN.md#build-model), which uses placeholders for the data. Only the goals that need the disc check its data.
 - **Lint and review check a tag's form, not its argument** ([Reviewing a tag](TAGS.md#reviewing-a-tag)).
 - **Clang's diagnostics help us read the C; they don't establish a match.** Clang reads the stub's placeholders and never sees inline assembly's instructions. SHC's output and the byte comparisons decide whether the reconstruction matches ([C for SHC](TOOLCHAIN.md#c-for-shc)).
@@ -55,23 +55,23 @@ What passing doesn't show:
 - **`make dc-check` is not `make dc`.** It doesn't link any images or check disc-derived content. Its sums aren't reference hashes: comparison across hosts shows only whether they built the same covered objects, archives and `libgcc.a`, and whether their prskit compresses two files alike. The sums don't cover prskit or shckit themselves. Only the matching build verifies offset tables against stub builds.
 - **The gates don't show how either port plays.** `make dc` and `make accept` don't boot the Dreamcast disc; `make native` runs without pictures, sound or a pad. Test the disc on a console, and the PC game with `make play`. `make accept` also doesn't run `make relink` or `make shift`.
 
-CI runs `make test`, `make check` and `make lint`, and builds gdi and prskit. It has no disc, so it doesn't run `make dc`. A second job runs `make dc-check`, `make test` and `make engine-test` with the Dreamcast toolchain and SH4ZAM, for the checks and tests that need them.
+CI runs `make test`, `make check` and `make lint`, and builds gdi and prskit. It has no disc, so it doesn't run `make dc`. It runs `make check` and `make lint` for each other region too ([Regions](TOOLCHAIN.md#regions)). A second job runs `make dc-check`, `make test` and `make engine-test` with the Dreamcast toolchain and SH4ZAM, for the checks and tests that need them.
 
 ## One source, end to end
 
 `modules/stg05/camera_sweep.c` holds a camera sweep, three functions that two stages use: Windy Valley (`STG02`) and Red Mountain (`STG05`). It compiles once, and each stage's table places the object at that stage's own addresses:
 
 ```sh
-grep 'stg05/camera_sweep' config/*/splits.txt
+grep 'stg05/camera_sweep' config/jp/*/splits.txt
 ```
 
 ```text
-config/stg02/splits.txt:modules/stg05/camera_sweep.c           P        0x0c9032e0  0x0c9034c0
-config/stg02/splits.txt:modules/stg05/camera_sweep.c           D        0x0c9ec528  0x0c9ec534
-config/stg02/splits.txt:modules/stg05/camera_sweep.c           B        0x0ca15ba0  0x0ca15bc0
-config/stg05/splits.txt:modules/stg05/camera_sweep.c           P        0x0c902a00  0x0c902be0
-config/stg05/splits.txt:modules/stg05/camera_sweep.c           D        0x0caaf1a0  0x0caaf1ac
-config/stg05/splits.txt:modules/stg05/camera_sweep.c           B        0x0cadd690  0x0cadd6b0
+config/jp/stg02/splits.txt:modules/stg05/camera_sweep.c           P        0x0c9032e0  0x0c9034c0
+config/jp/stg02/splits.txt:modules/stg05/camera_sweep.c           D        0x0c9ec528  0x0c9ec534
+config/jp/stg02/splits.txt:modules/stg05/camera_sweep.c           B        0x0ca15ba0  0x0ca15bc0
+config/jp/stg05/splits.txt:modules/stg05/camera_sweep.c           P        0x0c902a00  0x0c902be0
+config/jp/stg05/splits.txt:modules/stg05/camera_sweep.c           D        0x0caaf1a0  0x0caaf1ac
+config/jp/stg05/splits.txt:modules/stg05/camera_sweep.c           B        0x0cadd690  0x0cadd6b0
 ```
 
 `P` holds the three functions, `D` the 12 bytes of `sweep_unit`, and `B` the 32 bytes of the other variables. A source is a whole object, data and all ([Image tables](TOOLCHAIN.md#image-tables)).
@@ -80,7 +80,7 @@ Without the disc, build both linked sources and check their recorded hashes:
 
 ```sh
 make -W modules/stg05/camera_sweep.c build/stg02/modules/stg05/camera_sweep.bin build/stg05/modules/stg05/camera_sweep.bin
-grep 'modules/stg05/camera_sweep.bin$' SHA256SUMS | sha256sum -c -
+grep 'modules/stg05/camera_sweep.bin$' config/jp/SHA256SUMS | sha256sum -c -
 ```
 
 `-W` treats the source as modified, so make compiles it again. Both lines should end in `OK`.
@@ -105,16 +105,16 @@ Look at the source and its rows; don't change a hash just to make a mismatch go 
 
 The stored bytes for a new matching source already have a writer: another source, a `gen/` range or the linker's fill.
 
-1. **Find every binary that holds the bytes.** If a source or `gen/` range writes the bytes, replace `WRITER` in `grep -l '^WRITER ' config/*/splits.txt` with its path to list the binaries that place it. A `gen/` range belongs to one image, so a copy elsewhere won't show.
+1. **Find every binary that holds the bytes.** If a source or `gen/` range writes the bytes, replace `WRITER` in `grep -l '^WRITER ' config/jp/*/splits.txt` with its path to list the binaries that place it. A `gen/` range belongs to one image, so a copy elsewhere won't show.
 2. **Write the whole object**: every section, in declaration order ([C for SHC](TOOLCHAIN.md#c-for-shc), [Objects](TOOLCHAIN.md#objects)).
-3. **Give it a compiler configuration** only if it needs one. Most sources use the compiler release and flags for their kind of code. Record exceptions in [`config/compilers.mk`](config/compilers.mk), with their evidence ([Flags](TOOLCHAIN.md#flags), [Flags and warnings](PORTS.md#flags-and-warnings)).
-4. **Update the tables.** Add its placements to each affected binary's `splits.txt` and its names to `symbols.txt`; shorten or remove the old writer's rows. Split what's left of a `gen/` range into rows at each remaining run's start, and update its definitions in `data.txt`, using the bytes and the code that reads them as evidence ([Generated ranges](TOOLCHAIN.md#generated-ranges)). If `1ST_READ.BIN` takes a name from another image, record the provider in `config/1st_read/imports.txt`. Update `uses.txt` or `census.txt` only when the evidence calls for it ([Imports and the census](PORTS.md#imports-and-the-census)). Where fill and alignment don't settle an object boundary, record the evidence beside its row ([Seams in the tables](TOOLCHAIN.md#seams-in-the-tables)).
+3. **Give it a compiler configuration** only if it needs one. Most sources use the compiler release and flags for their kind of code. Record exceptions in [`config/jp/compilers.mk`](config/jp/compilers.mk), with their evidence ([Flags](TOOLCHAIN.md#flags), [Flags and warnings](PORTS.md#flags-and-warnings)).
+4. **Update the tables.** Add its placements to each affected binary's `splits.txt` and its names to `symbols.txt`; shorten or remove the old writer's rows. Split what's left of a `gen/` range into rows at each remaining run's start, and update its definitions in `data.txt`, using the bytes and the code that reads them as evidence ([Generated ranges](TOOLCHAIN.md#generated-ranges)). If `1ST_READ.BIN` takes a name from another image, record the provider in `config/jp/1st_read/imports.txt`. Update `uses.txt` or `census.txt` only when the evidence calls for it ([Imports and the census](PORTS.md#imports-and-the-census)). Where fill and alignment don't settle an object boundary, record the evidence beside its row ([Seams in the tables](TOOLCHAIN.md#seams-in-the-tables)).
 5. **Build with the disc.** The build fails if a stored byte is left unwritten or written twice. A source importing data needs an offset table first; `make offsets` writes it on x86-64 Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
-6. **Record the new linked sources' hashes.** Once every binary builds, `sums` lists the linked sources missing from `SHA256SUMS` and the lines for sources that aren't built. Remove those lines, and add each missing one:
+6. **Record the new linked sources' hashes.** Once every binary builds, `sums` lists the linked sources missing from `config/jp/SHA256SUMS` and the lines for sources that aren't built. Remove those lines, and add each missing one:
 
    ```sh
-   sha256sum LINK >> SHA256SUMS
-   LC_ALL=C sort -k 2 -o SHA256SUMS SHA256SUMS
+   sha256sum LINK >> config/jp/SHA256SUMS
+   LC_ALL=C sort -k 2 -o config/jp/SHA256SUMS config/jp/SHA256SUMS
    ```
 
    If a source keeps its path but its linked bytes change, update its existing linked and stub hashes as well, with an explanation ([What passing means](#what-passing-means)). Then run `make` again to check the lines.
@@ -159,7 +159,7 @@ Source paths can't contain `-`, and file names take one dot ([Running SHC](TOOLC
 
 ## What passing means
 
-`SHA256SUMS`, what counts as code, the splice rules and `config/kept.txt` decide what the matching build accepts. The Dreamcast port also relies on its import, census, declaration and ABI tables ([PORTS.md](PORTS.md)); the PC build relies on its recorded stubs and source boundaries ([ENGINE.md](ENGINE.md)). Changing these rules or their exceptions deserves its own review.
+`config/jp/SHA256SUMS`, what counts as code, the splice rules and `config/jp/kept.txt` decide what the matching build accepts. The Dreamcast port also relies on its import, census, declaration and ABI tables ([PORTS.md](PORTS.md)); the PC build relies on its recorded stubs and source boundaries ([ENGINE.md](ENGINE.md)). Changing these rules or their exceptions deserves its own review.
 
 Never update a hash to accept a mismatch. An original file's hash changes only with corrected input evidence. A linked source's or stub build's hash changes only with an explained change, recorded once `make` matches every binary that places the source.
 
@@ -169,7 +169,7 @@ Never update a hash to accept a mismatch. An original file's hash changes only w
 | A linked source's or stub build's hash | Why its bytes changed, and the full matching build passing. |
 | What counts as code | `make progress`'s totals and each affected binary's code counts from `make V=1`, before and after. |
 | The splice rules | A splice that the change turns from pass to fail or fail to pass, and every binary's `make V=1` counts before and after. |
-| A row of `config/kept.txt` | What the word is, read from the bytes, and why no name fits. |
+| A row of `config/jp/kept.txt` | What the word is, read from the bytes, and why no name fits. |
 | An import, hand-off or `uses.txt` row | Which image supplies the name, and which code loads or uses it; for a hand-off, the code that loads the file and starts it. |
 | A `census.txt` row or `vouched` in `data.txt` | What the word represents, and what the code that reads it establishes about its address or value. |
 | A `config/declarations.txt` row or a `CONTRACTS` entry | For a declaration, why GCC still gives the image's value or the game never uses it; for a contract, how GCC's callers meet it or what shows that they never call the function. |

@@ -24,6 +24,11 @@
 /* the samples adxsjd_get_wr gives as left before the trap when none is set */
 #define ADXSJD_NO_TRAP_LP 0x1fffffff
 
+#if REGION > REGION_JAPAN
+/* ADXB_GetFormat's format of AU data */
+#define ADXB_FORMAT_AU 4
+
+#endif
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
 #define ADX_SWAP16(x) ((((x) >> 8) & 0xff) | (((x) << 8) & 0xff00))
 
@@ -31,6 +36,10 @@ typedef struct {
     Sint8 used;
     Sint8 stat;
     Sint8 maxnch;
+#if REGION > REGION_JAPAN
+    /* 1 for AU data, whose decode ends once sji holds no data */
+    Sint8 endonempty;
+#endif
     struct adxb_obj *adxb;
     SJ sji;
     SJ sjo[ADXSJD_MAX_NCH];
@@ -81,6 +90,9 @@ void adxsjd_clear(ADXSJD sjd)
     sjd->trapnsmpl = -1;
     sjd->trapcnt = 0;
     sjd->trapdtlen = 0;
+#if REGION > REGION_JAPAN
+    sjd->endonempty = 0;
+#endif
 }
 
 ADXSJD ADXSJD_Create(SJ sji, Sint32 maxnch, SJ *sjo)
@@ -202,6 +214,11 @@ void adxsjd_decode_prep(ADXSJD sjd)
         sji->vtbl->UngetChunk(sji, SJ_LIN_DATA, &ck1);
         return;
     }
+#if REGION > REGION_JAPAN
+    if (ADXB_GetFormat(adxb) == ADXB_FORMAT_AU) {
+        sjd->endonempty = 1;
+    }
+#endif
     if (ADXB_GetFormat(adxb) == ADXB_FORMAT_SPSD) {
         memcpy(sjd->spsd, ck1.data, MIN(ck1.len, ADXSJD_SPSD_LEN));
     }
@@ -255,6 +272,12 @@ void adxsjd_decexec_start(ADXSJD sjd)
 
     adxb = sjd->adxb;
     sji = sjd->sji;
+#if REGION > REGION_JAPAN
+    if (sjd->endonempty == 1 && sji->vtbl->GetNumData(sji, SJ_LIN_DATA) == 0) {
+        sjd->stat = ADXSJD_STAT_DECEND;
+        return;
+    }
+#endif
     sji->vtbl->GetChunk(sji, SJ_LIN_DATA, ADXSJD_NO_LIMIT, &sjd->ick);
     if (ADXB_GetFormat(adxb) == ADXB_FORMAT_ADX) {
         if (sjd->ick.len >= 2) {
@@ -343,6 +366,7 @@ void adxsjd_decode_exec(ADXSJD sjd)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void ADXSJD_ExecHndl(ADXSJD sjd)
 {
     if (sjd->stat == ADXSJD_STAT_DECINFO) {
@@ -351,15 +375,35 @@ void ADXSJD_ExecHndl(ADXSJD sjd)
         adxsjd_decode_exec(sjd);
     }
 }
+#else
+void ADXSJD_ExecHndl(ADXSJD sjd)
+{
+    if (sjd->stat == ADXSJD_STAT_DECODE) {
+        adxsjd_decode_exec(sjd);
+    } else if (sjd->stat == ADXSJD_STAT_DECINFO) {
+        adxsjd_decode_prep(sjd);
+    }
+}
+#endif
 
 void ADXSJD_ExecServer(void)
 {
+#if REGION > REGION_JAPAN
+    ADXSJD sjd;
+#endif
     Sint32 i;
 
     for (i = 0; i < ADXSJD_MAX_OBJ; i++) {
+#if REGION <= REGION_JAPAN
         if (adxsjd_obj[i].used == 1) {
             ADXSJD_ExecHndl(&adxsjd_obj[i]);
         }
+#else
+        sjd = &adxsjd_obj[i];
+        if (sjd->used == 1) {
+            ADXSJD_ExecHndl(sjd);
+        }
+#endif
     }
 }
 

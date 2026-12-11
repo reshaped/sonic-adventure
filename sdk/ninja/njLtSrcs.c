@@ -2662,6 +2662,7 @@ void njCalculateLightsRGBVertex(NJS_ARGB *color, NJS_POINT3 *point,
     (color + 1)->b *= (_nj_ptr_rgb_lt_argb_ + 1)->b;
 }
 
+#if REGION <= REGION_JAPAN
 void njCalculateLightsRGBPacked(Uint32 *color, NJS_POINT3 *point,
                                 NJS_VECTOR *normal, Int reverse)
 {
@@ -2731,7 +2732,89 @@ void njCalculateLightsRGBPacked(Uint32 *color, NJS_POINT3 *point,
     }
     color[1] = r << 16 | g << 8 | b | 0xff000000;
 }
+#else
+void njCalculateLightsRGBPacked(Uint32 *color, NJS_POINT3 *point,
+                                NJS_VECTOR *normal, Int reverse)
+{
+    NJS_VECTOR flipped;
+    NJS_ARGB light[2];
+    Uint32 a;
+    Uint32 r;
+    Uint32 g;
+    Uint32 b;
 
+    _nj_ptr_rgb_lt_nml_ = normal;
+    _nj_ptr_rgb_lt_pnt_ = point;
+    _nj_ptr_rgb_lt_argb_ = light;
+    lt_clear_color(_nj_ptr_rgb_lt_argb_);
+    lt_clear_color(_nj_ptr_rgb_lt_argb_ + 1);
+    if (reverse) {
+        flipped.x = -_nj_ptr_rgb_lt_nml_->x;
+        flipped.y = -_nj_ptr_rgb_lt_nml_->y;
+        flipped.z = -_nj_ptr_rgb_lt_nml_->z;
+        _nj_ptr_rgb_lt_nml_ = &flipped;
+    }
+    lt_rgb_lights();
+    _nj_ptr_rgb_lt_argb_->a += _nj_light_material_.diffuse.a;
+    lt_depth_fade(point);
+    a = (Sint32)(_nj_ptr_rgb_lt_argb_->a * 255.0F);
+    r = (Sint32)(_nj_ptr_rgb_lt_argb_->r * 255.0F);
+    g = (Sint32)(_nj_ptr_rgb_lt_argb_->g * 255.0F);
+    b = (Sint32)(_nj_ptr_rgb_lt_argb_->b * 255.0F);
+    /* each channel is clamped to 0..255; the low tests of these unsigned
+     * channels never pass, but SHC still loads the 0 they would store (the
+     * MOV #0 in the delay slot of the red test) */
+    if (a > 255) {
+        a = 255;
+    }
+    if (a < 0) {
+        a = 0;
+    }
+    if (r > 255) {
+        r = 255;
+    }
+    if (r < 0) {
+        r = 0;
+    }
+    if (g > 255) {
+        g = 255;
+    }
+    if (g < 0) {
+        g = 0;
+    }
+    if (b > 255) {
+        b = 255;
+    }
+    if (b < 0) {
+        b = 0;
+    }
+    color[0] = a << 24 | r << 16 | g << 8 | b;
+    r = (Sint32)((_nj_ptr_rgb_lt_argb_ + 1)->r * 255.0F);
+    g = (Sint32)((_nj_ptr_rgb_lt_argb_ + 1)->g * 255.0F);
+    b = (Sint32)((_nj_ptr_rgb_lt_argb_ + 1)->b * 255.0F);
+    if (r > 255) {
+        r = 255;
+    }
+    if (r < 0) {
+        r = 0;
+    }
+    if (g > 255) {
+        g = 255;
+    }
+    if (g < 0) {
+        g = 0;
+    }
+    if (b > 255) {
+        b = 255;
+    }
+    if (b < 0) {
+        b = 0;
+    }
+    color[1] = r << 16 | g << 8 | b | 0xff000000;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njCalculateLightsRGBPackedVertex(Uint32 *color, NJS_POINT3 *point,
                                       NJS_VECTOR *normal, Int reverse)
 {
@@ -2800,6 +2883,85 @@ void njCalculateLightsRGBPackedVertex(Uint32 *color, NJS_POINT3 *point,
     }
     color[1] = r << 16 | g << 8 | b | 0xff000000;
 }
+#else
+void njCalculateLightsRGBPackedVertex(Uint32 *color, NJS_POINT3 *point,
+                                      NJS_VECTOR *normal, Int reverse)
+{
+    NJS_VECTOR flipped;
+    NJS_ARGB light[2];
+    Uint32 a;
+    Uint32 r;
+    Uint32 g;
+    Uint32 b;
+
+    _nj_ptr_rgb_lt_nml_ = normal;
+    _nj_ptr_rgb_lt_pnt_ = point;
+    _nj_ptr_rgb_lt_argb_ = light;
+    lt_clear_color(_nj_ptr_rgb_lt_argb_);
+    lt_clear_color(_nj_ptr_rgb_lt_argb_ + 1);
+    if (reverse) {
+        flipped.x = -_nj_ptr_rgb_lt_nml_->x;
+        flipped.y = -_nj_ptr_rgb_lt_nml_->y;
+        flipped.z = -_nj_ptr_rgb_lt_nml_->z;
+        _nj_ptr_rgb_lt_nml_ = &flipped;
+    }
+    lt_rgb_lights();
+    _nj_ptr_rgb_lt_argb_->a += _nj_light_material_.diffuse.a;
+    lt_depth_fade(point);
+    a = (Sint32)(_nj_ptr_rgb_lt_argb_->a * (Float)(*color >> 24 & 0xff));
+    r = (Sint32)(_nj_ptr_rgb_lt_argb_->r * (Float)(*color >> 16 & 0xff));
+    g = (Sint32)(_nj_ptr_rgb_lt_argb_->g * (Float)(*color >> 8 & 0xff));
+    b = (Sint32)(_nj_ptr_rgb_lt_argb_->b * (Float)(*color & 0xff));
+    if (a > 255) {
+        a = 255;
+    }
+    if (a < 0) {
+        a = 0;
+    }
+    if (r > 255) {
+        r = 255;
+    }
+    if (r < 0) {
+        r = 0;
+    }
+    if (g > 255) {
+        g = 255;
+    }
+    if (g < 0) {
+        g = 0;
+    }
+    if (b > 255) {
+        b = 255;
+    }
+    if (b < 0) {
+        b = 0;
+    }
+    *color = a << 24 | r << 16 | g << 8 | b;
+    r = (Sint32)((_nj_ptr_rgb_lt_argb_ + 1)->r *
+                 (Float)(color[1] >> 16 & 0xff));
+    g = (Sint32)((_nj_ptr_rgb_lt_argb_ + 1)->g * (Float)(color[1] >> 8 & 0xff));
+    b = (Sint32)((_nj_ptr_rgb_lt_argb_ + 1)->b * (Float)(color[1] & 0xff));
+    if (r > 255) {
+        r = 255;
+    }
+    if (r < 0) {
+        r = 0;
+    }
+    if (g > 255) {
+        g = 255;
+    }
+    if (g < 0) {
+        g = 0;
+    }
+    if (b > 255) {
+        b = 255;
+    }
+    if (b < 0) {
+        b = 0;
+    }
+    color[1] = r << 16 | g << 8 | b | 0xff000000;
+}
+#endif
 
 /* fill _nj_ptr_rgb_lt_ with the queued lights, in queue order, and
  * _nj_rgb_lt_func_ with the calculator for each one's type. each index in the
@@ -2909,8 +3071,13 @@ void njGetLightDistance(NJS_POINT3 *point)
         light = _nj_light_control_.light[_nj_light_queue_.light[i]];
         switch (light->attr.lsrc) {
         case 0xc4:
+#if REGION <= REGION_JAPAN
         case 0xc5:
         case 0xe0:
+#else
+        case 0xe0:
+        case 0xc5:
+#endif
         case 0xe5:
             d2 = ((light->ltcal.lpnt.x - point->x) *
                   (light->ltcal.lpnt.x - point->x)) +
@@ -3032,8 +3199,10 @@ void njCheckLightMaterials(Int flags)
      * 0x80002 match no case: only mode 2 sets anything */
     mode = flags & (((flags & 1) << 1) + 0x80000);
     switch (mode) {
+#if REGION <= REGION_JAPAN
     case 0:
         break;
+#endif
     case 3:
         while (i) {
             i--;
@@ -3084,6 +3253,10 @@ void njCheckLightMaterials(Int flags)
             light->ltcal.mspc.r = 0.0F;
             light->ltcal.mspc.a = _nj_light_material_.diffuse.a;
         }
+#if REGION > REGION_JAPAN
+        break;
+    case 0:
+#endif
         break;
     }
 }

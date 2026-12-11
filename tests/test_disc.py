@@ -262,7 +262,9 @@ def original(gdi=REBUILDING, files=None, written=None):
     them, and their manifest.txt. The original's .gdi, sa1.gdi, has its map, PORT_MAP, beside it, and a file of
     b'original' for each image's file the map lists."""
     written = {**WHOLE, **(written or {})}
-    return {**GAME_TREE, **written, **published(files=written), 'build/gdi': gdi, 'sa1.gdi': '',
+    boot_hash = hashlib.sha256(b'original').hexdigest()
+    return {**GAME_TREE, **written, **published(files=written),
+            'config/jp/SHA256SUMS': f'{boot_hash}  orig/1ST_READ.BIN\n', 'build/gdi': gdi, 'sa1.gdi': '',
             'sa1.gdi.map': PORT_MAP, **{f'sa1.gdi.files/{path}': b'original' for path in (
                 '1ST_READ.BIN', 'SONICADV/EV0001.PRS', 'SONICADV/STGA.PRS', 'SONICADV/STGB.PRS')}, **(files or {})}
 
@@ -279,6 +281,26 @@ class Built(unittest.TestCase):
                                    'manifest.txt')
         self.assertEqual([line.split()[1] for line in lines[2:]], ['1ST_READ.BIN', 'SONICADV/EV0001.PRS',
                                                                    'SONICADV/STGA.PRS', 'SONICADV/STGB.PRS'])
+
+    def test_rejects_base_gdi_with_wrong_boot_executable_before_writing_disc(self):
+        # A JP build paired with a GDI whose 1ST_READ.BIN belongs to another region must fail before
+        # creating disc or disc.partial, and identify the foreign disc
+        foreign = b'us-retail-boot'
+        foreign_hash = hashlib.sha256(foreign).hexdigest()
+        reg_table = ('jp  REGION_JAPAN  Japan  1.007  HDR-0001  1998-12-10  -\n'
+                     'us  REGION_US     US     1.005  MK-51000  1999-10-05  -\n')
+        files = original(files={
+            'config/regions.txt': reg_table,
+            'config/us/SHA256SUMS': f'{foreign_hash}  orig/1ST_READ.BIN\n',
+            'sa1.gdi.files/1ST_READ.BIN': foreign,
+        })
+        with tree(files) as root:
+            (root / 'build/gdi').chmod(0o755)
+            with self.assertRaisesRegex(SystemExit, r"sa1\.gdi: its 1ST_READ\.BIN isn't the original[\s\S]*"
+                                                    r'run make REGION=us for that disc'):
+                disc.build(Path('sa1.gdi'), Path('manifest.txt'), Path('disc'))
+            self.assertFalse((root / 'disc').exists())
+            self.assertFalse((root / 'disc.partial').exists())
 
     def test_a_hangup_or_term_stops_build_gdi_and_leaves_no_disc(self):
         # disc.py's command line, with a rebuild that holds once it makes disc.partial, until the signal stops disc.py,

@@ -58,6 +58,7 @@ static void event_highway_step(struct task *task)
     event_highway_draw(task);
 }
 
+#if REGION <= REGION_JAPAN
 static struct task *event_highway_spawn(void)
 {
     struct task *task;
@@ -77,6 +78,20 @@ static struct task *event_highway_spawn(void)
     return task;
 #endif
 } /* NOLINT(clang-diagnostic-return-type) */
+#else
+static struct task *event_highway_spawn(void)
+{
+    struct task *task;
+
+    task = task_create(0, 5, NULL);
+    if (task != NULL) {
+        task->step = event_highway_step;
+        task->draw = event_highway_draw;
+        task->destructor = event_highway_destroy;
+    }
+    return task;
+}
+#endif
 
 void event_highway_create(void)
 {

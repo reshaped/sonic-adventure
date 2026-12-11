@@ -1,0 +1,26 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0038.PRS, Tails' story: Knuckles knocks Tails back twice, and Tails refuses to hand over his emerald
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb81ef8
+C          0x0cb81ef8  0x0cb822ac
+D          0x0cb822ac  0x0cb8f338
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0038/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0038/script.c                 P        0x0cb80020  0x0cb80c40
+events/ev0038/script.c                 C        0x0cb81ef8  0x0cb822a9
+events/ev0038/script.c                 D        0x0cb822ac  0x0cb8233c
+events/shared/move.c                   P        0x0cb80c40  0x0cb81ea0
+events/shared/move.c                   D        0x0cb8f310  0x0cb8f338
+# retarget: not placed: events/shared/mover.c                 P        0x0cb8169c  0x0cb81e34
+events/shared/shapes.c                 P        0x0cb81ea0  0x0cb81ef8
+# ev0038_knuckles_action_2 and its motion, the last items of an object: the action ends 4 past 8, and the 4 bytes of 0xff after it, to move.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of the object. it meets motion data at 0x0cb8eb10 on 8 with no fill, so the bytes don't say whether the generated row before it is its object's. script.c reads the action, and places its data elsewhere
+events/ev0038/knuckles_action_2.c      D        0x0cb8f2fc  0x0cb8f310
+#
+# generated data ranges
+gen/ev0038/d_0cb8233c.c                D        0x0cb8233c  0x0cb8f2fc

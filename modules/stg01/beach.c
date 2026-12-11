@@ -184,10 +184,17 @@ void beach_sky_step(struct task *task)
     task->destructor = beach_sky_destroy;
 }
 
+#if REGION <= REGION_JAPAN
 /* end the sky task and its children off Emerald Coast. once the act
  * changes, a drawing sky goes to its reset. the reset returns it to
  * SKY_MODE(0, SKY_START), act 0's start. a sky at any act's start goes to
  * the new act's start */
+#else
+/* end the sky task off Emerald Coast. once the act
+ * changes, a drawing sky goes to its reset. the reset returns it to
+ * SKY_MODE(0, SKY_START), act 0's start. a sky at any act's start goes to
+ * the new act's start */
+#endif
 static void beach_sky_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -197,7 +204,9 @@ static void beach_sky_run(struct task *task)
     stage &= STAGE_MASK;
     if (stage != STAGE_ACT(STAGE_BEACH, 0)) {
         task_kill(task);
+#if REGION <= REGION_JAPAN
         task_destroy_children(task);
+#endif
         return;
     }
     if (work->mode / SKY_MODES != act) {
@@ -210,9 +219,14 @@ static void beach_sky_run(struct task *task)
     beach_sky_draw(task);
 }
 
+#if REGION <= REGION_JAPAN
 /* each act's sky, about the camera's x and z, and its lens flares. act 2's
  * draw also steps the task's children. FOG_NEAR and FOG_Y say where it fogs
  * the view in place of the sky */
+#else
+/* each act's sky, about the camera's x and z, and its lens flares. FOG_NEAR
+ * and FOG_Y say where act 2 fogs the view in place of the sky */
+#endif
 static void beach_sky_draw(struct task *task)
 {
     static const NJS_POINT3 sun_point = {6235.0F, 0.0F, -2275.0F};
@@ -305,6 +319,7 @@ static void beach_sky_draw(struct task *task)
         point.y = 3500.0F;
         point.z = 2385.0F;
         lens_draw(&point);
+#if REGION <= REGION_JAPAN
         task_step_children(task);
         njFogDisable();
         point = water_point;
@@ -319,6 +334,25 @@ static void beach_sky_draw(struct task *task)
             draw_tree(&beach_sky_object_1);
             njPopMatrix(1);
         }
+#else
+        njFogDisable();
+        point = water_point;
+        if (player_in_range(&point, FOG_NEAR) &&
+            player_work[0]->pos.y < FOG_Y) {
+            njGenerateFogTable3(beach_fog_table, -10.0F, -1600.0F);
+            njSetFogTable(beach_fog_table);
+        } else {
+            njGenerateFogTable3(beach_fog_table, -1600.0F, -2000.0F);
+            njSetFogTable(beach_fog_table);
+            njPushMatrix(NULL);
+            njTranslate(NULL, camera_work->pos.x, 0.0F, camera_work->pos.z);
+            njSetTexture(&beach_sky_texlist);
+            draw_tree(&beach_sky_object_0);
+            draw_tree(&beach_sky_object_1);
+            njPopMatrix(1);
+        }
+        njFogEnable();
+#endif
         break;
     case SKY_MODE(2, SKY_RESET):
         beach_sky_destroy(task);
@@ -341,6 +375,7 @@ static void beach_sky_draw(struct task *task)
 static void beach_sky_destroy(struct task *task)
 {
     switch (task->work->mode) {
+#if REGION <= REGION_JAPAN
     /* @hack redundant: the cases with only a break, act 0's modes and
      * SKY_START in acts 1 and 2. SHC tests each of modes 0 to 3 and 6 and
      * branches to the exit (0x0c900718 to 0x0c900746); without them, 53 of 56
@@ -350,6 +385,10 @@ static void beach_sky_destroy(struct task *task)
     case SKY_MODE(0, SKY_RESET):
     case SKY_MODE(1, SKY_START):
     case SKY_MODE(2, SKY_START):
+#else
+    case SKY_MODE(0, SKY_DRAW):
+    case SKY_MODE(0, SKY_RESET):
+#endif
         break;
     case SKY_MODE(1, SKY_DRAW):
     case SKY_MODE(1, SKY_RESET):
@@ -362,6 +401,12 @@ static void beach_sky_destroy(struct task *task)
     case SKY_MODE(2, SKY_RESET):
         beach_sea_surface_remove();
         njFogDisable();
+#if REGION > REGION_JAPAN
+        break;
+    case SKY_MODE(0, SKY_START):
+    case SKY_MODE(1, SKY_START):
+    case SKY_MODE(2, SKY_START):
+#endif
         break;
     default:
         return;

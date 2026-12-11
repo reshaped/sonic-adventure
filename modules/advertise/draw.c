@@ -8,6 +8,9 @@
 #include "draw/screen.h"
 #include "hud/menu.h"
 #include "save/save.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 
 #define FRAMES_PER_SECOND 60
 
@@ -73,12 +76,26 @@ void act_panel_draw(Float x, Float y, Float z, enum panel_window window)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void b_chnam_draw(int story, Uint32 color, Float x, Float y, Float z)
 {
     njSetTexture(&b_chnam_texlist);
     screen_quad_color(color);
     screen_quad_draw(b_chnam_textures_by_story[story], x, y, z);
 }
+#else
+void b_chnam_draw(int story, Uint32 color, Float x, Float y, Float z)
+{
+    njSetTexture(&b_chnam_texlist);
+    screen_quad_color(color);
+    if (text_language == TEXT_JAPANESE) {
+        screen_quad_draw(b_chnam_textures_by_story[story], x, y, z);
+    } else {
+        screen_quad_draw_scaled(b_chnam_textures_by_story[story], x, y, z,
+                                0.78F, 0.78F);
+    }
+}
+#endif
 
 void m_chnam_draw(int story, Uint32 color, Float x, Float y, Float z,
                   Float scale_x, Float scale_y)

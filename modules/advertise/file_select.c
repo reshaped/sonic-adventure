@@ -22,9 +22,16 @@
 #include "save/card.h"
 #include "save/mail.h"
 #include "save/save.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 
+#if REGION > REGION_JAPAN
+#include "advertise/file_select/values.inc"
+
+#endif
 /* the list's rows: a row for each save, then the row that backs out */
 #define FILE_ROWS (SAVE_COUNT + 1)
 #define BACK_ROW SAVE_COUNT
@@ -141,6 +148,11 @@ static const struct file_frame_layer frame_layers[] = {
     {-8.0F, 0xffff9f00, 0xffffeb00, FILESEL_INNER_CORNER, FILESEL_INNER_EDGE,
      FILESEL_INNER_SIDE, 0}};
 static struct task *file_select_task;
+#if REGION > REGION_JAPAN
+/* the file number's x in the erase menu, for text in other languages than
+ * Japanese */
+static Float erase_file_x = {VALUE_1};
+#endif
 
 void file_erase_menu_draw(struct menu_view *view)
 {
@@ -162,10 +174,20 @@ void file_erase_menu_draw(struct menu_view *view)
                             view->x + (x * view->scale_x),
                             view->y + (y * view->scale_y), view->z - 6.0F,
                             view->scale_x, view->scale_y);
+#if REGION <= REGION_JAPAN
     screen_quad_draw_scaled(
         erase_file_textures[menu_state.save] | QUAD_CENTERED,
         (-39.0F * view->scale_x) + view->x, (-35.0F * view->scale_y) + view->y,
         view->z - 6.0F, view->scale_x, view->scale_y);
+#else
+    screen_quad_draw_scaled(
+        erase_file_textures[menu_state.save] | QUAD_CENTERED,
+        ((text_language == TEXT_JAPANESE ? -39.0F : erase_file_x) *
+         view->scale_x) +
+            view->x,
+        (-35.0F * view->scale_y) + view->y, view->z - 6.0F, view->scale_x,
+        view->scale_y);
+#endif
 }
 
 static void file_select_reset(struct file_select *work)

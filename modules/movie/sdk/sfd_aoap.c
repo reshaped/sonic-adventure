@@ -34,6 +34,11 @@ Sint32 SFAOAP_ExecServer(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
      * object runs 8 bytes short, and 6 of 6 words differ */
     Sint32 err;
 
+#if REGION > REGION_JAPAN
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == 0) {
+        return 0;
+    }
+#endif
     err = sfaoap_OutputServer(hn);
     return err;
 }
@@ -78,6 +83,13 @@ static void sfaoap_ChkTermFlg(struct sfd_handle *hn)
 Sint32 SFAOAP_Create(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
                      Sint32 arg3)
 {
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a test of SFSET_GetCond's result, where both ways
+     * return 0 */
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == 0) {
+        return 0;
+    }
+#endif
     return 0;
 }
 
@@ -95,6 +107,11 @@ Sint32 SFAOAP_Standby(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
 {
     Sint32 err;
 
+#if REGION > REGION_JAPAN
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == 0) {
+        return 0;
+    }
+#endif
     /* @hack spelling: the result assigned in the test, which SHC tests in R0
      * (TST R0,R0 at 0x8ced7426) and copies to R5 in the branch's delay slot.
      * assigned first, it is copied to R4 to be tested, and 4 of 19 words
@@ -111,6 +128,11 @@ Sint32 SFAOAP_Start(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
 {
     Sint32 err;
 
+#if REGION > REGION_JAPAN
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == 0) {
+        return 0;
+    }
+#endif
     /* @hack spelling: the result assigned in the test, which SHC tests in R0
      * (TST R0,R0 at 0x8ced744c) and copies to R5 in the branch's delay slot.
      * assigned first, it is copied to R4 to be tested, and 4 of 19 words
@@ -126,6 +148,11 @@ Sint32 SFAOAP_Stop(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2, Sint32 arg3)
 {
     Sint32 err;
 
+#if REGION > REGION_JAPAN
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == 0) {
+        return 0;
+    }
+#endif
     /* @hack spelling: the result assigned in the test, which SHC tests in R0
      * (TST R0,R0 at 0x8ced7472) and copies to R5 in the branch's delay slot.
      * assigned first, it is copied to R4 to be tested, and 4 of 19 words
@@ -141,14 +168,26 @@ Sint32 SFAOAP_Pause(struct sfd_handle *hn, Sint32 arg1, Sint32 arg2,
 {
     Sint32 err;
 
+#if REGION > REGION_JAPAN
+    if (SFSET_GetCond(hn, SFD_COND_AUDIO) == 0) {
+        return 0;
+    }
+#endif
     /* @hack spelling: the result assigned in the test, which SHC tests in R0
      * (TST R0,R0 at 0x8ced7498) and copies to R5 in the branch's delay slot.
      * assigned first, it is copied to R4 to be tested, and 4 of 19 words
      * differ */
+#if REGION <= REGION_JAPAN
     if ((err = SFTRN_CallTrtTrif(hn, SFD_TR_AUDIO, SFD_SLOT_PAUSE, 0, 0)) !=
         0) {
         return err;
     }
+#else
+    if ((err = SFTRN_CallTrtTrif(hn, SFD_TR_AUDIO, SFD_SLOT_PAUSE, arg1, 0)) !=
+        0) {
+        return err;
+    }
+#endif
     return 0;
 }
 

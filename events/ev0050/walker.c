@@ -47,6 +47,7 @@ struct walker_shadow {
 #define VARS(work) ((struct walker_vars *)&(work)->vars)
 #define SHADOW(task) ((struct walker_shadow *)(task)->motion)
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: the landing's frame count read through the action's address,
  * at each of the step's three reads. SHC then loads the action's address
  * from the pool again for each read (0x0cb81fe2, 0x0cb82018, 0x0cb82038), as
@@ -54,6 +55,17 @@ struct walker_shadow {
  * address in R5 after the first, ev0050_walker_step runs 8 bytes short, and
  * 95 of 136 words differ */
 #define LANDING_FRAMES ((&ev0050_walker_landing)->motion->nbFrame)
+#else
+/* @hack spelling: the landing's frame count read through the action taken as
+ * an array of one, at each of the step's three reads. SHC then loads the
+ * action's address from the pool again for each read (0x0cb821ec,
+ * 0x0cb82222, 0x0cb82242), as the image does. as
+ * (&ev0050_walker_landing)->motion->nbFrame, SHC keeps the address in R5
+ * after the first and ev0050_walker_step runs 8 bytes short; with the action
+ * declared as an array of one it runs 4 bytes short */
+#define LANDING_FRAMES                                                         \
+    ((*(NJS_ACTION(*)[1]) & ev0050_walker_landing)->motion->nbFrame)
+#endif
 
 extern NJS_OBJECT ev0050_walker_object;
 extern NJS_MDATA2 ev0050_walker_landing_keys[];

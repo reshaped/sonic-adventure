@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from support import REGION_CPP
+
 
 class Readout(unittest.TestCase):
     def test_pages_sampling_and_submission(self):
@@ -14,7 +16,7 @@ class Readout(unittest.TestCase):
         cc = shlex.split(os.environ.get('CC', 'cc'))
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / 'readout'
-            subprocess.run([*cc, '-std=gnu17', '-DNONMATCHING', '-Dclock_gettime=readout_clock',
+            subprocess.run([*cc, '-std=gnu17', '-DNONMATCHING', *REGION_CPP, '-Dclock_gettime=readout_clock',
                             '-ffunction-sections', '-fdata-sections', '-Isrc', '-Iengine/native', '-Iengine/sa1',
                             '-Iengine/include', '-I.', '-idirafter', 'sdk/include',
                             'engine/tests/readout.c', 'engine/sa1/overlay.c', 'src/system/port.c',

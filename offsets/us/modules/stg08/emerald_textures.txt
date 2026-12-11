@@ -1,0 +1,2 @@
+datum  icecap_emerald_textures  D  0x00000000  72
+datum  icecap_emerald_texlist  D  0x00000048  8

@@ -1,0 +1,5 @@
+datum  sygHwBuild  CSG  0x00000000  43
+datum  sygCacheForm  CSG  0x0000002c  4
+datum  sygIntMode  CSG  0x00000030  4
+datum  sygHwRegs  CSG  0x00000034  728
+datum  sygIntStack  DSG  0x00000000  4

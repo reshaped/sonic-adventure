@@ -24,12 +24,16 @@ void knuckles_door_step(struct task *task)
     }
     switch (work->mode) {
     case DOOR_INIT:
+#if REGION <= REGION_JAPAN
         /* @bug logic: stores the draw in task->destructor, where task->draw
          * is meant, and the next line stores the destructor over it. the
          * image keeps only the load of knuckles_door_draw's address (MOV.L
          * at 0x0c901c02). task->draw stays NULL, so the door doesn't show under
          * the pause menu */
         task->destructor = knuckles_door_draw;
+#else
+        task->draw = knuckles_door_draw;
+#endif
         task->destructor = knuckles_door_destroy;
         work->mode = DOOR_SHOWN;
         break;

@@ -282,6 +282,7 @@ static void egg_walker_walk(struct task *task, struct task_work *work)
 /* ask for an attack by player 0's distance across the ground. it is the
  * close attack within PICK_CLOSE_REACH, the flames within PICK_FLAMES_REACH,
  * and the cannons beyond */
+#if REGION <= REGION_JAPAN
 static void choose_attack(struct task *task)
 {
     struct task_work *work = task->work;
@@ -306,6 +307,39 @@ static void choose_attack(struct task *task)
         }
     }
 }
+#else
+static void choose_attack(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float distance;
+    struct egg_walker *boss = task->extra;
+
+    /* @hack redundant: a never-run store through the boss's record, which
+     * keeps the image's unused load of task->extra (0x0c900638); without
+     * it, 56 of 65 words differ */
+    if (0) {
+        boss->health = 0.0F;
+    }
+    distance = njSqrt(SQUARE(player_work[0]->pos.x - work->pos.x) +
+                      SQUARE(player_work[0]->pos.z - work->pos.z));
+    if (distance < PICK_CLOSE_REACH) {
+        if (work->mode != EGG_WALKER_CLOSE) {
+            boss_next_mode = EGG_WALKER_CLOSE;
+            boss_last_mode = work->mode;
+        }
+    } else if (distance < PICK_FLAMES_REACH) {
+        if (work->mode != EGG_WALKER_FLAMES) {
+            boss_next_mode = EGG_WALKER_FLAMES;
+            boss_last_mode = work->mode;
+        }
+    } else {
+        if (work->mode != EGG_WALKER_CANNONS) {
+            boss_next_mode = EGG_WALKER_CANNONS;
+            boss_last_mode = work->mode;
+        }
+    }
+}
+#endif
 
 /* while alternate_target_x is set, move the target's x to the other side
  * of TARGET_X. it moves each time the boss's z gets more than
@@ -393,12 +427,21 @@ static void walk_update(struct task *task)
         case 4:
             boss->pace = SLOW_PACE;
             break;
+#if REGION <= REGION_JAPAN
         case 2:
         case 3:
             boss->pace = MIDDLE_PACE;
             break;
         case 0:
         case 1:
+#else
+        case 3:
+        case 2:
+            boss->pace = MIDDLE_PACE;
+            break;
+        case 1:
+        case 0:
+#endif
             boss->pace = FAST_PACE;
             break;
         }
@@ -518,12 +561,21 @@ int egg_walker_legs_spent(struct task *task)
         switch (*leg) {
         case LEG_NONE:
             break;
+#if REGION <= REGION_JAPAN
         case LEG_GLOW:
         case LEG_SELECTED:
             count++;
             break;
         case LEG_FADE:
             break;
+#else
+        case LEG_FADE:
+            break;
+        case LEG_SELECTED:
+        case LEG_GLOW:
+            count++;
+            break;
+#endif
         }
     }
     return count == 0;
@@ -706,6 +758,7 @@ static void egg_walker_destroy(struct task *task)
 }
 
 /* draw a shadow under each foot, at STAND_Y, on a frame's first step */
+#if REGION <= REGION_JAPAN
 static void draw_foot_shadows(struct task *task)
 {
     struct task_work *work = task->work;
@@ -742,3 +795,35 @@ static void draw_foot_shadows(struct task *task)
         egg_walker_part_pos(PART_FEET);
     }
 }
+#else
+static void draw_foot_shadows(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct egg_walker *boss = task->extra;
+    NJS_POINT3 point;
+    int i;
+
+    if (frame_step) {
+        return;
+    }
+    /* @hack redundant: a never-run store through the boss's record, which
+     * keeps the image's unused load of task->extra (0x0c900fc2) and puts
+     * egg_walker_part_pos's address in R11 and shadow_draw_at's in R12;
+     * without it, 61 of 93 words differ */
+    if (0) {
+        boss->health = 0.0F;
+    }
+    /* two shadows a pass: in the image, the loop's body calls each function
+     * twice. the two rounds of calls start at 0x0c90108c and 0x0c9010b0 */
+    for (i = 0; i < LEGS;) {
+        point = *egg_walker_part_pos(i + PART_FEET);
+        point.y = STAND_Y;
+        shadow_draw_at(&work->ang, &point, SHADOW_SCALE);
+        i++;
+        point = *egg_walker_part_pos(i + PART_FEET);
+        point.y = STAND_Y;
+        shadow_draw_at(&work->ang, &point, SHADOW_SCALE);
+        i++;
+    }
+}
+#endif

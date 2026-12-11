@@ -1,0 +1,17 @@
+datum  tails_actions  D  0x00000000  2112
+datum  tails_shapes  D  0x00000840  208
+datum  tails_look_nodes  D  0x00000910  12
+datum  tails_fly_look_nodes  D  0x0000091c  12
+datum  tails_elbow_vertices  D  0x00000928  16
+datum  tails_wrist_vertices  D  0x00000938  16
+datum  tails_leg_vertices  D  0x00000948  16
+datum  tails_toe_vertices  D  0x00000958  24
+datum  tails_finger_vertices  D  0x00000970  16
+datum  tails_welds  D  0x00000980  720
+datum  tails_board_actions  D  0x00000c50  84
+datum  tails_wave_phase  B  0x00000000  4
+datum  tails_wave_blend  B  0x00000004  4
+datum  tails_matrix0  B  0x00000008  64
+datum  tails_matrix1  B  0x00000048  64
+datum  tails_matrix2  B  0x00000088  64
+datum  tails_matrix3  B  0x000000c8  64

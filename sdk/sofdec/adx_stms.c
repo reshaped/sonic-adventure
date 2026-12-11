@@ -34,6 +34,10 @@ typedef struct {
     Sint32 unk_60;
 } ADXSTM_OBJ;
 
+#if REGION > REGION_JAPAN
+/* the syTmr counts that the last gdFsStopRd of ADXSTM_Stop took */
+Sint32 adxstm_stoprd_time = 0;
+#endif
 /* the passes that found a stream with no joint, or a joint with no function
  * table */
 Sint32 adxstm_sj_internal_error_cnt = 0;
@@ -169,12 +173,16 @@ void ADXSTM_Close(ADXSTM stm)
 
     if (obj != NULL) {
         ADXSTM_Stop(stm);
+#if REGION <= REGION_JAPAN
         ADXCRS_Lock();
+#endif
         if (obj->gdfs != NULL) {
             gdFsClose(obj->gdfs);
         }
         ADXSTMF_Destroy(obj);
+#if REGION <= REGION_JAPAN
         ADXCRS_Unlock();
+#endif
     }
 }
 
@@ -191,13 +199,24 @@ Sint32 ADXSTM_Start(ADXSTM stm)
 void ADXSTM_Stop(ADXSTM stm)
 {
     ADXSTM_OBJ *obj = stm;
+#if REGION > REGION_JAPAN
+    Sint32 t0;
+#endif
 
     if (obj->rqst == 1 && obj->gdfs != NULL) {
+#if REGION <= REGION_JAPAN
         gdFsStopRd(obj->gdfs);
+#else
+        t0 = syTmrGetCount();
+        gdFsStopRd(obj->gdfs);
+        adxstm_stoprd_time = syTmrDiffCount(t0, syTmrGetCount());
+#endif
         obj->rqst = 0;
     }
     obj->stat = ADXSTM_STAT_STOP;
+#if REGION <= REGION_JAPAN
     obj->sj->vtbl->Reset(obj->sj);
+#endif
 }
 
 Sint32 ADXSTM_Seek(ADXSTM stm, Sint32 sct)
@@ -345,11 +364,21 @@ void ADXSTMF_ExecHndl(ADXSTM_OBJ *stm)
 void ADXSTM_ExecServer(void)
 {
     Sint32 i;
+#if REGION > REGION_JAPAN
+    ADXSTM_OBJ *stm;
+#endif
 
     for (i = 0; i < ADXSTM_MAX_OBJ; i++) {
+#if REGION <= REGION_JAPAN
         if (adxstmf_obj[i].used == 1) {
             ADXSTMF_ExecHndl(&adxstmf_obj[i]);
         }
+#else
+        stm = &adxstmf_obj[i];
+        if (stm->used == 1) {
+            ADXSTMF_ExecHndl(stm);
+        }
+#endif
     }
 }
 

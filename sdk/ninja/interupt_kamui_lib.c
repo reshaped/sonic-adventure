@@ -105,6 +105,7 @@
 #define SLOTS 4
 #define LISTS 5 /* a slot's lists, one for each ListType */
 
+#if REGION <= REGION_JAPAN
 /* @hack type: list_size's row converted to the pointer it decays to. SHC then
  * reads a list's size in a slot with one indexed load (MOV.L @(R0,R14),R6 at
  * 0x8c66551a). as list_size[type][slot], SHC forms the address first,
@@ -118,6 +119,15 @@
  * start_ta_transfer's 341 words differ */
 #define LIST_START(type, slot)                                                 \
     (((PKMDWORD volatile *)kmiDeviceExtension.list_start.row[type])[slot])
+#else
+/* @hack spelling: the slot added to the row, not the row indexed. the indexed
+ * load then loses the volatile mark that would emit it alone, unscheduled, so
+ * the opaque and translucent polygon sizes load ahead of DMA_SOURCE_UP
+ * (MOV.L @(R0,R14),R6 at 0x8c65175a and 0x8c651884). as list_size[type][slot],
+ * 6 of start_ta_transfer's 341 words differ */
+#define LIST_SIZE(type, slot) (*((slot) + kmiDeviceExtension.list_size[type]))
+#define LIST_START(type, slot) (kmiDeviceExtension.list_start.row[type][slot])
+#endif
 
 /* how many of time_out_slots' checks may find a render into a texture
  * unfinished before it restores the frame buffer's write registers */
@@ -511,6 +521,11 @@ static int time_out_slots(void)
         busy = 1;
         return busy;
     }
+#if REGION > REGION_JAPAN
+    /* @hack redundant: an empty loop of one pass */
+    do {
+    } while (0);
+#endif
     for (i = 0; i < SLOTS; i++) {
         /* @hack redundant: the else after the continue, which reads the slot's
          * state again into R3 (0x8c665aea); without it, the state takes R2 and
@@ -646,7 +661,11 @@ void kmiFinalizeRender(void)
      * variable of its own, and a separate destination pointer assigned after
      * source, 28 of 145 words differ */
     KMDWORD *destination;
+#if REGION <= REGION_JAPAN
     volatile KMDWORD *source;
+#else
+    volatile KMUINT32 *source;
+#endif
     int n;
 
     if (kmiDeviceExtension.slot_state[kmiDeviceExtension.ta_slot] !=
@@ -671,6 +690,7 @@ void kmiFinalizeRender(void)
                 (KMDWORD)destination -
                 kmiDeviceExtension.ta_bank[kmiDeviceExtension.ta_slot & 1]
                     .isp_base);
+#if REGION <= REGION_JAPAN
         source = kmiDeviceExtension.background_packet;
         destination = (KMDWORD *)((KMDWORD)destination + TEXTURE_MEMORY);
         for (n = 0; n < PACKET_WORDS; n++) {
@@ -681,6 +701,18 @@ void kmiFinalizeRender(void)
              * pass's last store, and 9 of 145 words differ */
             *destination++ = (KMDWORD)*source++;
         }
+#else
+        /* @hack type: the packet read as KMUINT32 words, where KMDWORD would
+         * do */
+        source = (volatile KMUINT32 *)kmiDeviceExtension.background_packet;
+        destination = (KMDWORD *)((KMDWORD)destination + TEXTURE_MEMORY);
+        for (n = 0; n < PACKET_WORDS; n++) {
+            /* @hack spelling: source stepped in a statement of its own,
+             * where *destination++ = *source++ would do */
+            *destination++ = *source;
+            source++;
+        }
+#endif
     }
     kmiDeviceExtension.ta_busy = 0;
     kmiIntStatisticData.ta_time = kmiIntStatisticData.ta_start - TCNT0;
@@ -836,6 +868,7 @@ KMINT32 kmiInterruptHandlerSH(void)
         control = CHCR2 & ~(CHCR_ENABLE | CHCR_TRANSFER_END);
         CHCR2 = control;
         INT_STATUS = INT_DMA2_END;
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a never-run call kmiFatalErrorEntry(control),
          * which leaves INT_DMA2_END in R5 and CHCR2's address in R6
          * (0x8c666118, 0x8c666120); without it and its else, the two swap
@@ -848,6 +881,19 @@ KMINT32 kmiInterruptHandlerSH(void)
              * 0x8c666130); without it, the two take R3 and R2, and 4 of 442
              * words differ */
         }
+#else
+        /* @hack redundant: calls that never run, which pass control and
+         * status to kmiFatalErrorEntry, and the empty else below */
+        if (0) {
+            kmiFatalErrorEntry(control);
+            kmiFatalErrorEntry(status);
+        } else {
+            /* @hack redundant: an empty else, which loads kmiExecuteDMAChain's
+             * address into R2 and then copies status to R3 (0x8c66612a,
+             * 0x8c666130); without it, the two take R3 and R2, and 4 of 442
+             * words differ */
+        }
+#endif
         kmiExecuteDMAChain();
     }
     if (status & INT_YUV_END) {
@@ -947,6 +993,12 @@ KMINT32 kmiInterruptHandlerSH(void)
             kmiExCallBackFunc(kmiDeviceExtension.callback[i].function,
                               kmiDeviceExtension.callback[i].argument);
         }
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a continue that ends the loop's body; without it,
+         * 34 of 353 words differ in kmiInterruptHandlerSH */
+        /* NOLINTNEXTLINE(readability-redundant-control-flow) */
+        continue;
+#endif
     }
     return 0;
 }

@@ -213,6 +213,7 @@ void icecap_trail_create(char player)
         return;
     }
     *object = trail_object;
+#if REGION <= REGION_JAPAN
     if ((object->model = heap_alloc(sizeof(NJS_MODEL))) == NULL) {
         heap_free(object);
         return;
@@ -228,6 +229,22 @@ void icecap_trail_create(char player)
             return;
         }
     }
+#else
+    if ((object->model = heap_alloc(sizeof(NJS_MODEL))) == NULL) {
+        heap_free(object);
+        return;
+    }
+    *object->model = *trail_object.model;
+    if ((object->model->points =
+             heap_alloc(trail_object.model->nbPoint * sizeof(NJS_POINT3)))) {
+        njMemCopy4(object->model->points, trail_object.model->points,
+                   object->model->nbPoint * 3);
+    } else {
+        heap_free(object->model);
+        heap_free(object);
+        return;
+    }
+#endif
     TRAIL(work)->object = object;
     TRAIL_SLOT(work) = trail_slot & (TRAIL_SLOTS - 1);
     trail_tasks[TRAIL_SLOT(work)] = task;

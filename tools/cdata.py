@@ -205,12 +205,22 @@ class Writer:
         self.constant = constant  # whether the items are const, as data in section C is
         self.starts = [item.start for item in self.items]
         self.names = names
+        self.taken = {value: key for key, value in names.items()}
         self.uses = {}  # each name from outside: its address, and the types it's taken as
         self.ahead = set()  # the indexes of the items pointed at before they're defined
         self.index = 0  # the index of the item source() is writing; a pointer to a later one declares it ahead
 
+    def placeholder(self, kind, address):
+        """Return kind_<address>, avoiding collisions with table symbols at other addresses."""
+        base = f'{kind}_{address:08x}'
+        name, n = base, 0
+        while self.taken.get(name, address) != address:
+            n += 1
+            name = f'{base}_alt' if n == 1 else f'{base}_alt{n}'
+        return name
+
     def name(self, address):
-        return self.names.get(address) or f'dat_{address:08x}'
+        return self.names.get(address) or self.placeholder('dat', address)
 
     def const(self, address):
         """Whether the item at address is defined const, as each is where
@@ -250,7 +260,7 @@ class Writer:
         if index < 0 or not self.items[index].start <= value < self.items[index].end:
             if self.items[0].start <= value < self.items[-1].end:
                 raise EmitError(self.image, address, f'a pointer to 0x{value:08x}, in the padding between definitions')
-            name = self.names.get(value) or f'{"fun" if self.image.in_code(value) else "dat"}_{value:08x}'
+            name = self.names.get(value) or self.placeholder('fun' if self.image.in_code(value) else 'dat', value)
             self.uses.setdefault(name, (value, set()))[1].add(pointee)
             return f'\1{name}\2{pointee}\3'
         item = self.items[index]
@@ -713,7 +723,7 @@ class Bodies(Writer):
             if name is None and below >= 0 and self.names[self.addresses[below]] in self.outside \
                     and not self.image.in_code(value):
                 name, offset = self.names[self.addresses[below]], value - self.addresses[below]
-            return self.elsewhere(address, name or f'dat_{value:08x}', offset, pointee)
+            return self.elsewhere(address, name or self.placeholder('dat', value), offset, pointee)
         item = self.items[index] if value else None
         if item is not None and item.declared is None:
             raise EmitError(self.image, address, f'a body points at {self.name(item.start)}, whose declaration '

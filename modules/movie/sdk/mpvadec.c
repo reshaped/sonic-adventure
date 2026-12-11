@@ -67,7 +67,9 @@ Sint32 mpvdec_DecBpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
                         Sint32 *used);
 Sint32 mpvdec_DecDpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
                         Sint32 *used);
+#if REGION <= REGION_JAPAN
 void mpvdec_WaitCnt(Sint32 count);
+#endif
 
 /* the handlers mpvdec_DecPsc sets for a picture. mpvdec_mb_decoders is indexed
  * by the picture's coding type. mpvdec_intra_blocks and mpvdec_nintra_blocks
@@ -433,16 +435,28 @@ Sint32 mpvdec_DecGsc(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
                      Sint32 *used)
 {
     struct mpv_picture *picture;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: register on cursor, taken, next, word, code and end.
      * SHC then gives taken R11 and next R12, MOV.L @R5,R11 at 0x8ced632c and
      * MOV.B @R14+,R12 at 0x8ced6354. without it, the two trade places and 41
      * of the 167 words differ */
+#else
+    /* @hack redundant: register on cursor, taken, next, word, code and end.
+     * SHC then gives taken R11 and next R12, MOV.L @R5,R11 at 0x8ced632c and
+     * MOV.B @R14+,R12 at 0x8ced6354. without it, the two trade places and 41
+     * of the 167 words differ. under SHC 5.1 too: without it, 10 words
+     * differ */
+#endif
     register Uint8 *cursor;
     register Sint32 taken;
     register Uint32 next;
     register Uint32 word;
     register Uint32 code;
+#if REGION <= REGION_JAPAN
     register Uint8 *end;
+#else
+    register Sint32 end;
+#endif
     Sint32 bytes;
 
     picture = &mpv->picture;
@@ -460,6 +474,7 @@ Sint32 mpvdec_DecGsc(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
     picture->drop = code;
     TAKE_FLAG(mpv->closed_gop);
     TAKE_FLAG(mpv->broken_link);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: 7 added to taken in place, before cursor steps back. SHC
      * then puts ADD #7,R11 at 0x8ced6442 ahead of ADD #-8,R14 at 0x8ced6446.
      * with the 7 added in the shift, the two trade places and 2 of the 167
@@ -471,6 +486,16 @@ Sint32 mpvdec_DecGsc(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
     *used += bytes;
     *size -= bytes;
     *data = end;
+#else
+    /* @hack type: end an address as an Sint32, where a Uint8 * would do (so
+     * Sonic Adventure 2's library has it). as a pointer, cursor's ADD #-8
+     * moves after the third SHAR (US 0x8ced8e10) */
+    end = (Sint32)(cursor - 8) + ((taken + 7) >> 3);
+    bytes = end - (Sint32)*data;
+    *used += bytes;
+    *size -= bytes;
+    *data = (Uint8 *)end;
+#endif
     return mpvdec_GoNextLayer(mpv, data, size, used, MPV_DELIM_PICTURE);
 }
 
@@ -836,16 +861,26 @@ Sint32 mpvdec_DecSlice(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
     return mpv->decode_mb(mpv, data, size, used);
 }
 
+#if REGION <= REGION_JAPAN
 /* the macroblock decoders go in PSGSFD02. the three reservations below bring
  * it to the 0x6000 bytes MPVASEC_CheckSectionSiz wants of it. each reservation
  * ends in an empty assembler comment. its ; ends the text clang-format reads
  * as a C statement */
+#else
+/* the macroblock decoders go in PSGSFD02. the three reservations below bring
+ * it to the 0x6000 bytes MPVASEC_CheckSectionSiz wants of it: each group of
+ * decoders ends on an 8 KB boundary of the section, the I picture's at 0x2000,
+ * the P picture's at 0x4000 and the rest at 0x6000. each reservation ends in
+ * an empty assembler comment. its ; ends the text clang-format reads as a C
+ * statement */
+#endif
 #pragma section SFD02
 
 /* clang-format off */
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 #else
+#if REGION <= REGION_JAPAN
 /* PSGSFD02's first 7680 bytes, reserved and left unwritten, from 0x8ceb2be0 to
  * mpvdec_DecIpicMb at 0x8ceb49e0. this #pragma asm block opens PSGSFD02 with
  * its own .SECTION line. SHC writes the block ahead of the section line it
@@ -857,6 +892,19 @@ Sint32 mpvdec_DecSlice(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
         .RES.B      7680
         ;
 #pragma endasm
+#else
+/* PSGSFD02's first 7704 bytes, reserved and left unwritten, from 0x8ceb2b84 to
+ * mpvdec_DecIpicMb at 0x8ceb499c. this #pragma asm block opens PSGSFD02 with
+ * its own .SECTION line. SHC writes the block ahead of the section line it
+ * writes for mpvdec_DecIpicMb. without the block's own line, the 7680 bytes go
+ * in the PSG, between mpvdec_DecSlice and mpvdec_DecDpicMb */
+/* @asm open: no inspect rule reads the bytes its .RES.B reserves */
+#pragma asm
+        .SECTION    PSGSFD02,CODE,ALIGN=4
+        .RES.B      7704
+        ;
+#pragma endasm
+#endif
 #endif
 #endif
 /* clang-format on */
@@ -866,6 +914,7 @@ Sint32 mpvdec_DecSlice(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
  * the picture's last macroblock. it also stops at bits that are no address
  * increment code. *data then steps to the next start code, and the function
  * returns 0 */
+#if REGION <= REGION_JAPAN
 Sint32 mpvdec_DecIpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
                         Sint32 *used)
 {
@@ -1062,11 +1111,101 @@ finish:
     mpvdec_GoNextDelim(data, size, used);
     return 0;
 }
+#else
+Sint32 mpvdec_DecIpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
+                        Sint32 *used)
+{
+    /* @hack redundant: cursor, taken, word, next and entry declared
+     * register, as in Sonic Adventure 2's decoder */
+    register Uint8 *cursor;
+    register Sint32 taken;
+    register Uint32 word;
+    register Uint32 next;
+    Uint32 code;
+    register Uint32 entry;
+    Sint32 length;
+    Sint32 value;
+    Sint32 start;
+    Sint32 increment;
+    Uint8 *end;
+    Sint32 bytes;
+
+    GET_READER(mpv);
+    /* @hack redundant: a return of data != 0 in a block no path runs */
+    if (0) {
+        return data != 0;
+    }
+    for (;;) {
+        PEEK_FIELD(START_CODE_ZEROS, code);
+        if (code == 0) {
+            break;
+        }
+        start = mpv->index;
+        for (;;) {
+            PEEK_FIELD(12, code);
+            if ((code >> 8) == 0) {
+                entry = mpvvlc_mbai_i_0[code];
+            } else {
+                entry = mpvvlc_mbai_i_1[code >> 6];
+            }
+            length = entry & 15;
+            SKIP_BITS(length);
+            /* @hack type: (Uint8)(entry >> 2) >> 2 for (entry >> 4) & 63 */
+            value = (Uint8)(entry >> 2) >> 2;
+            if (value == MBAI_STUFFING) {
+                continue;
+            }
+            if (value == MBAI_ESCAPE) {
+                mpv->index += MBAI_ESCAPE_STEP;
+                continue;
+            }
+            if (value == MBAI_NO_CODE) {
+                increment = NO_MB;
+            } else {
+                mpv->index += value;
+                mpv->mb_type = entry >> 10;
+                if (mpv->index > mpv->last_index) {
+                    increment = NO_MB;
+                } else {
+                    increment = mpv->index - start;
+                }
+            }
+            if (increment == NO_MB) {
+                goto finish;
+            }
+            break;
+        }
+        if (mpv->mb_type & MPV_MB_QUANT) {
+            TAKE_FIELD(5, mpv->qscale);
+        }
+        PUT_READER(mpv);
+        mpv->intra_blocks(mpv);
+        mpv->make_intra(mpv);
+        GET_READER(mpv);
+    }
+finish:
+    /* @hack spelling: the bytes counted before cursor steps back, which puts
+     * MOV R12,R4 at 0x8ceb4b7a ahead of ADD #-8,R14 at 0x8ceb4b7e; with cursor
+     * first, 2 of the 234 words differ */
+    {
+        Sint32 byte_offset = (taken + 7) >> 3;
+        cursor -= 8;
+        end = cursor + byte_offset;
+    }
+    bytes = end - *data;
+    *used += bytes;
+    *size -= bytes;
+    *data = end;
+    mpvdec_GoNextDelim(data, size, used);
+    return 0;
+}
+#endif
 
 /* clang-format off */
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 #else
+#if REGION <= REGION_JAPAN
 /* 7280 bytes reserved and left unwritten, from mpvdec_DecIpicMb's end at
  * 0x8ceb4bd0 to mpvdec_DecPpicMb at 0x8ceb6840 */
 /* @asm open: no inspect rule reads the bytes its .RES.B reserves */
@@ -1074,6 +1213,15 @@ finish:
         .RES.B      7280
         ;
 #pragma endasm
+#else
+/* 7284 bytes reserved and left unwritten, from mpvdec_DecIpicMb's end at
+ * 0x8ceb4b84 to mpvdec_DecPpicMb at 0x8ceb67f8 */
+/* @asm open: no inspect rule reads the bytes its .RES.B reserves */
+#pragma asm
+        .RES.B      7284
+        ;
+#pragma endasm
+#endif
 #endif
 #endif
 /* clang-format on */
@@ -1101,9 +1249,15 @@ Sint32 mpvdec_DecPpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
     register Sint32 value;
     register Sint32 start;
     register Sint32 first;
+#if REGION <= REGION_JAPAN
     Uint8 *end;
     Sint32 bytes;
     Sint32 bits;
+#else
+    Uint32 end;
+    Uint32 span;
+    Sint32 bytes;
+#endif
 
     first = 1;
     GET_READER(mpv);
@@ -1186,8 +1340,18 @@ address_increment_done:
                                  &mpv->forward.predict_x);
         code = mpvdec_MotionSub(mpv, &mpv->forward, &mpv->forward.y,
                                 &mpv->forward.predict_y);
+#if REGION <= REGION_JAPAN
         entry |= code;
         GET_READER(mpv);
+#else
+        /* @hack spelling: GET_READER written out, with entry |= code before
+         * its load of cursor (so Sonic Adventure 2's decoder has it) */
+        word = mpv->bits.word;
+        next = mpv->bits.next;
+        taken = mpv->bits.used;
+        entry |= code;
+        cursor = (Uint8 *)mpv->bits.cursor;
+#endif
         if (entry != 0) {
             goto picture_done;
         }
@@ -1220,6 +1384,7 @@ address_increment_done:
     first = 0;
     goto next_macroblock;
 picture_done:
+#if REGION <= REGION_JAPAN
     /* @hack spelling: taken copied before cursor steps back. SHC then puts
      * MOV R11,R5 at 0x8ceb6b86 ahead of ADD #-8,R13 at 0x8ceb6b8a. without
      * the copy, the two trade places and 2 of the 415 words differ */
@@ -1234,6 +1399,20 @@ picture_done:
     *used += bytes;
     *size -= bytes;
     *data = end;
+#else
+    /* @hack type: end a byte count and then an address, as a Uint32, where a
+     * pointer to the byte past the last bit would do (so Sonic Adventure 2's
+     * decoder has it) */
+    end = (taken + 7) >> 3;
+    cursor -= 8;
+    end += (Uint32)cursor;
+    /* @hack spelling: the bytes read through span, where bytes would do */
+    span = end - (Uint32)*data;
+    bytes = span;
+    *used += bytes;
+    *size -= bytes;
+    *data = (Uint8 *)end;
+#endif
     mpvdec_GoNextDelim(data, size, used);
     /* @hack redundant: a never-run return of entry. SHC then keeps entry in
      * R14 for the start code's peek at 0x8ceb6864 and the motion results at
@@ -1249,6 +1428,7 @@ picture_done:
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 #else
+#if REGION <= REGION_JAPAN
 /* 6856 bytes reserved and left unwritten, from mpvdec_DecPpicMb's end at
  * 0x8ceb6bd0 to mpvdec_ResetMv at 0x8ceb8698. they put mpvdec_ResetMv,
  * mpvdec_ResetDc and mpvdec_MotionSub out of mpvdec_DecPpicMb's BSR reach.
@@ -1261,6 +1441,19 @@ picture_done:
         .RES.B      6856
         ;
 #pragma endasm
+#else
+/* 6844 bytes reserved and left unwritten, from mpvdec_DecPpicMb's end at
+ * 0x8ceb6b84 to mpvdec_ResetMv at 0x8ceb8640. they put mpvdec_ResetMv,
+ * mpvdec_ResetDc and mpvdec_MotionSub out of mpvdec_DecPpicMb's BSR reach.
+ * mpvdec_DecPpicMb calls the three with JSR through pool words.
+ * mpvdec_DecBpicMb, after them, calls mpvdec_ResetDc and mpvdec_MotionSub with
+ * BSR */
+/* @asm open: no inspect rule reads the bytes its .RES.B reserves */
+#pragma asm
+        .RES.B      6844
+        ;
+#pragma endasm
+#endif
 #endif
 #endif
 /* clang-format on */
@@ -1363,6 +1556,7 @@ Sint32 mpvdec_MotionSub(struct mpv_obj *mpv, struct mpv_motion *motion,
  * the picture's last macroblock. it also stops at bits that are no address
  * increment code or no motion code. *data then steps to the next start code,
  * and the function returns 0 */
+#if REGION <= REGION_JAPAN
 Sint32 mpvdec_DecBpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
                         Sint32 *used)
 {
@@ -1538,6 +1732,193 @@ picture_done:
     }
     return 0;
 }
+#else
+Sint32 mpvdec_DecBpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
+                        Sint32 *used)
+{
+    /* @hack redundant: register on cursor, taken, word, next, code, entry,
+     * length, start and first. SHC then gives word, taken, next and cursor R10
+     * to R13 and entry R14, ahead of mpv in R8 and data in R9, at 0x8ceb8816
+     * to 0x8ceb882c. without it, 124 of the 453 words differ */
+    register Uint8 *cursor;
+    register Sint32 taken;
+    register Uint32 word;
+    register Uint32 next;
+    register Uint32 code;
+    Uint32 packed;
+    register Uint32 entry;
+    register Sint32 length;
+    Sint32 value;
+    register Sint32 start;
+    register Sint32 first;
+    Uint32 end;
+    Uint32 span;
+    Sint32 bytes;
+
+    first = 1;
+    GET_READER(mpv);
+    /* @hack redundant: a return of data != 0 in a block no path runs */
+    if (0) {
+        return data != 0;
+    }
+next_macroblock:
+    PEEK_FIELD(START_CODE_ZEROS, entry);
+    if (entry == 0) {
+        goto picture_done;
+    }
+    start = mpv->index;
+read_address_increment:
+    PEEK_FIELD(11, code);
+    if ((code >> 7) == 0) {
+        entry = mpvvlc_mbai_b_0[code];
+    } else {
+        entry = mpvvlc_mbai_b_1[code >> 6];
+    }
+    length = entry & 15;
+    SKIP_BITS(length);
+    /* @hack redundant: a never-run jump. SHC then loads the table's entry
+     * into R14, MOV.W @(R0,R14),R14 at 0x8ceb888c, the register that later
+     * holds the increment. without it, 18 of the 453 words differ */
+    if (0) {
+        goto picture_done;
+    }
+    /* @hack type: (Uint8)(entry >> 2) >> 2 for (entry >> 4) & 63. SHC forms
+     * it with SHLR2, EXTU.B and SHLR2 at 0x8ceb88be to 0x8ceb88c2. as
+     * (entry >> 4) & 63, the function runs 4 bytes long and 378 of its 453
+     * words differ */
+    value = (Uint8)(entry >> 2) >> 2;
+    if (value == MBAI_STUFFING) {
+        goto read_address_increment;
+    }
+    if (value == MBAI_ESCAPE) {
+        mpv->index += MBAI_ESCAPE_STEP;
+        goto read_address_increment;
+    }
+    /* @hack spelling: the gotos, with which bits that are no code and an
+     * increment past the last macroblock share the store of NO_MB at
+     * 0x8ceb8900, ahead of a literal pool; as if and else, the function runs
+     * 12 bytes long and 352 of its 453 words differ */
+    if (value == MBAI_NO_CODE) {
+        goto invalid_increment;
+    }
+    mpv->index += value;
+    entry >>= 10;
+    mpv->mb_type = entry;
+    if (mpv->index <= mpv->last_index) {
+        goto valid_increment;
+    }
+invalid_increment:
+    entry = NO_MB;
+    goto address_increment_done;
+valid_increment:
+    entry = mpv->index - start;
+address_increment_done:
+    if (entry == (Uint32)NO_MB) {
+        goto picture_done;
+    }
+    /* past the slice's first macroblock, an increment over 1 skips the
+     * macroblocks between. mpv->skipped makes the skipped macroblocks, and the
+     * decoder then resets the DC predictions */
+    if (first == 0 && entry > 1) {
+        mpv->skipped(mpv, entry);
+        mpvdec_ResetDc(mpv);
+    }
+    if ((mpv->mb_type & MPV_MB_TYPED) == 0) {
+        PEEK_FIELD(6, code);
+        packed = mpvvlc_b_mbtype[code];
+        mpv->mb_type = packed >> 8;
+        length = packed & 0xff;
+        SKIP_BITS(length);
+    }
+    if (mpv->mb_type & MPV_MB_QUANT) {
+        TAKE_FIELD(5, mpv->qscale);
+    }
+    if (mpv->mb_type & MPV_MB_FORWARD) {
+        PUT_READER(mpv);
+        entry = mpvdec_MotionSub(mpv, &mpv->forward, &mpv->forward.x,
+                                 &mpv->forward.predict_x);
+        code = mpvdec_MotionSub(mpv, &mpv->forward, &mpv->forward.y,
+                                &mpv->forward.predict_y);
+        /* @hack spelling: GET_READER written out, with entry |= code before
+         * its load of cursor, as in mpvdec_DecPpicMb */
+        word = mpv->bits.word;
+        next = mpv->bits.next;
+        taken = mpv->bits.used;
+        entry |= code;
+        cursor = (Uint8 *)mpv->bits.cursor;
+        if (entry != 0) {
+            goto picture_done;
+        }
+    }
+    if (mpv->mb_type & MPV_MB_BACKWARD) {
+        PUT_READER(mpv);
+        entry = mpvdec_MotionSub(mpv, &mpv->backward, &mpv->backward.x,
+                                 &mpv->backward.predict_x);
+        code = mpvdec_MotionSub(mpv, &mpv->backward, &mpv->backward.y,
+                                &mpv->backward.predict_y);
+        /* @hack spelling: GET_READER written out, with entry |= code before
+         * its load of cursor, as in mpvdec_DecPpicMb */
+        word = mpv->bits.word;
+        next = mpv->bits.next;
+        taken = mpv->bits.used;
+        entry |= code;
+        cursor = (Uint8 *)mpv->bits.cursor;
+        if (entry != 0) {
+            goto picture_done;
+        }
+    }
+    if (mpv->mb_type & MPV_MB_PATTERN) {
+        PEEK_FIELD(9, code);
+        packed = mpvvlc_cbp[code];
+        mpv->cbp = (packed & ~15) << 16;
+        length = packed & 0xff;
+        SKIP_BITS(length);
+    } else {
+        mpv->cbp = 0;
+    }
+    PUT_READER(mpv);
+    if (mpv->mb_type & MPV_MB_INTRA) {
+        mpv->intra_blocks(mpv);
+        mpv->make_intra(mpv);
+        mpvdec_ResetMv(&mpv->forward);
+        mpvdec_ResetMv(&mpv->backward);
+    } else {
+        if (mpv->cbp != 0) {
+            mpv->nintra_blocks(mpv);
+        }
+        /* make[0], beside the three makers MAKER_INDEX indexes, keeps the
+         * maker for this macroblock's directions. mpv->skipped repeats it for
+         * the macroblocks skipped before the next one coded */
+        mpv->make[0] = mpv->make[MAKER_INDEX(mpv->mb_type)];
+        mpv->make[0](mpv);
+        mpvdec_ResetDc(mpv);
+    }
+    GET_READER(mpv);
+    first = 0;
+    goto next_macroblock;
+picture_done:
+    /* @hack type: end a byte count and then an address, as a Uint32, as in
+     * mpvdec_DecPpicMb */
+    end = (taken + 7) >> 3;
+    cursor -= 8;
+    end += (Uint32)cursor;
+    /* @hack spelling: the bytes read through span, where bytes would do */
+    span = end - (Uint32)*data;
+    bytes = span;
+    *used += bytes;
+    *size -= bytes;
+    *data = (Uint8 *)end;
+    mpvdec_GoNextDelim(data, size, used);
+    /* @hack redundant: a never-run return of entry. SHC then keeps entry in
+     * R14 for the start code's peek at 0x8ceb882e and the motion results at
+     * 0x8ceb8a2a and 0x8ceb8a72. without it, the function runs 108 bytes long
+     * and 442 of its 453 words differ */
+    if (0) {
+        return entry;
+    }
+    return 0;
+}
+#endif
 
 #pragma section
 
@@ -1553,6 +1934,7 @@ Sint32 mpvdec_DecDpicMb(struct mpv_obj *mpv, Uint8 **data, Sint32 *size,
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
 /* spin through an empty loop count times, or not at all for a count below 1.
  * nothing in MOVIE.BIN calls it */
 void mpvdec_WaitCnt(Sint32 count)
@@ -1562,3 +1944,4 @@ void mpvdec_WaitCnt(Sint32 count)
         } while (--count);
     }
 }
+#endif

@@ -395,11 +395,13 @@ void casino_turn_to(struct task *task, NJS_VECTOR *move, Angle ang)
     } else {
         vector_clear(COORDS(&offset));
     }
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a goto to the next statement, which SHC deletes but
      * which has it load move into R2 for the test at 0x0c90c310. without it,
      * move takes R3, and 2 of its 130 words differ */
     goto moved;
 moved:
+#endif
     if (move) {
         vector_add(COORDS(move), COORDS(&offset));
     }

@@ -114,8 +114,10 @@ void color_door_step(struct task *task)
             sound_play(SE_DOOR_CLUNK, 0, 0, 0);
         }
         break;
+#if REGION <= REGION_JAPAN
     case DOOR_OPEN:
         break;
+#endif
     case DOOR_SHAKE:
         VARS(work)->shake += SHAKE_STEP;
         if (VARS(work)->shake > SHAKE_END) {
@@ -152,8 +154,14 @@ void color_door_step(struct task *task)
         } else {
             work->collision->shapes->center.y = UPPER(work) + 30.0F;
         }
+#if REGION <= REGION_JAPAN
         /* no break: with one, placement_editing's and collision_register's
          * addresses load into R3, not R2 (0x0c90f3ca, 0x0c90f3da) */
+#else
+        break;
+    case DOOR_OPEN:
+        break;
+#endif
     }
     color_door_draw_at(work);
     if (!placement_editing(task)) {

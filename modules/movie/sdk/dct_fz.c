@@ -110,8 +110,13 @@ void DCT_FzInitPa(struct dct_fz_param *param)
 void DCT_FzTrans6Blk(struct dct_fz_param *param)
 {
     Float *coef = param->coef;
+#if REGION <= REGION_JAPAN
     Sint16 **block = param->blocks;
     Uint32 bit = param->first_bit;
+#else
+    Uint32 bit = param->first_bit;
+    Sint16 **block = param->blocks;
+#endif
     Uint32 cbp = 0;
     Uint8 *coded = param->coded;
     Sint32 i;
@@ -122,9 +127,15 @@ void DCT_FzTrans6Blk(struct dct_fz_param *param)
         } else {
             cbp |= bit;
         }
+#if REGION <= REGION_JAPAN
         block++;
         bit >>= 1;
         coef = (Float *)((Uint8 *)coef + param->stride);
+#else
+        coef = (Float *)((Uint8 *)coef + param->stride);
+        block++;
+        bit >>= 1;
+#endif
         coded++;
     }
     if (cbp != 0) {
@@ -136,8 +147,13 @@ void DCT_FzTrans6Blk(struct dct_fz_param *param)
 
 void DCT_FzTransCbp(struct dct_fz_param *param)
 {
+#if REGION <= REGION_JAPAN
     Float *coef = param->coef;
     Sint16 **block = param->blocks;
+#else
+    Sint16 **block = param->blocks;
+    Float *coef = param->coef;
+#endif
     Uint32 cbp = param->cbp;
     Uint32 keep = param->first_keep;
     Uint8 *coded = param->coded;

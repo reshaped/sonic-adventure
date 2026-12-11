@@ -94,7 +94,9 @@ static void shop1_door_draw(struct task *task)
 static void shop1_door_collide(struct task_work *work)
 {
     struct collision_shape *shape = work->collision->shapes;
+#if REGION <= REGION_JAPAN
     struct collision_shape *other;
+#endif
     Angle ang;
     Float x;
     Float z;
@@ -104,12 +106,20 @@ static void shop1_door_collide(struct task_work *work)
           DOOR_BACK_TURN;
     x = njSin(ang) * LEAF_HALF;
     z = (njCos(ang) * LEAF_HALF) - DOOR_HINGE;
+#if REGION <= REGION_JAPAN
     other = shape + 1;
     shape->center.z = -z;
     other->center.z = z;
     shape->center.x = other->center.x = -x;
     shape->ang.y = ang;
     other->ang.y = -ang;
+#else
+    shape[0].center.z = -z;
+    shape[1].center.z = z;
+    shape[0].center.x = shape[1].center.x = -x;
+    shape[0].ang.y = ang;
+    shape[1].ang.y = -ang;
+#endif
     collision_register(work);
 }
 

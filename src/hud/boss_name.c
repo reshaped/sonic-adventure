@@ -153,11 +153,20 @@ static void boss_name_step(struct task *task)
         }
         break;
     case BOSS_NAME_FADE:
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the fade through boss_name_color's address, which it
          * loads into R1 at 0x8c0fd09c; as boss_name_color.a, SHC keeps the
          * address in R10 from the start, the function runs 28 bytes long and
          * 258 of 270 words differ */
         (&boss_name_color)->a -= 1.0F / FADE_STEPS;
+#else
+        /* @hack spelling: the fade through a Float at boss_name_color's
+         * address, which leaves the address out of the deal and loads it
+         * into R1 at 0x8c0f1dee (copied to R3 for the test); as
+         * boss_name_color.a, SHC keeps the address in R10 from the start and
+         * the function runs 32 bytes short */
+        *(Float *)&boss_name_color -= 1.0F / FADE_STEPS;
+#endif
         if (boss_name_color.a <= 0.0F) {
             heap_free(name->text);
             heap_free(name->letters);
@@ -177,6 +186,12 @@ static void boss_name_step(struct task *task)
         attr = NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR;
     }
     letter = name->letters;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of the first letter's width, which
+     * deals i to R12 and letter to R14; without it 8 of 279 instructions differ
+     */
+    (void)letter->sx;
+#endif
     for (i = 0; i < name->shown; i++, letter++) {
         boss_name_sprite.tanim = letter;
         if (name->text[i] != ' ') {
@@ -184,6 +199,21 @@ static void boss_name_step(struct task *task)
         }
         boss_name_sprite.p.x += letter->sx;
     }
+#if REGION > REGION_JAPAN
+    /* @hack redundant: never-run tests of i and letter, which deal the
+     * sprite's address to R11, i to R12 and letter to R14 (0x8c0f1e9e to
+     * 0x8c0f1ed2); with one test of each or none, they trade */
+    if (0) {
+        if (i) {
+        }
+        if (i) {
+        }
+        if (letter) {
+        }
+        if (letter) {
+        }
+    }
+#endif
 }
 
 void boss_name_create(const char *text, int x, int y, int delay)

@@ -169,7 +169,7 @@ DC_ASM_OBJ := $(filter-out $(DC_REPLACED_OBJ),$(ASM_SRC:%.src=build/dc/%.o))
 # code, and code the link-time compile inlined into a kernel would take it
 # past its window. A last or cold row's object keeps its code where the row
 # puts it, so that a change to it moves no code ahead of it while it takes
-# the same names of the compiled C, as config/1st_read/kernel.txt says, and
+# the same names of the compiled C, as 1ST_READ.BIN's kernel.txt says, and
 # a data row's keeps its section. DC_KERNEL_SOURCES is those sources: the
 # second field of each row but an over row's and a window row's, which name
 # kernels, and a starts row's, which names an output section. A packed row
@@ -179,7 +179,7 @@ DC_ASM_OBJ := $(filter-out $(DC_REPLACED_OBJ),$(ASM_SRC:%.src=build/dc/%.o))
 # config/gcc.mk's GCC_APART names: as for GCC_HOT, the C a compile reads,
 # whose object is a pair's for the C of DC_PAIRS
 DC_KERNEL_SOURCES := $(shell awk '{ sub(/#.*/, "") } NF > 1 && $$1 !~ /^(over|window|starts|packed)$$/ { print $$2 }' \
-	/dev/null $(wildcard config/*/kernel.txt))
+	/dev/null $(wildcard $(addsuffix /kernel.txt,$(IMAGE_HOMES))))
 DC_APART_OBJ := $(filter $(GCC_APART:%.c=build/dc/%.o),$(DC_C_OBJ)) $(foreach p,$(DC_PAIRS),$(if \
 	$(filter $(GCC_APART),$(lastword $(subst :, ,$p))),$(firstword $(subst :, ,$p))))
 DC_LTO_OBJ := $(filter-out $(addprefix build/dc/,$(addsuffix .o,$(basename $(DC_KERNEL_SOURCES)))) $(DC_APART_OBJ), \
@@ -374,7 +374,7 @@ $(DC_COMPILED): build/headers.txt build/dc/headers.txt build/dc/sh4zam/headers.t
 # changes, as where GCC's flags for an object change, or the include
 # directories or the flags of SHC's its compile reads, or a macro its recipe
 # runs, or what config/dreamcast.mk gives the census or the link. An edit to
-# the Makefile, config/compilers.mk, dc.mk, config/gcc.mk or
+# the Makefile, compilers.mk, dc.mk, config/gcc.mk or
 # config/dreamcast.mk that changes no command, as a comment doesn't, builds
 # nothing again. dc_recorded keeps no record where make reads this file for a
 # goal under tools/sh-elf/ or tools/sh4zam/ alone: config/gcc.mk and
@@ -394,20 +394,20 @@ $(DC_CONTENT_OBJ): $(FLOATS)
 # includes
 dc_game    = $(call gcc,$(GAME_INC),$(GAME))
 dc_sdk     = $(call gcc,$(SDK_INC),$(SDK))
-dc_runtime = $(call gcc,$(R32_SDK_INC),$(RUNTIME))
+dc_runtime = $(call gcc,$(RUNTIME_INC),$(RUNTIME))
 dc_patched = $(call gcc,$(PATCHED_INC),$(SDK))
 dc_r26_sdk = $(call gcc,$(R26_SDK_INC),$(SDK))
-dc_r32_sdk = $(call gcc,$(R32_SDK_INC),$(SDK))
+dc_gd      = $(call gcc,$(GD_INC),$(SDK))
 
-$(call gcc_of,$(R32_GAME_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_game) | $(FETCHED)
+$(call gcc_of,$(GAME_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_game) | $(FETCHED)
 	@$(call status,gcc,$<)
 	$(Q)$(dc_game)
 
-$(call gcc_of,$(R10_SDK_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_sdk) | $(FETCHED)
+$(call gcc_of,$(SDK_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_sdk) | $(FETCHED)
 	@$(call status,gcc,$<)
 	$(Q)$(dc_sdk)
 
-$(call gcc_of,$(R32_RUNTIME_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_runtime) | $(FETCHED)
+$(call gcc_of,$(RUNTIME_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_runtime) | $(FETCHED)
 	@$(call status,gcc,$<)
 	$(Q)$(dc_runtime)
 
@@ -419,9 +419,9 @@ $(call gcc_of,$(R26_SDK_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$
 	@$(call status,gcc,$<)
 	$(Q)$(dc_r26_sdk)
 
-$(call gcc_of,$(R32_SDK_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_r32_sdk) | $(FETCHED)
+$(call gcc_of,$(GD_OBJ)): build/dc/%.o: %.c $(GCC_ID) $$(call dc_recorded,$$*.c,dc_gd) | $(FETCHED)
 	@$(call status,gcc,$<)
-	$(Q)$(dc_r32_sdk)
+	$(Q)$(dc_gd)
 
 # No SHC builds a source of DC_PAIRED_OBJ's, so it takes none of SHC's flags
 # and no release
@@ -488,10 +488,10 @@ define dc_assemble
 $(Q)mkdir -p $(@D)
 $(Q)python3 tools/tags.py --abi $(CONTRACTS:%=--contract %) $<
 $(Q)python3 tools/floats.py --assembly $<
-$(Q)build/shckit translate -o build/dc/$*.s $<
+$(Q)build/shckit translate -o build/dc/$*.s $(call region_src,$<)
 $(Q)$(SH_ELF)/bin/sh-elf-as $(GASFLAGS) -o $@ build/dc/$*.s
 endef
-$(DC_ASM_OBJ): build/dc/%.o: %.src build/shckit tools/tags.py tools/csource.py $(FLOATS) tools/layout.py \
+$(DC_ASM_OBJ): build/dc/%.o: %.src $$(call region_src,$$*.src) build/shckit tools/tags.py $(FLOATS) \
 		$(CONFIG_TOOLS) $(TABLES) $(GCC_ID) $$(call dc_recorded,$$*.src,dc_assemble)
 	@$(call status,gas,$<)
 	$(dc_assemble)
@@ -506,7 +506,7 @@ split = mkdir -p $(@D) && python3 tools/tags.py --abi $(CONTRACTS:%=--contract %
 	python3 tools/floats.py --assembly build/dc/$*_inline.src && \
 	if [ -s build/dc/$*_inline.src ]; then build/shckit translate -o build/dc/$*_inline.s build/dc/$*_inline.src; \
 	else rm -f build/dc/$*_inline.s; fi
-SPLIT_NEEDS := tools/inline.py $(FLOATS) tools/tags.py tools/csource.py tools/layout.py $(CONFIG_TOOLS) \
+SPLIT_NEEDS := tools/inline.py $(FLOATS) tools/tags.py $(CONFIG_TOOLS) \
 	$(TABLES) build/shckit $(GCC_ID)
 
 define dc_asmcode_split
@@ -611,7 +611,7 @@ build/dc/manifest.txt: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB) $(MEMORY_S
 	@$(call status,link,build/dc/link)
 	$(dc_link)
 
-# make dc-order writes config/1st_read/order.txt, the record of where each
+# make dc-order writes 1ST_READ.BIN's order.txt, the record of where each
 # of the kernel table's warm rows lies, which make dc's link lays the rows
 # by and holds itself to, for the objects as they are built. It moves no
 # warm row that fits where the record has it, and gives a row that fits no
@@ -630,7 +630,7 @@ build/dc/manifest.txt: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB) $(MEMORY_S
 DC_SEARCH := $(if $(filter command line,$(origin SEARCH)),$(if $(filter-out 0,$(SEARCH)), --search))
 DC_PACK   := $(if $(filter command line,$(origin PACK)),$(if $(filter-out 0,$(PACK)), --pack))
 dc-order: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB)
-	@$(call status,order,config/1st_read/kernel.txt)
+	@$(call status,order,$(call image_dir,1st_read)/kernel.txt)
 	$(Q)mkdir -p build/dc/order
 	$(Q)$(call dc_spec,build/dc/order)
 	$(Q)SH_ELF=$(SH_ELF) python3 tools/order.py$(DC_SEARCH)$(DC_PACK) build/dc/order/spec.txt build/dc/order
@@ -674,10 +674,10 @@ $(Q)python3 tools/census.py --generated --disc
 $(Q)python3 tools/census.py --dc$(dc_composed)
 $(Q)mkdir -p $(@D) && touch $@
 endef
-build/dc/census.ok: $(CENSUSED) $(MOTION_DECODED) $(DC_LINKED) config/1st_read/census.txt $(TABLES) \
+build/dc/census.ok: $(CENSUSED) $(MOTION_DECODED) $(DC_LINKED) $(call image_dir,1st_read)/census.txt $(TABLES) \
 		tools/census.py tools/content.py tools/stages.py tools/memory.py tools/bodies.py $(DATA_TOOLS) tools/gcclink.py tools/elf.py \
-		$$(call dc_recorded,config/1st_read/census.txt,dc_census)
-	@$(call status,census,config/1st_read/census.txt)
+		$$(call dc_recorded,$(call image_dir,1st_read)/census.txt,dc_census)
+	@$(call status,census,$(call image_dir,1st_read)/census.txt)
 	$(dc_census)
 
 # The import check. SHC's build links each of 1ST_READ.BIN's imports at the
@@ -708,9 +708,9 @@ endef
 build/dc/imports.ok: $(C_FILES) $(foreach p,$(DC_PAIRS),$(lastword $(subst :, ,$p))) $(DC_HEADERS) \
 		$(wildcard engine/dc/sa1/*.c) \
 		build/headers.txt build/dc/headers.txt build/dc/pairs.txt $(TABLES) \
-		tools/imports.py $(CONFIG_TOOLS) tools/stages.py tools/csource.py tools/shc_object.py tools/layout.py \
+		tools/imports.py $(CONFIG_TOOLS) tools/stages.py $(C_TOOLS) tools/shc_object.py \
 		tools/bodies.py $$(call dc_recorded,build/dc/pairs.txt,dc_imports)
-	@$(call status,import,config/1st_read/imports.txt)
+	@$(call status,import,$(call image_dir,1st_read)/imports.txt)
 	$(dc_imports)
 
 # A body source's GCC object, one of DC_BODY_OBJ, waits for its bodies, as
@@ -746,7 +746,7 @@ ifneq ($(DC_GOALS),)
 $(shell mkdir -p $(sort $(dir $(if $(DC_LINKING),$(DC_OBJ),$(DC_CHECKED)))) build/dc/check)
 endif
 dc-check: build/dc/imports.ok build/dc/check.txt $(READS) $(if $(BODY_C),build/dc/offsets.ok)
-	@$(call status,census,config/1st_read/census.txt)
+	@$(call status,census,$(call image_dir,1st_read)/census.txt)
 	$(Q)python3 tools/census.py
 
 # make dc-check reads each body source's table of offsets, one of the
@@ -762,10 +762,11 @@ ifneq ($(DC_GOALS),)
 $(call record,build/dc/offsets.txt,$(OFFSETS))
 endif
 define dc_offsets
-$(Q)python3 tools/offsets.py $(OFFSETS:offsets/%.txt=%.c)
+$(Q)python3 tools/offsets.py $(sort $(BODY_C))
 $(Q)mkdir -p $(@D) && touch $@
 endef
-build/dc/offsets.ok: build/dc/offsets.txt $(OFFSETS) tools/offsets.py tools/tables.py tools/tool.py \
+build/dc/offsets.ok: build/dc/offsets.txt $(OFFSETS) tools/offsets.py tools/regions.py tools/csource.py \
+		tools/layout.py tools/tables.py tools/tool.py \
 		$$(call dc_recorded,build/dc/offsets.txt,dc_offsets)
 	@$(call status,offset,$(words $(OFFSETS)) tables)
 	$(dc_offsets)

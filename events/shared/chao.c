@@ -25,8 +25,17 @@ struct chao_vars {
  * shares the two eyes */
 extern NJS_OBJECT event_chao_object;
 extern NJS_OBJECT event_chao_body;
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT event_chao_eye_minus_x;
 extern NJS_OBJECT event_chao_eye_plus_x;
+#else
+/* @hack type: each eye declared as an array, though it is one object, so
+ * that event_chao_show_eyes pools the eye's address and reads its model 4
+ * bytes past it (MOV.L @(4,R3),R2 at 0x0cb80fda in EV0022); declared as
+ * objects, 7 of 9 words differ */
+extern NJS_OBJECT event_chao_eye_minus_x[];
+extern NJS_OBJECT event_chao_eye_plus_x[];
+#endif
 
 static void event_chao_show_eyes(struct task_work *work, int texture);
 static void event_chao_turn_body(NJS_OBJECT *object);
@@ -147,6 +156,7 @@ static void event_chao_turn_body(NJS_OBJECT *object)
 
 /* set texture on both eyes' material. every Chao of the event shares the eyes,
  * so each Chao's step sets its own before its draw */
+#if REGION <= REGION_JAPAN
 static void event_chao_show_eyes(struct task_work *work, int texture)
 {
     /* @hack spelling: each eye's model read through the eye's address, which
@@ -155,3 +165,10 @@ static void event_chao_show_eyes(struct task_work *work, int texture)
     (&event_chao_eye_minus_x)->model->mats[0].attr_texId = texture;
     (&event_chao_eye_plus_x)->model->mats[0].attr_texId = texture;
 }
+#else
+static void event_chao_show_eyes(struct task_work *work, int texture)
+{
+    event_chao_eye_minus_x->model->mats[0].attr_texId = texture;
+    event_chao_eye_plus_x->model->mats[0].attr_texId = texture;
+}
+#endif

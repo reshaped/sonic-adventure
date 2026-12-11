@@ -13,6 +13,9 @@
 #include "object/common.h"
 #include "object/placement.h"
 #include "player/player.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg06/escalator.h"
 #include "system/task.h"
 #include "system/texture.h"
@@ -79,9 +82,15 @@ static struct task_spec escalator_up_stairs[10] = {
     UP_STAIR(80.0F, 44.4F), NO_STAIR,
 };
 
+#if REGION <= REGION_JAPAN
 /* draw the stair's action at its frame. unless the set editor holds the stair,
  * step the frame on, back to 0 after the last. task->draw runs this too, so the
  * action plays while the game is paused */
+#else
+/* draw the stair's action at its frame. unless the set editor holds the stair
+ * or the game is paused, step the frame on, back to 0 after the last.
+ * task->draw runs this too, while the game is paused */
+#endif
 static void escalator_stair_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -93,6 +102,7 @@ static void escalator_stair_draw(struct task *task)
     texture_set_stage();
     draw_action(ACTION(work)->action, ACTION(work)->frame);
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     if (!placement_editing(task)) {
         /* @hack spelling: the frame stepped in the test; stepped ahead of it,
          * 13 of 62 words differ and the function ends 2 bytes late */
@@ -101,6 +111,16 @@ static void escalator_stair_draw(struct task *task)
             ACTION(work)->frame = 0.0F;
         }
     }
+#else
+    if (!placement_editing(task) && !stage_paused()) {
+        /* @hack spelling: the frame stepped in the test; stepped ahead of it,
+         * 13 of 62 words differ and the function ends 2 bytes late */
+        if ((ACTION(work)->frame += 1.0F) >=
+            (Float)ACTION(work)->action->motion->nbFrame) {
+            ACTION(work)->frame = 0.0F;
+        }
+    }
+#endif
 }
 
 static void escalator_stair_destroy(struct task *task)

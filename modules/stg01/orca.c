@@ -211,6 +211,7 @@ void orca_init(struct task *task)
  * farther away player 0 is. each step sways the orca across the heading,
  * by more the farther ang.y has turned from it. a touch by Sonic throws
  * player 0 along the heading */
+#if REGION <= REGION_JAPAN
 static void orca_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -533,6 +534,329 @@ static void orca_step(struct task *task)
         orca_draw(task);
     }
 }
+#else
+static void orca_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct orca_motion *motion;
+    Float dx;
+    Float dy;
+    Float dz;
+    Float time;
+    Float frame;
+    Float whole;
+    Float part;
+    Float key;
+    Float next_key;
+    Float sway;
+    Float x;
+    Float z;
+    Float distance;
+    Float ripple_x;
+    Float ripple_z;
+    Angle ang;
+    Angle pitch;
+    int index;
+    int next;
+    NJS_POINT3 *center;
+
+    /* @hack spelling: the cursor at, which reads both positions by FMOV.S @R4+
+     * after ADD #32,R4, from 0x0c9097f2 to 0x0c909806. as
+     * camera_work->pos.x - work->pos.x and the like, 30 of 765 words
+     * differ */
+    {
+        Float *at = VECTOR_FLOATS(&camera_work->pos);
+
+        dx = *at++;
+        dy = *at++;
+        dz = *at;
+        at = VECTOR_FLOATS(&work->pos);
+        dx -= *at++;
+        dy -= *at++;
+        dz -= *at;
+    }
+    distance = (dx * dx) + (dy * dy) + (dz * dz);
+    motion = MOTION(task);
+    if (distance > RANGE) {
+        task_kill(task);
+        return;
+    }
+    switch (work->mode) {
+    case ORCA_RISE:
+        VARS(work)->height += motion->move.y;
+        if (VARS(work)->height >= 0.0F) {
+            work->collision->shapes[1].flags &= ~SHAPE_OFF;
+            VARS(work)->height = 0.0F;
+            work->mode = ORCA_LEAP_UP;
+        }
+        break;
+    case ORCA_UNDER:
+        time = motion->time;
+        VARS(work)->frame += VARS(work)->frame_speed;
+        time += VARS(work)->frame_speed;
+        ANGLE_ADD(work->ang.y, motion->turn);
+        VARS(work)->height = (time * time * motion->curve) + motion->vertex;
+        if (VARS(work)->frame >= LEAP_START) {
+            NJS_POINT3 splash;
+            NJS_VECTOR speed;
+
+            work->mode = ORCA_LEAP_UP;
+            time = -10.0F;
+            motion->curve = -1.0F;
+            motion->vertex = VARS(work)->height + LEAP_RISE;
+            speed = orca_rise_splash_speed;
+            splash.x = orca_head.x + 0.0F;
+            splash.y = SEA_LEVEL;
+            splash.z = orca_head.z + 40.0F;
+            beach_water_column_create(&splash, &speed, 1.0F);
+            vibration_start_fading(0, 7, 59, 6);
+        }
+        motion->time = time;
+        break;
+    case ORCA_LEAP_UP:
+        time = motion->time;
+        VARS(work)->frame += VARS(work)->frame_speed;
+        time += VARS(work)->frame_speed;
+        ANGLE_ADD(work->ang.z, motion->roll);
+        VARS(work)->height = (time * time * motion->curve) + motion->vertex;
+        if (VARS(work)->frame >= LEAP_TOP) {
+            VARS(work)->frame_speed = 0.3F;
+            time = 0.0F;
+            work->mode = ORCA_LEAP_DOWN;
+            /* the leap down's arc falls from here to height 0 at FRAMES */
+            motion->curve = -(VARS(work)->height * (1.0F / 144.0F));
+            motion->vertex = VARS(work)->height;
+            work->timer = 0;
+        }
+        motion->time = time;
+        break;
+    case ORCA_LEAP_DOWN:
+        time = motion->time;
+        VARS(work)->frame += VARS(work)->frame_speed;
+        time += VARS(work)->frame_speed;
+        ANGLE_SUB(work->ang.y, motion->turn);
+        ANGLE_ADD(work->ang.z, motion->roll);
+        VARS(work)->height = (time * time * motion->curve) + motion->vertex;
+        if (VARS(work)->frame >= FRAMES) {
+            NJS_POINT3 splash;
+            NJS_VECTOR speed;
+
+            VARS(work)->frame -= FRAMES;
+            VARS(work)->frame_speed = 0.2F;
+            VARS(work)->height = 0.0F;
+            work->mode = ORCA_UNDER;
+            time = -8.0F;
+            motion->curve = 0.625F;
+            motion->vertex = -DIP_DEPTH;
+            motion->turn *= -1;
+            motion->roll *= -1;
+            work->timer = 0;
+            work->submode++;
+            speed = orca_fall_splash_speed;
+            splash.x = orca_head.x + 0.0F;
+            splash.y = SEA_LEVEL;
+            splash.z = orca_head.z + 0.0F;
+            beach_water_column_create(&splash, &speed, 1.0F);
+            sound_play(SE_ORCA_SPLASH, 0, 0, 0);
+            if (orca_leaving == TRUE) {
+                Float sin;
+                Float cos;
+
+                work->mode = ORCA_LEAVE;
+                ang = work->ang.y;
+                sin = njSin(ang);
+                cos = njCos(ang);
+                motion->move.x = sin * 3.0F;
+                motion->move.z = cos * 3.0F;
+                motion->move.y = -2.5F;
+                /* @hack redundant: a store of the frame to cos that never
+                 * runs. it keeps cos in FR4 and 3.0F in FR5 at 0x0c90961a.
+                 * without it, the code runs 4 bytes long and 98 of 922
+                 * words differ */
+                if (0) {
+                    cos = VARS(work)->frame;
+                }
+            }
+        }
+        motion->time = time;
+        break;
+    case ORCA_LEAVE:
+        work->pos.x += motion->move.x;
+        work->pos.z += motion->move.z;
+        VARS(work)->height += motion->move.y;
+        VARS(work)->frame += 0.4F;
+        if (VARS(work)->frame > FRAMES) {
+            VARS(work)->frame -= FRAMES;
+        }
+        if (VARS(work)->height <= -LEAVE_DEPTH) {
+            task_kill(task);
+        }
+        break;
+    }
+    {
+        /* @hack redundant: the array unused, which makes orca_step's stack
+         * frame the 40 bytes that ADD #-40,R15 reserves at 0x0c909304.
+         * without it, 21 of 922 words differ */
+        Float unused[4];
+        NJS_POINT3 point;
+        NJS_MKEY_A *keys = orca_leap_root_keys;
+
+        /* set orca_head to the head in the world. it turns to the orca's
+         * facing, and pitches as the leap motion pitches its root node. the
+         * pitch blends the root's keys at the whole frames either side of
+         * the orca's frame */
+        frame = VARS(work)->frame;
+        whole = njRoundOff(frame);
+        part = frame - whole;
+        index = (int)whole;
+        if (index == (int)FRAMES - 1) {
+            next = 0;
+        } else {
+            next = index + 1;
+        }
+        key = (Float)keys[index].key[0];
+        next_key = (Float)keys[next].key[0];
+        pitch = (Angle)(((1.0F - part) * key) + (part * next_key));
+        njPushMatrix(NULL);
+        point.x = 0.0F;
+        point.y = -HEAD_DROP;
+        point.z = HEAD_AHEAD;
+        njUnitMatrix(NULL);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        if (pitch) {
+            njRotateX(NULL, pitch);
+        }
+        /* @hack redundant: the jump to rotated, which loads njCalcVector's
+         * address into R2 at 0x0c909780. without it, 2 of 922 words
+         * differ */
+        goto rotated;
+    rotated:
+        njCalcVector(NULL, &point, &orca_head);
+        /* @hack spelling: the cursors head and at, which add the position and
+         * the height to orca_head by FMOV.S @R4+ and ADD #4,R5, from
+         * 0x0c909794 to 0x0c9097b4. head is orca_head's address cast, which
+         * loads it afresh into R5 at 0x0c90978e. as orca_head.x +=
+         * work->pos.x and the like, 271 of 922 words differ. with head at
+         * &orca_head.x or VECTOR_FLOATS(&orca_head), 68 differ */
+        {
+            Float *head = (Float *)&orca_head;
+            Float *at = (Float *)&work->pos;
+
+            *head += *at;
+            at++;
+            head++;
+            *head += *at + VARS(work)->height;
+            at++;
+            head++;
+            *head += *at;
+        }
+        njPopMatrix(1);
+        if (work->mode == ORCA_RISE) {
+            orca_head.x = 0.0F;
+            orca_head.y = -PARKED_DEPTH;
+            orca_head.z = 0.0F;
+        }
+        if (orca_leaving == TRUE) {
+            motion->speed = 2.0F;
+        } else {
+            Float px;
+            Float pz;
+
+            player_get_history(0, 0, &point, NULL);
+            px = point.x - work->pos.x;
+            distance = px * px;
+            pz = point.z - work->pos.z;
+            distance += pz * pz;
+            distance = njSqrt(distance);
+            if (distance > 400.0F) {
+                if (motion->speed < 12.0F) {
+                    motion->speed += 0.1F;
+                }
+            } else if (distance > 200.0F) {
+                if (motion->speed < 6.0F) {
+                    motion->speed += 0.1F;
+                } else {
+                    motion->speed -= 0.1F;
+                }
+            } else if (motion->speed > 1.0F) {
+                motion->speed -= 0.1F;
+            } else {
+                motion->speed = 1.0F;
+            }
+        }
+        /* x and z get the step's move along the heading. dx and dz get its
+         * sway across it, which is the same at any speed */
+        if (motion->speed != 0.0F) {
+            x = motion->ahead.x * motion->speed;
+            z = motion->ahead.z * motion->speed;
+            sway =
+                njSin(work->ang.y - motion->heading) * (SWAY / motion->speed);
+            dx = z * sway;
+            dz = -(x * sway);
+        } else {
+            x = 0.0F;
+            z = 0.0F;
+            sway = njSin(work->ang.y - motion->heading) * SWAY;
+            dx = motion->ahead.z * sway;
+            dz = -(motion->ahead.x * sway);
+        }
+        /* @hack redundant: tests of dx and dz that never run. they keep dx
+         * in FR5 and dz in FR4 from 0x0c909de6 to 0x0c909e1a. they keep the
+         * position's address in R4 and orca_head's in R5 at 0x0c909c6c.
+         * without them, the pairs trade, and 23 of 765 words differ */
+        if (0) {
+            if (dx) {
+            }
+            if (dz) {
+            }
+        }
+        x += dx;
+        z += dz;
+        /* @hack spelling: the cursors at and speed, which store orca_speed and
+         * add the move to the position with ADD #4 and ADD #8, from
+         * 0x0c909e18 to 0x0c909e3c. as fields, the code runs 2 bytes short,
+         * and 169 of 765 words differ */
+        {
+            Float *at = VECTOR_FLOATS(&work->pos);
+            Float *speed = VECTOR_FLOATS(&orca_speed);
+
+            *speed = x;
+            speed++;
+            *speed = 0.0F;
+            speed++;
+            *speed = z;
+            *at += x;
+            at += 2;
+            *at += z;
+        }
+        if ((work->flags & COLLISION_TOUCHING) &&
+            player_task_character(work->collision->hit->owner) ==
+                CHARACTER_SONIC) {
+            player_set_speed(0, motion->ahead.x * 8.0F, 2.0F,
+                             motion->ahead.z * 8.0F);
+        }
+        center = &work->collision->shapes[0].center;
+        center->x = orca_head.x;
+        center->y = orca_head.y;
+        center->z = orca_head.z;
+        collision_register(work);
+        TASK_TIMER(work)++;
+        /* @bug logic: the test leaves out ORCA_LEAVE (CMP/EQ #2,R0 at
+         * 0x0c909e96) but not ORCA_RISE, in which orca_head lies parked
+         * (stored from 0x0c909ca0). orca_init starts the timer at RIPPLE_WAIT
+         * (0x0c909792), so the first step ripples the sea about the world's
+         * origin */
+        if (TASK_TIMER(work) > RIPPLE_WAIT && work->mode != ORCA_LEAVE) {
+            ripple_x = RANDOM(-0.5F, 0.5F) * 250.0F;
+            ripple_z = RANDOM(-0.5F, 0.5F) * 250.0F;
+            beach_sea_ripple(orca_head.x + ripple_x, orca_head.z + ripple_z,
+                             0.0F, 1.0F, 13.0F);
+            work->timer = 0;
+        }
+        orca_draw(task);
+    }
+}
+#endif
 
 /* draw the orca leaping, or swimming once it leaves, at its height above
  * its position */

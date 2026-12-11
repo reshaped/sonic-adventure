@@ -63,10 +63,12 @@
 #define TEXT_51_LENGTH 11
 #define TEXT_52_LENGTH 9
 #define TEXT_53_LENGTH 7
+#if REGION <= REGION_JAPAN
 #define TEXT_54_LENGTH 7
 #define TEXT_55_LENGTH 8
 #define TEXT_56_LENGTH 8
 #define TEXT_57_LENGTH 8
+#endif
 #include "player/amy_textures/text.inc"
 
 static NJS_TEXNAME amy_textures[53] = {
@@ -89,12 +91,18 @@ NJS_TEXLIST amy_texlist = {
 #include "player/amy_textures/amy_texlist.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME amy_eff_textures[4] = {
     {TEXT_54, 0, 0},
     {TEXT_55, 0, 0},
     {TEXT_56, 0, 0},
     {TEXT_57, 0, 0},
 };
+#else
+static NJS_TEXNAME amy_eff_textures[4] = {
+#include "player/amy_textures/amy_eff_textures.inc"
+};
+#endif
 NJS_TEXLIST amy_eff_texlist = {
 #include "player/amy_textures/amy_eff_texlist.inc"
 };

@@ -47,9 +47,15 @@ static NJS_VECTOR dat_8c5aa0cc[376] = {
 static NJS_MODEL dat_8c5ab26c = {
 #include "chaos/models/dat_8c5ab26c.inc"
 };
+#if REGION <= REGION_JAPAN
 NJS_OBJECT chaos_puddle = {
 #include "chaos/models/chaos_puddle.inc"
 };
+#else
+NJS_OBJECT chaos_puddle[1] = {
+#include "chaos/models/chaos_puddle.inc"
+};
+#endif
 static NJS_TEXNAME dat_8c5ab2c8[1] = {
     {TEXT_1, 0, 0},
 };
@@ -83,9 +89,15 @@ static NJS_VECTOR dat_8c5abeb4[85] = {
 static NJS_MODEL dat_8c5ac2b0 = {
 #include "chaos/models/dat_8c5ac2b0.inc"
 };
+#if REGION <= REGION_JAPAN
 NJS_OBJECT chaos_blob = {
 #include "chaos/models/chaos_blob.inc"
 };
+#else
+NJS_OBJECT chaos_blob[1] = {
+#include "chaos/models/chaos_blob.inc"
+};
+#endif
 static NJS_TEXNAME dat_8c5ac30c[1] = {
     {TEXT_1, 0, 0},
 };

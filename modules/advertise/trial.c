@@ -22,6 +22,7 @@ const char voice_save_data[16] = "Team Andromeda\r\n";
 /* a trial list of every entry in stages, an array */
 #define TRIAL_LIST(stages) {(stages), sizeof(stages) / sizeof((stages)[0])}
 
+#if REGION <= REGION_JAPAN
 static const struct trial_stage trial_sonic_stages[] = {
     {STAGE_BEACH, 0},   {STAGE_WINDY, 0},    {STAGE_TWINKLE, 0},
     {STAGE_HIGHWAY, 0}, {STAGE_MOUNTAIN, 0}, {STAGE_SKY_DECK, 0},
@@ -51,6 +52,27 @@ static const struct trial_stage trial_e102_stages[] = {
     {STAGE_BEACH, 0}, {STAGE_WINDY, 0},   {STAGE_MOUNTAIN, 1},
     {STAGE_FINAL, 2}, {STAGE_SHELTER, 2},
 };
+#else
+/* each character's trial stages, in the order its story plays them */
+static const struct trial_stage trial_sonic_stages[10] = {
+#include "advertise/trial/trial_sonic_stages.inc"
+};
+static const struct trial_stage trial_tails_stages[5] = {
+#include "advertise/trial/trial_tails_stages.inc"
+};
+static const struct trial_stage trial_knuckles_stages[5] = {
+#include "advertise/trial/trial_knuckles_stages.inc"
+};
+static const struct trial_stage trial_amy_stages[3] = {
+#include "advertise/trial/trial_amy_stages.inc"
+};
+static const struct trial_stage trial_big_stages[4] = {
+#include "advertise/trial/trial_big_stages.inc"
+};
+static const struct trial_stage trial_e102_stages[5] = {
+#include "advertise/trial/trial_e102_stages.inc"
+};
+#endif
 static const struct trial_stage trial_sonic_mini_games[] = {
     {STAGE_SHOOTING1, 0}, {STAGE_SHOOTING2, 0}, {STAGE_ICECAP, 2},
     {STAGE_SUNABOARD, 0}, {STAGE_CART, 0},      {STAGE_EGGMOBILE3, 0},

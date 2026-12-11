@@ -26,9 +26,15 @@
 
 /* the whole lamp, its beam, and from the hit on, the lamp without the four
  * pieces */
+#if REGION <= REGION_JAPAN
 extern NJS_ACTION discharge_lamp_action;
 extern NJS_ACTION discharge_lamp_beam_action;
 extern NJS_ACTION discharge_lamp_broken_action;
+#else
+extern NJS_ACTION discharge_lamp_action[];
+extern NJS_ACTION discharge_lamp_beam_action[];
+extern NJS_ACTION discharge_lamp_broken_action[];
+#endif
 /* the nodes the four pieces take their models and starting places from */
 extern NJS_OBJECT discharge_lamp_piece_0_object;
 extern NJS_OBJECT discharge_lamp_piece_1_object;
@@ -268,6 +274,7 @@ static void discharge_lamp_reset(struct task *task)
     work->collision->shapes[2].flags &= ~SHAPE_OFF;
 }
 
+#if REGION <= REGION_JAPAN
 /* step one piece: move it by add_vector, turn it, and bounce it on the floor.
  * on the floor it keeps ground_kept of its horizontal speed. while trail is
  * set, it trails emit's flames. piece then points at the next piece. the run
@@ -304,11 +311,13 @@ static void discharge_lamp_reset(struct task *task)
         (piece) = (piece) + 1;                                                 \
     }
 
+#endif
 /* while the lamp is whole, its beam is on for scale y steps, then off for scale
  * x. with scale x below 1, the beam stays on. once hurt, the lamp puffs and
  * shakes, and bursts SHAKE_STEPS steps later. its pieces then fly and fall for
  * FALL_END + 1 steps, and stop where they lie. blasts go off at random for the
  * first BLAST_END - 1 of those steps */
+#if REGION <= REGION_JAPAN
 static void discharge_lamp_run(struct task *task)
 {
     struct task_work *work = task->work;
@@ -527,12 +536,212 @@ static void discharge_lamp_run(struct task *task)
     work->timer++;
     collision_register(work);
 }
+#else
+static void discharge_lamp_run(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct collision_work *collision = work->collision;
+    struct discharge_lamp_state *state = VARS(work)->state;
+    NJS_ACTION *action;
+    struct discharge_lamp_piece *piece;
+    NJS_POINT3 point;
+    NJS_VECTOR spray;
+    NJS_VECTOR speed;
+    Angle ang;
+    int i;
+    int trail;
+    Sint32 shake;
 
+    state->frame += state->rate;
+    action = discharge_lamp_action;
+    if (state->frame >= LAST_FRAME(action)) {
+        state->frame -= LAST_FRAME(action);
+    } else if (state->frame < 0.0F) {
+        state->frame += LAST_FRAME(action);
+    }
+    VARS(work)->bob = njSin(state->phase) * BOB;
+    state->phase += BOB_STEP;
+    switch (work->submode) {
+    case LAMP_WHOLE:
+        VARS(work)->frame += 1.0F;
+        if (VARS(work)->frame >= LAST_FRAME(discharge_lamp_beam_action)) {
+            VARS(work)->frame -= LAST_FRAME(discharge_lamp_beam_action);
+        }
+        if (!(work->tick & BEAM_OFF)) {
+            if (work->scl.x >= 1.0F) {
+                state->timer++;
+                if (state->timer >= work->scl.y) {
+                    work->tick |= BEAM_OFF;
+                    state->timer = 0;
+                    collision->shapes[2].flags |= SHAPE_OFF;
+                }
+            }
+        } else {
+            state->timer++;
+            if (state->timer >= work->scl.x) {
+                work->tick &= ~BEAM_OFF;
+                state->timer = 0;
+                collision->shapes[2].flags &= ~SHAPE_OFF;
+            }
+        }
+        if (work->flags & COLLISION_DAMAGED) {
+            sound_play(SE_EXPLOSION, 0, 0, 0);
+            lockon_release(task);
+            collision->shapes[0].levels |= SHAPE_GUARD;
+            collision->flags &= ~COLLISION_TARGET;
+            collision->shapes[2].flags |= SHAPE_OFF;
+            njPushMatrix(&_unit_matrix_);
+            njTranslate(NULL, work->pos.x, work->pos.y + VARS(work)->bob,
+                        work->pos.z);
+            TURN_VIA(njRotateY, work->ang.y, ang);
+            spray = discharge_lamp_spray;
+            njCalcPoint(NULL, &discharge_lamp_puff_from, &point);
+            for (i = 0; i < PUFFS; i++) {
+                spray.x = njCos(i * (0x10000 / PUFFS)) * PUFF_SPEED;
+                spray.z = njSin(i * (0x10000 / PUFFS)) * PUFF_SPEED;
+                spray.y = 0.0F;
+                njCalcVector(NULL, &spray, &speed);
+                discharge_lamp_puff.scale = PUFF_SCALE;
+                discharge_lamp_puff.speed = speed;
+                discharge_lamp_puff.pos = point;
+                dust_create_from(&discharge_lamp_puff);
+            }
+            discharge_lamp_spread_pieces(work, 0.0F);
+            njPopMatrix(1);
+            work->submode = LAMP_SHAKING;
+            work->timer = 0;
+        }
+        break;
+    case LAMP_SHAKING:
+        VARS(work)->frame += (rand() * (1.0F / 8192.0F)) + 2.0F;
+        if (VARS(work)->frame >= LAST_FRAME(discharge_lamp_beam_action)) {
+            VARS(work)->frame -= LAST_FRAME(discharge_lamp_beam_action);
+        }
+        shake = (30 - TASK_TIMER(work)) * 15;
+        state->tilt_x = shake * njSin(TASK_TIMER(work) * 0x4000);
+        state->tilt_z = shake * njSin(TASK_TIMER(work) * 0x3000);
+        njPushMatrix(&_unit_matrix_);
+        njTranslate(NULL, work->pos.x, work->pos.y + VARS(work)->bob,
+                    work->pos.z);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        TURN_VIA(njRotateX, state->tilt_x, ang);
+        TURN_VIA(njRotateZ, state->tilt_z, ang);
+        {
+            Float distance;
+
+            if (TASK_TIMER(work) < 10) {
+                distance = TASK_TIMER(work) * 0.1F;
+            } else {
+                distance = 1.0F;
+            }
+            discharge_lamp_spread_pieces(work, distance);
+        }
+        if (TASK_TIMER(work) >= SHAKE_STEPS) {
+            sound_play(SE_EXPLOSION, 0, 0, 0);
+            njCalcPoint(NULL, &discharge_lamp_burst_from, &point);
+            bomb_create(&point, 1.0F);
+            discharge_lamp_scatter_pieces(work);
+            work->tick |= BEAM_OFF;
+            work->submode = LAMP_FALLING;
+            work->timer = 0;
+        }
+        njPopMatrix(1);
+        break;
+    case LAMP_FALLING:
+        if (TASK_TIMER(work) < SHAKE_END) {
+            shake = (SHAKE_END - TASK_TIMER(work)) * 30;
+            state->tilt_x = shake * njSin(TASK_TIMER(work) * 0x4000);
+            state->tilt_z = shake * njSin(TASK_TIMER(work) * 0x3000);
+        } else {
+            state->tilt_x = 0;
+            state->tilt_z = 0;
+        }
+        if (TASK_TIMER(work) < BLAST_END && rand() * RAND_SCALE < 0.1F) {
+            njPushMatrix(&_unit_matrix_);
+#ifdef NONMATCHING
+            /* C leaves the arguments' order open, so z's rand() is drawn
+             * before the call. SHC draws it first, then x's (JSR at
+             * 0x0c9017b0 for z and 0x0c9017d8 for x) */
+            {
+                Float z = work->pos.z +
+                          (((rand() * (1.0F / 16384.0F)) - 1.0F) * 10.0F);
+
+                njTranslate(NULL,
+                            work->pos.x +
+                                (((rand() * (1.0F / 16384.0F)) - 1.0F) * 10.0F),
+                            work->pos.y + VARS(work)->bob, z);
+            }
+#else
+            njTranslate(
+                NULL,
+                work->pos.x + (((rand() * (1.0F / 16384.0F)) - 1.0F) * 10.0F),
+                work->pos.y + VARS(work)->bob,
+                work->pos.z + (((rand() * (1.0F / 16384.0F)) - 1.0F) * 10.0F));
+#endif
+            TURN_VIA(njRotateY, work->ang.y, ang);
+            TURN_VIA(njRotateX, state->tilt_x, ang);
+            TURN_VIA(njRotateZ, state->tilt_z, ang);
+            njCalcPoint(NULL, &discharge_lamp_blast_from, &point);
+            bomb_create(&point, 0.2F);
+            njPopMatrix(1);
+        }
+        if (!(TASK_TIMER(work) & 3)) {
+            trail = 1;
+        } else {
+            trail = 0;
+        }
+        piece = state->pieces;
+        /* each piece moves, turns and bounces on the floor, where it keeps
+         * GROUND_KEPT of its horizontal speed. while trail is set, it trails
+         * flames */
+        for (i = 0; i < PIECES; i++) {
+            njAddVector(&piece->pos, &piece->speed);
+            piece->ang.x += piece->spin.x;
+            piece->ang.y += piece->spin.y;
+            piece->ang.z += piece->spin.z;
+            if (piece->pos.y < state->floor_y + 1.0F) {
+                piece->pos.y = state->floor_y + 1.0F;
+                piece->speed.y = -(piece->speed.y * BOUNCE);
+                piece->speed.x *= GROUND_KEPT;
+                piece->speed.z *= GROUND_KEPT;
+                piece->spin.x *= GROUND_SPIN_KEPT;
+                piece->spin.y *= GROUND_SPIN_KEPT;
+                piece->spin.z *= GROUND_SPIN_KEPT;
+            } else {
+                piece->speed.x *= AIR_KEPT;
+                piece->speed.y *= AIR_KEPT;
+                piece->speed.z *= AIR_KEPT;
+                piece->spin.x *= AIR_KEPT;
+                piece->spin.y *= AIR_KEPT;
+                piece->spin.z *= AIR_KEPT;
+            }
+            piece->speed.y -= GRAVITY;
+            if (trail) {
+                flame_create(&piece->pos, &piece->speed, 1.0F);
+            }
+            ++piece;
+        }
+        if (TASK_TIMER(work) > FALL_END) {
+            work->submode = LAMP_FALLEN;
+        }
+        break;
+    }
+    collision->shapes[0].center.y = VARS(work)->bob + 13.0F;
+    collision->shapes[1].center.y = VARS(work)->bob + 5.2F;
+    collision->shapes[2].center.y = VARS(work)->bob + 5.0F;
+    work->timer++;
+    collision_register(work);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 #undef STEP_PIECE
 
+#endif
 /* on a frame's first step, draw the shadow on the floor, smaller the higher
  * the lamp stands. then draw the lamp, whole or broken, and its beam while the
  * beam is on. once the lamp is hurt, draw its pieces too */
+#if REGION <= REGION_JAPAN
 static void discharge_lamp_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -626,6 +835,91 @@ static void discharge_lamp_draw(struct task *task)
         break;
     }
 }
+#else
+static void discharge_lamp_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct discharge_lamp_state *state = VARS(work)->state;
+    Float scale;
+    Angle ang;
+
+#ifdef NONMATCHING
+    /* the draw reads the lamp's record: the frame of its action, and from
+     * the hit on its tilts and its pieces. the run moves each after the
+     * draw. a split frame is a frame of play shown as two pictures. its
+     * second follows the frame's last step and draws the lamp by this
+     * callback, so it would show the state the next first picture shows.
+     * present_read names what the draw reads, so that the second picture
+     * draws it as the last step's draw would have. a lamp that shakes or
+     * falls names its whole record. any other names its frame alone, since
+     * its tilts are 0 and its pieces lie still: the presenter has 2 KB for
+     * a frame's blocks, and the record takes 224 bytes */
+    if (work->submode == LAMP_SHAKING || work->submode == LAMP_FALLING) {
+        present_read(task, state, sizeof(*state));
+    } else {
+        present_read(task, &state->frame, sizeof(state->frame));
+    }
+#endif
+    if (frame_step) {
+        return;
+    }
+    scale = 1.0F / (1.0F + (_builtin_fabsf(work->pos.y + VARS(work)->bob -
+                                           state->floor_y) *
+                            0.03F));
+    njPushMatrix(NULL);
+    njTranslate(NULL, work->pos.x, state->floor_y + 0.2F, work->pos.z);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    njRotateY(NULL, 0x4000);
+    njScale(NULL, scale, scale, scale * 1.4F);
+    texture_set_regular();
+    njEasyDrawObject(shadow_object);
+    njPopMatrix(1);
+    switch (work->submode) {
+    case LAMP_WHOLE:
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, work->pos.y + VARS(work)->bob,
+                    work->pos.z);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        if (!(work->tick & BEAM_OFF)) {
+            texture_set_stage();
+            draw_action(discharge_lamp_beam_action, VARS(work)->frame);
+        }
+        texture_set_stage();
+        draw_action(discharge_lamp_action, state->frame);
+        njPopMatrix(1);
+        break;
+    case LAMP_SHAKING:
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, work->pos.y + VARS(work)->bob,
+                    work->pos.z);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        TURN_VIA(njRotateX, state->tilt_x, ang);
+        TURN_VIA(njRotateZ, state->tilt_z, ang);
+        if (!(work->tick & BEAM_OFF)) {
+            texture_set_stage();
+            draw_action(discharge_lamp_beam_action, VARS(work)->frame);
+        }
+        texture_set_stage();
+        draw_action(discharge_lamp_broken_action, state->frame);
+        njPopMatrix(1);
+        discharge_lamp_draw_pieces(state);
+        break;
+    case LAMP_FALLING:
+    case LAMP_FALLEN:
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, work->pos.y + VARS(work)->bob,
+                    work->pos.z);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        TURN_VIA(njRotateX, state->tilt_x, ang);
+        TURN_VIA(njRotateZ, state->tilt_z, ang);
+        texture_set_stage();
+        draw_action(discharge_lamp_broken_action, state->frame);
+        njPopMatrix(1);
+        discharge_lamp_draw_pieces(state);
+        break;
+    }
+}
+#endif
 
 static void discharge_lamp_draw_pieces(struct discharge_lamp_state *state)
 {
@@ -664,6 +958,7 @@ done:
 /* place each piece where its node sits, moved distance further out from the
  * head's center. the current matrix maps the place into the world. each piece
  * takes the lamp's turn and tilt */
+#if REGION <= REGION_JAPAN
 static void discharge_lamp_spread_pieces(struct task_work *work, Float distance)
 {
     struct discharge_lamp_state *state = VARS(work)->state;
@@ -697,10 +992,93 @@ static void discharge_lamp_spread_pieces(struct task_work *work, Float distance)
         object++;
     }
 }
+#else
+static void discharge_lamp_spread_pieces(struct task_work *work, Float distance)
+{
+    struct discharge_lamp_state *state = VARS(work)->state;
+    NJS_OBJECT **object = discharge_lamp_pieces;
+    struct discharge_lamp_piece *piece = state->pieces;
+    Float x;
+    Float y;
+    Float z;
+    Float length;
+    int i;
+    /* @hack redundant: 12 bytes never used, which give the image's 72-byte
+     * frame (ADD #-72,R15 at 0x0c902038); without them, 2 of
+     * discharge_lamp_spread_pieces's 270 words differ */
+    Uint8 unk[12];
+
+    /* the loop is unrolled by hand, four pieces a pass */
+    for (i = PIECES; i != 0;) {
+        NJS_POINT3 point;
+
+        x = (*object)->pos[0];
+        y = (*object)->pos[1] - HEAD_Y;
+        z = (*object)->pos[2];
+        length = njSqrt((x * x) + (y * y) + (z * z));
+        point.x = x + (distance * (x / length));
+        point.y = y + (distance * (y / length)) + HEAD_Y;
+        point.z = z + (distance * (z / length));
+        njCalcPoint(NULL, &point, &piece->pos);
+        piece->ang.y = work->ang.y;
+        piece->ang.x = state->tilt_x;
+        piece->ang.z = state->tilt_z;
+        piece++;
+        object++;
+        i--;
+
+        x = (*object)->pos[0];
+        y = (*object)->pos[1] - HEAD_Y;
+        z = (*object)->pos[2];
+        length = njSqrt((x * x) + (y * y) + (z * z));
+        point.x = x + (distance * (x / length));
+        point.y = y + (distance * (y / length)) + HEAD_Y;
+        point.z = z + (distance * (z / length));
+        njCalcPoint(NULL, &point, &piece->pos);
+        piece->ang.y = work->ang.y;
+        piece->ang.x = state->tilt_x;
+        piece->ang.z = state->tilt_z;
+        piece++;
+        object++;
+        i--;
+
+        x = (*object)->pos[0];
+        y = (*object)->pos[1] - HEAD_Y;
+        z = (*object)->pos[2];
+        length = njSqrt((x * x) + (y * y) + (z * z));
+        point.x = x + (distance * (x / length));
+        point.y = y + (distance * (y / length)) + HEAD_Y;
+        point.z = z + (distance * (z / length));
+        njCalcPoint(NULL, &point, &piece->pos);
+        piece->ang.y = work->ang.y;
+        piece->ang.x = state->tilt_x;
+        piece->ang.z = state->tilt_z;
+        piece++;
+        object++;
+        i--;
+
+        x = (*object)->pos[0];
+        y = (*object)->pos[1] - HEAD_Y;
+        z = (*object)->pos[2];
+        length = njSqrt((x * x) + (y * y) + (z * z));
+        point.x = x + (distance * (x / length));
+        point.y = y + (distance * (y / length)) + HEAD_Y;
+        point.z = z + (distance * (z / length));
+        njCalcPoint(NULL, &point, &piece->pos);
+        piece->ang.y = work->ang.y;
+        piece->ang.x = state->tilt_x;
+        piece->ang.z = state->tilt_z;
+        piece++;
+        object++;
+        i--;
+    }
+}
+#endif
 
 /* give each piece a random spin, up to 8192 a step either way about each
  * axis. its speed is 1 up and 0.9 out from the lamp's upright axis. the
  * current matrix turns the speed */
+#if REGION <= REGION_JAPAN
 static void discharge_lamp_scatter_pieces(struct task_work *work)
 {
     struct discharge_lamp_state *state = VARS(work)->state;
@@ -727,3 +1105,75 @@ static void discharge_lamp_scatter_pieces(struct task_work *work)
         object++;
     }
 }
+#else
+static void discharge_lamp_scatter_pieces(struct task_work *work)
+{
+    struct discharge_lamp_state *state = VARS(work)->state;
+    NJS_OBJECT **object = discharge_lamp_pieces;
+    struct discharge_lamp_piece *piece = state->pieces;
+    NJS_VECTOR speed;
+    Float x;
+    Float z;
+    Float length;
+    int i;
+
+    /* the loop is unrolled by hand, four pieces a pass */
+    for (i = PIECES; i != 0;) {
+        x = (*object)->pos[0];
+        z = (*object)->pos[2];
+        piece->spin.x = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.y = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.z = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        length = njSqrt((x * x) + (z * z));
+        speed.x = (x / length) * 0.9F;
+        speed.y = 1.0F;
+        speed.z = (z / length) * 0.9F;
+        njCalcVector(NULL, &speed, &piece->speed);
+        piece++;
+        object++;
+        i--;
+
+        x = (*object)->pos[0];
+        z = (*object)->pos[2];
+        piece->spin.x = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.y = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.z = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        length = njSqrt((x * x) + (z * z));
+        speed.x = (x / length) * 0.9F;
+        speed.y = 1.0F;
+        speed.z = (z / length) * 0.9F;
+        njCalcVector(NULL, &speed, &piece->speed);
+        piece++;
+        object++;
+        i--;
+
+        x = (*object)->pos[0];
+        z = (*object)->pos[2];
+        piece->spin.x = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.y = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.z = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        length = njSqrt((x * x) + (z * z));
+        speed.x = (x / length) * 0.9F;
+        speed.y = 1.0F;
+        speed.z = (z / length) * 0.9F;
+        njCalcVector(NULL, &speed, &piece->speed);
+        piece++;
+        object++;
+        i--;
+
+        x = (*object)->pos[0];
+        z = (*object)->pos[2];
+        piece->spin.x = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.y = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        piece->spin.z = ((rand() * (1.0F / 16384.0F)) - 1.0F) * 8192.0F;
+        length = njSqrt((x * x) + (z * z));
+        speed.x = (x / length) * 0.9F;
+        speed.y = 1.0F;
+        speed.z = (z / length) * 0.9F;
+        njCalcVector(NULL, &speed, &piece->speed);
+        piece++;
+        object++;
+        i--;
+    }
+}
+#endif

@@ -23,9 +23,15 @@
 #define SE_ACT0 979
 #define SE_ACT1 985
 
+#if REGION <= REGION_JAPAN
 #define VOICE_E102_FIRST 450
 #define VOICE_E102_SECOND 449
 #define VOICE_SONIC 445
+#else
+#define VOICE_E102_FIRST 1593
+#define VOICE_E102_SECOND 1592
+#define VOICE_SONIC 1588
+#endif
 
 enum final_mode {
     FINAL_INIT,

@@ -132,6 +132,9 @@ static void scorch_create(NJS_POINT3 *from, NJS_POINT3 *to);
 void erobo_beam_init(NJS_POINT3 *origin, NJS_VECTOR *velocity, Angle *angle)
 {
     int i;
+#if REGION > REGION_JAPAN
+    NJS_COLOR *color;
+#endif
 
     beam_mode = EROBO_BEAM_RESET;
     beam_newest = 0;
@@ -140,9 +143,15 @@ void erobo_beam_init(NJS_POINT3 *origin, NJS_VECTOR *velocity, Angle *angle)
     beam_origin = origin;
     beam_velocity = velocity;
     beam_angle = angle;
+#if REGION <= REGION_JAPAN
     for (i = 0; i < SWEEP_POINTS; i++) {
         sweep_colors[i].color = SWEEP_COLOR;
     }
+#else
+    for (i = 0, color = sweep_colors; i < SWEEP_POINTS; i++, color++) {
+        color->color = SWEEP_COLOR;
+    }
+#endif
 }
 
 void erobo_beam_detach(void)

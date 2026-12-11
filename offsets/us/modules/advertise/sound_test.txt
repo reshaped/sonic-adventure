@@ -1,0 +1,8 @@
+datum  sound_test_captions  C  0x00000000  8
+datum  sound_test_list_xs  C  0x00000008  24
+datum  sound_test_box_widths  C  0x00000020  28
+datum  sound_test_english_box_widths  C  0x0000003c  28
+datum  sound_test_item_widths  C  0x00000058  24
+datum  sound_test_window_xs  C  0x00000070  20
+datum  sound_test_column_xs  C  0x00000084  12
+datum  sound_test_task  B  0x00000000  4

@@ -2,7 +2,11 @@
 ; number in R7 and jumps through the vector at SYSCALL. R4 to R6 reach the
 ; service as the caller left them
 
+        .AIF        \&REGION LE \&REGION_JAPAN
         .EXPORT     _kbCfgIni
+        .AELSE
+        .EXPORT     _kbCfgIniRom
+        .AENDI
         .EXPORT     _kbCfgGetIcon
         .EXPORT     _kbCfgGetId
 
@@ -11,10 +15,17 @@ SYSCALL:        .EQU    H'8C0000B0
 
         .SECTION    P,CODE,ALIGN=4
 
+        .AIF        \&REGION LE \&REGION_JAPAN
 ; void kbCfgIni(Sint32 which)
 ; @asm operand: integer-constant, MOV.L at 0x8c11b7d0 loads its service, 0, from
 ; the pool
 _kbCfgIni:
+        .AELSE
+; Sint32 kbCfgIniRom(Sint32 which): the service itself, which kbcfgini.c's kbCfgIni wraps
+; @asm operand: integer-constant, MOV.L at 0x8c10c0d0 loads its service, 0, from
+; the pool
+_kbCfgIniRom:
+        .AENDI
         MOV.L       #0,R7
         MOV.L       #SYSCALL,R0
         MOV.L       @R0,R0

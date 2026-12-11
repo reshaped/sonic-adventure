@@ -20,7 +20,11 @@
 #include "system/task.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT breath_object;
+#else
+extern NJS_OBJECT breath_object[];
+#endif
 
 /* a beam destroys itself once neither the camera nor player 0 is within 7010
  * of it. the range is squared, as placement_try_leave_by takes it */
@@ -146,9 +150,15 @@ static NJS_MODEL breath_flare_model = {
 #include "b_chaos7/breath/breath_flare_model.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT breath_flare_object = {
 #include "b_chaos7/breath/breath_flare_object.inc"
 };
+#else
+static NJS_OBJECT breath_flare_object[1] = {
+#include "b_chaos7/breath/breath_flare_object.inc"
+};
+#endif
 
 /* a cylinder 36 in radius and 600 long, centered on the beam's position. its
  * turn of 90 degrees about z lays its axis along the beam's x */
@@ -189,6 +199,7 @@ static NJS_MATERIAL breath_flare_frame_mats[FLARE_LAST + 1] = {0};
 static NJS_MODEL breath_flare_frame_models[FLARE_LAST + 1] = {0};
 static NJS_OBJECT breath_flare_frame_objects[FLARE_LAST + 1] = {0};
 
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT *breath_flare_frame(int frame)
 {
     if (frame < 0 || frame > FLARE_LAST) {
@@ -205,6 +216,24 @@ static NJS_OBJECT *breath_flare_frame(int frame)
     }
     return &breath_flare_frame_objects[frame];
 }
+#else
+static NJS_OBJECT *breath_flare_frame(int frame)
+{
+    if (frame < 0 || frame > FLARE_LAST) {
+        return breath_flare_object;
+    }
+    if (breath_flare_frame_objects[frame].model == NULL) {
+        breath_flare_frame_mats[frame] = breath_flare_object->model->mats[0];
+        breath_flare_frame_mats[frame].attr_texId = frame + FLARE_TEXTURE;
+        breath_flare_frame_models[frame] = *breath_flare_object->model;
+        breath_flare_frame_models[frame].mats = &breath_flare_frame_mats[frame];
+        breath_flare_frame_objects[frame] = *breath_flare_object;
+        breath_flare_frame_objects[frame].model =
+            &breath_flare_frame_models[frame];
+    }
+    return &breath_flare_frame_objects[frame];
+}
+#endif
 #endif
 
 static void breath_draw(struct task *task)
@@ -219,7 +248,11 @@ static void breath_draw(struct task *task)
         TURN_VIA(njRotateY, work->ang.y, ang);
         TURN_VIA(njRotateZ, work->ang.z, ang);
         njScale(NULL, work->scl.x, work->scl.y, work->scl.z);
+#if REGION <= REGION_JAPAN
         draw_tree(&breath_object);
+#else
+        draw_tree(breath_object);
+#endif
         if (work->flags & BREATH_FLARE) {
             njSetTexture(&chaos7_breath_texlist);
 #ifdef NONMATCHING
@@ -227,6 +260,7 @@ static void breath_draw(struct task *task)
             njTranslate(NULL, -BREATH_TIP, 0.0F, 0.0F);
             draw_tree(breath_flare_frame(VARS(work)->flare_frame));
 #else
+#if REGION <= REGION_JAPAN
             /* @hack spelling: the flare's model read at 4 past the object's
              * address (MOV.L @(4,R3),R2 at 0x0c918076), whose pool word
              * draw_tree's argument shares; as a plain member access, SHC pools
@@ -237,6 +271,13 @@ static void breath_draw(struct task *task)
             njScale(NULL, -1.0F, 1.0F, 1.0F);
             njTranslate(NULL, -BREATH_TIP, 0.0F, 0.0F);
             draw_tree(&breath_flare_object);
+#else
+            breath_flare_object->model->mats[0].attr_texId =
+                VARS(work)->flare_frame + FLARE_TEXTURE;
+            njScale(NULL, -1.0F, 1.0F, 1.0F);
+            njTranslate(NULL, -BREATH_TIP, 0.0F, 0.0F);
+            draw_tree(breath_flare_object);
+#endif
 #endif
         }
         njPopMatrix(1);
@@ -371,10 +412,14 @@ void chaos7_breath_create(NJS_MATRIX *mouth, NJS_POINT3 *target)
     if (task != NULL) {
         collision_init(task, breath_shape, COLLISION_OBJECT, 1,
                        breath_shape_count);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: breath_object reached through its address, which
          * leaves R0 to the load of mouth (MOV.L @(4,R15),R0 at 0x0c918558);
          * without it, the load takes R3, and 2 of 37 words differ */
         (&breath_object)->evalflags &= ~BREATH_EVAL_BIT;
+#else
+        breath_object->evalflags &= ~BREATH_EVAL_BIT;
+#endif
         work = task->work;
         VARS(work)->mouth = mouth;
         VARS(work)->target = target;

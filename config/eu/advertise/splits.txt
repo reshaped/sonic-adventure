@@ -1,0 +1,129 @@
+# Europe 1.003's addresses, carried over from Japan 1.007's rows by way of US 1.005's; the comments quote Japan's
+# ADVERTISE.PRS, the menus
+#
+# section  start       end
+DHEAD      0x8c900000  0x8c900020  # advertise_entries, the table main.c calls through
+P          0x8c900020  0x8c90e9c0
+C          0x8c90e9c0  0x8c911b2c
+D          0x8c911b2c  0x8c960ad8
+B          0x8c960ad8  0x8c9e4634  # zeroed, and stored in the file
+DEND       0x8c9e4634  0x8c9e4648  # two words: B's start and the file's end
+#
+# source                              section  start       end
+# main.c reads the table's three entries, through struct advertise, and nothing points past them; the 20 zero bytes after it end where P starts on 32, as SUMMARY's 28 after its nine do. the bytes don't say whether they are the linker's fill, as the fill rule takes them, unread entries of this object, or data of another object nothing names
+modules/advertise/advertise.c          DHEAD    0x8c900000  0x8c90000c
+modules/advertise/advertise.c          P        0x8c900020  0x8c900200
+modules/advertise/bitmap_test.c        P        0x8c900200  0x8c900420
+modules/advertise/bitmap_test.c        C        0x8c90e9c0  0x8c90e9c7
+modules/advertise/bitmap_test.c        D        0x8c911b2c  0x8c911b3c
+modules/advertise/back.c               P        0x8c900420  0x8c900480
+modules/advertise/back.c               D        0x8c911b3c  0x8c911b6e
+modules/advertise/draw.c               P        0x8c900480  0x8c900cc0
+modules/advertise/draw.c               C        0x8c90e9c8  0x8c90e9f5
+modules/advertise/emblems.c            P        0x8c900cc0  0x8c900d40
+modules/advertise/buttons.c            P        0x8c900d40  0x8c900da0
+modules/advertise/sound_config.c       P        0x8c900da0  0x8c900f00
+modules/advertise/sound_config.c       B        0x8c960ad8  0x8c960ae4
+modules/advertise/trial.c              P        0x8c900f00  0x8c9013e0
+modules/advertise/trial.c              C        0x8c90e9f8  0x8c90eb54
+modules/advertise/trial.c              B        0x8c960ae4  0x8c960ae6
+modules/advertise/wheel.c              P        0x8c9013e0  0x8c901440
+modules/advertise/screen.c             P        0x8c901440  0x8c901800
+modules/advertise/screen.c             C        0x8c90eb54  0x8c90ed14
+modules/advertise/screen.c             D        0x8c940ddc  0x8c940e58
+modules/advertise/screen.c             B        0x8c960ae8  0x8c960aec
+modules/advertise/sound.c              P        0x8c901800  0x8c901a80
+modules/advertise/sound.c              C        0x8c90ed14  0x8c90ee94
+modules/advertise/sound.c              B        0x8c960aec  0x8c960af4
+modules/advertise/records.c            P        0x8c901a80  0x8c902180
+modules/advertise/records.c            C        0x8c90ee94  0x8c90ee9a
+modules/advertise/textures.c           P        0x8c902180  0x8c902460
+modules/advertise/textures.c           C        0x8c90ee9c  0x8c90f3e9
+modules/advertise/textures.c           D        0x8c940e58  0x8c94215c
+modules/advertise/textures.c           B        0x8c960af4  0x8c960b00
+modules/advertise/card.c               P        0x8c902460  0x8c9026e0
+modules/advertise/card.c               C        0x8c90f3ec  0x8c90f489
+modules/advertise/card.c               D        0x8c94215c  0x8c942180
+modules/advertise/card.c               B        0x8c960b00  0x8c960d64
+modules/advertise/preview.c            P        0x8c9026e0  0x8c9031a0
+modules/advertise/preview.c            C        0x8c91006c  0x8c9101a5
+modules/advertise/preview.c            D        0x8c942180  0x8c942268
+modules/advertise/file_select.c        D        0x8c942268  0x8c94226c
+modules/advertise/preview.c            B        0x8c960d64  0x8c960dc0
+modules/advertise/character_select.c   P        0x8c9031a0  0x8c903f20
+modules/advertise/character_select.c   C        0x8c9101a8  0x8c9101c4
+modules/advertise/character_select.c   B        0x8c960dc0  0x8c960dc4
+modules/advertise/menus.c              P        0x8c903f20  0x8c904000
+modules/advertise/menus.c              C        0x8c9101c4  0x8c910824
+modules/advertise/game_bug.c           P        0x8c904000  0x8c904260
+modules/advertise/game_bug.c           C        0x8c910824  0x8c91082d
+modules/advertise/game_bug.c           B        0x8c960dc4  0x8c960dc8
+modules/advertise/file_select.c        P        0x8c904260  0x8c905580
+modules/advertise/file_select.c        C        0x8c910830  0x8c910878
+modules/advertise/file_select.c        B        0x8c960dc8  0x8c960dcc
+modules/advertise/mini_game_select.c   P        0x8c905580  0x8c9064c0
+modules/advertise/mini_game_select.c   C        0x8c910878  0x8c91087b
+modules/advertise/mini_game_select.c   B        0x8c960dcc  0x8c960dd0
+modules/advertise/voice_save.c         P        0x8c9064c0  0x8c906760
+modules/advertise/voice_save.c         C        0x8c910b44  0x8c910e8f
+modules/advertise/voice_save.c         D        0x8c9439d8  0x8c945ea4
+modules/advertise/voice_save.c         B        0x8c960dd0  0x8c9645d0
+modules/advertise/options.c            P        0x8c906760  0x8c907ac0
+modules/advertise/options.c            C        0x8c910e90  0x8c911152
+modules/advertise/options.c            B        0x8c9645d0  0x8c9645d4
+modules/advertise/story_progress.c     P        0x8c907ac0  0x8c907b60
+modules/advertise/story_progress.c     C        0x8c911154  0x8c911510
+modules/advertise/sound_test.c         P        0x8c907b60  0x8c908b20
+modules/advertise/sound_test.c         C        0x8c911510  0x8c9115ac
+modules/advertise/sound_test.c         B        0x8c9645d4  0x8c9645d8
+modules/advertise/card_screen.c        P        0x8c908b20  0x8c909540
+modules/advertise/card_screen.c        C        0x8c9115ac  0x8c91169e
+modules/advertise/card_screen.c        D        0x8c945ecc  0x8c95e6d8
+modules/advertise/card_screen.c        B        0x8c9645d8  0x8c9645dc
+modules/advertise/mode_select.c        P        0x8c909540  0x8c909c60
+modules/advertise/mode_select.c        C        0x8c9116a0  0x8c9116b4
+modules/advertise/mode_select.c        B        0x8c9645dc  0x8c9645e0
+modules/advertise/trial_stage_select.c P        0x8c909c60  0x8c90ab20
+modules/advertise/trial_stage_select.c C        0x8c9116b4  0x8c9116bc
+modules/advertise/trial_stage_select.c B        0x8c9645e0  0x8c9645e4
+modules/advertise/drive_select.c       P        0x8c90ab20  0x8c90bb00
+modules/advertise/drive_select.c       C        0x8c9116bc  0x8c911aa3
+modules/advertise/drive_select.c       D        0x8c95e6e8  0x8c95e774
+modules/advertise/drive_select.c       B        0x8c9645e4  0x8c9645e8
+modules/advertise/font.c               P        0x8c90bb00  0x8c90bdec
+modules/advertise/font.c               C        0x8c911aa4  0x8c911aba
+modules/advertise/font.c               D        0x8c95e774  0x8c95e8ec
+modules/advertise/font.c               B        0x8c9645e8  0x8c964614
+# dialog_pixels_size starts on 32 at 0x8c90b860 with no fill; split there, the code builds the same
+modules/advertise/dialog.c             P        0x8c90be00  0x8c90c280
+modules/advertise/emblem_view.c        P        0x8c90c280  0x8c90cd80
+modules/advertise/internet_demo.c      P        0x8c90cd80  0x8c90dfa0
+modules/advertise/tv_setting.c         P        0x8c90dfa0  0x8c90e9c0
+modules/advertise/dialog.c             C        0x8c911abc  0x8c911b29
+modules/advertise/dialog.c             D        0x8c95e8ec  0x8c95e920
+modules/advertise/dialog.c             B        0x8c964614  0x8c9e4634
+# the position keys of the first node of the motion sonic_chosen_action plays, whose motion data, at 0x8c914ed0 in the generated row, names them and gives their count. the motion's data, the motion and the action follow in the generated row, and preview.c's data names the action. they start on 8, 6 bytes past back.c's data, which ends 2 past 8, and 4 bytes past where back.c's next item would start on 4. nothing points into the 6 bytes. they are the linker's fill, as the fill rule takes them, or back.c's padding and a last word of its object nothing reads, and either builds the same. the angle keys of the motion's second node start on 8 straight after them, at 0x8c90e500, with no fill, where one file or two build the same, so the bytes don't say how far their object runs. the generated data from there, to the motion's data, the motion and the action, may be its, and that data names them. preview.c's data lies past textures.c's, so it can't hold them. the object is one of data alone, that of the generated data after it, back.c's, were the 6 bytes before them its padding and a word of its, though its code doesn't read them, or that of draw.c, emblems.c, buttons.c, sound_config.c, trial.c or wheel.c, which link between with no row in D, though their code doesn't read them
+modules/advertise/dat_8c90e0f0.c       D        0x8c911b70  0x8c911f80
+# the sound test's 40 banks, each a table of groups of sound numbers and the driver bank each group plays from, one more bank that nothing names at 0x8c93f650, and sound_test_bank_files and sound_test_banks, which sound_test.c reads. the files' names in C are the files table's strings. each item starts off 8 straight after the one before, or on 8 where the item before ends, or on 4 where a group table or bank follows numbers that end off 4, so the run tiles as one compilation lays it out. one file or several build the same at each on-8 seam, and the pointers between the items are consistent with one object. sound_test.c's data, in C, lies past voice_save.c's, so it can't hold them. the numbers start on 8 straight after preview.c's data. voice_save.c's starts on 8 4 bytes past the banks table, where this object's next item would start on 4. the 4 bytes are the linker's fill, as the fill rule takes them, or a last word of this object nothing reads. the names start on 8, 4 bytes past where mini_game_select.c's next string would start on 4, which is consistent with separate objects. voice_save.c's constants start on 8 4 bytes past the last, which ends where this object's next string would start on 4. those 4 bytes are the linker's fill, as the rule takes them, or a constant of this object nothing reads. the object is one of data alone or, were the 4 zero bytes before the names an empty string of its own, mini_game_select.c's, which can link between in D. character_select.c, menus.c, game_bug.c and file_select.c can too, but not in C
+modules/advertise/sound_test_banks.c   D        0x8c94226c  0x8c9439d8
+modules/advertise/options.c            D        0x8c945ea4  0x8c945ecc
+modules/advertise/mode_select.c        D        0x8c95e6d8  0x8c95e6e8
+modules/advertise/sound_test_banks.c   C        0x8c91087c  0x8c910b42
+# last_story_object, which preview.c draws. it starts on 8 straight after its model, generated, where one file or two build the same. the bytes don't say whether the model shares its object. preview.c's data lies past textures.c's, so it can't hold it. screen.c's data starts on 8 4 bytes past it, where this object's next item would start on 4. the 4 bytes are the linker's fill, as the fill rule takes them, or a last word of this object nothing reads, which builds the same. it is an object of data alone, its model's, that of draw.c, emblems.c, buttons.c, sound_config.c, trial.c or wheel.c, which link between with no row in D, though their code doesn't read it, or screen.c's, were the 4 bytes after it a word of screen.c's
+modules/advertise/last_story.c         D        0x8c940da8  0x8c940ddc
+# the sound test's music, which sound_test.c reads: each kind's tracks, a title and a music number, written with texts and values, the lists, a body, and the titles. a literal is its own file's, so the tracks and titles are one object's constants. the tracks start on 8 where card.c's next string would start on 4, so the bytes don't part them there, and the fill rule verifies the 3 bytes. preview.c's constants start on 8 7 bytes past the last title, 4 past where this object's next string would start on 4, which is consistent with separate objects, and the rule verifies the 7 bytes. sound_test.c's constants lie past voice_save.c's, so it can't hold them; the object is card.c's, though its code doesn't read them, or one of data alone
+modules/advertise/sound_test_music.c   C        0x8c90f48c  0x8c910069
+# DEND, which the link puts last, past B, which the file stores: B's start and DEND's end, the module's end, as the link of the whole image puts them and tools/images.py gives them, the second of which card.c reads as advertise_module_end. SHC computes no section's bounds, so DEND is assembly, an object of its own
+modules/advertise/bounds.src           DEND     0x8c9e4634  0x8c9e463c
+modules/advertise/emblem_view.c        DEND     0x8c9e463c  0x8c9e4640
+modules/advertise/internet_demo.c      DEND     0x8c9e4640  0x8c9e4644
+modules/advertise/tv_setting.c         DEND     0x8c9e4644  0x8c9e4648
+#
+# generated data ranges
+# from the angle keys of the second node of the motion sonic_chosen_action plays, which start on 8 straight after dat_8c90e0f0.c's position keys
+gen/advertise/d_8c911f80.c             D        0x8c911f80  0x8c940da8
+#
+# retarget: sources US links that no Japan row places
+modules/advertise/emblem_view.c        D        0x8c95e920  0x8c95fa30
+modules/advertise/internet_demo.c      D        0x8c95fa30  0x8c960a14
+modules/advertise/tv_setting.c         D        0x8c960a14  0x8c960ad8

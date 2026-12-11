@@ -42,7 +42,11 @@
 #define TEXT_27_LENGTH 9
 #include "b_chaos7/damage/text.inc"
 
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT ray_ripple_object;
+#else
+extern NJS_OBJECT ray_ripple_object[];
+#endif
 
 /* a burst plays chaos7_damage_texlist's first BURST_FRAMES textures,
  * c7_damage01 to c7_damage16. a splash plays the SPLASH_FRAMES textures from
@@ -162,15 +166,27 @@ NJS_TEXLIST chaos7_damage_texlist = {
 #include "b_chaos7/damage/chaos7_damage_texlist.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXANIM burst_frame = {
 #include "b_chaos7/damage/burst_frame.inc"
 };
+#else
+static NJS_TEXANIM burst_frame[1] = {
+#include "b_chaos7/damage/burst_frame.inc"
+};
+#endif
 static NJS_SPRITE burst_sprite = {
 #include "b_chaos7/damage/burst_sprite.inc"
 };
+#if REGION <= REGION_JAPAN
 static NJS_TEXANIM drop_frame = {
 #include "b_chaos7/damage/drop_frame.inc"
 };
+#else
+static NJS_TEXANIM drop_frame[1] = {
+#include "b_chaos7/damage/drop_frame.inc"
+};
+#endif
 static NJS_SPRITE drop_sprite = {
 #include "b_chaos7/damage/drop_sprite.inc"
 };
@@ -183,9 +199,15 @@ static NJS_ARGB drop_color = {1.0F, 1.0F, 1.0F, 1.0F};
 /* a burst's offset from the bursts' task, before its random turn */
 static NJS_VECTOR burst_unturned = {0.0F, 0.0F, 0.0F};
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXANIM mist_frame = {
 #include "b_chaos7/damage/mist_frame.inc"
 };
+#else
+static NJS_TEXANIM mist_frame[1] = {
+#include "b_chaos7/damage/mist_frame.inc"
+};
+#endif
 static NJS_SPRITE mist_sprite = {
 #include "b_chaos7/damage/mist_sprite.inc"
 };
@@ -239,10 +261,14 @@ static void damage_burst_draw(struct task *task)
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: burst_frame's texid stored at 16 past its address
          * (MOV.W R0,@(16,R3) at 0x0c919ecc); without it, SHC pools texid's
          * own address, and 9 of 51 words differ */
         (&burst_frame)->texid = BURST(work)->frame;
+#else
+        burst_frame->texid = BURST(work)->frame;
+#endif
         njDrawSprite3D(&burst_sprite, 0, NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
         njPopMatrix(1);
         njFogEnable();
@@ -284,10 +310,14 @@ static void damage_drop_draw(struct task *task)
         njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: drop_frame's texid stored at 16 past its address
          * (MOV.W R0,@(16,R3) at 0x0c919f64); without it, SHC pools texid's
          * own address, and 1 of 55 words and 1 pool word differ */
         (&drop_frame)->texid = DROP(work)->counts.each.frame + SPLASH_FIRST;
+#else
+        drop_frame->texid = DROP(work)->counts.each.frame + SPLASH_FIRST;
+#endif
         sprite = &drop_sprite;
         sprite->sx = sprite->sy = work->scl.x;
         njDrawSprite3D(sprite, 0, NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
@@ -414,10 +444,14 @@ static void damage_mist_draw(struct task *task)
     njTranslateV(NULL, &work->pos);
     sprite = &mist_sprite;
     sprite->sx = sprite->sy = work->scl.x;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: mist_frame's texid stored at 16 past its address
      * (MOV.W R0,@(16,R3) at 0x0c91a2ae); without it, SHC pools texid's own
      * address, and 1 of 78 words and 1 pool word differ */
     (&mist_frame)->texid = MIST(work)->texture.low;
+#else
+    mist_frame->texid = MIST(work)->texture.low;
+#endif
     njDrawSprite3D(sprite, 0,
                    NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
     njPopMatrix(1);
@@ -514,12 +548,18 @@ static void damage_ripple_draw(struct task *task)
         njRotateZ(NULL, NJM_DEG_ANG(180));
         njScale(NULL, RIPPLE_SCALE, RIPPLE_SCALE, RIPPLE_SCALE);
         njSetTexture(&chaos7_breath_texlist);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the ripple's model read at 4 past the object's
          * address (MOV.L @(4,R3),R2 at 0x0c91a6dc), which draw_tree takes from
          * R3 too; as ray_ripple_object.model, 13 of 82 words differ */
         (&ray_ripple_object)->model->mats->attr_texId =
             (int)BURST(work)->frame + RIPPLE_FIRST;
         draw_tree(&ray_ripple_object);
+#else
+        ray_ripple_object->model->mats->attr_texId =
+            (int)BURST(work)->frame + RIPPLE_FIRST;
+        draw_tree(ray_ripple_object);
+#endif
         njPopMatrix(1);
         njFogEnable();
     }

@@ -70,7 +70,9 @@ static void loop_draw(struct task *task)
 {
     struct task_work *work = task->work;
     Angle angle;
+#if REGION <= REGION_JAPAN
     int i;
+#endif
     Angle phase;
     Float x;
     Float y;
@@ -86,6 +88,7 @@ static void loop_draw(struct task *task)
     TURN_VIA(njRotateZ, work->ang.z, angle);
     TURN_VIA(njRotateX, work->ang.x, angle);
     TURN_VIA(njRotateY, work->ang.y, angle);
+#if REGION <= REGION_JAPAN
     for (i = 0, phase = 0; i < SPRITES; i++, phase += 0x10000 / SPRITES) {
         x = njSin(phase) * VARS(work)->radius;
         y = njCos(phase) * VARS(work)->radius;
@@ -95,6 +98,21 @@ static void loop_draw(struct task *task)
         njDrawSprite3D(&loop_sprite, work->mode,
                        NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     }
+#else
+    /* @hack spelling: the += written out, which has SHC 5.1 put the address
+     * MOV.L loads at 0x0c9089c0 in R12 and phase in R14 (MOV #0,R14 at
+     * 0x0c9089c2), as the image does; with +=, they trade and 15 of 149 words
+     * differ */
+    for (phase = 0; phase < 0x10000; phase = phase + (0x10000 / SPRITES)) {
+        x = njSin(phase) * VARS(work)->radius;
+        y = njCos(phase) * VARS(work)->radius;
+        loop_sprite.p.x = x;
+        loop_sprite.p.y = y;
+        loop_sprite.p.z = 0.0F;
+        njDrawSprite3D(&loop_sprite, work->mode,
+                       NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
+    }
+#endif
     njPopMatrix(1);
     njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
     njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_ONE);

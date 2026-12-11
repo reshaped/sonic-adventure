@@ -76,7 +76,8 @@ import sys
 from pathlib import Path
 
 from csource import blanked, bodies, compiled, inline_sites, parse, pragma, regions, spans
-from tool import content, fail, save
+from regions import viewed
+from tool import fail, save
 
 # a .SECTION statement, after any label. Group 1 is the section's kind,
 # where the statement gives CODE or DATA. A statement is a piece's line as
@@ -221,7 +222,7 @@ def main(argv):
         fail(*problems)
     # latin-1 maps each byte to one character and back, so OUT and TEXT keep SOURCE's bytes, Shift JIS comments
     # included
-    c, assembly = split(args.source, content(args.source).decode('latin-1'), included)
+    c, assembly = split(args.source, viewed(args.source, 'latin-1'), included)
     save(args.text, ''.join(f'{line}\n' for line in assembly).encode('latin-1'))
     save(args.out, ''.join(f'{line}\n' for line in c).encode('latin-1'))
 

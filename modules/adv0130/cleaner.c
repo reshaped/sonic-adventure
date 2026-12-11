@@ -232,6 +232,7 @@ static void cleaner_set_mode(struct task *task, int mode, int count)
 
 /* drive the cleaner CLEANER_SPEED along its round, facing the way it goes.
  * it stops to scrub once work->timer runs down */
+#if REGION <= REGION_JAPAN
 static void cleaner_go(struct task *task)
 {
     struct task_work *work = task->work;
@@ -308,6 +309,98 @@ static void cleaner_go(struct task *task)
         cleaner_set_mode(task, CLEANER_SCRUB, CLEANER_SCRUBS);
     }
 }
+#else
+static void cleaner_go(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct cleaner_round *round = VARS(work)->round;
+    Float length = cleaner_part_length(task);
+    Float x;
+    Float z;
+    Float sin;
+    int ang;
+
+    VARS(work)->along += CLEANER_SPEED;
+    while (VARS(work)->along >= length) {
+        VARS(work)->along -= length;
+        PART(work) = (PART(work) + 1) & 7;
+        length = cleaner_part_length(task);
+    }
+    switch (PART(work)) {
+    case 0:
+        ang = 0;
+        x = 0.0F;
+        z = VARS(work)->along;
+        break;
+    case 1:
+        ang = (Angle)(VARS(work)->along * 16384.0F / length);
+        x = round->radius * (njCos(ang) - 1.0F);
+        z = round->length + (round->radius * njSin(ang));
+        break;
+    case 2:
+        x = -round->radius - VARS(work)->along;
+        z = round->length + round->radius;
+        ang = 0x4000;
+        break;
+    case 3:
+        ang = (Angle)(((VARS(work)->along / length) + 1.0F) * 16384.0F);
+        x = -round->width + (round->radius * (njCos(ang) - 1.0F));
+        z = round->length + (round->radius * njSin(ang));
+        break;
+    case 4:
+        x = -round->width - (2.0F * round->radius);
+        /* @hack redundant: a never-run call, which with the never-run store
+         * below puts the MOVA of 16384.0F after the loop at 0x0c926790;
+         * without it, 2 of 283 words differ */
+        if (0) {
+            cleaner_set_mode(task, CLEANER_SCRUB, CLEANER_SCRUBS);
+        }
+        z = round->length - VARS(work)->along;
+        ang = 0x8000;
+        /* @hack redundant: a never-run store, for the MOVA as above; without
+         * it, 2 of 283 words differ */
+        if (0) {
+            ang = 0;
+        }
+        break;
+    case 5:
+        ang = (Angle)(((VARS(work)->along / length) + 2.0F) * 16384.0F);
+        x = -round->width + (round->radius * (njCos(ang) - 1.0F));
+        z = round->radius * njSin(ang);
+        break;
+    case 6:
+        x = -round->width - round->radius + VARS(work)->along;
+        z = -round->radius;
+        ang = 0xc000;
+        break;
+    case 7:
+        ang = (Angle)(((VARS(work)->along / length) + 3.0F) * 16384.0F);
+        /* @bug logic: of the four corners, part 7's alone truncates x
+         * toward 0, to a whole number (FTRC and FLOAT at 0x0c926dfa and
+         * 0x0c926e00). on it, the cleaner's place across the round moves a
+         * whole unit at a time */
+        x = (int)(round->radius * (njCos(ang) - 1.0F));
+        z = round->radius * njSin(ang);
+        break;
+    default:
+        ang = 0;
+        z = 0.0F;
+        x = 0.0F;
+        break;
+    }
+    /* @hack spelling: the cosine kept in length, which keeps &njSin in R9
+     * and &njCos in R10 (MOV.L @(..,PC),R9 at 0x0c92679c); with a cos of its
+     * own, the two trade and 8 of 283 words differ */
+    length = njCos(round->ang);
+    sin = njSin(round->ang);
+    work->pos.z = round->z + (z * length) - (x * sin);
+    work->pos.x = round->x + (x * length) + (z * sin);
+    work->ang.y = round->ang - ang;
+    if (--TASK_TIMER(work) == 0) {
+        cleaner_set_mode(task, CLEANER_SCRUB, CLEANER_SCRUBS);
+    }
+}
+#endif
 
 static void cleaner_scrub(struct task *task)
 {

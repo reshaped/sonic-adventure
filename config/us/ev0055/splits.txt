@@ -1,0 +1,30 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0055.PRS, Tikal's light finds Tails and Froggy
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb80d80
+C          0x0cb80d80  0x0cb80de4
+D          0x0cb80de4  0x0cb8a49c
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0055/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0055/script.c                 P        0x0cb80020  0x0cb80540
+events/ev0055/script.c                 C        0x0cb80d80  0x0cb80da1
+events/ev0055/script.c                 D        0x0cb80de4  0x0cb82ab4
+events/shared/white.c                  P        0x0cb80540  0x0cb80800
+events/shared/white.c                  D        0x0cb8a48c  0x0cb8a490
+events/shared/sound.c                  P        0x0cb80800  0x0cb80c20
+events/shared/sound.c                  D        0x0cb8a490  0x0cb8a49c
+events/shared/light.c                  P        0x0cb80c20  0x0cb80d80
+# the names its table points at, its object's constants. they start on 8 after script.c's constants, 4 bytes past where script.c's next string would start on 4, as another object's would. in D, only generated data lies between script.c's and this object's table, so D leaves that seam open too. the object is the same in the 6 events that link it, and in 5 of them other bytes come before its names, such as EV00BB, so its constants start here. script.c links in none of the others, so its object can't hold them
+events/shared/froggy_textures.c        C        0x0cb80da4  0x0cb80de4
+# the names of the textures the script's FROG texlist lists, for the frog model its actions draw. it meets an action at 0x0cb86840 on 8 with no fill: one file or two build the same, so it is an object's of data alone, as built, or that of the object holding the action before it, were the table that object's too. its bytes are the same in EV00B7, EV00BB, EV00DF, EV00E0 and EV00E3 but for the words that point at its names. the words before it differ in each of those events, while it and the 7,960 bytes from it match, which is consistent with an object that starts here. ev0055_frog_texlist meets it on 8 with no fill at 0x0cb868a8: one file or two build the same, and its pointer at the table is consistent with one object, not proof: the object holding the texlist could hold the table instead. the texlist, in the generated row after the table, names it through symbols.txt
+events/shared/froggy_textures.c        D        0x0cb8699c  0x0cb869fc
+#
+# generated data ranges
+gen/ev0055/d_0cb82ab4.c                D        0x0cb82ab4  0x0cb8699c
+gen/ev0055/d_0cb869fc.c                D        0x0cb869fc  0x0cb8a48c

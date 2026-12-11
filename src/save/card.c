@@ -21,6 +21,7 @@
 #include "system/task.h"
 #include "system/timer.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 15
 #define TEXT_2_LENGTH 30
 #define TEXT_3_LENGTH 12
@@ -31,15 +32,36 @@
 #define TEXT_8_LENGTH 32
 #define TEXT_9_LENGTH 9
 #define TEXT_10_LENGTH 32
+#else
+#define TEXT_1_LENGTH 14
+#define TEXT_2_LENGTH 32
+#define TEXT_3_LENGTH 11
+#define TEXT_4_LENGTH 29
+#define TEXT_5_LENGTH 11
+#define TEXT_6_LENGTH 29
+#define TEXT_7_LENGTH 9
+#define TEXT_8_LENGTH 32
+#define TEXT_9_LENGTH 12
+#define TEXT_10_LENGTH 30
+#endif
 #define TEXT_11_LENGTH 12
 #define TEXT_12_LENGTH 30
 #define TEXT_13_LENGTH 28
 #define TEXT_14_LENGTH 24
 #define TEXT_15_LENGTH 16
+#if REGION > REGION_JAPAN
+/* blanked in US: its length of nulls */
+#endif
 #define TEXT_16_LENGTH 16
 #define TEXT_17_LENGTH 16
 #define TEXT_18_LENGTH 15
 #define TEXT_19_LENGTH 15
+#if REGION > REGION_JAPAN
+/* the save file's name, where a function copies it */
+#define TEXT_20_LENGTH 12
+#define TEXT_21_LENGTH 12
+#define TEXT_22_LENGTH 12
+#endif
 #include "save/card/text.inc"
 
 /* buStat's BUD_STAT_BUSY and buCalcBackupFileSize's BUD_ERR_INVALID_PARAM,
@@ -270,6 +292,7 @@ static int palette_change_wait;
 /* TRUE while start is held to mark a run, as the last pass saw it */
 static Bool palette_marking;
 
+#if REGION <= REGION_JAPAN
 /* the ball the free editor draws at the player, and at each source within
  * SHOWN_RANGE of the player */
 static NJS_MATERIAL source_materials[1] = {
@@ -299,6 +322,12 @@ static NJS_MODEL source_model = {
 static NJS_OBJECT source_object = {
 #include "save/card/source_object.inc"
 };
+#else
+/* Japan's data holds the ball the free editor draws at the player, and at
+ * each source within SHOWN_RANGE of the player (source_materials ..
+ * source_object). US 1.005 draws nothing for the editor, and its data has
+ * no ball: save_icon follows strt2.c's data, 4 bytes on (0x8c160608) */
+#endif
 
 /* the saves' file's icon: two frames, 32 by 32, of 4-bit pixels */
 static Uint8 save_icon[1024] = {
@@ -351,7 +380,13 @@ int card_saving = 0;
 /* the missing-card notice's state, and TRUE while it may go up */
 static enum card_notice card_notice = NOTICE_NONE;
 static Bool card_notice_on = TRUE;
+#if REGION <= REGION_JAPAN
 static char save_file_name[16] = "SONICADV_SYS";
+#else
+static char save_file_name[16] = {
+#include "save/card/save_file_name.inc"
+};
+#endif
 /* the palette editor's palette, its cursor's entry, and its column.
  * column 0 holds the base colors, and 1 the offset colors, which the
  * editor labels SPEC */
@@ -659,7 +694,11 @@ int card_newest_download(int drive)
 Bool save_file_exists(void)
 {
     Bool exists;
+#if REGION <= REGION_JAPAN
     char name[16] = "SONICADV_SYS";
+#else
+    char name[16] = TEXT_20;
+#endif
 
     if (save_disabled) {
         return FALSE;
@@ -837,7 +876,11 @@ int save_read(void)
     /* time and header go unused, here and in the readers below, but the
      * image's frames keep room for them */
     BUS_TIME time;
+#if REGION <= REGION_JAPAN
     char name[16] = "SONICADV_SYS";
+#else
+    char name[16] = TEXT_21;
+#endif
     BUS_BACKUPFILEHEADER header;
     char *from;
     char *to;
@@ -879,7 +922,11 @@ struct save *save_peek(void)
 {
     Sint32 blocks;
     BUS_TIME time;
+#if REGION <= REGION_JAPAN
     char name[16] = "SONICADV_SYS";
+#else
+    char name[16] = TEXT_22;
+#endif
     BUS_BACKUPFILEHEADER header;
     char *from;
     int differs;
@@ -943,9 +990,15 @@ int save_write_file(char *name, int size, int kind)
         strcpy(header.btr_comment, TEXT_12);
         break;
     }
+#if REGION <= REGION_JAPAN
     /* the game's name and 000, whose last digit becomes the digit 3 + kind */
     strcpy((char *)header.game_name, TEXT_16);
     header.game_name[15] = kind + '3';
+#else
+    /* the game's name and 000, whose last digit becomes a letter: T + kind */
+    strcpy((char *)header.game_name, TEXT_16);
+    header.game_name[15] = kind + 'T';
+#endif
     header.icon_palette = card_palettes[kind];
     header.icon_data = card_icons[kind];
     header.icon_num = card_icon_frames[kind];
@@ -1389,6 +1442,7 @@ static int card_read_work(char *name)
     return blocks * BLOCK_SIZE;
 }
 
+#if REGION <= REGION_JAPAN
 void light_load_act(void)
 {
     NJS_VECTOR dir;
@@ -1481,7 +1535,97 @@ void light_load_act(void)
     njSetLightDirection(&light_main, light_world_dir.x, light_world_dir.y,
                         light_world_dir.z);
 }
+#else
+void light_load_act(void)
+{
+    NJS_VECTOR dir;
+    int stage;
+    int act;
+    int palettes;
+    int sources;
+    int i;
+    int j;
+    int bank;
+    Uint16 stage_act;
 
+    light_editor_mode = EDIT_OFF;
+    stage_act = stage_get_stage_act();
+    act = (Uint8)stage_act;
+    stage = (stage_act & STAGE_MASK) >> 8;
+    palettes = -1;
+    sources = -1;
+    pdGetPeripheral(PDD_PORT_A0);
+    if (buIsReady(save_drive) != 0) {
+        sources = light_read_card_sources(stage, act);
+        palettes = light_read_card_palettes(stage, act);
+    }
+    if (sources != 0 || palettes != 0) {
+        for (i = 0; i < LIGHT_SOURCES; i++) {
+            light_sources[i].used = FALSE;
+        }
+        source_list_count = 0;
+        source_range = 20.0F;
+        source_rate = 1.0F;
+        source_r = source_g = source_b = 1.0F;
+        light_ry = 0;
+        light_rz = 0;
+        light_r = light_g = light_b = 1.0F;
+        light_specular = 0.8F;
+        light_diffuse = 1.0F;
+        light_ambient = 0.25F;
+        /* each entry's base color white, and its offset color black */
+        for (bank = 0; bank < EDIT_PALETTES; bank++) {
+            for (j = 0; j < DRAW_PALETTE_ENTRIES * 2; j += 2) {
+                draw_palettes[bank][j] = 0xffffffff;
+                draw_palettes[bank][j + 1] = 0xff000000;
+            }
+        }
+        light_read_disc_sources(stage, act);
+        light_read_disc_palettes(stage, act);
+    }
+    light_down.x = 0.0F;
+    light_down.y = -1.0F;
+    light_down.z = 0.0F;
+    njPushMatrix(NULL);
+    njUnitMatrix(NULL);
+    /* @hack type: light_ry and light_rz tested as Uint32s, which read each
+     * again for its turn; tested as Angles, the address is loaded twice and
+     * 16 of 268 words differ */
+    /* @hack redundant: an empty loop that never runs. Its jump takes R3, so
+     * the test loads light_ry's address into R2 and the value into R3
+     * (0x8c01236a, 0x8c01236c) and the call reuses the address
+     * (0x8c012374); without it, 22 of 368 words differ */
+    while (0) {
+    }
+    if (*(Uint32 *)&light_ry != 0) {
+        njRotateY(NULL, light_ry);
+    }
+    if (*(Uint32 *)&light_rz != 0) {
+        njRotateZ(NULL, light_rz);
+    } else {
+        /* @hack redundant: an empty else, which keeps the address in R2
+         * for the call (0x8c012384); without it, 10 of 368 words differ */
+    }
+    njCalcVector(NULL, &light_down, &light_world_dir);
+    njPopMatrix(1);
+    njPushMatrix(NULL);
+    njCalcVector(NULL, &light_world_dir, &dir);
+    njPopMatrix(1);
+    draw_set_light(dir.x, dir.y, dir.z);
+    njSetEasyLight(dir.x, dir.y, dir.z);
+    njSetEasyLightIntensity(light_diffuse, (light_ambient + 0.1F) * 1.44F);
+    njSetEasyLightColor(light_r, light_g, light_b);
+    njCreateLight(&light_main, NJD_PHONG_DIR);
+    njSetLightIntensity(&light_main, light_specular, light_diffuse,
+                        light_ambient);
+    njSetLightColor(&light_main, light_r, light_g, light_b);
+    njSetLightAngle(&light_main, LIGHT_INNER, LIGHT_OUTER);
+    njSetLightDirection(&light_main, light_world_dir.x, light_world_dir.y,
+                        light_world_dir.z);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* @hack type: a source's offset cut to a Sint16, which keeps the image's
  * EXTS.W before each source's address in light_editor_step's unreached
  * presses (0x8c012dc4, 0x8c012de4); subscripted, 96 of 961 words differ */
@@ -1489,10 +1633,12 @@ void light_load_act(void)
     ((struct light_source *)((char *)(sources) +                               \
                              (Sint16)((i) * sizeof(struct light_source))))
 
+#endif
 /* a pass of the light editor. it makes the six palettes opaque, deletes
  * the Ninja lights of the sources in use, and shows the mode's heading and
  * settings. it reads no pad, so each setting moves by 0. the code that took
  * presses stands in if (0) blocks, which never run */
+#if REGION <= REGION_JAPAN
 static void light_editor_step(void)
 {
     int i;
@@ -1947,6 +2093,484 @@ static void light_editor_step(void)
         }
     }
 }
+#else
+static void light_editor_step(void)
+{
+    int i;
+    int j;
+    Uint16 stage_act;
+    NJS_POINT3 pos;
+    BUS_DISKINFO info;
+    char file[16];
+    Float step;
+    Sint16 act;
+    Sint16 stage;
+    int row;
+    int rows;
+    Sint32 found;
+    Float least;
+    Float distance;
+    char *letter;
+    char *form;
+
+    for (i = 0; i < EDIT_PALETTES; i++) {
+        for (j = 0; j < DRAW_PALETTE_ENTRIES * 2; j++) {
+            draw_palettes[i][j] = draw_palettes[i][j] | 0xff000000;
+        }
+    }
+    light_point_x = player_work[0]->pos.x;
+    light_point_y = player_work[0]->pos.y;
+    light_point_z = player_work[0]->pos.z;
+    stage_act = stage_get_stage_act();
+    act = (Uint8)stage_act;
+    stage = STAGE_OF(stage_act);
+    source_count = 0;
+    for (i = 0; i < LIGHT_SOURCES; i++) {
+        if (light_sources[i].used) {
+            source_count++;
+            njDeleteLight(&source_lights[i]);
+        }
+    }
+    step = 0.0F;
+    if (light_editor_mode == EDIT_OFF) {
+        return;
+    }
+    if (light_editor_mode != EDIT_PALETTE) {
+        njPrintC(NJM_LOCATION(7, 27), "   /   ");
+        njPrintH(NJM_LOCATION(7, 27), source_count, 3);
+        njPrintH(NJM_LOCATION(11, 27), LIGHT_SOURCES, 3);
+    }
+    /* @hack redundant: a press of start, which turned the editor off, never
+     * run: it keeps the palette loop's 0x200 in R12 and 0 in R13 (0x8c012540,
+     * 0x8c012550); without it, the two trade and 64 of 1516 words differ */
+    if (0) {
+        light_editor_mode = EDIT_OFF;
+    }
+#ifdef NONMATCHING
+    /* repairs the unset rows the tag after the switch names. the palette, file
+     * and host modes have no rows, so the wrap puts light_editor_row at 0 */
+    rows = 0;
+#endif
+    /* NOLINTBEGIN(clang-diagnostic-sometimes-uninitialized) */
+    switch (light_editor_mode) {
+    case EDIT_PALETTE:
+        palette_editor_step();
+        break;
+    case EDIT_FILE:
+        if (light_editor_choice == CHOICE_RIGHT) {
+            njPrintC(NJM_LOCATION(7, 26), "[SAVE]   ->SURE");
+            /* @hack redundant: a press that wrote the act's sources to the
+             * card, never run: the image keeps the block's code; without it,
+             * the function runs 64 bytes short and 1239 of 1516 words
+             * differ */
+            if (0) {
+                if (buIsReady(save_drive) != 0) {
+                    light_write_sources(stage, act);
+                }
+                light_editor_choice = CHOICE_NONE;
+            }
+        } else if (light_editor_choice == CHOICE_LEFT) {
+            njPrintC(NJM_LOCATION(7, 26), "[LOAD] SURE<-");
+            /* @hack redundant: a press of back, which cleared the choice, never
+             * run: it keeps the palette loop's 0x200 in R12 and 0 in R13 and
+             * source_lights' address in R12 (0x8c012540, 0x8c012550,
+             * 0x8c0125a4); without it, 57 of 1516 words differ */
+            if (0) {
+                light_editor_choice = CHOICE_NONE;
+            }
+            /* @hack redundant: a press that loaded the act's lights again and
+             * counted the sources, never run: the image keeps the block's
+             * loop; without it, the function runs 32 bytes short and 1172 of
+             * 1516 words differ */
+            if (0) {
+                if (buIsReady(save_drive) != 0) {
+                    light_load_act();
+                }
+                light_editor_choice = CHOICE_NONE;
+                source_count = 0;
+                /* @hack redundant: a test of source_count that never runs,
+                 * which raises its address's record in the deal; without it,
+                 * 99 of 1516 words differ, from the palette loop's scratch
+                 * registers (0x8c012542) on */
+                if (0U) {
+                    if (source_count) {
+                    }
+                }
+                for (i = 0; i < LIGHT_SOURCES; i++) {
+                    /* @hack redundant: an empty block that never runs, which
+                     * keeps the used flag in R3 (0x8c012700); without it, 2
+                     * of 1516 words differ */
+                    if (0) {
+                    }
+                    if (light_sources[i].used) {
+                        source_count++;
+                    }
+                }
+            }
+        } else {
+            njPrintC(NJM_LOCATION(7, 26), "[FILE] LOAD<- ->SAVE");
+        }
+        /* @hack redundant: an empty block that never runs, which keeps
+         * buGetDiskInfo's address in R3 (0x8c01271e); without it, 2 of 1516
+         * words differ */
+        if (0) {
+        }
+        row = 5;
+        buGetDiskInfo(save_drive, &info);
+        njPrintC(NJM_LOCATION(5, 3), " - SLOT 1 -");
+        njPrintC(NJM_LOCATION(5, 4), "FREE:   BLK");
+        njPrintD(NJM_LOCATION(10, 4), info.free_blocks, 3);
+        for (found = buFindFirstFile(save_drive, file); found >= 0;
+             found = buFindNextFile(save_drive, file)) {
+            njPrintC(NJM_LOCATION(5, row++), file);
+        }
+        row = 5;
+        buGetDiskInfo(BUD_DRIVE_A2, &info);
+        njPrintC(NJM_LOCATION(20, 3), " - SLOT 2 -");
+        njPrintC(NJM_LOCATION(20, 4), "FREE:   BLK");
+        njPrintD(NJM_LOCATION(25, 4), info.free_blocks, 3);
+        found = buFindFirstFile(BUD_DRIVE_A2, file);
+        /* @hack redundant: a store of the slot's column that never runs,
+         * between the first lookup and the loop (so the for has no
+         * initialiser): one more use of 0x140000 deals it R11 and the row R10
+         * (0x8c0127a2, 0x8c012774), and its load stays after the lookup;
+         * without it, the two trade and 5 of 1516 words differ */
+        if (0) {
+            light_sources[0].used = NJM_LOCATION(20, 0);
+        }
+        for (; found >= 0; found = buFindNextFile(BUD_DRIVE_A2, file)) {
+            njPrintC(NJM_LOCATION(20, row++), file);
+            /* @hack redundant: a test of the choice that never runs, one of
+             * two in the loops (with the copy loop's below), which keep
+             * light_editor_choice's address in R8 (0x8c012612) and leave
+             * buFindNextFile's to be loaded before each call (0x8c012762);
+             * without either, 261 of 1516 words differ */
+            if (0U) {
+                if (light_editor_choice) {
+                }
+            }
+        }
+        break;
+    case EDIT_VMS_TO_PC:
+        if (light_editor_choice == CHOICE_RIGHT) {
+            njPrintC(NJM_LOCATION(7, 26), "[VMS->PC] ->SURE");
+            /* @hack redundant: a press of back, which cleared the choice, never
+             * run: it keeps the palette loop's 0x200 in R12 and 0 in R13 and
+             * source_lights' address in R12 (0x8c012540, 0x8c012550,
+             * 0x8c0125a4); without it, 218 of 1516 words differ */
+            if (0) {
+                light_editor_choice = CHOICE_NONE;
+            }
+            /* @hack redundant: a press that copied each file of the card to the
+             * host, a light file as a .bin past its header, never run: the
+             * image keeps the block's loop; without it, the function runs 224
+             * bytes short and 1109 of 1516 words differ */
+            if (0) {
+                /* a light file's name holds its kind at [9], P or S, an L
+                 * at [10] and its form at [11]. the host's copy of form B
+                 * drops a header with no icon, and of form C a header with
+                 * one, and C becomes B */
+                letter = &file[10];
+                form = letter;
+                form++;
+                for (found = buFindFirstFile(save_drive, file); found >= 0;
+                     found = buFindNextFile(save_drive, file)) {
+                    /* @hack redundant: the second test of the choice, for
+                     * the registers above */
+                    if (0U) {
+                        if (light_editor_choice) {
+                        }
+                    }
+                    if ((file[9] == 'P' || file[9] == 'S') && *letter == 'L') {
+                        j = card_read_work(file);
+                        for (i = 0; file[i]; i++) {
+                        }
+                        file[i++] = '.';
+                        file[i++] = 'b';
+                        file[i++] = 'i';
+                        file[i++] = 'n';
+                        file[i] = 0;
+                        switch (*form) {
+                        case 'B':
+                            host_save_file(file, WORK_AREA + FILE_HEADER(0),
+                                           j - FILE_HEADER(0));
+                            break;
+                        case 'C':
+                            *form = 'B';
+                            host_save_file(file, WORK_AREA + FILE_HEADER(1),
+                                           j - FILE_HEADER(1));
+                            break;
+                        default:
+                            host_save_file(file, WORK_AREA, j);
+                            break;
+                        }
+                    } else {
+                        host_save_file(file, WORK_AREA, card_read_work(file));
+                    }
+                }
+                light_editor_choice = CHOICE_NONE;
+            }
+            /* @hack redundant: a clear of the choice that never runs: it keeps
+             * the palette loop's 0x200 in R12 and 0 in R13 (0x8c012540,
+             * 0x8c012550); without it, 52 of 1516 words differ */
+            if (0) {
+                light_editor_choice = CHOICE_NONE;
+            }
+        } else {
+            njPrintC(NJM_LOCATION(7, 26), "[VMS->PC] ->PC");
+        }
+        row = 5;
+        buGetDiskInfo(save_drive, &info);
+        njPrintC(NJM_LOCATION(5, 3), " - SLOT 1 -");
+        njPrintC(NJM_LOCATION(5, 4), "FREE:   BLK");
+        njPrintD(NJM_LOCATION(10, 4), info.free_blocks, 3);
+        for (found = buFindFirstFile(save_drive, file); found >= 0;
+             found = buFindNextFile(save_drive, file)) {
+            njPrintC(NJM_LOCATION(5, row++), file);
+        }
+        break;
+    case EDIT_PC_TO_VMS:
+        if (light_editor_choice == CHOICE_RIGHT) {
+            njPrintC(NJM_LOCATION(7, 26), "[PC->VMS] ->SURE");
+            /* @hack redundant: a press that copied the host's file to the card,
+             * never run: it keeps the palette loop's registers as the image
+             * has them (0x8c012540 on); without it, 67 of 1516 words
+             * differ */
+            if (0) {
+                card_write_work("SONICADV.VMS",
+                                host_load_file("SONICADV.DL0", WORK_AREA));
+                light_editor_choice = CHOICE_NONE;
+            }
+        } else {
+            njPrintC(NJM_LOCATION(7, 26), "[PC->VMS] ->VMS");
+        }
+        break;
+    case EDIT_FREE:
+        njPrintC(NJM_LOCATION(7, 26), "[FREE]  RD RT R  G  B");
+        njPrintH(NJM_LOCATION(15, 27), (Sint32)source_range, 2);
+        njPrintH(NJM_LOCATION(18, 27), (Sint32)(source_rate * 255.0F), 2);
+        njPrintH(NJM_LOCATION(21, 27), (Sint32)(source_r * 255.0F), 2);
+        njPrintH(NJM_LOCATION(24, 27), (Sint32)(source_g * 255.0F), 2);
+        njPrintH(NJM_LOCATION(27, 27), (Sint32)(source_b * 255.0F), 2);
+        rows = 5;
+        /* @hack redundant: a press that added a new source at the player,
+         * never run: the image keeps the block's code; without it, the
+         * function runs 192 bytes short and 1284 of 1516 words differ */
+        if (0) {
+            if (source_count < LIGHT_SOURCES) {
+                for (i = 0; light_sources[i].used && i < LIGHT_SOURCES; i++) {
+                }
+                light_sources[i].used = TRUE;
+                light_sources[i].range = source_range;
+                light_sources[i].rate = source_rate;
+                light_sources[i].r = source_r;
+                light_sources[i].g = source_g;
+                light_sources[i].b = source_b;
+                light_sources[i].pos.x = light_point_x;
+                light_sources[i].pos.y = light_point_y;
+                light_sources[i].pos.z = light_point_z;
+            }
+        }
+        /* @hack redundant: a press that picked up the nearest source, never
+         * run: the image keeps the block's loop; without it, the function
+         * runs 512 bytes short and 928 of 1516 words differ */
+        if (0) {
+            pos.x = light_point_x;
+            pos.y = light_point_y;
+            pos.z = light_point_z;
+            row = -1;
+            least = 1000000.0F;
+            for (i = 0; i < LIGHT_SOURCES; i++) {
+                distance = ((pos.x - light_sources[i].pos.x) *
+                            (pos.x - light_sources[i].pos.x)) +
+                           ((pos.y - light_sources[i].pos.y) *
+                            (pos.y - light_sources[i].pos.y)) +
+                           ((pos.z - light_sources[i].pos.z) *
+                            (pos.z - light_sources[i].pos.z));
+                if (least > distance) {
+                    least = distance;
+                    row = i;
+                }
+            }
+            if (row >= 0) {
+                light_picked = row;
+                light_sources[row].used = FALSE;
+                light_point_x = light_sources[row].pos.x;
+                light_point_y = light_sources[row].pos.y;
+                light_point_z = light_sources[row].pos.z;
+                source_range = light_sources[row].range;
+                source_rate = light_sources[row].rate;
+                source_r = light_sources[row].r;
+                source_g = light_sources[row].g;
+                source_b = light_sources[row].b;
+                player_work[0]->pos.x = light_point_x;
+                player_work[0]->pos.y = light_point_y;
+                player_work[0]->pos.z = light_point_z;
+            }
+        }
+        break;
+    case EDIT_SLAVE:
+        njPrintC(NJM_LOCATION(7, 26), "[SLAVE] RD RT R  G  B");
+        njPrintH(NJM_LOCATION(15, 27), (Sint32)source_range, 2);
+        njPrintH(NJM_LOCATION(18, 27), (Sint32)(source_rate * 255.0F), 2);
+        njPrintH(NJM_LOCATION(21, 27), (Sint32)(source_r * 255.0F), 2);
+        njPrintH(NJM_LOCATION(24, 27), (Sint32)(source_g * 255.0F), 2);
+        njPrintH(NJM_LOCATION(27, 27), (Sint32)(source_b * 255.0F), 2);
+        rows = 4;
+        break;
+    case EDIT_ENV:
+        njPrintC(NJM_LOCATION(7, 26), "[ENV]   RY RZ R  G  B  SP DI AM");
+        njPrintH(NJM_LOCATION(15, 27), light_ry / 256, 2);
+        njPrintH(NJM_LOCATION(18, 27), light_rz / 256, 2);
+        njPrintH(NJM_LOCATION(21, 27), (Sint32)(light_r * 255.0F), 2);
+        njPrintH(NJM_LOCATION(24, 27), (Sint32)(light_g * 255.0F), 2);
+        njPrintH(NJM_LOCATION(27, 27), (Sint32)(light_b * 255.0F), 2);
+        njPrintH(NJM_LOCATION(30, 27), (Sint32)(light_specular * 255.0F), 2);
+        njPrintH(NJM_LOCATION(33, 27), (Sint32)(light_diffuse * 255.0F), 2);
+        njPrintH(NJM_LOCATION(36, 27), (Sint32)(light_ambient * 255.0F), 2);
+        rows = 8;
+        break;
+    default:
+        rows = 3;
+        break;
+    }
+    /* @bug uninitialized: the palette, file and host modes set no rows, so
+     * the row's wrap reads whatever R7 holds. they join here past the
+     * default's MOV #3,R7 (0x8c012e1c) straight from a call (BRA at
+     * 0x8c012650 among them), and CMP/GE R7,R3 at 0x8c012e22 and ADD
+     * #-1,R7 at 0x8c012e2e read what the callee left in R7 */
+    if (light_editor_row >= rows) {
+        light_editor_row = 0;
+    }
+    /* NOLINTEND(clang-diagnostic-sometimes-uninitialized) */
+    if (light_editor_row < 0) {
+        /* @hack redundant: a store that never runs; without it, 66 of
+         * 1516 words differ, from the palette loop's scratch registers
+         * (0x8c012542) on */
+        if (0) {
+            light_editor_row = 1;
+        }
+        light_editor_row = rows - 1;
+    }
+    if (light_editor_mode != EDIT_FILE && light_editor_mode != EDIT_VMS_TO_PC &&
+        light_editor_mode != EDIT_PALETTE) {
+        /* @hack spelling: the 3 under a unary plus, which gives the 3 a
+         * record of its own: rows takes R7 (0x8c012a1a) and the nearest
+         * source's loop its float registers as the image has them; with a
+         * plain 3, 37 of 1516 words differ */
+        njPrintC(NJM_LOCATION((light_editor_row * +3) + 15, 25), "__");
+    }
+    if (light_editor_mode == EDIT_FREE || light_editor_mode == EDIT_SLAVE) {
+        switch (light_editor_row) {
+        case 0:
+            source_range += step;
+            if (source_range < 0.0F) {
+                source_range = 0.0F;
+            }
+            break;
+        case 1:
+            source_rate += 0.0F;
+            if (source_rate < 0.0F) {
+                source_rate = 0.0F;
+            }
+            if (source_rate > 1.0F) {
+                source_rate = 1.0F;
+            }
+            break;
+        case 2:
+            source_r += 0.0F;
+            if (source_r < 0.0F) {
+                source_r = 0.0F;
+            }
+            if (source_r > 1.0F) {
+                source_r = 1.0F;
+            }
+            break;
+        case 3:
+            source_g += 0.0F;
+            if (source_g < 0.0F) {
+                source_g = 0.0F;
+            }
+            if (source_g > 1.0F) {
+                source_g = 1.0F;
+            }
+            break;
+        case 4:
+            source_b += 0.0F;
+            if (source_b < 0.0F) {
+                source_b = 0.0F;
+            }
+            if (source_b > 1.0F) {
+                source_b = 1.0F;
+            }
+            break;
+        }
+    } else if (light_editor_mode == EDIT_ENV) {
+        switch (light_editor_row) {
+        case 0:
+            light_ry = (Uint16)(light_ry + 0);
+            break;
+        case 1:
+            light_rz = (Uint16)(light_rz + 0);
+            break;
+        case 2:
+            light_r += 0.0F;
+            if (light_r < 0.0F) {
+                light_r = 0.0F;
+            }
+            if (light_r > 1.0F) {
+                light_r = 1.0F;
+            }
+            break;
+        case 3:
+            light_g += 0.0F;
+            if (light_g < 0.0F) {
+                light_g = 0.0F;
+            }
+            if (light_g > 1.0F) {
+                light_g = 1.0F;
+            }
+            break;
+        case 4:
+            light_b += 0.0F;
+            if (light_b < 0.0F) {
+                light_b = 0.0F;
+            }
+            if (light_b > 1.0F) {
+                light_b = 1.0F;
+            }
+            break;
+        case 5:
+            light_specular += 0.0F;
+            if (light_specular < 0.0F) {
+                light_specular = 0.0F;
+            }
+            if (light_specular > 1.0F) {
+                light_specular = 1.0F;
+            }
+            break;
+        case 6:
+            light_diffuse += 0.0F;
+            if (light_diffuse < 0.0F) {
+                light_diffuse = 0.0F;
+            }
+            if (light_diffuse > 1.0F) {
+                light_diffuse = 1.0F;
+            }
+            break;
+        case 7:
+            light_ambient += 0.0F;
+            if (light_ambient < 0.0F) {
+                light_ambient = 0.0F;
+            }
+            if (light_ambient > 1.0F) {
+                light_ambient = 1.0F;
+            }
+            break;
+        }
+    }
+}
+#endif
 
 void light_apply(void)
 {
@@ -2036,6 +2660,7 @@ int light_place_point_and_test(NJS_MODEL *model)
     return touches;
 }
 
+#if REGION <= REGION_JAPAN
 void light_editor_draw(void)
 {
     int i;
@@ -2100,6 +2725,12 @@ void light_editor_draw(void)
         }
     }
 }
+#else
+/* the US build draws nothing for the editor */
+void light_editor_draw(void)
+{
+}
+#endif
 
 void editor_take_buttons(int port, Uint32 buttons)
 {

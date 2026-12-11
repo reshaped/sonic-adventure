@@ -12,7 +12,9 @@
 #include "player/textures.h"
 #include "shared/clouds.h"
 #include "shared/fade.h"
+#if REGION <= REGION_JAPAN
 #include "shared/move.h"
+#endif
 #include "shared/shapes.h"
 #include "sound/stream.h"
 #include "system/task.h"
@@ -29,12 +31,21 @@
 #define TEXT_9_LENGTH 26
 #include "ev0052/script/text.inc"
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: an action's motion read through the action's address, as
  * (&action)->motion. SHC then loads the action's address and reads the
  * motion 4 bytes past it, as the image does (MOV.L @(4,R2),R3 at
  * 0x0cb800fc). as action.motion, SHC loads the field's own address from the
  * pool, ev0052_script runs 64 bytes short, and 1522 of 1647 words differ */
 #define MOTION_OF(action) ((&(action))->motion)
+#else
+/* @hack spelling: each motion read from its action taken as an array of one.
+ * SHC then pools the action's own address and reads 4 past it (MOV.L
+ * @(4,R2),R3 at 0x0cb80124), before it calls event_get_player, as the image
+ * does. as (&action)->motion, it pools the motion field's address, reads the
+ * motion after the call, and ev0052_script runs 36 bytes short */
+#define MOTION_OF(action) ((*(NJS_ACTION(*)[1]) & (action))->motion)
+#endif
 
 extern NJS_ACTION sonic_sprint_action;
 extern NJS_OBJECT tails_fly_object;
@@ -396,7 +407,9 @@ void ev0052_script(int phase)
     case EVENT_END:
         event_camera_release();
         event_pads_on();
+#if REGION <= REGION_JAPAN
         event_move_stop_all();
+#endif
         event_shapes_clear_firm_players(event_get_player(0));
         event_shapes_clear_firm_players(event_get_player(2));
         event_clear_paths(event_get_player(0));

@@ -8,7 +8,11 @@ struct task;
  * 15 points. the child's sibling is the board's shape at a deflection of
  * -4.95. while the step draws the board bent, the child's model points at a
  * copy that blends the two */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT beach_springboard_object;
+#else
+extern NJS_OBJECT beach_springboard_object[];
+#endif
 /* the object list's step for O GOMBAN, whose task needs a work. scl.x sets
  * how the board throws a player. 0 reflects the player's heading off the
  * board. 1 throws the player along one of four headings 45 degrees apart, by

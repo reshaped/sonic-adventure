@@ -35,8 +35,14 @@ struct pvrt_header {
 /* njTexMemList's info of the next free record, which a load fills before
  * njEntryTexMemList takes that record */
 static NJS_TEXINFO *load_info;
+#if REGION <= REGION_JAPAN
 /* a failed load from memory copies the texture's surface here, and nothing
  * reads it */
+#else
+/* Japan's copy of a failed load's surface; US 1.005's code no longer names it,
+ * but its BSG keeps the room: the words that name mem_start and mem_ptr bind
+ * them 0x30 and 0x34 past load_info's */
+#endif
 static NJS_TEXINFO error_info;
 /* the archive in memory: its start, and the next byte to read */
 static Uint8 *mem_start;
@@ -234,11 +240,19 @@ Sint32 njSearchPvrChunk(void)
             return -1;
         }
         switch (name) {
+#if REGION <= REGION_JAPAN
         case IMGC:
         case PVMI:
         case COMM:
         case MDLN:
         case CONV:
+#else
+        case MDLN:
+        case CONV:
+        case PVMI:
+        case IMGC:
+        case COMM:
+#endif
             if (njTexFread(&skip, 4) < 0) {
                 return -1;
             }
@@ -302,6 +316,7 @@ void njSetPvmTextureList(NJS_TEXLIST *texlist, NJS_TEXNAME *texname,
     texlist->textures = texname;
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 njLoadTexturePvmFile(const char *filename, NJS_TEXLIST *texlist)
 {
     char path[256];
@@ -721,6 +736,448 @@ Sint32 njLoadTexturePvmFile(const char *filename, NJS_TEXLIST *texlist)
     njTexFclose();
     return 1;
 }
+#else
+Sint32 njLoadTexturePvmFile(const char *filename, NJS_TEXLIST *texlist)
+{
+    char path[256];
+    Uint32 name;
+    Sint16 count;
+    Uint16 status;
+    struct pvmh_header pvmh;
+    Uint32 *handle;
+    Uint32 *other;
+#ifdef NONMATCHING
+    /* the word this side's other points at under case OTHER_BANK, below */
+    Uint32 other_record;
+#endif
+    NJS_TEXNAME *texname;
+    /* @hack redundant: a frame word at sp+48 that no instruction reads or
+     * writes, of a type unknown. of the 344 bytes below PR, the parameters
+     * take sp+336 and sp+340, path sp+80, and the other locals sp+0 to sp+79
+     * but this word. without it, the function is 20 bytes shorter and 1213 of
+     * 1281 words differ */
+    Uint32 unused;
+    Sint32 index;
+    Sint32 bank_index;
+    Uint32 globalIndex;
+    Sint32 result;
+    Sint32 i;
+    Sint32 n;
+    Sint32 size;
+    Sint32 skip;
+    Sint32 bank;
+    Sint32 palettized;
+    Sint32 listing;
+    Uint32 flags;
+
+    bank = -1;
+    /* @hack redundant: a store the loop overwrites for each name before any
+     * read, which keeps the image's store of 0 at 0x8c6597fc; without it,
+     * 1244 of 1281 words differ and the function is 4 bytes shorter */
+    palettized = 0;
+    njInitTextureErrStat();
+    njCheckFileNamePvm(path, filename);
+    if ((result = njTexFopen(path)) < 0) {
+        return -1;
+    }
+    if (njTexFread(&name, 4) < 0) {
+        njTexFclose();
+        return -1;
+    }
+    if (name == PVMH) {
+        if (njTexFread(&pvmh, sizeof(pvmh)) < 0) {
+            njTexFclose();
+            return -1;
+        }
+        status = pvmh.status;
+        count = pvmh.count;
+        texlist->nbTexture = count;
+        size = njCalcPvmStatusSize(status);
+        njSetTexListToPvm(texlist, size, &pvmh);
+        njTexFseek(0, GDD_SEEK_SET);
+        njTexFseek(pvmh.size + 8, GDD_SEEK_CUR);
+    } else {
+        _nj_texerr_.texerr = NJD_TEXERR_HEADER;
+        njTexFclose();
+        return -1;
+    }
+    if (njSearchPvrChunk() < 0) {
+        njTexFclose();
+        return -1;
+    }
+    texlist->nbTexture = count;
+    for (i = 0; i < count; i++) {
+        n = njSearchEntryCount(texlist, i);
+        texname = &texlist->textures[n];
+        handle = &texname->texaddr;
+        palettized = 0;
+        /* @hack spelling: the name's attr read through texlist->textures[n]
+         * rather than texname, which the image indexes anew, 0x8c65990e to
+         * 0x8c659920; through texname, 1161 of 1281 words differ and the
+         * function is 16 bytes shorter */
+        if (!(texlist->textures[n].attr & NJD_TEXATTR_PALGLOBALINDEX)) {
+            globalIndex = texname->texaddr;
+            index =
+                njSearchTexList(_nj_texmemlist, _nj_texmemsize, globalIndex);
+            if (index < 0) {
+                listing = UNLISTED;
+            } else {
+                listing = LISTED;
+            }
+        } else {
+            /* @hack spelling: the global index read through
+             * texlist->textures[n] rather than texname, indexed anew,
+             * 0x8c65994c to 0x8c659962; through texname, 1127 of 1281 words
+             * differ and the function is 16 bytes shorter */
+            globalIndex = texlist->textures[n].texaddr & NJD_TEXPALGLOBAL_MASK;
+            bank = (texname->texaddr & NJD_TEXBANK_MASK) >> NJD_TEXBANK_SHIFT;
+            index =
+                njSearchTexList(_nj_texmemlist, _nj_texmemsize, globalIndex);
+            if (index < 0) {
+                listing = UNLISTED;
+            } else {
+                bank_index = njSearchTexList3(_nj_texmemlist, _nj_texmemsize,
+                                              globalIndex, bank);
+                if (bank_index < 0) {
+                    listing = OTHER_BANK;
+                } else {
+                    listing = LISTED;
+                }
+            }
+            palettized = 1;
+        }
+        switch (listing) {
+        case OTHER_BANK:
+#ifdef NONMATCHING
+            /* repairs the unset other the tag below names. this side's points
+             * at other_record, which then holds the record's address */
+            other = &other_record;
+#endif
+            /* @bug uninitialized: nothing sets other, so this case stores the
+             * record's address through whatever its frame word at sp+56
+             * holds, and reads the record back through it, at 0x8c6599ec and
+             * 0x8c659a02 */
+            /* NOLINTBEGIN(clang-diagnostic-uninitialized) */
+            *other = (Uint32)&_nj_texmemlist[index];
+            /* NOLINTEND(clang-diagnostic-uninitialized) */
+            flags = RECORD(other)->texaddr;
+            njTexFseek(4, GDD_SEEK_CUR);
+            if (njTexFread(&skip, 4) < 0) {
+                njEntryTexMemList(handle, &_nj_texmemlist[index].texinfo,
+                                  globalIndex, 0, bank);
+                _nj_texerr_.n = n;
+                _nj_texerr_.globalIndex = globalIndex;
+                njTexFclose();
+                return -1;
+            }
+            njTexFseek(skip, GDD_SEEK_CUR);
+            /* @bug memory: until njEntryTexMemList stores a record's
+             * address at *handle, *handle still holds the name's texaddr from
+             * before the load. a cache load before then writes the texture's
+             * info 20 bytes past that value, and a failed load its error 66
+             * bytes past it, at 0x8c659ac4, 0x8c659adc, 0x8c659c3c and
+             * 0x8c659d24 */
+            if (flags & TEXMEM_LOADED) {
+                switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+                case 0:
+                    njEntryTexMemList(handle, &_nj_texmemlist[index].texinfo,
+                                      globalIndex, TEXMEM_LOADED, bank);
+                    RECORD(handle)->dummy = 0;
+                    RECORD(handle)->count = 1;
+                    njSetTextureParam(RECORD(handle));
+                    njSetPaletteBankLN(RECORD(handle), bank);
+                    break;
+                case NJD_TEXATTR_CACHE:
+                case NJD_TEXATTR_BOTH:
+                    if (!(RECORD(other)->texaddr & TEXMEM_CACHED)) {
+                        /* @bug logic: the cache load at 0x8c659ac6 reads the
+                         * chunk after this texture's. the file is already past
+                         * this texture's chunk, skipped at 0x8c659a3a */
+                        if ((result = njLoadCacheFromFile(
+                                 texname, &RECORD(handle)->texinfo)) < 0) {
+                            njEntryTexMemList(handle,
+                                              &_nj_texmemlist[index].texinfo,
+                                              globalIndex, 0, bank);
+                            RECORD(handle)->dummy = -result;
+                            _nj_texerr_.n = n;
+                            _nj_texerr_.globalIndex = globalIndex;
+                            njTexFclose();
+                            return -1;
+                        } else {
+                            njEntryTexMemList(handle,
+                                              &_nj_texmemlist[index].texinfo,
+                                              globalIndex, TEXMEM_LOADED, bank);
+                            RECORD(handle)->dummy = 0;
+                            RECORD(handle)->count = 1;
+                            njSetTextureParam(RECORD(handle));
+                            njSetPaletteBankLN(RECORD(handle), bank);
+                            /* @bug logic: this loop counts with i, the entry
+                             * loop's counter, at sp+28 (0x8c659b42,
+                             * 0x8c659b92), so the entry loop resumes at number
+                             * _nj_texmemsize + 1 */
+                            for (i = 0; (Uint32)i < _nj_texmemsize; i++) {
+                                if (_nj_texmemlist[i].globalIndex ==
+                                    globalIndex) {
+                                    _nj_texmemlist[i].texaddr |= TEXMEM_CACHED;
+                                    _nj_texmemlist[i].texinfo.texaddr =
+                                        RECORD(handle)->texinfo.texaddr;
+                                }
+                            }
+                        }
+                    } else {
+                        njEntryTexMemList(
+                            handle, &_nj_texmemlist[index].texinfo, globalIndex,
+                            TEXMEM_CACHED | TEXMEM_LOADED, bank);
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->count = 1;
+                        njSetTextureParam(RECORD(handle));
+                        njSetPaletteBankLN(RECORD(handle), bank);
+                    }
+                }
+            } else {
+                switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+                case 0:
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &_nj_texmemlist[index].texinfo)) < 0) {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        njTexFclose();
+                        return -1;
+                    } else {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = 0;
+                        njSetFlagAddrAllTexture(
+                            globalIndex, TEXMEM_LOADED,
+                            RECORD(handle)->texinfo.texaddr);
+                    }
+                    break;
+                case NJD_TEXATTR_CACHE:
+                    njEntryTexMemList(handle, &_nj_texmemlist[index].texinfo,
+                                      globalIndex, TEXMEM_CACHED, bank);
+                    break;
+                case NJD_TEXATTR_BOTH:
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &_nj_texmemlist[index].texinfo)) < 0) {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        njTexFclose();
+                        return -1;
+                    } else {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = 0;
+                        njSetFlagAddrAllTexture(
+                            globalIndex, TEXMEM_LOADED,
+                            RECORD(handle)->texinfo.texaddr);
+                    }
+                }
+            }
+            break;
+        case LISTED:
+            *handle = (Uint32)&_nj_texmemlist[index];
+            switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+            case 0:
+                njTexFseek(4, GDD_SEEK_CUR);
+                if (njTexFread(&skip, 4) < 0) {
+                    _nj_texerr_.n = n;
+                    _nj_texerr_.globalIndex = globalIndex;
+                    njTexFclose();
+                    return -1;
+                }
+                njTexFseek(skip, GDD_SEEK_CUR);
+                if (RECORD(handle)->texaddr & TEXMEM_LOADED) {
+                    RECORD(handle)->count++;
+                } else {
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &_nj_texmemlist[index].texinfo)) < 0) {
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        njTexFclose();
+                        return -1;
+                    } else {
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->texaddr |= TEXMEM_LOADED;
+                        RECORD(handle)->count++;
+                        if (palettized) {
+                            njSetFlagAddrAllTexture(
+                                globalIndex, TEXMEM_LOADED,
+                                RECORD(handle)->texinfo.texaddr);
+                        }
+                    }
+                }
+                break;
+            case NJD_TEXATTR_CACHE:
+                if (!(RECORD(handle)->texaddr & TEXMEM_CACHED)) {
+                    if ((result = njLoadCacheFromFile(
+                             texname, &RECORD(handle)->texinfo)) < 0) {
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        njTexFclose();
+                        return -1;
+                    } else {
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->texaddr |= TEXMEM_CACHED;
+                    }
+                } else {
+                    njTexFseek(4, GDD_SEEK_CUR);
+                    if (njTexFread(&skip, 4) < 0) {
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        njTexFclose();
+                        return -1;
+                    }
+                    njTexFseek(skip, GDD_SEEK_CUR);
+                }
+                break;
+            case NJD_TEXATTR_BOTH:
+                if (RECORD(handle)->texaddr & TEXMEM_LOADED) {
+                    RECORD(handle)->count++;
+                    if (!(RECORD(handle)->texaddr & TEXMEM_CACHED)) {
+                        if ((result = njLoadCacheFromFile(
+                                 texname, &RECORD(handle)->texinfo)) < 0) {
+                            RECORD(handle)->dummy = -result;
+                            _nj_texerr_.n = n;
+                            _nj_texerr_.globalIndex = globalIndex;
+                            njTexFclose();
+                            return -1;
+                        } else {
+                            RECORD(handle)->dummy = 0;
+                            RECORD(handle)->texaddr |= TEXMEM_CACHED;
+                        }
+                    } else {
+                        njTexFseek(4, GDD_SEEK_CUR);
+                        if (njTexFread(&skip, 4) < 0) {
+                            _nj_texerr_.n = n;
+                            _nj_texerr_.globalIndex = globalIndex;
+                            njTexFclose();
+                            return -1;
+                        }
+                        njTexFseek(skip, GDD_SEEK_CUR);
+                    }
+                } else {
+                    njTexFseek(4, GDD_SEEK_CUR);
+                    if (njTexFread(&skip, 4) < 0) {
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        njTexFclose();
+                        return -1;
+                    }
+                    njTexFseek(skip, GDD_SEEK_CUR);
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &RECORD(handle)->texinfo)) < 0) {
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        njTexFclose();
+                        return -1;
+                    } else {
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->texaddr |= TEXMEM_LOADED;
+                        RECORD(handle)->count++;
+                        if (palettized) {
+                            njSetFlagAddrAllTexture(
+                                globalIndex, TEXMEM_LOADED,
+                                RECORD(handle)->texinfo.texaddr);
+                        }
+                    }
+                }
+            }
+            break;
+        case UNLISTED:
+            switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+            case 0:
+                load_info = njTexMemList(globalIndex);
+                if ((result = njLoadTexMemFromFile(texname, load_info)) < 0) {
+                    njEntryTexMemList(handle, load_info, globalIndex, 0, bank);
+                    RECORD(handle)->dummy = -result;
+                    RECORD(handle)->count = 0;
+                    _nj_texerr_.n = n;
+                    _nj_texerr_.globalIndex = globalIndex;
+                    njTexFclose();
+                    return -1;
+                } else {
+                    njEntryTexMemList(handle, load_info, globalIndex,
+                                      TEXMEM_LOADED, bank);
+                    RECORD(handle)->dummy = 0;
+                    njSetTextureParam(RECORD(handle));
+                    if (palettized) {
+                        njSetPaletteBankLN(RECORD(handle), bank);
+                    }
+                }
+                break;
+            case NJD_TEXATTR_CACHE:
+                load_info = njTexMemList(globalIndex);
+                if ((result = njLoadCacheFromFile(texname, load_info)) < 0) {
+                    njEntryTexMemList(handle, load_info, globalIndex, 0, bank);
+                    RECORD(handle)->dummy = -result;
+                    _nj_texerr_.n = n;
+                    _nj_texerr_.globalIndex = globalIndex;
+                    njTexFclose();
+                    return -1;
+                } else {
+                    njEntryTexMemList(handle, load_info, globalIndex,
+                                      TEXMEM_CACHED, bank);
+                    RECORD(handle)->dummy = 0;
+                }
+                break;
+            case NJD_TEXATTR_BOTH:
+                load_info = njTexMemList(globalIndex);
+                if ((result = njLoadTexMemFromFile(texname, load_info)) < 0) {
+                    njEntryTexMemList(handle, load_info, globalIndex, 0, bank);
+                    RECORD(handle)->dummy = -result;
+                    RECORD(handle)->count = 0;
+                    _nj_texerr_.n = n;
+                    _nj_texerr_.globalIndex = globalIndex;
+                    njTexFclose();
+                    return -1;
+                } else {
+                    /* @bug logic: the test reads 0 as a failed copy, but
+                     * njTexDownloadCache fails with -NJD_TEXERR_MAINMEMORY, at
+                     * 0x8c66b970, so a failed copy passes and the record is
+                     * entered as cached, at 0x8c65a25a and 0x8c65a25c */
+                    if ((result = njTexDownloadCache(NULL, load_info)) == 0) {
+                        njEntryTexMemList(handle, load_info, globalIndex,
+                                          TEXMEM_LOADED, bank);
+                        RECORD(handle)->dummy = -result;
+                        RECORD(handle)->count = 1;
+                        njSetTextureParam(RECORD(handle));
+                        if (palettized) {
+                            njSetPaletteBankLN(RECORD(handle), bank);
+                        }
+                        njTexFclose();
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        return -1;
+                    }
+                    njEntryTexMemList(handle, load_info, globalIndex,
+                                      TEXMEM_CACHED | TEXMEM_LOADED, bank);
+                    RECORD(handle)->dummy = 0;
+                    RECORD(handle)->count = 1;
+                    njSetTextureParam(RECORD(handle));
+                    if (palettized) {
+                        njSetPaletteBankLN(RECORD(handle), bank);
+                    }
+                }
+            }
+        }
+    }
+    njTexFclose();
+    return 1;
+}
+#endif
 
 /* njSetTexListToPvm from the archive in memory, with no result */
 void njSetTexListToPvmM(NJS_TEXLIST *texlist, Sint32 size,
@@ -801,11 +1258,19 @@ void njSearchPvrChunkM(void)
     do {
         njMemRead(&name, 4);
         switch (name) {
+#if REGION <= REGION_JAPAN
         case IMGC:
         case PVMI:
         case COMM:
         case MDLN:
         case CONV:
+#else
+        case MDLN:
+        case CONV:
+        case PVMI:
+        case IMGC:
+        case COMM:
+#endif
             njMemRead(&skip, 4);
             njMemFseek(skip, GDD_SEEK_CUR);
             break;
@@ -877,6 +1342,7 @@ void njSetInfo(NJS_TEXINFO *info)
     njMemFseek(pvrt.size - 8, GDD_SEEK_CUR);
 }
 
+#if REGION <= REGION_JAPAN
 Sint32 njLoadTexturePvmMemory(Uint8 *addr, NJS_TEXLIST *texlist)
 {
     NJS_TEXNAME *texname;
@@ -1189,3 +1655,382 @@ Sint32 njLoadTexturePvmMemory(Uint8 *addr, NJS_TEXLIST *texlist)
     }
     return 1;
 }
+#else
+Sint32 njLoadTexturePvmMemory(Uint8 *addr, NJS_TEXLIST *texlist)
+{
+    NJS_TEXNAME *texname;
+    Uint32 *handle;
+    Sint32 bank;
+    Sint32 size;
+    Sint32 i;
+    Sint32 palettized;
+    Uint32 flags;
+    Sint32 n;
+    Sint32 listing;
+    Sint32 result;
+    Sint32 index;
+    Sint32 bank_index;
+    Uint32 globalIndex;
+    Uint32 name;
+    Uint16 status;
+    Sint16 count;
+    struct pvmh_header pvmh;
+    NJS_TEXINFO info;
+
+    bank = -1;
+    /* @hack redundant: a store to bank that never runs, which keeps the
+     * frame at 88 bytes (ADD #-88,R15 at 0x8c608148); without it, 619 of 864
+     * words differ and the function is 4 bytes shorter */
+    if (0) {
+        bank = 0;
+    }
+    njInitTextureErrStat();
+    /* @hack redundant: an error store of -1 that never runs, which leaves the
+     * header error's 4 to a scratch register and gives the name's attr mask
+     * R7 at 0x8c6081f6; without it, 351 of 864 words differ and the function
+     * is 4 bytes longer */
+    if (0U) {
+        _nj_texerr_.texerr = -1;
+    }
+    njMemOpen(addr);
+    njMemRead(&name, 4);
+    if (name == PVMH) {
+        njMemRead(&pvmh, sizeof(pvmh));
+        status = pvmh.status;
+        count = pvmh.count;
+        texlist->nbTexture = count;
+        size = njCalcPvmStatusSize(status);
+        njSetTexListToPvmM(texlist, size, &pvmh);
+        njMemFseek(0, GDD_SEEK_SET);
+        njMemFseek(pvmh.size + 8, GDD_SEEK_CUR);
+    } else {
+        _nj_texerr_.texerr = NJD_TEXERR_HEADER;
+        return -1;
+    }
+    njSearchPvrChunkM();
+    texlist->nbTexture = count;
+    for (i = 0; i < count; i++) {
+        n = njSearchEntryCount(texlist, i);
+        /* @hack type: a cast to texname's own type, which keeps the name's
+         * address in R6, 0x8c6081fe to 0x8c60820c; without it, 276 of 864
+         * words differ */
+        /* NOLINTNEXTLINE(readability-redundant-casting) */
+        texname = (NJS_TEXNAME *)&texlist->textures[n];
+        /* @hack redundant: a read of the name's attr that is dropped, which
+         * gives texname the frame word at sp+0 (0x8c608210); without it, 31
+         * of 864 words differ */
+        (void)texname->attr;
+        handle = &texname->texaddr;
+        palettized = 0;
+        /* @hack spelling: the name's attr read through texlist->textures[n]
+         * rather than texname, which reads the name at R6, 0x8c6081fe to
+         * 0x8c60820c; through texname, 12 of 864 words differ */
+        if (!(texlist->textures[n].attr & NJD_TEXATTR_PALGLOBALINDEX)) {
+            globalIndex = texname->texaddr;
+            index =
+                njSearchTexList(_nj_texmemlist, _nj_texmemsize, globalIndex);
+            if (index < 0) {
+                listing = UNLISTED;
+            } else {
+                listing = LISTED;
+            }
+        } else {
+            /* @hack spelling: the global index read through
+             * texlist->textures[n] rather than texname, indexed anew from
+             * 0x8c608238; through texname, 699 of 864 words differ and the
+             * function is 4 bytes shorter */
+            globalIndex = texlist->textures[n].texaddr & NJD_TEXPALGLOBAL_MASK;
+            bank = (texname->texaddr & NJD_TEXBANK_MASK) >> NJD_TEXBANK_SHIFT;
+            index =
+                njSearchTexList(_nj_texmemlist, _nj_texmemsize, globalIndex);
+            if (index < 0) {
+                listing = UNLISTED;
+            } else {
+                bank_index = njSearchTexList3(_nj_texmemlist, _nj_texmemsize,
+                                              globalIndex, bank);
+                if (bank_index < 0) {
+                    listing = OTHER_BANK;
+                } else {
+                    listing = LISTED;
+                }
+            }
+            palettized = 1;
+        }
+        switch (listing) {
+        case OTHER_BANK:
+            /* @bug logic: the switches below read the record's bank as the
+             * name's attr, at 0x8c65a710. texname now points at the record
+             * listed in another bank, at 0x8c65a6fc, and the loads below take
+             * the record as the name. no bank the loaders record, 0 to 63 or
+             * -1, selects NJD_TEXATTR_CACHE or NJD_TEXATTR_BOTH: 0 to 63 takes
+             * case 0, and -1 takes no case, so the name gets no record */
+            texname = (NJS_TEXNAME *)&_nj_texmemlist[index];
+            flags = _nj_texmemlist[index].texaddr;
+            njSetInfo(&info);
+            /* @bug memory: until njEntryTexMemList stores a record's
+             * address at *handle, *handle still holds the name's texaddr from
+             * before the load, and a failed load writes its error 66 bytes
+             * past that value, at 0x8c65a976 */
+            if (flags & TEXMEM_LOADED) {
+                switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+                case 0:
+                    njEntryTexMemList(handle, &_nj_texmemlist[index].texinfo,
+                                      globalIndex, TEXMEM_LOADED, bank);
+                    RECORD(handle)->dummy = 0;
+                    RECORD(handle)->count = 1;
+                    njSetTextureParam(RECORD(handle));
+                    njSetPaletteBankLN(RECORD(handle), bank);
+                    break;
+                case NJD_TEXATTR_CACHE:
+                case NJD_TEXATTR_BOTH:
+                    if (!(((NJS_TEXMEMLIST *)texname)->texaddr &
+                          TEXMEM_CACHED)) {
+                        if ((result = njTexDownloadCache(NULL, &info)) == 0) {
+                            njEntryTexMemList(handle,
+                                              &_nj_texmemlist[index].texinfo,
+                                              globalIndex, TEXMEM_LOADED, bank);
+                            RECORD(handle)->dummy = -result;
+                            RECORD(handle)->count = 1;
+                            njSetTextureParam(RECORD(handle));
+                            njSetPaletteBankLN(RECORD(handle), bank);
+                            _nj_texerr_.n = n;
+                            _nj_texerr_.globalIndex = globalIndex;
+                            return -1;
+                        }
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_LOADED, bank);
+                        RECORD(handle)->texinfo.texaddr = info.texaddr;
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->count = 1;
+                        njSetTextureParam(RECORD(handle));
+                        njSetPaletteBankLN(RECORD(handle), bank);
+                        for (i = 0; (Uint32)i < _nj_texmemsize; i++) {
+                            if (_nj_texmemlist[i].globalIndex == globalIndex) {
+                                _nj_texmemlist[i].texaddr |= TEXMEM_CACHED;
+                                _nj_texmemlist[i].texinfo.texaddr =
+                                    RECORD(handle)->texinfo.texaddr;
+                            }
+                        }
+                    } else {
+                        njEntryTexMemList(
+                            handle, &_nj_texmemlist[index].texinfo, globalIndex,
+                            TEXMEM_CACHED | TEXMEM_LOADED, bank);
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->count = 1;
+                        njSetTextureParam(RECORD(handle));
+                        njSetPaletteBankLN(RECORD(handle), bank);
+                    }
+                }
+            } else {
+                switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+                case 0:
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &_nj_texmemlist[index].texinfo)) < 0) {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        return -1;
+                    } else {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->count = 1;
+                        njSetFlagAddrAllTexture(
+                            globalIndex, TEXMEM_LOADED,
+                            RECORD(handle)->texinfo.texaddr);
+                    }
+                    break;
+                case NJD_TEXATTR_CACHE:
+                    njEntryTexMemList(handle, &_nj_texmemlist[index].texinfo,
+                                      globalIndex, TEXMEM_CACHED, bank);
+                    break;
+                case NJD_TEXATTR_BOTH:
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &_nj_texmemlist[index].texinfo)) < 0) {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        return -1;
+                    } else {
+                        njEntryTexMemList(handle,
+                                          &_nj_texmemlist[index].texinfo,
+                                          globalIndex, TEXMEM_CACHED, bank);
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->count = 1;
+                        njSetFlagAddrAllTexture(
+                            globalIndex, TEXMEM_LOADED,
+                            RECORD(handle)->texinfo.texaddr);
+                    }
+                }
+            }
+            break;
+        case LISTED:
+            njSetInfo(&info);
+            *handle = (Uint32)&_nj_texmemlist[index];
+            switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+            case 0:
+                if (RECORD(handle)->texaddr & TEXMEM_LOADED) {
+                    RECORD(handle)->count++;
+                } else {
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &RECORD(handle)->texinfo)) < 0) {
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        return -1;
+                    } else {
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->texaddr |= TEXMEM_LOADED;
+                        RECORD(handle)->count++;
+                        njSetTextureParam(RECORD(handle));
+                        if (palettized) {
+                            njSetFlagAddrAllTexture(
+                                globalIndex, TEXMEM_LOADED,
+                                RECORD(handle)->texinfo.texaddr);
+                        }
+                    }
+                }
+                break;
+            case NJD_TEXATTR_CACHE:
+                if (!(RECORD(handle)->texaddr & TEXMEM_CACHED)) {
+                    if ((result = njTexDownloadCache(NULL, &info)) == 0) {
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        return -1;
+                    }
+                    RECORD(handle)->texinfo.texaddr = info.texaddr;
+                    RECORD(handle)->texaddr |= TEXMEM_CACHED;
+                }
+                break;
+            case NJD_TEXATTR_BOTH:
+                if (RECORD(handle)->texaddr & TEXMEM_LOADED) {
+                    RECORD(handle)->count++;
+                    if (!(RECORD(handle)->texaddr & TEXMEM_CACHED)) {
+                        if ((result = njTexDownloadCache(NULL, &info)) == 0) {
+                            RECORD(handle)->dummy = -result;
+                            _nj_texerr_.n = n;
+                            _nj_texerr_.globalIndex = globalIndex;
+                            return -1;
+                        }
+                        RECORD(handle)->texinfo.texaddr = info.texaddr;
+                        RECORD(handle)->texaddr |= TEXMEM_CACHED;
+                    }
+                } else {
+                    if ((result = njLoadTexMemFromCache(
+                             texname, &RECORD(handle)->texinfo)) < 0) {
+                        RECORD(handle)->dummy = -result;
+                        _nj_texerr_.n = n;
+                        _nj_texerr_.globalIndex = globalIndex;
+                        return -1;
+                    } else {
+                        RECORD(handle)->dummy = 0;
+                        RECORD(handle)->texaddr |= TEXMEM_LOADED;
+                        RECORD(handle)->count++;
+                        njSetTextureParam(RECORD(handle));
+                        if (palettized) {
+                            njSetFlagAddrAllTexture(
+                                globalIndex, TEXMEM_LOADED,
+                                RECORD(handle)->texinfo.texaddr);
+                        }
+                    }
+                }
+            }
+            break;
+        case UNLISTED:
+            njSetInfo(&info);
+            switch (texname->attr & NJD_TEXATTR_READAREA_MASK) {
+            case 0:
+                load_info = njTexMemList(globalIndex);
+                njMemCopy(load_info, &info, sizeof(NJS_TEXINFO));
+                if ((result = njLoadTexMemFromMemory(texname, load_info)) < 0) {
+                    njEntryTexMemList(handle, load_info, globalIndex, 0, bank);
+                    RECORD(handle)->dummy = -result;
+                    RECORD(handle)->count = 0;
+                    _nj_texerr_.n = n;
+                    _nj_texerr_.globalIndex = globalIndex;
+                    return -1;
+                } else {
+                    /* @hack spelling: &texname->texaddr in place of handle, its
+                     * equal, which the image computes from texname's frame
+                     * word plus 8 rather than taking handle's register;
+                     * through handle, 102 of 864 words differ */
+                    njEntryTexMemList(&texname->texaddr, load_info, globalIndex,
+                                      TEXMEM_LOADED, bank);
+                    RECORD(handle)->dummy = 0;
+                    njSetTextureParam(RECORD(handle));
+                    if (palettized) {
+                        /* @hack redundant: an empty block that never runs,
+                         * which sends the BF at 0x8c608656 past a BRA to the
+                         * shared return; without it, 3 of 864 words differ */
+                        if (0) {
+                        }
+                        njSetPaletteBankLN(RECORD(handle), bank);
+                    }
+                }
+                break;
+            case NJD_TEXATTR_CACHE:
+                load_info = njTexMemList(globalIndex);
+                njMemCopy(load_info, &info, sizeof(NJS_TEXINFO));
+                if ((result = njTexDownloadCache(NULL, load_info)) == 0) {
+                    njEntryTexMemList(handle, load_info, globalIndex, 0, bank);
+                    RECORD(handle)->dummy = -result;
+                    RECORD(handle)->count = 0;
+                    _nj_texerr_.n = n;
+                    _nj_texerr_.globalIndex = globalIndex;
+                    return -1;
+                }
+                njEntryTexMemList(handle, load_info, globalIndex, TEXMEM_CACHED,
+                                  bank);
+                break;
+            case NJD_TEXATTR_BOTH:
+                load_info = njTexMemList(globalIndex);
+                njMemCopy(load_info, &info, sizeof(NJS_TEXINFO));
+                if ((result = njLoadTexMemFromMemory(texname, load_info)) < 0) {
+                    njEntryTexMemList(handle, load_info, globalIndex, 0, bank);
+                    RECORD(handle)->dummy = -result;
+                    RECORD(handle)->count = 0;
+                    return -1;
+                }
+                /* @hack redundant: an empty block that never runs, which
+                 * takes a scratch register so njTexDownloadCache's address
+                 * goes to R3 (0x8c60872e); without it, 2 of 864 words
+                 * differ */
+                if (0) {
+                }
+                if ((result = njTexDownloadCache(NULL, load_info)) == 0) {
+                    njEntryTexMemList(handle, load_info, globalIndex,
+                                      TEXMEM_LOADED, bank);
+                    RECORD(handle)->dummy = -result;
+                    RECORD(handle)->count = 0;
+                    njSetTextureParam(RECORD(handle));
+                    if (palettized) {
+                        njSetPaletteBankLN(RECORD(handle), bank);
+                    }
+                    _nj_texerr_.n = n;
+                    _nj_texerr_.globalIndex = globalIndex;
+                    return -1;
+                }
+                njEntryTexMemList(handle, load_info, globalIndex,
+                                  TEXMEM_CACHED | TEXMEM_LOADED, bank);
+                njSetTextureParam(RECORD(handle));
+                RECORD(handle)->dummy = 0;
+                if (palettized) {
+                    njSetPaletteBankLN(RECORD(handle), bank);
+                }
+                break;
+            }
+            break;
+        }
+    }
+    return 1;
+}
+#endif

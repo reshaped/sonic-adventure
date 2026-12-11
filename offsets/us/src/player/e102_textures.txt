@@ -1,0 +1,7 @@
+datum  e102_textures  D  0x00000000  420
+datum  e102_texlist  D  0x000001a4  8
+datum  e102beam_textures  D  0x000001ac  168
+datum  e102beam_texlist  D  0x00000254  8
+datum  e102effect_textures  D  0x0000025c  144
+datum  e102effect_texlist  D  0x000002ec  8
+datum  dat_8c439d1c  D  0x000002f4  20

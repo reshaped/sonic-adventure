@@ -1,0 +1,13 @@
+datum  ev00c4_fall_keys  C  0x00000000  846
+datum  ev00c4_fall  C  0x00000350  8
+datum  ev00c4_japanese_messages  D  0x00000000  12
+datum  ev00c4_english_messages  D  0x0000000c  12
+datum  ev00c4_french_messages  D  0x00000018  12
+datum  ev00c4_spanish_messages  D  0x00000024  12
+datum  ev00c4_messages  D  0x00000030  16
+datum  ev00c4_textures  D  0x00000040  8
+text  TEXT_1  C  0x00000364  22
+text  TEXT_2  C  0x0000037c  10
+text  TEXT_3  C  0x00000388  47
+text  TEXT_4  C  0x000003b8  22
+text  TEXT_5  C  0x000003d0  13

@@ -5,7 +5,11 @@
 #include <sj.h>
 #include <string.h>
 
+#if REGION <= REGION_JAPAN
 #define SJRBF_MAX 32
+#else
+#define SJRBF_MAX 64
+#endif
 
 typedef struct {
     SJ_OBJ sj;
@@ -44,6 +48,14 @@ static const UUID sjrbf_uuid = {
     0x0dbb,
     0x11d2,
     {0xa6, 0xbf, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00}};
+#if REGION > REGION_JAPAN
+/* US 1.005's build banner, from the disc. the member exports the name, though
+ * no header of the SDK declares it */
+#define TEXT_1_LENGTH 40
+#include "sofdec/sj_rbf/text.inc"
+/* NOLINTNEXTLINE(misc-use-internal-linkage) */
+const char *sj_build = TEXT_1;
+#endif
 SJ_IF sjrbf_vtbl = {NULL,
                     NULL,
                     NULL,
@@ -56,6 +68,10 @@ SJ_IF sjrbf_vtbl = {NULL,
                     SJRBF_GetNumData,
                     SJRBF_IsGetChunk,
                     SJRBF_EntryErrFunc};
+#if REGION > REGION_JAPAN
+/* the SJRBF_Init calls that no SJRBF_Finish has answered */
+Sint32 sjrbf_init_cnt = 0;
+#endif
 SJRBF_OBJ sjrbf_obj[SJRBF_MAX];
 
 /* mask every interrupt, and return the old mask for SJRBF_Unlock */
@@ -83,14 +99,36 @@ void SJRBF_Error(void *obj, Sint32 ecode)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void SJRBF_Init(void)
 {
     memset(sjrbf_obj, 0, sizeof(sjrbf_obj));
 }
+#else
+/* the first call clears every joint */
+void SJRBF_Init(void)
+{
+    if (sjrbf_init_cnt <= 0) {
+        sjrbf_init_cnt++;
+        memset(sjrbf_obj, 0, sizeof(sjrbf_obj));
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void SJRBF_Finish(void)
 {
 }
+#else
+void SJRBF_Finish(void)
+{
+    sjrbf_init_cnt--;
+    /* @hack redundant: the test of the count with nothing to do, which SHC
+     * keeps as a CMP/PL in the return's slot (0x8c65e3c4) */
+    if (sjrbf_init_cnt <= 0) {
+    }
+}
+#endif
 
 SJ SJRBF_Create(char *buf, Sint32 bsize, Sint32 xsize)
 {

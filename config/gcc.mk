@@ -1,7 +1,7 @@
 # make dc's compiler: GCC's and GNU as's flags, the pragmas GCC may ignore
 # and the contracts of abi functions. make reads it through dc.mk, make
 # dc's rules, for DC_GOALS alone, and no SHC object depends on it. SHC's
-# flags for a source, which GCC reads too, are config/compilers.mk's, and
+# flags for a source, which GCC reads too, are compilers.mk's, and
 # what the port links in place of what, config/dreamcast.mk's
 
 # GAS_CHECKS, which GNU as takes wherever it assembles: the .src files,
@@ -22,7 +22,7 @@ SH4ZAM_INCLUDE := tools/sh4zam/include
 # writes code for little-endian SH-4 under one FPU model: floats pass in FR4
 # on, where SHC's code and assembly take them, and double is float, as
 # -fpu=single and -double=float make it for SHC. Under SHC, an SDK source
-# with neither flag, and each of the five runtime members config/compilers.mk
+# with neither flag, and each of the five runtime members compilers.mk
 # builds without -fpu=single, keeps a 64-bit double. The five spell theirs
 # long double, 64 bits for both compilers. SH4ZAM's headers take its SH-4
 # back end, SHZ_SH4, whose sources dc.mk archives, only under a
@@ -70,8 +70,9 @@ GCC_TARGET += -g
 # GCC's own headers, by SH_ELF's
 GCC_TARGET += $(call quoted,-fdebug-prefix-map=$(CURDIR)=.) -fno-working-directory
 # make dc builds the non-matching code for the Dreamcast: it defines both
-# switches a guard tests (PORTS.md#switches)
-GCC_TARGET += -DNONMATCHING -DDREAMCAST
+# switches a guard tests (PORTS.md#switches), and the build's region and
+# each region's macro, as SHC's builds do (TOOLCHAIN.md#regions)
+GCC_TARGET += -DNONMATCHING -DDREAMCAST $(REGION_CPP)
 # SH4ZAM's arctangent of seven terms, which the runtime's atan2f runs, lies
 # within 1.0e-6 radians of atan2's, a hundredth of a Ninja angle unit
 GCC_TARGET += -DSHZ_ATAN2F_TERMS=7

@@ -18,6 +18,9 @@
 #include "draw/screen.h"
 #include "hud/menu.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 
@@ -119,6 +122,12 @@ static const Float sound_test_list_xs[KIND_EFFECTS] = {
 static const Float sound_test_box_widths[KIND_BACK] = {
     400.0F, 400.0F, 400.0F, 400.0F, 400.0F, 400.0F, 352.0F,
 };
+#if REGION > REGION_JAPAN
+/* US-only: the boxes' widths for text in other languages than Japanese */
+static const Float sound_test_english_box_widths[KIND_BACK] = {
+#include "advertise/sound_test/sound_test_english_box_widths.inc"
+};
+#endif
 static const Float sound_test_item_widths[KIND_EFFECTS] = {
     1.313F, 1.313F, 1.313F, 1.313F, 1.313F, 1.313F,
 };
@@ -137,7 +146,15 @@ static void sound_test_up(struct sound_test *work)
             ++work->bank;
             work->group = 0;
             work->sound = 0;
+#if REGION <= REGION_JAPAN
             sound_load_file(sound_test_bank_files[work->bank]);
+#else
+            if (voice_language == VOICE_JAPANESE) {
+                sound_load_file(sound_test_bank_files[work->bank]);
+            } else {
+                sound_load_file(sound_test_english_bank_files[work->bank]);
+            }
+#endif
         }
         break;
     case COLUMN_GROUP:
@@ -167,7 +184,15 @@ static void sound_test_down(struct sound_test *work)
             --work->bank;
             work->group = 0;
             work->sound = 0;
+#if REGION <= REGION_JAPAN
             sound_load_file(sound_test_bank_files[work->bank]);
+#else
+            if (text_language == TEXT_JAPANESE) {
+                sound_load_file(sound_test_bank_files[work->bank]);
+            } else {
+                sound_load_file(sound_test_english_bank_files[work->bank]);
+            }
+#endif
         }
         break;
     case COLUMN_GROUP:
@@ -283,7 +308,15 @@ static void sound_test_run(struct sound_test *work)
         work->state = SOUND_TEST_CHOOSE;
         break;
     case SOUND_TEST_BANK_LOAD:
+#if REGION <= REGION_JAPAN
         sound_load_file(sound_test_bank_files[work->bank]);
+#else
+        if (text_language == TEXT_JAPANESE) {
+            sound_load_file(sound_test_bank_files[work->bank]);
+        } else {
+            sound_load_file(sound_test_english_bank_files[work->bank]);
+        }
+#endif
         work->state = SOUND_TEST_BANK;
         break;
     case SOUND_TEST_BANK:
@@ -404,8 +437,16 @@ static void sound_test_draw_box(struct sound_test *work)
 {
     sound_test_fade_corners(0x78002e67, 0x78117bff, 0x78002e67, 0x78117bff,
                             work->list_fade);
+#if REGION <= REGION_JAPAN
     menu_draw_box(320.0F, 264.0F, work->z - 6.0F,
                   sound_test_box_widths[work->kind], 336.0F);
+#else
+    menu_draw_box(320.0F, 264.0F, work->z - 6.0F,
+                  text_language == TEXT_JAPANESE
+                      ? sound_test_box_widths[work->kind]
+                      : sound_test_english_box_widths[work->kind],
+                  336.0F);
+#endif
     menu_draw_column_item(0xff12b4ff, 320.0F, 124.0F, work->z - 8.0F, 0.813F,
                           0.375F);
     njSetTexture(&ava_sndtest_texlist);
@@ -419,7 +460,13 @@ static void sound_test_draw_box(struct sound_test *work)
     screen_quad_draw(QUAD_CENTERED |
                          *(const Uint8 *)(sound_test_captions + work->kind),
                      320.0F, 124.0F, work->z - 10.0F);
+#if REGION <= REGION_JAPAN
     screen_quad_draw(SNDTEST_AB, 155.0F, 388.0F, work->z - 10.0F);
+#else
+    screen_quad_draw(SNDTEST_AB,
+                     text_language == TEXT_JAPANESE ? 155.0F : 145.0F, 388.0F,
+                     work->z - 10.0F);
+#endif
 }
 
 static void sound_test_draw_numbers(struct sound_test *work)
@@ -490,7 +537,11 @@ static void sound_test_draw_numbers(struct sound_test *work)
 
 static void sound_test_draw_windows(struct sound_test *work)
 {
+#if REGION <= REGION_JAPAN
     unsigned int i;
+#else
+    int i;
+#endif
 
     njSetTexture(&ava_sndtest_texlist);
     sound_test_fade_quad(0xffffffff, work->list_fade);
@@ -508,10 +559,19 @@ static void sound_test_draw_windows(struct sound_test *work)
                      264.0F, work->z - 8.0F);
     sound_test_fade_corners(0x7800297c, 0x781864ff, 0x7800297c, 0x781864ff,
                             work->list_fade);
+#if REGION <= REGION_JAPAN
     for (i = 0; i < DIGITS; ++i) {
         screen_quad_draw(SNDTEST_WINDOW, sound_test_window_xs[i], 235.0F,
                          work->z - 10.0F);
     }
+#else
+    for (i = 0; (Uint32)i <
+                sizeof(sound_test_window_xs) / sizeof(sound_test_window_xs[0]);
+         ++i) {
+        screen_quad_draw(SNDTEST_WINDOW, sound_test_window_xs[i], 235.0F,
+                         work->z - 10.0F);
+    }
+#endif
 }
 
 static void sound_test_draw_title(struct sound_test *work)

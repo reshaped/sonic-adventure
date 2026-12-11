@@ -69,6 +69,7 @@ struct blast_work {
 
 enum blast_mode { BLAST_INIT, BLAST_RUN };
 
+#if REGION <= REGION_JAPAN
 /* the blast's and the burst's balls at full size. each hurts players */
 static struct collision_shape sky_deck_blast_shape = {
     SHAPE_SPHERE | SHAPE_HURTABLE | SHAPE_UNTURNED,
@@ -92,6 +93,34 @@ static struct collision_shape sky_deck_burst_shape = {
     {0, 0, 0},
     0,
     NULL};
+#else
+/* the blast's and the burst's balls at full size, each a table of one shape.
+ * each hurts players */
+static struct collision_shape sky_deck_blast_shape[] = {
+    {SHAPE_SPHERE | SHAPE_HURTABLE | SHAPE_UNTURNED,
+     ATTACK(2) | GUARD(3) | SHAPE_HURTS_PLAYERS,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     20.0F,
+     0.0F,
+     0.0F,
+     {0, 0, 0},
+     0,
+     NULL},
+};
+static struct collision_shape sky_deck_burst_shape[] = {
+    {SHAPE_SPHERE | SHAPE_HURTABLE | SHAPE_UNTURNED,
+     ATTACK(2) | GUARD(3) | SHAPE_HURTS_PLAYERS,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 0.0F, 0.0F},
+     10.0F,
+     0.0F,
+     0.0F,
+     {0, 0, 0},
+     0,
+     NULL},
+};
+#endif
 
 #define ADDITIVE(material)                                                     \
     ((material)->attrflags =                                                   \
@@ -121,7 +150,11 @@ static void sky_deck_blast_init(struct task *task)
     struct blast_work *work = (struct blast_work *)task->work;
 
     if (!placement_editing(task)) {
+#if REGION <= REGION_JAPAN
         collision_init(task, &sky_deck_blast_shape, COLLISION_OBJECT, 1, 1);
+#else
+        collision_init(task, sky_deck_blast_shape, COLLISION_OBJECT, 1, 1);
+#endif
     }
     task->draw = sky_deck_blast_draw;
     task->step = sky_deck_blast_step;
@@ -176,11 +209,15 @@ static void sky_deck_blast_step(struct task *task)
     } else {
         work->size = 0.0F;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the radius read through the shape's address, which the
      * pool holds, 20 bytes on (MOV #20,R0 and FMOV.S @(R0,R3),FR2 at
      * 0x0c914e2a and 0x0c914e2c); read as sky_deck_blast_shape.radius, the
      * pool holds the radius's own address and 3 of 119 words differ */
     shape->radius = (&sky_deck_blast_shape)->radius * work->size;
+#else
+    shape->radius = sky_deck_blast_shape->radius * work->size;
+#endif
     shape->center.y = shape->radius * 0.5F;
     collision_register((struct task_work *)work);
     if (work->timer == 0) {
@@ -324,7 +361,11 @@ static void sky_deck_burst_init(struct task *task)
     struct blast_work *work = (struct blast_work *)task->work;
 
     if (!placement_editing(task)) {
+#if REGION <= REGION_JAPAN
         collision_init(task, &sky_deck_burst_shape, COLLISION_OBJECT, 1, 1);
+#else
+        collision_init(task, sky_deck_burst_shape, COLLISION_OBJECT, 1, 1);
+#endif
     }
     task->step = sky_deck_burst_step;
     task->destructor = sky_deck_burst_destroy;
@@ -371,10 +412,14 @@ static void sky_deck_burst_step(struct task *task)
     } else {
         work->size = 0.0F;
     }
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the radius read through the shape's address, as the
      * blast's is (0x0c915398); read as sky_deck_burst_shape.radius, 3 of 119
      * words differ */
     shape->radius = (&sky_deck_burst_shape)->radius * work->size;
+#else
+    shape->radius = sky_deck_burst_shape->radius * work->size;
+#endif
     shape->center.y = shape->radius * 0.5F;
     collision_register((struct task_work *)work);
     if (work->timer == 0) {

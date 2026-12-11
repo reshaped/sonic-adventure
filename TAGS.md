@@ -195,7 +195,7 @@ A `name` basis needs all four: the member's name contains `asm`; asmsh wrote it;
 - an inline body, `#pragma asm` block holding more than comments or `.src` function with no `@asm` tag, or two;
 - an `@asm` tag out of place: in C, not directly above its pragma; in a `.src` file, not ending the comment above a label that starts a function;
 - an `@asm` tag other than `open` that doesn't open with a rule or evidence of its kind, or doesn't cite an address;
-- an address an `@asm` tag cites outside the ranges below;
+- an address an `@asm` tag cites outside the ranges below, in the image of the first region that compiles the tag's line ([Regions](TOOLCHAIN.md#regions));
 - an `if`, or a `while` whose body opens with `{`, that has a literal `0` or `FALSE` condition and no `@hack redundant` tag. Any number of parentheses may surround the literal, and an `&&` chain that starts with either counts too. The tag goes directly above the statement or among the `@hack` tags stacked directly above it.
 
 | Tagged code | Its tag may cite |

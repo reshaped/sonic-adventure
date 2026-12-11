@@ -29,11 +29,20 @@
 extern NJS_OBJECT rraf_wheel_object;
 extern NJS_MODEL rraf_base_model;
 /* the wheel as the world tests it */
+#if REGION <= REGION_JAPAN
 /* @hack type: an array of one, whose address rraf_add_world loads from its
  * pool to read the model 4 past it (MOV.L @(4,R3),R2 at 0x0c903f8a). as a
  * single object, 10 of rraf_add_world's 46 words and 1 word of its pool
  * differ */
 extern NJS_OBJECT rraf_world_object[1];
+#else
+/* @hack spelling: rraf_add_world reads the model through the object's
+ * address. SHC 5.0 loads that address from its pool to read the model 4 past
+ * it (MOV.L @(4,R3),R2 at 0x0c903f8a), and SHC 5.1 loads the member's own
+ * address. as rraf_world_object.model, SHC 5.0's pool holds the member's
+ * address too, and 10 of rraf_add_world's 46 words differ */
+extern NJS_OBJECT rraf_world_object;
+#endif
 extern NJS_MODEL rraf_hot_horn_model;
 extern NJS_MODEL rraf_horn_model;
 
@@ -179,6 +188,9 @@ static void rraf_move_world(struct task *task);
 static void rraf_draw(struct task *task);
 static void rraf_destroy(struct task *task);
 static void rraf_add_world(struct task *task);
+#if REGION > REGION_JAPAN
+static void rraf_horn_show(struct task *task);
+#endif
 static void rraf_horn_draw(struct task *task);
 static void rraf_horn_destroy(struct task *task);
 static void rraf_horn_run(struct task *task);
@@ -380,7 +392,11 @@ static void rraf_add_world(struct task *task)
     world->pos[0] = work->pos.x;
     world->pos[1] = work->pos.y;
     world->pos[2] = work->pos.z;
+#if REGION <= REGION_JAPAN
     world->model = rraf_world_object->model;
+#else
+    world->model = (&rraf_world_object)->model;
+#endif
     world->child = NULL;
     world_add(WORLD_SMALL, task, world);
     /* @hack redundant: a return where the function returns anyway. with it, SHC
@@ -399,7 +415,11 @@ static void rraf_horn_step(struct task *task)
     switch (work->mode) {
     case RRAF_INIT:
         task->destructor = rraf_horn_destroy;
+#if REGION <= REGION_JAPAN
         task->draw = rraf_horn_draw;
+#else
+        task->draw = rraf_horn_show;
+#endif
         HORN_NUMBER(work) = (Uint8)work->flags;
         if (HORN_HOT(work)) {
             collision_init(task, rraf_hot_horn_shape, COLLISION_OBJECT, 1, 1);
@@ -421,6 +441,16 @@ static void rraf_horn_step(struct task *task)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* the horn's draw, which draws it unless the camera is near */
+static void rraf_horn_show(struct task *task)
+{
+    if (njDistanceP2P(&task->work->pos, &camera_work->pos) > HORN_CAMERA_NEAR) {
+        rraf_horn_draw(task);
+    }
+}
+
+#endif
 /* the horn, as high as it has risen */
 static void rraf_horn_draw(struct task *task)
 {

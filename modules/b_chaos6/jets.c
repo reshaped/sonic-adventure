@@ -124,9 +124,15 @@ static NJS_VECTOR jet_normals[16] = {
 #include "b_chaos6/jets/jet_normals.inc"
 };
 
+#if REGION <= REGION_JAPAN
 static NJS_MODEL jet_model = {
 #include "b_chaos6/jets/jet_model.inc"
 };
+#else
+static NJS_MODEL jet_model[1] = {
+#include "b_chaos6/jets/jet_model.inc"
+};
+#endif
 
 static NJS_OBJECT jet_object = {
 #include "b_chaos6/jets/jet_object.inc"
@@ -182,9 +188,15 @@ static struct collision_shape jet_shapes[1] = {
 
 /* the sprite of a jet's splash. each draw sets jet_splash_frame's texid to
  * the jet's texture */
+#if REGION <= REGION_JAPAN
 static NJS_TEXANIM jet_splash_frame = {
 #include "b_chaos6/jets/jet_splash_frame.inc"
 };
+#else
+static NJS_TEXANIM jet_splash_frame[1] = {
+#include "b_chaos6/jets/jet_splash_frame.inc"
+};
+#endif
 static NJS_SPRITE jet_splash = {
 #include "b_chaos6/jets/jet_splash.inc"
 };
@@ -226,19 +238,27 @@ static void chaos6_jet_draw(struct task *task)
     TURN_VIA(njRotateY, work->ang.y, ang);
     TURN_VIA(njRotateZ, work->ang.z, ang);
     njTranslate(NULL, work->scl.x, 0.0F, 0.0F);
+#if REGION <= REGION_JAPAN
     /* @hack spelling: texid stored through jet_splash_frame's address, which
      * the pool holds (0x0c90389e), at an offset of 16 (0x0c9038a4); without
      * it, 13 of 138 words differ */
     (&jet_splash_frame)->texid = (Sint16)JET_VARS(work)->texture;
+#else
+    jet_splash_frame->texid = (Sint16)JET_VARS(work)->texture;
+#endif
     njDrawSprite3D(&jet_splash, 0,
                    NJD_SPRITE_COLOR | NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     njPopMatrix(1);
     njFogEnable();
     /* the model's bounding radius takes the jet's length, for clipping */
+#if REGION <= REGION_JAPAN
     /* @hack spelling: r stored through jet_model's address, which the pool
      * holds (0x0c9038b8), at an offset of 36 (0x0c9038c0); without it, 56 of
      * 138 words differ */
     (&jet_model)->r = work->scl.x;
+#else
+    jet_model->r = work->scl.x;
+#endif
     if (work->flags & JET_OUT) {
         njSetTexture(&chaos6_texlist);
         njPushMatrix(NULL);

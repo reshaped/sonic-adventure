@@ -258,6 +258,7 @@ static Bool crane_platform_holds(struct task *task)
 
 /* show the lamp of the platform's state, moving or still, and hide the other.
  * the lamp shown ignores the light, so it glows */
+#if REGION <= REGION_JAPAN
 static void crane_platform_lamps(struct task_work *work)
 {
     NJS_OBJECT *lamps;
@@ -289,6 +290,31 @@ static void crane_platform_lamps(struct task_work *work)
         still_node->evalflags = still_node->evalflags & ~NJD_EVAL_HIDE;
     }
 }
+#else
+static void crane_platform_lamps(struct task_work *work)
+{
+    NJS_MATERIAL *still;
+    NJS_MATERIAL *moving;
+    NJS_OBJECT *still_node;
+    NJS_OBJECT *moving_node;
+
+    moving = &VARS(work)->model.action->object->child->model->mats[LAMP_MOVING];
+    still = &VARS(work)->model.action->object->child->model->mats[LAMP_STILL];
+    moving_node = VARS(work)->model.action->object->child->child;
+    still_node = VARS(work)->model.action->object->child->child->sibling;
+    if (MOVING(work) == TRUE) {
+        moving->attrflags |= NJD_FLAG_IGNORE_LIGHT;
+        moving_node->evalflags &= ~NJD_EVAL_HIDE;
+        still->attrflags &= ~NJD_FLAG_IGNORE_LIGHT;
+        still_node->evalflags |= NJD_EVAL_HIDE;
+    } else {
+        moving->attrflags &= ~NJD_FLAG_IGNORE_LIGHT;
+        moving_node->evalflags |= NJD_EVAL_HIDE;
+        still->attrflags |= NJD_FLAG_IGNORE_LIGHT;
+        still_node->evalflags &= ~NJD_EVAL_HIDE;
+    }
+}
+#endif
 
 /* player 0 standing on the platform at the foot of the arm sends it up. at the
  * top, player 0 stepping off doesn't reset the count of steps on it. back down,

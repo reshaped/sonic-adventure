@@ -32,7 +32,14 @@ Sint32 syRtcAicaSetDateHi(Uint32 value);
 Uint8 syRtcMakeDayOfWeek(Uint16 year, Uint8 month, Uint8 day);
 Uint8 syRtcMakeAgeOfMoon(SYS_RTC_DATE *date);
 
+#if REGION <= REGION_JAPAN
 char *sygRtcBuild = "\nsyRtc Ver 1.00 Build:Sep 28 1998 05:02:55\n";
+#else
+#define TEXT_1_LENGTH 43
+#include "shinobi/sg_syrtc/text.inc"
+
+char *const sygRtcBuild = TEXT_1;
+#endif
 /* the last count read, and the server's mode bits. the vblank interrupt
  * runs syRtcExecServer, which reads both and writes the count, so both are
  * volatile. the image reloads them at every use */
@@ -188,11 +195,15 @@ void syRtcCountToDate(Uint32 count, SYS_RTC_DATE *date)
     /* the leap days before the year */
     rest = (years + 1) / 4;
     if (rest <= days) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: days spelled days = days - rest, which keeps days
          * in R5 and the month table's address in R6 (MOV.L @(4,R6),R1 and
          * CMP/HS R1,R5 at 0x8c61c99c, and at 0x8ce09b20 in LOADER.BIN); as
          * -=, the two trade and 23 of 163 words differ */
         days = days - rest;
+#else
+        days -= rest;
+#endif
         date->year = years + 1950;
     } else {
         date->year = years + 1949;

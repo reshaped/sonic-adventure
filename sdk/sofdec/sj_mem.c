@@ -54,6 +54,10 @@ SJ_IF sjmem_vtbl = {NULL,
                     SJMEM_GetNumData,
                     SJMEM_IsGetChunk,
                     SJMEM_EntryErrFunc};
+#if REGION > REGION_JAPAN
+/* the SJMEM_Init calls that no SJMEM_Finish has answered */
+Sint32 sjmem_init_cnt = 0;
+#endif
 SJMEM_OBJ sjmem_obj[SJMEM_MAX];
 
 /* mask every interrupt, and return the old mask for SJMEM_Unlock. sj is not
@@ -78,14 +82,36 @@ void SJMEM_Error(void *obj, Sint32 ecode)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void SJMEM_Init(void)
 {
     memset(sjmem_obj, 0, sizeof(sjmem_obj));
 }
+#else
+/* the first call clears every joint */
+void SJMEM_Init(void)
+{
+    if (sjmem_init_cnt <= 0) {
+        sjmem_init_cnt++;
+        memset(sjmem_obj, 0, sizeof(sjmem_obj));
+    }
+}
+#endif
 
+#if REGION <= REGION_JAPAN
 void SJMEM_Finish(void)
 {
 }
+#else
+void SJMEM_Finish(void)
+{
+    sjmem_init_cnt--;
+    /* @hack redundant: the test of the count with nothing to do, which SHC
+     * keeps as a CMP/PL in the return's slot (0x8c65e0e8) */
+    if (sjmem_init_cnt <= 0) {
+    }
+}
+#endif
 
 SJ SJMEM_Create(char *data, Sint32 bsize)
 {
@@ -221,10 +247,16 @@ void SJMEM_PutChunk(SJ sj, Sint32 id, SJCK *ck)
 void SJMEM_UngetChunk(SJ sj, Sint32 id, SJCK *ck)
 {
     SJMEM sjmem = (SJMEM)sj;
+#if REGION <= REGION_JAPAN
     /* @hack type: sjmem cast back to SJ for SJMEM_Lock and SJMEM_Unlock,
      * which lets sj and sjmem share R14 (MOV R4,R14 at 0x8c6702c2). passed
      * sj, the calls keep it in a saved register of its own and 60 of 64
      * words differ */
+#else
+    /* @hack type: sjmem cast back to SJ for SJMEM_Lock and SJMEM_Unlock,
+     * which lets sj and sjmem share R14 (MOV R4,R14 at 0x8c65e290); passed
+     * sj, 60 of 64 words differ */
+#endif
     Sint32 mask = SJMEM_Lock((SJ)sjmem);
 
     if (id == SJ_LIN_FREE) {
@@ -232,11 +264,14 @@ void SJMEM_UngetChunk(SJ sj, Sint32 id, SJCK *ck)
             sjmem->err_func(sjmem->err_obj, SJ_ERR_PRM);
         }
     } else if (id == SJ_LIN_DATA) {
+#if REGION <= REGION_JAPAN
         Sint32 bsize;
         Sint32 rest;
+#endif
         Sint32 offset;
         Sint32 pos = sjmem->pos - ck->len;
 
+#if REGION <= REGION_JAPAN
         if (pos <= 0) {
             pos = 0;
         }
@@ -254,6 +289,19 @@ void SJMEM_UngetChunk(SJ sj, Sint32 id, SJCK *ck)
         /* @hack spelling: the chunk's offset through a local, which computes
          * it in R5 (SUB R3,R5 at 0x8c670302). compared in place, R1 takes it
          * and 5 of 64 words differ */
+#else
+        /* @hack spelling: the clamp as a select, which loads a 0 of its own
+         * (MOV #0,R4 at 0x8c65e2b4) where an if shares the else arm's 0 in
+         * a saved register; as an if, 31 of 64 words differ */
+        pos = pos <= 0 ? 0 : pos;
+        sjmem->pos = pos;
+        sjmem->rest = sjmem->bsize < sjmem->rest + ck->len
+                          ? sjmem->bsize
+                          : sjmem->rest + ck->len;
+        /* @hack spelling: the chunk's offset through a local, which computes
+         * it in R5 (SUB R3,R5 at 0x8c65e2d0); compared in place, 5 of 64
+         * words differ */
+#endif
         offset = ck->data - sjmem->buf;
         if (pos != offset && sjmem->err_func != NULL) {
             sjmem->err_func(sjmem->err_obj, SJ_ERR_PRM);

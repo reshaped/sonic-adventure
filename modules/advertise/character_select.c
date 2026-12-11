@@ -140,10 +140,18 @@ static void character_select_open(struct character_select *work)
     }
     advertise_voice_summary(LINE_CHARACTER);
     wheel_stop(work);
+#if REGION <= REGION_JAPAN
     if (work->story == STORY_LAST && trial_mode()) {
         work->story = 0;
         menu_state.story = work->story;
     }
+#else
+    if ((work->story == STORY_LAST && trial_mode()) ||
+        !story_open(work->story)) {
+        work->story = 0;
+        menu_state.story = work->story;
+    }
+#endif
 }
 
 /* set the story at the top to menu_state.story, and record it in
@@ -155,6 +163,7 @@ static void wheel_keep(struct character_select *work)
     menu_state.story = work->story;
 }
 
+#if REGION <= REGION_JAPAN
 /* @hack spelling: menu_state.story declared under a name of its own, for
  * character_select_run. SHC then pools its address, and keeps 1 in R9 and 2
  * in R8 (0x8c903176, 0x8c90317a). through menu_state, &menu_state takes R9,
@@ -178,7 +187,9 @@ extern Uint8 menu_story;
 #else
 extern Uint8 menu_trial;
 #endif
+#endif
 
+#if REGION <= REGION_JAPAN
 static void character_select_run(struct character_select *work)
 {
     int result;
@@ -374,6 +385,192 @@ static void character_select_run(struct character_select *work)
         break;
     }
 }
+#else
+static void character_select_run(struct character_select *work)
+{
+    int result;
+
+    switch (work->state) {
+    case WHEEL_STILL:
+        work->pulse += NJM_DEG_ANG(8);
+        if (pad_press_repeat[0] & PDD_DGT_KL) {
+            work->state = WHEEL_TURN_LEFT;
+            se_move();
+        } else if (pad_press_repeat[0] & PDD_DGT_KR) {
+            work->state = WHEEL_TURN_RIGHT;
+            se_move();
+        } else if (pad_choose_pressed() && textures_ready == TRUE) {
+            if (story_open(work->story)) {
+                work->timer = 0;
+                if (trial_mode()) {
+                    advertise_voice_play(work->story);
+                    preview_set_chosen(1);
+                    work->state = WHEEL_TRIAL_CHOSEN;
+                } else if (work->story == STORY_LAST) {
+                    if (story_cleared(work->story)) {
+                        advertise_menu_popup_default(LAST_STORY_CLEARED_MENU);
+                        work->state = WHEEL_ASK_LAST_CLEARED;
+                    } else {
+                        advertise_menu_popup_default(LAST_STORY_MENU);
+                        work->state = WHEEL_ASK_LAST;
+                    }
+                } else {
+                    if (story_cleared(work->story)) {
+                        advertise_menu_popup_default(STORY_CLEARED_MENU);
+                        work->state = WHEEL_ASK_CLEARED;
+                    } else {
+                        advertise_menu_popup_default(STORY_MENU);
+                        work->state = WHEEL_ASK;
+                    }
+                }
+            }
+            /* @hack redundant: a break where the case's own break follows. SHC
+             * then loads pad_back_pressed's address for the test below into
+             * R3, not R1 (0x8c9032c0); without it, 12 of 421 words differ */
+            break;
+        } else if (pad_back_pressed() && textures_ready == TRUE) {
+            screen_go(work->back);
+            se_cancel();
+            work->state = WHEEL_DONE;
+        }
+        break;
+    case WHEEL_TURN_LEFT:
+        work->turn += 0.05F;
+        if (work->turn >= 1.0F) {
+            work->story = (work->story + wheel_count() - 1) % wheel_count();
+            menu_state.story = work->story;
+            wheel_stop(work);
+        }
+        break;
+    case WHEEL_TURN_RIGHT:
+        work->turn -= 0.05F;
+        if (work->turn <= -1.0F) {
+            work->story = (work->story + 1) % wheel_count();
+            menu_state.story = work->story;
+            wheel_stop(work);
+        }
+        break;
+    case WHEEL_TRIAL_CHOSEN:
+        if (work->timer++ < CHOSEN_STEPS) {
+            break;
+        }
+        if (menu_state.trial[0]) {
+            screen_go(SCREEN_TRIAL_MINI_GAME);
+        } else {
+            screen_go(SCREEN_TRIAL_STAGE);
+        }
+        work->state = WHEEL_DONE;
+        break;
+    case WHEEL_ASK:
+        /* @hack type: the result cast to Sint8 in the test and the switch,
+         * which SHC sign-extends from its low byte (EXTS.B at 0x8c9033fa and
+         * 0x8c903404); without the casts, 50 of 421 words differ */
+        if ((Sint8)(result = menu_result()) >= 0) {
+            switch ((Sint8)result) {
+            case 0:
+                work->choice = CHOICE_STORY;
+                break;
+            case 1:
+                work->choice = CHOICE_TUTORIAL;
+                break;
+            case 2:
+                work->choice = CHOICE_BACK;
+                break;
+            }
+            work->state = WHEEL_ANSWERED;
+        }
+        break;
+    case WHEEL_ASK_CLEARED:
+        /* @hack type: the result cast to Sint8 in the test and the switch,
+         * which SHC sign-extends from its low byte (EXTS.B at 0x8c90342a and
+         * 0x8c903434); without the casts, 26 of 421 words differ */
+        if ((Sint8)(result = menu_result()) >= 0) {
+            switch ((Sint8)result) {
+            case 0:
+                work->choice = CHOICE_STORY;
+                break;
+            case 1:
+                work->choice = CHOICE_TUTORIAL;
+                break;
+            case 2:
+                work->choice = CHOICE_STAFF_ROLL;
+                break;
+            case 3:
+                work->choice = CHOICE_BACK;
+                break;
+            }
+            work->state = WHEEL_ANSWERED;
+        }
+        break;
+    case WHEEL_ASK_LAST:
+        /* @hack type: the result cast to Sint8 in the test and the switch,
+         * which SHC sign-extends from its low byte (EXTS.B at 0x8c903486 and
+         * 0x8c903490); without the casts, 73 of 421 words differ */
+        if ((Sint8)(result = menu_result()) >= 0) {
+            switch ((Sint8)result) {
+            case 0:
+                work->choice = CHOICE_STORY;
+                break;
+            case 1:
+                work->choice = CHOICE_BACK;
+                break;
+            }
+            work->state = WHEEL_ANSWERED;
+        }
+        break;
+    case WHEEL_ASK_LAST_CLEARED:
+        /* @hack type: the result cast to Sint8 in the test and the switch,
+         * which SHC sign-extends from its low byte (EXTS.B at 0x8c9034ae and
+         * 0x8c9034b8); without the casts, 53 of 421 words differ */
+        if ((Sint8)(result = menu_result()) >= 0) {
+            switch ((Sint8)result) {
+            case 0:
+                work->choice = CHOICE_STORY;
+                break;
+            case 1:
+                work->choice = CHOICE_STAFF_ROLL;
+                break;
+            case 2:
+                work->choice = CHOICE_BACK;
+                break;
+            }
+            work->state = WHEEL_ANSWERED;
+        }
+        break;
+    case WHEEL_ANSWERED:
+        if (work->choice == CHOICE_BACK) {
+            wheel_stop(work);
+        } else {
+            work->timer = 0;
+            work->state = WHEEL_CHOSEN;
+            advertise_voice_play(work->story);
+            preview_set_chosen(1);
+        }
+        break;
+    case WHEEL_CHOSEN:
+        if (++work->timer >= CHOSEN_STEPS) {
+            /* the choice is never CHOICE_BACK here: WHEEL_ANSWERED stops the
+             * wheel on it */
+            switch (work->choice) { /* NOLINT(clang-diagnostic-switch) */
+            case CHOICE_STORY:
+                ADVERTISE_WORK()->choice = MENU_ADVENTURE;
+                break;
+            case CHOICE_TUTORIAL:
+                ADVERTISE_WORK()->choice = MENU_TUTORIAL;
+                break;
+            case CHOICE_STAFF_ROLL:
+                ADVERTISE_WORK()->choice = MENU_STAFF_ROLL;
+                break;
+            }
+            screen_go(SCREEN_NONE);
+            work->state = WHEEL_DONE;
+        }
+        break;
+    case WHEEL_DONE:
+        break;
+    }
+}
+#endif
 
 /* draw the title, the circle, and the board the name sits on */
 static void character_select_draw_frame(struct character_select *work)
@@ -452,9 +649,11 @@ static void wheel_draw(struct character_select *work)
             }
         }
         menu_draw_row_item(color, x, y, work->z - 12.0F, 0.75F, 0.75F);
+#if REGION <= REGION_JAPAN
         if (work->state == WHEEL_DONE) {
             continue;
         }
+#endif
         if (work->state < WHEEL_TRIAL_CHOSEN || story == work->story) {
             x += njSin(ang) * name_widths[story] * 0.5F;
             if (story_open(story)) {
@@ -533,6 +732,9 @@ static void character_select_step(struct task *task)
     }
     if (ADVERTISE_WORK()->last_screen == SCREEN_CHARACTER &&
         work->mode == SCREEN_SHOWN) {
+#if REGION > REGION_JAPAN
+        preview_kill();
+#endif
         work->fade = 0.0F;
         work->mode = SCREEN_CLOSING;
     }
@@ -561,6 +763,9 @@ static void character_select_step(struct task *task)
         if (work->fade >= 1.0F) {
             ADVERTISE_WORK()->wheel_hidden = 1;
             textures_switch(SCREEN_CHARACTER);
+#if REGION > REGION_JAPAN
+            preview_kill();
+#endif
             ADVERTISE_WORK()->closed = 1;
             work->mode = SCREEN_HIDDEN;
         }

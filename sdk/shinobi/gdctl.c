@@ -86,11 +86,23 @@ static Sint32 gdc_read(Sint32 fad, Sint32 nsct, void *buf, Sint32 tmode)
     /* a buf in P2 skips the cache operation: the cache holds none of P2 */
     if (gdchn != 0 &&
         (((Sint32)buf >> NIBBLE_SHIFT) & NIBBLE_AREA) != NIBBLE_P2) {
+#if REGION <= REGION_JAPAN
         if (((Sint32)buf & 31) == 0) {
             syCacheOCBI(buf, nsct * GDD_FS_SCTSIZE);
         } else {
             syCacheOCBP(buf, nsct * GDD_FS_SCTSIZE);
         }
+#else
+        /* @hack type: the sector size cast to Uint32. with shinobi.h's
+         * unsigned size and a signed product, SHC keeps nsct in R12 (one
+         * more saved register); US spills it to the stack (0x8c645002) and
+         * shifts it after the call (0x8c645050) */
+        if (((Sint32)buf & 31) == 0) {
+            syCacheOCBI(buf, nsct * (Uint32)GDD_FS_SCTSIZE);
+        } else {
+            syCacheOCBP(buf, nsct * (Uint32)GDD_FS_SCTSIZE);
+        }
+#endif
     }
     return gdchn;
 }
@@ -149,10 +161,17 @@ static Sint32 gdc_get_cmd_stat(Sint32 gdchn, Sint32 *info)
         info[REQ_TRNSED] = stat.trnsed;
         break;
     case GDC_STAT_STREAMING:
+#if REGION <= REGION_JAPAN
         result = GDD_STAT_CONTINUE;
         break;
     case GDC_STAT_ABORTED:
         result = GDD_STAT_BUSY;
+#else
+        result = GDFS_STAT_CONTINUE;
+        break;
+    case GDC_STAT_ABORTED:
+        result = GDFS_STAT_ABORTED;
+#endif
         break;
     case GDC_STAT_FAILED:
         info[REQ_EX_ERRCODE] = stat.ex_errcode;

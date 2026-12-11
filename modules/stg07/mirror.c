@@ -23,6 +23,9 @@
 #include "sound/sound.h"
 #include "stg07/fire.h"
 #include "stg07/mirror.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -34,6 +37,9 @@
 #include "stage/stage.h"
 #else
 extern int stage_get_stage_act(void);
+#if REGION > REGION_JAPAN
+extern Bool stage_paused(void);
+#endif
 #endif
 
 extern NJS_OBJECT mirror_stand_object;
@@ -50,6 +56,15 @@ extern NJS_FOG_TABLE ruin_fog;
 #define AIM_ID(work) ((work)->scl.y)
 /* a fog switch's scale, which sizes its sphere */
 #define FOG_SWITCH_SCALE(work) ((work)->scl.y)
+#if REGION > REGION_JAPAN
+/* the count of an object's one collision shape, from its address to its
+ * end */
+/* @hack spelling: the count of an object's one shape written as the distance
+ * from its address to its end, which SHC folds to 1 only after it has given
+ * the step's 1s a register, so each call loads a 1 of its own for
+ * collision_init (MOV #1,R3 at 0x0c9084fc); as 1, 279 of 565 words differ */
+#define ONE_SHAPE(shape) (&(shape) + 1 - &(shape))
+#endif
 
 struct mirror_vars {
     Uint8 unk_00[4];
@@ -235,6 +250,7 @@ void mirror_step(struct task *task)
     }
     switch (work->mode) {
     case MIRROR_START:
+#if REGION <= REGION_JAPAN
         /* @hack redundant: 1s selected by a constant condition, which take R3
          * of their own (0x0c908af6). as 1, they share R11, which the store of
          * MIRROR_WAIT takes, and 150 of 314 words differ */
@@ -242,6 +258,10 @@ void mirror_step(struct task *task)
         collision_init(task, &mirror_shape, COLLISION_OBJECT, 0.0F ? 1 : 1,
                        0.0F ? 1 : 1);
         /* NOLINTEND(misc-redundant-expression) */
+#else
+        collision_init(task, &mirror_shape, COLLISION_OBJECT,
+                       ONE_SHAPE(mirror_shape), ONE_SHAPE(mirror_shape));
+#endif
         task->destructor = mirror_destroy;
         task->draw = mirror_draw;
         MIRROR(work)->puff = 0;
@@ -256,6 +276,15 @@ void mirror_step(struct task *task)
             if (mirror_lit_id == AIM_ID(work)) {
                 work->tick = 2;
                 mirror_lit_pos.x = work->pos.x;
+#if REGION > REGION_JAPAN
+                /* @hack redundant: a never-run store of AIM_CAMERA_HEIGHT,
+                 * which makes this its first use, so the step's pool holds
+                 * mirror_aiming's address before 10.0F (0x0c908628); without
+                 * it, 4 of 365 words differ */
+                if (0) {
+                    mirror_lit_pos.y = AIM_CAMERA_HEIGHT;
+                }
+#endif
                 mirror_lit_pos.y = work->pos.y;
                 mirror_lit_pos.z = work->pos.z;
             }
@@ -461,17 +490,24 @@ enum big_mirror_mode {
     BIG_MIRROR_STILL = 4
 };
 
+#if REGION <= REGION_JAPAN
 /* a big mirror. while a player aims from the stand its AIM_ID names, the aim
  * can find it. once found, it draws a glare GLARE_HEIGHT above it each step.
  * the glare points a quarter turn round from the mirror's y angle, and a
  * little down */
+#else
+/* a big mirror. while a player aims from the stand its AIM_ID names, the aim
+ * can find it */
+#endif
 void big_mirror_step(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_ARGB color = {-1.0F, 1.0F, 0.0F, 0.0F};
     NJS_VECTOR dir;
     NJS_POINT3 pos;
     Angle ang;
+#endif
 
     if (placement_try_leave_by(task, BIG_MIRROR_RANGE)) {
         return;
@@ -489,6 +525,7 @@ void big_mirror_step(struct task *task)
         if (mirror_aiming == 1 && mirror_aim_id == AIM_ID(work)) {
             mirror_aim_at(task);
         }
+#if REGION <= REGION_JAPAN
         if (work->submode == BIG_MIRROR_FOUND) {
             dir.x = 0.0F;
             dir.y = -0.1F;
@@ -507,6 +544,7 @@ void big_mirror_step(struct task *task)
             color.b = 1.0F;
             glare_draw(&pos, &dir, GLARE_SIZE, &color);
         }
+#endif
         big_mirror_draw(task);
         break;
     case BIG_MIRROR_STILL:
@@ -518,6 +556,7 @@ static void big_mirror_destroy(struct task *task)
 {
 }
 
+#if REGION <= REGION_JAPAN
 /* draw the mirror with Ninja's fog off, then turn the fog on */
 static void big_mirror_draw(struct task *task)
 {
@@ -535,6 +574,54 @@ static void big_mirror_draw(struct task *task)
     njPopMatrix(1);
     njFogEnable();
 }
+#else
+/* draw the mirror with Ninja's fog off, then turn the fog on. once found, the
+ * mirror draws a glare GLARE_HEIGHT above it on each frame's first step. the
+ * glare points a quarter turn round from the mirror's y angle, and a little
+ * down */
+static void big_mirror_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Angle ang;
+
+    texture_set_stage();
+    njFogDisable();
+    njPushMatrix(NULL);
+    njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+    TURN_VIA(njRotateZ, work->ang.z, ang);
+    TURN_VIA(njRotateX, work->ang.x, ang);
+    TURN_VIA(njRotateY, work->ang.y, ang);
+    draw_tree(&big_mirror_object);
+    njPopMatrix(1);
+    njFogEnable();
+    if (frame_step == 0) {
+        if (work->submode == BIG_MIRROR_FOUND) {
+            NJS_POINT3 pos;
+            NJS_ARGB color = {-1.0F, 1.0F, 0.0F, 0.0F};
+            NJS_VECTOR dir;
+
+            dir.x = 0.0F;
+            dir.y = -0.1F;
+            dir.z = 1.0F;
+            if (!stage_paused()) {
+                BIG_MIRROR(work)->glow += 0.5F;
+            }
+            njPushMatrix(&_unit_matrix_);
+            TURN_VIA(njRotateY, work->ang.y + NJM_DEG_ANG(90), ang);
+            njCalcPoint(NULL, &dir, &dir);
+            njPopMatrix(1);
+            njUnitVector(&dir);
+            pos.x = work->pos.x;
+            pos.y = work->pos.y + GLARE_HEIGHT;
+            pos.z = work->pos.z;
+            color.r = 1.0F;
+            color.g = 1.0F;
+            color.b = 1.0F;
+            glare_draw(&pos, &dir, GLARE_SIZE, &color);
+        }
+    }
+}
+#endif
 
 enum fog_mode { FOG_START, FOG_RUN, FOG_STILL };
 
@@ -639,6 +726,7 @@ void fog_switch_step(struct task *task)
     case FOG_SWITCH_START:
         work->tick = 0;
         work->timer = 0;
+#if REGION <= REGION_JAPAN
         /* @hack redundant: 1s selected by a constant condition, which take R3
          * of their own (0x0c90956a). as 1, they share R12, which the store of
          * FOG_SWITCH_RUN takes, and 24 of 157 words differ */
@@ -646,6 +734,11 @@ void fog_switch_step(struct task *task)
         collision_init(task, &fog_switch_shape, COLLISION_OBJECT, 0.0F ? 1 : 1,
                        0.0F ? 1 : 1);
         /* NOLINTEND(misc-redundant-expression) */
+#else
+        collision_init(task, &fog_switch_shape, COLLISION_OBJECT,
+                       ONE_SHAPE(fog_switch_shape),
+                       ONE_SHAPE(fog_switch_shape));
+#endif
         work->mode = FOG_SWITCH_RUN;
         work->collision->shapes->radius =
             (FOG_SWITCH_SCALE(work) + 1.0F) * SWITCH_REACH;
@@ -763,6 +856,9 @@ void hoghasira_step(struct task *task)
     case HOGHASIRA_START:
         work->mode = HOGHASIRA_RUN;
         collision_init(task, &hoghasira_shape, COLLISION_OBJECT, 1, 1);
+#if REGION > REGION_JAPAN
+        task->draw = hoghasira_draw;
+#endif
         break;
     case HOGHASIRA_RUN:
         if (placement_editing(task)) {

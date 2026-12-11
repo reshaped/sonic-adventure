@@ -1,5 +1,11 @@
+#if REGION <= REGION_JAPAN
 /* O BROOBJ, a box of HakoAF's six pieces that an attack breaks. all but the
  * first piece fly apart, and fade */
+#else
+/* O BROOBJ, a box of HakoAF's six pieces that an attack breaks. all but the
+ * first piece fly apart, and fade. a child task holds a second shape for the
+ * box */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <stdlib.h>
@@ -53,10 +59,23 @@ struct piece_motion {
 #define PIECES_FIRST(work) ((work)->submode)
 #define PIECES_COUNT(work) ((work)->tick)
 
+#if REGION <= REGION_JAPAN
 enum breakable_mode { BREAKABLE_STAND, BREAKABLE_BROKEN };
+#else
+enum breakable_mode { BREAKABLE_STAND = 1, BREAKABLE_BROKEN = 2 };
+#endif
 
+#if REGION <= REGION_JAPAN
 /* the pieces' modes, 0 and 2 as the image stores them */
 enum pieces_mode { PIECES_START = 0, PIECES_RUN = 2 };
+#else
+/* the pieces' modes, 1 and 3 as the image stores them */
+enum pieces_mode { PIECES_START = 1, PIECES_RUN = 3 };
+
+/* the body's modes, 0, 1 and 4 as the image stores them. nothing sets
+ * BODY_IDLE */
+enum body_mode { BODY_INIT = 0, BODY_RUN = 1, BODY_IDLE = 4 };
+#endif
 
 /* a break plays SE_BREAK, and raises dust DUST_HEIGHT above the box at a
  * scale of DUST_SCALE */
@@ -90,11 +109,32 @@ static NJS_OBJECT *ruin_breakable_parts[BREAKABLE_PARTS] = {
     &box_piece3_object, &box_piece4_object, &box_piece5_object,
 };
 
+#if REGION <= REGION_JAPAN
 /* clang-format off */
 static struct collision_shape ruin_breakable_shape = {
     SHAPE_SPHERE | SHAPE_HURTABLE, 0, PUSH_ALL | PUSH_FIRM(PUSH_ALL),
     {0.0F, 0.0F, 0.0F}, 12.0F, 10.0F, 0.0F, {0, 0, 0}, 0, NULL,
 };
+#else
+#include "stg07/breakable/values.inc"
+
+/* US 1.005 gives both shapes other flags, centres and sizes, and the
+ * child's shape is no longer zero: those members come from the disc,
+ * through values.inc */
+/* clang-format off */
+static struct collision_shape ruin_breakable_shape = {
+    VALUE_1, 0, PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+    {0.0F, VALUE_2, 0.0F}, VALUE_3, VALUE_4, VALUE_5, {0, 0, 0}, 0, NULL,
+};
+/* clang-format on */
+
+/* the shape the box's child registers as an object */
+/* clang-format off */
+static struct collision_shape ruin_breakable_body_shape = {
+    VALUE_6, 0, VALUE_7,
+    {0.0F, VALUE_8, 0.0F}, VALUE_9, VALUE_10, VALUE_11, {0, 0, 0}, 0, NULL,
+};
+#endif
 /* clang-format on */
 
 static void ruin_breakable_pieces_step(struct task *task);
@@ -106,6 +146,9 @@ static void ruin_breakable_piece_start(struct task *task);
 static void ruin_breakable_piece_step(struct task *task);
 static void ruin_breakable_piece_draw(struct task *task);
 static void ruin_breakable_piece_destroy(struct task *task);
+#if REGION > REGION_JAPAN
+static void ruin_breakable_body_step(struct task *task);
+#endif
 
 /* give the box an enemy's record, so that E-102 can lock on to it */
 void ruin_breakable_step(struct task *task)
@@ -119,6 +162,9 @@ void ruin_breakable_step(struct task *task)
     if (!placement_editing(task)) {
         collision_init(task, &ruin_breakable_shape, COLLISION_ITEM, 1, 1);
     }
+#if REGION > REGION_JAPAN
+    task_create_child(TASK_WORK, ruin_breakable_body_step, task);
+#endif
     task->step = ruin_breakable_run;
     task->draw = ruin_breakable_draw;
     task->destructor = ruin_breakable_destroy;
@@ -217,6 +263,9 @@ static void ruin_breakable_run(struct task *task)
                 sound_play(SE_BREAK, 0, 0, 0);
             } else {
                 collision_register(work);
+#if REGION > REGION_JAPAN
+                task_step_children(task);
+#endif
             }
             ruin_breakable_draw(task);
             break;
@@ -315,3 +364,26 @@ static void ruin_breakable_piece_draw(struct task *task)
 static void ruin_breakable_piece_destroy(struct task *task)
 {
 }
+
+#if REGION > REGION_JAPAN
+/* the step of the box's child, which registers its shape each step the box
+ * stands unhit */
+static void ruin_breakable_body_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    switch (work->mode) {
+    case BODY_INIT:
+        work->mode = BODY_RUN;
+        collision_init(task, &ruin_breakable_body_shape, COLLISION_OBJECT, 1,
+                       1);
+        break;
+    case BODY_RUN:
+        collision_register(work);
+        break;
+    case BODY_IDLE:
+        break;
+    }
+}
+
+#endif

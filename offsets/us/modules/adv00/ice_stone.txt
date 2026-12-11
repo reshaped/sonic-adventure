@@ -1,0 +1,12 @@
+datum  ice_stone_shapes  D  0x00000000  104
+datum  ice_stone_found_japanese  D  0x00000068  8
+datum  ice_stone_found_english  D  0x00000070  8
+datum  ice_stone_found_french  D  0x00000078  8
+datum  ice_stone_found_spanish  D  0x00000080  8
+datum  ice_stone_found_german  D  0x00000088  8
+datum  ice_stone_found  D  0x00000090  20
+text  TEXT_1  C  0x00000000  65
+text  TEXT_2  C  0x00000044  79
+text  TEXT_3  C  0x00000094  78
+text  TEXT_4  C  0x000000e4  72
+text  TEXT_5  C  0x0000012c  60

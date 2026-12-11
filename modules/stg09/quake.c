@@ -65,6 +65,7 @@ struct task *quake_start(NJS_POINT3 *pos, Float radius, Float speed)
             work = task->work;
             STRETCH(work) = 0.0F;
             SPEED(work) = speed;
+#if REGION <= REGION_JAPAN
             /* @bug uninitialized: no path sets power before the strength
              * divides it by radius. SHC reads it from FR15 as the caller left
              * it (FMOV FR15,FR2 at 0x0c915a38). lion_slam, the one caller,
@@ -79,6 +80,11 @@ struct task *quake_start(NJS_POINT3 *pos, Float radius, Float speed)
 #endif
             /* NOLINTNEXTLINE(clang-diagnostic-uninitialized) */
             STRENGTH(work) = 1.0F - (power / radius);
+#else
+            /* a quake is strongest at its middle and fades to nothing at
+             * radius */
+            STRENGTH(work) = 1.0F - (distance / radius);
+#endif
             power = 1.0F + (SPEED(work) * STRENGTH(work) * 2.0F);
             if (power > 6.0F) {
                 power = 6.0F;

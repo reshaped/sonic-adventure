@@ -222,6 +222,10 @@ static void debug_menu_draw(struct task *task)
     switch (menu->mode) {
     case DEBUG_MENU_CLOSED:
         break;
+#if REGION > REGION_JAPAN
+    case DEBUG_MENU_RUNNING:
+        break;
+#endif
     case DEBUG_MENU_OPEN:
         column = menu->column;
         row = menu->row;
@@ -238,8 +242,10 @@ static void debug_menu_draw(struct task *task)
                 njPrintC(NJM_LOCATION(column, row), label);
             }
         }
+#if REGION <= REGION_JAPAN
         break;
     case DEBUG_MENU_RUNNING:
+#endif
         break;
     }
 }

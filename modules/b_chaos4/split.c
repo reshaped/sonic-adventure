@@ -76,7 +76,11 @@ enum split_mode {
 #define SPLASH_Y 19.0F
 #define SPLASH_SPREAD 5.0F
 /* the drops a piece's landing throws up, and their size */
+#if REGION <= REGION_JAPAN
 #define SPLASH_DROPS 64
+#else
+#define SPLASH_DROPS 24
+#endif
 #define SPLASH_SIZE 1.5F
 /* a landing sets a piece's wobble's speed to WOBBLE_KICK in x and z, and to
  * -WOBBLE_KICK in y. each step the speed keeps WOBBLE_DAMP of itself, and
@@ -85,7 +89,11 @@ enum split_mode {
 #define WOBBLE_KICK 0.05F
 #define WOBBLE_DAMP 0.996F
 #define WOBBLE_SPRING 0.318F
+#if REGION <= REGION_JAPAN
 #define PIECE_DROPS 100 /* the drops each piece melts into */
+#else
+#define PIECE_DROPS 32 /* the drops each piece melts into */
+#endif
 #define PIECE_ATTACK 2 /* the attack level of a piece's shape */
 
 /* a drop flies out in a random direction at up to DROP_SPEED. its flow's

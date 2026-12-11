@@ -100,6 +100,9 @@ void event_chaos0_hold_release(void)
         boss_work->ang.z = hold->ang.z;
         if (event_chaos0_hold_task != NULL) {
             task_destroy(event_chaos0_hold_task);
+#if REGION > REGION_JAPAN
+            event_chaos0_hold_task = NULL;
+#endif
         }
         chaos_end_event();
     }

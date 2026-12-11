@@ -6,7 +6,11 @@
 #include "system/task.h"
 
 /* the node, whose model has 159 points */
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT chaos0_wobble_node;
+#else
+extern NJS_OBJECT chaos0_wobble_node[];
+#endif
 
 /* the attrflags bit of a material that chaos0_set_material draws in
  * chaos_record's second color */

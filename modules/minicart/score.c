@@ -16,6 +16,9 @@
 #include "sound/sound.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texlists.h"
@@ -26,6 +29,13 @@
 
 /* the task starts the score screen once its timer passes WAIT_STEPS */
 #define WAIT_STEPS 180
+#if REGION > REGION_JAPAN
+/* the game over's textures outside Japanese. the file's name comes from the
+ * disc, through text.inc */
+#define TEXT_1_LENGTH 10
+#include "minicart/score/text.inc"
+#define PVM_GAME_OVER_ENGLISH TEXT_1
+#endif
 
 enum score_mode {
     SCORE_WAIT,
@@ -104,7 +114,15 @@ static void cart_score_step(struct task *task)
         if (cart_score_over == TRUE) {
             cart_choice = CHOICE_CONTINUE;
             stream_destroy();
+#if REGION <= REGION_JAPAN
             texture_load_pvm("GAMEOVER", &game_over_texlist);
+#else
+            if (text_language == TEXT_JAPANESE) {
+                texture_load_pvm("GAMEOVER", &game_over_texlist);
+            } else {
+                texture_load_pvm(PVM_GAME_OVER_ENGLISH, &game_over_texlist);
+            }
+#endif
             njSetBackColor(0xff000000, 0xff000000, 0xff000000);
             work->mode = SCORE_LOADED;
             VARS(work)->loaded = 0;

@@ -263,6 +263,9 @@ static void windy_dandelion_seed_step(struct task *task)
         SEED(work)->flown = 0;
         work->mode = SEED_HELD;
         WINDBORNE(work) = wind_get_force(&work->pos, NULL);
+#if REGION > REGION_JAPAN
+        task->draw = windy_dandelion_seed_draw;
+#endif
         break;
     case SEED_HELD:
         windy_dandelion_seed_draw(task);
@@ -352,6 +355,13 @@ static void windy_dandelion_drift_step(struct task *task)
     int player;
     struct task_motion *motion;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a discarded read of rand, which SHC 5.1 counts when it
+     * deals registers: FR14 and FR13 then hold the image's values (FMOV
+     * FR14,FR0 at 0x0c906218); without it, they trade and 7 of 318 words
+     * differ */
+    (void)rand;
+#endif
     if (placement_try_leave(task)) {
         return;
     }
@@ -366,6 +376,9 @@ static void windy_dandelion_drift_step(struct task *task)
             work->scl.z = CALM_SPEED + (rand() * (CALM_SPEED * RAND_SCALE));
         }
         windy_dandelion_seed_draw(task);
+#if REGION > REGION_JAPAN
+        task->draw = windy_dandelion_seed_draw;
+#endif
         work->mode = DRIFT_FLYING;
         SEED(work)->flown = 0;
         break;

@@ -541,6 +541,7 @@ static void sand_worm_segment_turn(struct angles *ang, struct angles *turn,
 
 /* on a breach's start step, clear its done and raise its smoke with
  * SE_SAND_WORM_BREACH. on its finish step, set done */
+#if REGION <= REGION_JAPAN
 static void sand_worm_breach(struct task *task)
 {
     int i = 0;
@@ -569,3 +570,33 @@ static void sand_worm_breach(struct task *task)
         }
     }
 }
+#else
+static void sand_worm_breach(struct task *task)
+{
+    int i;
+    struct sand_worm_record *record = (struct sand_worm_record *)task->motion;
+    /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+    int count = record->breach_count;
+    int steps = record->steps;
+    struct sand_worm_breach *breach;
+    struct sand_smoke_arg smoke;
+    struct task *child;
+
+    for (i = 0, breach = record->breaches; i < count; i++, breach++) {
+        if (steps == breach->finish) {
+            breach->done = TRUE;
+        } else if (steps == breach->start) {
+            breach->done = FALSE;
+            smoke.pos = &record->points[breach->point];
+            smoke.ang = &sand_worm_smoke_ang;
+            smoke.shape = &breach->shape;
+            smoke.done = &breach->done;
+            child = task_create_desc_child(task, &sand_smoke_desc, &smoke);
+            if (child != NULL) {
+                sound_play_near(SE_SAND_WORM_BREACH, &child->work->pos,
+                                &sand_worm_falloff);
+            }
+        }
+    }
+}
+#endif

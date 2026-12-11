@@ -32,7 +32,13 @@ void pdVibGetUnitInfoCallback(Sint32 device, Sint32 seqno, KDS_DEVICE *dev,
 void pdVibEnumUnitCallback(Sint32 device, Sint32 seqno, KDS_DEVICE *dev,
                            KDS_DEVICEINFO *info);
 
+#if REGION <= REGION_JAPAN
 const char pdgVibBuild[] = "\npdVib Ver 0.30 Build:Nov 05 1998 19:00:38\n";
+#else
+const char pdgVibBuild[44] = {
+#include "shinobi/pdvib/pdgVibBuild.inc"
+};
+#endif
 
 /* the port of the controller on each port's connector */
 static const Uint8 vib_roots[PORTS] = {0,  0,  0,  0,  0,  0,  6,  6,
@@ -63,7 +69,11 @@ Sint32 pdVibSetStopTime(Uint32 port, Uint8 *unit, Uint8 *time, Uint32 num)
 {
     Uint32 block[5];
     Uint8 *byte;
+#if REGION <= REGION_JAPAN
     Uint32 units;
+#else
+    Uint16 units;
+#endif
     Uint32 i;
     Uint32 words;
     Sint32 err;
@@ -77,7 +87,11 @@ Sint32 pdVibSetStopTime(Uint32 port, Uint8 *unit, Uint8 *time, Uint32 num)
     for (i = 0; i < num; i++) {
         units |= 1 << *unit++;
     }
+#if REGION <= REGION_JAPAN
     *byte++ = (Uint16)units >> 8;
+#else
+    *byte++ = units >> 8;
+#endif
     *byte++ = units;
     for (i = 0; i < num; i++) {
         *byte++ = *time++;
@@ -109,6 +123,9 @@ Sint32 pdVibStart(Uint32 port, const PDS_VIBPARAM *param, Uint32 numunits)
     Uint8 condition[64];
     Uint8 *byte;
     Uint32 i;
+#if REGION > REGION_JAPAN
+    Sint8 strength;
+#endif
     Uint8 power;
     Uint8 flag;
     Sint32 err;
@@ -123,6 +140,7 @@ Sint32 pdVibStart(Uint32 port, const PDS_VIBPARAM *param, Uint32 numunits)
          * the function runs 4 bytes short and 83 of 88 words differ */
         flag = param->flag;
         *byte++ = (param->unit << 4) | (flag & PDD_VIB_FLAG_CONTINUOUS);
+#if REGION <= REGION_JAPAN
         if (param->power > 0) {
             power = (param->power << 4) & 0x70;
         } else if (param->power < 0) {
@@ -130,6 +148,25 @@ Sint32 pdVibStart(Uint32 port, const PDS_VIBPARAM *param, Uint32 numunits)
         } else {
             power = 0;
         }
+#else
+        /* a steady vibration runs no weaker than power 2 either way */
+        strength = param->power;
+        if (!(flag & (PDD_VIB_FLAG_EXHALATION | PDD_VIB_FLAG_CONVERGENCE))) {
+            if (strength == 1) {
+                strength = 2;
+            }
+            if (strength == -1) {
+                strength = -2;
+            }
+        }
+        if (strength > 0) {
+            power = (strength << 4) & 0x70;
+        } else if (strength < 0) {
+            power = -strength & 7;
+        } else {
+            power = 0;
+        }
+#endif
         power |= flag & (PDD_VIB_FLAG_EXHALATION | PDD_VIB_FLAG_CONVERGENCE);
         *byte++ = power;
         *byte++ = param->freq;
@@ -277,6 +314,9 @@ Sint32 pdVibEnumerateUnit(Uint32 port, PD_VIBENUMUNITCALLBACK func,
             err = kdSetGetMediaInfoEx(port, KDD_FUNC_VIBRATION, 1,
                                       pdVibEnumUnitCallback);
             if (err < 0) {
+#if REGION > REGION_JAPAN
+                vib->busy = false;
+#endif
                 err = PDD_VIBERR_BUSY;
             } else {
                 err = PDD_VIBERR_OK;

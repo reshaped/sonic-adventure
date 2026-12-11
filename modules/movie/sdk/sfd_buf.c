@@ -57,6 +57,10 @@ static void sfbuf_InitVfrmBuf(struct sfbuf *buf, char **area,
                               const Sint32 *size, Sint32 bufno);
 static void sfbuf_InitAringBuf(struct sfbuf *buf, char **area,
                                const Sint32 *size, Sint32 bufno);
+#if REGION > REGION_JAPAN
+static void sfbuf_RefRingbuf(struct sfbuf_ring *ring, char **rp, Sint32 *read,
+                             char **wp, Sint32 *written);
+#endif
 
 void SFBUF_Init(struct sfbuf_work *work)
 {
@@ -151,6 +155,9 @@ static void sfbuf_InitRingBuf(struct sfbuf *buf, char **area,
     ring->wp = ring->top;
     ring->rp = ring->top;
     ring->dlm = NULL;
+#if REGION > REGION_JAPAN
+    ring->scan = NULL;
+#endif
     ring->dlm_end = NULL;
     ring->dlm_len = 0;
     ring->written = 0;
@@ -270,6 +277,7 @@ void SFBUF_FixAringBuf(struct sfd_handle *hn, Sint32 bufno, Sint32 nbit,
     aring->nsmpl = plane / nbyte;
 }
 
+#if REGION <= REGION_JAPAN
 /* the room to write in ring bufno, in *inf. it runs from wp up to rp, or else
  * up to end and then from top up to rp. a full ring has none */
 Sint32 SFBUF_RingGetWrite(struct sfd_handle *hn, Sint32 bufno,
@@ -306,7 +314,53 @@ Sint32 SFBUF_RingGetWrite(struct sfd_handle *hn, Sint32 bufno,
     inf->read = ring->read;
     return 0;
 }
+#else
+/* the room to write in ring bufno, in *inf: from wp up to rp, or else up to
+ * end and then from top up to rp. a full ring gives none */
+Sint32 SFBUF_RingGetWrite(struct sfd_handle *hn, Sint32 bufno,
+                          struct sfbuf_ring_inf *inf)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_ring *ring;
+    char *wp;
+    char *rp;
+    Sint32 read;
+    Sint32 written;
 
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    if (!buf->has_area) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
+    }
+    ring = &buf->u.ring;
+    sfbuf_RefRingbuf(ring, &rp, &read, &wp, &written);
+    if (written >= read + ring->size) {
+        inf->area = wp;
+        inf->len = 0;
+        /* @hack spelling: a goto into the next arm, which has a full ring
+         * share that arm's stores of an empty wrap, as the sample rings do */
+        goto nowrap;
+    } else if (wp < rp) {
+        inf->area = wp;
+        inf->len = rp - wp;
+    nowrap:
+        inf->wrap = wp;
+        inf->wraplen = 0;
+    } else {
+        inf->area = wp;
+        inf->len = ring->end - wp;
+        inf->wrap = ring->top;
+        inf->wraplen = rp - ring->top;
+    }
+    inf->closed = ring->closed;
+    inf->written = written;
+    inf->read = read;
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* count len bytes written at wp. written must be the count SFBUF_RingGetWrite
  * gave in inf->written, and the ring must be open, or nothing changes. a write
  * of any bytes clears dlm. a write past the unread data still counts, and
@@ -343,9 +397,49 @@ Sint32 SFBUF_RingAddWrite(struct sfd_handle *hn, Sint32 bufno, Sint32 len,
     }
     return 0;
 }
+#else
+/* count len bytes written at wp. written must be the count SFBUF_RingGetWrite
+ * gave in inf->written, and the ring must be open, or nothing changes. a write
+ * past the unread data still counts, and returns SFBUF_ERR_RINGOVER */
+Sint32 SFBUF_RingAddWrite(struct sfd_handle *hn, Sint32 bufno, Sint32 len,
+                          Sint32 written)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_ring *ring;
+    Sint32 imask;
+    Sint32 err;
+
+    err = 0;
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    if (!buf->has_area) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
+    }
+    ring = &buf->u.ring;
+    if (written != ring->written) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_WRITTEN);
+    }
+    if (ring->closed) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_CLOSED);
+    }
+    SFLIB_LockCs(&imask);
+    ring->wp += len;
+    if (ring->wp >= ring->end) {
+        ring->wp -= ring->size;
+    }
+    ring->written += len;
+    if (ring->written > ring->read + ring->size) {
+        err = SFLIB_SetErr(hn, SFBUF_ERR_RINGOVER);
+    }
+    SFLIB_UnlockCs(&imask);
+    return err;
+}
+#endif
 
 /* the data to read in ring bufno, in *inf. it runs from rp up to wp, or else
  * up to end and then from top up to wp. an empty ring has none */
+#if REGION <= REGION_JAPAN
 Sint32 SFBUF_RingGetRead(struct sfd_handle *hn, Sint32 bufno,
                          struct sfbuf_ring_inf *inf)
 {
@@ -380,7 +474,51 @@ Sint32 SFBUF_RingGetRead(struct sfd_handle *hn, Sint32 bufno,
     inf->read = ring->read;
     return 0;
 }
+#else
+Sint32 SFBUF_RingGetRead(struct sfd_handle *hn, Sint32 bufno,
+                         struct sfbuf_ring_inf *inf)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_ring *ring;
+    char *rp;
+    char *wp;
+    Sint32 read;
+    Sint32 written;
 
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    if (!buf->has_area) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
+    }
+    ring = &buf->u.ring;
+    sfbuf_RefRingbuf(ring, &rp, &read, &wp, &written);
+    if (written <= read) {
+        inf->area = rp;
+        inf->len = 0;
+        /* @hack spelling: a goto into the next arm, which has a full ring
+         * share that arm's stores of an empty wrap, as the sample rings do */
+        goto nowrap;
+    } else if (rp < wp) {
+        inf->area = rp;
+        inf->len = wp - rp;
+    nowrap:
+        inf->wrap = rp;
+        inf->wraplen = 0;
+    } else {
+        inf->area = rp;
+        inf->len = ring->end - rp;
+        inf->wrap = ring->top;
+        inf->wraplen = wp - ring->top;
+    }
+    inf->closed = ring->closed;
+    inf->written = written;
+    inf->read = read;
+    return 0;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* count len bytes read at rp. a read that reaches end goes on from top, and
  * clears dlm_end and dlm_len. a read past the data written still counts, and
  * returns SFBUF_ERR_RINGUNDER */
@@ -413,7 +551,59 @@ Sint32 SFBUF_RingAddRead(struct sfd_handle *hn, Sint32 bufno, Sint32 len)
     }
     return 0;
 }
+#else
+/* count len bytes read at rp. reading up to dlm clears it and scan; a read
+ * that wraps clears dlm_end and dlm_len */
+Sint32 SFBUF_RingAddRead(struct sfd_handle *hn, Sint32 bufno, Sint32 len)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_ring *ring;
+    Sint32 imask;
+    Sint32 err;
 
+    err = 0;
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    if (!buf->has_area) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
+    }
+    ring = &buf->u.ring;
+    SFLIB_LockCs(&imask);
+    ring->rp += len;
+    if (ring->rp >= ring->dlm) {
+        ring->dlm = NULL;
+        ring->scan = NULL;
+    }
+    if (ring->rp >= ring->end) {
+        ring->rp -= ring->size;
+        ring->dlm_end = NULL;
+        ring->dlm_len = 0;
+    }
+    ring->read += len;
+    if (ring->read > ring->written) {
+        err = SFLIB_SetErr(hn, SFBUF_ERR_RINGUNDER);
+    }
+    SFLIB_UnlockCs(&imask);
+    return err;
+}
+
+/* read the ring's pointers and counts together, with interrupts masked */
+static void sfbuf_RefRingbuf(struct sfbuf_ring *ring, char **rp, Sint32 *read,
+                             char **wp, Sint32 *written)
+{
+    Sint32 imask;
+
+    SFLIB_LockCs(&imask);
+    *rp = ring->rp;
+    *read = ring->read;
+    *wp = ring->wp;
+    *written = ring->written;
+    SFLIB_UnlockCs(&imask);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void SFBUF_RingGetDlm(struct sfd_handle *hn, Sint32 bufno, char **dlm,
                       Sint32 *dlm_len, char **dlm_end, Sint32 *margin)
 {
@@ -429,7 +619,30 @@ void SFBUF_RingGetDlm(struct sfd_handle *hn, Sint32 bufno, char **dlm,
     *dlm_len = ring->dlm_len;
     *margin = ring->margin;
 }
+#else
+void SFBUF_RingGetDlm(struct sfd_handle *hn, Sint32 bufno, char **dlm,
+                      char **scan, Sint32 *dlm_len, char **dlm_end,
+                      Sint32 *margin)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_ring *ring;
+    Sint32 imask;
 
+    SFLIB_LockCs(&imask);
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    ring = &buf->u.ring;
+    *dlm = ring->dlm;
+    *scan = ring->scan;
+    *dlm_end = ring->dlm_end;
+    *dlm_len = ring->dlm_len;
+    *margin = ring->margin;
+    SFLIB_UnlockCs(&imask);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void SFBUF_RingSetDlm(struct sfd_handle *hn, Sint32 bufno, char *dlm,
                       Sint32 dlm_len, char *dlm_end)
 {
@@ -444,6 +657,26 @@ void SFBUF_RingSetDlm(struct sfd_handle *hn, Sint32 bufno, char *dlm,
     ring->dlm_end = dlm_end;
     ring->dlm_len = dlm_len;
 }
+#else
+void SFBUF_RingSetDlm(struct sfd_handle *hn, Sint32 bufno, char *dlm,
+                      char *scan, Sint32 dlm_len, char *dlm_end)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_ring *ring;
+    Sint32 imask;
+
+    SFLIB_LockCs(&imask);
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    ring = &buf->u.ring;
+    ring->dlm = dlm;
+    ring->scan = scan;
+    ring->dlm_end = dlm_end;
+    ring->dlm_len = dlm_len;
+    SFLIB_UnlockCs(&imask);
+}
+#endif
 
 /* the room to write in buffer bufno, a ring of samples, as SFBUF_RingGetWrite
  * gives it for bytes. inf->area and inf->wrap give each run's start in the
@@ -465,6 +698,9 @@ Sint32 SFBUF_AringGetWrite(struct sfd_handle *hn, Sint32 bufno,
     Sint32 rpos;
     Sint32 written;
     Sint32 read;
+#if REGION > REGION_JAPAN
+    Sint32 imask;
+#endif
 
     buftbl = &hn->buftbl;
     buf = &buftbl->buf[bufno];
@@ -472,6 +708,9 @@ Sint32 SFBUF_AringGetWrite(struct sfd_handle *hn, Sint32 bufno,
         return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
     }
     aring = &buf->u.aring;
+#if REGION > REGION_JAPAN
+    SFLIB_LockCs(&imask);
+#endif
     sfreq = aring->sfreq;
     nbit = aring->nbit;
     nch = aring->nch;
@@ -482,6 +721,9 @@ Sint32 SFBUF_AringGetWrite(struct sfd_handle *hn, Sint32 bufno,
     rpos = aring->rpos;
     written = aring->written;
     read = aring->read;
+#if REGION > REGION_JAPAN
+    SFLIB_UnlockCs(&imask);
+#endif
     inf->sfreq = sfreq;
     inf->nbit = nbit;
     inf->nch = nch;
@@ -517,6 +759,7 @@ Sint32 SFBUF_AringGetWrite(struct sfd_handle *hn, Sint32 bufno,
 
 /* count nsmpl samples written at wpos. a write past the unread samples still
  * counts, and returns SFBUF_ERR_ARINGOVER */
+#if REGION <= REGION_JAPAN
 Sint32 SFBUF_AringAddWrite(struct sfd_handle *hn, Sint32 bufno, Sint32 nsmpl)
 {
     struct sfbuf_tbl *buftbl;
@@ -539,6 +782,35 @@ Sint32 SFBUF_AringAddWrite(struct sfd_handle *hn, Sint32 bufno, Sint32 nsmpl)
     }
     return 0;
 }
+#else
+Sint32 SFBUF_AringAddWrite(struct sfd_handle *hn, Sint32 bufno, Sint32 nsmpl)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_aring *aring;
+    Sint32 imask;
+    Sint32 err;
+
+    err = 0;
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    if (!buf->has_area) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
+    }
+    aring = &buf->u.aring;
+    SFLIB_LockCs(&imask);
+    aring->wpos += nsmpl;
+    if (aring->wpos >= aring->nsmpl) {
+        aring->wpos -= aring->nsmpl;
+    }
+    aring->written += nsmpl;
+    if (aring->written > aring->read + aring->nsmpl) {
+        err = SFLIB_SetErr(hn, SFBUF_ERR_ARINGOVER);
+    }
+    SFLIB_UnlockCs(&imask);
+    return err;
+}
+#endif
 
 /* the samples to read in buffer bufno, a ring of samples, as
  * SFBUF_RingGetRead gives bytes. inf gets them in the form SFBUF_AringGetWrite
@@ -559,6 +831,9 @@ Sint32 SFBUF_AringGetRead(struct sfd_handle *hn, Sint32 bufno,
     Sint32 rpos;
     Sint32 written;
     Sint32 read;
+#if REGION > REGION_JAPAN
+    Sint32 imask;
+#endif
 
     buftbl = &hn->buftbl;
     buf = &buftbl->buf[bufno];
@@ -566,6 +841,9 @@ Sint32 SFBUF_AringGetRead(struct sfd_handle *hn, Sint32 bufno,
         return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
     }
     aring = &buf->u.aring;
+#if REGION > REGION_JAPAN
+    SFLIB_LockCs(&imask);
+#endif
     sfreq = aring->sfreq;
     nbit = aring->nbit;
     nch = aring->nch;
@@ -576,6 +854,9 @@ Sint32 SFBUF_AringGetRead(struct sfd_handle *hn, Sint32 bufno,
     rpos = aring->rpos;
     written = aring->written;
     read = aring->read;
+#if REGION > REGION_JAPAN
+    SFLIB_UnlockCs(&imask);
+#endif
     inf->sfreq = sfreq;
     inf->nbit = nbit;
     inf->nch = nch;
@@ -612,6 +893,7 @@ Sint32 SFBUF_AringGetRead(struct sfd_handle *hn, Sint32 bufno,
 
 /* count nsmpl samples read at rpos. a read past the samples written still
  * counts, and returns SFBUF_ERR_ARINGUNDER */
+#if REGION <= REGION_JAPAN
 Sint32 SFBUF_AringAddRead(struct sfd_handle *hn, Sint32 bufno, Sint32 nsmpl)
 {
     struct sfbuf_tbl *buftbl;
@@ -634,6 +916,35 @@ Sint32 SFBUF_AringAddRead(struct sfd_handle *hn, Sint32 bufno, Sint32 nsmpl)
     }
     return 0;
 }
+#else
+Sint32 SFBUF_AringAddRead(struct sfd_handle *hn, Sint32 bufno, Sint32 nsmpl)
+{
+    struct sfbuf_tbl *buftbl;
+    struct sfbuf *buf;
+    struct sfbuf_aring *aring;
+    Sint32 imask;
+    Sint32 err;
+
+    err = 0;
+    buftbl = &hn->buftbl;
+    buf = &buftbl->buf[bufno];
+    if (!buf->has_area) {
+        return SFLIB_SetErr(hn, SFBUF_ERR_NOAREA);
+    }
+    aring = &buf->u.aring;
+    SFLIB_LockCs(&imask);
+    aring->rpos += nsmpl;
+    if (aring->rpos >= aring->nsmpl) {
+        aring->rpos -= aring->nsmpl;
+    }
+    aring->read += nsmpl;
+    if (aring->read > aring->written) {
+        err = SFLIB_SetErr(hn, SFBUF_ERR_ARINGUNDER);
+    }
+    SFLIB_UnlockCs(&imask);
+    return err;
+}
+#endif
 
 /* a queue of pictures takes no writes. SFBUF_VfrmGetWrite and
  * SFBUF_VfrmAddWrite change nothing, and return 0 */

@@ -13,6 +13,9 @@
 #include "effect/lens.h"
 #include "object/common.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 #include "vmu/vibration.h"
@@ -201,13 +204,28 @@ static void chandelier_draw(struct task *task)
 {
     struct task_work *work = task->work;
     struct chandelier *chandelier = task->extra;
+#if REGION <= REGION_JAPAN
     Float swing = njCos(chandelier->phase);
     Angle pitch = (Angle)(swing * chandelier->pitch);
     Angle roll = (Angle)(swing * chandelier->roll);
+#else
+    Float swing;
+    Angle pitch;
+    Angle roll;
+#endif
     Angle ang;
     int i;
     NJS_ARGB color;
 
+#if REGION > REGION_JAPAN
+    if (frame_step != 0) {
+        return;
+    }
+    swing = njCos(chandelier->phase);
+    pitch = (Angle)(swing * chandelier->pitch);
+    roll = (Angle)(swing * chandelier->roll);
+
+#endif
     njSetTexture(MODEL(work)->texlist);
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

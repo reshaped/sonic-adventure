@@ -15,6 +15,9 @@
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texture.h"
+#if REGION > REGION_EUROPE
+#include "system/thread.h"
+#endif
 #include "system/timer.h"
 
 /* the entry table, at the module's start. #pragma section HEAD puts it in
@@ -45,6 +48,9 @@ static void advertise_reset(void)
     texture_release_characters();
     njReleaseTextureAll();
     screen_quad_init();
+#if REGION > REGION_EUROPE
+    thread_init();
+#endif
 }
 
 static int advertise_frame(void)
@@ -64,6 +70,9 @@ static int advertise_frame(void)
         task_destroy_all();
         return result;
     }
+#if REGION > REGION_EUROPE
+    thread_yield();
+#endif
     return OVERLAY_RUNNING;
 }
 
@@ -98,6 +107,9 @@ int advertise_start(enum menu_entrance *entrance)
 int advertise_end(void *unused)
 {
     screen_kill();
+#if REGION > REGION_JAPAN
+    task_destroy_all();
+#endif
     card_close();
     return 0;
 }

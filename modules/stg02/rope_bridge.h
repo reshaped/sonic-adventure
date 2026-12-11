@@ -1,5 +1,10 @@
+#if REGION <= REGION_JAPAN
 /* O TURI1, O TURIBR, O TURIBR2 and O E102BR: rope bridges that bridge_init
  * builds. O STBRID and O YURE: models */
+#else
+/* O TURI1, O TURIBR, O TURIBR2 and O E102BR: rope bridges that bridge_init
+ * builds. O STBRID: a model */
+#endif
 #ifndef STG02_ROPE_BRIDGE_H
 #define STG02_ROPE_BRIDGE_H
 
@@ -12,9 +17,11 @@
 
 /* O TURI1: a bridge that stands */
 void windy_rope_bridge_step(struct task *task);
+#if REGION <= REGION_JAPAN
 /* O YURE: a model that plays its action over and over. it advances scl.x of
  * the motion's frames a step */
 void windy_yure_step(struct task *task);
+#endif
 /* O TURIBR and O TURIBR2: bridges whose planks fall at a touch of their
  * trigger. a player, an attack or an enemy can touch it. a failed copy of
  * their shapes goes unchecked */

@@ -191,6 +191,9 @@ void flame_skull_step(struct task *task)
             ACTION(work)->action = &flame_skull_action;
             collision_init(task, flame_skull_shapes, COLLISION_OBJECT, 1, 2);
             work->scl.z = 0.0F;
+#if REGION > REGION_JAPAN
+            task->draw = flame_skull_draw;
+#endif
             break;
         case SKULL_OPEN:
             if (++JAW_FRAME(work) > SKULL_OPENED) {

@@ -20,6 +20,12 @@ Bool mwg_bilinear_flag = TRUE;
 /* the counts mwRnvCheckSj took last. rnv_nwait_disp counts the texture frames
  * loaded and waiting to be drawn, and rnv_nwait_dec the free ones. rnv_nrend
  * counts the drawn frames sj_dsp holds, and rnv_nrend_empty its free slots */
+#if REGION > REGION_JAPAN
+/* mwRnvDraw's count of frames drawn again for want of a new one, and the
+ * number of the frame it drew last. a frame numbered 0 restarts the count */
+Sint32 mwg_rnv_ndrop = 0;
+Sint32 mwg_rnv_dfno = 0;
+#endif
 Sint32 rnv_nwait_disp = 0;
 Sint32 rnv_nwait_dec = 0;
 Sint32 rnv_nrend = 0;
@@ -244,6 +250,24 @@ void mwRnvSetDispSize(struct rnv_obj *rnv, Float sx, Float sy)
     mwRnvCalcVtex(rnv);
 }
 
+#if REGION > REGION_JAPAN
+/* set the strip's depth to z, kept as 1 / z in plz. a z of 0 is taken as
+ * 1 / 65536 */
+void mwRnvSetDispZ(struct rnv_obj *rnv, Float z)
+{
+    if (z == 0.0F) {
+        z = 1.0F / 65536.0F;
+    }
+    rnv->plz = 1.0F / z;
+    mwRnvCalcVtex(rnv);
+}
+
+Float mwRnvGetDispZ(struct rnv_obj *rnv)
+{
+    return 1.0F / rnv->plz;
+}
+
+#endif
 /* set the strip's corners from the movie's position, size and depth, the part
  * of the texture shown, and the base and offset colors */
 void mwRnvCalcVtex(struct rnv_obj *rnv)
@@ -331,6 +355,7 @@ Sint32 mwRnvGetBrightOfst(struct rnv_obj *rnv)
 }
 
 /* send the strip, textured with srf, to mwg_VertexBufferDescPtr */
+#if REGION <= REGION_JAPAN
 void mwRnvDispMovieTexture(struct rnv_obj *rnv, NJS_TEXSURFACE *srf)
 {
     Sint32 i;
@@ -411,6 +436,27 @@ void mwRnvDispMbTexture(NJS_TEXSURFACE *srf, Sint32 lx, Sint32 ly, Float sx,
                     sizeof(KMVERTEX3));
     }
 }
+#else
+void mwRnvDispMovieTexture(struct rnv_obj *rnv, NJS_TEXSURFACE *srf)
+{
+    Sint32 i;
+    /* @hack spelling: srf copied to tex, which SHC also copies to R4 for
+     * nothing (MOV R5,R4 at 0x8ced5f48) */
+    NJS_TEXSURFACE *tex;
+
+    tex = srf;
+    if (rnv->dispsw != FALSE) {
+        mwg_VertexContext01.pTextureSurfaceDesc = (PKMSURFACEDESC)tex;
+        kmProcessVertexRenderState(&mwg_VertexContext01);
+        kmSetVertexRenderState(&mwg_VertexContext01);
+        kmStartVertexStrip(mwg_VertexBufferDescPtr);
+        for (i = 0; i < 4; i++) {
+            kmSetVertex(mwg_VertexBufferDescPtr, &rnv->vtx[i], KM_VERTEXTYPE_03,
+                        sizeof(KMVERTEX3));
+        }
+    }
+}
+#endif
 
 /* take the counts rnv_nwait_disp to rnv_nrend_empty, with every interrupt
  * masked */
@@ -549,6 +595,15 @@ retry:
     }
     txfrm = *(struct rnv_txfrm *)ck.data;
     mw_t10a = syTmrGetCount();
+#if REGION > REGION_JAPAN
+    if (txfrm.dfno == 0) {
+        mwg_rnv_dfno = 0;
+        mwg_rnv_ndrop = 0;
+    } else if (txfrm.dfno == mwg_rnv_dfno) {
+        mwg_rnv_ndrop++;
+    }
+    mwg_rnv_dfno = txfrm.dfno;
+#endif
     mwRnvDispMovieTexture(rnv, txfrm.srf);
     mw_t10b = syTmrGetCount();
     mw_drawtime = syTmrCountToMicro(syTmrDiffCount(mw_t10a, mw_t10b));

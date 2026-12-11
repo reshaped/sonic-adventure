@@ -37,7 +37,9 @@
 #include "stg09/casino_flame.h"
 #include "stg09/chao.h"
 #include "stg09/counter.h"
+#if REGION <= REGION_JAPAN
 #include "stg09/cowgirl.h"
+#endif
 #include "stg09/crystal.h"
 #include "stg09/damage_sphere.h"
 #include "stg09/decor_arrow.h"
@@ -72,6 +74,9 @@
 #include "stg09/mirror_ball.h"
 #include "stg09/mud.h"
 #include "stg09/neon.h"
+#if REGION > REGION_JAPAN
+#include "stg09/neon_k.h"
+#endif
 #include "stg09/neon_sign.h"
 #include "stg09/obstacle.h"
 #include "stg09/pinball.h"
@@ -272,7 +277,11 @@
 #define TEXT_170_LENGTH 8
 #define TEXT_171_LENGTH 6
 #define TEXT_172_LENGTH 11
+#if REGION <= REGION_JAPAN
 #define TEXT_173_LENGTH 9
+#else
+#define TEXT_173_LENGTH 8
+#endif
 #define TEXT_174_LENGTH 7
 #define TEXT_175_LENGTH 7
 #define TEXT_176_LENGTH 9
@@ -550,7 +559,11 @@ struct object_kind casino_object_kinds[CASINO_KINDS] = {
     {VALUE_681, VALUE_682, VALUE_683, VALUE_684, NULL, hook_step, TEXT_171},
     {VALUE_685, VALUE_686, VALUE_687, VALUE_688, NULL, land_anim_step,
      TEXT_172},
+#if REGION <= REGION_JAPAN
     {VALUE_689, VALUE_690, VALUE_691, VALUE_692, NULL, cowgirl_step, TEXT_173},
+#else
+    {VALUE_689, VALUE_690, VALUE_691, VALUE_692, NULL, neon_k_step, TEXT_173},
+#endif
     {VALUE_693, VALUE_694, VALUE_695, VALUE_696, NULL, flower_bed_large_step,
      TEXT_174},
     {VALUE_697, VALUE_698, VALUE_699, VALUE_700, NULL, flower_bed_medium_step,

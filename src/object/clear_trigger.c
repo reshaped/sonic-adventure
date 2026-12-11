@@ -87,8 +87,13 @@ void clear_trigger_step(struct task *task)
         capsule->work->pos.z = work->pos.z;
         work->mode = CLEAR_PLACED;
         break;
+#if REGION <= REGION_JAPAN
     case CLEAR_PLACED:
     case CLEAR_DONE:
+#else
+    case CLEAR_DONE:
+    case CLEAR_PLACED:
+#endif
         break;
     }
 }

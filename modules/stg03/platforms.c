@@ -38,8 +38,13 @@ extern NJS_OBJECT twinkle_foothold_object;
 #define FOOTHOLD_NEAR 54.77F
 /* the radius of the target each one offers at its position, which a falling
  * player can steer onto */
+#if REGION <= REGION_JAPAN
 #define FLOAT_TARGET 20.0F
 #define FLYER_TARGET 30.0F
+#else
+#define FLOAT_TARGET 10.0F
+#define FLYER_TARGET 10.0F
+#endif
 
 /* the flyer sinks FLYER_SINK a step while a player stands on it, until it is
  * DEPTH(work) below TOP(work). while no player touches it, it rises FLYER_RISE
@@ -151,6 +156,7 @@ void twinkle_float_step(struct task *task)
                 Sint8 player =
                     PLAYER_VARS(work->collision->hit->owner->work)->player;
 
+#if REGION <= REGION_JAPAN
                 /* @hack redundant: a never-run store of the mode, which keeps 1
                  * in R4 at 0x0c904c74 and the player's slot of player_work in
                  * R5 at 0x0c904daa, and, with the store below, TILT_MIN in R5
@@ -160,6 +166,7 @@ void twinkle_float_step(struct task *task)
                 if (0) {
                     work->mode = PLATFORM_RUN;
                 }
+#endif
                 if (player_work[player]->flags & PLAYER_ON_LAND) {
                     Float x = player_work[player]->pos.x - work->pos.x;
                     Float z = player_work[player]->pos.z - work->pos.z;
@@ -233,6 +240,7 @@ void twinkle_float_step(struct task *task)
                                work->ang.x < TILT_MIN) {
                         work->ang.x = TILT_MIN;
                     }
+#if REGION <= REGION_JAPAN
                     /* @hack redundant: a never-run store of TILT_MAX, which,
                      * with the store above, keeps TILT_MIN in R5 at 0x0c904eae
                      * and HALF_TURN in R6 at 0x0c904eb2, which otherwise trade,
@@ -241,6 +249,20 @@ void twinkle_float_step(struct task *task)
                     if (0) {
                         work->ang.z = TILT_MAX;
                     }
+#else
+                    /* @hack redundant: never-run stores of TILT_MIN and
+                     * TILT_MAX, which keep TILT_MAX in R4, TILT_MIN in R5 and
+                     * HALF_TURN in R6 for the clamps (0x0c904d4c to
+                     * 0x0c904d62), and TILT_MIN's pool word where the flyer's
+                     * code shares it; with TILT_MIN's store alone, R4 and R5
+                     * trade and 21 of 460 words differ, and without
+                     * either, R5 and R6 trade, 8 differ and
+                     * twinkle_flyer_step's pool differs */
+                    if (0) {
+                        work->ang.z = TILT_MIN;
+                        work->ang.z = TILT_MAX;
+                    }
+#endif
                     if (work->ang.z > TILT_MAX && work->ang.z < HALF_TURN) {
                         work->ang.z = TILT_MAX;
                     } else if (work->ang.z > HALF_TURN &&
@@ -321,6 +343,15 @@ void twinkle_flyer_step(struct task *task)
                 Sint8 player =
                     PLAYER_VARS(work->collision->hit->owner->work)->player;
 
+#if REGION > REGION_JAPAN
+                /* @hack redundant: a never-run store of the mode, which keeps
+                 * the model's address in R5 and 1 in R4 through the start
+                 * case, and the player's slot of player_work in R5; without
+                 * it, each pair trades and 16 of 234 words differ */
+                if (0) {
+                    work->mode = PLATFORM_RUN;
+                }
+#endif
                 if ((player_work[player]->flags & PLAYER_ON_LAND) &&
                     TOP(work) - work->pos.y < DEPTH(work)) {
                     force->speed.y = -FLYER_SINK;

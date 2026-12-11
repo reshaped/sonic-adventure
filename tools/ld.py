@@ -392,7 +392,7 @@ from pathlib import Path
 
 import elf
 import gcclink
-from images import CONFIG
+from images import home
 from tables import hexa
 from tool import content, fail, remove, run_child, save, stoppable
 
@@ -695,7 +695,7 @@ def misplaced(image, objects):
     warm rows' window."""
     places = {(row.path, row.input): row.place for row in image.searched}
     start, under = warm_start(image, objects)
-    problems, before, record = [], None, CONFIG / image.name / 'order.txt'
+    problems, before, record = [], None, home(image.name) / 'order.txt'
     for piece in image.warm:
         section, named = objects[piece.path][piece.input], f"{piece.path}'s {piece.input}"
         if (piece.path, piece.input) not in places:
@@ -748,7 +748,7 @@ def roomier(image, printed):
         ends = max(ends, places[(piece.path, piece.input)] + section.size)
     if ends <= at:
         return []
-    return [f'{image.name}: {CONFIG / image.name / "order.txt"} leaves {ends - at} bytes free among its warm rows; '
+    return [f'{image.name}: {home(image.name) / "order.txt"} leaves {ends - at} bytes free among its warm rows; '
             'make dc-order PACK=1 lays the rows with none free, which moves each row after the first free byte']
 
 
@@ -1122,7 +1122,7 @@ def room(image, roots, out, stage, pads, printed):
         return []
     ends = image.origin + image.length
     left = ends - next(symbol.value for symbol in packed.elf.symbols if symbol.name == '_image_end')
-    table = f'config/{image.name}/kernel.txt'
+    table = home(image.name) / 'kernel.txt'
     if left < 0:
         mapped = gcclink.pass_file(out, image.name, 'packed', '.map')
         return ([f'{image.name}: with none of its starts it runs {-left} bytes past its load area, so no packed row in '
@@ -1510,7 +1510,7 @@ def stale(image, passed):
     placed()'s. A warm row's SIZE holds nothing: check_rows() has held the
     row's section to end at or under the next row's place. It fails as
     content() does on the heat."""
-    record = CONFIG / image.name / 'order.txt'
+    record = home(image.name) / 'order.txt'
     if not image.searched:
         return [f'{image.name}: its warm rows have no record of their places, {record}; make dc-order writes one, '
                 'and gives every row a place anew, so restore a record that was lost'] if image.warm else []

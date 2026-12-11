@@ -1,0 +1,30 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV00F0.PRS, the crashed Tornado 2, the last story's opening
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb80b80
+C          0x0cb80b80  0x0cb80d60
+D          0x0cb80d60  0x0cb86cc0
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev00f0/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev00f0/script.c                 P        0x0cb80020  0x0cb80280
+events/ev00f0/script.c                 C        0x0cb80b80  0x0cb80b95
+events/ev00f0/script.c                 D        0x0cb80d60  0x0cb80d74
+events/shared/prop.c                   P        0x0cb80280  0x0cb805a0
+events/shared/prop.c                   D        0x0cb86c6c  0x0cb86c94
+events/shared/fade.c                   P        0x0cb805a0  0x0cb80760
+events/shared/fade.c                   D        0x0cb86c94  0x0cb86cb4
+events/shared/sound.c                  P        0x0cb80760  0x0cb80b80
+events/shared/sound.c                  D        0x0cb86cb4  0x0cb86cc0
+# the names its table points at, its object's constants: they start on 8 at 0x0cb80a78, after script.c
+events/ev00f0/tornado_textures.c       C        0x0cb80b98  0x0cb80d60
+# the names of the textures ev00f0_tornado_texlist lists. it starts on 8, past the 4 bytes of 0xff after script.c's data, where that object's next item would start on 4, as another object's would: those 4 bytes are the linker's fill, as the fill rule takes them, or a last word of script.c's object. of the code that links after script.c's, prop.c, fade.c and sound.c place their data elsewhere in this one, so its object holds data alone, or is script.c's, were that word its. ev00f0_tornado_texlist meets it on 8 with no fill at 0x0cb80da8: one file or two build the same, and its pointer at the table is consistent with one object, not proof. the texlist, in the generated row after the table, names it through symbols.txt
+events/ev00f0/tornado_textures.c       D        0x0cb80d74  0x0cb80ec4
+#
+# generated data ranges
+gen/ev00f0/d_0cb80ec4.c                D        0x0cb80ec4  0x0cb86c6c

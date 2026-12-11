@@ -54,8 +54,13 @@
 #define SE_PUSH_START 1192
 #define SE_PULL 1193
 #define SE_SKATE_START 1194
+#if REGION <= REGION_JAPAN
 #define SE_HURT 1330 /* his voice, as he's hurt */
 #define SE_TIME_UP 1340 /* his voice, as his time runs out */
+#else
+#define SE_HURT 1321 /* his voice, as he's hurt */
+#define SE_TIME_UP 1331 /* his voice, as his time runs out */
+#endif
 
 /* how long he runs at full speed before he skates: 2.2 seconds of steps. SHC
  * rounds the product to 0x4303ffff, just under 132, so his 132nd step at full
@@ -78,6 +83,13 @@
  * leaves it below HOVER_SPEED */
 #define HOVER_SPEED (-0.4F)
 
+#if REGION > REGION_JAPAN
+/* his height, which his step sets each step: as he stands, and as he skates,
+ * crouched */
+#define E102_HEIGHT 21.0F
+#define SKATE_HEIGHT 10.0F
+
+#endif
 /* the frame of ACTION_LIFT from which he has what he lifts, if he faces it
  * squarely */
 #define LIFT_FRAME 12.0F
@@ -324,6 +336,7 @@ static void e102_skate_sound_off(struct task_work *work, struct e102 *e102);
 
 static const NJS_POINT3 e102_zero = {0.0F, 0.0F, 0.0F};
 
+#if REGION <= REGION_JAPAN
 /* his modes' names as the image spells them. nothing reads them, but they open
  * this object's data. the first 47 name the modes at their indexes. the last
  * three, EVENT, MD_KILL and MD_EDIT, sit at the indexes of E102_LEDGE to
@@ -338,9 +351,17 @@ static char e102_mode_names[][8] = {
     "MD_AJMP", "MD_AFAL", "MD_AHVR", "MD_ACHR", "MD_ACHW", "EVENT",   "MD_KILL",
     "MD_EDIT",
 };
+#else
+/* Japan opens this object's data with e102_mode_names, his modes' names,
+ * which nothing reads. US 1.005 has no such table */
+
+/* the hold-stand row's last number is another in US 1.005: VALUE_1 */
+#include "player/e102/values.inc"
+#endif
 
 /* his actions, which record->anim.action indexes by enum e102_action. each
  * row's next is a name, or a number where his code names no row */
+#if REGION <= REGION_JAPAN
 static struct player_action e102_actions[] = {
     {&e102_stand_action, 77, PLAYER_ANIM_LOOP, ACTION_STAND, 0.0625F, 0.3F},
     {&e102_walk_action, 77, PLAYER_ANIM_LOOP_SPEED, ACTION_WALK, 0.25F, 0.3F},
@@ -466,6 +487,133 @@ static struct player_action e102_actions[] = {
     {&e102_stand_downhill_action, 77, PLAYER_ANIM_LOOP, ACTION_STAND_DOWNHILL,
      1.0F / 6.0F, 1.0F},
 };
+#else
+static struct player_action e102_actions[87] = {
+    {&e102_stand_action, 77, PLAYER_ANIM_LOOP, ACTION_STAND, 0.0625F, 0.3F},
+    {&e102_walk_action, 77, PLAYER_ANIM_LOOP_SPEED, ACTION_WALK, 0.25F, 0.3F},
+    {&e102_run_action, 77, PLAYER_ANIM_LOOP_SPEED, ACTION_RUN, 0.25F, 0.3F},
+    {&e102_skate_start_action, 77, PLAYER_ANIM_ONCE, ACTION_SKATE, 0.25F, 0.3F},
+    {&e102_skate_action, 77, PLAYER_ANIM_LOOP_SPEED, 4, 0.25F, 0.3F},
+    {&e102_skate_action, 77, PLAYER_ANIM_LOOP_SPEED, ACTION_SKATE, 0.125F,
+     0.3F},
+    {&e102_jump_action, 77, PLAYER_ANIM_LOOP, ACTION_JUMP, 0.25F, 0.3F},
+    {&e102_fall_start_action, 77, PLAYER_ANIM_ONCE, ACTION_FALL, 0.125F, 0.3F},
+    {&e102_fall_action, 77, PLAYER_ANIM_LOOP, ACTION_FALL, 0.25F, 0.3F},
+    {&e102_hard_landing_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F,
+     0.3F},
+    {&e102_stand_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 8.0F},
+    {&e102_push_start_action, 77, PLAYER_ANIM_ONCE, ACTION_PUSH, 0.125F, 3.0F},
+    {&e102_push_action, 77, PLAYER_ANIM_LOOP, ACTION_PUSH, 0.25F, 1.0F},
+    {&e102_hurt_action, 77, PLAYER_ANIM_HOLD, ACTION_HURT_LAND, 0.25F, 1.0F},
+    {&e102_hurt_land_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 0.25F, 1.0F},
+    {&e102_stand_action, 77, PLAYER_ANIM_LOOP, 15, 0.25F, 1.0F},
+    {&e102_stand_action, 77, PLAYER_ANIM_LOOP, ACTION_UPDRAFT, 0.0625F, 1.0F},
+    {&e102_crash_action, 77, PLAYER_ANIM_ONCE, ACTION_CRASH_END, 0.5F, 1.0F},
+    {&e102_stand_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 0.0625F, 1.0F},
+    {&e102_turn_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F, 0.9F},
+    {&e102_stand_action, 77, PLAYER_ANIM_LOOP, ACTION_SLIDE, 0.0625F, 1.0F},
+    {&e102_lift_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND, 0.5F, 1.0F},
+    {&e102_hold_run_action, 77, PLAYER_ANIM_LOOP, ACTION_HOLD_RUN, 0.5F, 1.0F},
+    {&e102_hold_stand_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND, 1.0F,
+     1.0F},
+    {&e102_hold_skate_turn_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_SKATE,
+     0.5F, 1.0F},
+    {&e102_hold_stand_action, 77, PLAYER_ANIM_LOOP, ACTION_HOLD_STAND, 0.0625F,
+     VALUE_1},
+    {&e102_hold_walk_action, 77, PLAYER_ANIM_LOOP, ACTION_HOLD_WALK, 0.5F,
+     1.0F},
+    {&e102_pull_action, 77, PLAYER_ANIM_LOOP, ACTION_PULL, 0.5F, 1.0F},
+    {&e102_shake_action, 77, PLAYER_ANIM_LOOP, ACTION_SHAKE, 0.5F, 0.5F},
+    {&e102_grip_action, 77, PLAYER_ANIM_ONCE, ACTION_GRIP, 0.5F, 1.0F},
+    {&e102_shake_action, 77, PLAYER_ANIM_LOOP, ACTION_GRIP, 0.5F, 0.0F},
+    {&e102_hold_jump_action, 77, PLAYER_ANIM_LOOP, ACTION_HOLD_JUMP, 0.5F,
+     1.0F},
+    {&e102_hold_fall_start_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_FALL, 0.5F,
+     1.0F},
+    {&e102_hold_fall_action, 77, PLAYER_ANIM_LOOP, ACTION_HOLD_FALL, 0.5F,
+     1.0F},
+    {&e102_hold_hard_landing_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND,
+     0.5F, 1.0F},
+    {&e102_throw_at_target_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 0.5F,
+     1.0F},
+    {&e102_throw_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 0.5F, 1.0F},
+    {&e102_throw_at_target_action, 77, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F,
+     1.0F},
+    {&e102_throw_action, 77, PLAYER_ANIM_ONCE, ACTION_FALL, 0.5F, 1.0F},
+    {&e102_lift_action, 77, PLAYER_ANIM_BACK, ACTION_STAND, 0.5F, 1.0F},
+    {&e102_jump_start_action, 77, PLAYER_ANIM_ONCE, ACTION_JUMP, 0.25F, 1.0F},
+    {&e102_hold_jump_start_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_JUMP,
+     0.25F, 1.0F},
+    {&e102_slide_stop_action, 77, PLAYER_ANIM_ONCE, ACTION_SLIDE_STAND,
+     1.0F / 6.0F, 0.5F},
+    {&e102_slide_stand_action, 77, PLAYER_ANIM_ONCE, ACTION_SLIDE_STAND,
+     1.0F / 6.0F, 0.5F},
+    {&e102_water_start_action, 77, PLAYER_ANIM_ONCE, ACTION_WATER_SKATE, 0.25F,
+     1.5F},
+    {&e102_skate_to_water_action, 77, PLAYER_ANIM_ONCE, ACTION_WATER_SKATE,
+     0.25F, 1.5F},
+    {&e102_water_skate_action, 77, PLAYER_ANIM_LOOP, ACTION_WATER_SKATE, 1.0F,
+     1.0F},
+    {&e102_skate_stop_action, 77, PLAYER_ANIM_ONCE, ACTION_SKATE, 0.25F, 1.0F},
+    {&e102_hover_start_action, 77, PLAYER_ANIM_ONCE, ACTION_HOVER, 0.25F, 1.0F},
+    {&e102_hover_action, 77, PLAYER_ANIM_LOOP, ACTION_HOVER, 0.25F, 1.0F},
+    {&e102_hold_water_start_action, 77, PLAYER_ANIM_ONCE,
+     ACTION_HOLD_WATER_SKATE, 0.25F, 1.5F},
+    {&e102_hold_skate_to_water_action, 77, PLAYER_ANIM_ONCE,
+     ACTION_HOLD_WATER_SKATE, 0.25F, 1.0F},
+    {&e102_hold_water_skate_action, 77, PLAYER_ANIM_LOOP,
+     ACTION_HOLD_WATER_SKATE, 0.25F, 1.0F},
+    {&e102_hold_run_action, 77, PLAYER_ANIM_LOOP_SPEED, ACTION_HOLD_RUN_PACED,
+     0.25F, 0.5F},
+    {&e102_hold_skate_start_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_SKATE,
+     0.25F, 0.8F},
+    {&e102_hold_skate_action, 77, PLAYER_ANIM_LOOP_SPEED, ACTION_HOLD_SKATE,
+     0.25F, 0.5F},
+    {&e102_stand_action, 77, PLAYER_ANIM_BACK, ACTION_STOP, 0.0625F, 1.0F},
+    {&e102_hold_skate_start_action, 77, PLAYER_ANIM_BACK, ACTION_HOLD_STAND,
+     1.0F, 1.0F},
+    {&e102_skate_to_water_action, 77, PLAYER_ANIM_BACK, ACTION_SKATE, 0.25F,
+     1.5F},
+    {&e102_hold_water_start_action, 77, PLAYER_ANIM_BACK, ACTION_HOLD_SKATE,
+     0.25F, 1.5F},
+    {&e102_skate_turn_action, 77, PLAYER_ANIM_ONCE, ACTION_SKATE, 1.0F, 0.9F},
+    {&e102_hold_skate_turn_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_SKATE_END,
+     1.0F, 1.0F},
+    {&dat_8c489a20, 77, PLAYER_ANIM_BACK, 63, 0.25F, 1.0F},
+    {&dat_8c489a20, 77, PLAYER_ANIM_ONCE, 62, 0.25F, 1.0F},
+    {&dat_8c48cbd4, 77, PLAYER_ANIM_BACK, 65, 1.0F / 6.0F, 1.0F},
+    {&dat_8c48cbd4, 77, PLAYER_ANIM_ONCE, 64, 0.25F, 1.0F},
+    {&e102_ledge_action, 77, PLAYER_ANIM_DRIVEN, ACTION_LEDGE, 0.125F, 1.0F},
+    {&e102_clear_action, 77, PLAYER_ANIM_HOLD, ACTION_CLEAR, 1.0F, 0.35F},
+    {&e102_clear_end_action, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F, 0.35F},
+    {&e102_down_action, 77, PLAYER_ANIM_HOLD, ACTION_DOWN, 0.25F, 1.0F},
+    {&e102_stand_action, 77, PLAYER_ANIM_ONCE, ACTION_DOWN, 0.25F, 1.0F},
+    {&e102_stand_action, 77, PLAYER_ANIM_ONCE, ACTION_DOWN, 0.25F, 1.0F},
+    {&e102_cart_action, 77, PLAYER_ANIM_HOLD, ACTION_RIDE, 0.25F, 1.0F},
+    {&e102_fidget_start_action, 77, PLAYER_ANIM_ONCE, ACTION_FIDGET,
+     1.0F / 6.0F, 0.25F},
+    {&e102_fidget_action, 77, PLAYER_ANIM_ONCE, ACTION_FIDGET_END, 1.0F / 6.0F,
+     0.25F},
+    {&e102_fidget_start_action, 77, PLAYER_ANIM_BACK, ACTION_STAND, 1.0F / 6.0F,
+     0.25F},
+    {&dat_0cc29324, 77, PLAYER_ANIM_ONCE, 77, 1.0F / 6.0F, 0.5F},
+    {&dat_0cc2b7c8, 77, PLAYER_ANIM_ONCE, 77, 1.0F / 6.0F, 0.5F},
+    {&dat_0cc2e3ec, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F / 6.0F, 0.5F},
+    {&dat_0cc30570, 77, PLAYER_ANIM_ONCE, 80, 1.0F / 6.0F, 0.5F},
+    {&dat_0cc32df4, 77, PLAYER_ANIM_ONCE, 80, 1.0F / 6.0F, 0.5F},
+    {&dat_0cc35bb8, 77, PLAYER_ANIM_ONCE, ACTION_STAND, 1.0F / 6.0F, 0.5F},
+    {&e102_hold_shake_start_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_SHAKE,
+     1.0F / 6.0F, 0.5F},
+    {&e102_hold_shake_action, 77, PLAYER_ANIM_LOOP, ACTION_HOLD_SHAKE,
+     1.0F / 6.0F, 0.5F},
+    {&e102_hold_shake_end_action, 77, PLAYER_ANIM_ONCE, ACTION_HOLD_STAND,
+     1.0F / 6.0F, 0.5F},
+    {&e102_stand_uphill_action, 77, PLAYER_ANIM_LOOP, ACTION_STAND_UPHILL,
+     1.0F / 6.0F, 1.0F},
+    {&e102_stand_downhill_action, 77, PLAYER_ANIM_LOOP, ACTION_STAND_DOWNHILL,
+     1.0F / 6.0F, 1.0F},
+};
+#endif
 
 /* by enum e102_mode, TRUE where he can aim. its last three entries, past
  * E102_EDIT, belong to no mode */
@@ -615,6 +763,14 @@ void e102_step(struct task *task)
         shape->levels = (shape->levels & ~SHAPE_GUARD) | GUARD(guard);
         shape[1].levels = (shape[1].levels & ~SHAPE_ATTACK) | ATTACK(attack);
         shape[1].levels = (shape[1].levels & ~SHAPE_GUARD) | GUARD(guard);
+#if REGION > REGION_JAPAN
+        /* he's lower as he skates */
+        if (work->mode >= E102_SKATE && work->mode <= E102_HOLD_SKATE_STOP) {
+            record->consts.height = SKATE_HEIGHT;
+        } else {
+            record->consts.height = E102_HEIGHT;
+        }
+#endif
     }
     /* @hack spelling: modes that move him alike keep cases of their own,
      * since the image keeps a copy of the calls for each. with each such
@@ -2038,7 +2194,12 @@ static void e102_choose_mode(struct task *task, struct task_motion *motion,
         if (work->flags & PLAYER_ON_GROUND) {
             sound_stop(SE_HOVER);
             if (record->ground_flags & WORLD_WATER) {
+#if REGION <= REGION_JAPAN
                 e102_set_walk_action(work, motion, record);
+#else
+                work->mode = E102_HOLD_WATER_SKATE;
+                record->anim.action = ACTION_HOLD_WATER_START;
+#endif
             } else if (player_stick_back_or_end_event(work, motion) &&
                        record->speed.x > 0.0F) {
                 work->mode = E102_HOLD_STOP;
@@ -2085,6 +2246,13 @@ static void e102_choose_mode(struct task *task, struct task_motion *motion,
             break;
         }
         if (work->flags & PLAYER_ON_GROUND) {
+#if REGION > REGION_JAPAN
+            if (record->ground_flags & WORLD_WATER) {
+                work->mode = E102_HOLD_WATER_SKATE;
+                record->anim.action = ACTION_HOLD_WATER_START;
+                break;
+            }
+#endif
             if (player_stick_back_or_end_event(work, motion) &&
                 record->speed.x > 0.0F) {
                 work->mode = E102_HOLD_STOP;
@@ -2122,7 +2290,17 @@ static void e102_choose_mode(struct task *task, struct task_motion *motion,
             break;
         }
         if (work->flags & PLAYER_ON_GROUND) {
+#if REGION <= REGION_JAPAN
             work->mode = E102_HOLD_SKATE;
+#else
+            if (record->ground_flags & WORLD_WATER) {
+                work->mode = E102_HOLD_WATER_SKATE;
+                record->anim.action = ACTION_HOLD_WATER_START;
+                break;
+            } else {
+                work->mode = E102_HOLD_SKATE;
+            }
+#endif
             break;
         }
         if (player_count_jump_hold(work, record)) {
@@ -2413,6 +2591,7 @@ static void e102_destroy(struct task *task)
  * places his shapes and turns his cannon. it then finds his muzzle and his aim,
  * where a shot leaves and the way it goes, and his height. a step he blinks out
  * on does none of this */
+#if REGION <= REGION_JAPAN
 static void e102_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2696,6 +2875,289 @@ static void e102_draw(struct task *task)
     }
     draw_set_palette(0);
 }
+#else
+static void e102_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task_motion *motion = task->motion;
+    struct player *record = motion->record;
+    struct e102 *e102 = record->own.e102.record[0];
+    NJS_VECTOR base;
+    NJS_VECTOR offset;
+    NJS_VECTOR center;
+    int action;
+#ifdef NONMATCHING
+    /* the split frame's second picture draws from a copy of his own record,
+     * so that the cannon's turn, the draws left to aim and the phases of his
+     * glow and bob stay as his steps left them */
+    struct e102 copy;
+
+    if (frame_redrawing) {
+        copy = *e102;
+        e102 = &copy;
+    }
+#endif
+
+    if (record->upgrades & PLAYER_E102_LASER) {
+        e102_gun_mount->sibling = &e102_laser_gun;
+        e102_shot_gun_mount.sibling = &e102_shot_laser_gun;
+    } else {
+        e102_gun_mount->sibling = &e102_plain_gun;
+        e102_shot_gun_mount.sibling = &e102_shot_plain_gun;
+    }
+    e102_welds[0].object_a = e102_gun_mount->sibling->child;
+    draw_set_palette(DRAW_PLAYER_PALETTE);
+    action = record->anim.action;
+    if (record->anim.state == PLAYER_ANIM_BLENDING) {
+        action = record->anim.current;
+    }
+    /* he blinks as work->timer counts down from a hit: he's drawn two steps
+     * in four */
+    if (!(TASK_TIMER(work) & 2)) {
+        struct collision_shape *shape;
+        Float scale;
+        /* @hack spelling: the lift through a local, which leaves njTranslate's
+         * NULL to the JSR's delay slot (MOV #0,R4 at 0x8c0d8adc). passed
+         * straight, SHC sets it before the call and 5 of 862 words differ */
+        Float lift;
+        Angle target;
+        int turn;
+        int alpha;
+
+        njSetTexture(&e102_texlist);
+        draw_attr_save();
+        draw_attr_clear(0, NJD_FLAG_IGNORE_SPECULAR);
+        njPushMatrix(NULL);
+        offset.z = 0.0F;
+        offset.x = 0.0F;
+        offset.y = record->consts.center_y;
+        njPushMatrix(&_unit_matrix_);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        TURN(njRotateY, -work->ang.y);
+        njCalcVector(NULL, &offset, &center);
+        njPopMatrix(1);
+        base = center;
+        center.x += work->pos.x;
+        center.y += work->pos.y;
+        center.z += work->pos.z;
+        njTranslateV(NULL, &center);
+        shape = work->collision->shapes;
+        shape->center = center;
+        shape++;
+        shape->center.x = center.x;
+        shape->center.y = work->pos.y + 5.0F;
+        shape->center.z = center.z;
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        TURN(njRotateY, 0x8000 - work->ang.y);
+        /* skating on water, he bobs, and leans with his speed */
+        if ((record->anim.action == ACTION_WATER_SKATE ||
+             record->anim.action == ACTION_HOLD_WATER_SKATE) &&
+            !stage_paused()) {
+            scale =
+                CLAMP(_builtin_fabsf(record->speed.x + record->speed.z) - 0.8F,
+                      0.0F, 2.0F);
+            e102->bob += (Angle)(scale * 1536.0F) + 0x600;
+            lift = njSin(e102->bob) * 1.8F;
+            njTranslate(NULL, 0.0F, lift, 0.0F);
+            TURN(njRotateZ, (Angle)(scale * 2048.0F));
+        } else {
+            e102->bob = 0;
+        }
+        if (work->event->motions != NULL) {
+            event_motions_draw(work);
+            pose_get_matrix(54, &cannon_matrix);
+            pose_get_matrix(30, &booster_matrix);
+        } else {
+            njSetMotionCallback(e102_pose_node);
+            if (record->anim.state != PLAYER_ANIM_BLENDING) {
+                draw_action(record->anim.actions[action].action,
+                            record->anim.frame);
+            } else {
+                draw_action(record->anim.blend, record->anim.frame);
+            }
+            njSetMotionCallback(NULL);
+        }
+        njPushMatrix(NULL);
+        njTranslate(NULL, 0.0F, -(e102_current->kick * 2.0F), 0.0F);
+        njMultiMatrix(NULL, &cannon_matrix);
+        TURN(njRotateY, e102->cannon_ang);
+        draw_action(&e102_cannon_action, e102->cannon_frame);
+        pose_action(&_unit_matrix_, &e102_cannon_action, e102->cannon_frame, 2,
+                    &cannon_end_matrix);
+        njPopMatrix(1);
+        if (record->upgrades & PLAYER_E102_BOOSTER) {
+            njPushMatrix(NULL);
+            njMultiMatrix(NULL, &booster_matrix);
+            njRotateZ(NULL, 0x8000);
+            njTranslate(NULL, 5.0F, e102->booster_lift + 5.0F, 0.0F);
+            TURN(njRotateZ, e102->booster_ang_z);
+            TURN(njRotateX, e102->booster_ang_x);
+            draw_tree(&e102_booster);
+            if (e102_hovering) {
+                njFogDisable();
+                njSetTexture(&e102effect_texlist);
+#ifdef NONMATCHING
+                {
+                    static NJS_MATERIAL flame_mats[4];
+                    static NJS_MODEL flame_models[4];
+                    static NJS_OBJECT flame_objects[4];
+                    int fi = (e102->steps >> 1) & 3;
+
+                    if (flame_objects[fi].model == NULL) {
+                        flame_mats[fi] = *e102_flame->model->mats;
+                        flame_mats[fi].attr_texId = fi + 8;
+                        flame_models[fi] = *e102_flame->model;
+                        flame_models[fi].mats = &flame_mats[fi];
+                        flame_objects[fi] = *e102_flame;
+                        flame_objects[fi].model = &flame_models[fi];
+                    }
+                    draw_tree(&flame_objects[fi]);
+                }
+#else
+                e102_flame->model->mats->attr_texId =
+                    ((e102->steps >> 1) & 3) + 8;
+                draw_tree(e102_flame);
+#endif
+                njSetTexture(&e102_texlist);
+                njFogEnable();
+                njColorBlendingMode(NJD_SOURCE_COLOR,
+                                    NJD_COLOR_BLENDING_SRCALPHA);
+                njColorBlendingMode(NJD_DESTINATION_COLOR,
+                                    NJD_COLOR_BLENDING_INVSRCALPHA);
+            }
+            njPopMatrix(1);
+        }
+        if ((e102->shot_phase >= E102_SHOT_MARK &&
+             e102->shot_phase <= E102_SHOT_KICK) ||
+            (e102->aim_mode >= E102_AIM_START &&
+             e102->aim_mode <= E102_AIM_LOCKING)) {
+            evalflags_set_all(e102_arm_objects, NJD_EVAL_HIDE);
+            njPushMatrix(NULL);
+            njTranslate(NULL, 0.0F, -(e102_current->kick * 2.0F), 0.0F);
+            njMultiMatrix(NULL, &arm_matrix);
+            draw_action(e102->shot_action, e102->shot_frame);
+            njPopMatrix(1);
+            pose_action(&_unit_matrix_, e102->shot_action, e102->shot_frame, 6,
+                        &shot_matrix);
+        } else {
+            evalflags_clear_all(e102_arm_objects, NJD_EVAL_HIDE);
+        }
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        njTranslateV(NULL, &base);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        TURN(njRotateY, 0x8000 - work->ang.y);
+        njPushMatrix(NULL);
+        njMultiMatrix(NULL, &node_2_matrix);
+        e102_node_point.x = 0.0F;
+        e102_node_point_z = 6.0F;
+        njCalcPoint(NULL, (NJS_POINT3 *)&e102_node_point, &e102->points[0]);
+        e102_node_point_z = -e102_node_point_z;
+        njCalcPoint(NULL, (NJS_POINT3 *)&e102_node_point, &e102->points[1]);
+        e102_node_point_z = 0.0F;
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        /* locking on, the cannon snaps to the target, or turns to the
+         * stick, else back to center, at most 8 degrees a draw */
+        if (e102->aim_mode == E102_AIM_LOCKING) {
+            if (e102->aim_draws > 0) {
+                Float dx = e102->target->work->pos.x - e102->muzzle.x;
+                Float dz = e102->target->work->pos.z - e102->muzzle.z;
+
+                target =
+                    work->ang.y - (Angle)(atan2f(dz, dx) * ANGLE_PER_RADIAN);
+                e102->cannon_ang = target;
+            } else if (pad_sticks[PLAYER_VARS(work)->player].stroke != 0.0F) {
+                target =
+                    work->ang.y - pad_sticks[PLAYER_VARS(work)->player].ang;
+            } else {
+                target = 0;
+            }
+        } else {
+            target = 0;
+        }
+        if (!stage_paused()) {
+            turn = angle_difference(e102->cannon_ang, target);
+            e102->cannon_ang += CLAMP(turn, -NJM_DEG_ANG(8), NJM_DEG_ANG(8));
+        }
+        njMultiMatrix(NULL, &cannon_matrix);
+        TURN(njRotateY, e102->cannon_ang);
+        njMultiMatrix(NULL, &cannon_end_matrix);
+        njCalcPoint(NULL, (NJS_POINT3 *)&e102_node_point, &e102->muzzle);
+        /* @hack spelling: the matrix calls in both arms, which SHC joins.
+         * written once after the if, they leave SHC loading glow again in
+         * njSin's delay slot, where the image copies the sum first (MOV R2,R4
+         * at 0x8c0d90d4). the function then runs 2 bytes short and 67 of 862
+         * words differ */
+        if (e102->aim_draws > 0) {
+            e102->aim = e102->target->work->pos;
+            njSubVector(&e102->aim, &e102->muzzle);
+            njUnitVector(&e102->aim);
+            if (!stage_paused()) {
+                e102->aim_draws--;
+            }
+            njPopMatrix(1);
+            njPushMatrix(NULL);
+        } else {
+            e102_node_point.x = -1.0F;
+            njCalcVector(NULL, (NJS_POINT3 *)&e102_node_point, &e102->aim);
+            njPopMatrix(1);
+            njPushMatrix(NULL);
+        }
+        njMultiMatrix(NULL, &shot_matrix);
+        e102_node_point.x = 0.0F;
+        njCalcPoint(NULL, (NJS_POINT3 *)&e102_node_point, &e102->shot_pos);
+        e102_node_point.x = 1.0F;
+        njCalcVector(NULL, (NJS_POINT3 *)&e102_node_point, &e102->shot_dir);
+        njUnitVector(&e102->shot_dir);
+        njPopMatrix(1);
+        njPopMatrix(1);
+        njPushMatrix(&cannon_matrix);
+        offset = e102_zero;
+        njCalcPoint(NULL, &offset, &center);
+        record->consts.height = e102_height_above_cannon + center.y;
+        njPopMatrix(1);
+        njPopMatrix(1);
+        if (!stage_paused()) {
+            e102->glow += 0x400;
+        }
+        alpha = _builtin_fabsf(njSin(e102->glow) * 255.0F);
+        e102_head_materials[GLOW_MATERIAL].diffuse.argb.a = alpha;
+        /* the materials that fade go from opaque to clear over frames 40 to
+         * 80 of ACTION_DOWN */
+        /* @hack spelling: the two tests nested, which form the difference in
+         * FR1, with 80.0F in FR0 and 6.375F in FR3 (0x8c0d9106 to
+         * 0x8c0d9112). joined with &&, the three take FR3, FR2 and FR1, and 7
+         * of 862 words differ */
+        if (record->anim.action == ACTION_DOWN) {
+            if (record->anim.frame >= 40.0F) {
+                /* @hack spelling: the product through scale, which SHC forms in
+                 * a copy in FR4 (FMOV FR1,FR4 at 0x8c0d911c). stored straight
+                 * to alpha, it forms in FR1, the function runs 2 bytes short,
+                 * and 33 of 862 words differ */
+                scale = (80.0F - record->anim.frame) * 6.375F;
+                alpha = scale;
+                e102_head_materials[GLOW_MATERIAL].diffuse.argb.a = alpha;
+                e102_eye_plus_z_materials[FADE_MATERIAL].diffuse.argb.a = alpha;
+                e102_eye_minus_z_materials[FADE_MATERIAL].diffuse.argb.a =
+                    alpha;
+                e102_toe_plus_z_materials[FADE_MATERIAL].diffuse.argb.a = alpha;
+                e102_toe_minus_z_materials[FADE_MATERIAL].diffuse.argb.a =
+                    alpha;
+            }
+        }
+        draw_attr_restore();
+    }
+    draw_set_palette(0);
+    /* his step draws his shadow, and a paused game runs no step */
+    if (stage_paused()) {
+        shadow_draw(work, 1.5F);
+    }
+}
+#endif
 
 /* a hit, or ground that hurts, hurts him unless he's in E102_MODULE_POSE. he's
  * knocked back, lockon_number goes back to 0, and work->timer starts at
@@ -2802,10 +3264,15 @@ static Bool e102_follow_event(struct task_work *work,
     struct event_work *event = work->event;
 
     switch (event->action) {
+#if REGION <= REGION_JAPAN
     case EVENT_ACTION_DONE:
+#endif
     case EVENT_ACTION_RUN:
     case EVENT_ACTION_MOVE:
     case EVENT_ACTION_PUSH:
+#if REGION > REGION_JAPAN
+    case EVENT_ACTION_DONE:
+#endif
         work->flags |= PLAYER_EVENT_DRIVEN;
         break;
     case EVENT_ACTION_TURN_TO:
@@ -3139,6 +3606,7 @@ static Bool e102_try_stop(struct task_work *work, struct task_motion *motion,
 /* the grab button pressed while he touches something he can take: he
  * starts to lift it, or grips it to push, pull or shake. TRUE if he
  * does */
+#if REGION <= REGION_JAPAN
 static Bool e102_try_grab(struct task_work *work, struct task_motion *motion,
                           struct player *record)
 {
@@ -3185,6 +3653,49 @@ static Bool e102_try_grab(struct task_work *work, struct task_motion *motion,
     }
     return FALSE;
 }
+#else
+static Bool e102_try_grab(struct task_work *work, struct task_motion *motion,
+                          struct player *record)
+{
+    int flags;
+
+    if (PAD_BUTTONS(pad_records[PLAYER_VARS(work)->player].press,
+                    pad_grab_buttons)) {
+        /* @hack spelling: flags assigned in the test, which SHC tests in R0 and
+         * copies to R12 in the BT/S's slot (0x8c0d9d48 to 0x8c0d9d4c).
+         * assigned in a statement before it, SHC copies first and tests R12,
+         * and 3 of 89 words differ */
+        if ((flags = player_carry_flags(work)) != 0) {
+            switch (player_face_wall(work, motion)) {
+            case PLAYER_WALL_HEAD_ON:
+            case PLAYER_WALL_ASKEW:
+            case PLAYER_WALL_ACROSS:
+            case PLAYER_WALL_AWAY:
+                if (flags & PLAYER_CAN_PUSH) {
+                    work->mode = E102_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    record->held = work->collision->hit->owner;
+                    work->flags |= PLAYER_HOLDING;
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_CARRY) {
+                    work->mode = E102_LIFT;
+                    record->anim.action = ACTION_LIFT;
+                    if (record->speed.x >= record->consts.trot_speed) {
+                        record->speed.x = record->consts.trot_speed;
+                    }
+                    return TRUE;
+                } else if (flags & PLAYER_CAN_SHAKE) {
+                    work->mode = E102_GRIP;
+                    record->anim.action = ACTION_GRIP_START;
+                    return TRUE;
+                }
+                break;
+            }
+        }
+    }
+    return FALSE;
+}
+#endif
 
 /* at ACTION_LIFT's LIFT_FRAME, he has what he lifts if he faces it squarely,
  * and stands if he doesn't. TRUE once he has it */
@@ -3315,6 +3826,15 @@ static Bool e102_try_release(struct task_work *work, struct task_motion *motion,
             njUnitVector(&toss);
             toss.x *= 3.0F;
             toss.y *= 3.0F;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: a store of 3.0 that never runs. its use of
+             * 3.0F keeps 0.0F in FR14 (FLDI0 FR14 at 0x8c0d1262) and
+             * njSqrt's copy of toss.z in FR13; without it, 6 of 381 words
+             * differ */
+            if (0) {
+                toss.z = 3.0F;
+            }
+#endif
             player_turn_to_world(work, &toss);
             record->held->motion->speed = toss;
         }
@@ -3750,6 +4270,9 @@ static void e102_set_stand_action(struct task_work *work,
         } else if (record->idle_steps > FIDGET_STEPS) {
             record->idle_steps = 0;
             record->anim.action = ACTION_FIDGET_START;
+#if REGION > REGION_JAPAN
+            player_idle_voice(work);
+#endif
         }
     } else if (!(record->ground_flags & WORLD_NO_SLOPE) &&
                cosine > njCos(NJM_DEG_ANG(45))) {

@@ -80,7 +80,8 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tool import content, fail
+from regions import viewed
+from tool import fail
 
 # a string or character literal, which the scan for calls blanks
 LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
@@ -675,7 +676,7 @@ def main(argv=None):
         kernel_names = {name for name, _ in KERNELS.values()}
         broken = []
         for path in paths:
-            text = content(path).decode('latin-1')
+            text = viewed(path, 'latin-1')
             found = windows(path, text)
             broken += [line for window in found
                        if 'guarded' in window.marks
@@ -685,7 +686,7 @@ def main(argv=None):
         if broken:
             fail(*broken)
         return
-    found = [window for path in paths for window in windows(path, content(path).decode('latin-1'))]
+    found = [window for path in paths for window in windows(path, viewed(path, 'latin-1'))]
     print('\n'.join([listing(window) for window in found] if args.list else summary(found)))
 
 

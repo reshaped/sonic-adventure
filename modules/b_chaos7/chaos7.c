@@ -379,14 +379,22 @@ void chaos7_step(struct task *task)
     case CHAOS7_OPENING_END:
         chaos7_opening_end_step(task);
         break;
+#if REGION <= REGION_JAPAN
     case CHAOS7_IDLE:
+#else
+    case CHAOS7_STILL:
+#endif
         break;
     case CHAOS7_FIGHT:
         task_step_children(task);
         pos = &player_work[0]->pos;
         pos->y = pos->y > 0.0F ? pos->y : 0.0F;
         break;
+#if REGION <= REGION_JAPAN
     case CHAOS7_STILL:
+#else
+    case CHAOS7_IDLE:
+#endif
         break;
     case CHAOS7_END:
     default:

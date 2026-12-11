@@ -1004,8 +1004,13 @@ static void event_hornet_draw(struct task *task)
     TURN(njRotateY, work->ang.y);
     TURN(njRotateZ, flight->bank);
     switch (work->mode) {
+#if REGION <= REGION_JAPAN
     case HORNET_HOVER:
     case HORNET_FLY:
+#else
+    case HORNET_FLY:
+    case HORNET_HOVER:
+#endif
     case HORNET_TURN:
     case HORNET_PLAY:
     case HORNET_REWIND:

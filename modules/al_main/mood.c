@@ -68,6 +68,12 @@ void alife_hungry(struct task_work *work, struct alife_chao *chao)
 {
     Float choice;
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: work->pos.y read and dropped, which deals 0.3F FR15
+     * and the choice's scale FR14 (0x0c910f74 to 0x0c911218); without it, 6
+     * of 340 words differ */
+    (void)work->pos.y;
+#endif
     switch (work->submode) {
     case 0:
         chao->motion.flags |= MOTION_NEW;

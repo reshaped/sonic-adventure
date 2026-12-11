@@ -9,11 +9,24 @@
 #include "shared/light.h"
 #include "shared/sound.h"
 #include "sound/sound.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 
 #define TEXT_1_LENGTH 19
 #define TEXT_2_LENGTH 64
+#if REGION > REGION_JAPAN
+#define TEXT_3_LENGTH 24
+#define TEXT_4_LENGTH 62
+#define TEXT_5_LENGTH 22
+#define TEXT_6_LENGTH 64
+#define TEXT_7_LENGTH 26
+#define TEXT_8_LENGTH 70
+#define TEXT_9_LENGTH 28
+#define TEXT_10_LENGTH 37
+#endif
 #include "ev016f/script/text.inc"
 
 extern NJS_ACTION e102_slide_stand_action;
@@ -38,6 +51,18 @@ static struct event_path_point ev016f_light_points[662] = {
 
 static struct event_path ev016f_light_path = {662, ev016f_light_points};
 
+#if REGION > REGION_JAPAN
+/* the event's messages in each language of text_language */
+static const char *ev016f_japanese_messages[2] = {TEXT_1, TEXT_2};
+static const char *ev016f_english_messages[2] = {TEXT_3, TEXT_4};
+static const char *ev016f_french_messages[2] = {TEXT_5, TEXT_6};
+static const char *ev016f_spanish_messages[2] = {TEXT_7, TEXT_8};
+static const char *ev016f_german_messages[2] = {TEXT_9, TEXT_10};
+static const char **ev016f_messages[TEXT_LANGUAGES] = {
+    ev016f_japanese_messages, ev016f_english_messages, ev016f_french_messages,
+    ev016f_spanish_messages, ev016f_german_messages};
+
+#endif
 static struct task *ev016f_light = NULL;
 
 void ev016f_script(int phase)
@@ -67,8 +92,13 @@ void ev016f_script(int phase)
                            0x071c, 0x638e, 0, 0, -0xf8e3, 0, 28.0F, 28.0F);
         event_play_action(event_get_player(0), ev016f_e102_action_1,
                           &e102_texlist, 0.4F, EVENT_REPEAT, 16);
+#if REGION <= REGION_JAPAN
         event_voice_play(411);
         event_message_wait(0, TEXT_1);
+#else
+        event_voice_play(1554);
+        event_message_wait(0, ev016f_messages[text_language][0]);
+#endif
         ev016f_light =
             event_light_create(event_get_player(0)->work->pos.x + 6.803F,
                                event_get_player(0)->work->pos.y + 35.9997F,
@@ -79,8 +109,13 @@ void ev016f_script(int phase)
         event_play_path(ev016f_light, &ev016f_light_path, 3.0F,
                         EVENT_FROM_HERE);
         event_wait(25);
+#if REGION <= REGION_JAPAN
         event_message_wait(0, TEXT_2);
         event_wait(10);
+#else
+        event_message_wait(60, ev016f_messages[text_language][1]);
+        event_wait(5);
+#endif
         event_play_action(event_get_player(0), &ev016f_e102_action_2,
                           &e102_texlist, 0.4F, 0, 8);
         event_wait(40);

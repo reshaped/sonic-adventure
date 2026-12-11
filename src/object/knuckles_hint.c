@@ -14,11 +14,23 @@
 #include "player/player.h"
 #include "sound/sound.h"
 #include "stage/stage.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/math.h"
 #include "system/task.h"
 
 #define TEXT_1_LENGTH 11
+#if REGION <= REGION_JAPAN
 #include "object/knuckles_hint/text.inc"
+#else
+#define TEXT_2_LENGTH 10
+#define TEXT_3_LENGTH 9
+#define TEXT_4_LENGTH 11
+#define TEXT_5_LENGTH 14
+#include "object/knuckles_hint/text.inc"
+#include "object/knuckles_hint/values.inc"
+#endif
 
 /* squared distances from the light to the point 5 above player 0. within
  * GLOW_RANGE the light brightens, and beyond it the light dims. within
@@ -39,9 +51,14 @@
 #define CIRCLE_SPEED 2.0F
 #define LEAD_SPEED 3.2F
 
+#if REGION <= REGION_JAPAN
 /* the sound the light plays as it starts to lead, and the voice of its call */
 #define SE_LEAD 747
 #define VOICE_CALL 840
+#else
+/* the sound the light plays as it starts to lead */
+#define SE_LEAD 747
+#endif
 
 /* the hint's view of its work. it keeps the light's alpha and scale where
  * task_work keeps scl.x and scl.y */
@@ -75,19 +92,62 @@ enum knuckles_hint_mode {
 static void knuckles_hint_step(struct task *task);
 static void knuckles_hint_destroy(struct task *task);
 
+#if REGION <= REGION_JAPAN
 /* const places the call among the constants, where the image has it.
  * struct script_pages and script_show take no const, so each use casts it
  * away */
+#else
+/* const places the call among the constants, where the image has it.
+ * struct script_pages takes no const, so each use casts it away */
+#endif
 
+#if REGION <= REGION_JAPAN
 /* the call: one page, which shows for 60 steps */
+#else
+/* the call in each language: one page, which shows for 60 steps */
+#endif
 static const struct script_page knuckles_hint_pages[] = {
     {TEXT_1, 60},
     {NULL, 0},
 };
+#if REGION > REGION_JAPAN
+static const struct script_page knuckles_hint_pages_english[] = {
+    {TEXT_2, 60},
+    {NULL, 0},
+};
+static const struct script_page knuckles_hint_pages_french[] = {
+    {TEXT_3, 60},
+    {NULL, 0},
+};
+static const struct script_page knuckles_hint_pages_spanish[] = {
+    {TEXT_4, 60},
+    {NULL, 0},
+};
+static const struct script_page knuckles_hint_pages_german[] = {
+    {TEXT_5, 60},
+    {NULL, 0},
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 /* the call in VOICE_CALL, with no flag to set or clear */
 static const struct script_pages knuckles_hint_pick = {
     (struct script_page *)knuckles_hint_pages, VOICE_CALL, -1};
+#else
+/* the call's pages by text_language */
+static struct script_page *knuckles_hint_languages[TEXT_LANGUAGES] = {
+    (struct script_page *)knuckles_hint_pages,
+    (struct script_page *)knuckles_hint_pages_english,
+    (struct script_page *)knuckles_hint_pages_french,
+    (struct script_page *)knuckles_hint_pages_spanish,
+    (struct script_page *)knuckles_hint_pages_german,
+};
+
+/* the call, with its voice and no flag to set or clear: Japan's pages until
+ * knuckles_hint_wait sets them to the language's */
+static struct script_pages knuckles_hint_pick = {
+    (struct script_page *)knuckles_hint_pages, VALUE_1, -1};
+#endif
 
 void knuckles_hint_init(struct task *task)
 {
@@ -151,7 +211,12 @@ static void knuckles_hint_wait(struct task *task)
     }
     if (!placement_editing(task) && distance < CALL_RANGE) {
         hints_used++;
+#if REGION <= REGION_JAPAN
         script_show((struct script_pages *)&knuckles_hint_pick);
+#else
+        knuckles_hint_pick.pages = knuckles_hint_languages[text_language];
+        script_show(&knuckles_hint_pick);
+#endif
         work->timer = CALL_STEPS;
         work->mode++;
     }

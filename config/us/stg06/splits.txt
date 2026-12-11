@@ -1,0 +1,172 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# STG06.PRS, Sky Deck
+#
+# section  start       end
+P          0x0c900000  0x0c91bb00
+D          0x0c91bb00  0x0cae3ab8
+C          0x0cae3ab8  0x0cae74b8
+B          0x0cae74b8  0x0caf14c0
+#
+# source                              section  start       end
+# 1ST_READ.BIN's death_zones names the array, and its death_zone_step and knuckles.c read the entry for the act in hand; no code here reads it. the stage has three acts, so the array has three entries. the zero word after it, at 0x0c91f944, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, as land0.c's entries start on 8, or a last word of this object nothing reads, such as a fourth, null entry, which builds the same. the lists start on 8 with no fill after the zones' models, generated, and each list and the array start on 8 straight after the item before with no fill, where one file or several build the same. the array's pointers to the lists are consistent with one object. the bytes leave them to the models' object, to land0.c's, were the word after the array an unread datum of its, to path.c's, which links first and has no data or constants, though its code doesn't read them, or to one of data alone
+modules/stg06/death_zones.c            D        0x0c91bec0  0x0c91bf04
+# act 0's land, which 1ST_READ.BIN's world_lands names and no code reads, and its entries: the table follows the entries off 8, so they are one object's, and they start on 8 four bytes past death_zones.c's array, past the zero word that row describes. land1.c's entries meet the table on 8 with no fill, where one file or two build the same. the bytes leave the land to an object of its own, to death_zones.c's, were that word an unread datum of its, and so to the generated models' before it, were death_zones.c's data theirs, to land1.c's, or to path.c's, which links first and has no data or constants, though its code doesn't read it
+modules/stg06/land0.c                  D        0x0c91bf04  0x0c91f03c
+# act 1's land, which 1ST_READ.BIN's world_lands names and collapse.c reads, and its entries: the table meets them on 8 with no fill, and they meet act 0's land, land0.c's, the same way, where one file or two build the same at each. the zero word after the nine-word table, at 0x0c924afc, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, as act 2's land's entries start on 8, or a last word of this object nothing reads. collapse.c links after sky_deck.c, whose data and constants lie after these, so it holds none of them. the bytes leave the land to an object of its own, to land0.c's, to land2.c's, were the word an unread datum of its, or to path.c's, which links first and has no data or constants, though its code doesn't read it
+modules/stg06/land1.c                  D        0x0c91f03c  0x0c9210b8
+# act 2's land, which 1ST_READ.BIN's world_lands names and no code reads, and its entries: the table follows the entries off 8, so they are one object's, and they start on 8 past the zero word after act 1's table, which land1.c's row describes. skydeck01_textures.c's data meets the table on 8 with no fill, where one file or two build the same. the bytes leave the land to an object of its own, to land1.c's, were that word an unread datum of its, to skydeck01_textures.c's, or to path.c's, which links first and has no data or constants, though its code doesn't read it
+modules/stg06/land2.c                  D        0x0c9210b8  0x0c923ed8
+# the act 0 land's textures and texlist. their names start C, and the act 1 land's start 4 bytes past where one object's next string would, and repeat strings of theirs, which SHC keeps one copy of in one file. in D they meet the act 2 land, at 0x0c9278fc, on 8 with no fill, and their texlist meets the material after it the same way: one file or two build the same at both, and the bytes leave the textures to their own object, to land2.c's, or to path.c's, which links first and has no data or constants, though its code doesn't read them, and the materials and models after them to the textures' or later objects
+modules/stg06/skydeck01_textures.c     C        0x0cae3ab8  0x0cae3e32
+modules/stg06/skydeck01_textures.c     D        0x0c923ed8  0x0c924270
+# the last of the objects act 0's land's entries name, at 0x0c922a50, which land0.c holds; nothing else reads it. it starts on 8 straight after the object before, which starts off 8, with no fill, so one file or two build the same there, and the bytes don't say whether the generated models' object holds it. the zero word after it, at 0x0c97e954, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, as act 1's land's textures start on 8, or a last word of this object nothing reads. the bytes leave it to the generated models' object, to skydeck02_textures.c's, were the word an unread datum of its, to path.c's, which links first and has no data or constants, though its code doesn't read it, or to one of data alone
+modules/stg06/dat_0c97e920.c           D        0x0c97aed8  0x0c97af0c
+# the act 1 land's: they start on 8 four bytes past the object at 0x0c97e920, and their names past act 0's, as above; their names repeat act 2's too. the texlist meets the materials after it on 8 with no fill: one file or two build the same there. the zero word before them, at 0x0c97e954, is the fill dat_0c97e920.c's row describes. the bytes leave them to their own object or to path.c's, which links first and has no data or constants, though its code doesn't read them. collapse.c reads the texlist, but it links after sky_deck.c, whose data and constants lie after these, so it holds none of them, consistent with sky_deck.c's rows
+modules/stg06/skydeck02_textures.c     C        0x0cae3e34  0x0cae40f0
+modules/stg06/skydeck02_textures.c     D        0x0c97af0c  0x0c97b1cc
+# the last of the objects act 1's land's entries name, at 0x0c924acc, which land1.c holds; nothing else reads it. it starts on 8 straight after the object before, which starts off 8, with no fill, so one file or two build the same there, and the bytes don't say whether the generated models' object holds it. the zero word after it, at 0x0c9b0094, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, as act 2's land's textures start on 8, or a last word of this object nothing reads. the bytes leave it to the generated models' object, to skydeck03_textures.c's, were the word an unread datum of its, to path.c's, which links first and has no data or constants, though its code doesn't read it, or to one of data alone
+modules/stg06/dat_0c9b0060.c           D        0x0c9ac614  0x0c9ac648
+# the act 2 land's: they start on 8 four bytes past the object at 0x0c9b0060, and their names four bytes past where act 1's next string would. their texlist and the material after it follow off 8, so they are one object to 0x0c9b03c0, where the strips meet the material on 8 with no fill: one file or two build the same there. the zero word before them, at 0x0c9b0094, is the fill dat_0c9b0060.c's row describes. the bytes leave them to their own object or to path.c's, which links first and has no data or constants, though its code doesn't read them. the generated row after them names their dat_0c9b03ac through symbols.txt
+modules/stg06/skydeck03_textures.c     C        0x0cae40f0  0x0cae4408
+modules/stg06/skydeck03_textures.c     D        0x0c9ac648  0x0c9ac970
+# the last of the objects act 2's land's entries name, at 0x0c9278f0, which land2.c holds; nothing else reads it. it starts on 8 straight after the object before, which starts off 8, with no fill, so one file or two build the same there, and the bytes don't say whether the generated models' object holds it. the zero word after it, at 0x0c9feb84, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, as the objects' textures start on 8, or a last word of this object nothing reads. the bytes leave it to the generated models' object, to obj_skydeck_textures.c's, were the word an unread datum of its, to path.c's, which links first and has no data or constants, though its code doesn't read it, or to one of data alone
+modules/stg06/dat_0c9feb50.c           D        0x0c9fb100  0x0c9fb134
+# the objects' textures: they start on 8 four bytes past the object at 0x0c9feb50; their names meet act 2's on 8 with no fill, and repeat strings of theirs, so they are another file's. their texlist and the material after it follow off 8, one object to 0x0c9ff5a0, where the strips meet the material on 8 with no fill: one file or two build the same there. the zero word before them, at 0x0c9feb84, is the fill dat_0c9feb50.c's row describes. the bytes leave them to their own object or to path.c's, which links first and has no data or constants, though its code doesn't read them. the generated row after them names their dat_0c9ff58c through symbols.txt
+modules/stg06/obj_skydeck_textures.c   C        0x0cae4408  0x0cae4e82
+modules/stg06/obj_skydeck_textures.c   D        0x0c9fb134  0x0c9fbb4c
+# 1ST_READ.BIN's race_lines and race_counts name it by address. SHC writes an object's strings after its constants, so it is no object of the texture names before it, and it starts on 8 four bytes past where their next string would; sky_deck.c's constants start on 8 four bytes past its count. the points and their count meet on 8 with no fill: one file or two build the same. the bytes leave it to its own object or to path.c's, which links first and has no constants, though its code doesn't read it
+modules/stg06/race_course.c            C        0x0cae4e84  0x0cae5578
+# the action of Sonic's that 1ST_READ.BIN's sonic_actions names, which no code here reads, and its motion: the action follows the motion off 8, so the two are one object's. the motion starts on 8 straight after its motion data, generated, where one file or two build the same, and paths.c's points start on 8, 4 bytes past the action, where this object's next item would start on 4. the zero word at 0x0cadb8dc, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, or a last word of this object nothing reads. the bytes leave the object to one of data alone, to the generated data's before it, to paths.c's, were the zero word an unread datum of its, to path.c's, which links first and has no data or constants, though its code doesn't read it, or to race_course.c's, an object of constants that can link between
+modules/stg06/dat_0cadb8c8.c           D        0x0cad7e74  0x0cad7e88
+# the stage's one path, which path.c's sky_deck_path_join_step steps, its points, and the list 1ST_READ.BIN's path_lists names for act 0, at 0x0cadbfbc, which path_create_tasks reads to its null; no word names the path or its points but the list and the path. the path follows its points off 8, and the list the path, so they are one object's. it starts on 8, 4 bytes past the action dat_0cadb8c8.c holds, past the zero word that row describes, and sky_deck.c's data starts on 8, 4 bytes past the list's null, where this object's next item would start on 4. the zero word at 0x0cadbfc4, which nothing in the image or 1ST_READ.BIN points at, is the linker's fill the rule verifies, a second null of the list, or another last word of this object nothing reads. the bytes leave the object to one of data alone, to dat_0cadb8c8.c's, were the word before it an unread datum of its, to sky_deck.c's, were the word after it an unread datum of its, though its code doesn't read them, to path.c's, which links first and has no data or constants, and whose step the path names, though its code reaches the path only through its task, or to race_course.c's, an object of constants that can link between
+modules/stg06/paths.c                  D        0x0cad7e88  0x0cad856c
+modules/stg06/path.c                   P        0x0c900000  0x0c900320
+modules/stg06/sky_deck.c               P        0x0c900320  0x0c904f60
+# from sky_deck_work, which its code names; the zero word before it, at 0x0cadbfc4, is the one paths.c's row describes
+modules/stg06/sky_deck.c               D        0x0cad856c  0x0cad8e68
+modules/stg06/sky_deck.c               C        0x0cae5578  0x0cae5638
+modules/stg06/sky_deck.c               B        0x0cae74b8  0x0caf0cfc
+# the kinds the stage's object list names, which placement.c reads by a set entry's id, their names, which the kinds point at, and the list 1ST_READ.BIN's object_lists names for acts 0 to 2, at 0x0cadd3a4, which placement.c reads; no code here reads them. the list starts off 8 straight after the kinds, so they share an object, and a literal is its own file's, so the names are its too. the names start in C on 8 straight after sky_deck.c's constants with no fill, but the kinds start on 8, 4 bytes past sky_deck.c's data, where its next item would start on 4: as one file, the kinds start there, at 0x0cadc8c4, so D parts them from sky_deck.c's object unless that word is an unread datum of its, and the fill rule verifies the 4 bytes. as one file with an unread data word after sky_deck.c's own, the names and the kinds start where the image has them, and nothing here or in 1ST_READ.BIN points at the word. the zero word after the list, at 0x0cadd3ac, which nothing points at, is the linker's fill the rule verifies, as crane.c's data starts on 8, or a last word of this object nothing reads. the scripts' constants meet the names on 8 with no fill: as one file, in either order, they come ahead of the names, so they are no object of the scripts'. the bytes leave them to an object of their own, to sky_deck.c's, were the word at 0x0cadc8c4 an unread datum of its, though its code doesn't read them, or to engine_sound.c's, which links between and places no data or constants, though its code doesn't read them
+modules/stg06/object_list.c            D        0x0cad8e68  0x0cad994c
+modules/stg06/object_list.c            C        0x0cae5638  0x0cae5b20
+# the table 1ST_READ.BIN's stage_scripts names at 0x0cae9848, which script_pick reads for the stage, and the scripts, pages and texts its rows name; no code here reads them. a literal is its own file's, so the texts are the pages' object's, and the table's pointers are consistent with one object. they meet the kinds' names on 8 with no fill: as one file, in either order, their constants come ahead of the names, so they are no object of the kinds'. the last text ends 5 bytes short of crane.c's constants on 8, which open with a vector: as one file, in either order, that vector comes ahead of the texts, so it is no constant of this object, and the fill rule verifies the 5 bytes, which nothing points at. the bytes leave them to an object of their own, or to engine_sound.c's, which links between and places no data or constants, though its code doesn't read them
+modules/stg06/scripts.c                C        0x0cae5b20  0x0cae70ea
+modules/stg06/engine_sound.c           P        0x0c904f60  0x0c904fc0
+modules/stg06/crane.c                  P        0x0c904fc0  0x0c905540
+modules/stg06/crane.c                  D        0x0cad994c  0x0cad9980
+modules/stg06/crane.c                  C        0x0cae70ec  0x0cae70f8
+# follows crane.c with no fill; as one file, 509 of 4,892 code bytes differ
+modules/stg06/wind.c                   P        0x0c905540  0x0c906100
+modules/stg06/wind.c                   D        0x0cad9980  0x0cad9a04
+modules/stg06/wind.c                   C        0x0cae70f8  0x0cae7104
+modules/stg06/wind.c                   B        0x0caf0cfc  0x0caf0fc4
+# no word in the image or in 1ST_READ.BIN points into it. it starts on 8 four bytes past wind.c's data, where wind.c's object ends, and aclift.c's data meets it on 8 with no fill: one file or two build the same there, and the bytes leave it to an object of its own, to aclift.c's, ahead of missile_node2_materials, or to collapse.c's, which links between wind.c and aclift.c and has no data, though its code doesn't read it. the table in collapse.c, placed here, builds STG06 the same
+modules/stg06/object_table.c           D        0x0cad9a04  0x0cad9a84
+modules/stg06/collapse.c               P        0x0c906100  0x0c906540
+modules/stg06/collapse.c               B        0x0caf0fc4  0x0caf0fcc
+modules/stg06/aclift.c                 P        0x0c906540  0x0c908800
+# from missile_node2_materials, which its code reaches through missile_object's tree
+modules/stg06/aclift.c                 D        0x0cad9a84  0x0cae22b0
+modules/stg06/aclift.c                 C        0x0cae7104  0x0cae72fb
+modules/stg06/missile_spot.c           P        0x0c908800  0x0c908980
+modules/stg06/hatch.c                  P        0x0c908980  0x0c909ba0
+modules/stg06/hatch.c                  D        0x0cae22b0  0x0cae2864
+modules/stg06/container.c              P        0x0c909ba0  0x0c90a000
+modules/stg06/container.c              D        0x0cae2864  0x0cae2888
+modules/stg06/elevator.c               P        0x0c90a000  0x0c90a540
+modules/stg06/escalator.c              P        0x0c90a540  0x0c90a8e0
+modules/stg06/escalator.c              D        0x0cae2888  0x0cae2ba0
+modules/stg06/escalator.c              C        0x0cae72fc  0x0cae731d
+modules/stg06/lever.c                  P        0x0c90a8e0  0x0c90ae20
+modules/stg06/lever.c                  D        0x0cae2ba0  0x0cae2c08
+modules/stg06/lever.c                  B        0x0caf0fcc  0x0caf0fd4
+modules/stg06/robo.c                   P        0x0c90ae20  0x0c90c180
+modules/stg06/robo.c                   D        0x0cae2c08  0x0cae2d0c
+modules/stg06/machines.c               P        0x0c90c180  0x0c90c420
+modules/stg06/rane.c                   P        0x0c90c420  0x0c90ce20
+modules/stg06/rane.c                   D        0x0cae2d0c  0x0cae2fc8
+modules/stg06/cannon_s.c               P        0x0c90ce20  0x0c90d540
+# to the end of the box at 0x0cae6a7c, which no word in the image names: it starts off 8, straight after cannon_s_shape, and cannon_s1.c's data starts on 8 at 0x0cae6ab0
+modules/stg06/cannon_s.c               D        0x0cae2fc8  0x0cae3030
+modules/stg06/cannon_s1.c              P        0x0c90d540  0x0c90df80
+modules/stg06/cannon_s1.c              D        0x0cae3030  0x0cae30dc
+modules/stg06/cannon_s1.c              C        0x0cae7320  0x0cae7350
+modules/stg06/cannon_s2.c              P        0x0c90df80  0x0c90e9e0
+modules/stg06/cannon_s2.c              D        0x0cae30dc  0x0cae3188
+modules/stg06/cannon_s2.c              C        0x0cae7350  0x0cae7380
+# follows cannon_s2.c with no fill; as one file, its data lands 4 bytes early
+modules/stg06/cannon_m.c               P        0x0c90e9e0  0x0c90f6e0
+modules/stg06/cannon_m.c               D        0x0cae3188  0x0cae3234
+modules/stg06/cannon_m.c               C        0x0cae7380  0x0cae73c8
+modules/stg06/shell.c                  P        0x0c90f6e0  0x0c910580
+modules/stg06/shell.c                  D        0x0cae3234  0x0cae3284
+modules/stg06/cannon_b.c               P        0x0c910580  0x0c911180
+modules/stg06/cannon_b.c               D        0x0cae3284  0x0cae3494
+modules/stg06/cannon_b.c               C        0x0cae73c8  0x0cae73d4
+modules/stg06/cannon_h.c               P        0x0c911180  0x0c911e20
+modules/stg06/cannon_h.c               D        0x0cae3494  0x0cae3538
+modules/stg06/cannon_h.c               C        0x0cae73d4  0x0cae7428
+modules/stg06/cannon_h2.c              P        0x0c911e20  0x0c912be0
+modules/stg06/cannon_h2.c              D        0x0cae3538  0x0cae35ec
+# to the initializers SHC writes for cannon_h2_run's three vectors, which only its pool names (0x0c9137bc to 0x0c9137c4); connect_0.c's label follows on 8 with no gap, named by its step's pool (0x0c9143d8)
+modules/stg06/cannon_h2.c              C        0x0cae7428  0x0cae7470
+# no word in the image or in 1ST_READ.BIN points into them. they start on 8 four bytes past cannon_h2.c's data, where its object ends, and connect_0.c's data meets them on 8 with no fill: one file or two build the same there, and the bytes leave them to an object of their own or to connect_0.c's, ahead of connect_0_shapes, whose two boxes they repeat but for their heights. typed as those, which connect_0.c's code passes to collision_init
+modules/stg06/unused_shapes_1.c        D        0x0cae35ec  0x0cae3654
+modules/stg06/connect_0.c              P        0x0c912be0  0x0c913860
+modules/stg06/connect_0.c              D        0x0cae3654  0x0cae36e0
+modules/stg06/connect_0.c              C        0x0cae7470  0x0cae7486
+# sky_deck_blast_create_level starts on 32 at 0x0c9151a0 with no fill; split there, the code builds the same
+modules/stg06/blast.c                  P        0x0c913860  0x0c9140a0
+modules/stg06/blast.c                  D        0x0cae36e0  0x0cae3748
+# follows blast.c with no fill; one file or two build the same
+modules/stg06/knock_back.c             P        0x0c9140a0  0x0c9141e0
+modules/stg06/shards.c                 P        0x0c9141e0  0x0c9145c0
+modules/stg06/sparks.c                 P        0x0c9145c0  0x0c914b20
+modules/stg06/sparks.c                 D        0x0cae3748  0x0cae3750
+# no word in the image or in 1ST_READ.BIN points into them. they meet sparks.c's data on 8 with no fill, and talap_0.c's data meets them the same way: one file or two build the same at both, and the bytes leave them to an object of their own, sparks.c's after its data, or talap_0.c's ahead of talap_0_shapes, whose two boxes they repeat but for their heights. typed as those, which talap_0.c's code passes to collision_init
+modules/stg06/unused_shapes_2.c        D        0x0cae3750  0x0cae37b8
+modules/stg06/talap_0.c                P        0x0c914b20  0x0c915740
+# from talap_0_shapes, which its code names
+modules/stg06/talap_0.c                D        0x0cae37b8  0x0cae38a8
+modules/stg06/talap_1.c                P        0x0c915740  0x0c916320
+# its model, 0x0ca19a10 to 0x0ca1c3a8, stays in generated data: each placed source's D follows its P order, and the model lies ahead of sky_deck.c's, at 0x0cadbfc8
+modules/stg06/talap_1.c                D        0x0cae38a8  0x0cae38cc
+modules/stg06/targets.c                P        0x0c916320  0x0c91690e
+modules/stg06/targets.c                D        0x0cae38cc  0x0cae38d0
+modules/stg06/targets.c                B        0x0caf0fd4  0x0caf14c0
+modules/stg06/edge_1.c                 P        0x0c916920  0x0c917680
+modules/stg06/edge_1.c                 D        0x0cae38d0  0x0cae38f8
+modules/stg06/cyl_0.c                  P        0x0c917680  0x0c9186a0
+# the D from 0x0ca1c3a8 to 0x0ca62328, the stage's models from the cylinders' on, stays in generated data: each placed source's D follows its P order, and it lies ahead of sky_deck.c's, at 0x0cadbfc8
+modules/stg06/cyl_0.c                  D        0x0cae38f8  0x0cae3944
+modules/stg06/cyl_0.c                  C        0x0cae7488  0x0cae7494
+modules/stg06/cyl_1.c                  P        0x0c9186a0  0x0c9196c0
+modules/stg06/cyl_1.c                  D        0x0cae3944  0x0cae3990
+modules/stg06/cyl_1.c                  C        0x0cae7494  0x0cae74a0
+modules/stg06/cyl_2.c                  P        0x0c9196c0  0x0c91a6e0
+modules/stg06/cyl_2.c                  D        0x0cae3990  0x0cae39dc
+modules/stg06/cyl_2.c                  C        0x0cae74a0  0x0cae74ac
+# sky_deck_whirl_create starts on 32 at 0x0c91eee0 with no fill; split there, the code builds the same
+modules/stg06/debris.c                 P        0x0c91a6e0  0x0c91b5c0
+modules/stg06/debris.c                 D        0x0cae39dc  0x0cae3a20
+modules/stg06/shots.c                  P        0x0c91b5c0  0x0c91bb00
+modules/stg06/shots.c                  D        0x0cae3a20  0x0cae3ab8
+modules/stg06/shots.c                  C        0x0cae74ac  0x0cae74b8
+#
+# generated data ranges
+# the death zones' four models, which death_zones.c's lists name and no code reads, from D's start
+gen/stg06/d_0c91bb00.c                 D        0x0c91bb00  0x0c91bec0
+gen/stg06/d_0c924270.c                 D        0x0c924270  0x0c95bc30
+# act 0's models, to the object before dat_0c97e920.c's, which meets them on 8 with no fill
+gen/stg06/d_0c95bc30.c                 D        0x0c95bc30  0x0c97aed8
+gen/stg06/d_0c97b1cc.c                 D        0x0c97b1cc  0x0c99bc74
+# act 1's models, to the object before dat_0c9b0060.c's, which meets them on 8 with no fill
+gen/stg06/d_0c99bc74.c                 D        0x0c99bc74  0x0c9ac614
+gen/stg06/d_0c9ac970.c                 D        0x0c9ac970  0x0c9dbc78
+# act 2's models, to the object before dat_0c9feb50.c's, which meets them on 8 with no fill
+gen/stg06/d_0c9dbc78.c                 D        0x0c9dbc78  0x0c9fb100
+gen/stg06/d_0c9fbb4c.c                 D        0x0c9fbb4c  0x0ca1bd04
+gen/stg06/d_0ca1bd04.c                 D        0x0ca1bd04  0x0ca5c304
+gen/stg06/d_0ca5c304.c                 D        0x0ca5c304  0x0caa3944
+# to the motion data of the action of Sonic's dat_0cadb8c8.c holds, which its motion meets on 8 with no fill
+gen/stg06/d_0caa3944.c                 D        0x0caa3944  0x0cad7e74

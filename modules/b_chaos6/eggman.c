@@ -31,7 +31,11 @@
 /* the sound a bomb drops with, and his voice with it, which he speaks only
  * while no hint is waiting */
 #define SE_BOMB 395
+#if REGION <= REGION_JAPAN
 #define VOICE_BOMB 175
+#else
+#define VOICE_BOMB 173
+#endif
 
 /* the heights his chase keeps him between, and how far he comes down to
  * the first and climbs to the second a step */
@@ -823,11 +827,18 @@ static void chaos6_eggman_run(struct task *task)
     if (boss_work->mode == BOSS_START) {
         return;
     }
+#if REGION <= REGION_JAPAN
     work->ang.y = angle_approach(work->ang.y,
                                  (Angle)(atan2f(player->pos.z - work->pos.z,
                                                 player->pos.x - work->pos.x) *
                                          ANGLE_PER_RADIAN),
                                  EGGMAN_TURN);
+#else
+    x = player->pos.x - work->pos.x;
+    z = player->pos.z - work->pos.z;
+    ang = (Angle)(atan2f(z, x) * ANGLE_PER_RADIAN);
+    work->ang.y = angle_approach(work->ang.y, ang, EGGMAN_TURN);
+#endif
     switch (work->mode) {
     case EGGMAN_DESCEND:
         work->pos.y -= EGGMAN_DOWN;

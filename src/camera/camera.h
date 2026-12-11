@@ -137,7 +137,17 @@ struct camera_mode {
  * that ang, by a half turn, and by pad 0's stick */
 #define CAMERA_MODE_TAIHO 65
 #define CAMERA_MODE_LEAVE 68 /* stays where it is, looking at player 0 */
+#if REGION <= REGION_JAPAN
 #define CAMERA_MODES 72
+#else
+/* goes back along player 0's trail to him, then hands over to KNUCKLES at
+ * the same level. US 1.005 adds the four, ahead of the editor's modes */
+#define CAMERA_MODE_RETRACE 69
+#define CAMERA_MODE_A_RETRACE 70
+#define CAMERA_MODE_C_RETRACE 71
+#define CAMERA_MODE_COL_RETRACE 72
+#define CAMERA_MODES 76
+#endif
 
 /* the adjust modes by number, as the camera editor names them */
 #define CAMERA_ADJUST_NONE 0
@@ -455,6 +465,15 @@ extern NJS_POINT3 camera_last_pos;
  * invisible_dry_step's. the tint under water skips a step that finds the
  * flag set, and clears it */
 extern Bool camera_in_dry_box;
+#if REGION > REGION_JAPAN
+/* the trail of player 0's eyes: the last PLAYER_TRAIL_POINTS places they
+ * were, each more than PLAYER_TRAIL_SPACING from the one before, and the
+ * entry the next takes. the camera task keeps it */
+#define PLAYER_TRAIL_POINTS 50
+#define PLAYER_TRAIL_SPACING 1.0F
+extern NJS_POINT3 player_trail[PLAYER_TRAIL_POINTS];
+extern Sint32 player_trail_next;
+#endif
 
 /* modes.c's zeroed globals up to camera_pose_ang follow, declared here in
  * their order in memory, so that SHC lays them out in that order */
@@ -612,6 +631,11 @@ void camera_set_adjust(int adjust);
 int camera_get_adjust(void);
 /* the mode the camera runs, or -1 while a step no mode names runs */
 int camera_get_mode(void);
+#if REGION > REGION_JAPAN
+/* run mode's step from now on, with no collision, at the level and with the
+ * adjust mode the camera has. no slot keeps what ran */
+void camera_switch_mode(int mode);
+#endif
 /* TRUE at TIME and at each adjust mode whose name ends in C: the adjust
  * modes whose step sweeps the camera's move for walls itself */
 Bool camera_adjust_is_c(void);
@@ -627,9 +651,21 @@ Bool camera_play_action(NJS_CACTION *action, Float frame);
 /* push pos out of each of the act's spheres and blocks whose mode runs at
  * CAMERA_LEVEL_COLI. it returns how many held pos */
 int camera_push_out(NJS_POINT3 *pos);
+#if REGION > REGION_JAPAN
+/* stop a move of the camera from from to to at each of the act's planes
+ * whose mode runs at CAMERA_LEVEL_COLI: a move that crosses one, and ends no
+ * nearer the point its camera looks at, leaves to at from and takes adjust
+ * mode NONE. it returns 0 */
+int camera_block_move(NJS_POINT3 *from, NJS_POINT3 *to);
+#endif
 /* move pos toward from by n 30ths of the way, n a countdown of steps, and
  * count n down. n starts at 0 and nothing sets it, so pos stays as it is */
 void camera_ease(NJS_POINT3 *from, NJS_POINT3 *pos);
+#if REGION > REGION_JAPAN
+/* the point of player 0's trail back points before its newest, which is
+ * back 1. back must be within PLAYER_TRAIL_POINTS */
+NJS_POINT3 *camera_player_trail(int back);
+#endif
 /* world_sweep_ball_hit for the camera, which water lets through */
 Bool camera_sweep_hits(NJS_POINT3 *pos, NJS_VECTOR *speed, struct angles *ang,
                        Float radius);
@@ -719,6 +755,11 @@ void camera_set_boss_limits(struct angles *step, struct angles *spin,
  * round */
 void camera_start_swing(struct task_work *work, Float height, Float distance,
                         int swing_steps);
+#if REGION > REGION_JAPAN
+/* camera_start_swing, with the camera closing in from twice distance */
+void camera_start_near_swing(struct task_work *work, Float height,
+                             Float distance, int swing_steps);
+#endif
 
 /* the adjust modes' steps, by the modes' names. NORMAL_S and SLOW_S share
  * NORMAL's and SLOW's, and the THREE and RELATIVE modes share

@@ -86,11 +86,19 @@ enum rings_mode { RINGS_WAIT, RINGS_STEP };
 
 /* the rival Sonic's voices. as it recovers from a hit with one hit left,
  * it says the VOICE_LAST for the character it fights */
+#if REGION <= REGION_JAPAN
 #define VOICE_LAST_KNUCKLES 0xa9
 #define VOICE_LAST_E102 0xac
 #define VOICE_HIT 0xa7 /* as it takes a hit */
+#else
+#define VOICE_LAST_KNUCKLES 0xa7
+#define VOICE_LAST_E102 0xaa
+#define VOICE_HIT 0xa5 /* as it takes a hit */
+#endif
 
+#if REGION <= REGION_JAPAN
 #define SE_PUSH_APART 598
+#endif
 
 struct aim_vars {
     Uint8 unk_00[8];
@@ -277,9 +285,11 @@ static void rival_sonic_step(struct task *self)
     Float speed;
     int caught;
     int flags;
+#if REGION <= REGION_JAPAN
     Float dx;
     Float dy;
     Float dz;
+#endif
 
     rival = task->extra;
     if (event_in_control() == TRUE) {
@@ -521,6 +531,7 @@ static void rival_sonic_step(struct task *self)
                 HOP_HEIGHT) {
                 on |= JUMP_BUTTONS;
             } else {
+#if REGION <= REGION_JAPAN
                 /* @bug uninitialized: distance2 sums the squares of dx, dy and
                  * dz, which no path sets. SHC squares FR15, the 1.0F of FLDI1
                  * at 0x8c087caa, three times (0x8c0882a2 to 0x8c0882aa), so
@@ -535,6 +546,14 @@ static void rival_sonic_step(struct task *self)
 #else
                 /* NOLINTNEXTLINE(clang-diagnostic-uninitialized) */
                 rival->distance2 = (dx * dx) + (dy * dy) + (dz * dz);
+                if (rival->distance2 < rival->range[2] * rival->range[2]) {
+                    rival->player_work->collision->flags |= COLLISION_TARGET;
+                    press |= JUMP_BUTTONS;
+                    rival->mode = RIVAL_STRIKE;
+                }
+#endif
+#else
+                rival->distance2 = across;
                 if (rival->distance2 < rival->range[2] * rival->range[2]) {
                     rival->player_work->collision->flags |= COLLISION_TARGET;
                     press |= JUMP_BUTTONS;
@@ -838,8 +857,13 @@ static void rival_rings_place(struct task *task, struct battle *battle)
                         invisible_bound_step);
         child->work->pos.x = -13.0F;
         child->work->pos.y = 1525.0F;
+#if REGION <= REGION_JAPAN
         child->work->pos.z = 3338.0F;
         child->work->scl.x = 200.0F;
+#else
+        child->work->pos.z = 3368.0F;
+        child->work->scl.x = 150.0F;
+#endif
         break;
     }
 }
@@ -947,7 +971,9 @@ void rival_push_apart(Uint8 player, Uint8 other, Float speed)
     struct task_work *other_work;
     NJS_VECTOR away;
 
+#if REGION <= REGION_JAPAN
     sound_play(SE_PUSH_APART, 0, 0, 0);
+#endif
     work = player_work[player];
     other_work = player_work[other];
     if (work != NULL && other_work != NULL) {

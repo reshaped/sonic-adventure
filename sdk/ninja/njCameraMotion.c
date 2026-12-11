@@ -1,3 +1,4 @@
+#if REGION <= REGION_JAPAN
 /* njCameraAction and njCameraMotion. this file's object in the images also
  * holds four functions of njCameraMotionOld.c, after its own: that file's
  * apply_channels, roll_channel, njCameraAction and njCameraMotion, renamed
@@ -10,20 +11,42 @@
 #include "ninja/njmotion_zam.h"
 #endif
 #endif
+#else
+/* the camera motions, their channels and their interpolations. the March 1999
+ * Ninja's: each interpolation divides by the span between its keys, the
+ * channels find their key inline, and the Old forms live in this member */
+#include <ninja.h>
+#include <sg_xpt.h>
+#endif
 
 /* a key of one angle at keyframe, as the roll and the angle of view hold
  * them */
+#if REGION <= REGION_JAPAN
 struct angle_key {
     Uint32 keyframe;
     Angle key;
 };
+#else
+typedef struct {
+    Uint32 keyframe;
+    Angle key;
+} NJS_MKEY_A1;
+#endif
 
 /* a node's motion data of five factors, as NJS_MDATA4 is of four */
+#if REGION <= REGION_JAPAN
 struct motion_data5 {
     void *p[5];
     Uint32 nb[5];
 };
+#else
+typedef struct {
+    void *p[5];
+    Uint32 nb[5];
+} NJS_MDATA5;
+#endif
 
+#if REGION <= REGION_JAPAN
 static void linear_camera_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
                                  Float *out);
 static void cubic_camera_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
@@ -33,7 +56,15 @@ static void direction_channel(void);
 static void interest_channel(void);
 static void roll_channel(void);
 static void angle_channel(void);
+#else
+/* the factors past the angle of view that a camera motion steps over */
+#define NJD_MTYPE_RGB_8 0x200
+#define NJD_MTYPE_INTENSITY_9 0x400
+#define NJD_MTYPE_SPOT_10 0x800
+#define NJD_MTYPE_POINT_10 0x1000
+#endif
 
+#if REGION <= REGION_JAPAN
 /* where the call's motion stands */
 static struct nj_motion_info playback;
 /* the motion's factor count */
@@ -50,7 +81,66 @@ static void (*sample_position)(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
 static void (*position_samplers[])(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
                                    Float *out) = {linear_camera_vector,
                                                   cubic_camera_vector};
+#else
+/* the interpolations of a table indexed by spline count: the straight line,
+ * then a spline */
+#define INTERPOLATIONS 2
 
+/* set lower to the index of the last key at keys whose keyframe is at most
+ * frame. lower is 0 where no key after key 0 is that early. lower must start at
+ * 0, and upper at the count of keys, which must lie in keyframe order */
+#define FIND_KEY(keys, frame, lower, upper, middle)                            \
+    while ((upper) - (lower) > 1) {                                            \
+        (middle) = ((lower) + (upper)) >> 1;                                   \
+        if ((frame) >= (keys)[middle].keyframe) {                              \
+            (lower) = (middle);                                                \
+        } else {                                                               \
+            (upper) = (middle);                                                \
+        }                                                                      \
+    }
+/* start reading motion, a camera motion, at start_frame: set playback,
+ * factor_count, interpolation and motion_type from them, working_camera to
+ * *camera, and sample_position to the interpolation's position sampler */
+#define START_CAMERA_MOTION(camera, motion, start_frame)                       \
+    {                                                                          \
+        motion_type = (motion)->type;                                          \
+        factor_count = (motion)->inp_fn & ~NJD_MTYPE_MASK;                     \
+        interpolation = ((motion)->inp_fn & NJD_MTYPE_MASK) > 0;               \
+        playback.mdata = (motion)->mdata;                                      \
+        playback.nbFrame = (motion)->nbFrame;                                  \
+        playback.frame = (start_frame);                                        \
+        playback.factor = 0;                                                   \
+        /* @hack type: m set to a plain 0, where NULL would do */              \
+        playback.m = 0;                                                        \
+        working_camera = *(camera);                                            \
+        sample_position = position_samplers[interpolation];                    \
+    }
+/* a switch's case for a camera motion's entry of n factors. it points
+ * playback's p and nb at mdata's */
+#define CAMERA_ENTRY_CASE(n, mdata)                                            \
+    case n: {                                                                  \
+        NJS_MDATA##n *entry = (mdata);                                         \
+                                                                               \
+        playback.p = entry->p;                                                 \
+        playback.nb = entry->nb;                                               \
+    } break
+
+/* the camera motion calls copy their camera to working_camera, and move the
+ * copy. playback is where the camera motion stands. factor_count, interpolation
+ * and motion_type take the motion's count of factors, its spline count and its
+ * type. the position interpolates through sample_position, which a call picks
+ * by the spline count. the target, the direction, the roll and the angle of
+ * view take the straight line */
+static NJS_CAMERA working_camera;
+static struct nj_motion_info playback;
+static Uint16 factor_count;
+static Uint16 interpolation;
+static Uint16 motion_type;
+static void (*sample_position)(NJS_MKEY_F *keys, Uint32 index, Uint32 nb,
+                               Float *out);
+#endif
+
+#if REGION <= REGION_JAPAN
 /* take motion at frame, and a copy of camera to move, if motion is set and
  * frame is below its nbFrame. otherwise change nothing */
 static void prepare_camera(NJS_CAMERA *camera, NJS_MOTION *motion, Float frame)
@@ -202,7 +292,31 @@ static void linear_camera_angle(struct angle_key *keys, Uint32 index,
     rest = 1.0F - t;
     *out = (Angle)(((Float)key->key * rest) + ((Float)next->key * t));
 }
+#else
+/* the camera motions' interpolations. each reads its keys at
+ * playback.frame. linear_angle and linear_vector take the
+ * straight line from key index to the next. overhauser_vector takes
+ * njOverhauserSpline's curve. its four points are the key before index, key
+ * index, the next key and the one after */
+static void linear_angle(NJS_MKEY_A1 *keys, Uint32 index, Uint32 nb, Angle *out)
+{
+    Float span[2] = {1.0F, 1.0F};
+    NJS_MKEY_A1 *key = &keys[index];
+    NJS_MKEY_A1 *next = &keys[(index + 1) % nb];
+    Float t;
+    Float s;
 
+    /* @hack spelling: the divisor read from span at the index the test
+     * gives, where an if would choose it */
+    span[1] = (Float)(next->keyframe - key->keyframe);
+    t = (playback.frame - (Float)key->keyframe) /
+        span[(Sint32)(next->keyframe - key->keyframe) > 0];
+    s = 1.0F - t;
+    *out = (Angle)(((Float)key->key * s) + ((Float)next->key * t));
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* linear_camera_angle's blend of key index's three Floats into out[0] to
  * out[2], without truncation */
 static void linear_camera_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
@@ -308,7 +422,27 @@ static void weighted_sum(Float *a, Float *b, Float *c, Float *d, Float wa,
 #endif
 /* clang-format on */
 #endif
+#else
+static void linear_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 nb, Float *out)
+{
+    Float span[2] = {1.0F, 1.0F};
+    NJS_MKEY_F *key = &keys[index];
+    NJS_MKEY_F *next = &keys[(index + 1) % nb];
+    Float t;
+    Float s;
 
+    /* @hack spelling: as in linear_angle */
+    span[1] = (Float)(next->keyframe - key->keyframe);
+    t = (playback.frame - (Float)key->keyframe) /
+        span[(Sint32)(next->keyframe - key->keyframe) > 0];
+    s = 1.0F - t;
+    out[0] = (key->key[0] * s) + (next->key[0] * t);
+    out[1] = (key->key[1] * s) + (next->key[1] * t);
+    out[2] = (key->key[2] * s) + (next->key[2] * t);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set out[0] to out[2] to key index's three values on the Catmull-Rom spline
  * through the key before it, it and the two after, at linear_camera_vector's
  * t. every key past the last is the first, and the key before the first is
@@ -373,7 +507,43 @@ static void cubic_camera_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 count,
     pd = after->key;
     weighted_sum(pa, pb, pc, pd, wa, wb, wc, wd, out);
 }
+#else
+static void overhauser_vector(NJS_MKEY_F *keys, Uint32 index, Uint32 nb,
+                              Float *out)
+{
+    Float span[2] = {1.0F, 1.0F};
+    NJS_MKEY_F *before = &keys[(index + nb - 1) % nb];
+    NJS_MKEY_F *key = &keys[index];
+    NJS_MKEY_F *next = &keys[(index + 1) % nb];
+    NJS_MKEY_F *after = &keys[(index + 2) % nb];
+    Float t;
+    Float square;
+    Float cube;
+    Float w0;
+    Float w1;
+    Float w2;
+    Float w3;
 
+    /* @hack spelling: as in linear_angle */
+    span[1] = (Float)(next->keyframe - key->keyframe);
+    t = (playback.frame - (Float)key->keyframe) /
+        span[(Sint32)(next->keyframe - key->keyframe) > 0];
+    square = t * t;
+    cube = square * t;
+    w0 = ((2.0F * square) - t - cube) * 0.5F;
+    w1 = (1.5F * cube) - (2.5F * square) + 1.0F;
+    w2 = (0.5F * t) - (1.5F * cube) + (2.0F * square);
+    w3 = (cube - square) * 0.5F;
+    out[0] = (w0 * before->key[0]) + (w1 * key->key[0]) + (w2 * next->key[0]) +
+             (w3 * after->key[0]);
+    out[1] = (w0 * before->key[1]) + (w1 * key->key[1]) + (w2 * next->key[1]) +
+             (w3 * after->key[1]);
+    out[2] = (w0 * before->key[2]) + (w1 * key->key[2]) + (w2 * next->key[2]) +
+             (w3 * after->key[2]);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set the copy's position, by the motion's interpolation */
 static void position_channel(void)
 {
@@ -407,7 +577,44 @@ static void position_channel(void)
     }
     info->factor = factor + 1;
 }
+#else
+/* the position's samplers, by interpolation: the straight line, then
+ * njOverhauserSpline's curve */
+static void (*position_samplers[INTERPOLATIONS])(NJS_MKEY_F *keys, Uint32 index,
+                                                 Uint32 nb, Float *out) = {
+    linear_vector, overhauser_vector};
 
+/* a channel reads the factor that playback.factor indexes, and
+ * adds 1 to factor. where the factor has keys, its value at the frame sets a
+ * part of working_camera */
+static void position_channel(void)
+{
+    Uint32 factor = playback.factor;
+    NJS_MKEY_F *keys = playback.p[factor];
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    /* @hack redundant: register on upper and middle */
+    register Uint32 upper;
+    register Uint32 middle;
+    Float value[3];
+
+    if (keys) {
+        nb = playback.nb[factor];
+        lower = 0;
+        upper = nb;
+        frame = (Uint32)playback.frame;
+        FIND_KEY(keys, frame, lower, upper, middle);
+        sample_position(keys, lower, nb, value);
+        working_camera.px = value[0];
+        working_camera.py = value[1];
+        working_camera.pz = value[2];
+    }
+    playback.factor++;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* turn the copy to look along a vector from its position */
 static void direction_channel(void)
 {
@@ -443,7 +650,40 @@ static void direction_channel(void)
     }
     info->factor = factor + 1;
 }
+#else
+static void vector_channel(void)
+{
+    Uint32 factor = playback.factor;
+    NJS_MKEY_F *keys = playback.p[factor];
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    Float value[3];
 
+    if (keys) {
+        nb = playback.nb[factor];
+        lower = 0;
+        upper = nb;
+        /* @hack redundant: a test of upper that never runs */
+        if (0) {
+            if (upper) {
+            }
+        }
+        frame = (Uint32)playback.frame;
+        FIND_KEY(keys, frame, lower, upper, middle);
+        linear_vector(keys, lower, nb, value);
+        value[0] += working_camera.px;
+        value[1] += working_camera.py;
+        value[2] += working_camera.pz;
+        njPointCameraInterest(&working_camera, value[0], value[1], value[2]);
+    }
+    playback.factor++;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* turn the copy to look at a point */
 static void interest_channel(void)
 {
@@ -462,7 +702,32 @@ static void interest_channel(void)
     }
     info->factor = factor + 1;
 }
+#else
+static void target_channel(void)
+{
+    Uint32 factor = playback.factor;
+    NJS_MKEY_F *keys = playback.p[factor];
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    Float value[3];
 
+    if (keys) {
+        nb = playback.nb[factor];
+        lower = 0;
+        upper = nb;
+        frame = (Uint32)playback.frame;
+        FIND_KEY(keys, frame, lower, upper, middle);
+        linear_vector(keys, lower, nb, value);
+        njPointCameraInterest(&working_camera, value[0], value[1], value[2]);
+    }
+    playback.factor++;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* roll the copy about its direction by an angle, from roll 0 */
 static void roll_channel(void)
 {
@@ -500,7 +765,33 @@ static void roll_channel(void)
     }
     info->factor = factor + 1;
 }
+#else
+static void roll_channel(void)
+{
+    Uint32 factor = playback.factor;
+    NJS_MKEY_A1 *keys = playback.p[factor];
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    Angle value;
 
+    if (keys) {
+        nb = playback.nb[factor];
+        lower = 0;
+        upper = nb;
+        frame = (Uint32)playback.frame;
+        FIND_KEY(keys, frame, lower, upper, middle);
+        linear_angle(keys, lower, nb, &value);
+        working_camera.roll = 0;
+        njRollCameraInterest(&working_camera, value);
+    }
+    playback.factor++;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 /* set the copy's angle of view */
 static void angle_channel(void)
 {
@@ -519,7 +810,32 @@ static void angle_channel(void)
     }
     info->factor = factor + 1;
 }
+#else
+static void angle_channel(void)
+{
+    Uint32 factor = playback.factor;
+    NJS_MKEY_A1 *keys = playback.p[factor];
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    Angle value;
 
+    if (keys) {
+        nb = playback.nb[factor];
+        lower = 0;
+        upper = nb;
+        frame = (Uint32)playback.frame;
+        FIND_KEY(keys, frame, lower, upper, middle);
+        linear_angle(keys, lower, nb, &value);
+        njSetCameraAngle(&working_camera, value);
+    }
+    playback.factor++;
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njCameraAction(NJS_CACTION *caction, Float frame)
 {
     NJS_CAMERA *camera;
@@ -562,7 +878,72 @@ void njCameraAction(NJS_CACTION *caction, Float frame)
     info->nb = counts;
     apply_channels(motion_type);
 }
+#else
+/* run the channel of each factor that type names, in the order of the type's
+ * bits. roll is the roll's channel. the other factors' channels only step past
+ * them */
+#define RUN_CHANNELS(type, roll)                                               \
+    {                                                                          \
+        if ((type) & NJD_MTYPE_POS_0) {                                        \
+            position_channel();                                                \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_ANG_1) {                                        \
+            playback.factor++;                                                 \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_SCL_2) {                                        \
+            playback.factor++;                                                 \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_TARGET_3) {                                     \
+            target_channel();                                                  \
+        } else if ((type) & NJD_MTYPE_VEC_3) {                                 \
+            vector_channel();                                                  \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_ROLL_6) {                                       \
+            roll();                                                            \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_ANGLE_7) {                                      \
+            angle_channel();                                                   \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_RGB_8) {                                        \
+            playback.factor++;                                                 \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_INTENSITY_9) {                                  \
+            playback.factor++;                                                 \
+        }                                                                      \
+        if ((type) & NJD_MTYPE_SPOT_10) {                                      \
+            playback.factor++;                                                 \
+        } else if ((type) & NJD_MTYPE_POINT_10) {                              \
+            playback.factor++;                                                 \
+        }                                                                      \
+    }
 
+void njCameraAction(NJS_CACTION *caction, Float frame)
+{
+    NJS_CAMERA *camera = caction->camera;
+    NJS_MOTION *motion = caction->motion;
+
+    if (!motion) {
+        return;
+    }
+    if (frame >= (Float)motion->nbFrame) {
+        return;
+    }
+    START_CAMERA_MOTION(camera, motion, frame);
+    switch (factor_count) {
+        CAMERA_ENTRY_CASE(1, playback.mdata);
+        CAMERA_ENTRY_CASE(2, playback.mdata);
+        CAMERA_ENTRY_CASE(3, playback.mdata);
+        CAMERA_ENTRY_CASE(4, playback.mdata);
+        CAMERA_ENTRY_CASE(5, playback.mdata);
+    default:
+        return;
+    }
+    RUN_CHANNELS(motion_type, roll_channel);
+    njSetCamera(&working_camera);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void njCameraMotion(NJS_CAMERA *camera, NJS_MOTION *motion, Float frame)
 {
     struct nj_motion_info *info;
@@ -597,3 +978,96 @@ void njCameraMotion(NJS_CAMERA *camera, NJS_MOTION *motion, Float frame)
     info->nb = counts;
     apply_channels(motion_type);
 }
+#else
+void njCameraMotion(NJS_CAMERA *camera, NJS_MOTION *motion, Float frame)
+{
+
+    if (!motion) {
+        return;
+    }
+    if (frame >= (Float)motion->nbFrame) {
+        return;
+    }
+    START_CAMERA_MOTION(camera, motion, frame);
+    switch (factor_count) {
+        CAMERA_ENTRY_CASE(1, playback.mdata);
+        CAMERA_ENTRY_CASE(2, playback.mdata);
+        CAMERA_ENTRY_CASE(3, playback.mdata);
+        CAMERA_ENTRY_CASE(4, playback.mdata);
+    default:
+        return;
+    }
+    RUN_CHANNELS(motion_type, roll_channel);
+    njSetCamera(&working_camera);
+}
+
+static void old_roll_channel(void)
+{
+    Uint32 factor = playback.factor;
+    NJS_MKEY_A1 *keys = playback.p[factor];
+    Uint32 nb;
+    Uint32 frame;
+    Uint32 lower;
+    Uint32 upper;
+    Uint32 middle;
+    Angle value;
+
+    if (keys) {
+        nb = playback.nb[factor];
+        lower = 0;
+        upper = nb;
+        frame = (Uint32)playback.frame;
+        FIND_KEY(keys, frame, lower, upper, middle);
+        linear_angle(keys, lower, nb, &value);
+        njRollCameraInterest(&working_camera, value);
+    }
+    playback.factor++;
+}
+
+void njCameraActionOld(NJS_CACTION *caction, Float frame)
+{
+    NJS_CAMERA *camera = caction->camera;
+    NJS_MOTION *motion = caction->motion;
+
+    if (!motion) {
+        return;
+    }
+    if (frame >= (Float)motion->nbFrame) {
+        return;
+    }
+    START_CAMERA_MOTION(camera, motion, frame);
+    switch (factor_count) {
+        CAMERA_ENTRY_CASE(1, playback.mdata);
+        CAMERA_ENTRY_CASE(2, playback.mdata);
+        CAMERA_ENTRY_CASE(3, playback.mdata);
+        CAMERA_ENTRY_CASE(4, playback.mdata);
+        CAMERA_ENTRY_CASE(5, playback.mdata);
+    default:
+        return;
+    }
+    RUN_CHANNELS(motion_type, old_roll_channel);
+    njSetCamera(&working_camera);
+}
+
+void njCameraMotionOld(NJS_CAMERA *camera, NJS_MOTION *motion, Float frame)
+{
+
+    if (!motion) {
+        return;
+    }
+    if (frame >= (Float)motion->nbFrame) {
+        return;
+    }
+    START_CAMERA_MOTION(camera, motion, frame);
+    switch (factor_count) {
+        CAMERA_ENTRY_CASE(1, playback.mdata);
+        CAMERA_ENTRY_CASE(2, playback.mdata);
+        CAMERA_ENTRY_CASE(3, playback.mdata);
+        CAMERA_ENTRY_CASE(4, playback.mdata);
+    default:
+        return;
+    }
+    RUN_CHANNELS(motion_type, old_roll_channel);
+    njSetCamera(&working_camera);
+}
+#endif

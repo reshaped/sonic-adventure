@@ -11,6 +11,7 @@
 #endif
 #endif
 
+#if REGION <= REGION_JAPAN
 /* it copies backward when s1 is above s2, so blocks that overlap copy as
  * memmove copies them */
 void *memcpy(void *s1, const void *s2, size_t n)
@@ -36,6 +37,89 @@ void *memcpy(void *s1, const void *s2, size_t n)
     }
     return s1;
 }
+#else
+/* it copies by long words where s1, s2 and n are all multiples of 4. where
+ * all three are even, it copies by words, and otherwise by bytes. it copies
+ * backward when s1 is above s2, so blocks that overlap copy as memmove copies
+ * them */
+void *memcpy(void *s1, const void *s2, size_t n)
+{
+    unsigned long low;
+    size_t words;
+    size_t longs;
+
+    if (s1 != s2 && n > 0) {
+        low = (unsigned long)s1 | (unsigned long)s2 | n;
+        longs = n >> 2;
+        /* @bug arithmetic: a block copied by words counts them from the low
+         * 16 bits of n (EXTU.W at 0x8c10d26e), so a block of 64 KB or more
+         * whose ends lie on 2 but not 4 copies n mod 64 KB bytes, and none
+         * when that is 0 (DT at 0x8c10d2f8 then runs from 0) */
+#ifdef NONMATCHING
+        /* repairs the count the tag names */
+        words = n >> 1;
+#else
+        words = (unsigned short)n >> 1;
+#endif
+        if (s1 < s2) {
+            if ((low & 1) == 0) {
+                if ((low & 3) == 0) {
+                    long *to = s1;
+                    const long *from = s2;
+
+                    n = longs;
+                    do {
+                        *to++ = *from++;
+                    } while (--n != 0);
+                } else {
+                    short *to = s1;
+                    const short *from = s2;
+
+                    n = words;
+                    do {
+                        *to++ = *from++;
+                    } while (--n != 0);
+                }
+            } else {
+                char *to = s1;
+                const char *from = s2;
+
+                do {
+                    *to++ = *from++;
+                } while (--n != 0);
+            }
+        } else {
+            if ((low & 1) == 0) {
+                if ((low & 3) == 0) {
+                    long *to = (long *)((char *)s1 + n);
+                    const long *from = (const long *)((const char *)s2 + n);
+
+                    n = longs;
+                    do {
+                        *--to = *--from;
+                    } while (--n != 0);
+                } else {
+                    short *to = (short *)((char *)s1 + n);
+                    const short *from = (const short *)((const char *)s2 + n);
+
+                    n = words;
+                    do {
+                        *--to = *--from;
+                    } while (--n != 0);
+                }
+            } else {
+                char *to = (char *)s1 + n;
+                const char *from = (const char *)s2 + n;
+
+                do {
+                    *--to = *--from;
+                } while (--n != 0);
+            }
+        }
+    }
+    return s1;
+}
+#endif
 
 #ifdef DREAMCAST
 #ifdef NONMATCHING

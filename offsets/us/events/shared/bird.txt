@@ -1,0 +1,5 @@
+datum  event_bird_weld_pairs  D  0x00000000  8
+datum  event_bird_welds  D  0x00000008  24
+datum  event_family_bird_a_welds  D  0x00000020  24
+datum  event_family_bird_b_welds  D  0x00000038  24
+datum  event_bird_shape  D  0x00000050  52

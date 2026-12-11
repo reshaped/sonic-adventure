@@ -139,7 +139,11 @@ extern Uint8 pinball_ideas;
  * camera eases to it */
 extern Uint8 pinball_view;
 extern Uint32 casino_flags;
+#if REGION <= REGION_JAPAN
 extern NJS_POINT3 pinball_ring_places[PINBALL_RING_PLACES];
+#else
+extern Float pinball_ring_places[PINBALL_RING_PLACES][3];
+#endif
 /* a sprite that the cards and Roll's prize draw. CardDisp sets sy and p.y as
  * it starts, and the prize sets all four as it starts. each draw by the
  * cards sets sx and p.x first */

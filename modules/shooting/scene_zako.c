@@ -323,7 +323,20 @@ void scene_gun_aim(struct task_work *work)
     Float flat;
     Angle ang_y;
     Angle ang_x;
+#if REGION > REGION_JAPAN
+    struct task_work *player;
+#endif
 
+#if REGION > REGION_JAPAN
+    /* @hack redundant: dy, whose address is taken so that it lives in the
+     * frame: it is stored there (FMOV.S FR2,@R15 at 0x0c906fdc) and read back
+     * for atan2f; without it, 55 of 108 words differ */
+    (void)&dy;
+    /* @hack redundant: a discarded read of atan2f, with which SHC 5.1 deals
+     * flat in FR13 (FMOV.S @R0,FR13 at 0x0c906ff6); without it, 5 of 108
+     * words differ */
+    (void)atan2f;
+#endif
     way.x = player_work[0]->pos.x - work->pos.x;
     way.y = player_work[0]->pos.y - work->pos.y;
     way.z = player_work[0]->pos.z - work->pos.z;
@@ -331,11 +344,19 @@ void scene_gun_aim(struct task_work *work)
     work->scl.x = way.x * SCENE_SHOT_SPEED;
     work->scl.y = way.y * SCENE_SHOT_SPEED;
     work->scl.z = way.z * SCENE_SHOT_SPEED;
+#if REGION <= REGION_JAPAN
     dx = player_work[0]->pos.x - work->pos.x;
     dy = player_work[0]->pos.y - work->pos.y;
     dz = player_work[0]->pos.z - work->pos.z;
     flat = (dx * dx) + (dz * dz);
     flat = njSqrt(flat);
+#else
+    player = player_work[0];
+    dx = player->pos.x - work->pos.x;
+    dy = player->pos.y - work->pos.y;
+    dz = player->pos.z - work->pos.z;
+    flat = njSqrt((dx * dx) + (dz * dz));
+#endif
     ang_y = 0x4000 - (Angle)(atan2f(dz, dx) * ANGLE_PER_RADIAN);
     ang_x = -(Angle)(atan2f(dy, flat) * ANGLE_PER_RADIAN);
     work->ang.x = ang_x;

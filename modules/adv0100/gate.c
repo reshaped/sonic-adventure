@@ -72,6 +72,10 @@ void egg_carrier_gate_step(struct task *task)
         break;
     case GATE_SHUT_STILL:
         break;
+#if REGION > REGION_JAPAN
+    case GATE_OPEN_STILL:
+        break;
+#endif
     case GATE_OPENING:
         VARS(work)->frame += GATE_SPEED;
         if (VARS(work)->frame < GATE_OPEN_FRAME) {
@@ -87,8 +91,10 @@ void egg_carrier_gate_step(struct task *task)
         }
         VARS(work)->frame = 0.0F;
         work->mode = GATE_SHUT_STILL;
+#if REGION <= REGION_JAPAN
         break;
     case GATE_OPEN_STILL:
+#endif
         break;
     }
     gate_draw_work(work);

@@ -76,10 +76,16 @@ void twinkle_cycle_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* the task's draw, which its step calls too. once every entries[0].delay
  * calls, work->tick moves to the cycle's next texture. each call sets every
  * entry's materials to work->tick. as the draw, it runs while the game is
  * paused */
+#else
+/* the task's draw, which its step calls too. once every entries[0].delay
+ * calls, work->tick moves to the cycle's next texture, unless the game is
+ * paused. each call sets every entry's materials to work->tick */
+#endif
 static void twinkle_cycle_advance(struct task *task)
 {
     struct task_work *work = task->work;
@@ -89,6 +95,7 @@ static void twinkle_cycle_advance(struct task *task)
     Uint32 i;
     Uint32 j;
 
+#if REGION <= REGION_JAPAN
     work->timer++;
     if (work->timer == entries->delay) {
         work->tick++;
@@ -97,6 +104,18 @@ static void twinkle_cycle_advance(struct task *task)
         }
         work->timer = 0;
     }
+#else
+    if (!stage_paused()) {
+        work->timer++;
+        if (work->timer == entries->delay) {
+            work->tick++;
+            if (work->tick >= VARS(work)->textures + entries->first) {
+                work->tick = entries->first;
+            }
+            work->timer = 0;
+        }
+    }
+#endif
     for (i = 0; i < (Uint32)VARS(work)->count; i++) {
         entry = &entries[i];
         object = entry->object;

@@ -190,12 +190,21 @@ extern NJS_MODEL scroll_11_model;
 /* the sound as HANG_A's arm starts to swing down, and the voice with it:
  * Sonic's, or another character's */
 #define SE_SWING 164
+#if REGION <= REGION_JAPAN
 #define VOICE_SONIC_SWING 1402
 #define VOICE_SWING 1360
 /* the voice sky_deck_voice_change_act_step plays as it starts: Sonic's, or
  * another character's */
 #define VOICE_SONIC_NEXT_ACT 1401
 #define VOICE_NEXT_ACT 1359
+#else
+#define VOICE_SONIC_SWING 1384
+#define VOICE_SWING 1347
+/* the voice sky_deck_voice_change_act_step plays as it starts: Sonic's, or
+ * another character's */
+#define VOICE_SONIC_NEXT_ACT 1383
+#define VOICE_NEXT_ACT 1346
+#endif
 
 /* the cylinder within which a player can take hold of a grip */
 struct grip_cylinder {
@@ -284,6 +293,7 @@ static NJS_POINT3 sky_deck_origins[3] = {
  * second act's, then the first act's. each list ends at -1 */
 static int sky_deck_turns_act1[] = {10, 25, 50, 70, 100, 115, 140, 160, -1};
 static int sky_deck_turns_act0[] = {20, 30, 60, 80, 110, 120, 150, 170, -1};
+#if REGION <= REGION_JAPAN
 struct sky_deck_model sky_deck_models[81] = {
     {&cannon_b_object, &cannon_b_object, NULL, {0, 0, 0, 0}},
     {&cannon_s_object, &cannon_s_object, NULL, {0, 0, 0, 0}},
@@ -373,6 +383,95 @@ struct sky_deck_model sky_deck_models[81] = {
     {NULL, NULL, &dat_0ca76f08, {0, 0, 0, 0}},
     {NULL, NULL, &dat_0ca77154, {0, 0, 0, 0}},
 };
+#else
+/* a row to a line: its MODEL_OBJECT, MODEL_WORLD, MODEL_SHADOW and
+ * MODEL_UNUSED */
+/* clang-format off */
+NJS_OBJECT *sky_deck_models[81 * MODEL_COLUMNS] = {
+    &cannon_b_object, &cannon_b_object, NULL, NULL,
+    &cannon_s_object, &cannon_s_object, NULL, NULL,
+    &cannon_h_object, &cannon_h_object, NULL, NULL,
+    &talap_0_object, &talap_0_world_object, &dat_0ca78210, NULL,
+    &dat_0ca1534c, &dat_0ca7d638, &dat_0ca784d0, NULL,
+    &dat_0ca17308, &dat_0ca7d20c, NULL, NULL,
+    &dat_0ca18980, &dat_0ca7cd24, NULL, NULL,
+    &connect_0_object, &connect_0_world_object, &connect_0_shadow_object, NULL,
+    NULL, NULL, NULL, NULL,
+    &dat_0ca1b7b0, &dat_0ca1b7b0, NULL, NULL,
+    &talap_1_object, &talap_1_world_object, &dat_0ca7810c, NULL,
+    &cyl_0_object, &cyl_0_object, &dat_0ca77f90, NULL,
+    &edge_1_object, &edge_1_world_object, &dat_0ca77d50, NULL,
+    &cyl_1_object, &cyl_1_object, &dat_0ca77bf4, NULL,
+    &cyl_2_object, &cyl_2_object, &dat_0ca77bf4, NULL,
+    &dat_0ca20c34, &dat_0ca20c34, NULL, NULL,
+    &dat_0ca21c28, &dat_0ca21c28, NULL, NULL,
+    &dat_0ca222b8, &dat_0ca222b8, &dat_0ca779a4, NULL,
+    &dat_0ca22814, &dat_0ca22814, &dat_0ca77bf4, NULL,
+    &dat_0ca23fc8, &dat_0ca23fc8, NULL, NULL,
+    &dat_0ca24ecc, &dat_0ca24ecc, NULL, NULL,
+    &dat_0ca26aa8, &dat_0ca26aa8, NULL, NULL,
+    &dat_0ca29a54, &dat_0ca7b81c, &dat_0ca775e4, NULL,
+    &dat_0ca2c098, &dat_0ca7b25c, &dat_0ca773a4, NULL,
+    &rane_a_object, &rane_a_object, NULL, NULL,
+    &rane_b_object, &rane_b_object, NULL, NULL,
+    &rane_c_object, &rane_c_object, NULL, NULL,
+    &rane_d_object, &rane_d_object, NULL, NULL,
+    &rane_e_object, &rane_e_object, NULL, NULL,
+    &rane_f_object, &rane_f_object, NULL, NULL,
+    &dat_0ca39318, &dat_0ca39318, NULL, NULL,
+    &rane_panel_object, &rane_panel_object, NULL, NULL,
+    &dat_0ca39ab0, &dat_0ca39ab0, NULL, NULL,
+    &ana_a_object, &ana_a_object, NULL, NULL,
+    &ana_b_object, &ana_b_object, NULL, NULL,
+    &cannon_s1_object, &cannon_s1_object, NULL, NULL,
+    &cannon_s2_object, &cannon_s2_object, NULL, NULL,
+    &cannon_m_object, &cannon_m_object, NULL, NULL,
+    &dat_0ca4bca4, &dat_0ca4bca4, NULL, NULL,
+    &dat_0ca4dc34, &dat_0ca4dc34, NULL, NULL,
+    &dat_0ca4efe0, &dat_0ca4efe0, NULL, NULL,
+    &dat_0ca4fbc0, &dat_0ca4fbc0, NULL, NULL,
+    &dat_0ca50500, &dat_0ca50500, NULL, NULL,
+    &sky_deck_container_object, &sky_deck_container_object, NULL, NULL,
+    &dat_0ca51ad8, &dat_0ca51ad8, NULL, NULL,
+    &dat_0ca44850, &dat_0ca44850, NULL, NULL,
+    &dat_0ca4189c, &dat_0ca4189c, NULL, NULL,
+    &dat_0ca437b4, &dat_0ca437b4, NULL, NULL,
+    &dat_0ca2e41c, &dat_0ca7bcfc, &dat_0ca777dc, NULL,
+    &lever_object, &lever_object, NULL, NULL,
+    &dat_0ca466bc, &dat_0ca466bc, NULL, NULL,
+    &dat_0ca56494, NULL, NULL, NULL,
+    &dat_0ca57428, NULL, NULL, NULL,
+    &dat_0ca587f8, NULL, NULL, NULL,
+    &dat_0ca59290, NULL, NULL, NULL,
+    &dat_0ca5a820, NULL, NULL, NULL,
+    &dat_0ca5c48c, NULL, NULL, NULL,
+    &container_d_object, &container_d_object, NULL, NULL,
+    &dat_0ca6c750, NULL, NULL, NULL,
+    &dat_0ca2ffc0, NULL, NULL, NULL,
+    &hatch_lid_0_object, &hatch_lid_0_object, NULL, NULL,
+    &hatch_lid_1_object, &hatch_lid_1_object, NULL, NULL,
+    &hatch_selected_object, &hatch_selected_object, NULL, NULL,
+    &hatch_selected_object, &hatch_selected_object, NULL, NULL,
+    &hatch_object, &hatch_object, NULL, NULL,
+    &dat_0ca5fd24, &dat_0ca5fd24, NULL, NULL,
+    &dat_0ca6100c, &dat_0ca6100c, NULL, NULL,
+    &dat_0ca622f4, &dat_0ca622f4, NULL, NULL,
+    &spot_object, NULL, NULL, NULL,
+    &dat_0ca327fc, &dat_0ca327fc, NULL, NULL,
+    &dat_0ca33270, &dat_0ca33270, NULL, NULL,
+    &dat_0ca47bcc, NULL, NULL, NULL,
+    &dat_0ca48758, NULL, NULL, NULL,
+    &dat_0ca492f0, &dat_0ca492f0, NULL, NULL,
+    &dat_0ca46f3c, &dat_0ca46f3c, NULL, NULL,
+    &dat_0ca73464, NULL, NULL, NULL,
+    &dat_0ca75890, NULL, NULL, NULL,
+    NULL, NULL, &dat_0ca75b3c, NULL,
+    NULL, NULL, &dat_0ca7667c, NULL,
+    NULL, NULL, &dat_0ca76f08, NULL,
+    NULL, NULL, &dat_0ca77154, NULL,
+};
+/* clang-format on */
+#endif
 /* the motions a set piece can play, by its motion number, and how many
  * frames each has */
 static NJS_MOTION *sky_deck_motions[10] = {
@@ -1343,7 +1442,11 @@ static void sky_deck_sky_draw(struct task *task)
 #endif
         fade = _builtin_fabsf(camera_work->pos.y - sky_deck_sky_pos.y +
                               UPPER_LAYER);
+#if REGION <= REGION_JAPAN
         fade *= 0.025F;
+#else
+        fade = fade * 0.025F;
+#endif
         fade = 1.0F - fade;
         if (fade < 0.05F) {
             fade = 0.05F;
@@ -1366,7 +1469,11 @@ static void sky_deck_sky_draw(struct task *task)
         object->model->meshsets->vertuv = uv;
         fade = _builtin_fabsf(camera_work->pos.y - sky_deck_sky_pos.y +
                               LOWER_LAYER);
+#if REGION <= REGION_JAPAN
         fade *= 0.025F;
+#else
+        fade = fade * 0.025F;
+#endif
         fade = 1.0F - fade;
         if (fade < 0.01F) {
             fade = 0.01F;
@@ -1601,7 +1708,12 @@ static void sky_deck_model_step(struct task *task, Sint8 model, Sint8 motion)
 void sky_deck_model_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = sky_deck_models[work->submode].object;
+#else
+    NJS_OBJECT *object =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
     NJS_MOTION *motion;
     Float scale;
     Float frame;
@@ -1648,7 +1760,12 @@ void sky_deck_model_draw(struct task *task)
         }
         njPopMatrix(1);
     }
+#if REGION <= REGION_JAPAN
     sky_deck_shadow_draw(task, sky_deck_models[work->submode].shadow);
+#else
+    sky_deck_shadow_draw(
+        task, sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_SHADOW]);
+#endif
 }
 
 /* a set piece casts a shadow while it lies from UPPER_LAYER to SHADOW_TOP
@@ -1709,7 +1826,12 @@ void sky_deck_shadow_draw(struct task *task, NJS_OBJECT *object)
 void sky_deck_model_world(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *shape = sky_deck_models[work->submode].world;
+#else
+    NJS_OBJECT *shape =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_WORLD];
+#endif
     NJS_OBJECT *world;
     union point_floats center;
     Angle ang;
@@ -2508,7 +2630,12 @@ static void cyl_s_step(struct task *task)
 static void cyl_s_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = sky_deck_models[work->submode].object;
+#else
+    NJS_OBJECT *object =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
     Angle ang;
 
     njSetTexture(&obj_skydeck_texlist);
@@ -2551,7 +2678,12 @@ static void tank_h_step(struct task *task)
 static void tank_h_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = sky_deck_models[work->submode].object;
+#else
+    NJS_OBJECT *object =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
     NJS_MOTION *motion = sky_deck_motions[6];
 
     njSetTexture(&obj_skydeck_texlist);
@@ -2616,7 +2748,12 @@ static void top_0_step(struct task *task)
 static void top_0_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = sky_deck_models[work->submode].object;
+#else
+    NJS_OBJECT *object =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
     Angle ang;
 
     njSetTexture(&obj_skydeck_texlist);
@@ -2702,7 +2839,12 @@ static void radder_step(struct task *task)
 static void radder_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = sky_deck_models[work->submode].object;
+#else
+    NJS_OBJECT *object =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
     Angle ang;
 
     njSetTexture(&obj_skydeck_texlist);
@@ -2816,7 +2958,12 @@ static void duct_step(struct task *task)
 static void duct_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = sky_deck_models[work->submode].object;
+#else
+    NJS_OBJECT *object =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
 
     njSetTexture(&obj_skydeck_texlist);
     njPushMatrix(NULL);
@@ -2901,7 +3048,12 @@ static void bars_step(struct task *task)
 static void bars_draw(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *object = sky_deck_models[work->submode].object;
+#else
+    NJS_OBJECT *object =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
 
     njSetTexture(&obj_skydeck_texlist);
     njPushMatrix(NULL);
@@ -3221,14 +3373,23 @@ static void hang_a_draw(struct task *task)
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN(njRotateY, work->ang.y);
+#if REGION <= REGION_JAPAN
     object = sky_deck_models[21].object;
+#else
+    object = sky_deck_models[(21 * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
     draw_tree(object);
     njPushMatrix(NULL);
     TURN(njRotateX, work->ang.x);
+#if REGION <= REGION_JAPAN
     object = sky_deck_models[19].object;
+#else
+    object = sky_deck_models[(19 * MODEL_COLUMNS) + MODEL_OBJECT];
+#endif
     draw_tree(object);
     njPopMatrix(1);
     njTranslate(NULL, 0.0F, 0.0F, -108.0F);
+#if REGION <= REGION_JAPAN
     object = sky_deck_models[20].object;
     draw_tree(object);
     /* @hack redundant: a goto to the next statement, which SHC drops but which
@@ -3236,6 +3397,10 @@ static void hang_a_draw(struct task *task)
      * address takes R3 and 2 of 66 words differ */
     goto pop;
 pop:
+#else
+    object = sky_deck_models[(20 * MODEL_COLUMNS) + MODEL_OBJECT];
+    draw_tree(object);
+#endif
     njPopMatrix(1);
 }
 
@@ -3394,8 +3559,12 @@ void trail_step(struct task *task)
             point->pos.x = work->pos.x;
             point->pos.y = work->pos.y;
             point->pos.z = work->pos.z;
+#if REGION <= REGION_JAPAN
             point->speed.y = 0.0F;
             point->speed.z = 0.0F;
+#else
+            point->speed.z = point->speed.y = 0.0F;
+#endif
             point->speed.x = speed;
             point->wait = i * TRAIL_POINT_WAIT;
         }
@@ -3846,6 +4015,7 @@ void scroll_draw(struct task *task)
      * 130 words and 2 pool words differ (0x0c904e20, 0x0c904e24) */
     NJS_COLOR uv[64];
     NJS_COLOR *from;
+#if REGION <= REGION_JAPAN
     NJS_COLOR *to = uv;
     NJS_COLOR *kept;
     NJS_ARGB fade;
@@ -3853,11 +4023,25 @@ void scroll_draw(struct task *task)
     int tex_u;
     int tex_v;
     int count = SCROLL_UVS;
+#else
+    NJS_COLOR *to;
+    NJS_COLOR *kept;
+    NJS_ARGB fade;
+    int i;
+    int tex_u;
+    int tex_v;
+    int count;
+#endif
     Float alpha;
 
     work->ang.z += PULSE_STEP;
     work->timer -= SCROLL_STEP;
     from = model->meshsets->vertuv;
+#if REGION > REGION_JAPAN
+    to = uv;
+    count = SCROLL_UVS;
+    i = 0;
+#endif
     /* @bug memory: the copy reads SCROLL_UVS UVs from the model's
      * first meshset (MOV #32,R9 at 0x0c904d20, the CMP/GE at 0x0c904d5a),
      * which holds 22 or 26. it reads the data past them */
@@ -3866,9 +4050,15 @@ void scroll_draw(struct task *task)
      * point of the meshset's strips */
     count = meshset_count_points(model->meshsets);
 #endif
+#if REGION <= REGION_JAPAN
     /* @hack spelling: to, i and count set in their declarations, and the loop
      * a do, which sets the loop up in the image's order; as a for over
      * SCROLL_UVS with to set before it, 128 of 130 words differ */
+#else
+    /* @hack spelling: to, count and i set in that order after from, and the
+     * loop a do, which sets the loop up in the image's order; as a for over
+     * SCROLL_UVS with to set before it, 128 of 130 words differ */
+#endif
     do {
         tex_u = (Sint16)from->color / 8;
         tex_v = (Sint16)(from->color >> 16);
@@ -3968,7 +4158,12 @@ void flap02_start(struct task *task)
 static void flap_add_world(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     NJS_OBJECT *shape = sky_deck_models[work->submode].world;
+#else
+    NJS_OBJECT *shape =
+        sky_deck_models[(work->submode * MODEL_COLUMNS) + MODEL_WORLD];
+#endif
     NJS_OBJECT *world;
 
     MODEL_VARS(work)->world = world = world_object_alloc();

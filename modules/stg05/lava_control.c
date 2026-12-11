@@ -45,6 +45,7 @@ static struct collision_shape lava_control_shape = {
 /* while the set editor is open, the box only draws its marker cube and an
  * arrow. the arrow stands work->ang.x above the box. while the editor holds
  * the box, the step labels scale y and z as the level and speed */
+#if REGION <= REGION_JAPAN
 void lava_control_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -110,3 +111,64 @@ void lava_control_step(struct task *task)
         break;
     }
 }
+#else
+void lava_control_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct task *player;
+    NJS_POINT3 size;
+    Float scale;
+    Angle ang;
+
+    if (placement_try_leave(task)) {
+        return;
+    }
+    if (placement_editing(task)) {
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Y), "<- MAX YPOS");
+        njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_Z), "<- UP SPEED");
+    }
+    if (placement_editing(task) || edit_mode == 1) {
+        size.x = work->scl.x + LAVA_CONTROL_MARGIN;
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+        TURN_VIA(njRotateY, work->ang.y, ang);
+        scale = size.x * CUBE_FIT;
+        njScale(NULL, scale, scale, scale);
+        draw_tree(marker_cube_object);
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+        njTranslate(NULL, 0.0F, work->ang.x, 0.0F);
+        njScale(NULL, ARROW_SCALE, ARROW_SCALE, ARROW_SCALE);
+        draw_tree(&arrow_y);
+        njPopMatrix(1);
+        return;
+    }
+    switch (work->mode) {
+    case LAVA_CONTROL_INIT:
+        collision_init(task, &lava_control_shape, COLLISION_OBJECT, 1, 1);
+        work->collision->shapes->radius = work->scl.x + LAVA_CONTROL_MARGIN;
+        work->collision->shapes->size_y = work->scl.x + LAVA_CONTROL_MARGIN;
+        work->collision->shapes->size_z = work->scl.x + LAVA_CONTROL_MARGIN;
+        work->collision->shapes->ang.y = work->ang.y;
+        work->mode = LAVA_CONTROL_WAIT;
+        break;
+    case LAVA_CONTROL_WAIT:
+        if (work->collision->flags & COLLISION_HIT) {
+            player = player_get_task(0);
+            if (work->collision->hit->owner == player) {
+                if (mountain_work) {
+                    mountain_work->scl.x = RISE_TO(work);
+                    mountain_work->scl.y = RISE_SPEED(work);
+                }
+                work->mode = LAVA_CONTROL_DONE;
+            }
+        }
+        collision_register(work);
+        break;
+    case LAVA_CONTROL_DONE:
+        placement_kill(task);
+        break;
+    }
+}
+#endif

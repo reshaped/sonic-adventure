@@ -1,0 +1,26 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV00FB.PRS, Sonic wakes Tikal at the altar in the past, and she runs off
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb811e0
+C          0x0cb811e0  0x0cb81420
+D          0x0cb81420  0x0cbae224
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev00fb/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev00fb/script.c                 P        0x0cb80020  0x0cb80aa0
+events/ev00fb/script.c                 C        0x0cb811e0  0x0cb8141e
+events/ev00fb/script.c                 D        0x0cb81420  0x0cb814bc
+events/shared/prop.c                   P        0x0cb80aa0  0x0cb80dc0
+events/shared/prop.c                   D        0x0cbae1f0  0x0cbae218
+events/shared/sound.c                  P        0x0cb80dc0  0x0cb811e0
+events/shared/sound.c                  D        0x0cbae218  0x0cbae224
+# ev00fb_tikal_action_5 and its motion, the last items of an object: the action ends 4 past 8, and the 4 bytes of 0xff after it, to prop.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of the object. it meets motion data at 0x0cbad790 on 8 with no fill, so the bytes don't say whether the generated row before it is its object's. the same two items, but for the words that point into the image, end the data before prop.c's in EV0097, where each event's own source holds them: consistent with one object that each event links. script.c reads the action, and places its data elsewhere
+events/ev00fb/tikal_action_5.c         D        0x0cbae1dc  0x0cbae1f0
+#
+# generated data ranges
+gen/ev00fb/d_0cb814bc.c                D        0x0cb814bc  0x0cbae1dc

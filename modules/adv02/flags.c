@@ -39,7 +39,9 @@ void flags_print(void)
 {
     Uint32 cursor = flags_cursor;
     Uint32 flag;
+#if REGION <= REGION_JAPAN
     int row;
+#endif
     int y;
 
     if (cursor >= FLAG_COUNT) {
@@ -52,6 +54,7 @@ void flags_print(void)
         }
     }
     if (flags_mode & MODE_SHOW) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: y = y + 1, which keeps y in R13, as MOV #5,R13 at
          * 0x0c9034ae sets it; as y++, y takes R11 and 38 of 218 words
          * differ */
@@ -67,6 +70,22 @@ void flags_print(void)
                             event_flags[flag], flags_name(flag));
             }
         }
+#else
+        /* @hack spelling: y = y + 1, which keeps y in R13, as MOV #5,R13 at
+         * 0x0c90345c in US 1.005 sets it; as y++, 34 of 227 words differ */
+        for (flag = cursor - (ROWS / 2), y = FIRST_ROW; y < FIRST_ROW + ROWS;
+             flag++, y = y + 1) {
+            if (flag < FLAG_COUNT) {
+                if (flag == cursor) {
+                    njPrintColor(CURSOR_COLOR);
+                } else {
+                    njPrintColor(TEXT_COLOR);
+                }
+                debug_print(NJM_LOCATION(COLUMN, y), "(%02x)=%02x:%s", flag,
+                            event_flags[flag], flags_name(flag));
+            }
+        }
+#endif
         njPrintColor(TEXT_COLOR);
     }
 }

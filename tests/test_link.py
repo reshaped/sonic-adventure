@@ -267,8 +267,15 @@ class Joined(unittest.TestCase):
             linked = link.joined(Config('mod'), 'modules/mod/a.c', {0x0C900000: 1, 0x0C900001: 2, 0x0C90010F: 3})
         self.assertEqual(linked, b'\1\2' + b'\xff' * 29 + b'\3')
 
+    def test_ends_a_row_of_code_in_zeros_where_the_region_s_links_do(self):
+        # past the last byte written in the code, and neither inside it nor in the data
+        written = {0x0C900000: 1, 0x0C900004: 2, 0x0C900100: 3}
+        with tree(MODULE), mock.patch.object(link, 'ZERO_TAILS', True):
+            linked = link.joined(Config('mod'), 'modules/mod/a.c', written)
+        self.assertEqual(linked, b'\1\xff\xff\xff\2' + bytes(11) + b'\3' + b'\xff' * 15)
+
     def test_leaves_bss_0(self):
-        files = dict(MODULE, **{'config/mod/splits.txt': MODULE['config/mod/splits.txt'] + 'modules/mod/a.c  B  0x0c900200  0x0c900204\n'})
+        files = dict(MODULE, **{'config/jp/mod/splits.txt': MODULE['config/jp/mod/splits.txt'] + 'modules/mod/a.c  B  0x0c900200  0x0c900204\n'})
         with tree(files):
             linked = link.joined(Config('mod'), 'modules/mod/a.c', {0x0C900200: 7})
         self.assertEqual(linked, b'\xff' * 32 + b'\7\0\0\0')
@@ -276,7 +283,7 @@ class Joined(unittest.TestCase):
     def test_rejects_a_byte_in_bss_the_file_doesnt_store(self):
         # main.c's B lies in 1ST_READ.BIN's bss, past its file: unwritten, it adds no byte, and a 0 or a 1 written
         # there fails
-        files = dict(MODULE, **{'config/1st_read/splits.txt': MODULE['config/1st_read/splits.txt']
+        files = dict(MODULE, **{'config/jp/1st_read/splits.txt': MODULE['config/jp/1st_read/splits.txt']
                                 + 'src/main.c  B  0x8c688100  0x8c688104\n'})
         with tree(files):
             self.assertEqual(link.joined(Config('1st_read'), 'src/main.c', {0x8C0101A0: 0x0B}), b'\x0b' + bytes(15))
@@ -287,7 +294,7 @@ class Joined(unittest.TestCase):
     def test_rejects_a_byte_outside_every_range(self):
         # one past a.c's code, and one in b.src's
         with tree(MODULE), self.assertRaisesRegex(SystemExit, r'modules/mod/a\.c: 2 bytes at 0x0c900010 fall outside its ranges '
-                                                              r'in config/mod/splits\.txt'):
+                                                              r'in config/jp/mod/splits\.txt'):
             link.joined(Config('mod'), 'modules/mod/a.c', {0x0C900000: 1, 0x0C900010: 2, 0x0C900020: 3})
 
 
@@ -337,15 +344,15 @@ class Main(unittest.TestCase):
 
     def test_finds_a_source_by_its_whole_path(self):
         files = dict(MODULE, **{'modules/other/a.c': ''})
-        files['config/mod/splits.txt'] += 'modules/other/a.c  P  0x0c900040  0x0c900050\n'
+        files['config/jp/mod/splits.txt'] += 'modules/other/a.c  P  0x0c900040  0x0c900050\n'
         with tree(files):
             config = Config('mod')
         self.assertEqual([link.find(config, stem) for stem in ('modules/other/a', 'modules/mod/a', 'a')],
                          ['modules/other/a.c', 'modules/mod/a.c', None])
 
     def test_wants_the_image_where_two_place_the_source(self):
-        files = dict(MODULE, **{'build/modules/mod/a.obj': A_OBJ, 'config/two/symbols.txt': '',
-                                'config/two/splits.txt': ('P  0x0c500000  0x0c500100\n'
+        files = dict(MODULE, **{'build/modules/mod/a.obj': A_OBJ, 'config/jp/two/symbols.txt': '',
+                                'config/jp/two/splits.txt': ('P  0x0c500000  0x0c500100\n'
                                                           'modules/mod/a.c  P  0x0c500000  0x0c500010\n')})
         with tree(files), \
                 self.assertRaisesRegex(SystemExit, r'modules/mod/a: 2 splits\.txt list it, so name the image$'):

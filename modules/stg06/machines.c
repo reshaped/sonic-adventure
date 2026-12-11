@@ -8,6 +8,9 @@
 #include "draw/model.h"
 #include "object/common.h"
 #include "object/placement.h"
+#if REGION > REGION_JAPAN
+#include "stage/stage.h"
+#endif
 #include "stg06/machines.h"
 #include "system/task.h"
 #include "system/texture.h"
@@ -31,9 +34,15 @@ extern NJS_OBJECT tutu_object;
  * no step here sets it */
 enum machine_mode { MACHINE_INIT, MACHINE_RUN, MACHINE_STOP };
 
+#if REGION <= REGION_JAPAN
 /* draw the machine's action at its frame while it is in view. unless the set
  * editor holds the machine, step the frame on, back to 0 after the last.
  * task->draw runs this too, so the action plays while the game is paused */
+#else
+/* draw the machine's action at its frame while it is in view. unless the set
+ * editor holds the machine or the game is paused, step the frame on, back to
+ * 0 after the last. task->draw runs this too, while the game is paused */
+#endif
 static void machine_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -54,6 +63,7 @@ static void machine_draw(struct task *task)
         draw_action(ACTION(work)->action, ACTION(work)->frame);
 #endif
         njPopMatrix(1);
+#if REGION <= REGION_JAPAN
         if (!placement_editing(task)) {
             /* @hack spelling: the frame stepped in the test; stepped ahead of
              * it, 14 of 74 words differ and the function ends 2 bytes late */
@@ -62,6 +72,16 @@ static void machine_draw(struct task *task)
                 ACTION(work)->frame = 0.0F;
             }
         }
+#else
+        if (!placement_editing(task) && !stage_paused()) {
+            /* @hack spelling: the frame stepped in the test; stepped ahead of
+             * it, 14 of 74 words differ and the function ends 2 bytes late */
+            if ((ACTION(work)->frame += 1.0F) >=
+                (Float)ACTION(work)->action->motion->nbFrame) {
+                ACTION(work)->frame = 0.0F;
+            }
+        }
+#endif
     }
 }
 

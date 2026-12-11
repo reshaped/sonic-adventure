@@ -32,6 +32,11 @@ enum advertise_texture {
     TEX_AVA_EMBLEM,
     TEX_AVA_NEW16NO,
     TEX_AVA_SAN,
+#if REGION > REGION_JAPAN
+    TEX_AVA_EMBLEMVIEW,
+    TEX_AVA_INETDEMO,
+    TEX_TVSETTING,
+#endif
     TEX_END
 };
 
@@ -153,6 +158,30 @@ enum {
     SNDTEST_WINDOW_SMALL
 };
 
+#if REGION > REGION_JAPAN
+/* the textures of the PVM tvsetting, by index in tvsetting_texlist: the
+ * test's counts, the menu's items, the test picture in eight pieces, the
+ * notes under the menu, and the title */
+enum {
+    TVSETTING_COUNT_1 = 0,
+    TVSETTING_COUNT_2 = 1,
+    TVSETTING_COUNT_3 = 2,
+    TVSETTING_50HZ = 3,
+    TVSETTING_60HZ = 4,
+    TVSETTING_PATTERN = 5, /* the picture's eight, 5 to 12 */
+    TVSETTING_TEST = 13,
+    TVSETTING_50HZ_NOTE_1 = 14,
+    TVSETTING_50HZ_NOTE_2 = 15,
+    TVSETTING_60HZ_NOTE_1 = 16,
+    TVSETTING_60HZ_NOTE_2 = 17,
+    TVSETTING_TEST_NOTE_1 = 18,
+    TVSETTING_TEST_NOTE_2 = 19,
+    TVSETTING_TEST_NOTE_3 = 20,
+    TVSETTING_TEST_NOTE_4 = 21,
+    TVSETTING_TITLE = 22
+};
+
+#endif
 /* the PVMs' texlists, but for those of adv_window, ava_csr and ava_square:
  * screen_box_texlist, menu_row_texlist and menu_column_texlist */
 extern NJS_TEXLIST ava_back_texlist;
@@ -175,6 +204,11 @@ extern NJS_TEXLIST ava_option_texlist;
 extern NJS_TEXLIST ava_emblem_texlist;
 extern NJS_TEXLIST ava_new16no_texlist;
 extern NJS_TEXLIST ava_san_texlist;
+#if REGION > REGION_JAPAN
+extern NJS_TEXLIST ava_emblemview_texlist;
+extern NJS_TEXLIST ava_inetdemo_texlist;
+extern NJS_TEXLIST tvsetting_texlist;
+#endif
 
 /* the texture in ava_stnam of each of the STAGE_NAMES stage names, by the
  * name's number. each entry is its own index */
@@ -185,9 +219,15 @@ extern const Uint8 stage_name_textures[STAGE_NAMES];
  * wait for TRUE, and so do some screens' buttons */
 extern Bool textures_ready;
 
+#if REGION <= REGION_JAPAN
 /* textures_load loads each PVM of list, which can be NULL, even one already
  * loaded. textures_release releases each PVM of list that is loaded, and list
  * can be NULL */
+#else
+/* textures_load loads each PVM of list, which can be NULL, even one already
+ * loaded, from the file of the text's language. textures_release releases each
+ * PVM of list that is loaded, and list can be NULL */
+#endif
 void textures_load(const int *list);
 void textures_release(const int *list);
 /* textures_init marks no PVM loaded, without releasing any, and sets

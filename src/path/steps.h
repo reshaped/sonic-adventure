@@ -18,6 +18,9 @@ void path_ledge_step(struct task *task);
 /* path_camera_n hands the camera to the stretch path_cameras[n] gives, a
  * run of the path's points, when a player comes near it. camera_step_path
  * then follows the whole path */
+#if REGION > REGION_JAPAN
+/* US 1.005 has ten, 0 to 9 */
+#endif
 void path_camera_0(struct task *task);
 void path_camera_1(struct task *task);
 void path_camera_2(struct task *task);
@@ -28,9 +31,11 @@ void path_camera_6(struct task *task);
 void path_camera_7(struct task *task);
 void path_camera_8(struct task *task);
 void path_camera_9(struct task *task);
+#if REGION <= REGION_JAPAN
 void path_camera_10(struct task *task);
 void path_camera_11(struct task *task);
 void path_camera_12(struct task *task);
 void path_camera_13(struct task *task);
+#endif
 
 #endif

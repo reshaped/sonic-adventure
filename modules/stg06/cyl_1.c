@@ -182,7 +182,11 @@ static Bool cyl_1_break(NJS_POINT3 *pos, NJS_VECTOR *speed,
                     piece->spin_z.whole =
                         ((rand() % (2 * PIECE_SPIN)) - PIECE_SPIN) * reach;
                 } else {
+#if REGION <= REGION_JAPAN
                     reach /= distance;
+#else
+                    reach = reach / distance;
+#endif
                     away.vector.x = (away.vector.x * reach) + push.x;
                     away.vector.y = (away.vector.y * reach) + push.y;
                     away.vector.z = (away.vector.z * reach) + push.z;
@@ -193,6 +197,7 @@ static Bool cyl_1_break(NJS_POINT3 *pos, NJS_VECTOR *speed,
                 }
                 piece->speed = away;
             }
+#if REGION <= REGION_JAPAN
             /* @hack redundant: a never-run store of mode to timer, which picks
              * the cursors' registers in four of the five copies SHC writes of
              * the loop's body.
@@ -203,6 +208,7 @@ static Bool cyl_1_break(NJS_POINT3 *pos, NJS_VECTOR *speed,
                 /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
                 work->timer = work->mode;
             }
+#endif
             njPopMatrix(1);
             sky_deck_shards_create(&work->pos, 3.0F, -0.1F, BREAK_SHARDS, 1);
             CYLINDER_VARS(work)->target->state |= TARGET_BROKEN;
@@ -545,6 +551,7 @@ static void cyl_1_draw(struct task *task)
         draw_tree(object);
     }
     njPopMatrix(1);
+#if REGION <= REGION_JAPAN
     /* @hack redundant: never-run calls of njPopMatrix and njPushMatrix,
      * which weigh their addresses so that njPushMatrix's takes R11,
      * njTranslateV's R10 and njPopMatrix's R12 (0x0c91c7f2, 0x0c91c7fa,
@@ -555,4 +562,5 @@ static void cyl_1_draw(struct task *task)
         njPopMatrix(1);
         njPushMatrix(NULL);
     }
+#endif
 }

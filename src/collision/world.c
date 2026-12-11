@@ -109,6 +109,11 @@
  * 15 squared, or more. turned is any angle with a bit of TURNED_ANGLE_BITS */
 #define OFF_CENTER_SQUARED 225.0F
 #define TURNED_ANGLE_BITS 0xfff0
+#if REGION > REGION_JAPAN
+/* a land entry's model that world_land_draw_visible skips: no address, but a
+ * number some US land tables hold in place of a model */
+#define LAND_NO_MODEL ((NJS_MODEL *)405)
+#endif
 
 /* the land task's modes */
 enum world_land_mode {
@@ -418,12 +423,23 @@ void world_release_act(int stage, int act)
     }
 }
 
+#if REGION <= REGION_JAPAN
 void world_change_act(Sint16 by)
 {
     world_release_act(world_stage, world_act);
     world_land_work->mode = WORLD_LAND_CHANGE;
     world_act += by;
 }
+#else
+void world_change_act(Sint16 by)
+{
+    if (stage_playing()) {
+        world_release_act(world_stage, world_act);
+        world_land_work->mode = WORLD_LAND_CHANGE;
+        world_act += by;
+    }
+}
+#endif
 
 /* load the land of world_stage and world_act, which the task takes from the
  * current stage as it starts. an act without land is neither drawn nor
@@ -505,6 +521,9 @@ static void world_land_draw_visible(void)
 {
     struct land_entry *entry;
     NJS_OBJECT *object;
+#if REGION > REGION_JAPAN
+    NJS_MODEL *model;
+#endif
     Sint16 i;
 
     draw_models_begin();
@@ -516,7 +535,13 @@ static void world_land_draw_visible(void)
             object = entry->object;
             njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);
             njRotateXYZ(NULL, object->ang[0], object->ang[1], object->ang[2]);
+#if REGION <= REGION_JAPAN
             draw_model_unculled(object->model);
+#else
+            if ((model = object->model) != LAND_NO_MODEL) {
+                draw_model_unculled(model);
+            }
+#endif
             matrix_load_parent();
         }
     } else {
@@ -525,7 +550,13 @@ static void world_land_draw_visible(void)
             object = entry->object;
             njTranslate(NULL, object->pos[0], object->pos[1], object->pos[2]);
             njRotateXYZ(NULL, object->ang[0], object->ang[1], object->ang[2]);
+#if REGION <= REGION_JAPAN
             draw_model_unculled(object->model);
+#else
+            if ((model = object->model) != LAND_NO_MODEL) {
+                draw_model_unculled(model);
+            }
+#endif
             matrix_load_parent();
         }
     }
@@ -625,6 +656,7 @@ void world_show_land(void)
  * half the clip of a point half the clip ahead of the camera, or with
  * LAND_FAR within ninja's far clip of it. the clip is the land's with
  * LAND_CLIP, else ninja's far clip */
+#if REGION <= REGION_JAPAN
 static void world_land_list_visible(void)
 {
     struct land_entry *entry;
@@ -730,6 +762,114 @@ static void world_land_list_visible(void)
     }
     world_drawn_count = count;
 }
+#else
+static void world_land_list_visible(void)
+{
+    struct land_entry *entry;
+    NJS_POINT3 offset;
+    Float clip;
+    Float x;
+    Float y;
+    Float z;
+    Float dx;
+    Float dy;
+    Float dz;
+    Float reach;
+    Float distance;
+    Sint16 i;
+    Sint16 count;
+
+    entry = world_land->entries;
+    dat_8c764e6c = -1;
+    if (world_land->flags & LAND_CLIP) {
+        clip = world_land->clip;
+    } else {
+        clip = _nj_far_clip_;
+    }
+#ifdef NONMATCHING
+    /* 16:9 grows the clip so that the near test reaches as far along the
+     * view's side edges as it does at 4:3. along a line at an angle a off the
+     * camera's heading, the test reaches clip * cos(a). the edges lie where
+     * tan(a) is half / dist at 4:3, and half / scale_x under 16:9 */
+    if (port_draw_aspect != 1.0F) {
+        Float half = _nj_screen_.w * 0.5F;
+        Float dist = _nj_screen_.dist;
+        Float scale_x = dist * port_draw_aspect;
+
+        clip *= dist * njSqrt((scale_x * scale_x) + (half * half)) /
+                (scale_x * njSqrt((dist * dist) + (half * half)));
+    }
+#endif
+    offset.x = offset.y = 0.0F;
+    offset.z = -(clip * 0.5F);
+    clip *= 0.5F;
+    njPushMatrix(&_unit_matrix_);
+    TURN(njRotateY, camera_work->ang.y);
+    TURN(njRotateX, camera_work->ang.x);
+    njCalcPoint(NULL, &offset, &offset);
+    njPopMatrix(1);
+    x = camera_work->pos.x + offset.x;
+    y = camera_work->pos.y + offset.y;
+    z = camera_work->pos.z + offset.z;
+    count = 0;
+    i = world_land->count - 1;
+    /* @hack redundant: a store to dat_8c764e6c that never runs, which with the
+     * store in the loop gives world_land's address R12 and camera_work's R11
+     * (0x8c0520da); without it, the two trade and 34 of 205 words differ */
+    if (0) {
+        dat_8c764e6c = i + 1;
+    }
+    for (; i >= 0; entry++, i--) {
+        if (entry->blocks) {
+            if (!(entry->blocks & world_land_blocks)) {
+                continue;
+            }
+        }
+        /* @hack redundant: a store to entry->blocks that never runs. with the
+         * store above, it gives world_land's address R12 and camera_work's
+         * R11, and the flags reads R2 and R1; without it, 40 of 205 words
+         * differ. written as +=, the 9 and the 5 are dealt R13 and R12 where
+         * US has R11 and R13 (0x8c05223a), and 32 of 205 words differ */
+        if (0) {
+            entry->blocks = entry->blocks + count;
+        }
+        if (entry->flags & LAND_DRAWN) {
+            if (!(entry->flags & LAND_FAR)) {
+                reach = clip + entry->radius;
+                dx = x - entry->center.x;
+                dy = y - entry->center.y;
+                dz = z - entry->center.z;
+                reach *= reach;
+                distance = (dx * dx) + (dy * dy) + (dz * dz);
+                /* @hack spelling: an empty then-arm, which puts the BF to the
+                 * entry's store in world_drawn ahead of the BRA to the next
+                 * entry (0x8c0521fc, 0x8c0521fe); as if (distance > reach)
+                 * continue, the two swap and 2 of 205 words differ */
+                if (distance <= reach) {
+                } else {
+                    continue;
+                }
+            } else {
+                reach = _nj_far_clip_ + entry->radius;
+                dx = x - entry->center.x;
+                dy = y - entry->center.y;
+                dz = z - entry->center.z;
+                reach *= reach;
+                distance = (dx * dx) + (dy * dy) + (dz * dz);
+                if (distance > reach) {
+                    continue;
+                }
+            }
+            world_drawn[count++] = entry;
+            if (count >= DRAWN) {
+                world_drawn_count = count;
+                return;
+            }
+        }
+    }
+    world_drawn_count = count;
+}
+#endif
 
 void world_set_land_material(Float gray)
 {
@@ -947,15 +1087,32 @@ void world_collect_near_players(void)
                  * of the player's pos; as pos->x, ->y and ->z, 203 of 374
                  * words differ */
                 coord = &pos->x;
+#if REGION <= REGION_JAPAN
                 /* @hack spelling: dx in two statements keeps dy in FR5 and dz
                  * in FR6. in one, dy and dz trade registers and 8 of 374 words
                  * differ */
                 dx = *coord++;
                 dx -= cx;
                 dy = *coord++ - cy;
+#else
+                /* @hack spelling: dx and dy in two statements each keeps dy in
+                 * FR5 and dz in FR6. with dy in one, 8 of 451 words
+                 * differ */
+                dx = *coord++;
+                dx -= cx;
+                dy = *coord++;
+                dy -= cy;
+#endif
                 dz = *coord - cz;
                 distance = (dx * dx) + (dy * dy) + (dz * dz);
                 reach = object->model->r + radius;
+#if REGION > REGION_JAPAN
+                /* @hack redundant: reach stored to itself, which SHC counts as
+                 * more uses of it in the loop; without it, 18 of 451
+                 * words differ */
+                /* NOLINTNEXTLINE(clang-diagnostic-self-assign) */
+                reach = reach;
+#endif
                 reach *= reach;
                 if (distance < reach) {
                     *near_added = *added;
@@ -1046,6 +1203,7 @@ added_done:
             }
         }
     }
+#if REGION <= REGION_JAPAN
     /* @hack redundant: a call of njSqrt that never runs, which SHC counts as
      * one more use of its address, and which keeps out in R14, world_count's
      * address in R13, cy in FR10 and cz in FR9; without it, 23 of 374 words
@@ -1053,6 +1211,17 @@ added_done:
     if (0) {
         njSqrt(0.0F);
     }
+#else
+    /* @hack redundant: a call of njSqrt that never runs, which SHC counts as
+     * one more use of its address and of SECOND_RADIUS. it keeps out in R14,
+     * world_count's address in R13, cy in FR10 and cz in FR9, and loads
+     * SECOND_RADIUS after NEAR_ADDED ahead of the added loop (MOVA at
+     * 0x8c0525b6); without it, 37 of 451 words differ, and with 0.0F
+     * for SECOND_RADIUS, 31 */
+    if (0) {
+        njSqrt(SECOND_RADIUS);
+    }
+#endif
 }
 
 void world_disable_land(void)
@@ -1343,6 +1512,18 @@ void world_collect_all(void)
             if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }
+#if REGION > REGION_JAPAN
+            /* @hack redundant: a never-run step and an empty loop leave no
+             * register of the flags test in use and take one jump temp, so
+             * the copy's second temp is R3 (0x8c052ed4 to 0x8c052ef0);
+             * without either, 34 of 130 words differ */
+            if (0U) {
+                near_land++;
+            }
+            /* @hack redundant: the empty loop the tag above names */
+            while (0) {
+            }
+#endif
             *near_land = *entry;
             near_land++;
             world_near_land_count += 1;

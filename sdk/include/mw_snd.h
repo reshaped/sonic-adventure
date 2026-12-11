@@ -37,7 +37,11 @@ int mwSndClosePort(MwSnd *snd);
 int mwSndSetHdInfo(MwSnd *snd);
 /* play the rings at freq Hz as samples of bps bits: 4 for ADPCM, or 8 or 16 for
  * PCM. bps must be one of those. freq must be a rate sdgFreqTable lists */
+#if REGION <= REGION_JAPAN
 int mwSndPlay(MwSnd *snd, int bps, Uint16 freq);
+#else
+int mwSndPlay(MwSnd *snd, int bps, int freq);
+#endif
 int mwSndStop(MwSnd *snd);
 int mwSndStopAll(void);
 /* mwSndGetSfreq and mwSndGetBitPerSmpl store 0 and return 0, without reading
@@ -57,6 +61,7 @@ int mwSndGetPan(MwSnd *snd, Sint8 ch, int *pan);
  * failed read of the position, it stores a value computed from a position the
  * driver left unwritten */
 int mwSndGetPlayPos(MwSnd *snd, Sint8 ch, int *pos);
+#if REGION <= REGION_JAPAN
 /* set both channels' volume from vol. it sends 127 for a vol of 0 or below,
  * and -127 for 255 or above. between, it sends -(vol * 10 / 18), no lower than
  * -127. an error on channel 0 returns before channel 1 is set */
@@ -66,6 +71,20 @@ int mwSndSetDrctLev(MwSnd *snd, Sint8 lev);
  * of 0 or below, and 127 for 15 or above. between, it sends
  * (2 * lev - 15) * 127 / 15, which is negative below 8 */
 int mwSndSetFx(MwSnd *snd, Sint8 ch, Sint8 lev);
+#else
+/* set the volume of the channels played from vol, in tenths of a decibel. it
+ * sends -127 for a vol of -999 or below, and 127 for 0 or above. between, it
+ * sends (128 - vol * 255) / -999 * 10 / 18, no lower than -127. an error on a
+ * channel returns before the next is set, and with no channel played the
+ * result is unset */
+int mwSndSetVol(MwSnd *snd, int vol);
+int mwSndSetDrctLev(MwSnd *snd, Sint8 lev);
+/* send each channel played to effect input ch, where ch isn't the input the
+ * last call sent, and set their effect level from lev, in decibels. it sends
+ * -127 for a lev below -42, and 127 for 0 or above. between, it sends
+ * lev * 2 + lev / 2 */
+int mwSndSetFx(MwSnd *snd, int ch, int lev);
+#endif
 /* set channel ch's pan, -15 through 15, scaled to -127 through 127. a pan
  * outside -15 through 15 isn't clamped, and wraps as the Sint8 it is sent as */
 int mwSndSetPan(MwSnd *snd, Sint8 ch, int pan);
@@ -79,12 +98,18 @@ int mwSndSetFilter(MwSnd *snd, Sint16 coff, Sint16 q);
 int mwSndSetTrnsMode(MwSnd *snd, Sint32 mode);
 /* flush all queued host commands; snd and sw are ignored */
 int mwSndFlushCmd(MwSnd *snd, Sint32 sw);
+#if REGION <= REGION_JAPAN
 /* transfer size bytes at src through channel ch's memory block to sound memory
  * offset dst, and return the driver's error. src must stay valid until
  * mwSndGetMblkStat stores SDE_MEMBLK_STAT_TRANSFER_FINISHED. a size below 32
  * switches every memory block's transfers to the CPU. the call reports that
  * size as an error, but it still makes the transfer and returns the driver's
  * error */
+#else
+/* transfer size bytes at src through channel ch's memory block to sound memory
+ * offset dst, and return the driver's error. src must stay valid until
+ * mwSndGetMblkStat stores SDE_MEMBLK_STAT_TRANSFER_FINISHED */
+#endif
 int mwSndTrns(MwSnd *snd, Sint8 ch, int dst, void *src, int size);
 /* store channel ch's memory block state in *stat, and return the driver's
  * error. after a failed read, it stores a state the driver left unwritten */
@@ -98,4 +123,31 @@ int mwSndGetFx(MwSnd *snd, int *ch, int *lev);
 int mwSndGetFilter(MwSnd *snd, int *coff, int *q);
 /* do nothing, and return 0 */
 int mwSndGetHdPrm(void *obj, Sint32 arg1, Sint16 arg2);
+#if REGION > REGION_JAPAN
+/* US 1.005's driver adds the calls below. mwSndTrnsEx copies the 32 bytes at
+ * src through channel ch's second memory block, as mwSndTrns does, and
+ * mwSndGetMblkStatEx reads that block's state */
+int mwSndTrnsEx(MwSnd *snd, Sint8 ch, int dst, void *src);
+int mwSndGetMblkStatEx(MwSnd *snd, Sint8 ch, SDE_MEMBLK_STAT *stat);
+/* do nothing */
+void mwSndSetupDsound(void *dsound);
+/* rotate each played channel's ring, through the 0x200-byte work buffer
+ * wkbuf, to start at byte rdbyte, rounded up to the next 0x100-byte block.
+ * the ring's place is the one mwSndGetBufInfo last read. nbyte is ignored */
+void mwSndAdjustBuf(MwSnd *snd, Sint32 rdbyte, void *wkbuf, Sint32 nbyte);
+/* the same, rounded down, for a rotation of at least one block; it returns
+ * the rounded nbyte, or 0 */
+Sint32 mwSndAdjustBufDscrd(MwSnd *snd, Sint32 nbyte, void *wkbuf);
+/* after a rotation: take the rounding, in samples, off *ndata (mwSndAdjustPos)
+ * or add it (mwSndAdjustPosEx). then store *ndata within the ring in *wrpos,
+ * and 0 in *rdpos */
+void mwSndAdjustPos(MwSnd *snd, Sint32 *wrpos, Sint32 *rdpos, Sint32 *ndata);
+void mwSndAdjustPosEx(MwSnd *snd, Sint32 *wrpos, Sint32 *rdpos, Sint32 *ndata);
+/* store in *flshpos nflsh + ndata samples within the ring. the two are the
+ * same */
+void mwSndAdjustFlshPos(MwSnd *snd, Sint32 nflsh, Sint32 ndata,
+                        Sint32 *flshpos);
+void mwSndAdjustFlshPosEx(MwSnd *snd, Sint32 nflsh, Sint32 ndata,
+                          Sint32 *flshpos);
+#endif
 #endif

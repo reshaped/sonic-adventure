@@ -6,6 +6,7 @@
 #include "advertise/trial.h"
 #include "advertise/voice_save.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 28
 #define TEXT_2_LENGTH 10
 #define TEXT_3_LENGTH 28
@@ -33,6 +34,36 @@
 #define TEXT_25_LENGTH 16
 #define TEXT_26_LENGTH 16
 #define TEXT_27_LENGTH 16
+#else
+#define TEXT_1_LENGTH 29
+#define TEXT_2_LENGTH 14
+#define TEXT_3_LENGTH 29
+#define TEXT_4_LENGTH 14
+#define TEXT_5_LENGTH 32
+#define TEXT_6_LENGTH 14
+#define TEXT_7_LENGTH 27
+#define TEXT_8_LENGTH 14
+#define TEXT_9_LENGTH 29
+#define TEXT_10_LENGTH 14
+#define TEXT_11_LENGTH 27
+#define TEXT_12_LENGTH 14
+#define TEXT_13_LENGTH 32
+#define TEXT_14_LENGTH 14
+#define TEXT_15_LENGTH 29
+#define TEXT_16_LENGTH 14
+#define TEXT_17_LENGTH 27
+#define TEXT_18_LENGTH 14
+#define TEXT_19_LENGTH 16
+#define TEXT_20_LENGTH 12
+#define TEXT_21_LENGTH 12
+#define TEXT_22_LENGTH 12
+#define TEXT_23_LENGTH 12
+#define TEXT_24_LENGTH 12
+#define TEXT_25_LENGTH 12
+#define TEXT_26_LENGTH 12
+#define TEXT_27_LENGTH 12
+#define TEXT_28_LENGTH 12
+#endif
 #include "advertise/voice_save/text.inc"
 
 #define VOICE_SAVES 9
@@ -189,6 +220,7 @@ static Uint8 *voice_palettes[] = {
 /* the nine voice files. the card comments of each of the first eight name one
  * character's voices: Sonic's, Tails', Knuckles', Amy's, E-102's, Big's,
  * Eggman's and Tikal's. SONICADV_V09's name all eight */
+#if REGION <= REGION_JAPAN
 static const struct voice_save voice_saves[VOICE_SAVES] = {
     {"SONICADV_V01", TEXT_1, TEXT_2, TEXT_19, &voice_icons[0],
      &voice_palettes[0], 2},
@@ -209,6 +241,23 @@ static const struct voice_save voice_saves[VOICE_SAVES] = {
     {"SONICADV_V09", TEXT_17, TEXT_18, TEXT_27, &voice_icons[15],
      &voice_palettes[15], 2},
 };
+#else
+static const struct voice_save voice_saves[VOICE_SAVES] = {
+    {TEXT_20, TEXT_1, TEXT_2, TEXT_19, &voice_icons[0], &voice_palettes[0], 2},
+    {TEXT_21, TEXT_3, TEXT_4, TEXT_19, &voice_icons[2], &voice_palettes[2], 2},
+    {TEXT_22, TEXT_5, TEXT_6, TEXT_19, &voice_icons[4], &voice_palettes[4], 2},
+    {TEXT_23, TEXT_7, TEXT_8, TEXT_19, &voice_icons[6], &voice_palettes[6], 2},
+    {TEXT_24, TEXT_9, TEXT_10, TEXT_19, &voice_icons[8], &voice_palettes[8], 2},
+    {TEXT_25, TEXT_11, TEXT_12, TEXT_19, &voice_icons[10], &voice_palettes[10],
+     2},
+    {TEXT_26, TEXT_13, TEXT_14, TEXT_19, &voice_icons[12], &voice_palettes[12],
+     2},
+    {TEXT_27, TEXT_15, TEXT_16, TEXT_19, &voice_icons[14], &voice_palettes[14],
+     1},
+    {TEXT_28, TEXT_17, TEXT_18, TEXT_19, &voice_icons[15], &voice_palettes[15],
+     2},
+};
+#endif
 
 /* the file image buMakeBackupFileImage builds, and the icons and palettes its
  * header points to, rebuilt for each file */

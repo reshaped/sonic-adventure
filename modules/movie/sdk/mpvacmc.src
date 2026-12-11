@@ -6,18 +6,31 @@
         .SECTION    PSGSFD00,CODE,ALIGN=4
 
 ; void MPVACMC_OutputIntra6blk(Sint16 *blocks, Uint8 *write,
+        .AIF        \&REGION LE \&REGION_JAPAN
 ;                              struct mpv_out_block *out, const Uint8 *clip)
 ; clip the six blocks of 64 values at blocks to bytes: a value v becomes
 ; clip[v]. block i goes to out[i].start, as 8 rows of 8 bytes out[i].pitch
 ; apart. its rows then go on to write, 64 bytes a block and 384 in all. the
 ; rows and write must be 8-byte aligned. the six out[i].start may be one
+        .AELSE
+;                              struct mpv_out *out, const Uint8 *clip)
+; clip the six blocks of 64 values at blocks to bytes: a value v becomes
+; clip[v], or clip[v - 16] in the last out->sub_at blocks (none when sub_at
+; is outside 1 to 6). block i goes to out->blk[i].start, as 8 rows of 8 bytes
+; out->blk[i].pitch apart. its rows then go on to write, 64 bytes a block and 384 in all. the
+; rows and write must be 8-byte aligned. the six out->blk[i].start may be one
+        .AENDI
 ; address, as mpvcmc_InitMcOiTa sets them, since each block goes on to write
 ; before the next is clipped. a PREF follows each 32 bytes written to write. at
 ; a store queue address, the PREF sends the queue to memory. where a row starts
 ; a 32-byte line, MOVCA.L allocates the line in the cache without reading
 ; memory. on a cache miss, the rest of that line is then undefined until
 ; written
+        .AIF        \&REGION LE \&REGION_JAPAN
 ; @asm opcode: movca, MOVCA.L R0,@R12 at 0x8ceb1cb0 allocates a row's line
+        .AELSE
+; @asm opcode: movca, MOVCA.L R0,@R12 at 0x8ceb1c3a allocates a row's line
+        .AENDI
 ; without reading it
 _MPVACMC_OutputIntra6blk:
         MOV.L       R14,@-R15
@@ -25,6 +38,7 @@ _MPVACMC_OutputIntra6blk:
         MOV.L       R13,@-R15
         MOV         #6,R7
         MOV.L       R12,@-R15
+        .AIF        \&REGION LE \&REGION_JAPAN
         MOV.L       R11,@-R15
         MOV         #31,R11
         FSCHG                               ; FMOV moves pairs to the next FSCHG
@@ -33,6 +47,22 @@ _MPVACMC_OutputIntra6blk:
         MOV.L       @R6+,R13
         MOV         #8,R3
         MOV         R12,R14
+        .AELSE
+        FSCHG                               ; FMOV moves pairs to the next FSCHG
+        MOV.L       R11,@-R15
+        MOV         #31,R11
+        MOV.L       R10,@-R15
+        MOV.L       @R6+,R10                ; out->sub_at
+?block:
+        MOV.L       @R6+,R12
+        CMP/EQ      R7,R10
+        MOV.L       @R6+,R13
+        BF          ?rows
+        ADD         #-16,R0                 ; the last sub_at blocks take 16 off
+?rows:
+        MOV         R12,R14
+        MOV         #8,R3
+        .AENDI
 ?row:
         MOV.W       @R4+,R1
         TST         R11,R12
@@ -109,6 +139,9 @@ _MPVACMC_OutputIntra6blk:
         PREF        @R5
         BF/S        ?block
         ADD         #8,R5
+        .AIF        \&REGION GT \&REGION_JAPAN
+        MOV.L       @R15+,R10
+        .AENDI
         MOV.L       @R15+,R11
         MOV.L       @R15+,R12
         FSCHG

@@ -24,7 +24,13 @@ static const int music_tracks[] = {
     MUSIC_TITLE2, MUSIC_TITLE, MUSIC_OPTION, MUSIC_CHARACTR, MUSIC_TRIAL,
 };
 /* the voice of each wheel story, as enum wheel_story numbers them */
+#if REGION <= REGION_JAPAN
 static const int voice_numbers[] = {719, 677, 660, 594, 612, 639, 403};
+#else
+static const int voice_numbers[7] = {
+#include "advertise/sound/voice_numbers.inc"
+};
+#endif
 /* summary_voices[file][line] is the voice of each summary_line, for each voice
  * file menu_state.summary numbers. row 0 is for no voice file */
 static const int summary_voices[9][SUMMARY_LINES] = {

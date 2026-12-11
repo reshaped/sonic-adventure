@@ -1,6 +1,12 @@
+#if REGION <= REGION_JAPAN
 /* the rising door: O SW DOOR X. it rises while player 0 stands at its
  * front, and sinks once the player leaves. until it first rises, its front
  * turns to the side player 0 comes from */
+#else
+/* the rising door: O SW DOOR X. it rises while player 0 stands at its
+ * front, and sinks once the player leaves. its front no longer turns to the
+ * side player 0 comes from, as Japan's did */
+#endif
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <stdlib.h>
@@ -22,7 +28,11 @@ extern NJS_OBJECT sw_door_x_object;
 struct sw_door_x_vars {
     Float lift; /* how far the door has risen */
     Float shake; /* its offset along its z axis this step, as it shakes */
+#if REGION <= REGION_JAPAN
     Bool opened; /* TRUE once it has started to rise */
+#else
+    Bool opened; /* TRUE once it has started to rise. nothing reads it */
+#endif
 };
 
 #define VARS(work) ((struct sw_door_x_vars *)&(work)->vars)
@@ -127,6 +137,7 @@ static void sw_door_x_run(struct task *task)
                 dx = speed.x - work->pos.x;
                 dz = speed.z - work->pos.z;
                 ahead = (dx * FRONT_X(work)) + (dz * FRONT_Z(work));
+#if REGION <= REGION_JAPAN
                 if (ahead > 0.0F) {
                     work->mode = DOOR_RISE;
                     TASK_TIMER(work) = 0;
@@ -137,6 +148,15 @@ static void sw_door_x_run(struct task *task)
                     FRONT_X(work) *= -1.0F;
                     FRONT_Z(work) *= -1.0F;
                 }
+#else
+                if (ahead > 0.0F) {
+                    work->mode = DOOR_RISE;
+                    TASK_TIMER(work) = 0;
+                    VARS(work)->lift = 0.0F;
+                    VARS(work)->opened = TRUE;
+                    sound_play_held(SE_DOOR, (int)work, 1, 0);
+                }
+#endif
             }
             break;
         case DOOR_RISE:

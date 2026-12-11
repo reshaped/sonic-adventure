@@ -20,6 +20,7 @@ SYE_G2_ERR syG2SysInit(void *prm_ptr)
     memset(sygG2WrkPtr, 0, sizeof(struct g2_work));
     sygG2WrkPtr->registers = G2_DMA_REGISTERS;
     sygG2WrkPtr->mask_interrupts = true;
+#if REGION <= REGION_JAPAN
     sygG2WrkPtr->unk_e8 = 0;
     for (i = 0; i < G2_DMA_CHANNELS; i++) {
         syG2DmaReset(&sygG2WrkPtr->channels[i]);
@@ -27,6 +28,27 @@ SYE_G2_ERR syG2SysInit(void *prm_ptr)
         sygG2WrkPtr->unk_10c[i] = 0;
         sygG2WrkPtr->end_counts[i] = 0;
     }
+#else
+    sygG2WrkPtr->unk_d8 = 0;
+    for (i = 0; i < G2_DMA_CHANNELS; i++) {
+        sygG2WrkPtr->channels[i].type = i;
+        sygG2WrkPtr->channels[i].open = false;
+        sygG2WrkPtr->channels[i].busy = false;
+        sygG2WrkPtr->channels[i].ended = false;
+        sygG2WrkPtr->channels[i].g2_address = 0;
+        sygG2WrkPtr->channels[i].root_bus_address = 0;
+        sygG2WrkPtr->channels[i].length = 0;
+        sygG2WrkPtr->channels[i].direction = 0;
+        sygG2WrkPtr->channels[i].flags = 0;
+        sygG2WrkPtr->channels[i].unk_18 = 3;
+        sygG2WrkPtr->channels[i].callback = NULL;
+        sygG2WrkPtr->channels[i].callback_arg = NULL;
+        syG2DmaReset(&sygG2WrkPtr->channels[i]);
+        sygG2WrkPtr->trigger_counts[i] = 0;
+        sygG2WrkPtr->unk_fc[i] = 0;
+        sygG2WrkPtr->end_counts[i] = 0;
+    }
+#endif
     sygG2WrkPtr->fifo_waits = 0;
     sygG2WrkPtr->aica_fifo_waits = 0;
     syG2DmaSetProtect(MEMORY_FIRST, MEMORY_LAST);

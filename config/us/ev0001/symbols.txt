@@ -1,0 +1,282 @@
+# EV0001.PRS: every name its sources use, by address, but 1ST_READ.BIN's.
+# ADV00.PRS is in the stage slot as the event plays, and the names its
+# sources take from there are here too, as ADV00.PRS spells them where it
+# names them.
+# Names are spelled as in C; the linker's spelling adds a leading underscore.
+#
+0x0caba5c0  dat_0cabaec8
+0x0cac5a28  dat_0cac6330
+0x0cac8174  dat_0cac8a7c
+0x0cadfa58  dat_0cae0360
+0x0cae5e94  dat_0cae679c
+0x0cae95d8  dat_0cae9ee0
+0x0caedfdc  dat_0caee8e4
+0x0caf09b0  dat_0caf12b8
+0x0caf5f48  dat_0caf6850
+0x0cb0a9c0  dat_0cb0b2c8
+0x0cb0b90c  dat_0cb0c214
+0x0cb0ca98  dat_0cb0d3a0
+0x0cb1051c  dat_0cb10e24
+0x0cb1e248  dat_0cb1eb50
+0x0cb20fc0  dat_0cb218c8
+0x0cb2742c  dat_0cb27d34
+0x0cb2c024  ss_people_texlist
+0x0cb80000  ev0001_head
+0x0cb80020  ev0001_script
+0x0cb81580  event_picture_destroy
+0x0cb81584  event_picture_draw
+0x0cb815ee  event_picture_step
+0x0cb81618  event_picture_create
+0x0cb8167a  event_picture_set_color
+0x0cb8168a  event_picture_fade
+0x0cb81694  event_picture_set_depth
+0x0cb8169c  event_picture_set_texture
+0x0cb816a2  event_picture_set_blend
+0x0cb81700  event_picture_set_height
+0x0cb81740  find_slot
+0x0cb81760  event_move
+0x0cb81880  event_move_turn_degrees
+0x0cb81a1c  event_move_turn
+0x0cb81b80  event_follow
+0x0cb81c3c  event_follow_turn
+0x0cb81d42  event_follow_angles
+0x0cb81e40  event_follow_facing
+0x0cb81f68  event_follow_weld0
+0x0cb82012  event_follow_weld1
+0x0cb820e0  event_move_stop
+0x0cb8213e  event_move_stop_all
+0x0cb82188  event_mover_init
+0x0cb821c0  event_mover_step
+0x0cb82962  event_mover_draw
+0x0cb82966  event_mover_destroy
+0x0cb829a0  event_fade_draw
+0x0cb82a54  event_fade_step
+0x0cb82a76  event_fade_destroy
+0x0cb82a7a  event_fade_init
+0x0cb82a88  event_fade_create
+0x0cb82ae2  event_fade_set_speed
+0x0cb82b40  event_fade_set_alpha
+0x0cb82b48  event_fade_set_color
+0x0cb82b58  event_fade_set_depth
+0x0cb82b60  event_sound_destroy
+0x0cb82b70  event_sound_step
+0x0cb82c12  event_sound_hold
+0x0cb82c72  event_sound_move_volume
+0x0cb82c98  event_sound_move_pan
+0x0cb82cbe  event_sound_move_pitch
+0x0cb82d40  event_sound_init
+0x0cb82d68  event_sound_stop_all
+0x0cb82dc6  event_sound_start
+0x0cb82e06  event_sound_stop
+0x0cb82e46  event_sound_fade_volume
+0x0cb82ea0  event_sound_fade_pan
+0x0cb82ecc  event_sound_fade_pitch
+0x0cb82ef8  event_sound_play
+0x0cb82f80  event_floor_destroy
+0x0cb82f98  event_floor_step
+0x0cb82fb4  event_floor_init
+0x0cb83040  event_floor_create
+0x0cb830c0  event_light_destroy
+0x0cb830c6  event_light_draw
+0x0cb830ca  event_light_step
+0x0cb8313c  event_light_create
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:C at +0x0: 0x0cb83018  ev0001_jump_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:C at +0xb8: 0x0cb830d0  ev0001_jumps
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:C at +0xc0: 0x0cb830d8  ev0001_run_keys
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:C at +0x1e8: 0x0cb83200  ev0001_run
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x0: 0x0cb83388  ev0001_patrol_car_points_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0xba0: 0x0cb83f28  ev0001_patrol_car_path_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0xba8: 0x0cb83f30  ev0001_patrol_car_points_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x18e8: 0x0cb84c70  ev0001_patrol_car_path_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x18f0: 0x0cb84c78  ev0001_patrol_car_points_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x2300: 0x0cb85688  ev0001_patrol_car_path_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x2308: 0x0cb85690  ev0001_patrol_car_points_3
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x2ec8: 0x0cb86250  ev0001_patrol_car_path_3
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x2ed0: 0x0cb86258  ev0001_helicopter_points
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x3420: 0x0cb867a8  ev0001_helicopter_path
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x3428: 0x0cb867b0  ev0001_light_points
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38b8: 0x0cb86c40  ev0001_light_path
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38c0: 0x0cb86c48  ev0001_patrol_car_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38c4: 0x0cb86c4c  ev0001_patrol_car_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38c8: 0x0cb86c50  ev0001_patrol_car_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38cc: 0x0cb86c54  ev0001_patrol_car_3
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38d0: 0x0cb86c58  ev0001_helicopter
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38d4: 0x0cb86c5c  ev0001_floor_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38d8: 0x0cb86c60  ev0001_floor_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38dc: 0x0cb86c64  ev0001_picture
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38e0: 0x0cb86c68  ev0001_light
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38e4: 0x0cb86c6c  ev0001_fade
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38e8: 0x0cb86c70  ev0001_person_0
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38ec: 0x0cb86c74  ev0001_person_1
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38f0: 0x0cb86c78  ev0001_person_2
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38f4: 0x0cb86c7c  ev0001_person_3
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38f8: 0x0cb86c80  ev0001_person_4
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x38fc: 0x0cb86c84  ev0001_person_5
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x3900: 0x0cb86c88  ev0001_person_6
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x3904: 0x0cb86c8c  ev0001_person_7
+# retarget: unplaced, the database has no exact address for it (unknown); it lies in events/ev0001/script.c:D at +0x3908: 0x0cb86c90  ev0001_person_8
+0x0cb86f8c  ev0001_textures
+0x0cb86fac  dat_0cb86cb8
+0x0cb883d8  ev0001_sonic_action_0
+0x0cb89afc  ev0001_sonic_action_1
+0x0cb8b0d0  ev0001_sonic_action_2
+0x0cb8dc64  ev0001_sonic_action_3
+0x0cb8dc6c  ev0001_helicopter_textures
+0x0cb8dcfc  ev0001_helicopter_texlist
+0x0cb8dd04  dat_0cb8da10
+0x0cb8dd18  dat_0cb8da24
+0x0cb8dd24  dat_0cb8da30
+0x0cb8dd34  dat_0cb8da40
+0x0cb8dd4c  dat_0cb8da58
+0x0cb8dd7c  dat_0cb8da88
+0x0cb8ddac  dat_0cb8dab8
+0x0cb8ddd4  dat_0cb8dae0
+0x0cb8de08  dat_0cb8db14
+0x0cb8de1c  dat_0cb8db28
+0x0cb8de28  dat_0cb8db34
+0x0cb8de38  dat_0cb8db44
+0x0cb8de50  dat_0cb8db5c
+0x0cb8de80  dat_0cb8db8c
+0x0cb8deb0  dat_0cb8dbbc
+0x0cb8ded8  dat_0cb8dbe4
+0x0cb8df0c  dat_0cb8dc18
+0x0cb8df20  dat_0cb8dc2c
+0x0cb8df38  dat_0cb8dc44
+0x0cb8f654  dat_0cb8dc6c
+0x0cb8df78  dat_0cb8dc84
+0x0cb8dfcc  dat_0cb8dcd8
+0x0cb8e020  dat_0cb8dd2c
+0x0cb8e048  dat_0cb8dd54
+0x0cb8e07c  dat_0cb8dd88
+0x0cb8e090  dat_0cb8dd9c
+0x0cb8e0b4  dat_0cb8ddc0
+0x0cb8e0ec  dat_0cb8ddf8
+0x0cb8e104  dat_0cb8de10
+0x0cb8e170  dat_0cb8de7c
+0x0cb8e1dc  dat_0cb8dee8
+0x0cb8e204  dat_0cb8df10
+0x0cb8e238  dat_0cb8df44
+0x0cb8e274  dat_0cb8df80
+0x0cb8e28c  dat_0cb8df98
+0x0cb8e2aa  dat_0cb8dfb6
+0x0cb8e7ec  dat_0cb8dff4
+0x0cb8e310  dat_0cb8e01c
+0x0cb8e84c  dat_0cb8e054
+0x0cb8e3b0  dat_0cb8e0bc
+0x0cb8e3f8  dat_0cb8e104
+0x0cb8e4dc  dat_0cb8e1e8
+0x0cb8e5c0  dat_0cb8e2cc
+0x0cb8e5e8  dat_0cb8e2f4
+0x0cb8e61c  dat_0cb8e328
+0x0cb8e630  dat_0cb8e33c
+0x0cb8e640  dat_0cb8e34c
+0x0cb8e658  dat_0cb8e364
+0x0cb8e670  dat_0cb8e37c
+0x0cb8e6b8  dat_0cb8e3c4
+0x0cb8e700  dat_0cb8e40c
+0x0cb8e728  dat_0cb8e434
+0x0cb8e75c  dat_0cb8e468
+0x0cb8e784  dat_0cb8e490
+0x0cb8e7a0  dat_0cb8e4ac
+0x0cb8ea58  dat_0cb8e4c0
+0x0cb8e7e4  dat_0cb8e4f0
+0x0cb8e804  dat_0cb8e510
+0x0cb8e834  dat_0cb8e540
+0x0cb8e8c4  dat_0cb8e5d0
+0x0cb8e954  dat_0cb8e660
+0x0cb8e97c  dat_0cb8e688
+0x0cb8e9b0  dat_0cb8e6bc
+0x0cb8e9c4  dat_0cb8e6d0
+0x0cb8eac0  dat_0cb8e7cc
+0x0cb8ec88  dat_0cb8e994
+0x0cb8eca0  dat_0cb8e9ac
+0x0cb8ef88  dat_0cb8ec94
+0x0cb8f270  dat_0cb8ef7c
+0x0cb8f298  dat_0cb8efa4
+0x0cb8f2cc  dat_0cb8efd8
+0x0cb8f330  dat_0cb8f03c
+0x0cb8f3d0  dat_0cb8f0dc
+0x0cb8f408  dat_0cb8f114
+0x0cb8f458  dat_0cb8f164
+0x0cb8f470  dat_0cb8f17c
+0x0cb8f4e8  dat_0cb8f1f4
+0x0cb8f5d8  dat_0cb8f2e4
+0x0cb8f638  dat_0cb8f344
+0x0cb8f6b8  dat_0cb8f3c4
+0x0cb8f778  dat_0cb8f484
+0x0cb8f7f0  dat_0cb8f4fc
+0x0cb8faa8  dat_0cb8f7b4
+0x0cb8fd60  dat_0cb8fa6c
+0x0cb8fd88  dat_0cb8fa94
+0x0cb8fdbc  dat_0cb8fac8
+0x0cb8fdf8  dat_0cb8fb04
+0x0cb8fe16  dat_0cb8fb22
+0x0cb8fe4c  dat_0cb8fb58
+0x0cb8fe6c  dat_0cb8fb78
+0x0cb8fe9c  dat_0cb8fba8
+0x0cb8fefc  dat_0cb8fc08
+0x0cb8ff44  dat_0cb8fc50
+0x0cb900f4  dat_0cb8fe00
+0x0cb902a4  dat_0cb8ffb0
+0x0cb902cc  dat_0cb8ffd8
+0x0cb90300  dat_0cb9000c
+0x0cb90314  dat_0cb90020
+0x0cb90328  dat_0cb90034
+0x0cb90348  dat_0cb90054
+0x0cb90360  dat_0cb9006c
+0x0cb9039c  dat_0cb900a8
+0x0cb903d8  dat_0cb900e4
+0x0cb90400  dat_0cb9010c
+0x0cb90434  dat_0cb90140
+0x0cb90448  dat_0cb90154
+0x0cb9047c  dat_0cb90188
+0x0cb904d4  dat_0cb901e0
+0x0cb904ec  dat_0cb901f8
+0x0cb9057c  dat_0cb90288
+0x0cb9060c  dat_0cb90318
+0x0cb90634  dat_0cb90340
+0x0cb90668  dat_0cb90374
+0x0cb906e0  dat_0cb903ec
+0x0cb90706  dat_0cb90412
+0x0cb90774  dat_0cb90480
+0x0cb907f0  dat_0cb904fc
+0x0cb9080a  dat_0cb90516
+0x0cb90852  dat_0cb9055e
+0x0cb90868  dat_0cb90574
+0x0cb908a8  dat_0cb905b4
+0x0cb90968  dat_0cb90674
+0x0cb90a40  dat_0cb9074c
+0x0cb90a68  dat_0cb90774
+0x0cb90ae8  dat_0cb907f4
+0x0cb90b08  dat_0cb90814
+0x0cb90b98  dat_0cb908a4
+0x0cb90ebc  dat_0cb90bc8
+0x0cb911e0  dat_0cb90eec
+0x0cb91208  dat_0cb90f14
+0x0cb9123c  dat_0cb90f48
+0x0cb912bc  dat_0cb90fc8
+0x0cb9138c  ev0001_helicopter_motion
+0x0cb91398  ev0001_helicopter_action
+0x0cb913a0  ev0001_patrol_car_textures
+0x0cb91448  ev0001_patrol_car_texlist
+0x0cb91450  dat_0cb9115c
+0x0cb93a70  dat_0cb9377c
+0x0cb93ce4  dat_0cb939f0
+0x0cb93d34  ev0001_patrol_car_motion
+0x0cb93d40  ev0001_patrol_car_action
+0x0cb93d48  ev0001_picture_textures
+0x0cb93d54  ev0001_picture_texlist
+0x0cb93d5c  event_picture_texanim
+0x0cb93d70  event_picture_sprite
+0x0cb93d90  event_movers
+0x0cb93db8  event_fade_corners
+0x0cb93dd8  event_sound_count
+0x0cb93ddc  event_sounds
+0x0cb93de0  event_sound_next
+0x0cb93de4  event_floor_materials
+0x0cb93df8  event_floor_meshes
+0x0cb93e00  event_floor_meshsets
+0x0cb93e18  event_floor_points
+0x0cb93e3c  event_floor_normals
+0x0cb93e60  event_floor_model
+0x0cb93e88  event_floor_object

@@ -13,6 +13,12 @@ struct collision_shape chao_collisions[3] = {
 Float animal_part_chances[ANIMAL_KINDS][CHAO_PARTS] = {
 #include "al_main/tables/animal_part_chances.inc"
 };
+#if REGION <= REGION_JAPAN
 Sint16 animal_skill_bonuses[ANIMAL_LION + 1][4] = {
 #include "al_main/tables/animal_skill_bonuses.inc"
 };
+#else
+Sint16 animal_skill_bonuses[ANIMAL_ZOU + 1][4] = {
+#include "al_main/tables/animal_skill_bonuses.inc"
+};
+#endif

@@ -275,10 +275,19 @@ static void elastic_fence_init(struct task *task)
     task->draw = elastic_fence_draw;
     task->step = elastic_fence_step;
     task->destructor = elastic_fence_destroy;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: two discarded reads, of scl.y here and of task's work
+     * below, which put the chain's start in R7 and its end in R6 (0x0c91546c
+     * to 0x0c915486); without either, 7 of 106 words differ */
+    (void)work->scl.y;
+#endif
     elastic_fence_set_kind(work->scl.x, work->scl.y, work);
     NUMBER(work) = (Uint8)work->scl.z;
     work->timer = 2;
     VARS(work)->stretch = 0.0F;
+#if REGION > REGION_JAPAN
+    (void)task->work;
+#endif
     VARS(work)->slide = 0.0F;
     RATE(work) = 0.0F;
     if (!elastic_fence_count++) {
@@ -307,6 +316,7 @@ static void elastic_fence_destroy(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void elastic_fence_step(struct task *task)
 {
     NJS_POINT3 point;
@@ -639,6 +649,281 @@ static void elastic_fence_step(struct task *task)
     HOLDER(work) = player;
     work->timer = timer;
 }
+#else
+static void elastic_fence_step(struct task *task)
+{
+    NJS_POINT3 point;
+    NJS_VECTOR pull;
+    struct task_work *work = task->work;
+    Float stretch = VARS(work)->stretch;
+    Float slide = VARS(work)->slide;
+    Float rate = RATE(work);
+    Sint8 player = HOLDER(work);
+    short timer = work->timer;
+    struct task_work *who = player_work[player];
+    struct player *record = player_get(player);
+    int heading;
+    Float zero;
+    int throw_heading;
+    int off;
+    int i;
+    Angle ang;
+    Float to_post_a;
+    Float to_post_b;
+    Float length;
+    Float scale;
+    Float bounce;
+    Float stiffness;
+
+    /* @hack redundant: a discarded read of task->work, one more use of
+     * task, which gives atan2f's address R9 (0x0c915a50) and the fence
+     * walk's cursors their registers; without it, 44 of 869 words differ */
+    (void)task->work;
+    if (placement_try_leave(task)) {
+        return;
+    }
+    zero = 0.0F;
+    if (placement_editing(task)) {
+        elastic_fence_set_kind(work->scl.x, work->scl.y, work);
+        NUMBER(work) = (Uint8)work->scl.z;
+        work->timer = 0;
+        VARS(work)->stretch = zero;
+        VARS(work)->slide = zero;
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_X),
+                 VARS(work)->kind & FENCE_THROW_SPRING
+                     ? (VARS(work)->kind & FENCE_THROW_EIGHTHS
+                            ? "ReflectMode: BANE45"
+                            : "ReflectMode: BANE")
+                     : "ReflectMode: GOMU");
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_Y),
+                 VARS(work)->kind & FENCE_PULL_STRING ? "Stretchmode: HIMO"
+                                                      : "Stretchmode: GOMU");
+        njPrintC(EDITOR_LABEL_RIGHT(EDITOR_ROW_SCL_Z), "ID:");
+        njPrintD(NJM_LOCATION(22, EDITOR_ROW_SCL_Z), NUMBER(work), 2);
+        elastic_fence_draw(task);
+        return;
+    }
+    elastic_fence_draw(task);
+    /* a hit on the band lets a free band take the nearest player. a band that
+     * holds a player heeds only that player's hits */
+    if ((work->collision->flags & COLLISION_HIT) &&
+        work->collision->own_shape == BAND_SHAPE &&
+        (timer > 1 || work->collision->hit->owner->work == who)) {
+        heading = VARS(work)->heading;
+        if (timer > 1) {
+            player = player_nearest(&work->pos);
+            who = player_work[player];
+            record = player_get(player);
+        }
+        if (elastic_fence_touch(&who->pos, record->consts.radius * TOUCH_SHARE,
+                                &player_motion[player]->speed, &point, &stretch,
+                                &slide, work, &heading)) {
+            timer = 0;
+        }
+        VARS(work)->heading = heading;
+    }
+    if (timer == 0 || stretch > 0.1F || slide > 0.1F) {
+        work->collision->shapes[BAND_SHAPE].center.x =
+            elastic_fence_band.center.x + stretch;
+        work->collision->shapes[BAND_SHAPE].center.z =
+            elastic_fence_band.center.z + slide;
+    }
+    {
+        Float x = work->collision->shapes[BAND_SHAPE].center.x;
+        Float z = work->collision->shapes[BAND_SHAPE].center.z;
+        Float reach = njSqrt((x * x) + (z * z)) + REACH_MARGIN;
+
+        work->collision->radius = reach;
+    }
+    collision_register(work);
+    if (timer > 0) {
+        if (_builtin_fabsf(slide) < 0.1F) {
+            slide = zero;
+        }
+        if (_builtin_fabsf(rate) < 0.1F) {
+            rate = zero;
+        }
+        slide *= 0.92F;
+        rate += -(stretch * 0.5F);
+        rate *= 0.95F;
+        stretch += rate;
+    } else {
+        /* @hack redundant: the stretch tested twice, as the image tests it
+         * (0x0c9163cc to 0x0c9163da); tested once, 52 of 721 words differ */
+        /* NOLINTNEXTLINE(misc-redundant-expression) */
+        if (_builtin_fabsf(stretch) > 0.1F || _builtin_fabsf(stretch) > 0.1F) {
+            /* pull the player toward a point on the side it came from. the
+             * point lies TOUCH_SHARE of the player's radius off the band's
+             * middle at rest */
+            point = elastic_fence_origin;
+            if (stretch < 0.0F) {
+                point.x += record->consts.radius * TOUCH_SHARE;
+            } else {
+                point.x -= record->consts.radius * TOUCH_SHARE;
+            }
+            point.z = slide * zero;
+            /* how much longer than at rest the band is, from each post to
+             * the player */
+            to_post_a = BAND_HALF - slide;
+            to_post_b = -BAND_HALF - slide;
+            /* from here, to_post_b holds the band's extra length */
+            to_post_b = njSqrt((stretch * stretch) + (to_post_a * to_post_a)) +
+                        njSqrt((stretch * stretch) + (to_post_b * to_post_b)) -
+                        BAND_LENGTH;
+            if (VARS(work)->kind & FENCE_PULL_STRING) {
+                stiffness = elastic_fence_string;
+                rate = to_post_b * to_post_b * stiffness;
+            } else {
+                stiffness = elastic_fence_rubber;
+                rate = to_post_b * stiffness;
+            }
+            njPushMatrix(&_unit_matrix_);
+            njTranslateV(NULL, &work->pos);
+            TURN_VIA(njRotateY, work->ang.y, ang);
+            njCalcPoint(NULL, &point, &point);
+            njPopMatrix(1);
+            /* @hack spelling: pull, point less the player's position, through
+             * cursors over the three, for the image's post-increment loads
+             * (0x0c916526 to 0x0c91653a); through the members, the frame takes
+             * 44 bytes, the function runs 32 bytes short and 707 of 721 words
+             * differ */
+            {
+                Float *out = VECTOR_FLOATS(&pull);
+                Float *from = VECTOR_FLOATS(&point);
+                Float *by = VECTOR_FLOATS(&who->pos);
+
+                /* @hack redundant: a never-run second store of by, one more
+                 * use of it, which gives the cursors the image's R4, R5 and
+                 * R6 (0x0c91591c to 0x0c915924); without it, 31 of 869
+                 * words differ */
+                if (0) {
+                    by = VECTOR_FLOATS(&who->pos);
+                }
+                *out++ = *from++ - *by++;
+                *out++ = *from++ - *by++;
+                *out = *from - *by;
+            }
+            pull.y = zero;
+            length = njScalor(&pull);
+            scale = rate / length;
+            /* @hack spelling: pull scaled to length rate through a cursor,
+             * which the image steps by 4 between the products (0x0c91655c to
+             * 0x0c916572); through the members, 186 of 721 words differ */
+            {
+                Float *out = VECTOR_FLOATS(&pull);
+
+                *out++ *= scale;
+                *out++ *= scale;
+                *out = *out * scale;
+            }
+            player_push(player, pull.x, pull.y, pull.z);
+            /* a pull stronger than the player's gravity adds that gravity back
+             * to the player's acceleration */
+            if (rate > record->consts.gravity) {
+                player_motion[player]->accel.y += record->consts.gravity;
+            }
+        }
+        /* a spring band throws the player off once the stretch stops moving
+         * the way it moved last step */
+        if (_builtin_fabsf(stretch) > THROW_STRETCH &&
+            (VARS(work)->kind & FENCE_THROW_SPRING) &&
+            ((RATE(work) < 0.0F && VARS(work)->stretch <= stretch) ||
+             (RATE(work) > 0.0F && VARS(work)->stretch >= stretch))) {
+            point = player_motion[player]->speed;
+            bounce = njScalor(&point);
+            if (bounce > THROW_MIN_SPEED) {
+                bounce = -THROW_BASE - (bounce * THROW_GAIN);
+                if (bounce < -THROW_MAX) {
+                    bounce = -THROW_MAX;
+                }
+                if (VARS(work)->kind & FENCE_THROW_EIGHTHS) {
+                    /* @hack spelling: the kept heading masked through a
+                     * pointer, which the image forms as work + 8 and reads back
+                     * sign-extended (0x0c91668e to 0x0c91669c); through
+                     * VARS(work)->heading, the function runs 2 bytes short
+                     * and 174 of 721 words differ */
+                    Uint16 *kept = &VARS(work)->heading;
+
+                    *kept &= EIGHTH_BITS;
+                    throw_heading = (Sint16)*kept;
+                } else {
+                    throw_heading = VARS(work)->heading;
+                }
+                /* a numbered band throws toward the fence numbered one more. it
+                 * does so only where that fence lies within AIM_SPREAD of the
+                 * throw's heading */
+                if (NUMBER(work)) {
+                    struct task_work **fence;
+                    struct task_work **next;
+                    struct task_work *found;
+
+                    /* @hack spelling: the chain walked by two pointers, next
+                     * for the test and fence for the position, which the image
+                     * keeps in R6 and R4 (0x0c9166b4 to 0x0c9166cc); with
+                     * fence alone, the function runs 32 bytes short and 187
+                     * of 721 words differ */
+                    for (next = elastic_fence_chain,
+                        fence = elastic_fence_chain;
+                         next < &elastic_fence_chain[CHAIN];
+                         fence = fence + 1) {
+                        if ((found = *next++) &&
+                            NUMBER(found) == NUMBER(work) + 1) {
+                            /* @hack spelling: point, the next fence's position
+                             * less the player's, through cursors over the
+                             * three, for the image's post-increment loads
+                             * (0x0c9166d6 to 0x0c9166f0); through the members,
+                             * the frame takes 44 bytes, the function runs 32
+                             * bytes short and 705 of 721 words differ */
+                            {
+                                Float *out = VECTOR_FLOATS(&point);
+                                Float *from = VECTOR_FLOATS(&(*fence)->pos);
+                                Float *by = VECTOR_FLOATS(&who->pos);
+
+                                *out++ = *from++ - *by++;
+                                *out++ = *from++ - *by++;
+                                *out = *from - *by;
+                            }
+                            ang = NJM_DEG_ANG(180) -
+                                  (int)(atan2f(point.z, point.x) *
+                                        ANGLE_PER_RADIAN) -
+                                  work->ang.y;
+                            off = ang - throw_heading;
+                            if ((short)off < AIM_SPREAD &&
+                                (short)off > -AIM_SPREAD) {
+                                throw_heading = ang;
+                            }
+                            break;
+                        }
+                    }
+                }
+                point.x = bounce;
+                point.y = zero;
+                point.z = zero;
+                njPushMatrix(&_unit_matrix_);
+                TURN_VIA(njRotateY, throw_heading + work->ang.y, ang);
+                njCalcVector(NULL, &point, &point);
+                njPopMatrix(1);
+                ang = -(int)(atan2f(point.z, point.x) * ANGLE_PER_RADIAN);
+                player_set_angles(player, 0, ang + NJM_DEG_ANG(90), 0);
+                player_bounce(player, point.x, point.y, point.z);
+            }
+        }
+        rate = stretch - VARS(work)->stretch;
+    }
+    /* work->timer counts the steps since the band last held a player. the timer
+     * is 1 after a step that held one. the band is free while the timer is
+     * above 1. the count stops at 0x7fff rather than wrap */
+    timer = timer + 1;
+    if (timer <= 0) {
+        --timer;
+    }
+    VARS(work)->stretch = stretch;
+    RATE(work) = rate;
+    VARS(work)->slide = slide;
+    HOLDER(work) = player;
+    work->timer = timer;
+}
+#endif
 
 /* @hack spelling: defined after elastic_fence_step, which places it after the
  * step's strings among the constants, at 0x0c919fb0. defined above the step,
@@ -650,6 +935,7 @@ static const NJS_POINT3 elastic_fence_origin = {0.0F, 0.0F, 0.0F};
  * copy of its points. each point moves -stretch / 3 of the way toward its
  * place at full stretch. the middle points also move along the band by the
  * slide */
+#if REGION <= REGION_JAPAN
 static void elastic_fence_draw(struct task *task)
 {
     NJS_POINT3 points[BAND_POINTS];
@@ -741,3 +1027,109 @@ static void elastic_fence_draw(struct task *task)
     }
     njPopMatrix(1);
 }
+#else
+static void elastic_fence_draw(struct task *task)
+{
+    NJS_POINT3 points[BAND_POINTS];
+    struct task_work *work = task->work;
+    NJS_OBJECT *object = &elastic_fence_object;
+    NJS_OBJECT *posts;
+    NJS_POINT3 *kept;
+    NJS_OBJECT *full;
+    Float *from;
+    Float *to;
+    Float *out;
+    Angle ang;
+    Float blend;
+    Float shift;
+    Float x;
+    Float from_y;
+    Float from_z;
+    Float to_x;
+    Float to_y;
+    Float to_z;
+    int i;
+
+    /* @hack redundant: a discarded read of the stretched band's object,
+     * which puts njScale's 1.0 in FR13 and its -1.0 in FR14 (0x0c915ca2);
+     * without it, 6 of 222 words differ */
+    (void)elastic_fence_stretch_action.object;
+    if (frame_step) {
+        return;
+    }
+    if (placement_try_leave(task)) {
+        return;
+    }
+    texture_set_stage();
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN_VIA(njRotateY, work->ang.y - NJM_DEG_ANG(90), ang);
+    njTranslate(NULL, -7.4983958F, 0.0F, 0.0F);
+    posts = object;
+    /* @hack redundant: a never-run copy of the draw, which keeps the loop's
+     * loads in FR8, FR10 and FR11 (0x0c915ce2 to 0x0c915cfc); without it, 8
+     * of 222 words differ */
+    if (0) {
+        draw_model(posts->model);
+    }
+    draw_model(posts->model);
+    object = object->child;
+    if (VARS(work)->stretch == 0.0F && VARS(work)->slide == 0.0F) {
+        njTranslate(NULL, 0.0F, 0.0F, 0.0F);
+        njScale(NULL, BAND_SCALE, 1.0F, -1.0F);
+        draw_model(object->model);
+    } else {
+        full = elastic_fence_stretch_action.object;
+        /* @hack spelling: cursors over the band's points, its points at full
+         * stretch and the stack copy, for the image's post-increment loads in
+         * one loop (0x0c916976 to 0x0c9169b8); through the members, the
+         * function runs 452 bytes long and 163 of 167 words differ */
+        from = (Float *)(kept = object->model->points);
+        to = (Float *)full->model->points;
+        out = (Float *)&points;
+        object->model->points = points;
+        blend = -(VARS(work)->stretch * THIRD);
+        shift = VARS(work)->slide * (1.0F / BAND_SCALE);
+        for (i = 0; i < BAND_POINTS; ++i) {
+            x = *from;
+            /* @hack redundant: a test of out that never runs, which keeps the
+             * loads of from and to in their US registers (0x0c915ce2 to
+             * 0x0c915cf2); without it, 19 of 222 words differ */
+            if (0) {
+                if (out) {
+                }
+            }
+            from++;
+            from_y = *from;
+            from++;
+            from_z = *from;
+            from++;
+            to_x = *to;
+            to++;
+            to_y = *to;
+            to++;
+            to_z = *to;
+            to++;
+            x = x + ((to_x - x) * blend);
+            to_y = from_y + ((to_y - from_y) * blend);
+            to_z = from_z + ((to_z - from_z) * blend);
+            if (x >= MIDDLE_LOW && x <= MIDDLE_HIGH) {
+                x += shift;
+            }
+            /* @hack redundant: an empty block that never runs, which leaves
+             * njScale's address in R2 after the loop (0x0c915d2c to
+             * 0x0c915d40); without it, 5 of 222 words differ */
+            if (0) {
+            }
+            *out = x;
+            *++out = to_y;
+            *++out = to_z;
+            out++;
+        }
+        njScale(NULL, BAND_SCALE, 1.0F, -1.0F);
+        draw_model(object->model);
+        object->model->points = kept;
+    }
+    njPopMatrix(1);
+}
+#endif

@@ -27,9 +27,16 @@ extern NJS_OBJECT monorail_rear_object;
 extern NJS_OBJECT monorail_rear_solid_object;
 extern NJS_OBJECT monorail_rear_inside_object;
 
+#if REGION <= REGION_JAPAN
 /* the distance along the route at which the train stops, and how far short of
  * the stop it starts to slow */
 #define STOP_DISTANCE 480.0F
+#else
+/* the distance along each route at which the train stops, and how far short of
+ * the stop it starts to slow */
+#define STOP_DISTANCE 480.0F
+#define STOP_DISTANCE_1 1400.0F
+#endif
 #define SLOW_DISTANCE 200.0F
 /* the rear car's offset along the route from the front's */
 #define REAR_OFFSET (-84.0F)
@@ -258,7 +265,11 @@ void egg_carrier_monorail_step(struct task *task)
                 break;
             case 1:
                 train = monorail_alloc(task, &monorail_route_1);
+#if REGION <= REGION_JAPAN
                 train->stop = STOP_DISTANCE;
+#else
+                train->stop = STOP_DISTANCE_1;
+#endif
                 /* @hack redundant: a test of entrance 2 whose branches both
                  * wait, which keeps the image's call of stage_get_entrance and
                  * its CMP/EQ #2 (0x0c92adc6, 0x0c92adcc); without it,
@@ -476,7 +487,11 @@ static void monorail_measure(struct task *task)
 {
     struct monorail *train = MONORAIL(task);
     NJS_MOTION *route = train->route;
+#if REGION <= REGION_JAPAN
     int count = route->nbFrame - 1;
+#else
+    int count = route->nbFrame;
+#endif
     NJS_OBJECT *object = &marker_object;
     Float length = 0.0F;
     Float *lengths;
@@ -484,6 +499,9 @@ static void monorail_measure(struct task *task)
     Float step;
     int i;
 
+#if REGION > REGION_JAPAN
+    count--;
+#endif
     lengths = heap_calloc(count, sizeof(Float));
     train->lengths = lengths;
     train->count = count;
@@ -648,10 +666,18 @@ static void monorail_car_destroy(struct task *task)
     task_destroy_children(task);
 }
 
+#if REGION > REGION_JAPAN
+/* draw the car, except while the train waits off the route for a call */
+#endif
 static void monorail_car_draw(struct task *task)
 {
     struct task_work *work = task->work;
 
+#if REGION > REGION_JAPAN
+    if (task->parent->work->mode == MONORAIL_WAIT) {
+        return;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);

@@ -119,7 +119,9 @@ void swatter_step(struct task *task)
     struct task_work *work = task->work;
     struct task_motion *motion = task->motion;
     NJS_POINT3 center;
+#if REGION <= REGION_JAPAN
     Angle ang;
+#endif
 
     work->ang.x = 0;
     work->ang.z = 0;
@@ -137,8 +139,13 @@ void swatter_step(struct task *task)
         work->collision->shapes->ang.z = (Angle)VARS(work)->tilt;
         njPushMatrix(NULL);
         njUnitMatrix(NULL);
+#if REGION <= REGION_JAPAN
         TURN_VIA(njRotateY, work->collision->shapes->ang.y, ang);
         TURN_VIA(njRotateZ, work->collision->shapes->ang.z, ang);
+#else
+        TURN(njRotateY, work->collision->shapes->ang.y);
+        TURN(njRotateZ, work->collision->shapes->ang.z);
+#endif
         njCalcPoint(NULL, &motion->speed, &center);
         njPopMatrix(1);
         work->collision->shapes->center = center;
@@ -234,8 +241,13 @@ static void swatter_run(struct task *task)
         work->collision->shapes->ang.z = (Angle)VARS(work)->tilt;
         njPushMatrix(NULL);
         njUnitMatrix(NULL);
+#if REGION <= REGION_JAPAN
         TURN_VIA(njRotateY, work->collision->shapes->ang.y, ang);
         TURN_VIA(njRotateZ, work->collision->shapes->ang.z, ang);
+#else
+        TURN(njRotateY, work->collision->shapes->ang.y);
+        TURN(njRotateZ, work->collision->shapes->ang.z);
+#endif
         njCalcPoint(NULL, &motion->speed, &center);
         njPopMatrix(1);
         work->collision->shapes->center = center;

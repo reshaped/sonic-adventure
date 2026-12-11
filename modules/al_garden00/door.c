@@ -1,16 +1,24 @@
+#if REGION <= REGION_JAPAN
 /* O AR_DOOR, the garden's folding door, and the copy of the garden's flags */
+#else
+/* O AR_DOOR, the garden's folding door */
+#endif
 #include <mathf.h>
 #include <ninja.h>
 #include <sg_xpt.h>
 
 #include "al_garden00/door.h"
 #include "al_garden00/textures.h"
+#if REGION <= REGION_JAPAN
 #include "chao/chao.h"
+#endif
 #include "collision/collision.h"
 #include "debug/editor.h"
 #include "draw/draw.h"
 #include "object/placement.h"
+#if REGION <= REGION_JAPAN
 #include "progress/progress.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -26,11 +34,13 @@ extern NJS_ACTION garden_door_action[]; /* the panels folding open */
 
 #define POSTS_RADIUS 35.0F
 
+#if REGION <= REGION_JAPAN
 /* how many of event_flags, from the first, are the garden's, and the
  * offset of their copy in chao_get_file_data's bytes */
 #define GARDEN_FLAGS 10
 #define GARDEN_FLAGS_AT 0x100
 
+#endif
 struct garden_door_vars {
     Float frame; /* garden_door_action's frame: 0 shut, its last open */
 };
@@ -215,6 +225,7 @@ static void garden_door_posts_step(struct task *task)
     collision_register(task->work);
 }
 
+#if REGION <= REGION_JAPAN
 void garden_flags_clear(void)
 {
     Uint8 *data = chao_get_file_data();
@@ -258,3 +269,5 @@ void garden_flags_save(void)
         *saved = event_flags[i];
     }
 }
+
+#endif

@@ -334,6 +334,7 @@ static void column_step(struct task *task)
         task_kill(task);
         break;
     }
+#if REGION <= REGION_JAPAN
     for (i = 0; i < 2; i++) {
         part = &column->parts[i];
         switch (part->mode) {
@@ -375,6 +376,40 @@ static void column_step(struct task *task)
         growth.z = PART_SINK;
         work->mode = COLUMN_END;
     }
+#else
+    for (i = 0; i < 2; i++) {
+        part = &column->parts[i];
+        switch (part->mode) {
+        case PART_WAIT:
+        case PART_DONE:
+            break;
+        case PART_RISE_UP:
+            /* @hack spelling: the height stepped in the test, which compares
+             * the sum in FR2 and stores it in the slot of the test's branch
+             * (BT/S at 0x0c90608a); stepped ahead of it, SHC copies the sum
+             * to FR3 to compare it, column_step runs 2 bytes long and 84 of
+             * 248 words differ */
+            if ((part->height += part->speed) < 1.0F) {
+                break;
+            }
+            part->speed *= PART_SINK;
+            part->height = 1.0F;
+            part->mode = PART_SINK_BACK;
+            break;
+        case PART_SINK_BACK:
+            part->height -= part->speed;
+            if (part->height <= 0.0F) {
+                part->height = 0.0F;
+                part->mode = PART_DONE;
+                /* ripple_create reads only x and z */
+                growth.x = RIPPLE_GROWTH;
+                growth.z = RIPPLE_FADE;
+                ripple_create(&work->pos, &growth, RIPPLE_SIZE);
+            }
+            break;
+        }
+    }
+#endif
     shape = work->collision->shapes;
     shape->center.y = column->parts[0].height * COLUMN_HEIGHT;
     shape->size_y = column->parts[0].height * COLUMN_HEIGHT;
@@ -423,6 +458,7 @@ int chaos4_player_flying(void)
 
 /* on a frame's first step, draw each part that has height, scaled up by
  * it, and darker as it sinks */
+#if REGION <= REGION_JAPAN
 static void column_draw(struct task *task)
 {
     struct task_work *work = task->work;
@@ -474,6 +510,60 @@ static void column_draw(struct task *task)
         }
     }
 }
+#else
+static void column_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct column *column = task->extra;
+    struct column_part *part;
+    Float shade;
+    int i;
+
+    if (frame_step == 0) {
+        njSetTexture(&column_texlist);
+        for (i = 0; i <= 1; i++) {
+            part = &column->parts[i];
+            /* @hack spelling: the height tested through column->parts[i],
+             * not part, which reads it through the loop's cursor and copies
+             * the cursor to part in the slot of the test's branch (0x0c905780,
+             * BF/S at 0x0c905786); through part, 5 of 114 words differ */
+            if (column->parts[i].height > 0.0F) {
+#ifdef NONMATCHING
+                /* GCC can't see that every path sets shade: a part's mode
+                 * holds only the four the switch has cases for */
+                shade = RISE_SHADE;
+#endif
+                switch (part->mode) {
+                case PART_WAIT:
+                case PART_RISE_UP:
+                    shade = RISE_SHADE;
+                    break;
+                case PART_SINK_BACK:
+                case PART_DONE:
+                    shade = RISE_SHADE - ((1.0F - part->height) * SINK_DARKEN);
+                    break;
+                }
+                draw_set_material(0.0F, shade, shade, shade);
+                njPushMatrix(NULL);
+                njTranslateV(NULL, &work->pos);
+                /* @hack spelling: the height read through column->parts[i], not
+                 * part, which reads it through a pointer of its own stepped
+                 * by the loop (R12, 0x0c9057d2); through part, column_draw
+                 * runs 6 bytes short and 92 of 114 words differ */
+                njScale(NULL, 1.0F, column->parts[i].height, 1.0F);
+                njDrawObject(column_objects[i]);
+                draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+                njPopMatrix(1);
+            }
+        }
+    }
+    /* @hack redundant: an empty do-while (0), which gives the parts' loop
+     * US's entry, its cursors worked out once from column+12 and copied
+     * (0x0c905762 to 0x0c905772); without it, 19 of 114 words differ */
+    do {
+    } while (0);
+}
+#endif
 
 static void column_destroy(struct task *task)
 {

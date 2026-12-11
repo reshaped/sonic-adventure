@@ -3,8 +3,12 @@
         .SECTION    P,CODE,ALIGN=4
 
 ; int setjmp(jmp_buf env)
+        .AIF        \&REGION LE \&REGION_JAPAN
 ; save at env the registers jmp_buf lists, and return 0. FR3 and FR5 each go
 ; to the other's word
+        .AELSE
+; save at env the registers jmp_buf lists, and return 0
+        .AENDI
 ; @asm open: no inspect rule reads R0 to R3 at its entry
 _setjmp:
         MOV.L       R15,@R4
@@ -48,9 +52,15 @@ _setjmp:
         FMOV.S      FR8,@-R4
         FMOV.S      FR7,@-R4
         FMOV.S      FR6,@-R4
+        .AIF        \&REGION LE \&REGION_JAPAN
         FMOV.S      FR3,@-R4
         FMOV.S      FR4,@-R4
         FMOV.S      FR5,@-R4
+        .AELSE
+        FMOV.S      FR5,@-R4
+        FMOV.S      FR4,@-R4
+        FMOV.S      FR3,@-R4
+        .AENDI
         FMOV.S      FR2,@-R4
         FMOV.S      FR1,@-R4
         FMOV.S      FR0,@-R4

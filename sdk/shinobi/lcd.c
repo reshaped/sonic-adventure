@@ -5,7 +5,13 @@
 #include <sg_xpt.h>
 #include <shinobi.h>
 
+#if REGION <= REGION_JAPAN
 const char pdgLcdBuild[] = "\npdLcd Ver 1.01 Build:Sep 07 1998 11:53:36\n";
+#else
+const char pdgLcdBuild[44] = {
+#include "shinobi/lcd/pdgLcdBuild.inc"
+};
+#endif
 
 /* pdLcdGetDirection's results, indexed by 4 times the connector direction of
  * the controller's socket, plus the connector direction of the device in it */

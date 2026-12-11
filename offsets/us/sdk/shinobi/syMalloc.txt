@@ -1,0 +1,8 @@
+datum  sygMallocBuild  CSG  0x00000000  4
+datum  sygMallocVer  CSG  0x00000004  4
+datum  free_head  BSG  0x00000000  32
+datum  free_last  BSG  0x00000020  4
+datum  heap_base  BSG  0x00000024  4
+datum  heap_size  BSG  0x00000028  4
+datum  heap_first  BSG  0x0000002c  4
+text  TEXT_1  CSG  0x00000008  47

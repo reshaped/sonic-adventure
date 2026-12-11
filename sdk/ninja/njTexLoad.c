@@ -12,13 +12,48 @@ char fileext[1][5] = {
 #include "ninja/njTexLoad/fileext.inc"
 };
 /* NOLINTEND(clang-diagnostic-missing-braces) */
+#if REGION <= REGION_JAPAN
 /* the bytes of a square texture's mipmap levels at 2 bytes a pixel, from its
  * width down to 1 by 1, plus 2. the index is njCreateTextureSurface's level: 0
  * for a width of 1024, and 7 for 8 */
 static Uint32 mipmap_sizes[12] = {
     0x002aaaac, 0x000aaaac, 0x0002aaac, 0x0000aaac, 0x00002aac, 0x00000aac,
     0x000002ac, 0x000000ac, 0x0000002c, 0x0000000c, 0x00000004, 0x00000002};
+#else
+/* the bytes of a square texture's mipmap levels at 2 bytes a pixel, from its
+ * width down to 1 by 1, plus 2. the index is njCreateTextureSurface's level: 0
+ * for a width of 1024, and 7 for 8. njCalcTextureSize.c reads these three
+ * tables too */
+Uint32 _nj_ImageByteSize[12] = {0x002aaaac, 0x000aaaac, 0x0002aaac, 0x0000aaac,
+                                0x00002aac, 0x00000aac, 0x000002ac, 0x000000ac,
+                                0x0000002c, 0x0000000c, 0x00000004, 0x00000002};
+#endif
 
+#if REGION > REGION_JAPAN
+/* the bytes of a small VQ texture's codebook, without and with mipmaps, by
+ * njCreateTextureSurface's level */
+Uint32 _nj_SVQCodeBookSize[8] = {
+#include "ninja/njTexLoad/_nj_SVQCodeBookSize.inc"
+};
+Uint32 _nj_SVQCodeBookSizeMM[8] = {
+#include "ninja/njTexLoad/_nj_SVQCodeBookSizeMM.inc"
+};
+
+/* how njCreateTextureSurface sizes a surface, by its category */
+#define SIZE_TEXELS 0 /* width * height texels of 2 bytes */
+#define SIZE_MIPMAP 1
+#define SIZE_VQ 2
+#define SIZE_SMALLVQ 3
+#define SIZE_VQ_MM 4
+#define SIZE_SMALLVQ_MM 5
+#define SIZE_PALETTIZE4 6
+#define SIZE_PALETTIZE4_MM 7
+#define SIZE_PALETTIZE8 8
+#define SIZE_PALETTIZE8_MM 9
+/* the bytes of a VQ texture's codebook */
+#define VQ_CODEBOOK 0x800
+
+#endif
 /* njTexFile's sector buffer */
 Sint8 _nj_file_buffer[2048];
 
@@ -75,6 +110,7 @@ Sint32 njSetTexInfo(Sint32 *type, Sint32 width, Sint32 height, Sint32 bit,
     return 1;
 }
 
+#if REGION <= REGION_JAPAN
 /* fill surface for a texture of type, width by height. type holds a
  * KM_TEXTURE_ category in its NJD_TEXFMT_TYPE_MASK bits and a KM_TEXTURE_
  * pixel format in its NJD_TEXFMT_COLOR_MASK bits. it returns 1, or -1 for a
@@ -247,6 +283,192 @@ Sint32 njCreateTextureSurface(NJS_TEXSURFACE *surface, Sint32 width,
     }
     return 1;
 }
+#else
+/* fill surface for a texture of type, width by height. type holds a
+ * KM_TEXTURE_ category in its NJD_TEXFMT_TYPE_MASK bits and a KM_TEXTURE_
+ * pixel format in its NJD_TEXFMT_COLOR_MASK bits. it returns 1, or -1 for a
+ * texture it can't describe. width and height must each be a power of two
+ * from 8 to 1024. the category can't be KM_TEXTURE_BMP, KM_TEXTURE_BMP_MM or
+ * one kamui.h doesn't define. one that isn't palettized takes only ARGB1555,
+ * RGB565, ARGB4444, YUV422 and BUMP pixels. a category the size switch doesn't
+ * know leaves TextureSize as it was */
+Sint32 njCreateTextureSurface(NJS_TEXSURFACE *surface, Sint32 width,
+                              Sint32 height, Sint32 type)
+{
+    Sint32 category;
+    Sint32 format;
+    Sint32 level;
+    Sint32 sizing;
+
+    category = type & NJD_TEXFMT_TYPE_MASK;
+    format = type & NJD_TEXFMT_COLOR_MASK;
+    switch (category) {
+    case KM_TEXTURE_TWIDDLED:
+    case KM_TEXTURE_TWIDDLED_RECTANGLE:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_TWIDDLED;
+        sizing = SIZE_TEXELS;
+        break;
+    case KM_TEXTURE_TWIDDLED_MM:
+        surface->fSurfaceFlags =
+            KM_SURFACEFLAGS_TWIDDLED | KM_SURFACEFLAGS_MIPMAPED;
+        sizing = SIZE_MIPMAP;
+        break;
+    case KM_TEXTURE_VQ:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_VQ;
+        sizing = SIZE_VQ;
+        break;
+    case KM_TEXTURE_SMALLVQ:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_VQ;
+        sizing = SIZE_SMALLVQ;
+        break;
+    case KM_TEXTURE_VQ_MM:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_VQ | KM_SURFACEFLAGS_MIPMAPED;
+        sizing = SIZE_VQ_MM;
+        break;
+    case KM_TEXTURE_SMALLVQ_MM:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_VQ | KM_SURFACEFLAGS_MIPMAPED;
+        sizing = SIZE_SMALLVQ_MM;
+        break;
+    case KM_TEXTURE_PALETTIZE4:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_PALETTIZED;
+        surface->PixelFormat = KM_PIXELFORMAT_PALETTIZED_4BPP;
+        sizing = SIZE_PALETTIZE4;
+        break;
+    case KM_TEXTURE_PALETTIZE4_MM:
+        surface->fSurfaceFlags =
+            KM_SURFACEFLAGS_PALETTIZED | KM_SURFACEFLAGS_MIPMAPED;
+        surface->PixelFormat = KM_PIXELFORMAT_PALETTIZED_4BPP;
+        sizing = SIZE_PALETTIZE4_MM;
+        break;
+    case KM_TEXTURE_PALETTIZE8:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_PALETTIZED;
+        surface->PixelFormat = KM_PIXELFORMAT_PALETTIZED_8BPP;
+        sizing = SIZE_PALETTIZE8;
+        break;
+    case KM_TEXTURE_PALETTIZE8_MM:
+        surface->fSurfaceFlags =
+            KM_SURFACEFLAGS_PALETTIZED | KM_SURFACEFLAGS_MIPMAPED;
+        surface->PixelFormat = KM_PIXELFORMAT_PALETTIZED_8BPP;
+        sizing = SIZE_PALETTIZE8_MM;
+        break;
+    case KM_TEXTURE_RECTANGLE:
+        surface->fSurfaceFlags = 0;
+        sizing = SIZE_TEXELS;
+        break;
+    case KM_TEXTURE_STRIDE:
+        surface->fSurfaceFlags = KM_SURFACEFLAGS_STRIDE;
+        sizing = SIZE_TEXELS;
+        break;
+    default:
+        return -1;
+    }
+    if (!(surface->fSurfaceFlags & KM_SURFACEFLAGS_PALETTIZED)) {
+        switch (format) {
+        case KM_TEXTURE_ARGB1555:
+            surface->PixelFormat = KM_PIXELFORMAT_ARGB1555;
+            break;
+        case KM_TEXTURE_RGB565:
+            surface->PixelFormat = KM_PIXELFORMAT_RGB565;
+            break;
+        case KM_TEXTURE_ARGB4444:
+            surface->PixelFormat = KM_PIXELFORMAT_ARGB4444;
+            break;
+        case KM_TEXTURE_YUV422:
+            surface->PixelFormat = KM_PIXELFORMAT_YUV422;
+            break;
+        case KM_TEXTURE_BUMP:
+            surface->PixelFormat = KM_PIXELFORMAT_BUMP;
+            break;
+        default:
+            return -1;
+        }
+    }
+    switch (width) {
+    case 8:
+        level = 7;
+        break;
+    case 16:
+        level = 6;
+        break;
+    case 32:
+        level = 5;
+        break;
+    case 64:
+        level = 4;
+        break;
+    case 128:
+        level = 3;
+        break;
+    case 256:
+        level = 2;
+        break;
+    case 512:
+        level = 1;
+        break;
+    case 1024:
+        level = 0;
+        break;
+    default:
+        return -1;
+    }
+    switch (height) {
+    case 8:
+    case 16:
+    case 32:
+    case 64:
+    case 128:
+    case 256:
+    case 512:
+    case 1024:
+        break;
+    default:
+        return -1;
+    }
+    surface->Type = type << 16;
+    surface->nWidth = width;
+    surface->nHeight = height;
+    switch (sizing) {
+    case SIZE_TEXELS:
+        surface->TextureSize = width * height * 2;
+        break;
+    case SIZE_MIPMAP:
+        surface->TextureSize = _nj_ImageByteSize[level];
+        break;
+    case SIZE_VQ:
+        surface->TextureSize = (width * height >> 2) + VQ_CODEBOOK;
+        break;
+    case SIZE_SMALLVQ:
+        surface->TextureSize =
+            _nj_SVQCodeBookSize[level] + (width * height >> 2);
+        break;
+    case SIZE_VQ_MM:
+        surface->TextureSize =
+            ((_nj_ImageByteSize[level] + NJD_PVR_MM_DUMMYBYTE) >> 3) +
+            VQ_CODEBOOK;
+        break;
+    case SIZE_SMALLVQ_MM:
+        surface->TextureSize =
+            ((_nj_ImageByteSize[level] + NJD_PVR_MM_DUMMYBYTE) >> 3) +
+            _nj_SVQCodeBookSizeMM[level];
+        break;
+    case SIZE_PALETTIZE4:
+        surface->TextureSize = width * height >> 1;
+        break;
+    case SIZE_PALETTIZE4_MM:
+        surface->TextureSize =
+            (_nj_ImageByteSize[level] + NJD_PVR_MM_DUMMYBYTE) >> 2;
+        break;
+    case SIZE_PALETTIZE8:
+        surface->TextureSize = width * height;
+        break;
+    case SIZE_PALETTIZE8_MM:
+        surface->TextureSize =
+            (_nj_ImageByteSize[level] + NJD_PVR_MM_DUMMYBYTE) >> 1;
+        break;
+    }
+    return 1;
+}
+#endif
 
 Sint32 njLoadTexMemFromFile(NJS_TEXNAME *texname, NJS_TEXINFO *info)
 {
@@ -276,12 +498,17 @@ Sint32 njLoadTexMemFromFile(NJS_TEXNAME *texname, NJS_TEXINFO *info)
         texsize = size;
         size = 0;
     }
+#if REGION <= REGION_JAPAN
     offset = 0;
+#endif
     if ((Uint32)texsize <= _nj_texture_buffer_max_size) {
         chunk = texsize;
     } else {
         chunk = _nj_texture_buffer_max_size;
     }
+#if REGION > REGION_JAPAN
+    offset = 0;
+#endif
     category = (info->texsurface.Type >> 16) & NJD_TEXFMT_TYPE_MASK;
     if (category != KM_TEXTURE_SMALLVQ && category != KM_TEXTURE_SMALLVQ_MM) {
         if (texsize > 0) {
@@ -338,20 +565,35 @@ Sint32 njLoadCacheFromFile(NJS_TEXNAME *texname, NJS_TEXINFO *info)
     if ((stat = njGetInfoPvr(info, texname->attr, &size)) < 0) {
         return stat;
     }
+#if REGION <= REGION_JAPAN
     if (info->texsurface.fSurfaceFlags & KM_SURFACEFLAGS_MIPMAPED) {
         texsize = info->texsurface.TextureSize - NJD_PVR_MM_DUMMYBYTE;
     } else {
         texsize = info->texsurface.TextureSize;
     }
+#else
+    texsize = info->texsurface.TextureSize;
+#endif
     cache = njCacheTextureMalloc(texsize);
     if (cache == 0) {
         _nj_texerr_.texerr = NJD_TEXERR_MAINMEMORY;
         return -NJD_TEXERR_MAINMEMORY;
     }
+#if REGION <= REGION_JAPAN
     datasize = size - 8;
     if (njTexFread(cache, datasize) < 0) {
         return -1;
     }
+#else
+    /* the chunk's bytes past the surface's, which the read skips */
+    datasize = size - texsize - 8;
+    if (njTexFread(cache, texsize) < 0) {
+        return -1;
+    }
+    if (datasize > 0) {
+        njTexFseek(datasize, GDD_SEEK_CUR);
+    }
+#endif
     info->texaddr = cache;
     return 1;
 }

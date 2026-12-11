@@ -52,10 +52,27 @@ def full_section(where, given, sizes, abbreviated=True):
     starts with the row's three letters, or, where the row's name isn't
     abbreviated, the one of that name. Fails, naming where, the row's path
     and line, where no section or several do."""
+    given, _, nth = given.partition("#")
     full = [name for name in sizes if (name[:3] if abbreviated else name) == given]
+    if len(full) > 1:
+        # sections that share three letters (gdfs.c's DSG and DSGLH, from
+        # its #pragma section): the rows start each in the section table's
+        # order, so the nth start of the letters is the nth of them that
+        # holds bytes. started() numbers the starts
+        held = [name for name in full if sizes[name]]
+        index = int(nth or 1) - 1
+        full = held[index:index + 1]
     if len(full) != 1:
         fail(f'{where}: no one section {"starts" if abbreviated else "is named"} {given}')
     return full[0]
+
+
+def started(short, starts):
+    """A section start's three letters as a row gives them, numbered past
+    its first with #2, #3 and on, for full_section to tell apart sections
+    that share them."""
+    starts[short] = starts.get(short, 0) + 1
+    return short if starts[short] == 1 else f'{short}#{starts[short]}'
 
 
 def sdata(operand, where):
@@ -143,6 +160,7 @@ def compiled(text, path):
     SHC's listing at path. A datum is its section's letters, name, start,
     end and line."""
     data, sizes, section, datum, directive = [], {}, None, None, None
+    starts = {}
     unnamed, loads, function = [], {}, None
     text = SHC_WRAPPED.sub(r'\1 \2\n', text)
 
@@ -181,7 +199,7 @@ def compiled(text, path):
         elif row:
             close()
             directive = None
-            section = row.group(1).strip() or section
+            section = started(row.group(1).strip(), starts) if row.group(1).strip() else section
             offset, rest = int(row.group(2), 16), row.group(3)
             label = STATIC.match(rest)
             alone = UNNAMED.fullmatch(rest)
@@ -269,14 +287,20 @@ def strings(path):
     characters the .SDATA, .DATA.B and .DATAB.B rows below it give, each
     from where the one before it ends. A label whose rows give no
     characters is an unnamed datum's, as an automatic array's template is,
-    and gives no string. The listing is read as listing() reads it. asmsh's
-    listing gives no strings.
+    and gives no string. The listing is read as listing() reads it. In
+    asmsh's listing, a string's bytes are the code of its .SDATA and
+    .DATA.B rows and of the rows of code alone below them, as
+    assembled_strings() reads them.
 
     Fails, naming the row's path and line, where a row gives a string's
     bytes in a form SHC doesn't write, or from an offset other than where
     the string's bytes so far end, or where a string runs past its
     section."""
+    text = content(path).decode('latin-1').replace('\r\n', '\n')
+    if ASSEMBLED.match(text):
+        return assembled_strings(text, path)
     found, sizes, section, directive, string = [], {}, None, None, None
+    starts = {}
 
     def close():
         if directive is None:
@@ -311,7 +335,7 @@ def strings(path):
         elif row:
             close()
             directive = None
-            section = row.group(1).strip() or section
+            section = started(row.group(1).strip(), starts) if row.group(1).strip() else section
             offset = int(row.group(2), 16)
             op = DIRECTIVE.match(row.group(3))
             in_code = section is not None and section.startswith('P')
@@ -331,4 +355,96 @@ def strings(path):
         if offset + len(data) > sizes[section]:
             fail(f'{path}:{number}: its string runs past its section, {section}, of {sizes[section]} bytes')
         placed.append((section, offset, bytes(data)))
+    return placed
+
+
+# asmsh listing rows for assembled_strings(): section size, main row, continuation bytes, section header
+ASM_SIZE = re.compile(r'(\w+) +REL-(?:CODE|DATA) +([0-9A-F]+)')
+ASM_ROW = re.compile(r' *\d+ ([0-9A-F]{8}) ([0-9A-F]*) +\d+ (.*)$')
+ASM_MORE = re.compile(r' {6}([0-9A-F]{8}) ([0-9A-F]+) *$')
+ASM_SECTION = re.compile(r'\.SECTION +(\w+)')
+ASM_UNSUPPORTED_STRING = re.compile(r'\.(?:SDATA\w*|DATAB(?:\.[WL])?)\b')
+
+
+def assembled_strings(text, path='<listing>'):
+    """strings() for an asmsh listing: read string bytes from the code column
+    for each unnamed data label followed by .SDATA/.DATA.B/.DATAB.B rows,
+    validating row and continuation offsets, directives, and section bounds."""
+    found, sizes, section, string, taking, datab = [], {}, None, None, False, None
+    for number, line in enumerate(text.split('\n'), 1):
+        where = f'{path}:{number}'
+        size = ASM_SIZE.match(line)
+        if size:
+            sizes[size.group(1)] = int(size.group(2), 16)
+            continue
+        more = ASM_MORE.match(line)
+        if more:
+            if string is not None and taking:
+                offset, hexcode = int(more.group(1), 16), more.group(2)
+                if len(hexcode) % 2:
+                    fail(f'{where}: continuation code {hexcode!r} has odd hex length')
+                raw = bytes.fromhex(hexcode)
+                if datab is not None:
+                    d_start, d_end, d_bytes = datab
+                    if offset < d_start or offset + len(raw) > d_end or raw != d_bytes[offset - d_start:offset - d_start + len(raw)]:
+                        fail(f'{where}: continuation at {offset:08X} disagrees with .DATAB.B bytes')
+                else:
+                    expected = string[1] + len(string[2])
+                    if offset != expected:
+                        fail(f"{where}: continuation starts at {offset:08X}, and its string's bytes end at {expected:08X}")
+                    string[2].extend(raw)
+            continue
+        row = ASM_ROW.match(line)
+        if not row:
+            continue
+        datab = None
+        offset, code, rest = int(row.group(1), 16), row.group(2), row.group(3).strip()
+        begun = ASM_SECTION.match(rest)
+        if begun:
+            section, string, taking = begun.group(1), None, False
+            continue
+        in_code = section is not None and section.startswith('P')
+        if UNNAMED.fullmatch(rest) and not in_code:
+            if section is None:
+                fail(f'{where}: unnamed label outside any section')
+            string, taking = [section, offset, bytearray(), number], False
+            found.append(string)
+            continue
+        op = DIRECTIVE.match(rest)
+        if string is not None and op and op.group(1) in ('.SDATA', '.DATA.B', '.DATAB.B'):
+            kind, operands = op.group(1), op.group(2)
+            expected = string[1] + len(string[2])
+            if offset != expected:
+                fail(f"{where}: {kind} starts at {offset:08X}, and its string's bytes end at {expected:08X}")
+            if kind == '.DATAB.B':
+                if operands.count(',') != 1:
+                    fail(f'{where}: .DATAB.B {operands.strip()}: not a count and a byte')
+                data = bytes([byte(operands.split(',')[1], where)]) * directive_count(operands, where)
+                if code:
+                    if len(code) % 2:
+                        fail(f'{where}: .DATAB.B code {code!r} has odd hex length')
+                    raw = bytes.fromhex(code)
+                    if len(raw) > len(data) or raw != data[:len(raw)]:
+                        fail(f'{where}: .DATAB.B code {code} disagrees with operands {operands.strip()}')
+                string[2].extend(data)
+                datab = (offset, offset + len(data), data)
+                taking = True
+            else:
+                if not code or len(code) % 2:
+                    fail(f'{where}: {kind} has no even-length hex bytes ({code!r})')
+                string[2].extend(bytes.fromhex(code))
+                taking = True
+        elif string is not None and ASM_UNSUPPORTED_STRING.match(rest):
+            fail(f'{where}: unsupported string directive: {rest}')
+        else:
+            string, taking = None, False
+    nonempty = [entry for entry in found if entry[2]]
+    if nonempty and not sizes:
+        fail(f"{path}: gives no section's size")
+    placed = []
+    for sec, offset, data, number in nonempty:
+        sec = full_section(f'{path}:{number}', sec, sizes, abbreviated=False)
+        if offset + len(data) > sizes[sec]:
+            fail(f'{path}:{number}: its string runs past its section, {sec}, of {sizes[sec]} bytes')
+        placed.append((sec, offset, bytes(data)))
     return placed

@@ -9,10 +9,17 @@ SDE_ERR sdSndMemGetBankStat(const SDE_DATA_TYPE data_type, const Sint8 bank_num,
     SDE_ERR err = SDE_ERR_NOTHING;
     struct sd_bank *bank;
 
+#if REGION <= REGION_JAPAN
     /* @hack spelling: the second test, of the two pointers, joins its
      * comparisons with |, where || would do. SHC sets each with MOVT and joins
      * them with OR (0x8c65e04c to 0x8c65e052). with ||, the function runs 8
      * bytes short and 99 of 117 words differ */
+#else
+    /* @hack spelling: the second test, of the two pointers, joins its
+     * comparisons with |, where || would do. SHC sets each with MOVT and joins
+     * them with OR (0x8c65a920 to 0x8c65a926). with ||, the function runs 8
+     * bytes short and 127 of 151 words differ */
+#endif
     if (work == NULL) {
         err = SDE_ERR_NO_INIT;
     } else if ((allocate_ptr == NULL) | (allocate_size == NULL)) {
@@ -75,13 +82,30 @@ SDE_ERR sdSndMemGetBankStat(const SDE_DATA_TYPE data_type, const Sint8 bank_num,
             bank = NULL;
             err = SDE_ERR_DATA_ILLEGAL_TYPE;
         }
+#if REGION <= REGION_JAPAN
         /* @hack redundant: a goto to the next label, which has SHC copy the
          * bank's offset through R3 and its size through R2 (MOV.L @R4,R3 at
          * 0x8c65e126). without it, the two trade and 6 of 117 words differ */
+#else
+        /* @hack redundant: a goto to the next label, which has SHC copy the
+         * bank's offset through R3 and its size through R2 (MOV.L @R4,R3 at
+         * 0x8c65a9fa). without it, the two trade and 4 of 151 words differ */
+#endif
         goto found;
     found:
         if (bank != NULL) {
             *allocate_ptr = bank->address;
+#if REGION > REGION_JAPAN
+            /* @hack redundant: the size's store twice more, never run, which
+             * SHC 5.1 counts when it deals registers: work then goes to R13
+             * and bank_num to R11 (MOV.L @R3,R13 at 0x8c65a910, EXTS.B R5,R11
+             * at 0x8c65a93a), as in the image; without them, 13 of 151 words
+             * differ, and with one, 11 */
+            if (0) {
+                *allocate_size = bank->size;
+                *allocate_size = bank->size;
+            }
+#endif
             *allocate_size = bank->size;
         } else {
             if (allocate_ptr != NULL) {

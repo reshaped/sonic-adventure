@@ -7,6 +7,7 @@
 
 #include "player/textures.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 8
 #define TEXT_2_LENGTH 10
 #define TEXT_3_LENGTH 5
@@ -27,7 +28,9 @@
 #define TEXT_18_LENGTH 6
 #define TEXT_19_LENGTH 6
 #include "player/eggman_textures/text.inc"
+#endif
 
+#if REGION <= REGION_JAPAN
 static NJS_TEXNAME eggman_textures[19] = {
     {TEXT_1, 0, 0},  {TEXT_2, 0, 0},  {TEXT_3, 0, 0},  {TEXT_4, 0, 0},
     {TEXT_5, 0, 0},  {TEXT_6, 0, 0},  {TEXT_7, 0, 0},  {TEXT_8, 0, 0},
@@ -35,6 +38,9 @@ static NJS_TEXNAME eggman_textures[19] = {
     {TEXT_13, 0, 0}, {TEXT_14, 0, 0}, {TEXT_15, 0, 0}, {TEXT_16, 0, 0},
     {TEXT_17, 0, 0}, {TEXT_18, 0, 0}, {TEXT_19, 0, 0},
 };
+#else
+static NJS_TEXNAME eggman_textures[19] = {0};
+#endif
 NJS_TEXLIST eggman_texlist = {
 #include "player/eggman_textures/eggman_texlist.inc"
 };

@@ -1,0 +1,11 @@
+datum  eme_kiran_textures  D  0x00000000  48
+datum  eme_kiran_texlist  D  0x00000030  8
+datum  piece_glint_texanims  D  0x00000038  80
+datum  piece_glint_sprite  D  0x00000088  32
+datum  piece_marker_points  D  0x000000a8  36
+datum  piece_marker_colors  D  0x000000cc  12
+datum  piece_marker  D  0x000000d8  16
+text  TEXT_1  C  0x00000000  14
+text  TEXT_2  C  0x00000010  14
+text  TEXT_3  C  0x00000020  14
+text  TEXT_4  C  0x00000030  14

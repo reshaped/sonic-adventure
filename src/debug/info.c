@@ -62,8 +62,13 @@ static void debug_info_menu_step(struct task *task)
     case DEBUG_MENU_IDLE:
     case DEBUG_MENU_NOTHING:
     case DEBUG_MENU_DONE:
+#if REGION <= REGION_JAPAN
     case DEBUG_MENU_MOVE:
     case DEBUG_MENU_START:
+#else
+    case DEBUG_MENU_START:
+    case DEBUG_MENU_MOVE:
+#endif
         break;
     case DEBUG_MENU_CLOSE:
         task_kill(task);

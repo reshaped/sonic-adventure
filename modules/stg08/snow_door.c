@@ -122,6 +122,14 @@ static void snow_door_draw(struct task *task)
     Float span;
 
     if (placement_try_leave_by(task, DOOR_RANGE)) {
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a call that never runs, which has SHC 5.1 keep
+         * njPushMatrix's address in R11 (MOV.L at 0x0c90812c) and draw_tree's
+         * in R10, as the image does; without it, 12 of 414 words differ */
+        if (0) {
+            njUnitVector(CHAIN_WAY(work));
+        }
+#endif
         return;
     }
     links = VARS(work)->links;
@@ -161,6 +169,7 @@ static void snow_door_draw(struct task *task)
     }
     end = snow_door_point(work, -VARS(work)->opening + DOOR_OPEN,
                           snow_door_chain_2);
+#if REGION <= REGION_JAPAN
     for (i = 0; i < links; i++) {
         njPushMatrix(NULL);
         njTranslate(NULL, end.x + (CHAIN_WAY(work)->x * i * LINK_SPAN),
@@ -171,6 +180,21 @@ static void snow_door_draw(struct task *task)
         draw_tree(&snow_door_link_object);
         njPopMatrix(1);
     }
+#else
+    /* @hack spelling: i++ written out, which keeps the frame at 52 bytes
+     * (ADD #-52,R15 at 0x0c908078); as i++, it takes 56 and 219 of 414 words
+     * differ */
+    for (i = 0; i < links; i = i + 1) {
+        njPushMatrix(NULL);
+        njTranslate(NULL, end.x + (CHAIN_WAY(work)->x * i * LINK_SPAN),
+                    end.y + (CHAIN_WAY(work)->y * i * LINK_SPAN),
+                    end.z + (CHAIN_WAY(work)->z * i * LINK_SPAN));
+        TURN(njRotateY, work->ang.y);
+        TURN(njRotateZ, (-VARS(work)->opening >> 1) + 0x7fff);
+        draw_tree(&snow_door_link_object);
+        njPopMatrix(1);
+    }
+#endif
     if (VARS(work)->landed == DOOR_LANDED) {
         NJS_POINT3 puff;
         NJS_VECTOR rise = {0.0F, 1.0F, 0.0F};

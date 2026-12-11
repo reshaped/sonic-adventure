@@ -330,8 +330,16 @@ static int zero_hand_launch(struct task *task);
 static int zero_hand_fly(struct task *task);
 static int zero_hand_return(struct task *task);
 static void zero_hand_shadow_step(struct task *task);
+#if REGION <= REGION_JAPAN
 static void zero_hatena_step(struct task *task);
 static void zero_hirame_step(struct task *task);
+#else
+static void zero_hirame_draw(struct task *task);
+static void zero_hatena_draw(struct task *task);
+static void zero_hatena_step(struct task *task);
+static void zero_hirame_step(struct task *task);
+static void zero_shock_draw(struct task *task);
+#endif
 static void zero_shock_step(struct task *task);
 static void zero_event_grab_step(struct task *task);
 static void zero_event_grab_start(struct task *task);
@@ -850,6 +858,9 @@ static void zero_step(struct task *task)
                     NULL) {
                     child->work->pos = work->pos;
                     child->work->pos.y += MARK_HEIGHT;
+#if REGION > REGION_JAPAN
+                    child->draw = zero_hatena_draw;
+#endif
                 }
                 sound_play(SE_MARK, 0, 0, 0);
             }
@@ -979,6 +990,9 @@ static void zero_step(struct task *task)
             if ((child = task_create(TASK_WORK, 6, zero_hirame_step)) != NULL) {
                 child->work->pos = work->pos;
                 MARK_VARS(child->work)->follow = work;
+#if REGION > REGION_JAPAN
+                child->draw = zero_hirame_draw;
+#endif
             }
             sound_play(SE_MARK, 0, 0, 0);
             zero_restless = 0.0F;
@@ -1297,7 +1311,9 @@ static void zero_step(struct task *task)
         }
     }
     zero_draw(task);
+#if REGION <= REGION_JAPAN
     shadow_draw(work, 1.8F);
+#endif
     if (work->mode != ZERO_HIT_BEHIND && work->mode != ZERO_HIT_FRONT &&
         zero_damage == 1.0F && rand() * RAND_SCALE < 0.05F) {
         point = work->pos;
@@ -1599,7 +1615,9 @@ static Float zero_amy_distance2(NJS_POINT3 *pos)
 static void zero_draw(struct task *task)
 {
     struct task_work *work;
+#if REGION <= REGION_JAPAN
     struct player_action *entry;
+#endif
     Float red;
     Float green;
     Float blue;
@@ -1691,17 +1709,30 @@ static void zero_draw(struct task *task)
                 draw_action(zero_anim.blend, zero_anim.frame);
             }
         } else {
+#if REGION <= REGION_JAPAN
             entry = &zero_anim.actions[zero_anim.action];
             if (zero_damage == 1.0F) {
                 njSimpleAction(entry->action, zero_anim.frame);
             } else {
                 draw_action(entry->action, zero_anim.frame);
             }
+#else
+            if (zero_damage == 1.0F) {
+                njSimpleAction(zero_anim.actions[zero_anim.action].action,
+                               zero_anim.frame);
+            } else {
+                draw_action(zero_anim.actions[zero_anim.action].action,
+                            zero_anim.frame);
+            }
+#endif
         }
         njPopMatrix(1);
         draw_attr_restore();
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     }
+#if REGION > REGION_JAPAN
+    shadow_draw(work, 1.8F);
+#endif
 #ifdef NONMATCHING
     if (frame_redrawing || frame_step != 0) {
         zero_bob_object.pos[1] = bob;
@@ -1734,7 +1765,9 @@ static void zero_beam_reset(void)
 static void zero_beam(struct task *task)
 {
     struct task_work *work = task->work;
+#if REGION <= REGION_JAPAN
     struct player_anim *anim;
+#endif
     NJS_ACTION *action;
     NJS_POINT3 *stride;
     Float falloff;
@@ -1754,6 +1787,7 @@ static void zero_beam(struct task *task)
         pos.z = 0.0F;
         njTranslateV(NULL, &work->pos);
         TURN(njRotateY, work->ang.y);
+#if REGION <= REGION_JAPAN
         /* @hack spelling: zero_anim through a pointer, which leaves R8 to hold
          * TRUE (MOV #1,R8 at 0x8c113eb2); by name, R8 holds task_create's
          * address instead and 206 of 639 words differ */
@@ -1764,6 +1798,14 @@ static void zero_beam(struct task *task)
             action = zero_actions[anim->action].action;
         }
         pose_action(NULL, action, anim->frame, EYE_NODE, &zero_node_matrix);
+#else
+        if (zero_anim.state == PLAYER_ANIM_BLENDING) {
+            action = zero_anim.blend;
+        } else {
+            action = zero_actions[zero_anim.action].action;
+        }
+        pose_action(NULL, action, zero_anim.frame, EYE_NODE, &zero_node_matrix);
+#endif
         njCalcPoint(&zero_node_matrix, &pos, &point);
         zero_beam_points[0] = point;
         njPopMatrix(1);
@@ -1824,12 +1866,17 @@ static void zero_beam(struct task *task)
     zero_beam_dir.y = zero_beam_aim.y - zero_beam_points[0].y;
     zero_beam_dir.z = zero_beam_aim.z - zero_beam_points[0].z;
     if (njScalor(&zero_beam_dir) == 0.0F) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: zero_beam_dir through its address, which puts
          * zero_beam_turn_timer's address in R11 and zero_beam_aim's in R12
          * (0x8c113c72, 0x8c113c74); by name, the two trade and 224 of 639
          * words differ */
         (&zero_beam_dir)->x = 1.0F;
         (&zero_beam_dir)->y = (&zero_beam_dir)->z = 0.0F;
+#else
+        zero_beam_dir.x = 1.0F;
+        zero_beam_dir.y = zero_beam_dir.z = 0.0F;
+#endif
     } else {
         njUnitVector(&zero_beam_dir);
     }
@@ -2359,6 +2406,7 @@ static void zero_keep_clear(NJS_POINT3 *pos, Float radius)
  * ZERO_HAND_MISSED or ZERO_HAND_CAUGHT as the flight ends, before the chain
  * and the hand are drawn. otherwise it draws them and returns
  * ZERO_HAND_FLYING */
+#if REGION <= REGION_JAPAN
 static int zero_hand_fly(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2436,6 +2484,82 @@ static int zero_hand_fly(struct task *task)
     zero_draw_hand();
     return zero_hand_state = ZERO_HAND_FLYING;
 }
+#else
+static int zero_hand_fly(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float distance;
+    NJS_VECTOR dir;
+    NJS_VECTOR target;
+    int i;
+    Float temp;
+
+    do {
+    } while (0);
+    zero_find_arm_end(task);
+    dir = zero_hand_speed;
+    if (njScalor(&dir) == 0.0F) {
+        /* @hack spelling: dir through its address, formed again for each store
+         * (MOV R15,R2 and ADD #28,R2 at 0x8c114e96); by name, 162 of 371
+         * words differ */
+        (&dir)->x = 1.0F;
+        (&dir)->y = (&dir)->z = 0.0F;
+    } else {
+        njUnitVector(&dir);
+    }
+    target.x = zero_lock_pos.x - zero_hand_pos.x;
+    target.y = zero_lock_pos.y - zero_hand_pos.y;
+    target.z = zero_lock_pos.z - zero_hand_pos.z;
+    if (njScalor(&target) == 0.0F) {
+        target = dir;
+    } else {
+        njUnitVector(&target);
+    }
+    zero_hand_speed.x = (dir.x * 0.825F) + (target.x * 0.175F);
+    zero_hand_speed.y = (dir.y * 0.825F) + (target.y * 0.175F);
+    zero_hand_speed.z = (dir.z * 0.825F) + (target.z * 0.175F);
+    if (njScalor(&zero_hand_speed) == 0.0F) {
+        zero_hand_speed = target;
+    } else {
+        njUnitVector(&zero_hand_speed);
+    }
+    zero_hand_speed.x *= HAND_SPEED;
+    zero_hand_speed.y *= HAND_SPEED;
+    zero_hand_speed.z *= HAND_SPEED;
+    njAddVector(&zero_hand_pos, &zero_hand_speed);
+    zero_keep_clear(&zero_hand_pos, HAND_RADIUS);
+    work->collision->shapes[1].center = zero_hand_pos;
+    if (zero_distance2(&zero_arm_end, &zero_hand_pos) >
+        HAND_REACH * HAND_REACH) {
+        return zero_hand_state = ZERO_HAND_BACK;
+    }
+    if ((distance = njDistanceP2P(&zero_arm_end, &zero_hand_pos)) > 20.0F &&
+        distance > njDistanceP2P(&zero_arm_end, &zero_lock_pos)) {
+        return zero_hand_state = ZERO_HAND_MISSED;
+    }
+    if (zero_amy_distance2(&zero_hand_pos) < 5.0F * 5.0F) {
+        return zero_hand_state = ZERO_HAND_CAUGHT;
+    }
+    for (i = CHAIN_POINTS - 1; i > 0; i--) {
+        zero_chain[i].x =
+            (zero_chain[i - 1].x * 0.85F) + (zero_arm_end.x * 0.15F);
+        zero_chain[i].y =
+            (zero_chain[i - 1].y * 0.85F) + (zero_arm_end.y * 0.15F);
+        zero_chain[i].z =
+            (zero_chain[i - 1].z * 0.85F) + (zero_arm_end.z * 0.15F);
+    }
+    zero_chain[0] = zero_hand_pos;
+    zero_draw_chain();
+    zero_hand_ang_y = -(Angle)(atan2f(zero_hand_speed.z, zero_hand_speed.x) *
+                               ANGLE_PER_RADIAN);
+    temp = njSqrt((zero_hand_speed.x * zero_hand_speed.x) +
+                  (zero_hand_speed.z * zero_hand_speed.z));
+    zero_hand_pitch =
+        (Angle)(atan2f(-zero_hand_speed.y, temp) * ANGLE_PER_RADIAN);
+    zero_draw_hand();
+    return zero_hand_state = ZERO_HAND_FLYING;
+}
+#endif
 
 /* a step of the hand's way back to the arm's end: at HAND_SPEED, then at
  * HAND_HOMING_SPEED within HAND_HOMING_RANGE. returns ZERO_HAND_BACK, or
@@ -2547,6 +2671,7 @@ static void zero_hand_shadow_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 static void zero_hirame_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2609,7 +2734,108 @@ static void zero_hirame_step(struct task *task)
     present_untimed(FALSE);
 #endif
 }
+#else
+/* draw a mark on a frame's first step. the mark's task keeps it as its
+ * draw, so it stays on screen while the game is paused */
+static void zero_hirame_draw(struct task *task)
+{
+    struct task_work *work = task->work;
 
+    if (frame_step != 0) {
+        return;
+    }
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    njSetTexture(&zero_texlist);
+    njDrawSprite3D(&zero_hirame_sprite, MARK_VARS(work)->frame,
+                   NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
+    njPopMatrix(1);
+}
+
+static void zero_hirame_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (++TASK_TIMER(work) >= 60) {
+        task_kill(task);
+        return;
+    }
+    /* @bug memory: follow is Zero's work, which the mark can outlive.
+     * zero_kill can end Zero within the mark's 60 steps, as it does where Amy
+     * meets a trigger that ends Zero, and Zero's task frees the work on its
+     * next step. the mark then reads its place from the freed block (MOV.L
+     * @(32,R3),R2 at 0x8c1156b6) */
+#ifdef NONMATCHING
+    /* repairs the read the tag names. a mark that follows Zero finds it
+     * through zero_handle.c's handle, which holds each Zero zero_step runs,
+     * and which zero_kill empties before the work goes. a mark whose Zero
+     * has gone stays where it was */
+    if (MARK_VARS(work)->follow != NULL && zero_get_pos(&work->pos)) {
+        work->pos.y += MARK_HEIGHT;
+    }
+#else
+    if (MARK_VARS(work)->follow != NULL) {
+        work->pos = MARK_VARS(work)->follow->pos;
+        work->pos.y += MARK_HEIGHT;
+    }
+#endif
+#ifdef NONMATCHING
+    /* the mark has no callback, so the pass of a split frame, a frame of play
+     * shown as two pictures, replays step 0's sprite for the second, where
+     * step 0 found what the mark follows. step 1 draws the mark for that
+     * picture where port.h's FRAME_DRAWS says. its sprite, drawn between
+     * present_untimed's begin and end, stands there for step 0's. step 0 alone
+     * moves the mark's frame on, as shipped. where FRAME_DRAWS says not, the
+     * pass replays step 0's sprite */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+    present_untimed(TRUE);
+    if (frame_step == 0 && ++MARK_VARS(work)->frame >= 3) {
+        MARK_VARS(work)->frame = 0;
+    }
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    njSetTexture(&zero_texlist);
+    njDrawSprite3D(&zero_hirame_sprite, MARK_VARS(work)->frame,
+                   NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
+    njPopMatrix(1);
+    present_untimed(FALSE);
+#else
+    if (frame_step != 0) {
+        return;
+    }
+    if (++MARK_VARS(work)->frame >= 3) {
+        MARK_VARS(work)->frame = 0;
+    }
+    zero_hirame_draw(task);
+#endif
+}
+
+/* the hatena mark's draw, as zero_hirame_draw */
+static void zero_hatena_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step != 0) {
+        return;
+    }
+    njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+    njColorBlendingMode(NJD_DESTINATION_COLOR, NJD_COLOR_BLENDING_INVSRCALPHA);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    njSetTexture(&zero_texlist);
+    njDrawSprite3D(&zero_hatena_sprite, MARK_VARS(work)->frame,
+                   NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
+    njPopMatrix(1);
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 static void zero_hatena_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2633,10 +2859,50 @@ static void zero_hatena_step(struct task *task)
                    NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
     njPopMatrix(1);
 }
+#else
+static void zero_hatena_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (++TASK_TIMER(work) >= 60) {
+        task_kill(task);
+        return;
+    }
+    if (frame_step != 0) {
+        return;
+    }
+    if (++MARK_VARS(work)->frame >= 3) {
+        MARK_VARS(work)->frame = 0;
+    }
+    zero_hatena_draw(task);
+}
+
+/* draw the shock wave. the wave's task keeps this as its draw, so the wave
+ * stays on screen while the game is paused */
+static void zero_shock_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_VECTOR scale;
+
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateZ, work->ang.z);
+    TURN(njRotateX, work->ang.x);
+    TURN(njRotateY, work->ang.y);
+    scale.x = work->scl.x * 0.2F;
+    scale.y = 1.0F;
+    scale.z = scale.x;
+    njScaleV(NULL, &scale);
+    njSetTexture(&zero_texlist);
+    draw_tree(&zero_shock_object);
+    njPopMatrix(1);
+}
+#endif
 
 /* a shock wave. its radius starts at 1 and grows by 99/35 a step. the wave
  * ends on its 35th step, before it grows, at a radius of about 97. its
  * sphere rides the edge nearest Amy */
+#if REGION <= REGION_JAPAN
 static void zero_shock_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -2730,6 +2996,95 @@ static void zero_shock_step(struct task *task)
     collision_register(work);
     vibration_start(0, 1, 15, 0);
 }
+#else
+static void zero_shock_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    NJS_OBJECT *object;
+    NJS_VECTOR edge;
+
+    if (work->mode == SHOCK_START) {
+        work->scl.x = 1.0F;
+        work->scl.y = 198.0F / 35.0F;
+        collision_init(task, zero_shock_shape, COLLISION_OBJECT, 1, 1);
+        work->collision->radius = 105.0F;
+        work->mode = SHOCK_SPREAD;
+        task->draw = zero_shock_draw;
+    }
+    if (++SHOCK_VARS(work)->steps >= 35) {
+        task_kill(task);
+        return;
+    }
+    work->scl.x += 99.0F / 35.0F;
+    work->scl.z = work->scl.x;
+#ifdef NONMATCHING
+    /* the wave has no callback, so a split frame's pass replays step 0's draw
+     * of it for the second picture, at step 0's radius. step 1 draws the wave
+     * for that picture where port.h's FRAME_DRAWS says, as that step widened
+     * it. step 0 alone turns the wave and changes its texture, as shipped.
+     * where FRAME_DRAWS says not, the pass replays step 0's draw */
+    if (FRAME_DRAWS()) {
+        present_untimed(TRUE);
+        object = &zero_shock_object;
+        if (frame_step == 0) {
+            work->ang.y += NJM_DEG_ANG(22.5);
+            if (++work->tick & 1) {
+                object->model->mats->attr_texId = 21;
+            } else {
+                object->model->mats->attr_texId = 22;
+            }
+        }
+        njPushMatrix(NULL);
+        njTranslateV(NULL, &work->pos);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        /* step 0 alone turns the wave, ahead of its draw. step 1's draw
+         * turns it half that on */
+        TURN(njRotateY, frame_step != 0 ? work->ang.y + NJM_DEG_ANG(22.5) / 2
+                                        : work->ang.y);
+        edge.x = work->scl.x * 0.2F;
+        edge.y = 1.0F;
+        edge.z = edge.x;
+        njScaleV(NULL, &edge);
+        njSetTexture(&zero_texlist);
+        draw_tree(object);
+        njPopMatrix(1);
+        present_untimed(FALSE);
+    }
+#else
+    if (frame_step == 0) {
+        work->ang.y += NJM_DEG_ANG(22.5);
+        object = &zero_shock_object;
+        if (++work->tick & 1) {
+            object->model->mats->attr_texId = 21;
+        } else {
+            object->model->mats->attr_texId = 22;
+        }
+        zero_shock_draw(task);
+    }
+#endif
+    edge.x = player_work[0]->pos.x - work->pos.x;
+    edge.y = 0.0F;
+    edge.z = player_work[0]->pos.z - work->pos.z;
+    if (njScalor(&edge) == 0.0F) {
+        /* @hack spelling: edge through its address, formed again for each store
+         * (MOV R15,R2 and ADD #4,R2 at 0x8c1159d2); by name, the function
+         * runs 12 bytes short and 76 of its 238 words differ */
+        (&edge)->x = 1.0F;
+        (&edge)->y = (&edge)->z = 0.0F;
+    } else {
+        njUnitVector(&edge);
+    }
+    edge.x *= work->scl.x;
+    edge.z *= work->scl.x;
+    edge.x += work->pos.x;
+    edge.y = work->pos.y;
+    edge.z += work->pos.z;
+    work->collision->shapes[0].center = edge;
+    collision_register(work);
+    vibration_start(0, 1, 15, 0);
+}
+#endif
 
 /* an event's throw, run as zero_step runs a throw but without its sounds
  * or LOCK_RANGE. once the hand is home, Zero goes back to
@@ -2827,6 +3182,9 @@ void zero_show_hatena(NJS_POINT3 *pos)
 
     if ((task = task_create(TASK_WORK, 6, zero_hatena_step)) != NULL) {
         task->work->pos = *pos;
+#if REGION > REGION_JAPAN
+        task->draw = zero_hatena_draw;
+#endif
     }
 }
 
@@ -2837,6 +3195,9 @@ void zero_show_hirame(NJS_POINT3 *pos)
     if ((task = task_create(TASK_WORK, 6, zero_hirame_step)) != NULL) {
         task->work->pos = *pos;
         MARK_VARS(task->work)->follow = NULL;
+#if REGION > REGION_JAPAN
+        task->draw = zero_hirame_draw;
+#endif
     }
 }
 
@@ -2884,6 +3245,7 @@ static void zero_event_destroy(struct task *task)
 /* a step of an event's Zero: it falls, rests, or follows the event's path,
  * look or move. a throw zero_event_grab asked for starts on the next
  * step */
+#if REGION <= REGION_JAPAN
 static void zero_event_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -3103,6 +3465,227 @@ static void zero_event_step(struct task *task)
     zero_draw(task);
     shadow_draw(work, 1.8F);
 }
+#else
+static void zero_event_step(struct task *task)
+{
+    struct task_work *work = task->work;
+    struct event_work *event = work->event;
+    NJS_POINT3 delta;
+    Angle heading;
+    Float distance;
+    Float speed;
+    Float accel;
+    struct task *target;
+
+    /* @hack redundant: a discarded read of atan2f, which puts its pool word
+     * after ANGLE_PER_RADIAN's (.long atan2f at 0x8c107464) and deals US's
+     * registers; without it, 12 of 645 words differ */
+    (void)atan2f;
+    if (event == NULL) {
+        task_kill(task);
+        return;
+    }
+    if (zero_event_grab_state == ZERO_GRAB_ASKED) {
+        task->step = zero_event_grab_start;
+        zero_event_grab_state = ZERO_GRAB_STARTED;
+        return;
+    }
+    /* @hack spelling: the event read through work->event again, not event
+     * (MOV.L @(60,R14),R3 at 0x8c107142); through event, SHC reads R13 and
+     * 24 of 645 words differ */
+    if (work->event->paths != NULL) {
+        work->mode = ZERO_EVENT;
+    } else if (event->look != EVENT_LOOK_NONE) {
+        switch (event->look) {
+        case EVENT_LOOK_ANGLES:
+        case EVENT_LOOK_POINT:
+        case EVENT_LOOK_TASK:
+            work->mode = ZERO_EVENT;
+            break;
+        /* @hack redundant: a case for EVENT_LOOK_NONE, which the else if's test
+         * rules out, and which puts a test of its own in the compare chain
+         * (CMP/EQ #0,R0 at 0x8c107166); without it, 10 of 645 words differ */
+        case EVENT_LOOK_NONE:
+        default:
+            work->mode = ZERO_FALL;
+            break;
+        }
+    } else {
+        switch (event->action) {
+        case EVENT_ACTION_RUN:
+        case EVENT_ACTION_MOVE:
+        case EVENT_ACTION_PUSH:
+        case EVENT_ACTION_TURN_TO:
+        case EVENT_ACTION_TURN_BY:
+            work->mode = ZERO_EVENT;
+            break;
+        /* @hack redundant: cases for EVENT_ACTION_NONE and EVENT_ACTION_DONE
+         * beside the default, which put tests of their own in the compare
+         * chain (CMP/EQ #0,R0 at 0x8c10721e, CMP/EQ #1,R0 at 0x8c107222);
+         * without them, 479 of 645 words differ */
+        case EVENT_ACTION_NONE:
+        case EVENT_ACTION_DONE:
+        default:
+            work->mode = ZERO_FALL;
+            break;
+        }
+        if (event->action != EVENT_ACTION_TURN_BY &&
+            event->action != EVENT_ACTION_TURN_TO) {
+            TURN_PHASE(work) = PHASE_AIM;
+        }
+    }
+
+    switch (work->mode) {
+    case ZERO_FALL:
+        zero_fall(task);
+        zero_move(task);
+        zero_collide(task);
+        if ((work->flags & ZERO_ON_GROUND) && njAbs(SPEED(work).y) < 0.1F) {
+            work->mode = ZERO_STILL;
+        }
+        break;
+    case ZERO_STILL:
+        SPEED(work).z = 0.0F;
+        SPEED(work).y = 0.0F;
+        SPEED(work).x = 0.0F;
+        break;
+    case ZERO_EVENT:
+        /* @hack spelling: the event read through work->event again, not event
+         * (MOV.L @(60,R14),R2 at 0x8c10729a); through event, SHC reads R13
+         * and 10 of 645 words differ */
+        if (work->event->paths != NULL) {
+            event_paths_step(work);
+            break;
+        }
+        if (event->look != EVENT_LOOK_NONE) {
+            switch (event->look) {
+            case EVENT_LOOK_ANGLES:
+                work->ang.y =
+                    angle_approach(work->ang.y, event->look_ang.y, 0x400);
+                break;
+            case EVENT_LOOK_POINT:
+                delta = event->look_pos;
+                delta.y = 0.0F;
+                njSubVector(&delta, &work->pos);
+                work->ang.y = angle_approach(
+                    work->ang.y,
+                    (Angle)(atan2f(delta.z, -delta.x) * ANGLE_PER_RADIAN),
+                    0x400);
+                break;
+            case EVENT_LOOK_TASK:
+                target = event->look_task;
+                if (target == NULL || target->work == NULL) {
+                    break;
+                }
+                delta = target->work->pos;
+                delta.y = 0.0F;
+                njSubVector(&delta, &work->pos);
+                work->ang.y = angle_approach(
+                    work->ang.y,
+                    (Angle)(atan2f(delta.z, -delta.x) * ANGLE_PER_RADIAN),
+                    0x400);
+                break;
+            }
+            break;
+        }
+        switch (event->action) {
+        case EVENT_ACTION_RUN:
+            delta = event->move.pos;
+            njSubVector(&delta, &work->pos);
+            delta.y = 0.0F;
+            if (njScalor(&delta) < 1.0F + (njAbs(SPEED(work).x) * 0.5F)) {
+                break;
+            }
+            work->ang.y = angle_approach(
+                work->ang.y,
+                (Angle)(atan2f(delta.z, -delta.x) * ANGLE_PER_RADIAN), 0x400);
+            speed = event->speed;
+            accel = event->accel;
+            if (speed == 0.0F && accel == 0.0F) {
+                if ((SPEED(work).x += 0.04F) > 1.25F) {
+                    SPEED(work).x = 1.25F;
+                }
+            } else {
+                if (speed == 0.0F) {
+                    speed = SPEED(work).x;
+                }
+                SPEED(work).x = speed + accel;
+            }
+            zero_fall(task);
+            zero_move(task);
+            zero_collide(task);
+            break;
+        case EVENT_ACTION_MOVE:
+            delta = event->move.pos;
+            delta.y = 0.0F;
+            if ((distance = njScalor(&delta)) < 0.01F) {
+                break;
+            }
+            work->ang.y = angle_approach(
+                work->ang.y,
+                (Angle)(atan2f(delta.z, -delta.x) * ANGLE_PER_RADIAN), 0x400);
+            if (SPEED(work).x + 0.04F < distance) {
+                SPEED(work).x += 0.04F;
+            } else if (SPEED(work).x + -0.1F > distance) {
+                SPEED(work).x += -0.1F;
+            } else {
+                SPEED(work).x = distance;
+            }
+            zero_fall(task);
+            zero_move(task);
+            zero_collide(task);
+            break;
+        /* @hack redundant: a case for EVENT_ACTION_PUSH that does nothing,
+         * whose test and BRA run from 0x8c1073b0 to 0x8c1073b4; without it,
+         * 73 of 645 words differ */
+        case EVENT_ACTION_PUSH:
+            break;
+        case EVENT_ACTION_TURN_BY:
+        case EVENT_ACTION_TURN_TO:
+            switch (TURN_PHASE(work)) {
+            case PHASE_AIM:
+                if (event->action == EVENT_ACTION_TURN_BY) {
+                    HEAD_AIM(work) = event->move.ang.y;
+                } else {
+                    HEAD_AIM(work) =
+                        angle_difference(work->ang.y, event->move.ang.y);
+                }
+                TURN_PHASE(work) = PHASE_HEAD;
+                break;
+            case PHASE_HEAD:
+                HEAD_TURN(work) =
+                    angle_approach(HEAD_TURN(work), HEAD_AIM(work), 0x800);
+                zero_neck_object[0].ang[1] = HEAD_TURN(work);
+                if (HEAD_TURN(work) == HEAD_AIM(work)) {
+                    TURN_PHASE(work) = PHASE_BODY;
+                }
+                break;
+            case PHASE_BODY:
+                heading = angle_approach(HEAD_TURN(work), 0, 0x800);
+                work->ang.y += angle_difference(heading, HEAD_TURN(work));
+                HEAD_TURN(work) = heading;
+                zero_neck_object[0].ang[1] = HEAD_TURN(work);
+                if (HEAD_TURN(work) == 0) {
+                    TURN_PHASE(work) = PHASE_DONE;
+                    /* @hack redundant: a break ahead of the case's, which loads
+                     * collision_register's address into R3 below
+                     * (0x8c1075ce); without it, R2 takes it and 4 of 645
+                     * words differ */
+                    break;
+                }
+                break;
+            }
+            break;
+        }
+        break;
+    }
+    collision_register(work);
+    player_anim_step(&zero_anim);
+    ALPHA(work) = 1.0F;
+    zero_draw(task);
+    shadow_draw(work, 1.8F);
+}
+#endif
 
 /* Zero's fall: its upward speed drops by 0.1 a step, down to -3 */
 static void zero_fall(struct task *task)

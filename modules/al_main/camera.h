@@ -45,6 +45,12 @@ extern Sint32 dat_0cb1e538;
 /* TRUE turns the camera to its fixed view, at garden_camera_fixed_pos
  * looking at garden_camera_fixed_target, and FALSE turns it back */
 extern Bool garden_camera_fixed;
+#if REGION > REGION_JAPAN
+/* TRUE while the card menu's panel or notice is open, which sets the field
+ * of view itself: the camera then leaves the field of view alone, whatever
+ * the zoom. the camera's first step clears it */
+extern Bool garden_camera_fov_held;
+#endif
 /* how far the camera has turned to the fixed view: none at 0, and all of
  * the way at 0x8000, half a turn. at angle a, the fixed view's share of
  * the camera's pos and target is (1 - cos a) / 2. the angle turns 0x300 a
@@ -53,10 +59,18 @@ extern Angle garden_camera_fixed_angle;
 extern NJS_POINT3 garden_camera_fixed_pos;
 extern NJS_POINT3 garden_camera_fixed_target;
 
+#if REGION <= REGION_JAPAN
 /* the step each garden's stage task gives camera_override_high. it moves
  * camera_state's pos and target, and turns fog off. while garden_camera_fixed
  * is FALSE, it sets the field of view by the zoom. in the view's first step,
  * while view->steps is 0, it first starts the camera beside player 0 */
+#else
+/* the step each garden's stage task gives camera_override_high. it moves
+ * camera_state's pos and target, and turns fog off. while garden_camera_fixed
+ * and garden_camera_fov_held are FALSE, it sets the field of view by the
+ * zoom. in the view's first step,
+ * while view->steps is 0, it first starts the camera beside player 0 */
+#endif
 void garden_camera_step(struct camera_view *view);
 
 #endif

@@ -77,6 +77,9 @@ struct pad_thread {
 static void event_thread_destroy(void);
 static void event_end_step(struct task *task);
 static void event_music_step(struct task *task);
+#if REGION > REGION_JAPAN
+static void event_stream_stop_step(struct task *task);
+#endif
 static void event_start_step(struct task *task);
 static void event_play(void (*entry)(int phase));
 static void event_skip_to_end(void (*entry)(int phase));
@@ -101,7 +104,11 @@ static struct event loaded_event;
 static struct event *event_controlling;
 
 /* the number of the event that plays, or -1 */
+#if REGION <= REGION_JAPAN
 static int event_current = -1;
+#else
+int event_current = -1;
+#endif
 
 /* the events under which a field doesn't start its music. -1 ends the
  * list, though event_check_music reads past it */
@@ -269,6 +276,32 @@ static void event_music_step(struct task *task)
     }
 }
 
+#if REGION > REGION_JAPAN
+/* MUSIC_STEPS steps after event 0x166 ends, stop the streams, if no event
+ * plays and the act number is as it was */
+static void event_stream_stop_step(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (work->mode == COUNT_START) {
+        work->timer = 0;
+        work->mode = COUNT_STEPS;
+        /* submode keeps the low byte, the act number */
+        work->submode = stage_get_stage_act();
+    } else {
+        work->timer++;
+        if (TASK_TIMER(work) == MUSIC_STEPS) {
+            if (event_current < 0 &&
+                /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
+                work->submode == (Uint8)stage_get_stage_act()) {
+                stream_reset();
+            }
+            task_destroy(task);
+        }
+    }
+}
+
+#endif
 /* keep the draw off for an event's first START_STEPS steps */
 static void event_start_step(struct task *task)
 {
@@ -337,9 +370,17 @@ static void event_leave(void)
             break;
         }
     }
+#if REGION <= REGION_JAPAN
     if (!kept) {
         task_create(TASK_WORK, 0, event_music_step);
     }
+#else
+    if (!kept) {
+        task_create(TASK_WORK, 0, event_music_step);
+    } else if (event_current == 0x0166) {
+        task_create(TASK_WORK, 0, event_stream_stop_step);
+    }
+#endif
     event_current = -1;
 }
 
@@ -575,6 +616,11 @@ void event_message_show(const char *text)
     struct event_thread *thread = thread_get_data(NULL);
     struct bitmap *window = &thread->window;
 
+#if REGION > REGION_JAPAN
+    if (text == NULL) {
+        return;
+    }
+#endif
 #ifdef NONMATCHING
     /* a skip shows no message, and clears the window as a fade out would */
     if (event_skipping) {
@@ -615,12 +661,18 @@ void event_message_printf(const char *format, ...)
     char text[128];
     va_list args;
 
+#if REGION > REGION_JAPAN
+    if (format == NULL) {
+        return;
+    }
+#endif
     va_start(args, format);
     string_vformat(text, format, args);
     va_end(args);
     event_message_show(text);
 }
 
+#if REGION <= REGION_JAPAN
 void event_message_wait_printf(int steps, const char *format, ...)
 {
     char text[128];
@@ -636,6 +688,28 @@ void event_message_wait_printf(int steps, const char *format, ...)
         event_wait(steps);
     }
 }
+#else
+void event_message_wait_printf(int steps, const char *format, ...)
+{
+    char text[128];
+    va_list args;
+
+    /* @bug memory: string_vformat reads through a null format. the test is
+     * the wrong way round: a message shows only for a null format (TST R3,R3
+     * and BF at 0x8c049c4c), and any other only waits */
+    if (format == NULL) {
+        va_start(args, format);
+        string_vformat(text, format, args);
+        va_end(args);
+        steps += play_time_get();
+        event_message_show(text);
+        steps -= play_time_get();
+    }
+    if (steps > 0) {
+        event_wait(steps);
+    }
+}
+#endif
 
 void event_message_close(void)
 {
@@ -965,7 +1039,9 @@ static void event_pad_set(int port, const struct event_pad_key *key)
 {
     Uint32 on = key->buttons | PDD_DGT_ST;
 
+#if REGION <= REGION_JAPAN
     pad_records[port].id = PDD_DEV_CONTROLLER;
+#endif
     pad_records[port].press = on & ~pad_records[0].old;
     pad_records[port].release = pad_records[0].old & ~on;
     pad_records[port].on = on;

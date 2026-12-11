@@ -93,6 +93,15 @@ void chaos7_axel_panel_step(struct task *task)
     }
     action = &dash_panel_action;
     if (edit_mode) {
+#if REGION > REGION_JAPAN
+        /* @hack redundant: a never-run second store of the action, which
+         * gives the hoisted float constant FR13 and 0.0F FR14 (FMOV.S at
+         * 0x0c91c440, FLDI0 at 0x0c91c4aa); without it, the two trade and 7
+         * of 360 words differ */
+        if (0) {
+            VARS(work)->action = action;
+        }
+#endif
         VARS(work)->action = action;
         axel_draw(task);
         if (placement_editing(task)) {

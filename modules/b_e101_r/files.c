@@ -41,17 +41,31 @@ static struct njb_action hover_offsets = {
 };
 
 /* the trails' objects, whose model and child are byte offsets in E101R.NB */
+#if REGION <= REGION_JAPAN
 static NJS_OBJECT trail_0_template = {
 #include "b_e101_r/files/trail_0_template.inc"
 };
 static NJS_OBJECT trail_1_template = {
 #include "b_e101_r/files/trail_1_template.inc"
 };
+#else
+static NJS_OBJECT trail_0_template[1] = {
+#include "b_e101_r/files/trail_0_template.inc"
+};
+static NJS_OBJECT trail_1_template[1] = {
+#include "b_e101_r/files/trail_1_template.inc"
+};
+#endif
 
 Uint8 *e101_r_models = NULL;
 NJS_TEXLIST *e101_r_texlist = NULL;
+#if REGION <= REGION_JAPAN
 NJS_OBJECT e101_mk2_trail_0_object;
 NJS_OBJECT e101_mk2_trail_1_object;
+#else
+NJS_OBJECT e101_mk2_trail_0_object[1];
+NJS_OBJECT e101_mk2_trail_1_object[1];
+#endif
 NJS_ACTION e101_mk2_dash_action;
 NJS_ACTION e101_mk2_swat1_action;
 NJS_ACTION e101_mk2_swat0_action;
@@ -88,6 +102,7 @@ void e101_r_load(void)
     rebase_action(&beam_offsets, &e101_mk2_beam_action);
     rebase_action(&defeat_offsets, &e101_mk2_defeat_action);
     rebase_action(&hover_offsets, &e101_mk2_hover_action);
+#if REGION <= REGION_JAPAN
     e101_mk2_trail_0_object = trail_0_template;
     e101_mk2_trail_1_object = trail_1_template;
     /* @hack spelling: the objects and templates reached through their
@@ -103,6 +118,18 @@ void e101_r_load(void)
         (NJS_MODEL *)(e101_r_models + (Uint32)(&trail_1_template)->model);
     (&e101_mk2_trail_1_object)->child =
         (NJS_OBJECT *)(e101_r_models + (Uint32)(&trail_1_template)->child);
+#else
+    e101_mk2_trail_0_object[0] = trail_0_template[0];
+    e101_mk2_trail_1_object[0] = trail_1_template[0];
+    e101_mk2_trail_0_object->model =
+        (NJS_MODEL *)(e101_r_models + (Uint32)trail_0_template->model);
+    e101_mk2_trail_0_object->child =
+        (NJS_OBJECT *)(e101_r_models + (Uint32)trail_0_template->child);
+    e101_mk2_trail_1_object->model =
+        (NJS_MODEL *)(e101_r_models + (Uint32)trail_1_template->model);
+    e101_mk2_trail_1_object->child =
+        (NJS_OBJECT *)(e101_r_models + (Uint32)trail_1_template->child);
+#endif
 }
 
 void e101_r_release(void)

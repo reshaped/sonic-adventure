@@ -19,6 +19,9 @@
 #include "summary/tutorial_screen.h"
 #include "system/bitmap.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/texture.h"
@@ -34,6 +37,10 @@
 #define TEXT_8_LENGTH 10
 #define TEXT_9_LENGTH 9
 #define TEXT_10_LENGTH 5
+#if REGION > REGION_JAPAN
+#define TEXT_11_LENGTH 9
+#define TEXT_12_LENGTH 10
+#endif
 #include "summary/tutorial_screen/text.inc"
 
 /* the rows of the voice tables, by menu_state.summary: one for no voice
@@ -140,6 +147,7 @@ static Uint8 tutorial_tunes[] = {
     MUSIC_ADVBIG,   MUSIC_ADVE102,  MUSIC_CHAOS,
 };
 /* the voice for the back's controls page, by menu_state.summary and story */
+#if REGION <= REGION_JAPAN
 static Uint16 tutorial_controls_voices[VOICE_ROWS][TUTORIALS] = {
     {5, 6, 7, 8, 10, 9},
     {41, 42, 43, 44, 46, 45},
@@ -151,10 +159,21 @@ static Uint16 tutorial_controls_voices[VOICE_ROWS][TUTORIALS] = {
     {150, 151, 153, 154, 156, 155},
     {23, 24, 25, 26, 28, 27},
 };
+#else
+static Uint16 tutorial_controls_voices[VOICE_ROWS][TUTORIALS] = {
+#include "summary/tutorial_screen/tutorial_controls_voices.inc"
+};
+#endif
 /* the voice for the back's game page, by menu_state.summary */
+#if REGION <= REGION_JAPAN
 static Uint16 tutorial_game_voices[VOICE_ROWS] = {
     11, 47, 65, 83, 101, 119, 138, 157, 29,
 };
+#else
+static Uint16 tutorial_game_voices[VOICE_ROWS] = {
+#include "summary/tutorial_screen/tutorial_game_voices.inc"
+};
+#endif
 
 static Float tutorial_fade;
 static Float tutorial_fade_step;
@@ -198,8 +217,22 @@ int tutorial_screen_start(void *unused)
     story = menu_get_story(get_character());
     texture_load_pvm("adv_window", &screen_box_texlist);
     texture_load_pvm("ava_csr", &menu_row_texlist);
+#if REGION <= REGION_JAPAN
     texture_load_pvm("ava_dlg", &tutorial_menu_texlist);
     texture_load_pvm("tuto_cmn", &tutorial_title_texlist);
+#else
+    switch (text_language) {
+    case TEXT_JAPANESE:
+        texture_load_pvm("ava_dlg", &tutorial_menu_texlist);
+        texture_load_pvm("tuto_cmn", &tutorial_title_texlist);
+        break;
+    default:
+        /* the English textures' files */
+        texture_load_pvm(TEXT_11, &tutorial_menu_texlist);
+        texture_load_pvm(TEXT_12, &tutorial_title_texlist);
+        break;
+    }
+#endif
     tutorial_back_texlist = tutorial_back_load(story);
     tutorial_load_textures(story);
     stream_reset();

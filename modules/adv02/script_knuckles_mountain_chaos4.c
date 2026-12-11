@@ -1,5 +1,8 @@
 /* Knuckles' Mystic Ruins story section, MOUNTAIN - CHAOS4 */
 #include <ninja.h>
+#if REGION > REGION_JAPAN
+#include <sg_xpt.h>
+#endif
 
 #include "adv02/mystic_ruins.h"
 #include "adv02/script_knuckles_mountain_chaos4.h"
@@ -27,10 +30,36 @@ static NJS_POINT3 script_knuckles_mountain_chaos4_point = {1405.0F, 0.0F,
 struct story_script script_knuckles_mountain_chaos4 = {
     script_knuckles_mountain_chaos4_init, script_knuckles_mountain_chaos4_step};
 
+#if REGION > REGION_JAPAN
+/* where the section puts Knuckles when it starts after he has gone through
+ * the monkey door but before the first cage's bomb */
+#define MONKEY_X 1350.0F
+#define MONKEY_Y 0.0F
+#define MONKEY_Z (-256.0F)
+
+/* put player 0 by the monkey door, once, a step after the task starts */
+static void script_knuckles_mountain_chaos4_place_step(struct task *task)
+{
+    player_set_position(0, MONKEY_X, MONKEY_Y, MONKEY_Z);
+    task_kill(task);
+}
+
+static void script_knuckles_mountain_chaos4_place_init(struct task *task)
+{
+    task->step = script_knuckles_mountain_chaos4_place_step;
+}
+
+#endif
 static void script_knuckles_mountain_chaos4_init(void)
 {
     event_flag_set(FLAG_KNUCKLES_MR_WEST_ROCK);
     story_set_time(TIME_DAY);
+#if REGION > REGION_JAPAN
+    if (event_flags[FLAG_KNUCKLES_MR_MONKEY_DOOR_ENTERED] == TRUE &&
+        !event_flags[FLAG_KNUCKLES_MR_MONKEY_CAGE_A_BOMB]) {
+        task_create(0, 2, script_knuckles_mountain_chaos4_place_init);
+    }
+#endif
 }
 
 /* the island door opens for event 137. once Red Mountain is cleared, event 138

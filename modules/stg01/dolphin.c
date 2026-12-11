@@ -19,10 +19,14 @@
 #include "system/util.h"
 
 extern NJS_OBJECT dolphin_object;
+#if REGION <= REGION_JAPAN
 /* @hack type: declared an array, not the one NJS_MOTION it is, so SHC pools
  * its address and reads nbFrame through it, MOV.L @(4,R3),R2 at 0x0c901a4a;
  * declared as one, 5 of dolphin_draw's 84 words differ */
 extern NJS_MOTION dolphin_motion[];
+#else
+extern NJS_MOTION dolphin_motion;
+#endif
 extern NJS_MOTION dolphin_leap_a_motion;
 extern NJS_MOTION dolphin_leap_a_shape;
 extern NJS_MOTION dolphin_leap_b_motion;
@@ -158,9 +162,15 @@ static void dolphin_draw(struct task *task)
     struct task_work *work = task->work;
     Angle ang;
 
+#if REGION <= REGION_JAPAN
     if (VARS(work)->frame >= dolphin_motion->nbFrame - 1) {
         VARS(work)->frame = 0.0F;
     }
+#else
+    if (VARS(work)->frame >= dolphin_motion.nbFrame - 1) {
+        VARS(work)->frame = 0.0F;
+    }
+#endif
     texture_set_stage();
     njPushMatrix(NULL);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);

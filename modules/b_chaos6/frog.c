@@ -29,11 +29,11 @@ extern NJS_ACTION frog_swim_action;
 extern NJS_ACTION frog_kick_action;
 
 #define SE_FROG_KICK 808
+#if REGION <= REGION_JAPAN
 #define SE_FROG_HOOKED 1312
-
-/* big.c's BIG_REEL: Big's mode once he has cast, while he doesn't turn the
- * reel */
-#define BIG_REEL 35
+#else
+#define SE_FROG_HOOKED 1304
+#endif
 
 /* a bit of the frog's work->flags: its mark draws while it is set */
 #define FROG_MARK 0x100
@@ -75,6 +75,22 @@ enum frog_mode { FROG_START, FROG_RIDE, FROG_HOOKED, FROG_LANDED };
  * step further, or hooked it */
 enum frog_lure { LURE_NONE, LURE_NEAR, LURE_HOOKED };
 
+#if REGION > REGION_JAPAN
+/* the mark's phases while the frog rides. hidden, no lure draws or hooks
+ * the frog. the mark blinks in, shows, and blinks out, each phase for
+ * frog_mark_times of it, and the frog starts hidden for FROG_MARK_WAIT
+ * steps */
+enum frog_mark_phase {
+    MARK_HIDDEN,
+    MARK_BLINK_IN,
+    MARK_SHOWN,
+    MARK_BLINK_OUT,
+    MARK_PHASES
+};
+
+#define FROG_MARK_WAIT 600
+
+#endif
 /* the frog's path in the boss's frame. x is frog_ride_across times the
  * sine of frog_phase_across, and y frog_ride_up times the sine of
  * frog_phase_up, above frog_ride_height. z is frog_ride_depth.
@@ -176,10 +192,20 @@ static struct model_weld chaos6_frog_welds[] = {
 
 /* the frog's work->scl.x, the mark's size, by frog_drawn */
 static Float frog_mark_sizes[3] = {1.0F, 1.5F, 2.0F};
+#if REGION > REGION_JAPAN
+/* the steps of each phase of the mark */
+static Sint16 frog_mark_times[MARK_PHASES] = {
+#include "b_chaos6/frog/frog_mark_times.inc"
+};
+#endif
 
 /* the times the lure has drawn the frog, at most 2 */
 static Sint8 frog_drawn;
 static struct task *frog_task; /* for chaos6_frog_camera */
+#if REGION > REGION_JAPAN
+static Sint8 frog_mark_phase;
+static Sint16 frog_mark_steps; /* the steps left in the mark's phase */
+#endif
 static Angle frog_phase_across;
 static Angle frog_phase_up;
 
@@ -227,6 +253,21 @@ static void chaos6_frog_draw(struct task *task)
     njPopMatrix(1);
     if (work->flags & FROG_MARK) {
         size = work->scl.x * FROG_MARK_SCALE;
+#if REGION > REGION_JAPAN
+        switch (frog_mark_phase) {
+        case MARK_HIDDEN:
+            return;
+            break;
+        case MARK_BLINK_IN:
+        case MARK_BLINK_OUT:
+            if (frog_mark_steps & 2) {
+                return;
+            }
+            break;
+        case MARK_SHOWN:
+            break;
+        }
+#endif
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateY, camera_work->ang.y, ang);
@@ -423,6 +464,11 @@ static enum frog_lure chaos6_frog_watch_lure(struct task *task)
     Float across;
     Float range;
 
+#if REGION > REGION_JAPAN
+    if (frog_mark_phase == MARK_HIDDEN) {
+        return LURE_NONE;
+    }
+#endif
     if (big_lure != NULL && big_lure->work != NULL &&
         player->mode == BIG_REEL) {
         distance = njDistanceP2P(&work->pos, &big_lure->work->pos);
@@ -480,6 +526,10 @@ void chaos6_frog_step(struct task *task)
         chaos6_frog_draw(task);
         frog_drawn = 0;
         frog_task = task;
+#if REGION > REGION_JAPAN
+        frog_mark_phase = MARK_HIDDEN;
+        frog_mark_steps = FROG_MARK_WAIT;
+#endif
 #ifdef NONMATCHING
         /* repairs the ride's phases, which the start leaves unset. the
          * image's ride steps from the words an earlier module left in
@@ -490,6 +540,16 @@ void chaos6_frog_step(struct task *task)
 #endif
         break;
     case FROG_RIDE:
+#if REGION > REGION_JAPAN
+        frog_mark_steps--;
+        if (frog_mark_steps < 0) {
+            frog_mark_phase++;
+            if (frog_mark_phase >= MARK_PHASES) {
+                frog_mark_phase = MARK_HIDDEN;
+            }
+            frog_mark_steps = frog_mark_times[frog_mark_phase];
+        }
+#endif
         chaos6_frog_draw(task);
         if (chaos6_frog_watch_lure(task) == LURE_HOOKED) {
             work->mode = FROG_HOOKED;

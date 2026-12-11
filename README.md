@@ -26,7 +26,7 @@
   </p>
 </div>
 
-The first complete matching decompilation of a retail Dreamcast game, including all of the Katana SDK code it links: *Sonic Adventure*, the original Japanese release, HDR-0001, version 1.007.
+The first complete matching decompilation of a retail Dreamcast game, including all of the Katana SDK code it links: *Sonic Adventure* for the Dreamcast, supporting the Japanese (HDR-0001 v1.007), US (MK-51000 v1.005) and European (MK-51000-50 v1.003) releases from one shared codebase ([Regions](#regions)).
 
 <!-- progress -->
 **100% of the game's code builds from source, byte for byte.**
@@ -47,6 +47,58 @@ The first complete matching decompilation of a retail Dreamcast game, including 
 Most of the remaining assembly is handwritten, not compiled from C. Compiler analysis and original symbol names provide [evidence](TAGS.md#assembly) of handwritten origins for much of its instructions and data.
 <!-- /progress -->
 
+## Regions
+
+The default release is Japan (`REGION=jp`). Pass `REGION=us` for US 1.005 or `REGION=eu` for Europe 1.003 to any matching build (`make`, `make check`, `make progress`, `make offsets`, `make accept`) or `make lint` command. All three releases compile from the same source tree, using per-region tables under `config/<region>/` and `offsets/<region>/` ([Regions](TOOLCHAIN.md#regions)). `build/` and `orig/` hold one region at a time. `make clean` removes `build/` and preserves `orig/`; because extraction copies missing files only, switching releases also requires replacing the extracted files and `.gdi`/tracks in `orig/`, or using a separate checkout. `make relink`, `make shift`, and the Dreamcast and PC ports currently build and verify the Japanese release (`REGION=jp`) alone.
+
+<details>
+<summary>US 1.005</summary>
+
+<!-- progress us -->
+**100% of the game's code builds from source, byte for byte.**
+
+| | Binaries | Code bytes | C\* | Assembly |
+|---|---:|---:|---:|---:|
+| Main executable | 1 | 1,029,794 | 95.2% | 4.8% |
+| SDK libraries | | 673,769 | 88.8% | 11.2% |
+| Stages | 15 | 1,051,110 | 100.0% | 0% |
+| Bosses | 11 | 315,108 | 100.0% | 0% |
+| Fields and Chao | 12 | 486,516 | 99.9% | 0.1% |
+| Events | 205 | 2,091,682 | 100.0% | 0% |
+| Menus and system | 4 | 81,994 | 99.9% | 0.1% |
+| **All** | **248** | **5,729,973** | **97.8%** | **2.2%** |
+
+*\*SHC's assembly for 6 of the C sources matches once [shckit](https://github.com/reshaped/shckit) patches it ([Patched R10](TOOLCHAIN.md#patched-r10)). [Accounting](TOOLCHAIN.md#accounting) explains the percentages.*
+
+Most of the remaining assembly is handwritten, not compiled from C. Compiler analysis and original symbol names provide [evidence](TAGS.md#assembly) of handwritten origins for much of its instructions and data.
+<!-- /progress -->
+
+</details>
+
+<details>
+<summary>Europe 1.003</summary>
+
+<!-- progress eu -->
+**100% of the game's code builds from source, byte for byte.**
+
+| | Binaries | Code bytes | C\* | Assembly |
+|---|---:|---:|---:|---:|
+| Main executable | 1 | 1,029,602 | 95.2% | 4.8% |
+| SDK libraries | | 673,769 | 88.8% | 11.2% |
+| Stages | 15 | 1,051,110 | 100.0% | 0% |
+| Bosses | 11 | 315,108 | 100.0% | 0% |
+| Fields and Chao | 12 | 486,484 | 99.9% | 0.1% |
+| Events | 205 | 2,091,682 | 100.0% | 0% |
+| Menus and system | 4 | 81,674 | 99.9% | 0.1% |
+| **All** | **248** | **5,729,429** | **97.8%** | **2.2%** |
+
+*\*SHC's assembly for 6 of the C sources matches once [shckit](https://github.com/reshaped/shckit) patches it ([Patched R10](TOOLCHAIN.md#patched-r10)). [Accounting](TOOLCHAIN.md#accounting) explains the percentages.*
+
+Most of the remaining assembly is handwritten, not compiled from C. Compiler analysis and original symbol names provide [evidence](TAGS.md#assembly) of handwritten origins for much of its instructions and data.
+<!-- /progress -->
+
+</details>
+
 ## Build
 
 The matching build and PC game run on x86-64 Linux. The matching build is tested there with GNU make 4.3 and Python 3.8. macOS supports `make dc`, `make dc-disc`, `make dc-check`, `make test`, `make lint` and `make format`, tested on Apple silicon with macOS 26.6, GNU make 4.4.1 and Xcode's Python 3.9.6. The Dreamcast port reads disc data at offsets that the matching build records and checks on Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
@@ -57,21 +109,21 @@ On macOS, install Xcode's command-line tools and GNU make. Apple's `make` is 3.8
 brew install make
 ```
 
-The builds need a C compiler (`cc` by default, or set `CC`), `sha256sum` and `cmp`. The matching build also needs `timeout`; its first run downloads wibo and three releases of Hitachi's SHC. The Dreamcast port builds its GCC toolchain on first use and needs `c++`. Downloads need `curl` and `tar`, with `gzip` or `xz` where `tar` uses them. The first `make lint` or `make format` installs pinned clang-format and clang-tidy wheels into a Python venv, requiring `curl`, Python's `ensurepip` (`python3-venv` on Debian and Ubuntu) and pip 20.3 or later. The wheels support x86-64 Linux and macOS. Downloads are checked against [`tools/SHA256SUMS`](tools/SHA256SUMS) before installation.
+The builds need a C compiler (`cc` by default, or set `CC`), `sha256sum` and `cmp`. The matching build also needs `timeout`; its first run downloads wibo and the releases of Hitachi's SHC that the region's build uses. The Dreamcast port builds its GCC toolchain on first use and needs `c++`. Downloads need `curl` and `tar`, with `gzip` or `xz` where `tar` uses them. The first `make lint` or `make format` installs pinned clang-format and clang-tidy wheels into a Python venv, requiring `curl`, Python's `ensurepip` (`python3-venv` on Debian and Ubuntu) and pip 20.3 or later. The wheels support x86-64 Linux and macOS. Downloads are checked against [`tools/SHA256SUMS`](tools/SHA256SUMS) before installation.
 
-Bring your own disc: the Japanese release, HDR-0001, version 1.007. None of the disc's files are in this repository. Put `1ST_READ.BIN`, `LOADER.BIN` and `SONICADV/` in `orig/`, named as on the disc, or put the disc's `.gdi` and its tracks there. Then:
+Bring your own disc: Japanese 1.007 (`HDR-0001`), US 1.005 (`MK-51000`) or European 1.003 (`MK-51000-50`). None of the disc's files are in this repository. Put your disc's `.gdi` and tracks in `orig/`, or extract its files there with their original paths (`1ST_READ.BIN`, `LOADER.BIN` on Japan, and `SONICADV/` on Japan/US or `SONICAD/` on Europe). Then:
 
 ```sh
-make           # rebuild every binary and check it against your disc
-make check     # check the linked sources without the disc
-make dc        # build the port with GCC, in build/dc/
-make dc-disc   # build a disc of the port, in build/dc/disc/
-make dc-check  # build the disc-independent port objects and record hashes
-make pc        # build the PC game from your disc, in build/engine/
-make play      # play the PC game in a window, from Emerald Coast's start
+make              # rebuild every binary and check it against your disc (add REGION=us or REGION=eu)
+make check        # check the linked sources without the disc
+make dc           # build the port with GCC, in build/dc/ (Japan)
+make dc-disc      # build a disc of the port, in build/dc/disc/ (Japan)
+make dc-check     # build the disc-independent port objects and record hashes (Japan)
+make pc           # build the PC game from your disc, in build/engine/ (Japan)
+make play         # play the PC game in a window, from Emerald Coast's start (Japan)
 ```
 
-`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. Before using `1ST_READ.BIN`, `LOADER.BIN` or a file from `SONICADV/` to rebuild a binary, `make` checks it against [`SHA256SUMS`](SHA256SUMS). This is a matching build, so an edit that changes a byte of output fails it.
+`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. Before using any file from `orig/`, `make` checks it against [`config/<region>/SHA256SUMS`](TOOLCHAIN.md#hashes) (and tells you which `REGION` to pass if a file belongs to another supported disc). This is a matching build, so an edit that changes a byte of output fails it.
 
 `make check` doesn't need the disc. It compiles the sources it can check without the disc, using placeholders for imported data where needed, and checks each linked source against its recorded hash. It doesn't build a complete binary. [Checks](CONTRIBUTING.md#checks) says what each goal shows, and `make help` lists them all.
 
@@ -81,7 +133,7 @@ make play      # play the PC game in a window, from Emerald Coast's start
 
 `make pc` builds the game from your disc, and `make play` runs it in a window. The engine's build goals need Python 3.9 or later; a window needs SDL3 and Vulkan. [Checks](CONTRIBUTING.md#checks) lists the other host requirements, and [Build goals](ENGINE.md#build-goals) lists the engine's commands.
 
-Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run `make` again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
+Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run `make` again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32`, `V51R03` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
 
 ## The port's features
 
@@ -126,8 +178,8 @@ The report keeps redrawing without halting the game so it can appear over a slow
 
 ## How the matching build works
 
-- Each binary has two main tables in `config/`: `splits.txt` places each source's sections at their original addresses, and `symbols.txt` names addresses that the code refers to. A binary with data that no source holds has a third, `data.txt`, which types that data ([Generated ranges](TOOLCHAIN.md#generated-ranges)).
-- Each source compiles with a release of Hitachi's SHC 5.0 and flags chosen to reproduce its bytes. Some sources require documented assembly patches or grafts to achieve a match ([Releases](TOOLCHAIN.md#releases)). Shared sources compile once and link at each binary's original addresses.
+- Each binary has two main tables in its region's directory of `config/`: `splits.txt` places each source's sections at their original addresses, and `symbols.txt` names addresses that the code refers to. A binary with data that no source holds has a third, `data.txt`, which types that data ([Generated ranges](TOOLCHAIN.md#generated-ranges)).
+- Each source compiles with a release of Hitachi's SHC 5.0 or 5.1 and flags chosen to reproduce its bytes. Some sources require documented assembly patches or grafts to achieve a match ([Releases](TOOLCHAIN.md#releases)). Shared sources compile once and link at each binary's original addresses.
 - Each binary is rebuilt from compiled source, explicitly declared disc data and linker fill. Any unaccounted-for byte fails the build.
 - For PRS files, the original is decompressed before the byte check and the rebuilt image is compressed afterward. Every binary that `make` rebuilds is checked against the original.
 
@@ -170,13 +222,13 @@ Special thanks to some amazing engineers:
 
 - [Falco Girgis](https://github.com/gyrovorbis/sh4zam), creator of SH4ZAM, wrote and upstreamed hand-tuned SH-4 assembly for the Dreamcast port, tested and profiled on hardware, and supported this project every step of the way.
 - [wibo](https://github.com/decompals/wibo), by decompals, runs Hitachi's Windows toolchain on Linux. It makes the matching build possible.
-- [decomp.me](https://decomp.me) maintains the [compiler archive](https://github.com/decompme/compilers) that holds the three SHC releases this build downloads.
+- [decomp.me](https://decomp.me) maintains the [compiler archive](https://github.com/decompme/compilers) that holds the SHC releases this build downloads.
 - [sh4_fpu_approx.h](https://gist.github.com/skmp/4bd7b38149fc455978b5104201573236) by Stefanos Kornilios Mitsis Poiitidis for bit-exact SH-4 FPU math.
 - [MAME](https://github.com/mamedev/mame)'s AICA emulation by ElSemi, Deunan Knute and R. Belmont for the PC port's sound tables.
 - [pl_mpeg](https://github.com/phoboslab/pl_mpeg) by Dominic Szablewski for the MPEG-1 decoder in the PC port's movie player.
 
 ## License
 
-The Makefile, `dc.mk`, `config/compilers.mk`, `config/gcc.mk`, `config/dreamcast.mk` and the files committed to `.github/`, `engine/`, `tools/` and `tests/` are under the [MIT license](tools/LICENSE), except where a file carries its own notice. This MIT license doesn't cover the rest of the repository.
+The Makefile, `dc.mk`, `config/*/compilers.mk`, `config/gcc.mk`, `config/dreamcast.mk` and the files committed to `.github/`, `engine/`, `tools/` and `tests/` are under the [MIT license](tools/LICENSE), except where a file carries its own notice. This MIT license doesn't cover the rest of the repository.
 
 This project isn't affiliated with or endorsed by SEGA.

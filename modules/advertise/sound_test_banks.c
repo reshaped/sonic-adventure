@@ -46,6 +46,15 @@
 #define TEXT_38_LENGTH 17
 #define TEXT_39_LENGTH 15
 #define TEXT_40_LENGTH 15
+#if REGION > REGION_JAPAN
+#define TEXT_41_LENGTH 15
+#define TEXT_42_LENGTH 15
+#define TEXT_43_LENGTH 16
+#define TEXT_44_LENGTH 20
+#define TEXT_45_LENGTH 17
+#define TEXT_46_LENGTH 17
+#define TEXT_47_LENGTH 13
+#endif
 #include "advertise/sound_test_banks/text.inc"
 
 static Uint8 dat_8c93e1e0[15] = {
@@ -189,9 +198,15 @@ static Uint8 dat_8c93e4c0[5] = {
 static struct sound_test_bank dat_8c93e4c8 = {
 #include "advertise/sound_test_banks/dat_8c93e4c8.inc"
 };
+#if REGION <= REGION_JAPAN
 static Uint8 dat_8c93e4d4[79] = {
 #include "advertise/sound_test_banks/dat_8c93e4d4.inc"
 };
+#else
+static Uint8 dat_8c93e4d4[38] = {
+#include "advertise/sound_test_banks/dat_8c93e4d4.inc"
+};
+#endif
 static Uint8 dat_8c93e523[23] = {
 #include "advertise/sound_test_banks/dat_8c93e523.inc"
 };
@@ -945,3 +960,15 @@ char *sound_test_bank_files[SOUND_TEST_BANKS] = {
 struct sound_test_bank *sound_test_banks[SOUND_TEST_BANKS] = {
 #include "advertise/sound_test_banks/sound_test_banks.inc"
 };
+#if REGION > REGION_JAPAN
+/* the files in the other languages than Japanese: the English names of the
+ * banks that have them, the Japanese names of the rest, whose strings the
+ * compilation shares */
+char *sound_test_english_bank_files[SOUND_TEST_BANKS] = {
+    TEXT_41, TEXT_2,  TEXT_42, TEXT_43, TEXT_44, TEXT_45, TEXT_46, TEXT_8,
+    TEXT_9,  TEXT_10, TEXT_11, TEXT_12, TEXT_13, TEXT_14, TEXT_15, TEXT_16,
+    TEXT_17, TEXT_18, TEXT_19, TEXT_20, TEXT_21, TEXT_22, TEXT_23, TEXT_24,
+    TEXT_25, TEXT_26, TEXT_27, TEXT_28, TEXT_29, TEXT_30, TEXT_31, TEXT_32,
+    TEXT_33, TEXT_34, TEXT_35, TEXT_36, TEXT_47, TEXT_38, TEXT_39, TEXT_40,
+};
+#endif

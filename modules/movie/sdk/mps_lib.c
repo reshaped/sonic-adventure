@@ -5,11 +5,22 @@
 
 #include "movie/sdk/mps.h"
 
+#if REGION > REGION_JAPAN
+/* US 1.005's version and copyright, from the disc */
+#define TEXT_1_LENGTH 27
+#define TEXT_2_LENGTH 27
+#include "movie/sdk/mps_lib/text.inc"
+
+#endif
 static void init_pack_hd(struct mps_pack_hd *pack);
 static void init_sys_hd(struct mps_sys_hd *sys);
 static void init_pket_hd(struct mps_pket_hd *pket);
 Sint32 mpslib_InitLibWork(Sint32 nhn, void *work);
+#if REGION <= REGION_JAPAN
 void mpslib_InitErr(struct mps_err *err);
+#else
+static void mpslib_InitErr(struct mps_err *err);
+#endif
 void mpslib_SetErrSub(struct mps_err *err, Sint32 code);
 void mpslib_SetErrFnSub(struct mps_err *err, mps_err_func func, void *obj);
 struct mps_handle *mpslib_SearchFreeHn(void);
@@ -47,10 +58,16 @@ Sint32 mpslib_InitLibWork(Sint32 nhn, void *work)
                     (sizeof(struct mps_lib_work) +
                      (sizeof(struct mps_handle) * (nhn - 1))) /
                         sizeof(Uint32));
+#if REGION <= REGION_JAPAN
     strncpy(MPSLIB_libwork->version, "MPS Version 1.01 1998-10-14",
             sizeof MPSLIB_libwork->version);
     strncpy(MPSLIB_libwork->copyright, "Copyright (c) 1997,1998 CRI",
             sizeof MPSLIB_libwork->copyright);
+#else
+    strncpy(MPSLIB_libwork->version, TEXT_1, sizeof MPSLIB_libwork->version);
+    strncpy(MPSLIB_libwork->copyright, TEXT_2,
+            sizeof MPSLIB_libwork->copyright);
+#endif
     mpslib_InitErr(&MPSLIB_libwork->err);
     MPSLIB_libwork->nhn = nhn;
     hn = MPSLIB_libwork->hn;
@@ -78,10 +95,20 @@ void MPS_Finish(void)
     MPSGET_Finish();
 }
 
+#if REGION <= REGION_JAPAN
 void mpslib_InitErr(struct mps_err *err)
 {
     MPSLIB_InitErrInf(err);
 }
+#else
+static void mpslib_InitErr(struct mps_err *err)
+{
+    MPSLIB_InitErrInf(err);
+    /* @hack redundant: SHC 5.1 keeps the BRA to the function's end after the
+     * tail branch (BRA at 0x8ced79a4) */
+    return; /* NOLINT(readability-redundant-control-flow) */
+}
+#endif
 
 void MPSLIB_InitErrInf(struct mps_err *err)
 {

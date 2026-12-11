@@ -4,6 +4,9 @@
 #include <sg_xpt.h>
 #include <stdlib.h>
 
+#if REGION > REGION_JAPAN
+#include "collision/ground.h"
+#endif
 #include "collision/polygon.h"
 #include "debug/editor.h"
 #include "draw/draw.h"
@@ -218,10 +221,14 @@ static void mountain_spider_a_init(struct task *task)
     Float scale;
     Float bottom;
     Float drop;
+#if REGION <= REGION_JAPAN
     /* @hack redundant: 12 bytes of frame that no code reads, of a type unknown,
      * declared as a Uint32[3]. the image's ADD #-28,R15 reserves them
      * (0x0c90ee70); without them, 2 of 298 words differ */
     Uint32 unused[3];
+#else
+    struct angles slope;
+#endif
     NJS_POINT3 point;
 
     VARS(work)->action = &mountain_spider_action;
@@ -240,6 +247,7 @@ static void mountain_spider_a_init(struct task *task)
     }
     work->ang.x = 0x4000;
     if (placement_editing(task)) {
+#if REGION <= REGION_JAPAN
         scratch_vector.x = 0.0F;
         scratch_vector.y = scale - work->pos.y;
         scratch_vector.z = 0.0F;
@@ -251,6 +259,14 @@ static void mountain_spider_a_init(struct task *task)
             if (scale) {
             }
         }
+#else
+        /* in the set editor, an arrow from the spider down to the ground */
+        bottom = ground_below(work->pos.x, work->pos.y, work->pos.z, &slope);
+        scratch_vector.x = 0.0F;
+        scratch_vector.y = bottom - work->pos.y;
+        scratch_vector.z = 0.0F;
+        arrow_draw_y(&work->pos, &scratch_vector);
+#endif
         return;
     }
     work->mode = SPIDER_PAUSE;

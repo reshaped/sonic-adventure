@@ -167,3 +167,149 @@ static Float cart_time_draw_glyph(Float x, Float y, Float depth, int glyph)
                    NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
     return GLYPH_TEXELS;
 }
+
+#if REGION > REGION_JAPAN
+/* draw the time *hundredths at pos_x, pos_y, as cart_time_draw draws the
+ * clock */
+static void cart_time_draw_at(const int *hundredths, Float pos_x, Float pos_y)
+{
+    static const Float depths[3] = {-2.001F, -2.0F, -2.001F};
+    struct cart_time time;
+    Float x;
+    Float y;
+    const Float *depth;
+
+    time = cart_time_of(*hundredths);
+    x = pos_x;
+    y = pos_y;
+    x += cart_time_draw_pair(x, y, depth = depths + 0, time.minutes);
+    x += cart_time_draw_colon(x, y, *depth);
+    x += cart_time_draw_pair(x, y, depth = depths + 1, time.seconds);
+    x += cart_time_draw_colon(x, y, *depth);
+    cart_time_draw_pair(x, y, depths, time.hundredths);
+}
+
+/* the laps' labels, one frame a lap, from the disc */
+static const NJS_TEXANIM cart_time_lap_frames[4] = {
+#include "minicart/cart_time_draw/cart_time_lap_frames.inc"
+};
+static NJS_SPRITE cart_time_lap_label = {
+#include "minicart/cart_time_draw/cart_time_lap_label.inc"
+};
+
+static void cart_time_draw_lap_label(Sint8 lap, Float x, Float y)
+{
+    /* the sprite's position written as the Floats it begins with */
+    ((Float *)&cart_time_lap_label)[0] = x;
+    ((Float *)&cart_time_lap_label)[1] = y;
+    njDrawSprite2D(&cart_time_lap_label, lap, -2.0F, NJD_SPRITE_ALPHA);
+}
+
+/* the table of the laps: each lap's label and its best time, and each lap's
+ * time sliding in from the right once the lap is over, colored by its gap
+ * to the best. lap -1 puts every time back off the screen */
+static void cart_time_draw_splits(Sint8 lap, const int *splits,
+                                  const int *bests)
+{
+    /* the colors, from the disc */
+    static const NJS_ARGB best_color = {
+#include "minicart/cart_time_draw/best_color.inc"
+    };
+    static const NJS_ARGB gain_color = {
+#include "minicart/cart_time_draw/gain_color.inc"
+    };
+    static const NJS_ARGB loss_color = {
+#include "minicart/cart_time_draw/loss_color.inc"
+    };
+    static const NJS_ARGB splits_white = {
+#include "minicart/cart_time_draw/splits_white.inc"
+    };
+    static Float slides[3];
+    int i;
+    int best;
+    int split;
+
+    if (lap == -1) {
+        slides[0] = 650.0F;
+        slides[1] = 650.0F;
+        slides[2] = 650.0F;
+    }
+    for (i = 0; i < 3; i++) {
+        cart_time_draw_lap_label(i, 448.0F, 32.0F + (16.0F * i));
+        njSetConstantMaterial((NJS_ARGB *)&best_color);
+        switch (i) {
+        case 0:
+            best = bests[0];
+            break;
+        default:
+            best = bests[i] - bests[i - 1];
+            break;
+        }
+        if (slides[i] > 401.0F) {
+            cart_time_draw_at(&best, 496.0F, 32.0F + (16.0F * i));
+        }
+        switch (i) {
+        case 0:
+            split = splits[0];
+            break;
+        default:
+            split = splits[i] - splits[i - 1];
+            break;
+        }
+        if (i < lap) {
+            slides[i] -= 10.0F;
+            if (slides[i] < 400.0F) {
+                slides[i] = 400.0F;
+            }
+        }
+        if (cart_time_of(split - best).sign < 0) {
+            njSetConstantMaterial((NJS_ARGB *)&gain_color);
+        } else {
+            njSetConstantMaterial((NJS_ARGB *)&loss_color);
+        }
+        cart_time_draw_at(&split, slides[i] + 96.0F, 32.0F + (16.0F * i));
+    }
+    njSetConstantMaterial((NJS_ARGB *)&splits_white);
+}
+
+/* the best run's label, from the disc */
+static const NJS_TEXANIM cart_time_best_frame[1] = {
+#include "minicart/cart_time_draw/cart_time_best_frame.inc"
+};
+static NJS_SPRITE cart_time_best_label = {
+#include "minicart/cart_time_draw/cart_time_best_label.inc"
+};
+
+static void cart_time_draw_best(const int *best)
+{
+    /* the colors, from the disc */
+    static const NJS_ARGB faded = {
+#include "minicart/cart_time_draw/faded.inc"
+    };
+    static const NJS_ARGB best_white = {
+#include "minicart/cart_time_draw/best_white.inc"
+    };
+
+    njSetConstantMaterial((NJS_ARGB *)&faded);
+    njDrawSprite2D(&cart_time_best_label, 0, -2.0F, NJD_SPRITE_ALPHA);
+    cart_time_draw_at(best, 64.0F, 48.0F);
+    njSetConstantMaterial((NJS_ARGB *)&best_white);
+}
+
+void cart_time_draw_laps(Sint8 lap, const int *splits, const int *bests)
+{
+    cart_time_draw_splits(lap, splits, bests);
+    switch (lap) {
+    case -1:
+        cart_time_draw_best(bests);
+        break;
+    case 3:
+        cart_time_draw_best(&bests[2]);
+        break;
+    default:
+        cart_time_draw_best(&bests[lap]);
+        break;
+    }
+}
+
+#endif

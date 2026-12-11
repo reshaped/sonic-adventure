@@ -3,7 +3,11 @@
 #ifndef MOVIE_SDK_RNV_H
 #define MOVIE_SDK_RNV_H
 #include <kamui.h>
+#if REGION <= REGION_JAPAN
 #include <ninja.h>
+#else
+#include <njtypes.h>
+#endif
 #include <sg_xpt.h>
 #include <sj.h>
 
@@ -20,9 +24,19 @@
 #define MWD_RNV_DRAWCB_WAIT 1
 #define MWD_RNV_DRAWCB_SKIP 2
 
+#if REGION <= REGION_JAPAN
 #define RNV_NTXFRM 6 /* the texture frames */
 /* the drawn frames sj_dsp holds. drawing a frame while it holds RNV_NDSP frees
  * the oldest */
+#else
+/* the texture surfaces: eight in US 1.005, where Japan 1.007 has six */
+#define RNV_NTXFRM 8
+/* the most texture frames sj_tex holds, and drawn frames sj_dsp holds. the
+ * renderer uses mwg_rnv_nfrm_pool texture frames, and drawing a frame while
+ * sj_dsp holds mwg_rnv_nfrm_rendering frees the oldest. mwRnvSetLatency sets
+ * the two */
+#define RNV_TXFRM_MAX 8
+#endif
 #define RNV_NDSP 2
 
 /* a texture frame: a surface, and the picture last loaded into it, with its
@@ -39,7 +53,11 @@ struct rnv_txfrm {
 struct rnv_obj {
     Uint8 used; /* TRUE from mwRnvCreate to mwRnvDestroy */
     Sint32 stat;
+#if REGION <= REGION_JAPAN
     Sint32 unk_08;
+#else
+    Uint8 dispsw; /* TRUE from mwRnvCreate */
+#endif
     NJS_TEXSURFACE *srf; /* the ntex surfaces, mwg_MPEGTexSurfaceDesc */
     /* the sj_tex chunk drawn or skipped last, or zeros before the first */
     SJCK cur;
@@ -83,7 +101,11 @@ struct rnv_obj {
     /* a joint of the sj_tex chunks drawn, as SJCKs, on its data line */
     SJ sj_dsp;
     /* the areas of sj_tex's and sj_dsp's rings */
+#if REGION <= REGION_JAPAN
     struct rnv_txfrm txfrm[RNV_NTXFRM];
+#else
+    struct rnv_txfrm txfrm[RNV_TXFRM_MAX];
+#endif
     SJCK dsp[RNV_NDSP];
 };
 
@@ -97,6 +119,14 @@ struct rnv_cprm {
 
 /* the renderer's life and its server. there is one renderer, mwg_rnv_obj,
  * which mwRnvCreate returns */
+#if REGION > REGION_JAPAN
+extern Sint32 mwg_rnv_nfrm_pool;
+extern Sint32 mwg_rnv_nfrm_rendering;
+/* set the frames the renderer holds back: a latency of 2 pools 2 texture
+ * frames and keeps 1 drawn, a latency of 3 pools 3 and keeps 2. any other
+ * latency changes nothing */
+void mwRnvSetLatency(Sint32 latency);
+#endif
 void mwRnvInit(void);
 void mwRnvFinish(void);
 struct rnv_obj *mwRnvCreate(void *reserved, struct rnv_cprm *cprm);
@@ -113,6 +143,11 @@ void mwRnvEntryDispCallbackFn(struct rnv_obj *rnv,
                               void (*fn)(void *obj, Sint32 time, Sint32 tunit,
                                          Sint32 dfno),
                               void *obj);
+#if REGION > REGION_JAPAN
+/* whether the renderer shows its frames: TRUE from mwRnvCreate */
+void mwRnvSetDispSw(struct rnv_obj *rnv, Sint32 sw);
+Sint32 mwRnvGetDispSw(struct rnv_obj *rnv);
+#endif
 
 /* drawing the renderer's frames through Kamui */
 void mwRnvInitVertexContextOpaq(KMVERTEXCONTEXT *ctx);
@@ -124,6 +159,10 @@ void mwRnvCalcDef(struct rnv_obj *rnv, Sint32 dtype);
 void mwRnvCalcVtex(struct rnv_obj *rnv);
 void mwRnvSetDispPos(struct rnv_obj *rnv, Float lx, Float ly);
 void mwRnvSetDispSize(struct rnv_obj *rnv, Float sx, Float sy);
+#if REGION > REGION_JAPAN
+void mwRnvSetDispZ(struct rnv_obj *rnv, Float z);
+Float mwRnvGetDispZ(struct rnv_obj *rnv);
+#endif
 /* mwRnvSetBright sets the strip's base color, which multiplies the texture,
  * and mwRnvSetBrightOfst its offset color, which is added to it. each color is
  * an opaque gray whose level is val's low byte, and each set remakes the
@@ -133,8 +172,10 @@ void mwRnvSetBrightOfst(struct rnv_obj *rnv, Sint32 val);
 Sint32 mwRnvGetBright(struct rnv_obj *rnv);
 Sint32 mwRnvGetBrightOfst(struct rnv_obj *rnv);
 void mwRnvDispMovieTexture(struct rnv_obj *rnv, NJS_TEXSURFACE *srf);
+#if REGION <= REGION_JAPAN
 void mwRnvDispMbTexture(NJS_TEXSURFACE *srf, Sint32 lx, Sint32 ly, Float sx,
                         Float sy, Sint32 isx, Sint32 isy);
+#endif
 void mwRnvCheckSj(struct rnv_obj *rnv);
 void mwRnvDisp(struct rnv_obj *rnv);
 void mwRnvDraw(struct rnv_obj *rnv);

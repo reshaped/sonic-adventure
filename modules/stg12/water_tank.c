@@ -274,13 +274,20 @@ static void water_tank_run(struct task *task)
              * with FMOV.S @R4+ (0x0c90ca02, 0x0c90ca04). read as an array,
              * it goes through @(R0,R4), water_tank_run runs 4 bytes longer,
              * and 96 of 384 words differ */
+#if REGION <= REGION_JAPAN
             Float *point = node->pos;
+#else
+            Float *point;
+#endif
             Float dx;
             Float dy;
             Float dz;
             NJS_VECTOR out;
 
             out = water_tank_zero;
+#if REGION > REGION_JAPAN
+            point = node->pos;
+#endif
             dx = *point++;
             dy = *point++;
             dz = *point;

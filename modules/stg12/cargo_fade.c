@@ -81,6 +81,7 @@ static void cargo_fade_step(struct task *task)
     }
 }
 
+#if REGION <= REGION_JAPAN
 /* a frame runs frame_step_count steps, and the stage's objects draw in the
  * first. the fade draws in each of the others */
 static void cargo_fade_draw(struct task *task)
@@ -108,3 +109,32 @@ static void cargo_fade_draw(struct task *task)
         draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
     }
 }
+#else
+/* a frame runs frame_step_count steps, and the stage's objects draw in the
+ * first. so does the fade */
+static void cargo_fade_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    if (frame_step == 0) {
+        njColorBlendingMode(NJD_SOURCE_COLOR, NJD_COLOR_BLENDING_SRCALPHA);
+        njColorBlendingMode(NJD_DESTINATION_COLOR,
+                            NJD_COLOR_BLENDING_INVSRCALPHA);
+        draw_set_material(VARS(work)->alpha, 0.0F, 0.0F, 0.0F);
+        cargo_fade_sprite.sx = COVER_X;
+        cargo_fade_sprite.sy = COVER_Y;
+        cargo_fade_sprite.p.x = MIDDLE_X;
+        cargo_fade_sprite.p.y = MIDDLE_Y;
+#ifdef NONMATCHING
+        /* the port's 16:9 stretches the fade across the screen */
+        port_wide_cover = TRUE;
+#endif
+        njDrawSprite2D(&cargo_fade_sprite, 0, -0.9F,
+                       NJD_SPRITE_ALPHA | NJD_SPRITE_COLOR);
+#ifdef NONMATCHING
+        port_wide_cover = FALSE;
+#endif
+        draw_set_material(0.0F, 0.0F, 0.0F, 0.0F);
+    }
+}
+#endif

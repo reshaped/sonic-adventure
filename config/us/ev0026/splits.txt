@@ -1,0 +1,63 @@
+# US 1.005's addresses, carried over from Japan 1.007's rows; the comments quote Japan's
+# EV0026.PRS, Sonic's ending
+#
+fill       0xff
+#
+# section  start       end
+DHEAD      0x0cb80000  0x0cb80020
+P          0x0cb80020  0x0cb89914
+C          0x0cb89914  0x0cb89ffc
+D          0x0cb89ffc  0x0cba7234
+B          0x0cba7238  0x0cba73b4
+#
+# source                              section  start       end
+# the module's head, which play.c reads at the load address as struct event_module, naming script.c's entry and texture list. it is DHEAD's only datum, so the bytes don't say whose object holds it. it can be an object of its own, as here, script.c's, where one file or two build the same, or any other object the image links, though that object's code doesn't read it. a shared object can hold it only if every event that links that object names the same entry and texture list
+events/ev0026/head.c                   DHEAD    0x0cb80000  0x0cb80008
+events/ev0026/script.c                 P        0x0cb80020  0x0cb81440
+events/ev0026/script.c                 C        0x0cb89914  0x0cb89a57
+events/ev0026/script.c                 D        0x0cb89ffc  0x0cb8be70
+events/shared/clouds.c                 P        0x0cb81440  0x0cb81aa0
+events/shared/clouds.c                 C        0x0cb89ab0  0x0cb89ac0
+events/shared/clouds.c                 D        0x0cb9ad14  0x0cb9ade8
+events/shared/eggmobile.c              P        0x0cb81aa0  0x0cb82560
+events/shared/eggmobile.c              D        0x0cb9ade8  0x0cb9b004
+events/shared/motion.c                 P        0x0cb82560  0x0cb83ea0
+events/shared/motion.c                 B        0x0cba7238  0x0cba7378
+events/shared/picture.c                P        0x0cb83ea0  0x0cb84060
+events/shared/picture.c                D        0x0cba6ca8  0x0cba6cdc
+events/shared/move.c                   P        0x0cb84060  0x0cb852c0
+events/shared/move.c                   D        0x0cba6cdc  0x0cba6d04
+# retarget: not placed: events/shared/mover.c                 P        0x0cb84650  0x0cb84de8
+events/shared/dust.c                   P        0x0cb852c0  0x0cb85400
+events/shared/dust.c                   B        0x0cba7378  0x0cba73b4
+events/shared/fade.c                   P        0x0cb85400  0x0cb855c0
+events/shared/fade.c                   D        0x0cba6d04  0x0cba6d24
+# follows fade.c with no fill; as one file, the code runs 4 bytes shorter. 9,876 of its 11,772 bytes differ
+events/shared/path_editor.c            P        0x0cb855c0  0x0cb884a0
+events/shared/path_editor.c            C        0x0cb89c10  0x0cb89fe0
+events/shared/path_editor.c            D        0x0cba6d24  0x0cba7230
+# follows path_editor.c with no fill; as one file, the code runs 8 bytes shorter. 417 of its 11,760 bytes differ
+events/shared/stopwatch.c              P        0x0cb884a0  0x0cb88680
+events/shared/stopwatch.c              C        0x0cb89fe0  0x0cb89ff9
+events/shared/stopwatch.c              D        0x0cba7230  0x0cba7234
+events/shared/shapes.c                 P        0x0cb88680  0x0cb886d8
+events/shared/sdk/sscanf.c             P        0x0cb886d8  0x0cb88714
+events/shared/sdk/strchr.c             P        0x0cb88714  0x0cb88730
+events/shared/sdk/_fmtin.c             P        0x0cb88730  0x0cb895b0
+events/shared/sdk/_stf.c               P        0x0cb895b0  0x0cb8963c
+events/shared/sdk/_calcfpow.c          P        0x0cb8963c  0x0cb897fc
+events/shared/sdk/_calcint.c           P        0x0cb897fc  0x0cb898a8
+events/shared/sdk/_packf.c             P        0x0cb898a8  0x0cb89914
+# the names its table points at, its object's constants: they meet clouds.c's on 8 with no fill, and clouds.c's object can't hold them, as their table lies in D after eggmobile.c's data, which links after its
+events/shared/eggmobile_textures.c     C        0x0cb89ac0  0x0cb89c0f
+# the Egg Mobile's texture names, the first item of an object: it starts on 8, past the 4 bytes of 0xff after eggmobile.c's data, where that object's next item would start on 4, as another object's would: those 4 bytes are the linker's fill, as the fill rule takes them, or a last word of eggmobile.c's object. of the code that links between eggmobile.c and picture.c, motion.c, which links only in events that have it, can't hold it: in EV0007, EV0008, EV0033 and EV0034 it links after jets.c, in EV004D after missile.c and in EV00FD after sprite.c, and their data follows this object's there, and the object is the same in each event that places this source. so it is an object of data alone. head.c can't hold it: it is this event's own, and the object is the same in each event that places this source. eggmobile.c can't hold it: other data follows its own in EV0007, EV0008, EV0033 and others, where its object would carry this too. event_eggmobile_texlist, which eggmobile.c reads, meets the table on 8 with no fill at 0x0cb9a9b0: one file or two build the same, and its pointer at the table is consistent with one object, not proof. nor do the bytes say whether the model and action after it, the same in the 31 events that link the table, share its object. the texlist, in the generated row after the table, names it through symbols.txt
+events/shared/eggmobile_textures.c     D        0x0cb9b004  0x0cb9b19c
+# event_eggmobile_action, which eggmobile.c and the scripts read, and its motion: the last items of the 48,292 bytes that start with event_eggmobile_textures and are the same in the 31 events that link them, but for the words that point into the image. the action ends 4 past 8, and the 4 bytes of 0xff after it, to picture.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of the object. the motion meets its motion data on 8 with no fill, so the bytes don't say whether the generated row before it is its object's. they are eggmobile_textures.c's, were the generated data between them that object's too; or an object's of data alone, as built here. head.c can't hold them: it is this event's own, and the object is the same in each event that places this source. motion.c, which links in the same 31 events, can't hold them: in EV0007, EV0008, EV0033 and EV0034 it links after jets.c, in EV004D it links after missile.c and in EV00FD it links after sprite.c, whose data follows theirs there, and the object is the same in each event that places this source. eggmobile.c, whose code reads the action, can't hold them: other data follows its own in EV0007, EV0008, EV0033 and others, where its object would carry the textures too
+events/shared/eggmobile_action.c       D        0x0cba6c94  0x0cba6ca8
+# the names of the textures that the 3 texture name tables at 0x0cb8b678, 0x0cb9a4ac and 0x0cb9a4f0 in this object's data name: the names of the table at 0x0cb9a4ac start off 8 straight after those of the table at 0x0cb8b678, so they are one object's constants. the names of the table at 0x0cb9a4f0 start off 8 straight after those of the table at 0x0cb9a4ac, so they are one object's constants. after the table at 0x0cb8b678, each item to a material at 0x0cb8b68c starts off 8, so they share its object. the table at 0x0cb9a4ac starts off 8, straight after an action at 0x0cb9a4a4, so it shares that item's object. after the table at 0x0cb9a4f0, each item to a texlist at 0x0cb9a514 starts off 8, so they share its object. the names and the data from 0x0cb8b678 to 0x0cb9a51c in D are the least those joins make one object's, and this source holds no more. script.c's code reads event_clouds_texlist, which names the table at 0x0cb9a4f0. they start on 8 after script.c's constants, 4 bytes past where script.c's next string would start on 4, and end 1 byte short of clouds.c's constants, which begin on 8 where the names' next string would. they are script.c's, whose code reads ev0026_tails_action_0, ev0026_tails_action_1 and 7 more in that data, were the 5 bytes before them and the data from its own data to the tables its too; head.c's, whose object holds the event's head, were that object to hold them too; or an object's of data alone, as built here. clouds.c can't hold them: it links in events without them. the 5 bytes of 0xff before them are script.c's padding or data, or the linker's fill; the byte of 0xff after them is this object's data or the linker's fill: not padding, as its next item on 4 would start where clouds.c's constants do. nothing points into the 5 bytes before them and the byte after them, and the fill rule takes them as the linker's fill
+events/ev0026/sonic_fingers.c          C        0x0cb89a58  0x0cb89aaf
+# its data, from 0x0cb8b678 to 0x0cb9a51c: the tables that name its constants and the items the note on them joins, typed as the generated rows had them, with bodies. the generator had left pointer words at 0x0cb8b678 (a texture name table and its texlist) and 0x0cb9a4ac (a texture name table and its texlist). the source types them as consistent with the words they hold, and nothing reads the texlists at 0x0cb8b684 and 0x0cb9a4e8: no word in this event or 1ST_READ.BIN points at them. it starts on 8 after the 4 bytes of 0xff after script.c's data, which ends 4 past 8: the linker's fill, as the fill rule takes them, or a last word of script.c's object, and nothing points into them. it ends 4 past 8, after event_clouds_texlist, and the 4 bytes of 0xff after it, to clouds.c's data on 8, which nothing points into, are the linker's fill, as the fill rule takes them, or a last word of this object
+events/ev0026/sonic_fingers.c          D        0x0cb8be70  0x0cb9ad14
+#
+# generated data ranges
+gen/ev0026/d_0cb9b19c.c                D        0x0cb9b19c  0x0cba6c94

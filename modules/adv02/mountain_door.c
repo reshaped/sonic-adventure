@@ -40,7 +40,11 @@ extern NJS_ACTION mountain_door_action[];
 /* Knuckles has come through the first door once he is within 70 units of it,
  * at a z below PAST in the door's frame. THROUGH is the 70 squared */
 #define THROUGH (70.0F * 70.0F)
+#if REGION <= REGION_JAPAN
 #define PAST (-5.0F)
+#else
+#define PAST (-30.0F)
+#endif
 
 #define DOOR_FLAGS (WORLD_MEDIUM | WORLD_UNCLIMBABLE | WORLD_SOLID)
 
@@ -75,6 +79,7 @@ static Bool mountain_door_opened(struct task_work *work);
 
 /* a box round the door, which pushes every group and which no group can push.
  * mountain_door_update registers it in every state but DOOR_OPEN */
+#if REGION <= REGION_JAPAN
 static struct collision_shape mountain_door_shape[1] = {
     {SHAPE_RECTANGLE,
      0,
@@ -87,6 +92,30 @@ static struct collision_shape mountain_door_shape[1] = {
      0,
      NULL},
 };
+#else
+#include "adv02/mountain_door/values.inc"
+
+/* US 1.005 adds a second and third shape, whose kinds, pushes, centres,
+ * sizes and angles come from the disc, through values.inc */
+/* clang-format off */
+static struct collision_shape mountain_door_shape[3] = {
+    {SHAPE_RECTANGLE,
+     0,
+     PUSH_ALL | PUSH_FIRM(PUSH_ALL),
+     {0.0F, 30.0F, 0.0F},
+     20.0F,
+     32.0F,
+     10.0F,
+     {0},
+     0,
+     NULL},
+    {VALUE_1, 0, VALUE_2, {VALUE_3, VALUE_4, VALUE_5}, VALUE_6, VALUE_7,
+     VALUE_8, {VALUE_9, VALUE_10, VALUE_11}, 0, NULL},
+    {VALUE_12, 0, VALUE_13, {VALUE_14, VALUE_15, VALUE_16}, VALUE_17, VALUE_18,
+     VALUE_19, {VALUE_20, VALUE_21, VALUE_22}, 0, NULL},
+};
+/* clang-format on */
+#endif
 
 /* while the set editor holds the door, each step rebuilds it and labels the
  * editor's fields. the field it labels MOTION SPEED(*10), scale x, is never
@@ -132,7 +161,11 @@ static void mountain_door_init(struct task *task)
 
     task->draw = mountain_door_draw;
     task->destructor = mountain_door_destroy;
+#if REGION <= REGION_JAPAN
     collision_init(task, mountain_door_shape, COLLISION_OBJECT, 1, 1);
+#else
+    collision_init(task, mountain_door_shape, COLLISION_OBJECT, 1, 3);
+#endif
     work->collision->radius = RADIUS;
     VARS(work)->frame = 0.0F;
     mountain_door_reset(task);

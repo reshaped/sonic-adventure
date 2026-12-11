@@ -15,11 +15,11 @@ ORIGINAL, TARGET = 'orig/IMG.BIN', 'build/IMG.BIN'
 # an image whose file stores P and half of B: a.c's code fills half of P, and z.c's bss half of B. Only where B starts
 # on 16 does the linker's fill write the rest of P
 IMAGE = {
-    'config/img/splits.txt': ('P  0x0c900000  0x0c900010\n'
+    'config/jp/img/splits.txt': ('P  0x0c900000  0x0c900010\n'
                               'B  0x0c900010  0x0c900020\n'
                               'modules/img/a.c  P  0x0c900000  0x0c900008\n'
                               'modules/img/z.c  B  0x0c900010  0x0c900018\n'),
-    'config/img/symbols.txt': '',
+    'config/jp/img/symbols.txt': '',
     'modules/img/a.c': '',
     'modules/img/z.c': '',
     'build/img/modules/img/a.bin': bytes(range(1, 9)),
@@ -29,7 +29,7 @@ IMAGE = {
 
 # IMAGE with its P as D, and a body in a.c's half
 BODY = dict(IMAGE, **{
-    'config/img/splits.txt': ('D  0x0c900000  0x0c900010\n'
+    'config/jp/img/splits.txt': ('D  0x0c900000  0x0c900010\n'
                               'B  0x0c900010  0x0c900020\n'
                               'modules/img/a.c  D  0x0c900000  0x0c900008\n'
                               'modules/img/z.c  B  0x0c900010  0x0c900018\n'),
@@ -40,11 +40,11 @@ BODY = dict(IMAGE, **{
 
 # a.c's code in P, then the linker's fill to D on 32, then a.c's data with a body 4 bytes in, 20 into its linked source
 LATER = {
-    'config/img/splits.txt': ('P  0x0c900000  0x0c900020\n'
+    'config/jp/img/splits.txt': ('P  0x0c900000  0x0c900020\n'
                               'D  0x0c900020  0x0c900028\n'
                               'modules/img/a.c  P  0x0c900000  0x0c900010\n'
                               'modules/img/a.c  D  0x0c900020  0x0c900028\n'),
-    'config/img/symbols.txt': '',
+    'config/jp/img/symbols.txt': '',
     'modules/img/a.c': '#include "img/a/name.inc"\n',
     'build/gen/modules/img/a/bodies.txt': 'name  0x0c900024  4  Uint32\n',
     'build/img/modules/img/a.bin': bytes(range(1, 17)) + bytes(range(0x21, 0x29)),
@@ -61,10 +61,10 @@ def on_16(source, section):
 # two objects' code in one P, each on 32 bytes, with the linker's fill between; b.c's code ends P and the file
 CODE = bytes(range(1, 9))
 SEAMS = {
-    'config/img/splits.txt': ('P  0x0c900000  0x0c900028\n'
+    'config/jp/img/splits.txt': ('P  0x0c900000  0x0c900028\n'
                               'modules/img/a.c  P  0x0c900000  0x0c900008\n'
                               'modules/img/b.c  P  0x0c900020  0x0c900028\n'),
-    'config/img/symbols.txt': '',
+    'config/jp/img/symbols.txt': '',
     'modules/img/a.c': '',
     'modules/img/b.c': '',
     'build/img/modules/img/a.bin': CODE,
@@ -75,7 +75,7 @@ SEAMS = {
 
 # a.c's constants and bss end 5 and 4 bytes before b.c's, each on 8, and the file ends 2 bytes into the bss gap
 DATA = {
-    'config/img/splits.txt': ('P  0x0c900000  0x0c900010\n'
+    'config/jp/img/splits.txt': ('P  0x0c900000  0x0c900010\n'
                               'C  0x0c900010  0x0c900020\n'
                               'B  0x0c900020  0x0c900040\n'
                               'modules/img/a.c  P  0x0c900000  0x0c900010\n'
@@ -84,7 +84,7 @@ DATA = {
                               'modules/img/a.c  B  0x0c900020  0x0c900024\n'
                               'modules/img/b.c  B  0x0c900028  0x0c900030\n'
                               'fill  0xff\n'),
-    'config/img/symbols.txt': '',
+    'config/jp/img/symbols.txt': '',
     'modules/img/a.c': '',
     'modules/img/b.c': '',
     'build/img/modules/img/a.bin': bytes(range(1, 17)) + b'\x11\x12\x13' + bytes(4),
@@ -104,11 +104,11 @@ def aligned(source, section):
 # a.c's strings in C, then a gen/ range that continues its object, pads its strings on 4 and declares its object's end,
 # then b.c's constants, on 32
 DECLARED = {
-    'config/img/splits.txt': ('C  0x0c900000  0x0c900028\n'
+    'config/jp/img/splits.txt': ('C  0x0c900000  0x0c900028\n'
                               'modules/img/a.c  C  0x0c900000  0x0c900006\n'
                               'gen/img/d_0c900008.c  C  0x0c900008  0x0c90001b  continues 4  end\n'
                               'modules/img/b.c  C  0x0c900020  0x0c900028\n'),
-    'config/img/symbols.txt': '',
+    'config/jp/img/symbols.txt': '',
     'modules/img/a.c': '',
     'modules/img/b.c': '',
     'build/img/modules/img/a.bin': b'abcde\0',
@@ -119,7 +119,7 @@ DECLARED = {
 # DECLARED in an image whose fill byte is 0xff, as an event's is: the padding before the gen/ range holds it, as the
 # padding inside the range and the linker's fill after it do
 PADDED = b'abcde\0\xff\xff' + b'fghijklmn\0\xff\xffopqrst\0' + b'\xff' * 5 + bytes(range(1, 9))
-DECLARED_FF = dict(DECLARED, **{'config/img/splits.txt': DECLARED['config/img/splits.txt'] + 'fill  0xff\n',
+DECLARED_FF = dict(DECLARED, **{'config/jp/img/splits.txt': DECLARED['config/jp/img/splits.txt'] + 'fill  0xff\n',
                                 'build/img/gen/img/d_0c900008.bin': PADDED[8:0x1b], ORIGINAL: PADDED})
 
 
@@ -127,7 +127,7 @@ DECLARED_FF = dict(DECLARED, **{'config/img/splits.txt': DECLARED['config/img/sp
 # fill before s.src, then D with data from the disc. p.c and i.c hold inline
 # assembly
 ROUTED = {
-    'config/img/splits.txt': ('P  0x0c900000  0x0c900028\n'
+    'config/jp/img/splits.txt': ('P  0x0c900000  0x0c900028\n'
                               'D  0x0c900028  0x0c900030\n'
                               'events/img/a.c  P  0x0c900000  0x0c900008\n'
                               'events/img/p.c  P  0x0c900008  0x0c900010\n'
@@ -135,7 +135,7 @@ ROUTED = {
                               'events/img/i.c  P  0x0c900018  0x0c90001e\n'
                               'events/img/s.src  P  0x0c900020  0x0c900028\n'
                               'gen/img/d_0c900028.c  D  0x0c900028  0x0c900030\n'),
-    'config/img/symbols.txt': '',
+    'config/jp/img/symbols.txt': '',
     **{f'events/img/{name}': '' for name in ('a.c', 'p.c', 'g.c', 'i.c', 's.src')},
     **{f'build/img/events/img/{name}.bin': bytes(range(at, at + size))
        for name, at, size in (('a', 1, 8), ('p', 0x11, 8), ('g', 0x21, 8), ('i', 0x31, 6), ('s', 0x41, 8))},
@@ -153,10 +153,10 @@ def seams(source, start):
     at = start - 0x0c900000
     first = f'{source.split("/")[0]}/img/a.c'
     return {
-        'config/img/splits.txt': (f'P  0x0c900000  0x{start + 8:08x}\n'
+        'config/jp/img/splits.txt': (f'P  0x0c900000  0x{start + 8:08x}\n'
                                   f'{first}  P  0x0c900000  0x0c900008\n'
                                   f'{source}  P  0x{start:08x}  0x{start + 8:08x}\n'),
-        'config/img/symbols.txt': '',
+        'config/jp/img/symbols.txt': '',
         first: '',
         source: '',
         f'build/img/{Path(first).with_suffix(".bin")}': CODE,
@@ -230,21 +230,21 @@ class Splice(unittest.TestCase):
     def test_rejects_a_section_past_the_files_end_outside_bss(self):
         # C runs to B's start at 0x0c900020, and the file ends at 0x0c900014
         files = dict(DATA, **{ORIGINAL: DATA[ORIGINAL][:0x14]})
-        with self.assertRaisesRegex(SystemExit, r'config/img/splits\.txt: section C runs to 0x0c900020, '
+        with self.assertRaisesRegex(SystemExit, r'config/jp/img/splits\.txt: section C runs to 0x0c900020, '
                                                 r'past the end of orig/IMG\.BIN, at 0x0c900014'):
             spliced(files)
 
     def test_rejects_sections_that_end_short_of_the_file(self):
         # P, which ends at 0x0c900028, would leave any code after it, to the file's end, out of the image's code
         files = dict(SEAMS, **{ORIGINAL: SEAMS[ORIGINAL] + bytes(24)})
-        with self.assertRaisesRegex(SystemExit, r'config/img/splits\.txt: its sections end at 0x0c900028, '
+        with self.assertRaisesRegex(SystemExit, r'config/jp/img/splits\.txt: its sections end at 0x0c900028, '
                                                 r'short of the end of orig/IMG\.BIN, at 0x0c900040'):
             spliced(files)
 
     def test_writes_the_fill_between_sections(self):
         # a.c's constants end C at 0x0c900013, and b.c's data starts D on 8, at 0x0c900018
         splice.section = lambda source, section: (None, 8)
-        files = dict(DATA, **{'config/img/splits.txt': DATA['config/img/splits.txt']
+        files = dict(DATA, **{'config/jp/img/splits.txt': DATA['config/jp/img/splits.txt']
                                  .replace('C  0x0c900010  0x0c900020', 'C  0x0c900010  0x0c900013\nD  0x0c900018  0x0c900020')
                                  .replace('b.c  C', 'b.c  D')})
         self.assertEqual(spliced(files)['fill'], 7)
@@ -265,7 +265,7 @@ class Splice(unittest.TestCase):
             with self.subTest(gap=gap), self.assertRaisesRegex(SystemExit, rf'orig/IMG\.BIN: {gap}, {what}, holds bytes other than 0x00'):
                 spliced(dict(DECLARED, **{ORIGINAL: wrong}))
         # without its declarations, nothing writes the padding or the fill
-        undeclared = dict(DECLARED, **{'config/img/splits.txt': DECLARED['config/img/splits.txt'].replace('  continues 4  end', '')})
+        undeclared = dict(DECLARED, **{'config/jp/img/splits.txt': DECLARED['config/jp/img/splits.txt'].replace('  continues 4  end', '')})
         self.assertEqual(built(undeclared)[0].splitlines(),
                          [f'{TARGET}: no source or fill writes 0x0c900006 to 0x0c900008, data in C',
                           f'{TARGET}: no source or fill writes 0x0c90001b to 0x0c900020, data in C'])
@@ -298,16 +298,16 @@ class Splice(unittest.TestCase):
     def test_reads_a_bodys_address_in_its_sources_home(self):
         # home, first by name, places a.c at 0x0c800000, where bodies.txt gives its body
         splice.section = on_16
-        files = dict(BODY, **{'config/home/splits.txt': 'D  0x0c800000  0x0c800010\nmodules/img/a.c  D  0x0c800000  0x0c800008\n',
-                              'config/home/symbols.txt': '', 'build/gen/modules/img/a/bodies.txt': 'Name  0x0c800004  4  char\n'})
+        files = dict(BODY, **{'config/jp/home/splits.txt': 'D  0x0c800000  0x0c800010\nmodules/img/a.c  D  0x0c800000  0x0c800008\n',
+                              'config/jp/home/symbols.txt': '', 'build/gen/modules/img/a/bodies.txt': 'Name  0x0c800004  4  char\n'})
         self.assertEqual(spliced(files)['generated'], 4)
 
     def test_rejects_a_body_in_code(self):
-        files = dict(BODY, **{'config/img/splits.txt': IMAGE['config/img/splits.txt']})
+        files = dict(BODY, **{'config/jp/img/splits.txt': IMAGE['config/jp/img/splits.txt']})
         with self.assertRaisesRegex(SystemExit, r'modules/img/a\.c: Name lies in code, at 0x0c900004, and a body is data from the disc'):
             spliced(files)
         # LATER's a.c with its code second in the table, and the body in it, 12 bytes into its linked source
-        files = dict(LATER, **{'config/img/splits.txt': LATER['config/img/splits.txt'].replace(
+        files = dict(LATER, **{'config/jp/img/splits.txt': LATER['config/jp/img/splits.txt'].replace(
             'modules/img/a.c  P  0x0c900000  0x0c900010\nmodules/img/a.c  D  0x0c900020  0x0c900028\n',
             'modules/img/a.c  D  0x0c900020  0x0c900028\nmodules/img/a.c  P  0x0c900000  0x0c900010\n'),
                                'build/gen/modules/img/a/bodies.txt': 'name  0x0c900004  4  Uint32\n',
@@ -333,9 +333,9 @@ class Splice(unittest.TestCase):
 
     def test_rejects_code_past_the_end_even_when_zero(self):
         files = dict(IMAGE, **{ORIGINAL: bytes(range(1, 9)),
-                               'config/img/splits.txt': IMAGE['config/img/splits.txt'] + 'modules/img/b.c  P  0x0c900008  0x0c900010\n',
+                               'config/jp/img/splits.txt': IMAGE['config/jp/img/splits.txt'] + 'modules/img/b.c  P  0x0c900008  0x0c900010\n',
                                'modules/img/b.c': '', 'build/img/modules/img/b.bin': bytes(8)})
-        with self.assertRaisesRegex(SystemExit, r'config/img/splits\.txt: section P runs to 0x0c900010, past the end'):
+        with self.assertRaisesRegex(SystemExit, r'config/jp/img/splits\.txt: section P runs to 0x0c900010, past the end'):
             spliced(files)
 
     def test_rejects_code_that_starts_inside_an_object(self):
@@ -363,18 +363,18 @@ class Splice(unittest.TestCase):
         # a row that ends on 32 bytes, but in SHC's fill, with the object's next function after it
         head = CODE + b'\x00\x09' * 12
         with self.assertRaisesRegex(SystemExit, r"modules/img/a\.c: 0x0c90001e holds SHC's 00 09 fill"):
-            spliced(dict(SEAMS, **{'config/img/splits.txt': 'P  0x0c900000  0x0c900040\nmodules/img/a.c  P  0x0c900000  0x0c900020\n',
+            spliced(dict(SEAMS, **{'config/jp/img/splits.txt': 'P  0x0c900000  0x0c900040\nmodules/img/a.c  P  0x0c900000  0x0c900020\n',
                                    'build/img/modules/img/a.bin': head, ORIGINAL: head + CODE + bytes(24)}))
 
     def test_fails_on_code_no_source_or_fill_writes(self):
         # SEAMS's P run on past b.c's code to the file's end, and the rest of IMAGE's P, which no fill writes with B
         # on 32: the splice names each range, and builds no image
-        longer = dict(SEAMS, **{'config/img/splits.txt': SEAMS['config/img/splits.txt'].replace(
+        longer = dict(SEAMS, **{'config/jp/img/splits.txt': SEAMS['config/jp/img/splits.txt'].replace(
             'P  0x0c900000  0x0c900028', 'P  0x0c900000  0x0c900040'), ORIGINAL: SEAMS[ORIGINAL] + bytes(24)})
         for files, run in ((longer, '0x0c900028 to 0x0c900040'), (IMAGE, '0x0c900008 to 0x0c900010')):
             with self.subTest(run=run):
                 self.assertEqual(built(files), (f'{TARGET}: no source or fill writes {run}, code in P', None))
-        whole = dict(IMAGE, **{'config/img/splits.txt': IMAGE['config/img/splits.txt'] + 'events/img/b.c  P  0x0c900008  0x0c900010\n',
+        whole = dict(IMAGE, **{'config/jp/img/splits.txt': IMAGE['config/jp/img/splits.txt'] + 'events/img/b.c  P  0x0c900008  0x0c900010\n',
                                'events/img/b.c': '', 'build/img/events/img/b.bin': bytes(8)})
         self.assertEqual(built(whole), (None, IMAGE[ORIGINAL]))
 
@@ -388,14 +388,14 @@ class Splice(unittest.TestCase):
                  '0x0c900008 to 0x0c900009, code in P'),
                 ('d_0c900028.c  D  0x0c900028  0x0c900030', 'd_0c900028.c  D  0x0c900028  0x0c90002f', {gen: ROUTED[gen][:-1]},
                  '0x0c90002f to 0x0c900030, data in D')):
-            files = dict(ROUTED, **{'config/img/splits.txt': ROUTED['config/img/splits.txt'].replace(row, short),
+            files = dict(ROUTED, **{'config/jp/img/splits.txt': ROUTED['config/jp/img/splits.txt'].replace(row, short),
                                     **linked, TARGET: ROUTED[ORIGINAL]})
             with self.subTest(run=run):
                 self.assertEqual(built(files, *ROUTES), (f'{TARGET}: no source or fill writes {run}', None))
 
     def test_fails_each_range_of_data_no_source_or_fill_writes(self):
         # a.c and b.c leave D's bytes from 0x0c900008 to 0x0c900010 and from 0x0c900014 to the file's end
-        files = dict(IMAGE, **{'config/img/splits.txt': ('D  0x0c900000  0x0c900018\n'
+        files = dict(IMAGE, **{'config/jp/img/splits.txt': ('D  0x0c900000  0x0c900018\n'
                                                          'modules/img/a.c  D  0x0c900000  0x0c900008\n'
                                                          'modules/img/b.c  D  0x0c900010  0x0c900014\n'),
                                'modules/img/b.c': '', 'build/img/modules/img/b.bin': bytes(4)})
@@ -481,7 +481,7 @@ class Splice(unittest.TestCase):
             spliced(files)
 
     def test_reports_an_image_without_code(self):
-        files = dict(IMAGE, **{'config/img/splits.txt': 'D  0x0c900000  0x0c900008\nmodules/img/a.c  D  0x0c900000  0x0c900008\n',
+        files = dict(IMAGE, **{'config/jp/img/splits.txt': 'D  0x0c900000  0x0c900008\nmodules/img/a.c  D  0x0c900000  0x0c900008\n',
                                ORIGINAL: bytes(range(1, 9))})
         self.assertEqual(spliced(files)['c'], 8)
 
@@ -546,17 +546,17 @@ class Check(unittest.TestCase):
         with tree(IMAGE):
             splice.check()
         with tree(dict(IMAGE, **{'build/img/modules/img/a.bin': bytes(7)})), self.assertRaisesRegex(
-                SystemExit, r'build/img/modules/img/a\.bin: 7 bytes, where config/img/splits\.txt places 8'):
+                SystemExit, r'build/img/modules/img/a\.bin: 7 bytes, where config/jp/img/splits\.txt places 8'):
             splice.check()
         files = dict(IMAGE)
         del files['build/img/modules/img/z.bin']
         with tree(files), self.assertRaisesRegex(
-                SystemExit, r'config/img/splits\.txt: modules/img/z\.c is there, and nothing built build/img/modules/img/z\.bin'):
+                SystemExit, r'config/jp/img/splits\.txt: modules/img/z\.c is there, and nothing built build/img/modules/img/z\.bin'):
             splice.check()
 
     def test_reads_a_stub_for_a_source_with_bodies_and_skips_gen_ranges(self):
         # a.c's own linked source needs the disc, and so does the gen/ range in z.c's place
-        files = dict(BODY, **{'config/img/splits.txt': BODY['config/img/splits.txt'].replace('modules/img/z.c', 'gen/img/d_0c900010.c')})
+        files = dict(BODY, **{'config/jp/img/splits.txt': BODY['config/jp/img/splits.txt'].replace('modules/img/z.c', 'gen/img/d_0c900010.c')})
         del files['build/img/modules/img/a.bin']
         with tree(files):
             splice.check()
@@ -565,7 +565,7 @@ class Check(unittest.TestCase):
         # on 32, the end of a.c's code rounds up past B's start, so the fill writes none of the rest of P
         splice.section = lambda source, section: (None, 32)
         with tree(IMAGE), self.assertRaisesRegex(
-                SystemExit, r': config/img/splits\.txt: no source or fill writes 0x0c900008 to 0x0c900010, code in P$'):
+                SystemExit, r': config/jp/img/splits\.txt: no source or fill writes 0x0c900008 to 0x0c900010, code in P$'):
             splice.check()
 
 

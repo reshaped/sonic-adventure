@@ -183,6 +183,14 @@ void ladder_step(struct task *task)
     VARS(work)->path = path;
     path->ends = PATH_STOP;
     path->count = count;
+#if REGION > REGION_JAPAN
+    /* @hack redundant: a never-run second store of count, which deals
+     * the float constants FR12 to FR14 as US does (FLDI0 FR12 at 0x0c9179a4);
+     * without it, 9 of 366 words differ */
+    if (0) {
+        path->count = count;
+    }
+#endif
     path->length = (count - 1) * RUNG_SPACING;
     path->points = points;
     path->step = ladder_path_step;

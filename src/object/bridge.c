@@ -74,9 +74,18 @@ static const NJS_VECTOR plank_dust_speed = {-2.0F, 0.0F, -0.5F};
 static const NJS_POINT3 plank_origin = {0.0F, 0.0F, 0.0F};
 static const NJS_VECTOR collapse_dust_speed = {-2.0F, 0.0F, -0.5F};
 
+#if REGION <= REGION_JAPAN
 /* the params bridge_init gives parts without any */
 static struct bridge_params bridge_default_params = {
     {170.0F, 2.5F, -0.12F, 16.0F, 11.5F, 0.04F, 0.0065F}, 17.5F, {-1.3F, 0.0F}};
+#else
+/* the params bridge_init gives parts without any: the first nine of struct
+ * bridge_params' ten, as the stages' own copies hold them. in US 1.005
+ * loader.c's data follows the ninth */
+static Float bridge_default_params[9] = {
+    170.0F, 2.5F, -0.12F, 16.0F, 11.5F, 0.04F, 0.0065F, 17.5F, -1.3F,
+};
+#endif
 
 void bridge_edit_draw(struct task_work *work)
 {
@@ -140,6 +149,7 @@ void bridge_step_broken(struct task *task)
     return;
 }
 
+#if REGION <= REGION_JAPAN
 void bridge_plank_step(struct task *task)
 {
     NJS_VECTOR speed;
@@ -178,7 +188,55 @@ void bridge_plank_step(struct task *task)
         break;
     }
 }
+#else
+void bridge_plank_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+    Float scale = work->scl.x;
 
+    njSetTexture(PLANK(work)->texlist);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateY, work->ang.y);
+    TURN(njRotateX, work->ang.x);
+    njScale(NULL, scale, scale, scale);
+    draw_model(PLANK(work)->model);
+    njPopMatrix(1);
+}
+
+void bridge_plank_step(struct task *task)
+{
+    NJS_VECTOR speed;
+    NJS_POINT3 pos;
+    struct task_work *work = task->work;
+    struct plank_motion *motion = (struct plank_motion *)task->motion;
+
+    bridge_plank_draw(task);
+    switch (work->submode) {
+    case PLANK_WAIT:
+        if (work->tick-- == 0) {
+            work->submode++;
+            speed = plank_dust_speed;
+            pos = work->pos;
+            pos.y += 5.0F;
+            pos.x -= 20.0F;
+            dust_create(&pos, &speed, 5.0F);
+        }
+        break;
+    case PLANK_FALL:
+        motion->speed.y -= 0.1F;
+        VECTOR_ADD(&work->pos, &motion->speed);
+        work->ang.x += motion->spin_x;
+        work->ang.y += motion->spin_y;
+        if (TASK_TIMER(work)++ > PLANK_FALL_LIMIT) {
+            task_kill(task);
+        }
+        break;
+    }
+}
+#endif
+
+#if REGION <= REGION_JAPAN
 void bridge_collapse(struct task_work *work)
 {
     /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
@@ -267,6 +325,90 @@ void bridge_collapse(struct task_work *work)
     }
     njPopMatrix(1);
 }
+#else
+void bridge_collapse(struct task_work *work)
+{
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    Angle ang;
+    NJS_POINT3 *points;
+    Float scale;
+    NJS_POINT3 origin;
+    NJS_POINT3 pos;
+    NJS_VECTOR speed;
+    struct bridge_plank *planks;
+    NJS_POINT3 *foot;
+    struct task *child;
+    struct task_work *cwork;
+    struct plank_motion *motion;
+    int i;
+    int corner;
+    Float distance;
+    /* NOLINTNEXTLINE(clang-diagnostic-unused-but-set-variable) */
+    Float post;
+
+    planks = VARS(work)->planks;
+    points = VARS(work)->object->model->points;
+    scale = VARS(work)->parts->scale;
+    /* @hack redundant: ang, set and never read, which keeps work in R13
+     * (MOV R4,R13 at 0x8c09bb5a). without it, 33 of 360 words differ */
+    ang = work->ang.y;
+    njPushMatrix(&_unit_matrix_);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateY, work->ang.y);
+    for (i = 1; i < COUNT(work) - 1; i++) {
+        /* @hack redundant: post, set and never read, which keeps 40 in R8
+         * and 44 in R9 and leaves post's address unused in R3 (US 0x8c09bb40
+         * on). without it, the function runs 32 bytes short and 291 of 360
+         * words differ */
+        post = planks[i].post;
+        corner = planks[i].corner[CORNER_FOOT_PLUS_Z];
+        foot = &points[corner];
+        /* @hack redundant: a read of the foot's x that nothing uses. its one
+         * more use deals COLLAPSE_SPREAD FR14 ahead of -1.5F in FR13, and
+         * -2.5F FR12 (US 0x8c09bb92 on); without it, 181 of 360 words
+         * differ */
+        (void)foot->x;
+        njPushMatrix(NULL);
+        njTranslate(NULL, foot->x, planks[i].height - 1.5F, 0.0F);
+        origin = plank_origin;
+        njCalcPoint(NULL, &origin, &pos);
+        child = task_create(TASK_WORK | TASK_MOTION, 5, bridge_plank_step);
+        if (child != NULL) {
+            cwork = child->work;
+            motion = (struct plank_motion *)child->motion;
+            cwork->pos = pos;
+            cwork->scl.x = scale;
+            cwork->ang.x = planks[i].tilt * ANGLE_PER_DEGREE;
+            cwork->ang.y = work->ang.y;
+            PLANK(cwork)->model = VARS(work)->parts->plank;
+            PLANK(cwork)->texlist = VARS(work)->parts->texlist;
+            if (i < COLLAPSE_MIDDLE) {
+                distance = COLLAPSE_MIDDLE - i;
+                cwork->tick = (int)(distance * distance * COLLAPSE_SPREAD) +
+                              COLLAPSE_WAIT;
+            } else {
+                distance = i - COLLAPSE_MIDDLE;
+                cwork->tick = (int)(distance * distance * COLLAPSE_SPREAD) +
+                              COLLAPSE_WAIT;
+            }
+            motion->speed.x = -3.8F - (rand() * (1.4F * RAND_SCALE));
+            motion->speed.y = RANDOM(-1.5F, 0.5F);
+            motion->speed.z = -1.0F - (rand() * (0.5F * RAND_SCALE));
+            motion->spin_x = RANDOM(-7.5F, 7.5F) * ANGLE_PER_DEGREE;
+            motion->spin_y = RANDOM(-2.5F, 2.5F) * ANGLE_PER_DEGREE;
+            child->draw = bridge_plank_draw;
+        }
+        if (i % 2) {
+            speed = collapse_dust_speed;
+            pos.y += 5.0F;
+            pos.x -= 20.0F;
+            dust_create(&pos, &speed, 4.5F);
+        }
+        njPopMatrix(1);
+    }
+    njPopMatrix(1);
+}
+#endif
 
 static void bridge_draw(struct task *task)
 {
@@ -275,6 +417,15 @@ static void bridge_draw(struct task *task)
     bridge_draw_whole(work);
 }
 
+#if REGION > REGION_JAPAN
+void bridge_broken_draw(struct task *task)
+{
+    struct task_work *work = task->work;
+
+    bridge_draw_broken(work);
+}
+
+#endif
 static void bridge_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -352,7 +503,11 @@ static void bridge_setup(struct task *task)
 
     COUNT(work) = parts->model->nbPoint / 4;
     if (parts->params == NULL) {
+#if REGION <= REGION_JAPAN
         parts->params = &bridge_default_params;
+#else
+        parts->params = (struct bridge_params *)bridge_default_params;
+#endif
     }
     work->ang.z = 0;
     /* the bridge never moves or turns as a whole, so its force is 0 */
@@ -556,6 +711,7 @@ static void bridge_player_pos(struct task_work *work, NJS_VECTOR *out)
 /* @hack type: the result as a Uint8, which bridge_weigh_player widens with
  * EXTU.B R0,R0 (0x8c0a2292). as a Bool or an int, it doesn't, and 35 of
  * bridge_weigh_player's 44 words differ */
+#if REGION <= REGION_JAPAN
 static Uint8 bridge_player_on(struct task_work *work, NJS_VECTOR *at)
 {
     /* @hack spelling: the box through a pointer to the whole array, which SHC
@@ -572,6 +728,25 @@ static Uint8 bridge_player_on(struct task_work *work, NJS_VECTOR *at)
     }
     return 0;
 }
+#else
+static Uint8 bridge_player_on(struct task_work *work, NJS_VECTOR *at)
+{
+    struct bridge_parts *parts = VARS(work)->parts;
+    /* @hack redundant: box, which nothing reads, makes SHC copy the box's
+     * address for the x test (MOV R4,R7 at 0x8c09c746); without it, 44 of
+     * 44 words differ */
+    struct bridge_range *box = parts->box;
+    struct task_work *player = player_work[0];
+
+    if (parts->box[0].min < at->x && at->x < parts->box[0].max &&
+        parts->box[1].min < at->y && at->y < parts->box[1].max &&
+        parts->box[2].min < at->z && at->z < parts->box[2].max &&
+        (player->flags & PLAYER_ON_LAND)) {
+        return 1;
+    }
+    return 0;
+}
+#endif
 
 /* while player 0 stands on the bridge, add its weight to the planks under
  * it. work->scl.x and scl.z keep where it stands. work->tick counts its
@@ -605,8 +780,10 @@ static void bridge_weigh_player(struct task_work *work)
 static void bridge_weigh(struct task_work *work, Float x, Float z)
 {
     struct bridge_plank *planks = VARS(work)->planks;
+#if REGION <= REGION_JAPAN
     struct bridge_plank *plank;
     struct bridge_plank *next;
+#endif
     Float place;
     Float twist;
     Float along;
@@ -622,12 +799,19 @@ static void bridge_weigh(struct task_work *work, Float x, Float z)
     along = njFraction(place);
     weight = PLAYER_WEIGHT;
     if (index < COUNT(work) - 1) {
+#if REGION <= REGION_JAPAN
         plank = &planks[index];
         next = plank + 1;
         plank->force += (1.0F - along) * weight;
         next->force += along * weight;
         plank->torque -= (1.0F - along) * twist * weight;
         next->torque -= along * twist * weight;
+#else
+        planks[index].force += (1.0F - along) * weight;
+        planks[index + 1].force += along * weight;
+        planks[index].torque -= (1.0F - along) * twist * weight;
+        planks[index + 1].torque -= along * twist * weight;
+#endif
     }
 }
 
@@ -638,12 +822,20 @@ static void bridge_weigh(struct task_work *work, Float x, Float z)
 static void bridge_swing(struct task_work *work)
 {
     struct bridge_plank *planks = VARS(work)->planks;
+#if REGION > REGION_JAPAN
+    struct bridge_plank *plank;
+#endif
     Float diff;
     Float pull;
     int i;
 
     for (i = 0; i < COUNT(work) - 1; i++) {
+#if REGION <= REGION_JAPAN
         diff = planks[i + 1].height - planks[i].height;
+#else
+        plank = &planks[i];
+        diff = plank[1].height - plank->height;
+#endif
         /* @hack spelling: the two tests joined by |, which runs both to a
          * bit with MOVT and ORs the bits (0x8c0a2394 to 0x8c0a23a2). with ||,
          * 10 of 163 words differ */
@@ -652,12 +844,25 @@ static void bridge_swing(struct task_work *work)
         } else {
             pull = diff * 16.0F;
         }
+#if REGION <= REGION_JAPAN
         planks[i].force += pull + PLANK_WEIGHT;
         planks[i + 1].force += PLANK_WEIGHT - pull;
         pull = planks[i + 1].tilt - planks[i].tilt;
         pull *= 11.5F;
         planks[i].torque += pull;
         planks[i + 1].torque += -pull;
+#else
+        plank = &planks[i];
+        plank->force += pull + PLANK_WEIGHT;
+        plank[1].force += PLANK_WEIGHT - pull;
+        pull = plank[1].tilt - plank->tilt;
+        /* @hack spelling: pull = pull * 11.5F, which keeps the pull in FR4
+         * and PLANK_WEIGHT in FR5 (0x8c09c972); as pull *= 11.5F, the two
+         * trade and 15 of 185 words differ */
+        pull = pull * 11.5F;
+        plank->torque += pull;
+        plank[1].torque += -pull;
+#endif
     }
     for (i = 0; i < COUNT(work); i++) {
         if (planks[i].fixed == 0) {

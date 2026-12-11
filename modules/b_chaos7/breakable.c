@@ -257,21 +257,29 @@ static void breakable_piece_step(struct task *task)
     struct task_work *work = task->work;
     NJS_VECTOR rise;
     struct task *column;
+#if REGION <= REGION_JAPAN
     /* @hack spelling: rand in a local, called through it, which puts rand's
      * address ahead of RAND_SCALE in the pool (0x0c91b74c, 0x0c91b750).
      * called by name, the two trade and 2 of 152 words differ */
     int (*random)(void);
 
+#endif
     if (placement_try_leave_by(task, BREAKABLE_RANGE)) {
         return;
     }
     switch (work->mode) {
     case PIECE_INIT:
         work->mode = PIECE_FLYING;
+#if REGION <= REGION_JAPAN
         random = rand;
         PIECE_SPEED(work).x = (RAND_SCALE * random()) - PIECE_ACROSS;
         PIECE_SPEED(work).y = (RAND_SCALE * random()) + PIECE_UP;
         PIECE_SPEED(work).z = (RAND_SCALE * random()) - PIECE_ACROSS;
+#else
+        PIECE_SPEED(work).x = (RAND_SCALE * rand()) - PIECE_ACROSS;
+        PIECE_SPEED(work).y = (RAND_SCALE * rand()) + PIECE_UP;
+        PIECE_SPEED(work).z = (RAND_SCALE * rand()) - PIECE_ACROSS;
+#endif
         task->draw = breakable_draw;
         task->destructor = breakable_destroy;
         break;
@@ -293,7 +301,15 @@ static void breakable_piece_step(struct task *task)
         work->pos.y += PIECE_SPEED(work).y;
         work->pos.z += PIECE_SPEED(work).z;
         PIECE_SPEED(work).y -= PIECE_GRAVITY;
+#if REGION <= REGION_JAPAN
         work->ang.x += PIECE_SPIN;
+#else
+        /* @hack spelling: the += written out, which puts rand's address
+         * ahead of RAND_SCALE in the pool (0x0c91b5f0, 0x0c91b5f4), as the
+         * image has them; with +=, the two trade and 4 of 204 words
+         * differ */
+        work->ang.x = work->ang.x + PIECE_SPIN;
+#endif
         work->ang.y += PIECE_SPIN;
         breakable_draw(task);
         break;

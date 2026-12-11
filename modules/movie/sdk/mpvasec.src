@@ -112,14 +112,24 @@ sizes:
         .DATA.L     (SIZEOF PSGSFD02)
         .DATA.L     (SIZEOF PSGSFD03)
 wanted:
+        .AIF        \&REGION LE \&REGION_JAPAN
         .DATA.L     H'000019F4
         .DATA.L     H'0000060C
+        .AELSE
+        .DATA.L     H'000019DE
+        .DATA.L     H'00000622
+        .AENDI
         .DATA.L     H'00006000
         .DATA.L     H'00000000
 
         .SECTION    PSGSFD01,CODE,ALIGN=4
 
+        .AIF        \&REGION LE \&REGION_JAPAN
 ; PSGSFD01's only bytes: 1,548 zeros, the size wanted asks of it
         .DATAB.B    1548,0
+        .AELSE
+; PSGSFD01's only bytes: 1,570 zeros, the size wanted asks of it
+        .DATAB.B    1570,0
+        .AENDI
 
         .END

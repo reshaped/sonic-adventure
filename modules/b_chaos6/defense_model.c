@@ -61,6 +61,12 @@ static NJS_VECTOR dat_0c9535e0[33] = {
 static NJS_MODEL dat_0c95376c = {
 #include "b_chaos6/defense_model/dat_0c95376c.inc"
 };
+#if REGION <= REGION_JAPAN
 NJS_OBJECT chaos6_defense_object = {
 #include "b_chaos6/defense_model/chaos6_defense_object.inc"
 };
+#else
+NJS_OBJECT chaos6_defense_object[1] = {
+#include "b_chaos6/defense_model/chaos6_defense_object.inc"
+};
+#endif

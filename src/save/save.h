@@ -40,6 +40,18 @@
 
 /* a bit of a save's flags: events play their voices with no messages */
 #define SAVE_NO_MESSAGES 0x2
+#if REGION > REGION_JAPAN
+/* two fields of a save's flags. the voices' language is 0 to follow the
+ * text's, which gives Japanese voices to Japanese text and English voices to
+ * the rest, 1 for Japanese and 2 for English. the text's language is 0 for
+ * none saved, and otherwise the text_language plus 1 */
+#define SAVE_VOICE_SHIFT 2
+#define SAVE_VOICE_MASK 0x3
+#define SAVE_VOICE_JAPANESE 1
+#define SAVE_VOICE_ENGLISH 2
+#define SAVE_TEXT_SHIFT 4
+#define SAVE_TEXT_MASK 0x7
+#endif
 #ifdef NONMATCHING
 /* bits of a save's flags that the port keeps. each is set where its toggle,
  * 16:9 or 60 fps, was on as the save was last stored. no shipped code tests
@@ -115,6 +127,17 @@ struct save {
     Sint8 stage_clears[CHARACTER_COUNT][STAGE_COUNT];
 };
 
+#if REGION > REGION_JAPAN
+/* a character's action stages, as STAGE_ACTs in the order a save keeps
+ * their records */
+struct save_stage_list {
+    Uint16 *stage_acts;
+    Uint16 count;
+};
+
+/* each character's list, by its index among a save's records */
+extern struct save_stage_list save_stage_lists[SAVE_CHARACTERS];
+#endif
 /* the stage of the last clear counted in stage_clears. save_store keeps it
  * in the save, and save_load restores it */
 extern int stage_last_cleared;

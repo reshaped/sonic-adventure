@@ -22,7 +22,7 @@ build/engine/tests/easy_sends: engine/tests/easy_sends.c engine/dc/sa1/easy.h $(
 		engine/mk/drawers.mk $(ENGINE_CLANG)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(NATIVE_CC) -std=gnu17 -O1 -g -ffp-contract=off -fno-math-errno -Wall -Wextra -Werror -Wno-pointer-to-int-cast \
-		-Wno-int-to-pointer-cast -fsanitize=undefined -fsanitize-trap=undefined -DNONMATCHING \
+		-Wno-int-to-pointer-cast -fsanitize=undefined -fsanitize-trap=undefined -DNONMATCHING $(REGION_CPP) \
 		-include engine/native/prelude.h -isystem tools/sh4zam/include -idirafter sdk/include -I$(ENGINE_INCLUDE) \
 		-Iengine/sa1 -Iengine/dc -I. -MD -MP -MF $@.d -o $@ $<
 -include build/engine/tests/easy_sends.d

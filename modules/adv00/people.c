@@ -19,10 +19,14 @@
 #include "progress/progress.h"
 #include "stage/stage.h"
 #include "system/frame.h"
+#if REGION > REGION_JAPAN
+#include "system/language.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
 
+#if REGION <= REGION_JAPAN
 #define TEXT_1_LENGTH 40
 #define TEXT_2_LENGTH 22
 #define TEXT_3_LENGTH 42
@@ -70,6 +74,254 @@
 #define TEXT_45_LENGTH 49
 #define TEXT_46_LENGTH 61
 #include "adv00/people/text.inc"
+#else
+#define TEXT_1_LENGTH 41
+#define TEXT_2_LENGTH 23
+#define TEXT_3_LENGTH 43
+#define TEXT_4_LENGTH 54
+#define TEXT_5_LENGTH 31
+#define TEXT_6_LENGTH 55
+#define TEXT_7_LENGTH 31
+#define TEXT_8_LENGTH 31
+#define TEXT_9_LENGTH 27
+#define TEXT_10_LENGTH 74
+#define TEXT_11_LENGTH 42
+#define TEXT_12_LENGTH 33
+#define TEXT_13_LENGTH 60
+#define TEXT_14_LENGTH 25
+#define TEXT_15_LENGTH 40
+#define TEXT_16_LENGTH 40
+#define TEXT_17_LENGTH 25
+#define TEXT_18_LENGTH 23
+#define TEXT_19_LENGTH 17
+#define TEXT_20_LENGTH 60
+#define TEXT_21_LENGTH 31
+#define TEXT_22_LENGTH 17
+#define TEXT_23_LENGTH 17
+#define TEXT_24_LENGTH 23
+#define TEXT_25_LENGTH 44
+#define TEXT_26_LENGTH 21
+#define TEXT_27_LENGTH 38
+#define TEXT_28_LENGTH 29
+#define TEXT_29_LENGTH 48
+#define TEXT_30_LENGTH 48
+#define TEXT_31_LENGTH 40
+#define TEXT_32_LENGTH 42
+#define TEXT_33_LENGTH 52
+#define TEXT_34_LENGTH 38
+#define TEXT_35_LENGTH 29
+#define TEXT_36_LENGTH 44
+#define TEXT_37_LENGTH 50
+#define TEXT_38_LENGTH 62
+#define TEXT_39_LENGTH 50
+#define TEXT_40_LENGTH 42
+#define TEXT_41_LENGTH 40
+#define TEXT_42_LENGTH 50
+#define TEXT_43_LENGTH 48
+#define TEXT_44_LENGTH 60
+#define TEXT_45_LENGTH 50
+#define TEXT_46_LENGTH 62
+#define TEXT_47_LENGTH 23
+#define TEXT_48_LENGTH 10
+#define TEXT_49_LENGTH 64
+#define TEXT_50_LENGTH 61
+#define TEXT_51_LENGTH 8
+#define TEXT_52_LENGTH 38
+#define TEXT_53_LENGTH 41
+#define TEXT_54_LENGTH 25
+#define TEXT_55_LENGTH 43
+#define TEXT_56_LENGTH 26
+#define TEXT_57_LENGTH 68
+#define TEXT_58_LENGTH 36
+#define TEXT_59_LENGTH 48
+#define TEXT_60_LENGTH 23
+#define TEXT_61_LENGTH 47
+#define TEXT_62_LENGTH 49
+#define TEXT_63_LENGTH 24
+#define TEXT_64_LENGTH 21
+#define TEXT_65_LENGTH 39
+#define TEXT_66_LENGTH 35
+#define TEXT_67_LENGTH 26
+#define TEXT_68_LENGTH 13
+#define TEXT_69_LENGTH 27
+#define TEXT_70_LENGTH 31
+#define TEXT_71_LENGTH 31
+#define TEXT_72_LENGTH 33
+#define TEXT_73_LENGTH 32
+#define TEXT_74_LENGTH 25
+#define TEXT_75_LENGTH 36
+#define TEXT_76_LENGTH 50
+#define TEXT_77_LENGTH 76
+#define TEXT_78_LENGTH 45
+#define TEXT_79_LENGTH 39
+#define TEXT_80_LENGTH 39
+#define TEXT_81_LENGTH 36
+#define TEXT_82_LENGTH 55
+#define TEXT_83_LENGTH 46
+#define TEXT_84_LENGTH 60
+#define TEXT_85_LENGTH 52
+#define TEXT_86_LENGTH 46
+#define TEXT_87_LENGTH 54
+#define TEXT_88_LENGTH 60
+#define TEXT_89_LENGTH 55
+#define TEXT_90_LENGTH 52
+#define TEXT_91_LENGTH 63
+#define TEXT_92_LENGTH 18
+#define TEXT_93_LENGTH 61
+#define TEXT_94_LENGTH 53
+#define TEXT_95_LENGTH 8
+#define TEXT_96_LENGTH 40
+#define TEXT_97_LENGTH 37
+#define TEXT_98_LENGTH 26
+#define TEXT_99_LENGTH 61
+#define TEXT_100_LENGTH 40
+#define TEXT_101_LENGTH 72
+#define TEXT_102_LENGTH 46
+#define TEXT_103_LENGTH 60
+#define TEXT_104_LENGTH 57
+#define TEXT_105_LENGTH 21
+#define TEXT_106_LENGTH 64
+#define TEXT_107_LENGTH 56
+#define TEXT_108_LENGTH 55
+#define TEXT_109_LENGTH 25
+#define TEXT_110_LENGTH 24
+#define TEXT_111_LENGTH 42
+#define TEXT_112_LENGTH 42
+#define TEXT_113_LENGTH 45
+#define TEXT_114_LENGTH 27
+#define TEXT_115_LENGTH 20
+#define TEXT_116_LENGTH 27
+#define TEXT_117_LENGTH 35
+#define TEXT_118_LENGTH 35
+#define TEXT_119_LENGTH 39
+#define TEXT_120_LENGTH 30
+#define TEXT_121_LENGTH 34
+#define TEXT_122_LENGTH 56
+#define TEXT_123_LENGTH 56
+#define TEXT_124_LENGTH 49
+#define TEXT_125_LENGTH 42
+#define TEXT_126_LENGTH 38
+#define TEXT_127_LENGTH 42
+#define TEXT_128_LENGTH 59
+#define TEXT_129_LENGTH 52
+#define TEXT_130_LENGTH 63
+#define TEXT_131_LENGTH 50
+#define TEXT_132_LENGTH 49
+#define TEXT_133_LENGTH 41
+#define TEXT_134_LENGTH 58
+#define TEXT_135_LENGTH 66
+#define TEXT_136_LENGTH 75
+#define TEXT_137_LENGTH 70
+#define TEXT_138_LENGTH 71
+#define TEXT_139_LENGTH 71
+#define TEXT_140_LENGTH 65
+#define TEXT_141_LENGTH 54
+#define TEXT_142_LENGTH 23
+#define TEXT_143_LENGTH 9
+#define TEXT_144_LENGTH 64
+#define TEXT_145_LENGTH 66
+#define TEXT_146_LENGTH 11
+#define TEXT_147_LENGTH 35
+#define TEXT_148_LENGTH 37
+#define TEXT_149_LENGTH 43
+#define TEXT_150_LENGTH 29
+#define TEXT_151_LENGTH 37
+#define TEXT_152_LENGTH 27
+#define TEXT_153_LENGTH 27
+#define TEXT_154_LENGTH 57
+#define TEXT_155_LENGTH 38
+#define TEXT_156_LENGTH 57
+#define TEXT_157_LENGTH 43
+#define TEXT_158_LENGTH 24
+#define TEXT_159_LENGTH 47
+#define TEXT_160_LENGTH 23
+#define TEXT_161_LENGTH 43
+#define TEXT_162_LENGTH 54
+#define TEXT_163_LENGTH 28
+#define TEXT_164_LENGTH 27
+#define TEXT_165_LENGTH 50
+#define TEXT_166_LENGTH 37
+#define TEXT_167_LENGTH 30
+#define TEXT_168_LENGTH 18
+#define TEXT_169_LENGTH 23
+#define TEXT_170_LENGTH 36
+#define TEXT_171_LENGTH 41
+#define TEXT_172_LENGTH 37
+#define TEXT_173_LENGTH 34
+#define TEXT_174_LENGTH 25
+#define TEXT_175_LENGTH 29
+#define TEXT_176_LENGTH 46
+#define TEXT_177_LENGTH 51
+#define TEXT_178_LENGTH 34
+#define TEXT_179_LENGTH 38
+#define TEXT_180_LENGTH 27
+#define TEXT_181_LENGTH 28
+#define TEXT_182_LENGTH 57
+#define TEXT_183_LENGTH 49
+#define TEXT_184_LENGTH 64
+#define TEXT_185_LENGTH 41
+#define TEXT_186_LENGTH 49
+#define TEXT_187_LENGTH 48
+#define TEXT_188_LENGTH 65
+#define TEXT_189_LENGTH 45
+#define TEXT_190_LENGTH 53
+#define TEXT_191_LENGTH 59
+#define TEXT_192_LENGTH 20
+#define TEXT_193_LENGTH 59
+#define TEXT_194_LENGTH 60
+#define TEXT_195_LENGTH 20
+#define TEXT_196_LENGTH 43
+#define TEXT_197_LENGTH 48
+#define TEXT_198_LENGTH 28
+#define TEXT_199_LENGTH 45
+#define TEXT_200_LENGTH 29
+#define TEXT_201_LENGTH 63
+#define TEXT_202_LENGTH 55
+#define TEXT_203_LENGTH 43
+#define TEXT_204_LENGTH 62
+#define TEXT_205_LENGTH 51
+#define TEXT_206_LENGTH 22
+#define TEXT_207_LENGTH 49
+#define TEXT_208_LENGTH 55
+#define TEXT_209_LENGTH 27
+#define TEXT_210_LENGTH 26
+#define TEXT_211_LENGTH 49
+#define TEXT_212_LENGTH 53
+#define TEXT_213_LENGTH 54
+#define TEXT_214_LENGTH 33
+#define TEXT_215_LENGTH 20
+#define TEXT_216_LENGTH 21
+#define TEXT_217_LENGTH 43
+#define TEXT_218_LENGTH 42
+#define TEXT_219_LENGTH 41
+#define TEXT_220_LENGTH 44
+#define TEXT_221_LENGTH 43
+#define TEXT_222_LENGTH 24
+#define TEXT_223_LENGTH 34
+#define TEXT_224_LENGTH 54
+#define TEXT_225_LENGTH 62
+#define TEXT_226_LENGTH 48
+#define TEXT_227_LENGTH 45
+#define TEXT_228_LENGTH 33
+#define TEXT_229_LENGTH 41
+#define TEXT_230_LENGTH 59
+#define TEXT_231_LENGTH 53
+#define TEXT_232_LENGTH 43
+#define TEXT_233_LENGTH 65
+#define TEXT_234_LENGTH 42
+#define TEXT_235_LENGTH 42
+#define TEXT_236_LENGTH 48
+#define TEXT_237_LENGTH 63
+#define TEXT_238_LENGTH 61
+#define TEXT_239_LENGTH 62
+#define TEXT_240_LENGTH 42
+#define TEXT_241_LENGTH 46
+#define TEXT_242_LENGTH 56
+#define TEXT_243_LENGTH 61
+#define TEXT_244_LENGTH 58
+#include "adv00/people/text.inc"
+#include "adv00/people/values.inc"
+#endif
 
 extern NJS_ACTION sonic_stand_action;
 extern NJS_ACTION tails_stand_action;
@@ -220,6 +472,1140 @@ static const struct person_kind people_kinds[10] = {
 };
 
 /* clang-format off */
+#if REGION > REGION_JAPAN
+/* each row's runs of pages in each text language, before the rest, as
+ * US lays them out. a page's steps are the disc's, in values.inc */
+static const struct script_page station_square_japanese_runs_0[6] = {
+    {TEXT_1, VALUE_1},
+    {NULL, 0},
+    {TEXT_1, VALUE_2},
+    {NULL, 0},
+    {TEXT_1, VALUE_3},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_2[2] = {
+    {TEXT_2, VALUE_4},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_3[2] = {
+    {TEXT_3, VALUE_5},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_4[2] = {
+    {TEXT_4, VALUE_6},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_6[2] = {
+    {TEXT_1, VALUE_7},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_8[2] = {
+    {TEXT_5, VALUE_8},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_9[2] = {
+    {TEXT_5, VALUE_9},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_10[2] = {
+    {TEXT_6, VALUE_10},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_12[32] = {
+    {TEXT_7, VALUE_11},
+    {NULL, 0},
+    {TEXT_8, VALUE_12},
+    {TEXT_9, VALUE_13},
+    {NULL, 0},
+    {TEXT_7, VALUE_14},
+    {NULL, 0},
+    {TEXT_10, VALUE_15},
+    {NULL, 0},
+    {TEXT_11, VALUE_16},
+    {NULL, 0},
+    {TEXT_7, VALUE_17},
+    {NULL, 0},
+    {TEXT_10, VALUE_18},
+    {NULL, 0},
+    {TEXT_11, VALUE_19},
+    {NULL, 0},
+    {TEXT_12, VALUE_20},
+    {NULL, 0},
+    {TEXT_8, VALUE_21},
+    {TEXT_9, VALUE_22},
+    {NULL, 0},
+    {TEXT_7, VALUE_23},
+    {NULL, 0},
+    {TEXT_11, VALUE_24},
+    {NULL, 0},
+    {TEXT_7, VALUE_25},
+    {NULL, 0},
+    {TEXT_10, VALUE_26},
+    {NULL, 0},
+    {TEXT_11, VALUE_27},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_13[24] = {
+    {TEXT_13, VALUE_28},
+    {NULL, 0},
+    {TEXT_14, VALUE_29},
+    {NULL, 0},
+    {TEXT_15, VALUE_30},
+    {NULL, 0},
+    {TEXT_13, VALUE_31},
+    {NULL, 0},
+    {TEXT_14, VALUE_32},
+    {NULL, 0},
+    {TEXT_15, VALUE_33},
+    {NULL, 0},
+    {TEXT_13, VALUE_34},
+    {NULL, 0},
+    {TEXT_14, VALUE_35},
+    {NULL, 0},
+    {TEXT_15, VALUE_36},
+    {NULL, 0},
+    {TEXT_13, VALUE_37},
+    {NULL, 0},
+    {TEXT_16, VALUE_38},
+    {NULL, 0},
+    {TEXT_16, VALUE_39},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_14[21] = {
+    {TEXT_17, VALUE_40},
+    {NULL, 0},
+    {TEXT_18, VALUE_41},
+    {TEXT_19, VALUE_42},
+    {NULL, 0},
+    {TEXT_17, VALUE_43},
+    {NULL, 0},
+    {TEXT_18, VALUE_44},
+    {TEXT_19, VALUE_45},
+    {NULL, 0},
+    {TEXT_17, VALUE_46},
+    {NULL, 0},
+    {TEXT_18, VALUE_47},
+    {TEXT_19, VALUE_48},
+    {NULL, 0},
+    {TEXT_20, VALUE_49},
+    {NULL, 0},
+    {TEXT_20, VALUE_50},
+    {NULL, 0},
+    {TEXT_20, VALUE_51},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_15[12] = {
+    {TEXT_21, VALUE_52},
+    {NULL, 0},
+    {TEXT_22, VALUE_53},
+    {NULL, 0},
+    {TEXT_22, VALUE_54},
+    {NULL, 0},
+    {TEXT_22, VALUE_55},
+    {NULL, 0},
+    {TEXT_21, VALUE_56},
+    {NULL, 0},
+    {TEXT_23, VALUE_57},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_16[16] = {
+    {TEXT_24, VALUE_58},
+    {NULL, 0},
+    {TEXT_25, VALUE_59},
+    {NULL, 0},
+    {TEXT_26, VALUE_60},
+    {NULL, 0},
+    {TEXT_27, VALUE_61},
+    {NULL, 0},
+    {TEXT_27, VALUE_62},
+    {NULL, 0},
+    {TEXT_27, VALUE_63},
+    {NULL, 0},
+    {TEXT_27, VALUE_64},
+    {NULL, 0},
+    {TEXT_27, VALUE_65},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_17[2] = {
+    {TEXT_28, VALUE_66},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_18[62] = {
+    {TEXT_29, VALUE_67},
+    {NULL, 0},
+    {TEXT_30, VALUE_68},
+    {NULL, 0},
+    {TEXT_31, VALUE_69},
+    {NULL, 0},
+    {TEXT_32, VALUE_70},
+    {NULL, 0},
+    {TEXT_33, VALUE_71},
+    {NULL, 0},
+    {TEXT_30, VALUE_72},
+    {NULL, 0},
+    {TEXT_34, VALUE_73},
+    {NULL, 0},
+    {TEXT_35, VALUE_74},
+    {NULL, 0},
+    {TEXT_36, VALUE_75},
+    {NULL, 0},
+    {TEXT_37, VALUE_76},
+    {NULL, 0},
+    {TEXT_30, VALUE_77},
+    {NULL, 0},
+    {TEXT_30, VALUE_78},
+    {NULL, 0},
+    {TEXT_32, VALUE_79},
+    {NULL, 0},
+    {TEXT_33, VALUE_80},
+    {NULL, 0},
+    {TEXT_30, VALUE_81},
+    {NULL, 0},
+    {TEXT_38, VALUE_82},
+    {NULL, 0},
+    {TEXT_39, VALUE_83},
+    {NULL, 0},
+    {TEXT_40, VALUE_84},
+    {NULL, 0},
+    {TEXT_35, VALUE_85},
+    {NULL, 0},
+    {TEXT_30, VALUE_86},
+    {NULL, 0},
+    {TEXT_41, VALUE_87},
+    {NULL, 0},
+    {TEXT_42, VALUE_88},
+    {NULL, 0},
+    {TEXT_30, VALUE_89},
+    {NULL, 0},
+    {TEXT_43, VALUE_90},
+    {NULL, 0},
+    {TEXT_31, VALUE_91},
+    {NULL, 0},
+    {TEXT_33, VALUE_92},
+    {NULL, 0},
+    {TEXT_30, VALUE_93},
+    {NULL, 0},
+    {TEXT_44, VALUE_94},
+    {NULL, 0},
+    {TEXT_44, VALUE_95},
+    {NULL, 0},
+    {TEXT_30, VALUE_96},
+    {NULL, 0},
+    {TEXT_43, VALUE_97},
+    {NULL, 0},
+};
+static const struct script_page station_square_japanese_runs_19[3] = {
+    {TEXT_45, VALUE_98},
+    {TEXT_46, VALUE_99},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_0[6] = {
+    {TEXT_47, VALUE_100},
+    {NULL, 0},
+    {TEXT_47, VALUE_101},
+    {NULL, 0},
+    {TEXT_47, VALUE_102},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_2[2] = {
+    {TEXT_48, VALUE_103},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_3[2] = {
+    {TEXT_49, VALUE_104},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_4[2] = {
+    {TEXT_50, VALUE_105},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_6[2] = {
+    {TEXT_47, VALUE_106},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_8[3] = {
+    {TEXT_51, VALUE_107},
+    {TEXT_52, VALUE_108},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_9[3] = {
+    {TEXT_51, VALUE_109},
+    {TEXT_52, VALUE_110},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_10[2] = {
+    {TEXT_53, VALUE_111},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_12[32] = {
+    {TEXT_54, VALUE_112},
+    {NULL, 0},
+    {TEXT_55, VALUE_113},
+    {TEXT_56, VALUE_114},
+    {NULL, 0},
+    {TEXT_54, VALUE_115},
+    {NULL, 0},
+    {TEXT_57, VALUE_116},
+    {NULL, 0},
+    {TEXT_58, VALUE_117},
+    {NULL, 0},
+    {TEXT_54, VALUE_118},
+    {NULL, 0},
+    {TEXT_57, VALUE_119},
+    {NULL, 0},
+    {TEXT_58, VALUE_120},
+    {NULL, 0},
+    {TEXT_54, VALUE_121},
+    {NULL, 0},
+    {TEXT_55, VALUE_122},
+    {TEXT_56, VALUE_123},
+    {NULL, 0},
+    {TEXT_54, VALUE_124},
+    {NULL, 0},
+    {TEXT_58, VALUE_125},
+    {NULL, 0},
+    {TEXT_54, VALUE_126},
+    {NULL, 0},
+    {TEXT_57, VALUE_127},
+    {NULL, 0},
+    {TEXT_58, VALUE_128},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_13[24] = {
+    {TEXT_59, VALUE_129},
+    {NULL, 0},
+    {TEXT_60, VALUE_130},
+    {NULL, 0},
+    {TEXT_61, VALUE_131},
+    {NULL, 0},
+    {TEXT_59, VALUE_132},
+    {NULL, 0},
+    {TEXT_60, VALUE_133},
+    {NULL, 0},
+    {TEXT_61, VALUE_134},
+    {NULL, 0},
+    {TEXT_59, VALUE_135},
+    {NULL, 0},
+    {TEXT_60, VALUE_136},
+    {NULL, 0},
+    {TEXT_61, VALUE_137},
+    {NULL, 0},
+    {TEXT_59, VALUE_138},
+    {NULL, 0},
+    {TEXT_62, VALUE_139},
+    {NULL, 0},
+    {TEXT_62, VALUE_140},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_14[21] = {
+    {TEXT_63, VALUE_141},
+    {NULL, 0},
+    {TEXT_64, VALUE_142},
+    {TEXT_65, VALUE_143},
+    {NULL, 0},
+    {TEXT_63, VALUE_144},
+    {NULL, 0},
+    {TEXT_64, VALUE_145},
+    {TEXT_65, VALUE_146},
+    {NULL, 0},
+    {TEXT_63, VALUE_147},
+    {NULL, 0},
+    {TEXT_64, VALUE_148},
+    {TEXT_65, VALUE_149},
+    {NULL, 0},
+    {TEXT_66, VALUE_150},
+    {NULL, 0},
+    {TEXT_66, VALUE_151},
+    {NULL, 0},
+    {TEXT_66, VALUE_152},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_15[12] = {
+    {TEXT_67, VALUE_153},
+    {NULL, 0},
+    {TEXT_68, VALUE_154},
+    {NULL, 0},
+    {TEXT_68, VALUE_155},
+    {NULL, 0},
+    {TEXT_68, VALUE_156},
+    {NULL, 0},
+    {TEXT_67, VALUE_157},
+    {NULL, 0},
+    {TEXT_69, VALUE_158},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_16[16] = {
+    {TEXT_70, VALUE_159},
+    {NULL, 0},
+    {TEXT_71, VALUE_160},
+    {NULL, 0},
+    {TEXT_72, VALUE_161},
+    {NULL, 0},
+    {TEXT_73, VALUE_162},
+    {NULL, 0},
+    {TEXT_73, VALUE_163},
+    {NULL, 0},
+    {TEXT_73, VALUE_164},
+    {NULL, 0},
+    {TEXT_73, VALUE_165},
+    {NULL, 0},
+    {TEXT_73, VALUE_166},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_17[2] = {
+    {TEXT_74, VALUE_167},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_18[62] = {
+    {TEXT_75, VALUE_168},
+    {NULL, 0},
+    {TEXT_76, VALUE_169},
+    {NULL, 0},
+    {TEXT_77, VALUE_170},
+    {NULL, 0},
+    {TEXT_78, VALUE_171},
+    {NULL, 0},
+    {TEXT_79, VALUE_172},
+    {NULL, 0},
+    {TEXT_76, VALUE_173},
+    {NULL, 0},
+    {TEXT_80, VALUE_174},
+    {NULL, 0},
+    {TEXT_81, VALUE_175},
+    {NULL, 0},
+    {TEXT_82, VALUE_176},
+    {NULL, 0},
+    {TEXT_83, VALUE_177},
+    {NULL, 0},
+    {TEXT_76, VALUE_178},
+    {NULL, 0},
+    {TEXT_76, VALUE_179},
+    {NULL, 0},
+    {TEXT_78, VALUE_180},
+    {NULL, 0},
+    {TEXT_79, VALUE_181},
+    {NULL, 0},
+    {TEXT_76, VALUE_182},
+    {NULL, 0},
+    {TEXT_84, VALUE_183},
+    {NULL, 0},
+    {TEXT_85, VALUE_184},
+    {NULL, 0},
+    {TEXT_78, VALUE_185},
+    {NULL, 0},
+    {TEXT_81, VALUE_186},
+    {NULL, 0},
+    {TEXT_76, VALUE_187},
+    {NULL, 0},
+    {TEXT_86, VALUE_188},
+    {NULL, 0},
+    {TEXT_87, VALUE_189},
+    {NULL, 0},
+    {TEXT_76, VALUE_190},
+    {NULL, 0},
+    {TEXT_88, VALUE_191},
+    {NULL, 0},
+    {TEXT_77, VALUE_192},
+    {NULL, 0},
+    {TEXT_79, VALUE_193},
+    {NULL, 0},
+    {TEXT_76, VALUE_194},
+    {NULL, 0},
+    {TEXT_89, VALUE_195},
+    {NULL, 0},
+    {TEXT_89, VALUE_196},
+    {NULL, 0},
+    {TEXT_76, VALUE_197},
+    {NULL, 0},
+    {TEXT_88, VALUE_198},
+    {NULL, 0},
+};
+static const struct script_page station_square_english_runs_19[3] = {
+    {TEXT_90, VALUE_199},
+    {TEXT_91, VALUE_200},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_0[6] = {
+    {TEXT_92, VALUE_201},
+    {NULL, 0},
+    {TEXT_92, VALUE_202},
+    {NULL, 0},
+    {TEXT_92, VALUE_203},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_2[2] = {
+    {TEXT_48, VALUE_204},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_3[2] = {
+    {TEXT_93, VALUE_205},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_4[2] = {
+    {TEXT_94, VALUE_206},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_6[2] = {
+    {TEXT_92, VALUE_207},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_8[3] = {
+    {TEXT_95, VALUE_208},
+    {TEXT_96, VALUE_209},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_9[3] = {
+    {TEXT_95, VALUE_210},
+    {TEXT_96, VALUE_211},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_10[2] = {
+    {TEXT_97, VALUE_212},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_12[32] = {
+    {TEXT_98, VALUE_213},
+    {NULL, 0},
+    {TEXT_99, VALUE_214},
+    {TEXT_100, VALUE_215},
+    {NULL, 0},
+    {TEXT_98, VALUE_216},
+    {NULL, 0},
+    {TEXT_101, VALUE_217},
+    {NULL, 0},
+    {TEXT_102, VALUE_218},
+    {NULL, 0},
+    {TEXT_98, VALUE_219},
+    {NULL, 0},
+    {TEXT_101, VALUE_220},
+    {NULL, 0},
+    {TEXT_102, VALUE_221},
+    {NULL, 0},
+    {TEXT_98, VALUE_222},
+    {NULL, 0},
+    {TEXT_103, VALUE_223},
+    {TEXT_100, VALUE_224},
+    {NULL, 0},
+    {TEXT_98, VALUE_225},
+    {NULL, 0},
+    {TEXT_102, VALUE_226},
+    {NULL, 0},
+    {TEXT_98, VALUE_227},
+    {NULL, 0},
+    {TEXT_101, VALUE_228},
+    {NULL, 0},
+    {TEXT_102, VALUE_229},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_13[24] = {
+    {TEXT_104, VALUE_230},
+    {NULL, 0},
+    {TEXT_105, VALUE_231},
+    {NULL, 0},
+    {TEXT_106, VALUE_232},
+    {NULL, 0},
+    {TEXT_107, VALUE_233},
+    {NULL, 0},
+    {TEXT_105, VALUE_234},
+    {NULL, 0},
+    {TEXT_106, VALUE_235},
+    {NULL, 0},
+    {TEXT_107, VALUE_236},
+    {NULL, 0},
+    {TEXT_105, VALUE_237},
+    {NULL, 0},
+    {TEXT_106, VALUE_238},
+    {NULL, 0},
+    {TEXT_107, VALUE_239},
+    {NULL, 0},
+    {TEXT_108, VALUE_240},
+    {NULL, 0},
+    {TEXT_108, VALUE_241},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_14[21] = {
+    {TEXT_109, VALUE_242},
+    {NULL, 0},
+    {TEXT_110, VALUE_243},
+    {TEXT_111, VALUE_244},
+    {NULL, 0},
+    {TEXT_109, VALUE_245},
+    {NULL, 0},
+    {TEXT_110, VALUE_246},
+    {TEXT_112, VALUE_247},
+    {NULL, 0},
+    {TEXT_109, VALUE_248},
+    {NULL, 0},
+    {TEXT_110, VALUE_249},
+    {TEXT_111, VALUE_250},
+    {NULL, 0},
+    {TEXT_113, VALUE_251},
+    {NULL, 0},
+    {TEXT_113, VALUE_252},
+    {NULL, 0},
+    {TEXT_113, VALUE_253},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_15[12] = {
+    {TEXT_114, VALUE_254},
+    {NULL, 0},
+    {TEXT_115, VALUE_255},
+    {NULL, 0},
+    {TEXT_115, VALUE_256},
+    {NULL, 0},
+    {TEXT_115, VALUE_257},
+    {NULL, 0},
+    {TEXT_114, VALUE_258},
+    {NULL, 0},
+    {TEXT_116, VALUE_259},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_16[16] = {
+    {TEXT_117, VALUE_260},
+    {NULL, 0},
+    {TEXT_118, VALUE_261},
+    {NULL, 0},
+    {TEXT_119, VALUE_262},
+    {NULL, 0},
+    {TEXT_118, VALUE_263},
+    {NULL, 0},
+    {TEXT_118, VALUE_264},
+    {NULL, 0},
+    {TEXT_118, VALUE_265},
+    {NULL, 0},
+    {TEXT_118, VALUE_266},
+    {NULL, 0},
+    {TEXT_118, VALUE_267},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_17[2] = {
+    {TEXT_120, VALUE_268},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_18[62] = {
+    {TEXT_121, VALUE_269},
+    {NULL, 0},
+    {TEXT_122, VALUE_270},
+    {NULL, 0},
+    {TEXT_123, VALUE_271},
+    {NULL, 0},
+    {TEXT_124, VALUE_272},
+    {NULL, 0},
+    {TEXT_125, VALUE_273},
+    {NULL, 0},
+    {TEXT_122, VALUE_274},
+    {NULL, 0},
+    {TEXT_126, VALUE_275},
+    {NULL, 0},
+    {TEXT_127, VALUE_276},
+    {NULL, 0},
+    {TEXT_128, VALUE_277},
+    {NULL, 0},
+    {TEXT_129, VALUE_278},
+    {NULL, 0},
+    {TEXT_122, VALUE_279},
+    {NULL, 0},
+    {TEXT_122, VALUE_280},
+    {NULL, 0},
+    {TEXT_124, VALUE_281},
+    {NULL, 0},
+    {TEXT_125, VALUE_282},
+    {NULL, 0},
+    {TEXT_122, VALUE_283},
+    {NULL, 0},
+    {TEXT_130, VALUE_284},
+    {NULL, 0},
+    {TEXT_131, VALUE_285},
+    {NULL, 0},
+    {TEXT_132, VALUE_286},
+    {NULL, 0},
+    {TEXT_133, VALUE_287},
+    {NULL, 0},
+    {TEXT_122, VALUE_288},
+    {NULL, 0},
+    {TEXT_134, VALUE_289},
+    {NULL, 0},
+    {TEXT_135, VALUE_290},
+    {NULL, 0},
+    {TEXT_122, VALUE_291},
+    {NULL, 0},
+    {TEXT_136, VALUE_292},
+    {NULL, 0},
+    {TEXT_137, VALUE_293},
+    {NULL, 0},
+    {TEXT_125, VALUE_294},
+    {NULL, 0},
+    {TEXT_122, VALUE_295},
+    {NULL, 0},
+    {TEXT_138, VALUE_296},
+    {NULL, 0},
+    {TEXT_138, VALUE_297},
+    {NULL, 0},
+    {TEXT_122, VALUE_298},
+    {NULL, 0},
+    {TEXT_139, VALUE_299},
+    {NULL, 0},
+};
+static const struct script_page station_square_french_runs_19[3] = {
+    {TEXT_140, VALUE_300},
+    {TEXT_141, VALUE_301},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_0[6] = {
+    {TEXT_142, VALUE_302},
+    {NULL, 0},
+    {TEXT_142, VALUE_303},
+    {NULL, 0},
+    {TEXT_142, VALUE_304},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_2[2] = {
+    {TEXT_143, VALUE_305},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_3[2] = {
+    {TEXT_144, VALUE_306},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_4[2] = {
+    {TEXT_145, VALUE_307},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_6[2] = {
+    {TEXT_142, VALUE_308},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_8[3] = {
+    {TEXT_146, VALUE_309},
+    {TEXT_147, VALUE_310},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_9[3] = {
+    {TEXT_146, VALUE_311},
+    {TEXT_148, VALUE_312},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_10[2] = {
+    {TEXT_149, VALUE_313},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_12[33] = {
+    {TEXT_150, VALUE_314},
+    {NULL, 0},
+    {TEXT_151, VALUE_315},
+    {TEXT_152, VALUE_316},
+    {NULL, 0},
+    {TEXT_153, VALUE_317},
+    {NULL, 0},
+    {TEXT_154, VALUE_318},
+    {NULL, 0},
+    {TEXT_155, VALUE_319},
+    {NULL, 0},
+    {TEXT_150, VALUE_320},
+    {NULL, 0},
+    {TEXT_154, VALUE_321},
+    {NULL, 0},
+    {TEXT_155, VALUE_322},
+    {NULL, 0},
+    {TEXT_150, VALUE_323},
+    {NULL, 0},
+    {TEXT_151, VALUE_324},
+    {TEXT_152, VALUE_325},
+    {NULL, 0},
+    {TEXT_150, VALUE_326},
+    {NULL, 0},
+    {TEXT_155, VALUE_327},
+    {NULL, 0},
+    {TEXT_150, VALUE_328},
+    {NULL, 0},
+    {TEXT_156, VALUE_329},
+    {NULL, 0},
+    {NULL, 0},
+    {TEXT_155, VALUE_330},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_13[24] = {
+    {TEXT_157, VALUE_331},
+    {NULL, 0},
+    {TEXT_158, VALUE_332},
+    {NULL, 0},
+    {TEXT_159, VALUE_333},
+    {NULL, 0},
+    {TEXT_157, VALUE_334},
+    {NULL, 0},
+    {TEXT_160, VALUE_335},
+    {NULL, 0},
+    {TEXT_159, VALUE_336},
+    {NULL, 0},
+    {TEXT_161, VALUE_337},
+    {NULL, 0},
+    {TEXT_158, VALUE_338},
+    {NULL, 0},
+    {TEXT_159, VALUE_339},
+    {NULL, 0},
+    {TEXT_161, VALUE_340},
+    {NULL, 0},
+    {TEXT_162, VALUE_341},
+    {NULL, 0},
+    {TEXT_162, VALUE_342},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_14[21] = {
+    {TEXT_163, VALUE_343},
+    {NULL, 0},
+    {TEXT_164, VALUE_344},
+    {TEXT_165, VALUE_345},
+    {NULL, 0},
+    {TEXT_163, VALUE_346},
+    {NULL, 0},
+    {TEXT_164, VALUE_347},
+    {TEXT_165, VALUE_348},
+    {NULL, 0},
+    {TEXT_163, VALUE_349},
+    {NULL, 0},
+    {TEXT_164, VALUE_350},
+    {TEXT_165, VALUE_351},
+    {NULL, 0},
+    {TEXT_166, VALUE_352},
+    {NULL, 0},
+    {TEXT_166, VALUE_353},
+    {NULL, 0},
+    {TEXT_166, VALUE_354},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_15[12] = {
+    {TEXT_167, VALUE_355},
+    {NULL, 0},
+    {TEXT_168, VALUE_356},
+    {NULL, 0},
+    {TEXT_168, VALUE_357},
+    {NULL, 0},
+    {TEXT_168, VALUE_358},
+    {NULL, 0},
+    {TEXT_167, VALUE_359},
+    {NULL, 0},
+    {TEXT_169, VALUE_360},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_16[16] = {
+    {TEXT_170, VALUE_361},
+    {NULL, 0},
+    {TEXT_171, VALUE_362},
+    {NULL, 0},
+    {TEXT_172, VALUE_363},
+    {NULL, 0},
+    {TEXT_173, VALUE_364},
+    {NULL, 0},
+    {TEXT_173, VALUE_365},
+    {NULL, 0},
+    {TEXT_173, VALUE_366},
+    {NULL, 0},
+    {TEXT_173, VALUE_367},
+    {NULL, 0},
+    {TEXT_173, VALUE_368},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_17[2] = {
+    {TEXT_174, VALUE_369},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_18[62] = {
+    {TEXT_175, VALUE_370},
+    {NULL, 0},
+    {TEXT_176, VALUE_371},
+    {NULL, 0},
+    {TEXT_177, VALUE_372},
+    {NULL, 0},
+    {TEXT_178, VALUE_373},
+    {NULL, 0},
+    {TEXT_179, VALUE_374},
+    {NULL, 0},
+    {TEXT_176, VALUE_375},
+    {NULL, 0},
+    {TEXT_180, VALUE_376},
+    {NULL, 0},
+    {TEXT_181, VALUE_377},
+    {NULL, 0},
+    {TEXT_182, VALUE_378},
+    {NULL, 0},
+    {TEXT_183, VALUE_379},
+    {NULL, 0},
+    {TEXT_176, VALUE_380},
+    {NULL, 0},
+    {TEXT_176, VALUE_381},
+    {NULL, 0},
+    {TEXT_178, VALUE_382},
+    {NULL, 0},
+    {TEXT_179, VALUE_383},
+    {NULL, 0},
+    {TEXT_176, VALUE_384},
+    {NULL, 0},
+    {TEXT_184, VALUE_385},
+    {NULL, 0},
+    {TEXT_185, VALUE_386},
+    {NULL, 0},
+    {TEXT_178, VALUE_387},
+    {NULL, 0},
+    {TEXT_181, VALUE_388},
+    {NULL, 0},
+    {TEXT_176, VALUE_389},
+    {NULL, 0},
+    {TEXT_186, VALUE_390},
+    {NULL, 0},
+    {TEXT_187, VALUE_391},
+    {NULL, 0},
+    {TEXT_176, VALUE_392},
+    {NULL, 0},
+    {TEXT_188, VALUE_393},
+    {NULL, 0},
+    {TEXT_177, VALUE_394},
+    {NULL, 0},
+    {TEXT_179, VALUE_395},
+    {NULL, 0},
+    {TEXT_176, VALUE_396},
+    {NULL, 0},
+    {TEXT_189, VALUE_397},
+    {NULL, 0},
+    {TEXT_189, VALUE_398},
+    {NULL, 0},
+    {TEXT_176, VALUE_399},
+    {NULL, 0},
+    {TEXT_188, VALUE_400},
+    {NULL, 0},
+};
+static const struct script_page station_square_spanish_runs_19[3] = {
+    {TEXT_190, VALUE_401},
+    {TEXT_191, VALUE_402},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_0[6] = {
+    {TEXT_192, VALUE_403},
+    {NULL, 0},
+    {TEXT_192, VALUE_404},
+    {NULL, 0},
+    {TEXT_192, VALUE_405},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_2[2] = {
+    {TEXT_48, VALUE_406},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_3[2] = {
+    {TEXT_193, VALUE_407},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_4[2] = {
+    {TEXT_194, VALUE_408},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_6[2] = {
+    {TEXT_195, VALUE_409},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_8[3] = {
+    {TEXT_51, VALUE_410},
+    {TEXT_196, VALUE_411},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_9[3] = {
+    {TEXT_51, VALUE_412},
+    {TEXT_196, VALUE_413},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_10[2] = {
+    {TEXT_197, VALUE_414},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_12[32] = {
+    {TEXT_198, VALUE_415},
+    {NULL, 0},
+    {TEXT_199, VALUE_416},
+    {TEXT_200, VALUE_417},
+    {NULL, 0},
+    {TEXT_198, VALUE_418},
+    {NULL, 0},
+    {TEXT_201, VALUE_419},
+    {NULL, 0},
+    {TEXT_202, VALUE_420},
+    {NULL, 0},
+    {TEXT_198, VALUE_421},
+    {NULL, 0},
+    {TEXT_201, VALUE_422},
+    {NULL, 0},
+    {TEXT_202, VALUE_423},
+    {NULL, 0},
+    {TEXT_198, VALUE_424},
+    {NULL, 0},
+    {TEXT_203, VALUE_425},
+    {TEXT_200, VALUE_426},
+    {NULL, 0},
+    {TEXT_198, VALUE_427},
+    {NULL, 0},
+    {TEXT_202, VALUE_428},
+    {NULL, 0},
+    {TEXT_198, VALUE_429},
+    {NULL, 0},
+    {TEXT_204, VALUE_430},
+    {NULL, 0},
+    {TEXT_202, VALUE_431},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_13[24] = {
+    {TEXT_205, VALUE_432},
+    {NULL, 0},
+    {TEXT_206, VALUE_433},
+    {NULL, 0},
+    {TEXT_207, VALUE_434},
+    {NULL, 0},
+    {TEXT_205, VALUE_435},
+    {NULL, 0},
+    {TEXT_206, VALUE_436},
+    {NULL, 0},
+    {TEXT_207, VALUE_437},
+    {NULL, 0},
+    {TEXT_205, VALUE_438},
+    {NULL, 0},
+    {TEXT_206, VALUE_439},
+    {NULL, 0},
+    {TEXT_207, VALUE_440},
+    {NULL, 0},
+    {TEXT_205, VALUE_441},
+    {NULL, 0},
+    {TEXT_208, VALUE_442},
+    {NULL, 0},
+    {TEXT_208, VALUE_443},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_14[21] = {
+    {TEXT_209, VALUE_444},
+    {NULL, 0},
+    {TEXT_210, VALUE_445},
+    {TEXT_211, VALUE_446},
+    {NULL, 0},
+    {TEXT_209, VALUE_447},
+    {NULL, 0},
+    {TEXT_210, VALUE_448},
+    {TEXT_212, VALUE_449},
+    {NULL, 0},
+    {TEXT_209, VALUE_450},
+    {NULL, 0},
+    {TEXT_210, VALUE_451},
+    {TEXT_211, VALUE_452},
+    {NULL, 0},
+    {TEXT_213, VALUE_453},
+    {NULL, 0},
+    {TEXT_213, VALUE_454},
+    {NULL, 0},
+    {TEXT_213, VALUE_455},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_15[12] = {
+    {TEXT_214, VALUE_456},
+    {NULL, 0},
+    {TEXT_215, VALUE_457},
+    {NULL, 0},
+    {TEXT_215, VALUE_458},
+    {NULL, 0},
+    {TEXT_215, VALUE_459},
+    {NULL, 0},
+    {TEXT_214, VALUE_460},
+    {NULL, 0},
+    {TEXT_216, VALUE_461},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_16[16] = {
+    {TEXT_217, VALUE_462},
+    {NULL, 0},
+    {TEXT_218, VALUE_463},
+    {NULL, 0},
+    {TEXT_219, VALUE_464},
+    {NULL, 0},
+    {TEXT_220, VALUE_465},
+    {NULL, 0},
+    {TEXT_221, VALUE_466},
+    {NULL, 0},
+    {TEXT_220, VALUE_467},
+    {NULL, 0},
+    {TEXT_220, VALUE_468},
+    {NULL, 0},
+    {TEXT_220, VALUE_469},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_17[2] = {
+    {TEXT_222, VALUE_470},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_18[62] = {
+    {TEXT_223, VALUE_471},
+    {NULL, 0},
+    {TEXT_224, VALUE_472},
+    {NULL, 0},
+    {TEXT_225, VALUE_473},
+    {NULL, 0},
+    {TEXT_226, VALUE_474},
+    {NULL, 0},
+    {TEXT_227, VALUE_475},
+    {NULL, 0},
+    {TEXT_224, VALUE_476},
+    {NULL, 0},
+    {TEXT_228, VALUE_477},
+    {NULL, 0},
+    {TEXT_229, VALUE_478},
+    {NULL, 0},
+    {TEXT_230, VALUE_479},
+    {NULL, 0},
+    {TEXT_231, VALUE_480},
+    {NULL, 0},
+    {TEXT_224, VALUE_481},
+    {NULL, 0},
+    {TEXT_224, VALUE_482},
+    {NULL, 0},
+    {TEXT_226, VALUE_483},
+    {NULL, 0},
+    {TEXT_232, VALUE_484},
+    {NULL, 0},
+    {TEXT_224, VALUE_485},
+    {NULL, 0},
+    {TEXT_233, VALUE_486},
+    {NULL, 0},
+    {TEXT_234, VALUE_487},
+    {NULL, 0},
+    {TEXT_226, VALUE_488},
+    {NULL, 0},
+    {TEXT_235, VALUE_489},
+    {NULL, 0},
+    {TEXT_224, VALUE_490},
+    {NULL, 0},
+    {TEXT_236, VALUE_491},
+    {NULL, 0},
+    {TEXT_237, VALUE_492},
+    {NULL, 0},
+    {TEXT_224, VALUE_493},
+    {NULL, 0},
+    {TEXT_238, VALUE_494},
+    {NULL, 0},
+    {TEXT_239, VALUE_495},
+    {NULL, 0},
+    {TEXT_240, VALUE_496},
+    {NULL, 0},
+    {TEXT_224, VALUE_497},
+    {NULL, 0},
+    {TEXT_241, VALUE_498},
+    {NULL, 0},
+    {TEXT_241, VALUE_499},
+    {NULL, 0},
+    {TEXT_224, VALUE_500},
+    {NULL, 0},
+    {TEXT_242, VALUE_501},
+    {NULL, 0},
+};
+static const struct script_page station_square_german_runs_19[3] = {
+    {TEXT_243, VALUE_502},
+    {TEXT_244, VALUE_503},
+    {NULL, 0},
+};
+
+#endif
 /* the station act's people */
 static const struct person_spot people_act3[6] = {
     {{-22.23643F, 0.0F, 1828.311F}, -17053, 0, PERSON_BIG},
@@ -231,6 +1617,7 @@ static const struct person_spot people_act3[6] = {
 };
 
 /* row 0: Big */
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_0[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_SONIC,
     SCRIPT_EVENTS, SCRIPT_ON | 9,
@@ -251,7 +1638,13 @@ static const Sint16 people_script_0[] = {
     SCRIPT_FLAG, SCRIPT_ON | FLAG_PLAYABLE_BIG,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_0[33] = {
+#include "adv00/people/people_script_0.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_0[] = {
     {TEXT_1, 300},
     {NULL, 0},
@@ -260,6 +1653,7 @@ static const struct script_page people_pages_0[] = {
     {TEXT_1, 300},
     {NULL, 0},
 };
+#endif
 
 /* row 1: Sonic, who says nothing: the row has no pages */
 static const Sint16 people_script_1[] = {
@@ -270,30 +1664,47 @@ static const Sint16 people_script_1[] = {
 };
 
 /* rows 2 to 4: Sonic, Tails and Amy */
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_2[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_BIG,
     SCRIPT_FLAGS, FLAG_BIG_CLEAR_TWINKLE_PARK,
     SCRIPT_VOICE, 901,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_2[7] = {
+#include "adv00/people/people_script_2.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_2[] = {
     {TEXT_2, 150},
     {NULL, 0},
 };
+#endif
 
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_3[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_BIG,
     SCRIPT_FLAGS, FLAG_BIG_CLEAR_TWINKLE_PARK,
     SCRIPT_VOICE, 902,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_3[7] = {
+#include "adv00/people/people_script_3.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_3[] = {
     {TEXT_3, 180},
     {NULL, 0},
 };
+#endif
 
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_4[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_BIG,
     SCRIPT_FLAGS, SCRIPT_ON | FLAG_BIG_CLEAR_TWINKLE_PARK,
@@ -301,11 +1712,18 @@ static const Sint16 people_script_4[] = {
     SCRIPT_VOICE, 906,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_4[9] = {
+#include "adv00/people/people_script_4.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_4[] = {
     {TEXT_4, 450},
     {NULL, 0},
 };
+#endif
 
 /* row 5: the frog, which says nothing: the row has no pages */
 static const Sint16 people_script_5[] = {
@@ -322,6 +1740,7 @@ static const struct person_spot people_act4[2] = {
 };
 
 /* row 6: Big */
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_6[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_SONIC,
     SCRIPT_EVENTS, SCRIPT_ON | 21,
@@ -329,11 +1748,18 @@ static const Sint16 people_script_6[] = {
     SCRIPT_VOICE, 899,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_6[9] = {
+#include "adv00/people/people_script_6.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_6[] = {
     {TEXT_1, 300},
     {NULL, 0},
 };
+#endif
 
 /* row 7: Eggman, who says nothing: the row has no pages */
 static const Sint16 people_script_7[] = {
@@ -351,6 +1777,7 @@ static const struct person_spot people_act1[3] = {
 };
 
 /* rows 8 and 9: Sonic and Tails, low to the ground */
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_8[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_KNUCKLES,
     SCRIPT_FLAGS, SCRIPT_ON | FLAG_KNUCKLES_CLEAR_CASINO,
@@ -358,12 +1785,20 @@ static const Sint16 people_script_8[] = {
     SCRIPT_VOICE, 900,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_8[9] = {
+#include "adv00/people/people_script_8.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_8[] = {
     {TEXT_5, 180},
     {NULL, 0},
 };
+#endif
 
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_9[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_KNUCKLES,
     SCRIPT_FLAGS, SCRIPT_ON | FLAG_KNUCKLES_CLEAR_CASINO,
@@ -371,13 +1806,21 @@ static const Sint16 people_script_9[] = {
     SCRIPT_VOICE, 900,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_9[9] = {
+#include "adv00/people/people_script_9.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_9[] = {
     {TEXT_5, 180},
     {NULL, 0},
 };
+#endif
 
 /* row 10: Sonic */
+#if REGION <= REGION_JAPAN
 static const Sint16 people_script_10[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_BIG,
     SCRIPT_FLAGS, SCRIPT_ON | FLAG_BIG_CLEAR_ICECAP,
@@ -385,11 +1828,18 @@ static const Sint16 people_script_10[] = {
     SCRIPT_VOICE, 903,
     SCRIPT_END,
 };
+#else
+static const Sint16 people_script_10[9] = {
+#include "adv00/people/people_script_10.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page people_pages_10[] = {
     {TEXT_6, 220},
     {NULL, 0},
 };
+#endif
 
 /* the office act's people */
 static const struct person_spot people_act0[1] = {
@@ -458,6 +1908,7 @@ static const Sint16 hint_script_12[] = {
     SCRIPT_END,
 };
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_12[] = {
     {TEXT_7, 0},
     {NULL, 0},
@@ -492,8 +1943,10 @@ static const struct script_page hint_pages_12[] = {
     {TEXT_11, 0},
     {NULL, 0},
 };
+#endif
 
 /* row 13: the box at the casino area's gate */
+#if REGION <= REGION_JAPAN
 static const Sint16 hint_script_13[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_SONIC,
     SCRIPT_FLAGS, SCRIPT_ON | 9,
@@ -526,7 +1979,13 @@ static const Sint16 hint_script_13[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_E102,
     SCRIPT_END,
 };
+#else
+static const Sint16 hint_script_13[48] = {
+#include "adv00/people/hint_script_13.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_13[] = {
     {TEXT_13, 0},
     {NULL, 0},
@@ -553,6 +2012,7 @@ static const struct script_page hint_pages_13[] = {
     {TEXT_16, 0},
     {NULL, 0},
 };
+#endif
 
 /* row 14: the box at the Casinopolis doors */
 static const Sint16 hint_script_14[] = {
@@ -579,6 +2039,7 @@ static const Sint16 hint_script_14[] = {
     SCRIPT_END,
 };
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_14[] = {
     {TEXT_17, 0},
     {NULL, 0},
@@ -602,6 +2063,7 @@ static const struct script_page hint_pages_14[] = {
     {TEXT_20, 0},
     {NULL, 0},
 };
+#endif
 
 /* row 15: the box at the gate to the beach */
 static const Sint16 hint_script_15[] = {
@@ -619,6 +2081,7 @@ static const Sint16 hint_script_15[] = {
     SCRIPT_END,
 };
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_15[] = {
     {TEXT_21, 0},
     {NULL, 0},
@@ -633,6 +2096,7 @@ static const struct script_page hint_pages_15[] = {
     {TEXT_23, 0},
     {NULL, 0},
 };
+#endif
 
 /* row 16: the box at the staff passage's card reader */
 static const Sint16 hint_script_16[] = {
@@ -656,6 +2120,7 @@ static const Sint16 hint_script_16[] = {
     SCRIPT_END,
 };
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_16[] = {
     {TEXT_24, 0},
     {NULL, 0},
@@ -674,15 +2139,19 @@ static const struct script_page hint_pages_16[] = {
     {TEXT_27, 0},
     {NULL, 0},
 };
+#endif
 
 /* row 17: the box at the Chao Garden elevator. the row has no script, so it
  * shows every character the same page */
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_17[] = {
     {TEXT_28, 0},
     {NULL, 0},
 };
+#endif
 
 /* row 18: a box with each character's voiced hints for its story so far */
+#if REGION <= REGION_JAPAN
 static const Sint16 hint_script_18[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_SONIC,
     SCRIPT_FLAGS, SCRIPT_ON | FLAG_SONIC_CLEAR_BEACH,
@@ -840,7 +2309,13 @@ static const Sint16 hint_script_18[] = {
     SCRIPT_VOICE, 757,
     SCRIPT_END,
 };
+#else
+static const Sint16 hint_script_18[279] = {
+#include "adv00/people/hint_script_18.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_18[] = {
     {TEXT_29, 180},
     {NULL, 0},
@@ -905,8 +2380,10 @@ static const struct script_page hint_pages_18[] = {
     {TEXT_43, 180},
     {NULL, 0},
 };
+#endif
 
 /* row 19: a box with Sonic's tips on the light dash */
+#if REGION <= REGION_JAPAN
 static const Sint16 hint_script_19[] = {
     SCRIPT_CHARACTERS, 1 << CHARACTER_SONIC,
     SCRIPT_FLAGS, SCRIPT_ON | FLAG_SONIC_LIGHT_SHOES,
@@ -914,13 +2391,21 @@ static const Sint16 hint_script_19[] = {
     SCRIPT_VOICE, 511,
     SCRIPT_END,
 };
+#else
+static const Sint16 hint_script_19[9] = {
+#include "adv00/people/hint_script_19.inc"
+};
+#endif
 
+#if REGION <= REGION_JAPAN
 static const struct script_page hint_pages_19[] = {
     {TEXT_45, 180},
     {TEXT_46, 180},
     {NULL, 0},
 };
+#endif
 
+#if REGION <= REGION_JAPAN
 const struct script_row station_square_script_table[20] = {
     {(Sint16 *)people_script_0, (void *)people_pages_0},
     {(Sint16 *)people_script_1, NULL},
@@ -943,6 +2428,120 @@ const struct script_row station_square_script_table[20] = {
     {(Sint16 *)hint_script_18, (void *)hint_pages_18},
     {(Sint16 *)hint_script_19, (void *)hint_pages_19},
 };
+#else
+const struct script_row station_square_script_table[TEXT_LANGUAGES][STATION_SQUARE_SCRIPT_ROWS] = {
+    {
+        {(Sint16 *)people_script_0, (void *)station_square_japanese_runs_0},
+        {(Sint16 *)people_script_1, NULL},
+        {(Sint16 *)people_script_2, (void *)station_square_japanese_runs_2},
+        {(Sint16 *)people_script_3, (void *)station_square_japanese_runs_3},
+        {(Sint16 *)people_script_4, (void *)station_square_japanese_runs_4},
+        {(Sint16 *)people_script_5, NULL},
+        {(Sint16 *)people_script_6, (void *)station_square_japanese_runs_6},
+        {(Sint16 *)people_script_7, NULL},
+        {(Sint16 *)people_script_8, (void *)station_square_japanese_runs_8},
+        {(Sint16 *)people_script_9, (void *)station_square_japanese_runs_9},
+        {(Sint16 *)people_script_10, (void *)station_square_japanese_runs_10},
+        {(Sint16 *)people_script_11, NULL},
+        {(Sint16 *)hint_script_12, (void *)station_square_japanese_runs_12},
+        {(Sint16 *)hint_script_13, (void *)station_square_japanese_runs_13},
+        {(Sint16 *)hint_script_14, (void *)station_square_japanese_runs_14},
+        {(Sint16 *)hint_script_15, (void *)station_square_japanese_runs_15},
+        {(Sint16 *)hint_script_16, (void *)station_square_japanese_runs_16},
+        {NULL, (void *)station_square_japanese_runs_17},
+        {(Sint16 *)hint_script_18, (void *)station_square_japanese_runs_18},
+        {(Sint16 *)hint_script_19, (void *)station_square_japanese_runs_19},
+    },
+    {
+        {(Sint16 *)people_script_0, (void *)station_square_english_runs_0},
+        {(Sint16 *)people_script_1, NULL},
+        {(Sint16 *)people_script_2, (void *)station_square_english_runs_2},
+        {(Sint16 *)people_script_3, (void *)station_square_english_runs_3},
+        {(Sint16 *)people_script_4, (void *)station_square_english_runs_4},
+        {(Sint16 *)people_script_5, NULL},
+        {(Sint16 *)people_script_6, (void *)station_square_english_runs_6},
+        {(Sint16 *)people_script_7, NULL},
+        {(Sint16 *)people_script_8, (void *)station_square_english_runs_8},
+        {(Sint16 *)people_script_9, (void *)station_square_english_runs_9},
+        {(Sint16 *)people_script_10, (void *)station_square_english_runs_10},
+        {(Sint16 *)people_script_11, NULL},
+        {(Sint16 *)hint_script_12, (void *)station_square_english_runs_12},
+        {(Sint16 *)hint_script_13, (void *)station_square_english_runs_13},
+        {(Sint16 *)hint_script_14, (void *)station_square_english_runs_14},
+        {(Sint16 *)hint_script_15, (void *)station_square_english_runs_15},
+        {(Sint16 *)hint_script_16, (void *)station_square_english_runs_16},
+        {NULL, (void *)station_square_english_runs_17},
+        {(Sint16 *)hint_script_18, (void *)station_square_english_runs_18},
+        {(Sint16 *)hint_script_19, (void *)station_square_english_runs_19},
+    },
+    {
+        {(Sint16 *)people_script_0, (void *)station_square_french_runs_0},
+        {(Sint16 *)people_script_1, NULL},
+        {(Sint16 *)people_script_2, (void *)station_square_french_runs_2},
+        {(Sint16 *)people_script_3, (void *)station_square_french_runs_3},
+        {(Sint16 *)people_script_4, (void *)station_square_french_runs_4},
+        {(Sint16 *)people_script_5, NULL},
+        {(Sint16 *)people_script_6, (void *)station_square_french_runs_6},
+        {(Sint16 *)people_script_7, NULL},
+        {(Sint16 *)people_script_8, (void *)station_square_french_runs_8},
+        {(Sint16 *)people_script_9, (void *)station_square_french_runs_9},
+        {(Sint16 *)people_script_10, (void *)station_square_french_runs_10},
+        {(Sint16 *)people_script_11, NULL},
+        {(Sint16 *)hint_script_12, (void *)station_square_french_runs_12},
+        {(Sint16 *)hint_script_13, (void *)station_square_french_runs_13},
+        {(Sint16 *)hint_script_14, (void *)station_square_french_runs_14},
+        {(Sint16 *)hint_script_15, (void *)station_square_french_runs_15},
+        {(Sint16 *)hint_script_16, (void *)station_square_french_runs_16},
+        {NULL, (void *)station_square_french_runs_17},
+        {(Sint16 *)hint_script_18, (void *)station_square_french_runs_18},
+        {(Sint16 *)hint_script_19, (void *)station_square_french_runs_19},
+    },
+    {
+        {(Sint16 *)people_script_0, (void *)station_square_spanish_runs_0},
+        {(Sint16 *)people_script_1, NULL},
+        {(Sint16 *)people_script_2, (void *)station_square_spanish_runs_2},
+        {(Sint16 *)people_script_3, (void *)station_square_spanish_runs_3},
+        {(Sint16 *)people_script_4, (void *)station_square_spanish_runs_4},
+        {(Sint16 *)people_script_5, NULL},
+        {(Sint16 *)people_script_6, (void *)station_square_spanish_runs_6},
+        {(Sint16 *)people_script_7, NULL},
+        {(Sint16 *)people_script_8, (void *)station_square_spanish_runs_8},
+        {(Sint16 *)people_script_9, (void *)station_square_spanish_runs_9},
+        {(Sint16 *)people_script_10, (void *)station_square_spanish_runs_10},
+        {(Sint16 *)people_script_11, NULL},
+        {(Sint16 *)hint_script_12, (void *)station_square_spanish_runs_12},
+        {(Sint16 *)hint_script_13, (void *)station_square_spanish_runs_13},
+        {(Sint16 *)hint_script_14, (void *)station_square_spanish_runs_14},
+        {(Sint16 *)hint_script_15, (void *)station_square_spanish_runs_15},
+        {(Sint16 *)hint_script_16, (void *)station_square_spanish_runs_16},
+        {NULL, (void *)station_square_spanish_runs_17},
+        {(Sint16 *)hint_script_18, (void *)station_square_spanish_runs_18},
+        {(Sint16 *)hint_script_19, (void *)station_square_spanish_runs_19},
+    },
+    {
+        {(Sint16 *)people_script_0, (void *)station_square_german_runs_0},
+        {(Sint16 *)people_script_1, NULL},
+        {(Sint16 *)people_script_2, (void *)station_square_german_runs_2},
+        {(Sint16 *)people_script_3, (void *)station_square_german_runs_3},
+        {(Sint16 *)people_script_4, (void *)station_square_german_runs_4},
+        {(Sint16 *)people_script_5, NULL},
+        {(Sint16 *)people_script_6, (void *)station_square_german_runs_6},
+        {(Sint16 *)people_script_7, NULL},
+        {(Sint16 *)people_script_8, (void *)station_square_german_runs_8},
+        {(Sint16 *)people_script_9, (void *)station_square_german_runs_9},
+        {(Sint16 *)people_script_10, (void *)station_square_german_runs_10},
+        {(Sint16 *)people_script_11, NULL},
+        {(Sint16 *)hint_script_12, (void *)station_square_german_runs_12},
+        {(Sint16 *)hint_script_13, (void *)station_square_german_runs_13},
+        {(Sint16 *)hint_script_14, (void *)station_square_german_runs_14},
+        {(Sint16 *)hint_script_15, (void *)station_square_german_runs_15},
+        {(Sint16 *)hint_script_16, (void *)station_square_german_runs_16},
+        {NULL, (void *)station_square_german_runs_17},
+        {(Sint16 *)hint_script_18, (void *)station_square_german_runs_18},
+        {(Sint16 *)hint_script_19, (void *)station_square_german_runs_19},
+    },
+};
+#endif
 /* clang-format on */
 
 /* the people placed, people_count of them, in the order of placement */

@@ -61,6 +61,11 @@ int card_drives_start(void);
 void card_drives_end(void);
 /* save_drive, the drive alife_load and alife_save use */
 int card_get_save_drive(void);
+#if REGION > REGION_JAPAN
+/* 0 for a status that ends a wait on a drive as a failure, and 1 for any
+ * other, BUD_STAT_BUSY among them */
+int keep_waiting(Sint32 status);
+#endif
 /* copy each drive's present into was_present, then set present to 1 where
  * buIsReady holds, and to 0 elsewhere */
 void card_drives_refresh(void);
@@ -135,6 +140,11 @@ int card_write_egg(Sint32 drive, const struct chao *egg);
 /* card_clear_chao for drive's egg. a rewrite takes the block after the
  * Chao's, but a new file takes the record as its Chao */
 int fun_0c902760(Sint32 drive);
+#if REGION > REGION_JAPAN
+/* wait while drive is busy. 1 once its last command ends without error,
+ * and 0 when it ends on one, or when the wait ends on a failure */
+int card_wait(Sint32 drive);
+#endif
 /* take in each drive's change, in turn, clearing its arrived first.
  *
  * for a card new to the drive, the call sets was_present and arrived. if the

@@ -13,13 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def splits(*rows):
     # MODULE with these rows as mod's splits.txt
-    return dict(MODULE, **{'config/mod/splits.txt': ''.join(f'{row}\n' for row in rows)})
+    return dict(MODULE, **{'config/jp/mod/splits.txt': ''.join(f'{row}\n' for row in rows)})
 
 
 def first_read(*rows):
     # MODULE with these rows as 1ST_READ.BIN's splits.txt, and an empty file for each source they place
     return dict(MODULE, **{row.split()[0]: '' for row in rows},
-                **{'config/1st_read/splits.txt': ''.join(f'{row}\n' for row in rows)})
+                **{'config/jp/1st_read/splits.txt': ''.join(f'{row}\n' for row in rows)})
 
 
 def loader(*rows):
@@ -27,14 +27,14 @@ def loader(*rows):
     # of, no names, and an empty loader/a.c for them to place
     given = {row.split()[0] for row in rows}
     rows += tuple(row for row in LOADER_SECTIONS if row.split()[0] not in given)
-    return dict(MODULE, **{'config/loader/splits.txt': ''.join(f'{row}\n' for row in rows),
-                           'config/loader/symbols.txt': '', 'loader/a.c': ''})
+    return dict(MODULE, **{'config/jp/loader/splits.txt': ''.join(f'{row}\n' for row in rows),
+                           'config/jp/loader/symbols.txt': '', 'loader/a.c': ''})
 
 
 def movie(*rows):
     # MODULE with these rows as MOVIE.BIN's splits.txt, no names, and an empty modules/movie/a.src for them to place
-    return dict(MODULE, **{'config/movie/splits.txt': ''.join(f'{row}\n' for row in rows),
-                           'config/movie/symbols.txt': '', 'modules/movie/a.src': ''})
+    return dict(MODULE, **{'config/jp/movie/splits.txt': ''.join(f'{row}\n' for row in rows),
+                           'config/jp/movie/symbols.txt': '', 'modules/movie/a.src': ''})
 
 
 SECTIONS = ('P  0x0c900000  0x0c900100', 'B  0x0c900100  0x0c900200')
@@ -55,7 +55,7 @@ class Tables(unittest.TestCase):
 
     def test_rejects_a_placement_with_another_field(self):
         self.rejects(splits(*SECTIONS, 'modules/mod/a.c  P  0x0c900000  0x0c900004  extra'),
-                     r'config/mod/splits\.txt:3: not a row')
+                     r'config/jp/mod/splits\.txt:3: not a row')
 
     def test_rejects_a_row_it_doesnt_know(self):
         self.rejects(splits(*SECTIONS, 'unexpected'), r'splits\.txt:3: not a row')
@@ -77,8 +77,8 @@ class Tables(unittest.TestCase):
     def test_names_a_line_that_isnt_utf_8(self):
         # a Latin-1 é in a comment beside a row
         files = splits(*SECTIONS, 'modules/mod/a.c  P  0x0c900000  0x0c900010  # cafe')
-        files['config/mod/splits.txt'] = files['config/mod/splits.txt'].encode().replace(b'cafe', b'caf\xe9')
-        self.rejects(files, r"config/mod/splits\.txt:3: a byte that isn't UTF-8")
+        files['config/jp/mod/splits.txt'] = files['config/jp/mod/splits.txt'].encode().replace(b'cafe', b'caf\xe9')
+        self.rejects(files, r"config/jp/mod/splits\.txt:3: a byte that isn't UTF-8")
 
     def test_rejects_a_second_fill(self):
         self.rejects(splits(*SECTIONS, 'fill  0xff', 'fill  0x00'), r':4: a second fill row, after .*:3')
@@ -99,7 +99,7 @@ class Tables(unittest.TestCase):
     def test_rejects_a_placement_that_repeats_an_earlier_one(self):
         row = 'modules/mod/a.c  P  0x0c900000  0x0c900010'
         self.rejects(splits(*SECTIONS, row, row),
-                     r'config/mod/splits\.txt:4: repeats the placement at config/mod/splits\.txt:3$')
+                     r'config/jp/mod/splits\.txt:4: repeats the placement at config/jp/mod/splits\.txt:3$')
 
     def test_rejects_a_row_below_its_sources_first_in_the_section(self):
         # link.py starts the object's section at the source's first row in it, so a later row below that one holds
@@ -108,7 +108,7 @@ class Tables(unittest.TestCase):
         with tree(splits(*SECTIONS, *rows)):
             self.assertEqual(Config('mod').sources(), ['modules/mod/a.c'])
         self.rejects(splits(*SECTIONS, *reversed(rows)),
-                     r':4: modules/mod/a\.c starts below its first row in P, at config/mod/splits\.txt:3$')
+                     r':4: modules/mod/a\.c starts below its first row in P, at config/jp/mod/splits\.txt:3$')
 
     def test_rejects_sources_that_cant_build(self):
         self.rejects(splits(*SECTIONS, 'modules/mod/c.c  P  0x0c900000  0x0c900010'), r':3: modules/mod/c\.c: no such file')
@@ -125,7 +125,7 @@ class Tables(unittest.TestCase):
                                        ('start 8  end', {'start': 8, 'end': None}), ('end  continues 2', {'end': None, 'continues': 2})):
             with self.subTest(declarations=declarations), tree(splits(*rows, f'gen/mod/d_0c900100.c  D  0x0c900100  0x0c900110  {declarations}')):
                 config = Config('mod')
-                self.assertEqual(config.declared, {'gen/mod/d_0c900100.c': ('config/mod/splits.txt:3', declared)})
+                self.assertEqual(config.declared, {'gen/mod/d_0c900100.c': ('config/jp/mod/splits.txt:3', declared)})
                 self.assertEqual(config.placements, [('gen/mod/d_0c900100.c', 'D', 0x0C900100, 0x0C900110)])
 
     def test_rejects_boundary_declarations_out_of_form(self):
@@ -135,18 +135,18 @@ class Tables(unittest.TestCase):
                              'start 8  continues 4', 'continues', '8', 'start 1' + '0' * 5000):
             with self.subTest(declarations=declarations):
                 self.rejects(splits(*rows, f'gen/mod/d_0c900100.c  D  0x0c900100  0x0c900110  {declarations}'),
-                             r'config/mod/splits\.txt:3: not a row')
+                             r'config/jp/mod/splits\.txt:3: not a row')
 
     def test_rejects_padding_past_an_items_alignment(self):
         # SHC aligns no item of an object's data past 4, so a range can't go on in an object after padding to 8
         self.rejects(splits('P  0x0c900000  0x0c900100', 'D  0x0c900100  0x0c900200',
                             'gen/mod/d_0c900100.c  D  0x0c900100  0x0c900110  continues 8'),
-                     r"config/mod/splits\.txt:3: gen/mod/d_0c900100\.c declares continues 8, and SHC aligns no item of "
+                     r"config/jp/mod/splits\.txt:3: gen/mod/d_0c900100\.c declares continues 8, and SHC aligns no item of "
                      r"an object's constants, data or bss past 4")
 
     def test_rejects_a_boundary_declaration_on_a_source(self):
         self.rejects(splits(*SECTIONS, 'modules/mod/a.c  P  0x0c900000  0x0c900010  start 8  end'),
-                     r'config/mod/splits\.txt:3: modules/mod/a\.c declares start 8 and end, and only a gen/ range declares '
+                     r'config/jp/mod/splits\.txt:3: modules/mod/a\.c declares start 8 and end, and only a gen/ range declares '
                      r'its boundaries')
 
     def test_keeps_gen_ranges_out_of_code(self):
@@ -179,17 +179,17 @@ class Tables(unittest.TestCase):
         # even rows that agree with the sections tools/images.py fixes, as layout() gives them
         with tree(MODULE):
             rows = ''.join(f'{name}  0x{start:08x}  0x{end:08x}\n' for name, start, end in Config('1st_read').layout())
-        with tree(dict(MODULE, **{'config/1st_read/splits.txt': rows + MODULE['config/1st_read/splits.txt']})), \
-                self.assertRaisesRegex(SystemExit, r"config/1st_read/splits\.txt:1: a section row, and tools/images\.py "
+        with tree(dict(MODULE, **{'config/jp/1st_read/splits.txt': rows + MODULE['config/jp/1st_read/splits.txt']})), \
+                self.assertRaisesRegex(SystemExit, r"config/jp/1st_read/splits\.txt:1: a section row, and tools/images\.py "
                                                    r"fixes 1ST_READ\.BIN's sections$"):
             Config('1st_read')
 
     def test_names_a_missing_table(self):
-        with tree(MODULE), self.assertRaisesRegex(SystemExit, r'config/none/splits\.txt: No such file'):
+        with tree(MODULE), self.assertRaisesRegex(SystemExit, r'config/jp/none/splits\.txt: No such file'):
             Config('none')
 
     def test_counts_only_directories_as_images(self):
-        with tree(dict(MODULE, **{'config/README.md': 'index\n'})):
+        with tree(dict(MODULE, **{'config/jp/README.md': 'index\n'})):
             self.assertEqual([config.name for config in configs()], ['1st_read', 'mod'])
 
 
@@ -199,7 +199,7 @@ class Extents(unittest.TestCase):
         # ends at its extent's end, where a source holds the object there. None holds LOADER.BIN's last in B, or
         # its first in BSG32.
         unheld = {('loader', 'B', 'end'), ('loader', 'BSG32', 'start')}
-        for image in sorted(path.name for path in EXTENTS):
+        for image in sorted(EXTENTS):
             with cwd(ROOT):
                 config = Config(image)
             held = {}
@@ -229,7 +229,7 @@ class Extents(unittest.TestCase):
                               r'sdk/ninja/njTexLoad\.c lies outside BSG, 0x8c8bf4e0 to 0x8c8fb2a0'),
                              ('sdk/ninja/njLight.c  BSG32  0x8c8fb280  0x8c8fb2c0',
                               r'sdk/ninja/njLight\.c lies outside BSG32, 0x8c8fb2a0 to 0x8c8fd160')):
-            with tree(first_read(row)), self.assertRaisesRegex(SystemExit, r'config/1st_read/splits\.txt:1: ' + problem):
+            with tree(first_read(row)), self.assertRaisesRegex(SystemExit, r'config/jp/1st_read/splits\.txt:1: ' + problem):
                 Config('1st_read')
 
     def test_wants_a_section_row_to_span_the_section_and_its_x32(self):
@@ -238,7 +238,7 @@ class Extents(unittest.TestCase):
         with tree(loader(*rows)):
             self.assertEqual(Config('loader').sources(), ['loader/a.c'])
         with tree(loader('B  0x8ce20a00  0x8ce5002c', *rows[1:3])), \
-                self.assertRaisesRegex(SystemExit, r'config/loader/splits\.txt: section B runs 0x8ce20a00 to 0x8ce5002c, '
+                self.assertRaisesRegex(SystemExit, r'config/jp/loader/splits\.txt: section B runs 0x8ce20a00 to 0x8ce5002c, '
                                                    r'and tools/images\.py gives 0x8ce20a00 to 0x8ce50040'):
             Config('loader')
 
@@ -253,7 +253,7 @@ class Extents(unittest.TestCase):
                                r'and tools/images\.py gives 0x8ce50040 to 0x8ce7dd30'),
                               (('BSG  0x8ce50040  0x8ce7dd30', 'BSG32  0x8ce7dd40  0x8ce7e900', placements[0]),
                                r'section BSG32 runs 0x8ce7dd40 to 0x8ce7e900, and tools/images\.py gives 0x8ce7dd40 to 0x8ce7e920')):
-            with tree(loader(*rows)), self.assertRaisesRegex(SystemExit, r'config/loader/splits\.txt: ' + problem):
+            with tree(loader(*rows)), self.assertRaisesRegex(SystemExit, r'config/jp/loader/splits\.txt: ' + problem):
                 Config('loader')
 
     def test_lets_a_section_row_run_on_to_the_next_section(self):
@@ -266,7 +266,7 @@ class Extents(unittest.TestCase):
                 self.assertEqual(Config('movie').sources(), ['modules/movie/a.src'])
         for listed in (rows[:1] + rows[2:3], ('PSGSFD00  0x8ceb0be4  0x8ceb25d4',) + rows[1:]):
             with tree(movie(*listed)), \
-                    self.assertRaisesRegex(SystemExit, r'config/movie/splits\.txt: section PSGSFD00 runs 0x8ceb0be[04] to '
+                    self.assertRaisesRegex(SystemExit, r'config/jp/movie/splits\.txt: section PSGSFD00 runs 0x8ceb0be[04] to '
                                                        r'0x8ceb25d4, and tools/images\.py gives 0x8ceb0be0 to 0x8ceb25d2'):
                 Config('movie')
 
@@ -279,7 +279,7 @@ class Extents(unittest.TestCase):
             self.assertEqual(Config('movie').code(), ([], [(0x8CEB0BE0, 0x8CEB25D4), (0x8CEB25D4, 0x8CEB2BE0),
                                                            (0x8CEB2BE0, 0x8CEB8BE0)]))
         with tree(movie(*rows[:2], 'CSGSFD02  0x8ceb2be0  0x8ceb8be0', rows[3])), \
-                self.assertRaisesRegex(SystemExit, r'config/movie/splits\.txt: section PSGSFD02 has no row, '
+                self.assertRaisesRegex(SystemExit, r'config/jp/movie/splits\.txt: section PSGSFD02 has no row, '
                                                    r'and tools/images\.py gives 0x8ceb2be0 to 0x8ceb8be0'):
             Config('movie')
 
@@ -329,45 +329,45 @@ class Symbols(unittest.TestCase):
         self.assertEqual(names, [(0x0C900000, 'a_init'), (0x0C900000, 'a_start'), (0x0C900104, 'shared'), (0x8C0101A0, 'main')])
 
     def test_loader_sees_none_of_1st_reads(self):
-        with tree(dict(loader(), **{'config/loader/symbols.txt': '0x8ce00000  start\n'})):
+        with tree(dict(loader(), **{'config/jp/loader/symbols.txt': '0x8ce00000  start\n'})):
             self.assertEqual(Config('loader').symbols(), [(0x8CE00000, 'start')])
 
     def test_counts_an_events_runtime_as_sdk_code(self):
         runtime = ''.join(f'0x0c9000{0xc0 + 4 * i:02x}  {name}\n' for i, name in enumerate(EVENT_RUNTIME))
-        files = dict(MODULE, **{'config/mod/symbols.txt': '0x0c900000  a_init\n' + runtime})
+        files = dict(MODULE, **{'config/jp/mod/symbols.txt': '0x0c900000  a_init\n' + runtime})
         with tree(files):
             self.assertEqual(Config('mod').code(), ([(0x0C900000, 0x0C9000C0)], [(0x0C9000C0, 0x0C900100)]))
-        files['config/mod/symbols.txt'] += '0x0c9000c0  sscanf_entry\n'
+        files['config/jp/mod/symbols.txt'] += '0x0c9000c0  sscanf_entry\n'
         with tree(files):
             self.assertEqual(Config('mod').code(), ([(0x0C900000, 0x0C9000C0)], [(0x0C9000C0, 0x0C900100)]))
         for broken in (runtime.replace('strchr', 'strrchr'), runtime.replace('0x0c9000c4', '0x0c9000f4'),
                        runtime.replace('0x0c9000d8', '0x0c900108')):
-            files['config/mod/symbols.txt'] = broken
+            files['config/jp/mod/symbols.txt'] = broken
             with tree(files), self.assertRaisesRegex(SystemExit, r'symbols\.txt: no run of sscanf, strchr'):
                 Config('mod').code()
 
     def test_counts_conversion_helpers_as_sdk_code(self):
         runtime = '0x0c9000bc  _ftou\n0x0c9000dc  _utof\n'
-        files = dict(MODULE, **{'config/mod/symbols.txt': '0x0c900000  a_init\n' + runtime})
+        files = dict(MODULE, **{'config/jp/mod/symbols.txt': '0x0c900000  a_init\n' + runtime})
         with tree(files):
             self.assertEqual(Config('mod').code(), ([(0x0C900000, 0x0C9000BC)], [(0x0C9000BC, 0x0C900100)]))
         for broken in (runtime.replace('_utof', '_itof'), runtime.replace('0x0c9000dc', '0x0c9000b8'),
                        runtime.replace('0x0c9000dc', '0x0c900100')):
-            files['config/mod/symbols.txt'] = broken
+            files['config/jp/mod/symbols.txt'] = broken
             with tree(files), self.assertRaisesRegex(SystemExit, r'symbols\.txt: no run of _ftou, _utof'):
                 Config('mod').code()
 
     def test_rejects_a_name_with_two_rows(self):
         for second in ('0x0c900004  a_init', '0x0c900000  a_init'):
-            files = dict(MODULE, **{'config/mod/symbols.txt': f'0x0c900000  a_init\n{second}\n'})
+            files = dict(MODULE, **{'config/jp/mod/symbols.txt': f'0x0c900000  a_init\n{second}\n'})
             with tree(files), self.assertRaisesRegex(SystemExit, r'symbols\.txt:2: a_init has a row already, at .*symbols\.txt:1'):
                 Config('mod').symbols()
 
     def test_rejects_rows_out_of_form(self):
         for row, problem in (('0x0c900000', 'not a row'), ('0x0c900000  a  b', 'not a row'),
                              ('0x0c900000  1st', 'not a row'), ('c900000  a', 'c900000: not an address')):
-            files = dict(MODULE, **{'config/mod/symbols.txt': f'{row}\n'})
-            with tree(files), self.assertRaisesRegex(SystemExit, r'config/mod/symbols\.txt:1: ' + problem):
+            files = dict(MODULE, **{'config/jp/mod/symbols.txt': f'{row}\n'})
+            with tree(files), self.assertRaisesRegex(SystemExit, r'config/jp/mod/symbols\.txt:1: ' + problem):
                 Config('mod').symbols()
 
 
@@ -375,19 +375,19 @@ class Imports(unittest.TestCase):
     # two is a second image in mod's region, with an a_init of its own. Its table spells b_text's address in the 0x8c
     # view, 0x8c900000, and imports() gives it as spelled. 1ST_READ.BIN takes mod's a_init as a_init, two's as
     # two__a_init, and two's b_text as b_text
-    TWO = {'config/two/symbols.txt': '0x0c900040  a_init\n0x8c900000  b_text\n',
-           'config/1st_read/imports.txt': '# by image\na_init  mod\ntwo__a_init  two  a_init\nb_text  two\n'}
+    TWO = {'config/jp/two/symbols.txt': '0x0c900040  a_init\n0x8c900000  b_text\n',
+           'config/jp/1st_read/imports.txt': '# by image\na_init  mod\ntwo__a_init  two  a_init\nb_text  two\n'}
 
     def rejects(self, rows, pattern):
-        with tree({**MODULE, **self.TWO, 'config/1st_read/imports.txt': rows}), \
-                self.assertRaisesRegex(SystemExit, r'config/1st_read/imports\.txt:\d: ' + pattern):
+        with tree({**MODULE, **self.TWO, 'config/jp/1st_read/imports.txt': rows}), \
+                self.assertRaisesRegex(SystemExit, r'config/jp/1st_read/imports\.txt:\d: ' + pattern):
             imports()
 
     def test_binds_each_name_where_its_images_table_puts_the_definition(self):
         with tree(dict(MODULE, **self.TWO)):
-            self.assertEqual(imports(), [('a_init', 'mod', 'a_init', 0x0C900000, 'config/1st_read/imports.txt:2'),
-                                         ('two__a_init', 'two', 'a_init', 0x0C900040, 'config/1st_read/imports.txt:3'),
-                                         ('b_text', 'two', 'b_text', 0x8C900000, 'config/1st_read/imports.txt:4')])
+            self.assertEqual(imports(), [('a_init', 'mod', 'a_init', 0x0C900000, 'config/jp/1st_read/imports.txt:2'),
+                                         ('two__a_init', 'two', 'a_init', 0x0C900040, 'config/jp/1st_read/imports.txt:3'),
+                                         ('b_text', 'two', 'b_text', 0x8C900000, 'config/jp/1st_read/imports.txt:4')])
             self.assertEqual(Config('1st_read').symbols()[-3:],
                              [(0x0C900000, 'a_init'), (0x0C900040, 'two__a_init'), (0x8C900000, 'b_text')])
 
@@ -403,9 +403,9 @@ class Imports(unittest.TestCase):
 
     def test_reads_the_reason_a_hand_off_s_row_ends_with(self):
         rows = 'a_init  mod  hand-off: main starts mod once it reads it\ntwo__a_init  two  a_init\n'
-        with tree({**MODULE, **self.TWO, 'config/1st_read/imports.txt': rows}):
-            self.assertEqual(imports(), [('a_init', 'mod', 'a_init', 0x0C900000, 'config/1st_read/imports.txt:1'),
-                                         ('two__a_init', 'two', 'a_init', 0x0C900040, 'config/1st_read/imports.txt:2')])
+        with tree({**MODULE, **self.TWO, 'config/jp/1st_read/imports.txt': rows}):
+            self.assertEqual(imports(), [('a_init', 'mod', 'a_init', 0x0C900000, 'config/jp/1st_read/imports.txt:1'),
+                                         ('two__a_init', 'two', 'a_init', 0x0C900040, 'config/jp/1st_read/imports.txt:2')])
             self.assertEqual(handoffs(), {'a_init': 'main starts mod once it reads it'})
 
     def test_rejects_a_row_out_of_form(self):
@@ -415,15 +415,15 @@ class Imports(unittest.TestCase):
                 self.rejects(f'{row}\n', 'not a row: NAME IMAGE \\[SYMBOL\\]')
 
     def test_rejects_an_image_config_doesnt_describe_or_1st_read(self):
-        self.rejects('a_init  three\n', r'three: no such image, a directory in config/')
+        self.rejects('a_init  three\n', r'three: no such image, a directory in config/jp/')
         self.rejects('main  1st_read\n', r'main: an import from 1ST_READ\.BIN itself')
 
     def test_rejects_a_symbol_the_images_table_doesnt_give(self):
-        self.rejects('a_stop  mod\n', r'config/mod/symbols\.txt gives a_stop no address')
+        self.rejects('a_stop  mod\n', r'config/jp/mod/symbols\.txt gives a_stop no address')
 
     def test_rejects_a_name_with_a_row_already(self):
-        self.rejects('a_init  mod\na_init  two\n', r'a_init has a row already, at config/1st_read/imports\.txt:1')
-        self.rejects('shared  mod\n', r'shared has a row in config/1st_read/symbols\.txt already')
+        self.rejects('a_init  mod\na_init  two\n', r'a_init has a row already, at config/jp/1st_read/imports\.txt:1')
+        self.rejects('shared  mod\n', r'shared has a row in config/jp/1st_read/symbols\.txt already')
 
 
 class GccObject(unittest.TestCase):
@@ -435,13 +435,13 @@ class GccObject(unittest.TestCase):
 
 
 # MODULE with a gen/ range of mod's D
-GENERATED = dict(MODULE, **{'config/mod/splits.txt': MODULE['config/mod/splits.txt']
+GENERATED = dict(MODULE, **{'config/jp/mod/splits.txt': MODULE['config/jp/mod/splits.txt']
                             + 'gen/mod/d_0c900110.c  D  0x0c900110  0x0c900200\n'})
 
 
 class Definitions(unittest.TestCase):
     def definitions(self, *rows):
-        with tree(dict(GENERATED, **{'config/mod/data.txt': ''.join(f'{row}\n' for row in rows)})):
+        with tree(dict(GENERATED, **{'config/jp/mod/data.txt': ''.join(f'{row}\n' for row in rows)})):
             return Config('mod').definitions()
 
     def test_gives_each_row(self):
@@ -449,12 +449,12 @@ class Definitions(unittest.TestCase):
                 '0x0c900190  NJS_OBJECT *[1]', '0x0c900194  mixed[2]  vouched  # the row vouches for them',
                 '0x0c90019c  struct task_spec  vouched')
         self.assertEqual(self.definitions(*rows),
-                         [(0x0C900110, 'object', None, False, 'config/mod/data.txt:2'),
-                          (0x0C900144, 'model', None, False, 'config/mod/data.txt:3'),
-                          (0x0C90016C, 'struct death_zone', 3, False, 'config/mod/data.txt:4'),
-                          (0x0C900190, 'NJS_OBJECT *', 1, False, 'config/mod/data.txt:5'),
-                          (0x0C900194, 'mixed', 2, True, 'config/mod/data.txt:6'),
-                          (0x0C90019C, 'struct task_spec', None, True, 'config/mod/data.txt:7')])
+                         [(0x0C900110, 'object', None, False, 'config/jp/mod/data.txt:2'),
+                          (0x0C900144, 'model', None, False, 'config/jp/mod/data.txt:3'),
+                          (0x0C90016C, 'struct death_zone', 3, False, 'config/jp/mod/data.txt:4'),
+                          (0x0C900190, 'NJS_OBJECT *', 1, False, 'config/jp/mod/data.txt:5'),
+                          (0x0C900194, 'mixed', 2, True, 'config/jp/mod/data.txt:6'),
+                          (0x0C90019C, 'struct task_spec', None, True, 'config/jp/mod/data.txt:7')])
 
     def test_gives_none_without_the_table(self):
         with tree(GENERATED):
@@ -467,10 +467,10 @@ class Definitions(unittest.TestCase):
                 (['0x0c900110  points[2'], 'not a row: ADDRESS KIND'),
                 (['0x0c900110  points[2]  vouched  twice'], 'not a row: ADDRESS KIND'),
                 (['0xc900110  object'], '0xc900110: not an address'),
-                (['0x0c900100  object'], '0x0c900100 lies in no gen/ range of config/mod/splits.txt'),
+                (['0x0c900100  object'], '0x0c900100 lies in no gen/ range of config/jp/mod/splits.txt'),
                 (['0x0c900144  object', '0x0c900110  model'], '0x0c900110 lies at or below 0x0c900144'),
                 (['0x0c900144  object', '0x0c900144  model'], '0x0c900144 lies at or below 0x0c900144')):
-            with self.subTest(rows=rows), self.assertRaisesRegex(SystemExit, f'config/mod/data\\.txt:{len(rows)}: '
+            with self.subTest(rows=rows), self.assertRaisesRegex(SystemExit, f'config/jp/mod/data\\.txt:{len(rows)}: '
                                                                              + problem):
                 self.definitions(*rows)
 
@@ -551,7 +551,7 @@ class LinkerFill(unittest.TestCase):
             with self.subTest(hole=hole), tree(dict(splits(*rows), **{'modules/mod/b.c': '', 'modules/mod/c.c': ''})):
                 config = Config('mod')
                 self.assertEqual(config.linker_fill(aligned), [])
-                with self.assertRaisesRegex(SystemExit, rf'config/mod/splits\.txt: no source or fill writes {hole}, '
+                with self.assertRaisesRegex(SystemExit, rf'config/jp/mod/splits\.txt: no source or fill writes {hole}, '
                                                         r'code in P$'):
                     code_ranges.check_code(config, aligned)
 
@@ -735,7 +735,7 @@ class Tiling(unittest.TestCase):
         with tree(splits(*rows)):
             config = Config('mod')
             self.assertEqual(config.linker_fill(objects({'modules/mod/a.c': 8})), [(None, 0x0C900034, 0x0C900038)])
-            with self.assertRaisesRegex(SystemExit, r'config/mod/splits\.txt: no row holds 0x0c900034 to 0x0c900038, '
+            with self.assertRaisesRegex(SystemExit, r'config/jp/mod/splits\.txt: no row holds 0x0c900034 to 0x0c900038, '
                                                     r'between C and D, and no alignment D can start on puts its start there'):
                 config.linker_fill(objects({'modules/mod/a.c': 4}))
 
@@ -786,7 +786,7 @@ class Order(unittest.TestCase):
 
     def test_keeps_table_order_where_no_section_orders_two_objects(self):
         # a.c places no bss, so no section orders a.c and c.c: a.c, first in the table, links first
-        files = dict(IMAGE, **{'config/img/splits.txt': SPLITS.replace('modules/img/a.c  B  0x0c900080  0x0c900088\n',
+        files = dict(IMAGE, **{'config/jp/img/splits.txt': SPLITS.replace('modules/img/a.c  B  0x0c900080  0x0c900088\n',
                                                                         '')})
         with tree(files):
             self.assertEqual(order(Config('img')), ['modules/img/a.c', 'modules/img/c.c', 'modules/img/b.c',
@@ -797,10 +797,10 @@ class Order(unittest.TestCase):
         splits = ('P  0x0c900000  0x0c900040\nD  0x0c900040  0x0c900050\n'
                   'modules/img/a.c  P  0x0c900000  0x0c900020\nmodules/img/a.c  D  0x0c900048  0x0c900050\n'
                   'modules/img/b.c  P  0x0c900020  0x0c900040\nmodules/img/b.c  D  0x0c900040  0x0c900048\n')
-        with tree(dict(IMAGE, **{'config/img/splits.txt': splits})), self.assertRaises(SystemExit) as failed:
+        with tree(dict(IMAGE, **{'config/jp/img/splits.txt': splits})), self.assertRaises(SystemExit) as failed:
             order(Config('img'))
         message = str(failed.exception)
-        self.assertIn("config/img/splits.txt: no one order of the objects keeps each section in its rows' order: ",
+        self.assertIn("config/jp/img/splits.txt: no one order of the objects keeps each section in its rows' order: ",
                       message)
         self.assertIn('modules/img/a.c goes before modules/img/b.c in P', message)
         self.assertIn('modules/img/b.c goes before modules/img/a.c in D', message)

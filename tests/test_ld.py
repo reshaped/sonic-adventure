@@ -1149,20 +1149,20 @@ class Link(Fixture):
         self.assertEqual(ld.stale(self.images['main'], self.layouts(self.images)['main']), [])
         again = 'make dc-order records the rows again'
         cases = {
-            'no record': ([], [], 'ova: its warm rows have no record of their places, config/ova/order.txt; make '
+            'no record': ([], [], 'ova: its warm rows have no record of their places, config/jp/ova/order.txt; make '
                                   'dc-order writes one, and gives every row a place anew, so restore a record that '
                                   'was lost'),
-            'no heat row': (rows, [], f'ova: config/ova/order.txt names no heat; {again}'),
+            'no heat row': (rows, [], f'ova: config/jp/ova/order.txt names no heat; {again}'),
             'another heat': (rows, ['heat.txt', '0' * 64],
-                             f"ova: heat.txt isn't the heat config/ova/order.txt was written by; {again}"),
+                             f"ova: heat.txt isn't the heat config/jp/ova/order.txt was written by; {again}"),
             # the first row that differs is named, though step's differs too
             'a kernel row that moved': ([rows[0]._replace(place=32), rows[1], rows[2]._replace(place=200)], heat,
                                         "ova: small.o's .text.small lies 0x0 bytes into .text and takes 8, and "
-                                        f'config/ova/order.txt has it 0x20 bytes in, taking 8; {again}'),
-            'a row the record has not': (rows[:2], heat, "ova: config/ova/order.txt doesn't hold ova.o's .text.step, "
+                                        f'config/jp/ova/order.txt has it 0x20 bytes in, taking 8; {again}'),
+            'a row the record has not': (rows[:2], heat, "ova: config/jp/ova/order.txt doesn't hold ova.o's .text.step, "
                                                          f'which its rows place; {again}'),
             'a row the record has': ([*rows, gcclink.Searched('ova.o', '.text.ova_unused', 200, 12)], heat,
-                                     "ova: config/ova/order.txt holds ova.o's .text.ova_unused, which no kernel or "
+                                     "ova: config/jp/ova/order.txt holds ova.o's .text.ova_unused, which no kernel or "
                                      f'warm row places; {again}'),
         }
         for case, (searched, given, problem) in cases.items():
@@ -1179,7 +1179,7 @@ class Link(Fixture):
         # the check comes before any final pass, with the kernels' across the images
         moved = {**images, 'ova': image._replace(searched=[rows[0]._replace(size=4), *rows[1:]])}
         with self.assertRaisesRegex(SystemExit, r": ova: small.o's \.text\.small lies 0x0 bytes into \.text and takes "
-                                                r'8, and config/ova/order.txt has it 0x0 bytes in, taking 4; make '
+                                                r'8, and config/jp/ova/order.txt has it 0x0 bytes in, taking 4; make '
                                                 'dc-order records the rows again$'):
             ld.coordinate(moved, self.out)
         self.assertFalse(gcclink.final(self.out, 'ova').exists())
@@ -1192,7 +1192,7 @@ class Link(Fixture):
         heads = [gcclink.Piece('DHEAD', 'record.o', '.data'), gcclink.Piece('DHEAD', 'more.o', '.data')]
         image = image._replace(inputs=[*image.inputs, 'record.o', 'more.o'], searched=rows, text=0x0c900020)
         ld.coordinate({**self.images, 'ova': image._replace(heads=heads[:1])}, self.out)
-        with self.assertRaisesRegex(SystemExit, r': ova: \.text starts at 0x0c900060, and config/ova/order.txt has it '
+        with self.assertRaisesRegex(SystemExit, r': ova: \.text starts at 0x0c900060, and config/jp/ova/order.txt has it '
                                                 'at 0x0c900020; make dc-order records the rows again$'):
             ld.coordinate({**self.images, 'ova': image._replace(heads=heads)}, self.out)
         self.assertFalse(gcclink.final(self.out, 'ova').exists())
@@ -1203,7 +1203,7 @@ class Link(Fixture):
         image, _, rows = self.searched()
         images = {**self.images, 'ova': image._replace(searched=rows)}
         ld.coordinate(images, self.out)
-        with self.assertRaisesRegex(SystemExit, r': ova: \.text starts at 0x0c900020, and config/ova/order.txt has it '
+        with self.assertRaisesRegex(SystemExit, r': ova: \.text starts at 0x0c900020, and config/jp/ova/order.txt has it '
                                                 'at 0x0c900000; make dc-order records the rows again$'):
             ld.coordinate({**images, 'ova': images['ova']._replace(origin=0x0c900020)}, self.out)
         self.assertFalse(gcclink.final(self.out, 'ova').exists())
@@ -1211,7 +1211,7 @@ class Link(Fixture):
     def test_a_record_that_gives_text_no_address_fails_the_link(self):
         image, passed, rows = self.searched()
         self.assertEqual(ld.stale(image._replace(searched=rows, text=None), passed),
-                         ["ova: config/ova/order.txt doesn't say where .text starts; make dc-order records the rows "
+                         ["ova: config/jp/ova/order.txt doesn't say where .text starts; make dc-order records the rows "
                           'again'])
 
     def test_closes_the_code_with_the_last_code_so_that_code_a_change_adds_there_moves_nothing_before_it(self):
@@ -2034,9 +2034,9 @@ class Pinned(Fixture):
         # a's 100 bytes run 4 past b's place, and c's 40 run 8 past nothing: the last row has no row to pass
         images = self.image([('a', 0x40), ('b', 0xa0), ('c', 0xc0)], a=100, b=12, c=40)
         self.refused(images, rf"ova: {self.out}\.o's \.text\.a takes 100 bytes from its place, 0x40 bytes into "
-                             r"\.text, 4 past the next warm row's place in config/ova/order.txt; make dc-order gives "
+                             r"\.text, 4 past the next warm row's place in config/jp/ova/order.txt; make dc-order gives "
                              'it another place')
-        with self.assertRaisesRegex(SystemExit, "4 past the next warm row's place in config/ova/order.txt; make "
+        with self.assertRaisesRegex(SystemExit, "4 past the next warm row's place in config/jp/ova/order.txt; make "
                                                 'dc-order gives it another place$'):
             ld.coordinate(images, self.out)
         self.assertFalse(gcclink.final(self.out, 'ova').exists())
@@ -2051,7 +2051,7 @@ class Pinned(Fixture):
         length = max(section.address + section.size for section in fits.elf.sections) - images['ova'].origin
         short = {**images, 'ova': images['ova']._replace(length=length - 4)}
         with self.assertRaisesRegex(SystemExit, r': ova: it runs past its load area\n(.*\n)*.*: ova: '
-                                                r'config/ova/order\.txt leaves 60 bytes free among its warm rows; '
+                                                r'config/jp/ova/order\.txt leaves 60 bytes free among its warm rows; '
                                                 'make dc-order PACK=1 lays the rows with none free, which moves each '
                                                 r'row after the first free byte\n.*: ova: its layout pass failed$'):
             self.layouts(short)
@@ -2123,7 +2123,7 @@ class Pinned(Fixture):
         images = carrying(self.image([('a', 0x40), ('b', 0xa0)], a=100, b=12))
         with mock.patch.object(ld, 'run_child', side_effect=AssertionError('the compile ran')), \
                 self.assertRaisesRegex(SystemExit, r"\.text\.a takes 100 bytes from its place, 0x40 bytes into "
-                                                   r"\.text, 4 past the next warm row's place in config/ova/order.txt; "
+                                                   r"\.text, 4 past the next warm row's place in config/jp/ova/order.txt; "
                                                    'make dc-order gives it another place$'):
             ld.whole(images, gcclink.rooted(images), self.out, [])
 
@@ -2131,16 +2131,16 @@ class Pinned(Fixture):
         end = 'make dc-order gives it another place'
         cases = {
             'off its alignment': ([('a', 0x42), ('b', 0xa0)],
-                                  r"ova: config/ova/order.txt places \S+\.o's \.text\.a 0x42 bytes into \.text, off "
+                                  r"ova: config/jp/ova/order.txt places \S+\.o's \.text\.a 0x42 bytes into \.text, off "
                                   f'the 4 bytes it is aligned to; {end}'),
             "under the windows' end": ([('a', 0x3c), ('b', 0xa0)],
-                                       r"ova: config/ova/order.txt places \S+\.o's \.text\.a 0x3c bytes into \.text, "
+                                       r"ova: config/jp/ova/order.txt places \S+\.o's \.text\.a 0x3c bytes into \.text, "
                                        f'under the end of its windows, 0x40 bytes in; {end}'),
             'out of row order': ([('a', 0xa0), ('b', 0x40)],
-                                 r"ova: config/ova/order.txt places \S+\.o's \.text\.b 0x40 bytes into \.text, ahead "
+                                 r"ova: config/jp/ova/order.txt places \S+\.o's \.text\.b 0x40 bytes into \.text, ahead "
                                  r"of \S+\.o's \.text\.a, the warm row before it; make dc-order writes the warm rows "
                                  "in their places' order"),
-            'none': ([('a', 0x40)], r"ova: config/ova/order.txt gives \S+\.o's \.text\.b, a warm row's section, no "
+            'none': ([('a', 0x40)], r"ova: config/jp/ova/order.txt gives \S+\.o's \.text\.b, a warm row's section, no "
                                     'place; make dc-order gives it one'),
         }
         for case, (places, problem) in cases.items():
@@ -2150,7 +2150,7 @@ class Pinned(Fixture):
     def test_a_record_s_place_under_the_kernels_end_fails_the_link_of_an_image_without_windows(self):
         images = self.image([('a', 4), ('b', 0xa0)], a=36, b=12)
         self.refused({**images, 'ova': images['ova']._replace(windows=[])},
-                     r"ova: config/ova/order.txt places \S+\.o's \.text\.a 0x4 bytes into \.text, under the end of its "
+                     r"ova: config/jp/ova/order.txt places \S+\.o's \.text\.a 0x4 bytes into \.text, under the end of its "
                      'kernels, 0x8 bytes in; make dc-order gives it another place')
 
     def test_holds_the_kernels_to_the_record_exactly_and_each_warm_row_to_its_place(self):
@@ -2162,17 +2162,17 @@ class Pinned(Fixture):
         cases = {
             'a kernel row that grew': ([small._replace(size=4), a, b],
                                        "ova: small.o's .text.small lies 0x0 bytes into .text and takes 8, and "
-                                       f'config/ova/order.txt has it 0x0 bytes in, taking 4; {again}'),
-            'a kernel row the record has not': ([a, b], "ova: config/ova/order.txt doesn't hold small.o's .text.small, "
+                                       f'config/jp/ova/order.txt has it 0x0 bytes in, taking 4; {again}'),
+            'a kernel row the record has not': ([a, b], "ova: config/jp/ova/order.txt doesn't hold small.o's .text.small, "
                                                         f'which its rows place; {again}'),
             # a warm row's size is its own: the record's is the size it had when the record was written
             'a warm row of another size': ([small, a._replace(size=4), b._replace(size=96)], None),
             'a warm row elsewhere': ([small, a, b._replace(place=0xc0)],
-                                     f"ova: {path}'s .text.b lies 0xa0 bytes into .text, and config/ova/order.txt "
+                                     f"ova: {path}'s .text.b lies 0xa0 bytes into .text, and config/jp/ova/order.txt "
                                      f'places it 0xc0 bytes in; {again}'),
             'a row the record has and the image has not': (
                 [small, a, b, gcclink.Searched('ova.o', '.text.gone', 0xc0, 4)],
-                f"ova: config/ova/order.txt holds ova.o's .text.gone, which no kernel or warm row places; {again}"),
+                f"ova: config/jp/ova/order.txt holds ova.o's .text.gone, which no kernel or warm row places; {again}"),
         }
         for case, (searched, problem) in cases.items():
             with self.subTest(case):
@@ -2407,7 +2407,7 @@ class Starts(Fixture):
                 named = ' and '.join(filter(None, (', '.join(starts[:-1]), starts[-1])))
                 self.assertRegex(lines[-2], f": ova: the starts of its {named} on the 16 KB of the SH-4's operand "
                                             f'cache take {left + past} bytes, and its load area has {left} for them; '
-                                            f'in config/ova/kernel.txt, {rows}$')
+                                            f'in config/jp/ova/kernel.txt, {rows}$')
                 self.assertRegex(lines[-1], ': ova: its layout pass failed$')
                 self.assertEqual(sorted(path.name for path in (self.out / 'ova').glob('[pn]a*')),
                                  ['packed.ld', 'packed.map'])
@@ -2443,7 +2443,7 @@ class Starts(Fixture):
         wide = (f": ova: pool_bss.o's .bss.pool starts on the 16 KB of the SH-4's operand cache by its own alignment, "
                 f'which no row packs, and ld skips {skip} bytes to it$')
         none = (f': ova: with none of its starts it runs {runs} bytes past its load area, so no packed row in '
-                'config/ova/kernel.txt gives it room$')
+                'config/jp/ova/kernel.txt gives it room$')
         for starts, problems in (([], [wide]), (['.rodata', '.data'], [none, wide])):
             with self.subTest(starts):
                 with self.assertRaises(SystemExit) as failed:

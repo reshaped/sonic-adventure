@@ -23,9 +23,16 @@
 extern NJS_OBJECT outside_egg_lift_object[];
 extern NJS_OBJECT outside_egg_lift_solid_object;
 
+#if REGION <= REGION_JAPAN
 /* player 0 boards the waiting lift after standing on it more than this many
  * steps */
 #define BOARD_STEPS 30
+#else
+/* player 0 boards the waiting lift standing on it within this radius of its
+ * middle and this height above it */
+#define BOARD_RADIUS 10.0F
+#define BOARD_HEIGHT 20.0F
+#endif
 /* how far the travel moves each step, as a fraction of the way between the
  * lift's ends */
 #define LIFT_SPEED 0.01F
@@ -226,6 +233,10 @@ static void outside_egg_lift_step(struct task *task)
     high:
         PHASE(work) += BOB_TURN;
         break;
+#if REGION > REGION_JAPAN
+    case LIFT_LOW:
+        break;
+#endif
     case LIFT_RISING:
         VARS(work)->travel += LIFT_SPEED;
         if (VARS(work)->travel >= LIFT_TOP) {
@@ -245,8 +256,10 @@ static void outside_egg_lift_step(struct task *task)
     case LIFT_GONE:
         placement_kill(task);
         break;
+#if REGION <= REGION_JAPAN
     case LIFT_LOW:
         break;
+#endif
     }
     /* the bob grows to its full amplitude while the lift is at the top, and
      * dies away while it is lower */
@@ -348,6 +361,7 @@ static void outside_egg_lift_solid_init(struct task *task,
     world_add(SOLID_FLAGS, task, solid);
 }
 
+#if REGION <= REGION_JAPAN
 /* count player 0's steps on the lift while LIFT_STEP_OFF is clear, and clear
  * the count and the flag while player 0 is off it. past BOARD_STEPS steps,
  * disable both pads, start running player 0 to the lift's middle and return
@@ -373,6 +387,30 @@ static Bool outside_egg_lift_take_aboard(struct task *task,
     }
     return FALSE;
 }
+#else
+/* while player 0 stands on the lift within BOARD_RADIUS of its middle and
+ * LIFT_STEP_OFF is clear, disable both pads, end player 0's event action and
+ * return TRUE. clear the flag while player 0 is off it, and return FALSE */
+static Bool outside_egg_lift_take_aboard(struct task *task,
+                                         struct task_work *work)
+{
+    /* @hack spelling: player_stands_on compared with TRUE, CMP/EQ #1 at
+     * 0x0c92ab12. player_stands_on returns only TRUE or FALSE, so a plain test
+     * of its result is the same; as one, 2 of 48 words differ */
+    if (player_stands_on(0, task) == TRUE &&
+        player_in_cylinder(&work->pos, BOARD_RADIUS, BOARD_HEIGHT)) {
+        if (work->flags & LIFT_STEP_OFF) {
+            return FALSE;
+        }
+        pad_disable_player(BOTH_PADS);
+        player_event_stop(0);
+        return TRUE;
+    } else {
+        work->flags &= ~LIFT_STEP_OFF;
+    }
+    return FALSE;
+}
+#endif
 
 /* run player 0 to the lift's middle. TRUE once player 0's squared distance
  * from it, across x and z, is at most MIDDLE_REACH_SQUARED, else FALSE */

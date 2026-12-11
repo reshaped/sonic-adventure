@@ -37,9 +37,15 @@
 extern NJS_ACTION death_1_action;
 extern NJS_ACTION death_2_action;
 extern NJS_ACTION death_3_action;
+#if REGION <= REGION_JAPAN
 extern NJS_OBJECT death_1_object;
 extern NJS_OBJECT death_2_object;
 extern NJS_OBJECT death_3_object;
+#else
+extern NJS_OBJECT death_1_object[];
+extern NJS_OBJECT death_2_object[];
+extern NJS_OBJECT death_3_object[];
+#endif
 
 /* the last of each action's 32 frames. the first two effects' frames reach it
  * on their 61st step and hold it there. the third's reaches it on its 121st */
@@ -106,10 +112,14 @@ static void death_1_draw(struct task *task)
     NJS_MATERIAL *material;
 
     if (frame_step == 0) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the model read at 4 past the object's address (MOV.L
          * @(4,R4),R4 at 0x0c91a816); without it, SHC pools the model
          * member's own address, and 18 of 72 words and 1 pool word differ */
         material = (&death_1_object)->model->mats;
+#else
+        material = death_1_object->model->mats;
+#endif
         /* NOLINTNEXTLINE(bugprone-signed-char-misuse) */
         material->attr_texId = VARS(work)->texture;
         color.a = VARS(work)->alpha;
@@ -164,10 +174,14 @@ static void death_2_draw(struct task *task)
     NJS_MATERIAL *material;
 
     if (frame_step == 0) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the model read at 4 past the object's address (MOV.L
          * @(4,R4),R4 at 0x0c91a996); without it, SHC pools the model
          * member's own address, and 18 of 73 words and 1 pool word differ */
         material = (&death_2_object)->model->mats;
+#else
+        material = death_2_object->model->mats;
+#endif
         material->attr_texId = VARS(work)->texture + DEATH_2_FIRST;
         color.a = VARS(work)->alpha;
         color.r = color.g = color.b = 1.0F;
@@ -222,10 +236,14 @@ static void death_3_draw(struct task *task)
     NJS_MATERIAL *material;
 
     if (frame_step == 0) {
+#if REGION <= REGION_JAPAN
         /* @hack spelling: the model read at 4 past the object's address (MOV.L
          * @(4,R4),R4 at 0x0c91ab16); without it, SHC pools the model
          * member's own address, and 17 of 83 words and 1 pool word differ */
         material = (&death_3_object)->model->mats;
+#else
+        material = death_3_object->model->mats;
+#endif
         material->attr_texId = VARS(work)->texture + DEATH_3_FIRST;
         color.a = VARS(work)->alpha;
         color.r = color.g = color.b = 1.0F;
