@@ -1,13 +1,18 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+/* faster: ninja_zam.h defines njDistanceP2P as an inline macro */
+#undef njDistanceP2P
+#endif
+#endif
 Float njDistanceP2P(NJS_POINT3 *p1, NJS_POINT3 *p2)
 {
 #ifdef DREAMCAST
 #ifdef NONMATCHING
-    /* this side takes the root of SH4ZAM's squared distance */
-    return shz_sqrtf_sh4(
-        shz_vec3_distance_sqr(zam_load_vec3(p1), zam_load_vec3(p2)));
+    /* faster: computes distance via inline SH4ZAM FIPR and FSQRT */
+    return zam_njDistanceP2P(p1, p2);
 #endif
 #endif
     return njSqrt(((p1->x - p2->x) * (p1->x - p2->x)) +

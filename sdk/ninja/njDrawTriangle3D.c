@@ -145,7 +145,14 @@ void njDrawTriangle3D(NJS_POINT3COL *p, Int n, Uint32 attr)
     clip.p = clip_p;
     clip.col = clip_col;
     clip.tex = clip_tex;
+#ifdef NONMATCHING
+    /* GCC rejects calling void(*)(void) through void(*)(Float); call
+     * njGetkmPointer directly without the SHC register-scheduling cast */
+    (void)dist;
+    njGetkmPointer();
+#else
     ((void (*)(Float))njGetkmPointer)(dist);
+#endif
     if ((attr & NJD_USE_TEXTURE) && (attr & NJD_TRANSPARENT)) {
         njSetkmColorMode(COLOR_MODE_TRANS | COLOR_MODE_TEXTURE);
         sq = njStartVertexTexTrans();

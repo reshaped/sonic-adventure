@@ -763,6 +763,11 @@ Sint32 _njSimpleCalcModel(NJS_MODEL *model)
     normals = model->normals;
     model_clip_or = 0;
     mp = _nj_current_matrix_ptr_;
+#ifdef NONMATCHING
+    /* faster: zam_njPushMatrix(NULL) no longer writes XMTRX to the new top
+     * slot, so flush XMTRX to *mp here before ENV_COLUMN_DOT reads it */
+    st_ext((Float(*)[4])mp);
+#endif
     screen = &_nj_screen_;
 #ifdef NONMATCHING
     /* the picture's aspect, which 16:9 sets in place of Ninja's
@@ -6722,9 +6727,17 @@ static void simple_draw_flat_polygons_clip(NJS_MESHSET *meshset,
                  * (0x8c61baa8, 0x8c61babc); set in a statement before the test,
                  * the load moves ahead, the function is 4 bytes short
                  * and 421 of 1246 words differ */
+#ifdef NONMATCHING
+                /* sequence v1_y assignment before its read to satisfy
+                 * -Werror=sequence-point under GCC */
+                v1_y = v1->sy;
+                facing = ((v1->sx - v0->sx) * (v2->sy - v1_y)) -
+                         ((v1_y - v0->sy) * (v2->sx - v1->sx));
+#else
                 /* NOLINTNEXTLINE(clang-diagnostic-unsequenced) */
                 facing = ((v1->sx - v0->sx) * (v2->sy - (v1_y = v1->sy))) -
                          ((v1_y - v0->sy) * (v2->sx - v1->sx));
+#endif
                 if (facing > 0.0F) {
                     mesh_cursor += corner_count;
                     continue;

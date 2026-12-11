@@ -45,7 +45,17 @@ void njtri_filled_with_tex(Int n, NJS_POINT3COL *p, Float **vertex)
     scale_y *= _nj_scr_aspect_y_;
     sq = *vertex;
     do {
+#ifdef NONMATCHING
+        /* faster: clipped vertices have z >= near_clip > 0, so FSRRA
+         * reciprocal replaces the blocking FDIV on Dreamcast */
+#ifdef DREAMCAST
+        inv_z = shz_invf_fsrra(p->p[first].z);
+#else
         inv_z = 1.0F / p->p[first].z;
+#endif
+#else
+        inv_z = 1.0F / p->p[first].z;
+#endif
         sq += 7;
         SQ_PUT(Uint32, p->col[first].color);
         SQ_PUT(Float, p->tex[first].tex.v * tex_scale);
@@ -60,7 +70,17 @@ void njtri_filled_with_tex(Int n, NJS_POINT3COL *p, Float **vertex)
         if (first == last) {
             break;
         }
+#ifdef NONMATCHING
+        /* faster: clipped vertices have z >= near_clip > 0, so FSRRA
+         * reciprocal replaces the blocking FDIV on Dreamcast */
+#ifdef DREAMCAST
+        inv_z = shz_invf_fsrra(p->p[last].z);
+#else
         inv_z = 1.0F / p->p[last].z;
+#endif
+#else
+        inv_z = 1.0F / p->p[last].z;
+#endif
         sq += 7;
         SQ_PUT(Uint32, p->col[last].color);
         SQ_PUT(Float, p->tex[last].tex.v * tex_scale);
@@ -73,7 +93,17 @@ void njtri_filled_with_tex(Int n, NJS_POINT3COL *p, Float **vertex)
         sq += 8;
         last--;
     } while (last != first);
+#ifdef NONMATCHING
+    /* faster: clipped vertices have z >= near_clip > 0, so FSRRA
+     * reciprocal replaces the blocking FDIV on Dreamcast */
+#ifdef DREAMCAST
+    inv_z = shz_invf_fsrra(p->p[first].z);
+#else
     inv_z = 1.0F / p->p[first].z;
+#endif
+#else
+    inv_z = 1.0F / p->p[first].z;
+#endif
     sq += 7;
     SQ_PUT(Uint32, p->col[first].color);
     SQ_PUT(Float, p->tex[first].tex.v * tex_scale);
