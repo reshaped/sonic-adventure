@@ -9,6 +9,7 @@ from itertools import combinations, permutations
 from pathlib import Path
 from unittest import mock
 
+import elf
 import gcclink
 import ld
 import order
@@ -195,7 +196,25 @@ class Search(unittest.TestCase):
         self.assertEqual(order.search(0x8c010000, [a, b, c], stays({1: [5], 0: [9]}), [1, 0, 2]), ([0, 2, 1], 9, 0))
 
     def test_a_line_s_set_is_its_address_s_in_either_view_of_ram(self):
-        self.assertEqual((order.line_of(0x8c010020), order.line_of(0x0c010020)), (0x801, 0x801))
+        # P0 (0x0c) and P1 (0x8c) views of RAM share a physical line, and P0/P1 views of BIOS ROM (0x00/0x80) share a
+        # distinct physical line on the same I-cache set instead of aliasing onto RAM's line.
+        self.assertEqual((order.line_of(0x8c010020), order.line_of(0x0c010020)), (0x600801, 0x600801))
+        self.assertEqual((order.line_of(0x80000040), order.line_of(0x00000040)), (2, 2))
+        self.assertEqual((order.line_of(0x8c000040), order.line_of(0x0c000040)), (0x600002, 0x600002))
+        self.assertNotEqual(order.line_of(0x80000040), order.line_of(0x8c000040))
+        self.assertEqual(order.line_of(0x80000040) % ld.ICACHE_LINES, order.line_of(0x8c000040) % ld.ICACHE_LINES)
+        # A RAM section at 0x8c000040 conflicts with a fixed BIOS ROM line at 0x80000040 on set 2 (cost 5) rather than
+        # collapsing onto one physical line (cost 0).
+        section = order.Section(32, 4, [(0, 2, (7,))])
+        self.assertEqual(order.Costs([section], [{order.line_of(0x80000040): 5}]).of([(0, 0x8c000040)]), 5)
+
+    def test_swaps_two_equal_size_sections_where_no_single_move_costs_less(self):
+        # Six equal-size 32-byte sections where 1-section insertions alone stall at cost 14 from [0, 2, 4, 1, 3, 5]
+        # and at cost 13 from [0, 2, 5, 1, 4, 3]. Equal-size 2-opt swaps reach cost 12 with 0 shuffles.
+        sections = [order.Section(32, 4, [(0, 2, (heat,))]) for heat in (4, 7, 1, 9, 4, 8)]
+        kept = stays({3: [1], 2: [9], 1: [2, 3], 5: [2, 5], 7: [6, 9]})
+        self.assertEqual(order.search(0x8c010000, sections, kept, [0, 2, 4, 1, 3, 5], 0)[2], 12)
+        self.assertEqual(order.search(0x8c010000, sections, kept, [0, 2, 5, 1, 4, 3], 0)[2], 12)
 
     def test_keeps_the_order_that_stood_unless_the_one_it_found_costs_less(self):
         # the rows stood in the order that costs least, 2. The first step and the moves after it end on an order that
@@ -208,17 +227,24 @@ class Search(unittest.TestCase):
         self.assertEqual(order.search(0x8c010000, sections, kept, [0, 1, 2]), ([1, 2, 0], 18, 2))
 
     def test_starts_from_the_order_that_stood_and_from_shuffled_orders_too_and_takes_the_least_they_end_on(self):
-        # six sections of a line each, with a hot line apiece, against lines that stay on five sets. The first order
-        # and its moves end on 14 a frame. From the order that stood, at 18, the moves end on 13, and from one of
-        # eight shuffles on 12, and the same on each run
-        sections = [order.Section(32, 4, [(0, 2, (heat,))]) for heat in (4, 7, 1, 9, 4, 8)]
-        kept = stays({3: [1], 2: [9], 1: [2, 3], 5: [2, 5], 7: [6, 9]})
-        stood = [0, 2, 5, 1, 4, 3]
-        self.assertEqual(order.search(0x8c010000, sections, kept, stood, 0), ([5, 2, 0, 1, 3, 4], 18, 13))
-        self.assertEqual(order.search(0x8c010000, sections, kept, stood, 8), ([1, 5, 4, 0, 3, 2], 18, 12))
-        self.assertEqual(order.search(0x8c010000, sections, kept, stood, 8), ([1, 5, 4, 0, 3, 2], 18, 12))
+        # six sections of unequal sizes against lines that stay on five sets. The first order and its moves end on 15
+        # a frame. From the order that stood, at 25, the moves end on 14, and from one of eight shuffles on 13, and
+        # the same on each run
+        sections = [
+            order.Section(32, 4, [(0, 2, (5,))]),
+            order.Section(64, 4, [(0, 2, (1,)), (32, 2, (9,))]),
+            order.Section(96, 4, [(0, 2, (2,)), (32, 2, (6,)), (64, 2, (5,))]),
+            order.Section(32, 4, [(0, 2, (1,))]),
+            order.Section(64, 4, [(0, 2, (8,)), (32, 2, (3,))]),
+            order.Section(96, 4, [(0, 2, (5,)), (32, 2, (3,)), (64, 2, (4,))]),
+        ]
+        kept = stays({0: [9, 6], 3: [4], 4: [8, 6], 6: [4], 9: [4]})
+        stood = [3, 4, 1, 2, 0, 5]
+        self.assertEqual(order.search(0x8c010000, sections, kept, stood, 0), ([2, 3, 1, 4, 5, 0], 25, 14))
+        self.assertEqual(order.search(0x8c010000, sections, kept, stood, 8), ([3, 0, 4, 1, 2, 5], 25, 13))
+        self.assertEqual(order.search(0x8c010000, sections, kept, stood, 8), ([3, 0, 4, 1, 2, 5], 25, 13))
         # an order that stood where the first order's moves end has them end no lower
-        self.assertEqual(order.search(0x8c010000, sections, kept, [0, 2, 4, 1, 3, 5], 0), ([0, 2, 4, 1, 3, 5], 14, 14))
+        self.assertEqual(order.search(0x8c010000, sections, kept, [1, 0, 3, 2, 4, 5], 0), ([1, 0, 3, 2, 4, 5], 15, 15))
 
     def test_shuffles_by_whole_numbers_so_an_order_is_the_same_on_every_host(self):
         self.assertEqual([order.shuffled(6, seed) for seed in (1, 2)], [[1, 5, 4, 0, 3, 2], order.shuffled(6, 2)])
@@ -343,7 +369,7 @@ class Cost(unittest.TestCase):
         # the section starts 16 bytes into a line of heat 5 that stays, and a line of heat 9 stays on its set. With
         # heat 3 the section adds nothing to the line. With heat 7 the line's pair with the 9 costs 7, not 5, and
         # with heat 12 it costs 9
-        held = [{0x800: 5, 0x900: 9}]
+        held = [{0x600800: 5, 0x600900: 9}]
         for heat, costs in ((3, 0), (7, 2), (12, 4)):
             with self.subTest(heat=heat):
                 section = order.Section(8, 4, [(0, 2, (heat,))])
@@ -363,22 +389,23 @@ class Cost(unittest.TestCase):
             'the last set and the first': (0x8c011fe0 + 30, [head, tail, head], stays({255: [6]}, {0: [4]})),
             'a line of the code that stays, at either end': (
                 0x8c010010, [head, tail, order.Section(10, 2, [(8, 2, (4, 4))])],
-                [{0x800: 6, 0x802: 3, 0x900: 8, 0xa02: 5}, {0x800: 2, 0x802: 9, 0x900: 8, 0xa00: 1}]),
+                [{0x600800: 6, 0x600802: 3, 0x600900: 8, 0x600a02: 5},
+                 {0x600800: 2, 0x600802: 9, 0x600900: 8, 0x600a00: 1}]),
             'two lines of the code that stays on one set': (
-                0x8c010010, [whole, tail], [{0x800: 3, 0x900: 2, 0xa00: 9}, {0x800: 7, 0x900: 1}]),
+                0x8c010010, [whole, tail], [{0x600800: 3, 0x600900: 2, 0x600a00: 9}, {0x600800: 7, 0x600900: 1}]),
             'a line of the code that stays, within a section': (
                 0x8c010000, [order.Section(96, 4, [(40, 2, (4, 8))]), head],
-                [{0x801: 6, 0x901: 5}, {0x801: 2, 0x901: 9}]),
+                [{0x600801: 6, 0x600901: 5}, {0x600801: 2, 0x600901: 9}]),
             # each section adds nothing to the line that stays, so the first step takes the first
             'a cooler section on a hotter line that stays': (
                 0x8c010010, [order.Section(8, 4, [(4, 2, (2, 0))]), order.Section(8, 4, [(0, 2, (1, 0))])],
-                [{0x800: 9, 0x900: 9}, {}]),
+                [{0x600800: 9, 0x600900: 9}, {}]),
             # the first step lays the first two on one line, then the last, which costs 3 against the line that
             # stays. The third costs 5 there, against the first's 9
             'a cooler section on a hotter section\'s line': (
                 0x8c010000, [order.Section(2, 2, [(0, 2, (9, 0))]), order.Section(2, 2, [(0, 2, (1, 0))]),
                              order.Section(8192, 4, [(8188, 4, (5, 0))]), order.Section(64, 4, [(60, 2, (9, 0))])],
-                [{0xa02: 3}, {}]),
+                [{0x600a02: 3}, {}]),
         }
         for case, (start, sections, held) in cases.items():
             with self.subTest(case):
@@ -453,7 +480,22 @@ class Staying(unittest.TestCase):
                                    ('ova', 'ova.o', '.text.ova_unused'): [(0, 2, (9, 9))],
                                    ('main', 'main.o', '.text.start'): [(0, 2, (9, 9))]}, [(0x8c000040, 2, (1, 0))])
         self.assertEqual(order.staying(image, heat, passed),
-                         ([{0x48100: 5, 0x48101: 6, 2: 1}, {0x48100: 7, 0x48101: 8}], 5, 6))
+                         ([{0x648100: 5, 0x648101: 6, 0x600002: 1}, {0x648100: 7, 0x648101: 8}], 5, 6))
+
+    def test_warm_lines_accepts_gcc_ipa_cloned_warm_functions(self):
+        # GCC IPA-SRA / IPA-CP / partial inlining emits _fn.isra.0 / _fn.constprop.0 / _fn.part.0 in a matching
+        # .text.fn.<clone> section without keeping an uncloned _fn symbol.
+        with tempfile.TemporaryDirectory() as root:
+            table = Path(root, 'kernel.txt')
+            table.write_text('warm  src/foo.c  helper\n')
+            obj = elf.Elf('build/dc/src/foo.o',
+                          [elf.Section(0, '', 0, 0, 0, 0, 0, b''),
+                           elf.Section(1, '.text.helper.isra.0', 1, elf.ALLOC, 0, 32, 4, b'\0' * 32)],
+                          [elf.Symbol('_helper.isra.0', 0, 32, 1, gcclink.FUNCTION, elf.LOCAL)], {})
+            image = gcclink.Image('1st_read', *[None] * 19)._replace(
+                warm=[gcclink.Piece('warm', 'build/dc/src/foo.o', '.text.helper.isra.0')])
+            lines, at = order.warm_lines(table, 'spec.txt', image, {'build/dc/src/foo.o': obj})
+            self.assertEqual((lines, at), (['warm  src/foo.c  helper\n'], [0]))
 
 
 # ova's rows for the tests that search: record's 8 bytes are its head, so its .text starts a line past its origin,

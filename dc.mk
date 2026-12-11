@@ -276,8 +276,9 @@ DC_LINKED := $(sort $(DC_ADDED_OBJ) $(foreach i,$(sort $(foreach l,$(LINKS),$(ca
 	$(call gcc_image_obj,$i)))
 
 # $(call gcc_flags,FLAGS) is GCC's flags for a source: GCCFLAGS, then -O0
-# where FLAGS, SHC's flags for the source, hold -optimize=0
-gcc_flags = $(GCCFLAGS) $(if $(filter -optimize=0,$1),-O0)
+# where FLAGS, SHC's flags for the source, hold -optimize=0 and config/gcc.mk's
+# GCC_IGNORE_SHC_O0 doesn't name the source
+gcc_flags = $(GCCFLAGS) $(if $(filter $(GCC_IGNORE_SHC_O0),$<),,$(if $(filter -optimize=0,$1),-O0))
 # $(call gcc,INCLUDES,FLAGS,RELEASE[,C]) compiles the source to $@ under
 # gcc_flags. INCLUDES is the route's include directories, split by commas,
 # which GCC searches as SHC does. FLAGS is SHC's flags for the source. C,

@@ -163,8 +163,10 @@ GCC_HOT += engine/dc/ninja/% engine/dc/turn.c engine/dc/xmtrx.c
 GCC_HOT += sdk/ninja/njDraw% sdk/ninja/njNearClipping%
 # The game's motion and pose walks, per node: 3.1%, Chaos 0
 GCC_HOT += src/draw/action.c src/draw/pose.c
-# Collision's sweeps and searches: 6.9%, Station Square
+# Collision's sweeps and searches: 6.9%, Station Square; and the SH4ZAM
+# replacements for collision meshes and vector/angle/color math
 GCC_HOT += src/collision/polygon.c src/collision/world.c src/collision/collision.c
+GCC_HOT += engine/dc/mesh.c engine/dc/math.c
 # The placement walk: 3.0%, Speed Highway
 GCC_HOT += src/object/placement.c
 # Path sampling: 2.1%, Station Square
@@ -189,8 +191,14 @@ GCC_HOT += src/path/curve.c src/path/steps.c
 GCC_HOT += sdk/runtime/_a_sins.c src/vmu/draw.c modules/stg01/footprints.c
 # GCC_OPTIMIZE, a source's level: -O2 for GCC_HOT's, -Os for the rest, whose
 # smaller code is the images' room in retail's memory map. Where SHC takes
-# -optimize=0, GCC takes -O0 after either
+# -optimize=0, GCC takes -O0 after either unless GCC_IGNORE_SHC_O0 names the
+# source
 GCC_OPTIMIZE = $(if $(filter $(GCC_HOT),$<),-O2,-Os)
+# Sources whose SHC flags carry -optimize=0 for matching builds alone (no
+# setjmp or non-volatile MMIO spinloop): compile at GCC_OPTIMIZE rather than
+# inheriting SHC's -O0. pdmain.c's pdExecPeripheralServer runs every frame
+# (pure Maple packet unpacking; US/EU already optimize it)
+GCC_IGNORE_SHC_O0 := sdk/shinobi/pdmain.c
 # GCCFLAGS, GCC's flags for the tree's C. dc.mk's gcc_flags follows them
 # with -O0 where a source's SHC flags call for it. A source of
 # config/dreamcast.mk's, which no SHC builds, takes them too: it reads and
@@ -339,6 +347,15 @@ build/dc/loader/sdk/gdfs.o: private GCCFLAGS += -fdata-sections
 # start, where the main loop reads it. SHC's #pragma section HEAD puts the
 # table in DHEAD
 build/dc/modules/summary/summary.o: private GCCFLAGS += -fdata-sections
+# Each variable njkm.c and njGlobal.c defines takes a section of its own, so
+# kernel.txt's data rows place only _nj_parameterkm_ and
+# _nj_current_matrix_ptr_ in the padded .bss opener rather than pulling all of
+# njGlobal.c's cold .bss along with them
+build/dc/sdk/ninja/njkm.o: private GCCFLAGS += -fdata-sections
+build/dc/sdk/ninja/njGlobal.o: private GCCFLAGS += -fdata-sections
+# Each variable task.c defines takes a section of its own, so only heap_arena's
+# section aligns to the 16 KB heap_arena asks, not task.c's other .bss
+build/dc/src/system/task.o: private GCCFLAGS += -fdata-sections
 # Each variable model.c defines takes a section of its own, so that only
 # draw_colors' section aligns to the 16 KB draw_colors asks, not all of
 # model.c's .bss. model.c, SA1's layer, includes the Dreamcast engine's

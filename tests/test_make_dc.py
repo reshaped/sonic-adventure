@@ -1741,6 +1741,19 @@ class Gcc(unittest.TestCase):
         self.assertNotIn('-O0', compiled['build/dc/src/main.o'])
         self.assertNotIn('-noinline', compiled['build/dc/modules/mod/a.o'])
 
+    def test_ignores_shc_optimize_0_for_sources_named_in_gcc_ignore_shc_o0(self):
+        files = {
+            'config/jp/compilers.mk': COMPILERS + 'build/dc/modules/mod/a.o: GAME += -optimize=0\n'
+                                                  'build/dc/src/main.o: GAME += -optimize=0\n',
+            'config/gcc.mk': GCC_MK + 'GCC_IGNORE_SHC_O0 := modules/mod/a.c\n',
+        }
+        with stood_in(files) as root:
+            status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
+        self.assertEqual(status, 0, output)
+        compiled = compiles(output)
+        self.assertNotIn('-O0', compiled['build/dc/modules/mod/a.o'])
+        self.assertIn('-O0', compiled['build/dc/src/main.o'])
+
     def test_gives_a_gcc_object_the_flags_own_adds_to_its_source(self):
         # config/jp/compilers.mk's own(), called as it is for src/system/binary.c's -optimize=0
         own = ''.join(line for line in (ROOT / 'config/jp/compilers.mk').read_text().splitlines(True)

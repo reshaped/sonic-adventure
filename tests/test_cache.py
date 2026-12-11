@@ -52,38 +52,32 @@ def probed(text):
 
 
 class Scratch(unittest.TestCase):
-    def test_the_draws_scratch_follows_a_line_on_its_code_s_set_and_starts_past_the_palettes_sets(self):
+    def test_the_draws_scratch_starts_on_set_0_disjoint_from_the_palettes_sets(self):
         # model.c's SCRATCH_LINE, as GCC reads it with live.h's numbers for the cache, for a buffer on each of four
-        # lines and code on each of nine: the line it gives lies under 16 KB into the buffer, on the code's set where
-        # that is one of sets 256 to 510, on set 256 where it is one of the palettes' 256, and on set 510 where it
-        # is the cache's last. draw_model_init starts the scratch on the next line, which so takes one of sets 257 to
-        # 511, and none of the palettes', from the sweep's first whole line
+        # lines: the lead line lies under 16 KB into the buffer on set 511, and draw_model_init starts the scratch on
+        # the next line, set 0, giving 256 sets (0 to 255) before wrapping onto palettes 0 to 3 in sets 256 to 511
         test_ld.toolchain(('bin/sh-elf-gcc',))
         cache = re.findall(r'(?m)^#define OC_(?:LINE|SETS|SIZE) .*$', (ROOT / 'engine/dc/sa1/live.h').read_text())
         model = (ROOT / 'src/draw/model.c').read_text()
-        macros = re.findall(r'(?m)^#define SCRATCH_(?:SET|LINE)\(.*\\\n(?:.*\\\n)*.*$', model)
-        self.assertEqual((len(cache), len(macros)), (3, 2))
+        macros = re.findall(r'(?m)^#define SCRATCH_LINE\(.*(?:\\\n.*)*$', model)
+        self.assertEqual((len(cache), len(macros)), (3, 1))
         asserts = []
         for buffer in (0x8C300000, 0x8C300020, 0x8C302000, 0x8C303FE0):
-            for line in (0, 1, 127, 255, 256, 310, 509, 510, 511):
-                code = 0x8C010000 + line * LINE
-                followed = min(max(line, SIZE // LINE // 2), SIZE // LINE - 2)
-                wanted = (followed * LINE - buffer) % SIZE
-                asserts.append(f'_Static_assert(SCRATCH_LINE({buffer:#x}U, {code:#x}U) == {wanted:#x}, '
-                               f'"a buffer at {buffer:#x} and code on line {line}");')
-                # the scratch, as draw_model_init starts it, and its set
-                scratch = f'({buffer:#x}U + SCRATCH_LINE({buffer:#x}U, {code:#x}U) + OC_LINE)'
-                asserts.append(f'_Static_assert(({scratch} & (OC_SIZE - 1)) / OC_LINE == {followed + 1}, '
-                               f'"the scratch of a buffer at {buffer:#x} and code on line {line}");')
+            wanted = ((SIZE - LINE) - buffer) % SIZE
+            asserts.append(f'_Static_assert(SCRATCH_LINE({buffer:#x}U) == {wanted:#x}, '
+                           f'"a buffer at {buffer:#x}");')
+            scratch = f'({buffer:#x}U + SCRATCH_LINE({buffer:#x}U) + OC_LINE)'
+            asserts.append(f'_Static_assert(({scratch} & (OC_SIZE - 1)) / OC_LINE == 0, '
+                           f'"the scratch of a buffer at {buffer:#x}");')
         probed('\n'.join([*cache, *macros, *asserts, '']))
-        self.assertRegex(model, r'Uint32 sweep = \(\(Uint32\)polygon_sweep \+ OC_LINE - 1\) & ~\(OC_LINE - 1\);')
-        self.assertIn('void *scratch = (void *)(buffer + SCRATCH_LINE(buffer, sweep) + OC_LINE);', model)
+        self.assertIn('void *scratch = (void *)(buffer + SCRATCH_LINE(buffer) + OC_LINE);', model)
         # and draw_model_init hands the walk that scratch
         self.assertIn('sa1_live_screen(port_draw_aspect, scratch);', model)
 
     def test_the_palettes_take_a_section_on_the_bytes_that_take_each_set_of_the_operand_cache_once(self):
-        # model.c's GCC object, compiled under the GCCFLAGS make dc gives it: draw_colors takes a section of its own
-        # that lies on 16 KB, so palettes 0 to 3 take sets 0 to 255, which the scratch stays off
+        # model.c's GCC object, compiled under the GCCFLAGS make dc gives it: draw_colors lies at OC_SIZE / 2 inside
+        # 16 KB-aligned .bss.sa1_live_colors (after bake_entries), so palettes 0 to 3 and unlit_offsets take sets 256
+        # to 511, disjoint from the primary draw kernels' literal pools (sets 5 to 254) and from scratch (sets 0 to 255)
         test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-as'))
         if not (ROOT / 'tools/sh4zam/fetched.txt').is_file():
             self.skipTest('tools/sh4zam lacks the fetch make dc makes')
@@ -93,23 +87,24 @@ class Scratch(unittest.TestCase):
             found = elf.read(Path(out, 'model.o').read_bytes(), 'model.o')
         colors = next(symbol for symbol in found.symbols if symbol.name == '_draw_colors')
         section = found.sections[colors.section]
-        self.assertEqual((section.name, section.align, colors.value % SIZE), ('.bss.draw_colors', SIZE, 0))
+        self.assertEqual((section.name, section.align, colors.value % SIZE), ('.bss.sa1_live_colors', SIZE, SIZE // 2))
 
 
 class Heap(unittest.TestCase):
     def test_the_heap_s_arena_starts_on_the_bytes_that_take_each_set_of_the_operand_cache_once(self):
-        # task.c's GCC object, compiled under GCCFLAGS as make dc compiles it: the arena opens its .bss, which lies on
-        # 16 KB, so the link starts the heap on set 0 whatever .bss it lays ahead. ninja.h takes SH4ZAM's headers
+        # task.c's GCC object, compiled under the GCCFLAGS make dc gives it: the arena takes a section of its own
+        # that lies on 16 KB, so the link starts the heap on set 0 whatever .bss it lays ahead. ninja.h takes
+        # SH4ZAM's headers
         test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-as'))
         if not (ROOT / 'tools/sh4zam/fetched.txt').is_file():
             self.skipTest('tools/sh4zam lacks the fetch make dc makes')
         with tempfile.TemporaryDirectory() as out:
-            test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-Isdk/include', '-Isrc', '-c', '-o', f'{out}/task.o',
-                        'src/system/task.c', root=ROOT)
+            test_ld.run('bin/sh-elf-gcc', *test_ld.flags(target='build/dc/src/system/task.o'), '-Isdk/include', '-Isrc',
+                        '-c', '-o', f'{out}/task.o', 'src/system/task.c', root=ROOT)
             found = elf.read(Path(out, 'task.o').read_bytes(), 'task.o')
         arena = next(symbol for symbol in found.symbols if symbol.name == '_heap_arena')
         section = found.sections[arena.section]
-        self.assertEqual((section.name, section.align, arena.value % SIZE), ('.bss', SIZE, 0))
+        self.assertEqual((section.name, section.align, arena.value % SIZE), ('.bss.heap_arena', SIZE, 0))
 
 
 class Prefetch(unittest.TestCase):

@@ -196,14 +196,6 @@ window   walk      55
 # sweep: the sweep, then the arc tangent of a quotient and the arc cosine,
 # which turn each polygon's normal, and the arc sine, which a hit takes,
 # each SH4ZAM's in the runtime's function.
-# model.c starts the draws' scratch on the operand cache's set of
-# polygon_sweep's first whole line, so polygon_sweep opens the kernel.
-# Where the windows ahead put that line on one of the cache's first 256
-# sets, which the draws' palettes take, the scratch starts on set 256,
-# and where they put it on the last set, on set 510, so the points that
-# follow the line start past the palettes' sets too. The lower the line's
-# set, the more points a model draws before its scratch runs on past the
-# cache's last set, onto the palettes'
 sweep    src/collision/polygon.c   polygon_sweep
 sweep    sdk/runtime/atan2f.c      atan2f
 sweep    sdk/runtime/acosf.c       acosf

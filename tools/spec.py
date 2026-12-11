@@ -711,11 +711,7 @@ def kernel(image, added):
     for where, (name, source, function) in rowed:
         obj = gcc_object_of(where, source)
         read = elf.read(content(obj), obj)
-        allocated = elf.allocated_sections(read)
-        sections = {allocated[symbol.section].name for symbol in read.symbols
-                    if symbol.name == f'_{function}' and elf.names_definition(symbol) and symbol.section in allocated}
-        if name == DATA:
-            sections = {section for section in sections if not gcclink.code(section)}
+        sections = gcclink.sections_of(read, function, data=(name == DATA))
         if len(sections) != 1:
             fail(f'{where}: {obj} defines no {function} in an allocated section'
                  + (' that is no code' if name == DATA else ''))
