@@ -620,6 +620,14 @@ static void beach_pier_piece_draw(struct task *task)
     Angle ang;
 
     texture_set_stage();
+#ifdef NONMATCHING
+    /* faster: skip private matrix push, translate, two rotations and pop on
+     * held steps that draw_model would discard; texture_set_stage() ran above
+     * so any subsequent draw still observes the stage texture binding */
+    if (!FRAME_DRAWS()) {
+        return;
+    }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateX, work->ang.x, ang);

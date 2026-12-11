@@ -182,6 +182,36 @@ static NJS_FOG_TABLE icecap_fog_table = {
 #include "stg08/icecap/icecap_fog_table.inc"
 };
 
+#ifdef NONMATCHING
+/* faster: Act 2's two plateaus produce constant fog tables and densities, and
+ * its two sloped bands pass far = near + FOG_BAND where every entry fails
+ * njGenerateFogTable3's distance test and produces all zeroes. Precompute the
+ * two plateau tables once and only pack the live density per frame while still
+ * issuing njSetFogDensity and set_fog_table so intervening fog changes remain
+ * observable */
+static NJS_FOG_TABLE icecap_fog_open = {0};
+static NJS_FOG_TABLE icecap_fog_closed = {0};
+static NJS_FOG_TABLE icecap_fog_zero = {0};
+static Uint32 icecap_fog_open_density = 0;
+static Uint32 icecap_fog_closed_density = 0;
+static Bool icecap_fog_cached = FALSE;
+
+static void icecap_fog_init_cache(void)
+{
+    if (!icecap_fog_cached) {
+        njGenerateFogTable3(icecap_fog_open, -FOG_OPEN_NEAR,
+                            -(FOG_OPEN_NEAR + FOG_BAND));
+        icecap_fog_open_density =
+            njGenerateFogDensity(-(FOG_OPEN_NEAR + FOG_BAND));
+        njGenerateFogTable3(icecap_fog_closed, -FOG_CLOSED_NEAR,
+                            -(FOG_CLOSED_NEAR + FOG_BAND));
+        icecap_fog_closed_density =
+            njGenerateFogDensity(-(FOG_CLOSED_NEAR + FOG_BAND));
+        icecap_fog_cached = TRUE;
+    }
+}
+#endif
+
 static NJS_LIGHT icecap_sky_light;
 
 static void icecap_breath_step(struct task *task);
@@ -860,6 +890,31 @@ static void icecap_sky_draw(struct task *task)
             }
             njPopMatrix(1);
         }
+#ifdef NONMATCHING
+        /* faster: reuse cached open/closed plateau tables and the static zero
+         * table in both sloped bands, updating fog density live every frame */
+        icecap_fog_init_cache();
+        if (player_work[0]->pos.y < -FOG_CLOSING &&
+            player_work[0]->pos.y > -FOG_CLOSED) {
+            near = ((-player_work[0]->pos.y - FOG_CLOSING) * FOG_SLOPE) -
+                   FOG_OPEN_NEAR;
+            njSetFogDensity(njGenerateFogDensity(near + FOG_BAND));
+            set_fog_table(icecap_fog_zero);
+        } else if (player_work[0]->pos.y < -FOG_OPENING &&
+                   player_work[0]->pos.y > -FOG_OPENED) {
+            near = ((-player_work[0]->pos.y - FOG_OPENED) * FOG_SLOPE) -
+                   FOG_OPEN_NEAR;
+            njSetFogDensity(njGenerateFogDensity(near + FOG_BAND));
+            set_fog_table(icecap_fog_zero);
+        } else if (player_work[0]->pos.y >= -FOG_CLOSING ||
+                   player_work[0]->pos.y <= -FOG_OPENED) {
+            njSetFogDensity(icecap_fog_open_density);
+            set_fog_table(icecap_fog_open);
+        } else {
+            njSetFogDensity(icecap_fog_closed_density);
+            set_fog_table(icecap_fog_closed);
+        }
+#else
         if (player_work[0]->pos.y < -FOG_CLOSING &&
             player_work[0]->pos.y > -FOG_CLOSED) {
             /* @hack redundant: a test of player_work[0] that never runs, which
@@ -902,6 +957,7 @@ static void icecap_sky_draw(struct task *task)
                                 -(FOG_CLOSED_NEAR + FOG_BAND));
         }
         set_fog_table(icecap_fog_table);
+#endif
         njFogEnable();
         break;
     case SKY_MODE(2, SKY_RESET):
@@ -1068,6 +1124,32 @@ static void icecap_sky_draw(struct task *task)
             }
             njPopMatrix(1);
         }
+#ifdef NONMATCHING
+        /* faster: reuse cached open/closed plateau tables and the static zero
+         * table in both sloped bands, updating fog density live every frame */
+        icecap_fog_init_cache();
+        band = FOG_BAND;
+        if (player_work[0]->pos.y < -FOG_CLOSING &&
+            player_work[0]->pos.y > -FOG_CLOSED) {
+            near = ((-player_work[0]->pos.y - FOG_CLOSING) * FOG_SLOPE) -
+                   FOG_OPEN_NEAR;
+            njSetFogDensity(njGenerateFogDensity(near + band));
+            set_fog_table(icecap_fog_zero);
+        } else if (player_work[0]->pos.y < -FOG_OPENING &&
+                   player_work[0]->pos.y > -FOG_OPENED) {
+            near = ((-player_work[0]->pos.y - FOG_OPENED) * FOG_SLOPE) -
+                   FOG_OPEN_NEAR;
+            njSetFogDensity(njGenerateFogDensity(near + band));
+            set_fog_table(icecap_fog_zero);
+        } else if (player_work[0]->pos.y >= -FOG_CLOSING ||
+                   player_work[0]->pos.y <= -FOG_OPENED) {
+            njSetFogDensity(icecap_fog_open_density);
+            set_fog_table(icecap_fog_open);
+        } else {
+            njSetFogDensity(icecap_fog_closed_density);
+            set_fog_table(icecap_fog_closed);
+        }
+#else
         band = FOG_BAND;
         if (player_work[0]->pos.y < -FOG_CLOSING &&
             player_work[0]->pos.y > -FOG_CLOSED) {
@@ -1110,6 +1192,7 @@ static void icecap_sky_draw(struct task *task)
                                 -(FOG_CLOSED_NEAR + FOG_BAND));
         }
         set_fog_table(icecap_fog_table);
+#endif
         njFogEnable();
         break;
     case SKY_MODE(2, SKY_RESET):
