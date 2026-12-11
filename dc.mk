@@ -862,18 +862,16 @@ tools/sh-elf/bin/sh-elf-gcc:
 	$(Q)rm -rf tools/sh-elf.src build/toolchain
 
 # Fetch the complete library by commit and verify each file against its hash.
-# The commit is three after upstream's v0.11.0. Two change AGENTS.md,
-# README.md and the documentation site alone, and the third (#97) changes one
-# line of shz_vector_sh4.inl.h, so that the second FIPR of shz_vec3_dot3 reads
-# the zero of its w lane in FR3. So the headers, the sources and the license
-# are v0.11.0's but for that line, and the tree carries no change to SH4ZAM.
-# With them the pin takes AGENTS.md, upstream's guide for coding agents, as
-# that commit has it. The guide is a document: the library's objects come from
+# Pin upstream's headers, sources and license by their individual hashes,
+# and with them AGENTS.md, upstream's guide for coding agents, as the
+# commit below has them. That commit is past v0.11.0 and includes YZX Euler
+# rotations, shz_fipr(), vec2 perps, SH4 debug asserts, and scalar/complex
+# FMA optimizations. The guide is a document: the library's objects come from
 # source/sh4/ and GCC searches include/, so no compile reads a file at the
 # pin's root. make fetches a file that is missing, and each of UNFETCHED
 # though it is in place. A file in place that is not UNFETCHED has no
 # prerequisite, so make leaves it and its date alone
-SH4ZAM_AT := https://raw.githubusercontent.com/gyrovorbis/sh4zam/4fb8aa074384826069528b5c767720c008f88c80
+SH4ZAM_AT := https://raw.githubusercontent.com/gyrovorbis/sh4zam/1707a39701429066c6eb5787d2dbe6670be27cb6
 # sh4zam_unlinked fails, naming each, where tools/sh4zam/ or a directory
 # under it is a link to a directory: a fetch would write through it to a
 # file outside tools/sh4zam/, and FETCHED's recipe would remove the link,

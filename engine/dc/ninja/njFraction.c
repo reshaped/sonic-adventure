@@ -23,6 +23,6 @@ Float njFraction(Float n)
     }
     whole = shz_truncf(n);
     frac = n - whole;
-    FracInt = whole;
+    FracInt = float_from_bits(float_bits(whole) | (bits & FLOAT_SIGN));
     return frac == 0.0F ? float_from_bits(bits & FLOAT_SIGN) : frac;
 }
