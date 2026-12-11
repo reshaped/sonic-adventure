@@ -217,11 +217,11 @@ DC_MK_GOALS := $(strip $(DC_GOALS) $(filter tools/sh-elf/% tools/sh4zam/%,$(MAKE
 # reads a make file under engine/, but pc, which writes build/gen/ first, as
 # DC_GOALS do
 ENGINE_GOALS := $(filter native play engine-% build/engine/%,$(MAKECMDGOALS))
-# The ports are of Japan's game: config/'s own tables hold its addresses, and
-# the engine reads its disc. Their goals stop for another region
-PORT_GOALS := $(strip $(DC_GOALS) $(ENGINE_GOALS) $(filter pc,$(MAKECMDGOALS)))
-ifneq ($(and $(PORT_GOALS),$(filter-out jp,$(REGION))),)
-$(error make $(firstword $(PORT_GOALS)): the ports build Japan's game, and REGION is $(REGION))
+# The PC and native engine ports are of Japan's game: their goals stop for
+# another region. Dreamcast GCC builds (DC_GOALS) support Japan, US and Europe
+ENGINE_PORT_GOALS := $(strip $(ENGINE_GOALS) $(filter pc,$(MAKECMDGOALS)))
+ifneq ($(and $(ENGINE_PORT_GOALS),$(filter-out jp,$(REGION))),)
+$(error make $(firstword $(ENGINE_PORT_GOALS)): the ports build Japan's game, and REGION is $(REGION))
 endif
 # Whole-image relink and shift proofs (and config/jp/kept.txt's fixed-address
 # exceptions) are verified for Japan's disc alone; regional relink/shift are

@@ -2060,10 +2060,16 @@ struct kmi_list_bases {
 /* each bank's list bases. KAMUI 1.06's vertex buffer member holds them as
  * records, and defines KMI_LIST_BASE_RECORDS; SDK 1.20J's (the loader's) as
  * rows of an array */
+#ifdef NONMATCHING
+/* KAMUI 1.06 defines kmi_list_bases as struct kmi_list_bases[2] in
+ * kmvtxbuf_kamui_lib.c; keep one declaration across all TUs for LTO */
+extern struct kmi_list_bases kmi_list_bases[2];
+#else
 #ifdef KMI_LIST_BASE_RECORDS
 extern struct kmi_list_bases kmi_list_bases[2];
 #else
 extern PKMDWORD kmi_list_bases[2][5];
+#endif
 #endif
 #endif
 /* the write pointers kmiCurrentVertexBuff and a descriptor's pCurrentPtr point

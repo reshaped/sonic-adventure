@@ -198,10 +198,10 @@ run of the output section that takes it, in row order. INPUT must be no
 code, and must lie in that first run.
 
 A kernel's pool is the lines of its sections that hold a word of an
-R_SH_DIR32 relocation, or the target of a MOV.W @(disp,PC), MOV.L
-@(disp,PC) or MOVA @(disp,PC),R0 there, as a decode of its code from its
-start finds them. A word of the pool that holds an address in a data row's
-section or in the last data names the lines of the 64 bytes from that
+R_SH_DIR32 relocation, or the target of a MOV.W @(disp,PC) or MOV.L
+@(disp,PC) there, as a decode of its code from its start finds them. A
+word of the pool that holds an address in either cached view of a data
+row's section or of the last data names the lines of the 64 bytes from that
 address, within the object there. The object runs from the name nearest at
 or below the address, over its symbol's size or else up to the next name.
 Where the object is over 256 bytes, the word names the address's line
@@ -403,6 +403,9 @@ ICACHE_LINES, ICACHE_LINE = 256, 32
 # the SH-4's operand cache: its lines, and the bytes of each. It holds one
 # line a set, and takes an address's set from its bits 5 to 13
 OCACHE_LINES, OCACHE_LINE = 512, 32
+# the address bit that distinguishes the SH-4's P1 cached view (0x8c) from
+# its P0 cached view (0x0c) without folding P2 uncached addresses (0xac)
+VIEW_BIT = 0x80000000
 # a word of a kernel's pool that holds an address in a data row's section
 # or the last data names the lines of the POOL_REACH bytes from that
 # address, within the object there, or the address's line alone where the
@@ -1319,21 +1322,26 @@ def pools(image, passed):
         span = placed[(piece.path, piece.input)]
         lines, wanted = pool.setdefault(piece.group, {}), named.setdefault(piece.group, {})
         held = words[bisect_left(words, span.address):bisect_left(words, span.address + span.size)]
-        for at in [*pool_targets(text, span.address, span.address + span.size), *held]:
+        for at in [*pool_targets(text, span.address, span.address + span.size, held), *held]:
             lines.setdefault(at // OCACHE_LINE, at)
         for at in held:
             address = word(at)
+            physical = address & ~VIEW_BIT
             row = next((index for index, each in enumerate(rows)
-                        if each and each.address <= address < each.address + each.size), None)
+                        if each and (each.address & ~VIEW_BIT) <= physical < (each.address & ~VIEW_BIT) + each.size),
+                       None)
             if row is None:
                 continue
-            section = next(each for each in data if each.address <= address < each.address + each.size)
-            index = nearest(section, address)
+            section = next(each for each in data
+                           if (each.address & ~VIEW_BIT) <= physical < (each.address & ~VIEW_BIT) + each.size)
+            in_section = section.address + (physical - (section.address & ~VIEW_BIT))
+            index = nearest(section, in_section)
             opens = starts[section.index][index]
             follows = starts[section.index][index + 1:index + 2] or [section.address + section.size]
             closes = opens + sizes[section.index][opens] if sizes[section.index][opens] else follows[0]
-            stop = address + 1 if closes - opens > POOL_OBJECT else max(min(address + POOL_REACH, closes), address + 1)
-            for line in range(address // OCACHE_LINE, (stop - 1) // OCACHE_LINE + 1):
+            stop = (in_section + 1 if closes - opens > POOL_OBJECT
+                    else max(min(in_section + POOL_REACH, closes), in_section + 1))
+            for line in range(in_section // OCACHE_LINE, (stop - 1) // OCACHE_LINE + 1):
                 wanted.setdefault(line, (names[section.index][opens], at, row))
     return pool, named, function
 
@@ -1401,7 +1409,19 @@ def fit(image, passed):
         for line, (_, _, row) in wanted.items():
             lines.setdefault(row, []).append((line, other))
     pads, moved, kinds = {}, {}, [output(piece.input) for piece in image.data]
+    # Data rows whose input section aligns to the full operand cache (>= 16 KB)
+    # have fixed cache sets regardless of any line padding ahead of them.
+    aligns = {}
+    for row, piece in enumerate(image.data):
+        if Path(piece.path).is_file():
+            for _, obj in elf.opened(piece.path):
+                for section in obj.sections:
+                    if section.name == piece.input:
+                        aligns[row] = max(aligns.get(row, 0), section.align)
     for row, into in enumerate([*kinds, '.data']):
+        if aligns.get(row, 0) >= OCACHE_LINES * OCACHE_LINE:
+            moved[into] = 0
+            continue
         ahead = 0 if row == len(kinds) and into in kinds and into in image.starts else moved.get(into, 0)
         pad = next((pad for pad in range(OCACHE_LINES)
                     if not any((line + ahead + pad) % OCACHE_LINES in bars[other]
@@ -1412,26 +1432,58 @@ def fit(image, passed):
     return pads
 
 
-def pool_targets(text, start, end):
+def _mova_loads_r0(text, after, end, known):
+    """Whether instructions immediately following MOVA @(disp,PC),R0 perform a
+    memory load through R0 (such as FMOV.S @R0,FRn or MOV.{B,W,L} @R0/@(R0,Rm))
+    before overwriting R0 or returning."""
+    for pc in range(after, min(after + 8, end), 2):
+        if pc in known:
+            break
+        op = int.from_bytes(text.data[pc - text.address:pc - text.address + 2], 'little')
+        if (op & 0xF0FF) in (0xF008, 0xF009, 0x6000, 0x6001, 0x6002, 0x6004, 0x6005, 0x6006):
+            return True
+        if (op & 0xF00F) in (0xF006, 0x000C, 0x000D, 0x000E):
+            return True
+        if (op & 0xFFF0) in (0x8400, 0x8500) or (op & 0xF0F0) == 0x5000:
+            return True
+        if op == 0x000B or (op >> 12) in (0xA, 0xB, 0xE):
+            # RTS, BRA, BSR, or MOV #imm,R0
+            if (op >> 8) == 0xE0 or op == 0x000B or (op >> 12) in (0xA, 0xB):
+                break
+        if (op >> 8) in (0x90, 0xD0, 0xC7):
+            # MOV.W/MOV.L/MOVA writing R0
+            break
+    return False
+
+
+def pool_targets(text, start, end, words=()):
     """The address of each load target of the code from start to end in
     text, the .text of a pass, once each, in order. A target is the address
-    a MOV.W @(disp,PC), MOV.L @(disp,PC) or MOVA @(disp,PC),R0 there loads
-    or takes, where it lies before end. The decode runs from start, a half
-    word at a time, and skips each half word of a target it has found, since
-    a pool follows the code that loads it."""
-    targets, known = set(), set()
+    a MOV.W @(disp,PC) or MOV.L @(disp,PC) there loads, where it lies
+    before end. MOVA @(disp,PC),R0 marks its target as data to skip during
+    decoding, and reports it as a load target when followed by a load through
+    R0 (such as FMOV.S @R0,FRn). The decode runs from start, a half word at a
+    time, skipping every half word of words (R_SH_DIR32 relocation offsets)
+    and of each target it has found, since a pool follows the code that loads
+    it."""
+    targets = set()
+    known = {half for at in words for half in range(at, at + 4, 2)}
     for at in range(start, end, 2):
         if at in known:
             continue
         code = int.from_bytes(text.data[at - text.address:at - text.address + 2], 'little')
         if code >> 12 == MOV_W:
-            target, width = at + 4 + (code & 0xFF) * 2, 2
-        elif code >> 12 == MOV_L or code >> 8 == MOVA:
+            target, width, load = at + 4 + (code & 0xFF) * 2, 2, True
+        elif code >> 12 == MOV_L:
+            target, width, load = (at & ~3) + 4 + (code & 0xFF) * 4, 4, True
+        elif code >> 8 == MOVA:
             target, width = (at & ~3) + 4 + (code & 0xFF) * 4, 4
+            load = _mova_loads_r0(text, at + 2, end, known)
         else:
             continue
         if target < end:
-            targets.add(target)
+            if load:
+                targets.add(target)
             known.update(range(target, target + width, 2))
     return sorted(targets)
 

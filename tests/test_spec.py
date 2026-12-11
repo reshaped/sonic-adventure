@@ -1038,5 +1038,40 @@ class Reviewed(unittest.TestCase):
                     self.assertTrue(spec.contract_holds(terms, image, row))
 
 
+class Clones(unittest.TestCase):
+    """gcclink.sections_of() and spec.kernel() IPA-clone resolution without a toolchain."""
+
+    def test_resolves_ipa_cloned_static_functions_and_prefers_exact_matches(self):
+        # Exact definition wins even if a .part.0 split also exists; otherwise .isra.0, .constprop.0, .part.0 and
+        # chained clone suffixes match unambiguously in code sections; static locals (_var.0) and ambiguous multi-clone
+        # functions do not match as a single section.
+        sections = [
+            elf.Section(0, '', 0, 0, 0, 0, 0, b''),
+            elf.Section(1, '.text.exact', 1, elf.ALLOC, 0, 16, 4, b'\0' * 16),
+            elf.Section(2, '.text.exact.part.0', 1, elf.ALLOC, 0, 16, 4, b'\0' * 16),
+            elf.Section(3, '.text.sra_fn.isra.0', 1, elf.ALLOC, 0, 16, 4, b'\0' * 16),
+            elf.Section(4, '.text.cp_fn.constprop.0.isra.0', 1, elf.ALLOC, 0, 16, 4, b'\0' * 16),
+            elf.Section(5, '.text.ambig.constprop.0', 1, elf.ALLOC, 0, 16, 4, b'\0' * 16),
+            elf.Section(6, '.text.ambig.constprop.1', 1, elf.ALLOC, 0, 16, 4, b'\0' * 16),
+            elf.Section(7, '.bss.local_var.0', elf.NOBITS, elf.ALLOC, 0, 4, 4, b''),
+        ]
+        symbols = [
+            elf.Symbol('_exact', 0, 16, 1, gcclink.FUNCTION, elf.LOCAL),
+            elf.Symbol('_exact.part.0', 0, 16, 2, gcclink.FUNCTION, elf.LOCAL),
+            elf.Symbol('_sra_fn.isra.0', 0, 16, 3, gcclink.FUNCTION, elf.LOCAL),
+            elf.Symbol('_cp_fn.constprop.0.isra.0', 0, 16, 4, gcclink.FUNCTION, elf.LOCAL),
+            elf.Symbol('_ambig.constprop.0', 0, 16, 5, gcclink.FUNCTION, elf.LOCAL),
+            elf.Symbol('_ambig.constprop.1', 0, 16, 6, gcclink.FUNCTION, elf.LOCAL),
+            elf.Symbol('_local_var.0', 0, 4, 7, elf.OBJECT_SYMBOL, elf.LOCAL),
+        ]
+        found = elf.Elf('foo.o', sections, symbols, {})
+        self.assertEqual(gcclink.sections_of(found, 'exact'), {'.text.exact'})
+        self.assertEqual(gcclink.sections_of(found, 'sra_fn'), {'.text.sra_fn.isra.0'})
+        self.assertEqual(gcclink.sections_of(found, 'cp_fn'), {'.text.cp_fn.constprop.0.isra.0'})
+        self.assertEqual(gcclink.sections_of(found, 'ambig'), {'.text.ambig.constprop.0', '.text.ambig.constprop.1'})
+        self.assertEqual(gcclink.sections_of(found, 'local_var'), set())
+        self.assertEqual(gcclink.sections_of(found, 'sra_fn', data=True), set())
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -176,7 +176,7 @@ import elf
 import gcclink
 import ld
 from config import gcc_object
-from images import CONFIG
+from images import CONFIG, home
 from tables import hexa
 from tool import content, fail, publish, remove, stoppable
 
@@ -294,9 +294,10 @@ def weights(frames):
 
 
 def line_of(address):
-    """The line of the instruction cache address lies on, in either view
-    of RAM."""
-    return (address & (gcclink.RAM - 1)) // ld.ICACHE_LINE
+    """The physical line of the instruction cache address lies on, folding
+    only the P0/P1 cached view bit (0x80000000) so RAM and BIOS ROM never
+    alias onto one physical line."""
+    return (address & ~ld.VIEW_BIT) // ld.ICACHE_LINE
 
 
 def pairs(heats):
@@ -510,7 +511,8 @@ def search(start, sections, stays, stood, shuffles=SHUFFLES):
         return found
 
     def moved(found):
-        # found once no move of one section costs less, with its cost
+        # found once no move of one section or swap of two equal-size
+        # sections costs less, with its cost
         best, moving = cost(found), True
         while moving:
             moving = False
@@ -524,6 +526,19 @@ def search(start, sections, stays, stood, shuffles=SHUFFLES):
                     costs_now = cost(trial)
                     if costs_now < best:
                         best, found, place, moving = costs_now, trial, other, True
+            for i in range(len(found)):
+                a = found[i]
+                size_a, align_a = sections[a].size, sections[a].align
+                for j in range(i + 1, len(found)):
+                    b = found[j]
+                    if sections[b].size != size_a or sections[b].align != align_a:
+                        continue
+                    trial = list(found)
+                    trial[i], trial[j] = b, a
+                    costs_now = cost(trial)
+                    if costs_now < best:
+                        best, found, moving = costs_now, trial, True
+                        a = b
         return found, best
 
     before = cost(stood)
@@ -641,12 +656,9 @@ def warm_lines(path, spec, image, objects):
              'another table')
     for index, piece in zip(at, image.warm):
         named, found = lines[index].split('#')[0].split()[1:], objects[piece.path]
-        allocated = elf.allocated_sections(found)
         # the sections of PATH that define FUNCTION, as tools/spec.py's kernel() finds a row's
         if (len(named) != 2 or str(gcc_object(named[0], image.name)) != piece.path
-                or {allocated[symbol.section].name for symbol in found.symbols
-                    if symbol.name == f'_{named[1]}' and elf.names_definition(symbol)
-                    and symbol.section in allocated} != {piece.input}):
+                or gcclink.sections_of(found, named[1]) != {piece.input}):
             fail(f"{path}:{index + 1}: not the warm row {spec} gives its image there, of {piece.path}'s "
                  f'{piece.input}; the spec is of another table')
     return lines, at
@@ -709,7 +721,7 @@ def reorder(spec, images, image, out, whole=False, pack=False):
     that outgrew its place fails no link. It reads of the pass only .text's
     start, the kernel rows' sections' places and each row's section's
     size, which are alike with the link-time compile and without it."""
-    table, path = CONFIG / image.name / 'kernel.txt', CONFIG / image.name / 'heat.txt'
+    table, path = home(image.name) / 'kernel.txt', home(image.name) / 'heat.txt'
     # each warm row's object, by its PATH: the table's rows are held to them, and each section is aligned as its own
     # says
     objects = {}

@@ -502,9 +502,15 @@ def uses_in(source, names, numbers, compiler):
     # the places that name each static table or function, by its name. A place is keyed as in staged, or is
     # (None, None) for file scope
     sites = {word: [(None, None)] for word, _ in mentions(rest, statics)}
-    # the tables whose rows have no index
+    # the tables whose rows have no index; a macro whose body is a braced row
+    # (as STAGE_SCRIPTS(...) in a 2D stage table) supplies the row's braces
+    braced = {}
+    for _, name, macro in macro_directives(code(source, compiler=compiler)):
+        braced[name] = (macro is not None and len(macro[1]) >= 2 and macro[1][0] == '{' and macro[1][-1] == '}')
+    braced = {name for name, ok in braced.items() if ok}
     unindexed = {name for name, (extents, rows) in tables.items() for row in rows
-                 if row and (row[0][0] in ('[', '.') or len(extents) > 1 and row[0][0][0] not in '{"')}
+                 if row and (row[0][0] in ('[', '.') or len(extents) > 1 and row[0][0][0] not in '{"'
+                             and row[0][0] not in braced)}
     for name, (extents, rows) in tables.items():
         for index, row in enumerate(rows):
             words = {word for word, _ in row}

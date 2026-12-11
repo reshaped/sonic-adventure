@@ -1689,9 +1689,9 @@ class Region(unittest.TestCase):
             self.assertEqual(written(root), set())
 
     def test_builds_the_ports_for_japan_alone(self):
-        # config/'s own tables, the ports', hold Japan's addresses
+        # the PC and native engine ports read Japan's disc and addresses
         with checkout({**PINNED, **SEARCHED, **LATER_REGION}) as root:
-            for goal in ('dc', 'dc-check', 'pc', 'native', 'build/dc/src/main.o'):
+            for goal in ('pc', 'native'):
                 with self.subTest(goal):
                     status, output = make(root, '-n', goal, 'REGION=xx')
                     self.assertNotEqual(status, 0, output)

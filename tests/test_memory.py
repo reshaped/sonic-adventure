@@ -771,7 +771,7 @@ class Tree(unittest.TestCase):
                                                                        '        return;\n'),
                  "7: loader_read_stage_files writes dest outside its switch's cases, which the memory contract doesn't "
                  'read'),
-                (read, read + '    tail:\n        dest = CAMERA_AREA_0;\n        loader_read_camera("0100", dest);\n',
+                (read, read + '    tail:\n        dest = other;\n        loader_read_camera("0100", dest);\n',
                  '14: loader_read_stage_files writes dest past a label, which a goto can reach from a case whose areas '
                  "the memory contract doesn't give the write"),
                 (returning, returning.replace('        return;\n', '        if (x)\n            goto tail;\n'

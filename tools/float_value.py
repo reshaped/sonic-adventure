@@ -55,8 +55,8 @@ Format = namedtuple('Format', 'bits lowest highest nearest')
 # well as one it reads or computes
 FLOAT = Format(24, -126, 127, False)
 # whether each release rounds a binary64 value to the nearest, as probes of
-# each show: R10 does, where R26 and R32 truncate it
-WIDE = {'r10': True, 'r26': False, 'r32': False}
+# each show: R10 does, where R26, R32 and V51R03 truncate it
+WIDE = {'r10': True, 'r26': False, 'r32': False, 'v51r03': False}
 # C's floating types, by rank, and the suffix of each one's constants
 TYPES = {'float': 'F', 'double': '', 'long double': 'L'}
 # GCC's format for each type, under -m4-single-only

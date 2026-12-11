@@ -23,7 +23,6 @@ src/hud/hud.c             cart_draw_time                   minicart    the cart'
 src/hud/hud.c             mission_check_cart               minicart    the cart's time, for its missions: mission_check checks them in its STAGE_CART case, and score_mission passes it the current stage
 src/hud/hud.c             score_cart_step                  minicart    the end of the cart's score screen, which score_step runs for STAGE_CART's acts alone
 src/hud/hud.c             score_mole_step                  stg00       the end of the Hedgehog Hammer's score screen, which score_step runs for STAGE_PRACTICE's act 0 alone
-src/main.c                main                             loader      LOADER.BIN's START_SYS, where main reads the file whole, and its jump_to_init, which main then calls
 src/object/iron_ball.c    iron_ball_jg_init                stg03       the jg's reflection in Twinkle Park's mirrors, which iron_ball_jg_init makes only where stage_get_stage_act() is STAGE_TWINKLE_MIRRORS, STAGE_TWINKLE's act 2, and loader_read_stage_files reads STG03 for STAGE_TWINKLE
 src/object/item_box.c     item_box_step                    stg03       the box's reflection in Twinkle Park's mirrors, which item_box_step makes in ITEM_BOX_INIT only where stage_get_stage_act() is STAGE_TWINKLE_MIRRORS, STAGE_TWINKLE's act 2, and loader_read_stage_files reads STG03 for STAGE_TWINKLE
 src/object/level_item.c   level_item_models[0]             adv00       Station Square's crystal ring. ADV00 defines the model, and each of the area's three stages reads ADV00

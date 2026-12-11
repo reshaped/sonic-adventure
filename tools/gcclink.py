@@ -253,6 +253,30 @@ def code(name):
             or (SECTION.fullmatch(name) is not None and name[0] == 'P'))
 
 
+# suffixes GCC appends to a static function's symbol when IPA-SRA, IPA-CP or
+# partial inlining clones it
+CLONE = re.compile(r'(?:\.(?:isra|constprop|part)\.\d+)+')
+
+
+def sections_of(found, name, *, data=False):
+    """The allocated sections of found, an Elf, that define the C symbol name.
+    Where data is set, only non-code sections count. Otherwise, where no exact
+    definition of _name exists, GCC IPA-clone definitions such as _name.isra.0,
+    _name.constprop.0 or _name.part.0 in code sections match."""
+    allocated = elf.allocated_sections(found)
+    exact = {allocated[symbol.section].name for symbol in found.symbols
+             if symbol.name == f'_{name}' and elf.names_definition(symbol) and symbol.section in allocated}
+    if data:
+        return {section for section in exact if not code(section)}
+    if exact:
+        return exact
+    prefix = f'_{name}'
+    return {allocated[symbol.section].name for symbol in found.symbols
+            if symbol.name.startswith(prefix) and CLONE.fullmatch(symbol.name[len(prefix):])
+            and elf.names_definition(symbol) and symbol.section in allocated
+            and code(allocated[symbol.section].name)}
+
+
 def boundary(name):
     """Whether name, a C name, is a boundary of the link: image_start,
     image_end or a run's bound."""

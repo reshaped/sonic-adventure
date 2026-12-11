@@ -1066,12 +1066,13 @@ class Link(Fixture):
                      pads={})
 
     def test_a_pool_s_targets_are_its_loads_but_of_a_word_it_found_already_or_past_its_section(self):
-        # MOV.W at 0 loads 0x20, MOVA at 2 takes 0x40 and MOV.L at 4 loads 0x60, whose word decodes as a MOV.L of 0x68.
-        # MOV.L at 6 loads past the section
-        code = struct.pack('<6H', 0x910E, 0xC70F, 0xD216, 0xD3FF, 0x000B, 0x0009).ljust(0x60, b'\0')
+        # MOV.W at 0 loads 0x20, MOVA at 2 takes 0x40 (no O-cache load, but skips decoding its target word), and MOV.L
+        # at 4 loads 0x60, whose word decodes as a MOV.L of 0x68. MOV.L at 6 loads past the section
+        code = struct.pack('<6H', 0x910E, 0xC70F, 0xD216, 0xD3FF, 0x000B, 0x0009).ljust(0x40, b'\0')
+        code = (code + struct.pack('<H', 0xD001)).ljust(0x60, b'\0')
         code = (code + struct.pack('<H', 0xD001)).ljust(0x80, b'\0')
         text = elf.Section(1, '.text', 1, elf.ALLOC, 0x0C900000, 0x80, 4, code)
-        self.assertEqual(ld.pool_targets(text, 0x0C900000, 0x0C900080), [0x0C900020, 0x0C900040, 0x0C900060])
+        self.assertEqual(ld.pool_targets(text, 0x0C900000, 0x0C900080), [0x0C900020, 0x0C900060])
 
     def test_lays_each_kernel_in_its_window_so_code_that_grows_within_it_moves_nothing_after(self):
         # draw and sweep take two lines each, from ova's origin. small.o's 8 bytes and large.o's 40 leave step where it
@@ -2485,6 +2486,73 @@ class Starts(Fixture):
         layout = ld.script_text(images['ova'], roots['ova'], self.out / 'ova/lto/provisional.ld', 'link-time', {})
         self.assertEqual((whole.count('ALIGN(0x4000)'), layout.count('ALIGN(0x4000)')), (0, 3))
         self.assertEqual(whole.split('  .rodata :')[0], layout.split('  .rodata :')[0])
+
+
+class Pools(unittest.TestCase):
+    """pool_targets() and pools() unit checks that need no sh-elf toolchain."""
+
+    def test_pool_targets_skips_relocated_words_and_does_not_treat_mova_as_a_data_load(self):
+        # MOV.W at 0 loads 0x20; MOVA at 2 takes 0x40 (ALU effective-address op, not an O-cache load, whose word holds
+        # a MOV.L-shaped halfword 0xD001 that must be skipped); relocated R_SH_DIR32 pointer word at 0x10 holds low
+        # halfword 0xD004 (looks like MOV.L @(16,PC),R0 -> 0x24) and high halfword 0x9002 (looks like MOV.W -> 0x1A),
+        # neither of which may be decoded as an instruction; MOV.L at 4 loads 0x60.
+        buf = bytearray(0x80)
+        struct.pack_into('<6H', buf, 0x00, 0x910E, 0xC70F, 0xD216, 0xD3FF, 0x000B, 0x0009)
+        struct.pack_into('<I', buf, 0x10, 0x9002D004)
+        struct.pack_into('<H', buf, 0x40, 0xD001)
+        struct.pack_into('<H', buf, 0x60, 0xD001)
+        base = 0x8C010000
+        text = elf.Section(1, '.text', 1, elf.ALLOC, base, len(buf), 4, bytes(buf))
+        # Without seeding relocated words, 0x10's fake MOV.L/MOV.W halfwords would falsely invent targets
+        self.assertEqual(ld.pool_targets(text, base, base + len(buf), words=[base + 0x10]),
+                         [base + 0x20, base + 0x60])
+
+    def test_pool_targets_reports_mova_followed_by_fmov_load(self):
+        # MOVA @(disp,PC),R0 at 0 targeting 0x20 followed by FMOV.S @R0,FR0 (0xF008) loads the float literal through
+        # the operand cache and must be reported, unlike a bare MOVA (0xC70E at 4 -> 0x40 followed by RTS/NOP).
+        buf = bytearray(0x60)
+        struct.pack_into('<5H', buf, 0x00, 0xC707, 0xF008, 0xC70E, 0x000B, 0x0009)
+        struct.pack_into('<H', buf, 0x20, 0xD001)
+        struct.pack_into('<H', buf, 0x40, 0xD001)
+        base = 0x8C010000
+        text = elf.Section(1, '.text', 1, elf.ALLOC, base, len(buf), 4, bytes(buf))
+        self.assertEqual(ld.pool_targets(text, base, base + len(buf)), [base + 0x20])
+
+    def test_pools_matches_p0_and_p1_cached_view_pointers_and_ignores_p2_uncached(self):
+        # Test both directions:
+        # 1) P1 (0x8c) image whose pool word holds a P0 (0x0c) pointer into a .bss data row
+        # 2) P0 (0x0c) image whose pool word holds a P1 (0x8c) pointer into a .data data row
+        # Plus a P2 uncached pointer (0xac) pointing at a second cache line (_other) that must NOT match.
+        cases = [
+            ('p0 pointer into p1 bss', 0x8C010000, 0x8C020000, 0x0C020000, 0xAC020020, '.bss'),
+            ('p1 pointer into p0 data', 0x0C900000, 0x0C904000, 0x8C904000, 0xAC904020, '.data'),
+        ]
+        for label, text_base, data_base, ptr_word, p2_word, sec_name in cases:
+            with self.subTest(label):
+                # 0x00: NOP, NOP, RTS, NOP; 0x08: ptr_word (DIR32); 0x0C: p2_word (DIR32)
+                code = struct.pack('<4H2I', 0x0009, 0x0009, 0x000B, 0x0009, ptr_word, p2_word)
+                text = elf.Section(1, '.text', 1, elf.ALLOC, text_base, len(code), 4, code)
+                kind = elf.NOBITS if sec_name == '.bss' else 1
+                data_sec = elf.Section(2, sec_name, kind, elf.ALLOC, data_base, 64, 4, b'' if kind == elf.NOBITS else b'\0' * 64)
+                symbols = [
+                    elf.Symbol('_kfn', text_base, len(code), 1, gcclink.FUNCTION, elf.GLOBAL),
+                    elf.Symbol('_datum', data_base, 16, 2, elf.OBJECT_SYMBOL, elf.GLOBAL),
+                    elf.Symbol('_other', data_base + 32, 16, 2, elf.OBJECT_SYMBOL, elf.GLOBAL),
+                ]
+                relocs = {1: [elf.Relocation(text_base + 8, 1, elf.DIR32, 0),
+                              elf.Relocation(text_base + 12, 1, elf.DIR32, 0)]}
+                found = elf.Elf('test.elf', [elf.Section(0, '', 0, 0, 0, 0, 0, b''), text, data_sec], symbols, relocs)
+                placements = [
+                    gcclink.Placed('.text', 'k.o', '.text.kfn', text_base, len(code)),
+                    gcclink.Placed(sec_name, 'd.o', f'{sec_name}.datum', data_base, 64),
+                ]
+                passed = gcclink.Linked(found, placements)
+                image = gcclink.Image('img', text_base, 0x100000, None, ['k.o', 'd.o'], {}, {}, {}, [], [],
+                                      [gcclink.Piece('draw', 'k.o', '.text.kfn')], [], [], [],
+                                      [gcclink.Piece('data', 'd.o', f'{sec_name}.datum')], [], [], [], [], [], None, ())
+                pool, named, _ = ld.pools(image, passed)
+                self.assertEqual(pool['draw'], {text_base // ld.OCACHE_LINE: text_base + 8})
+                self.assertEqual(named['draw'], {data_base // ld.OCACHE_LINE: ('datum', text_base + 8, 0)})
 
 
 if __name__ == '__main__':

@@ -49,7 +49,7 @@ Most of the remaining assembly is handwritten, not compiled from C. Compiler ana
 
 ## Regions
 
-The default release is Japan (`REGION=jp`). Pass `REGION=us` for US 1.005 or `REGION=eu` for Europe 1.003 to any matching build (`make`, `make check`, `make progress`, `make offsets`, `make accept`) or `make lint` command. All three releases compile from the same source tree, using per-region tables under `config/<region>/` and `offsets/<region>/` ([Regions](TOOLCHAIN.md#regions)). `build/` and `orig/` hold one region at a time. `make clean` removes `build/` and preserves `orig/`; because extraction copies missing files only, switching releases also requires replacing the extracted files and `.gdi`/tracks in `orig/`, or using a separate checkout. `make relink`, `make shift`, and the Dreamcast and PC ports currently build and verify the Japanese release (`REGION=jp`) alone.
+The default release is Japan (`REGION=jp`). For US 1.005 or Europe 1.003, add `REGION=us` or `REGION=eu` to each invocation of `make`, `make check`, `make progress`, `make offsets`, `make accept`, `make lint`, `make dc`, `make dc-disc` or `make dc-check`. All three releases compile from the same source tree, using per-region tables under `config/<region>/` and `offsets/<region>/` ([Regions](TOOLCHAIN.md#regions)). `build/` and `orig/` hold one region at a time. To switch releases in one checkout, run `make clean`. It removes `build/` but leaves `orig/` alone. For a build that needs the disc, start with only the new release's inputs in `orig/`: extraction won't replace files already there. A separate checkout works too. `make relink`, `make shift` and the PC port currently support only the Japanese release (`REGION=jp`).
 
 <details>
 <summary>US 1.005</summary>
@@ -103,27 +103,29 @@ Most of the remaining assembly is handwritten, not compiled from C. Compiler ana
 
 The matching build and PC game run on x86-64 Linux. The matching build is tested there with GNU make 4.3 and Python 3.8. macOS supports `make dc`, `make dc-disc`, `make dc-check`, `make test`, `make lint` and `make format`, tested on Apple silicon with macOS 26.6, GNU make 4.4.1 and Xcode's Python 3.9.6. The Dreamcast port reads disc data at offsets that the matching build records and checks on Linux ([Stub and full builds](TOOLCHAIN.md#stub-and-full-builds)).
 
-On macOS, install Xcode's command-line tools and GNU make. Apple's `make` is 3.81; Homebrew installs GNU make as `gmake`. Use `gmake` for the macOS goals listed above, from a native terminal rather than under Rosetta 2:
+On macOS, install Xcode's command-line tools. Apple's `make` is 3.81; install a newer GNU make with Homebrew:
 
 ```sh
 brew install make
 ```
 
+Homebrew installs it as `gmake`. Run the macOS goals listed above with `gmake` from a native terminal, not under Rosetta 2.
+
 The builds need a C compiler (`cc` by default, or set `CC`), `sha256sum` and `cmp`. The matching build also needs `timeout`; its first run downloads wibo and the releases of Hitachi's SHC that the region's build uses. The Dreamcast port builds its GCC toolchain on first use and needs `c++`. Downloads need `curl` and `tar`, with `gzip` or `xz` where `tar` uses them. The first `make lint` or `make format` installs pinned clang-format and clang-tidy wheels into a Python venv, requiring `curl`, Python's `ensurepip` (`python3-venv` on Debian and Ubuntu) and pip 20.3 or later. The wheels support x86-64 Linux and macOS. Downloads are checked against [`tools/SHA256SUMS`](tools/SHA256SUMS) before installation.
 
-Bring your own disc: Japanese 1.007 (`HDR-0001`), US 1.005 (`MK-51000`) or European 1.003 (`MK-51000-50`). None of the disc's files are in this repository. Put your disc's `.gdi` and tracks in `orig/`, or extract its files there with their original paths (`1ST_READ.BIN`, `LOADER.BIN` on Japan, and `SONICADV/` on Japan/US or `SONICAD/` on Europe). Then:
+Bring your own disc: Japanese 1.007 (`HDR-0001`), US 1.005 (`MK-51000`) or European 1.003 (`MK-51000-50`). None of the disc's files are in this repository. Put your disc's `.gdi` and tracks in `orig/`, or extract its files there with their original paths. All three releases need `1ST_READ.BIN`. Japan also needs `LOADER.BIN`. The directory is `SONICADV/` for Japan and the US, `SONICAD/` for Europe. Then:
 
 ```sh
 make              # rebuild every binary and check it against your disc (add REGION=us or REGION=eu)
 make check        # check the linked sources without the disc
-make dc           # build the port with GCC, in build/dc/ (Japan)
-make dc-disc      # build a disc of the port, in build/dc/disc/ (Japan)
-make dc-check     # build the disc-independent port objects and record hashes (Japan)
+make dc           # build the port with GCC, in build/dc/ (add REGION=us or REGION=eu)
+make dc-disc      # build a disc of the port, in build/dc/disc/ (add REGION=us or REGION=eu)
+make dc-check     # build the disc-independent port objects and record hashes (add REGION=us or REGION=eu)
 make pc           # build the PC game from your disc, in build/engine/ (Japan)
 make play         # play the PC game in a window, from Emerald Coast's start (Japan)
 ```
 
-`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. Before using any file from `orig/`, `make` checks it against [`config/<region>/SHA256SUMS`](TOOLCHAIN.md#hashes) (and tells you which `REGION` to pass if a file belongs to another supported disc). This is a matching build, so an edit that changes a byte of output fails it.
+`make` compiles every binary's code, reads the data its sources declare from your disc, and checks each binary it rebuilds against the original, PRS compression and all. They land under `build/`, at the disc's own paths. `make` checks each extracted game file it uses against [`config/<region>/SHA256SUMS`](TOOLCHAIN.md#hashes). If the file matches another supported release instead, `make` tells you which `REGION` to pass. This is a matching build, so an edit that changes a byte of output fails it.
 
 `make check` doesn't need the disc. It compiles the sources it can check without the disc, using placeholders for imported data where needed, and checks each linked source against its recorded hash. It doesn't build a complete binary. [Checks](CONTRIBUTING.md#checks) says what each goal shows, and `make help` lists them all.
 
@@ -133,7 +135,7 @@ make play         # play the PC game in a window, from Emerald Coast's start (Ja
 
 `make pc` builds the game from your disc, and `make play` runs it in a window. The engine's build goals need Python 3.9 or later; a window needs SDL3 and Vulkan. [Checks](CONTRIBUTING.md#checks) lists the other host requirements, and [Build goals](ENGINE.md#build-goals) lists the engine's commands.
 
-Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run `make` again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32`, `V51R03` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
+Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run the same command again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32`, `V51R03` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
 
 ## The port's features
 
