@@ -11,6 +11,11 @@
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/util.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 /* a sweep tests a player's shape at points this far apart, from where the
  * player was a step before to where it is now */
@@ -1067,11 +1072,74 @@ int collision_get_hit_player(struct task_work *work)
     return -1;
 }
 
+#ifdef NONMATCHING
+/* faster: early-return work->pos when shape->center is zero, and on Dreamcast
+ * rotate non-zero centers in registers via shz_vec3_rotate_yzx_u16 /
+ * shz_vec3_rotate_zxy_u16 without XMTRX push/pop */
+ALWAYS_INLINE void shape_center_fast(struct task_work *work,
+                                     struct collision_shape *shape,
+                                     NJS_POINT3 *pos)
+{
+    if (shape->flags & SHAPE_IN_WORLD) {
+        *pos = shape->center;
+        return;
+    }
+    if (shape->center.x == 0.0F && shape->center.y == 0.0F &&
+        shape->center.z == 0.0F) {
+        *pos = work->pos;
+        return;
+    }
+#ifdef DREAMCAST
+    {
+        shz_vec3_t center = zam_load_vec3(&shape->center);
+
+        if (!(shape->flags & SHAPE_UNTURNED) &&
+            (work->ang.x | work->ang.y | work->ang.z) != 0) {
+            if (shape->flags & SHAPE_TURN_YZX) {
+                center = shz_vec3_rotate_yzx_u16(center, (uint16_t)work->ang.y,
+                                                 (uint16_t)work->ang.z,
+                                                 (uint16_t)work->ang.x);
+            } else {
+                center = shz_vec3_rotate_zxy_u16(center, (uint16_t)work->ang.z,
+                                                 (uint16_t)work->ang.x,
+                                                 (uint16_t)work->ang.y);
+            }
+        }
+        zam_store_vec3(pos, shz_vec3_add(zam_load_vec3(&work->pos), center));
+    }
+#else
+    if (shape->flags & SHAPE_UNTURNED) {
+        pos->x = work->pos.x + shape->center.x;
+        pos->y = work->pos.y + shape->center.y;
+        pos->z = work->pos.z + shape->center.z;
+    } else {
+        njPushMatrix(&_unit_matrix_);
+        njTranslateV(NULL, &work->pos);
+        if (shape->flags & SHAPE_TURN_YZX) {
+            TURN(njRotateY, work->ang.y);
+            TURN(njRotateZ, work->ang.z);
+            TURN(njRotateX, work->ang.x);
+        } else {
+            TURN(njRotateZ, work->ang.z);
+            TURN(njRotateX, work->ang.x);
+            TURN(njRotateY, work->ang.y);
+        }
+        njCalcPoint(NULL, &shape->center, pos);
+        njPopMatrix(1);
+    }
+#endif
+}
+#endif
+
 /* the shape's center taken as it is, or turned with the task, or offset
  * from the task's position unturned */
 void collision_get_shape_center(struct task_work *work,
                                 struct collision_shape *shape, NJS_POINT3 *pos)
 {
+#ifdef NONMATCHING
+    /* faster: share shape_center_fast (zero-center shortcut + register turn) */
+    shape_center_fast(work, shape, pos);
+#else
     if (shape->flags & SHAPE_IN_WORLD) {
         VECTOR_COPY(pos, &shape->center);
     } else if (!(shape->flags & SHAPE_UNTURNED)) {
@@ -1113,6 +1181,7 @@ void collision_get_shape_center(struct task_work *work,
         *--part = y;
         *--part = x;
     }
+#endif
 }
 
 /* a copy of collision_get_shape_center, which the cylinder and capsule
@@ -1120,6 +1189,10 @@ void collision_get_shape_center(struct task_work *work,
 static void shape_get_center(struct task_work *work,
                              struct collision_shape *shape, NJS_POINT3 *pos)
 {
+#ifdef NONMATCHING
+    /* faster: share shape_center_fast (zero-center shortcut + register turn) */
+    shape_center_fast(work, shape, pos);
+#else
     if (shape->flags & SHAPE_IN_WORLD) {
         VECTOR_COPY(pos, &shape->center);
     } else if (!(shape->flags & SHAPE_UNTURNED)) {
@@ -1161,6 +1234,7 @@ static void shape_get_center(struct task_work *work,
         *--part = y;
         *--part = x;
     }
+#endif
 }
 
 /* the center of a rectangle, a wall or a bound, as
@@ -1169,6 +1243,10 @@ static void shape_get_center(struct task_work *work,
 static void shape_get_box_center(struct task_work *work,
                                  struct collision_shape *shape, NJS_POINT3 *pos)
 {
+#ifdef NONMATCHING
+    /* faster: share shape_center_fast (zero-center shortcut + register turn) */
+    shape_center_fast(work, shape, pos);
+#else
     if (shape->flags & SHAPE_IN_WORLD) {
         VECTOR_COPY(pos, &shape->center);
     } else {
@@ -1188,6 +1266,7 @@ static void shape_get_box_center(struct task_work *work,
         njCalcPoint(NULL, &shape->center, pos);
         njPopMatrix(1);
     }
+#endif
 }
 
 /* the middle of a shape that stands at its task's position */
@@ -1595,6 +1674,39 @@ static Float collide_cylinder_cylinder(struct collision_work *collision,
 static void shape_get_up(struct task_work *work, struct collision_shape *shape,
                          NJS_VECTOR *up)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: rotate (0, 1, 0) in registers with shz_vec3_rotate_yzx_u16 /
+     * shz_vec3_rotate_zxy_u16 without touching XMTRX or the matrix stack */
+    shz_vec3_t v = shz_vec3_init(0.0F, 1.0F, 0.0F);
+    Bool turn_work = !(shape->flags & (SHAPE_IN_WORLD | SHAPE_UNTURNED)) &&
+                     (work->ang.x | work->ang.y | work->ang.z) != 0;
+
+    if (shape->flags & SHAPE_TURN_YZX) {
+        if ((shape->ang.x | shape->ang.y | shape->ang.z) != 0) {
+            v = shz_vec3_rotate_yzx_u16(v, (uint16_t)shape->ang.y,
+                                        (uint16_t)shape->ang.z,
+                                        (uint16_t)shape->ang.x);
+        }
+        if (turn_work) {
+            v = shz_vec3_rotate_yzx_u16(v, (uint16_t)work->ang.y,
+                                        (uint16_t)work->ang.z,
+                                        (uint16_t)work->ang.x);
+        }
+    } else {
+        if ((shape->ang.x | shape->ang.y | shape->ang.z) != 0) {
+            v = shz_vec3_rotate_zxy_u16(v, (uint16_t)shape->ang.z,
+                                        (uint16_t)shape->ang.x,
+                                        (uint16_t)shape->ang.y);
+        }
+        if (turn_work) {
+            v = shz_vec3_rotate_zxy_u16(v, (uint16_t)work->ang.z,
+                                        (uint16_t)work->ang.x,
+                                        (uint16_t)work->ang.y);
+        }
+    }
+    zam_store_vec3(up, v);
+#else
     NJS_VECTOR unit;
 
     unit.x = 0.0F;
@@ -1625,6 +1737,39 @@ static void shape_get_up(struct task_work *work, struct collision_shape *shape,
     }
     njCalcVector(NULL, &unit, up);
     njPopMatrix(1);
+#endif
+#else
+    NJS_VECTOR unit;
+
+    unit.x = 0.0F;
+    unit.y = 1.0F;
+    unit.z = 0.0F;
+    njPushMatrix(&_unit_matrix_);
+    njTranslateV(NULL, &work->pos);
+    if (shape->flags & SHAPE_TURN_YZX) {
+        if (!(shape->flags & SHAPE_IN_WORLD) &&
+            !(shape->flags & SHAPE_UNTURNED)) {
+            TURN(njRotateY, work->ang.y);
+            TURN(njRotateZ, work->ang.z);
+            TURN(njRotateX, work->ang.x);
+        }
+        TURN(njRotateY, shape->ang.y);
+        TURN(njRotateZ, shape->ang.z);
+        TURN(njRotateX, shape->ang.x);
+    } else {
+        if (!(shape->flags & SHAPE_IN_WORLD) &&
+            !(shape->flags & SHAPE_UNTURNED)) {
+            TURN(njRotateZ, work->ang.z);
+            TURN(njRotateX, work->ang.x);
+            TURN(njRotateY, work->ang.y);
+        }
+        TURN(njRotateZ, shape->ang.z);
+        TURN(njRotateX, shape->ang.x);
+        TURN(njRotateY, shape->ang.y);
+    }
+    njCalcVector(NULL, &unit, up);
+    njPopMatrix(1);
+#endif
 }
 
 /* a sphere against a cylinder2. the axis runs from the cylinder's center
@@ -2133,6 +2278,46 @@ static Bool rectangle_contains(struct collision_work *collision,
                                NJS_POINT3 *pos, struct collision_work *other,
                                NJS_POINT3 *center, Float radius)
 {
+#ifdef NONMATCHING
+    /* faster: rotate (pos - center) by -ang once in registers and test against
+     * half-extents instead of transforming 4 corners and calling polygon_normal
+     * 4 times */
+    struct task_work *work = other->owner->work;
+    struct collision_shape *rectangle = &other->shapes[other->current];
+    Float half_w = radius + rectangle->radius;
+    Float half_d = radius + rectangle->size_z;
+    Float dx = pos->x - center->x;
+    Float dz = pos->z - center->z;
+    Angle neg_ang = -(rectangle->ang.y + work->ang.y);
+    Float lx;
+    Float lz;
+
+    (void)collision;
+#ifdef DREAMCAST
+    if (neg_ang != 0) {
+        shz_sincos_t sc = zam_fsca(neg_ang);
+
+        lx = (dx * sc.cos) + (dz * sc.sin);
+        lz = (dz * sc.cos) - (dx * sc.sin);
+    } else {
+        lx = dx;
+        lz = dz;
+    }
+    return shz_fabsf(lx) < half_w && shz_fabsf(lz) < half_d;
+#else
+    if (neg_ang != 0) {
+        Float s = njSin(neg_ang);
+        Float c = njCos(neg_ang);
+
+        lx = (dx * c) + (dz * s);
+        lz = (dz * c) - (dx * s);
+    } else {
+        lx = dx;
+        lz = dz;
+    }
+    return njAbs(lx) < half_w && njAbs(lz) < half_d;
+#endif
+#else
     NJS_POINT3 corners[4];
     NJS_POINT3 turned[4];
     NJS_POINT3 point;
@@ -2169,22 +2354,12 @@ static Bool rectangle_contains(struct collision_work *collision,
     corners[3].z = radius + depth;
     njPushMatrix(&_unit_matrix_);
     TURN(njRotateY, rectangle->ang.y + work->ang.y);
-#ifdef NONMATCHING
-    zam_xmtrx_transform_points(corners, sizeof(NJS_POINT3), turned,
-                               sizeof(NJS_POINT3), 4);
-    for (i = 0; i < 4; i++) {
-        corners[i].x = center->x + turned[i].x;
-        corners[i].y = point.y;
-        corners[i].z = center->z + turned[i].z;
-    }
-#else
     for (i = 0; i < 4; i++) {
         njCalcPoint(NULL, &corners[i], &turned[i]);
         corners[i].x = center->x + turned[i].x;
         corners[i].y = point.y;
         corners[i].z = center->z + turned[i].z;
     }
-#endif
     njPopMatrix(1);
     for (i = 0; i < 4; i++) {
         polygon_normal((const char *)&point, (const char *)&corners[i],
@@ -2194,6 +2369,7 @@ static Bool rectangle_contains(struct collision_work *collision,
         }
     }
     return TRUE;
+#endif
 }
 
 /* pos less center, in a frame turned by ang about y */
@@ -2224,6 +2400,30 @@ static void point_to_local(NJS_POINT3 *pos, NJS_POINT3 *center, Angle ang,
 static void point_from_local(NJS_POINT3 *unused, NJS_POINT3 *center, Angle ang,
                              NJS_POINT3 *local)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: rotate local about y by -ang in registers without a stack matrix
+     */
+    shz_vec3_t v = zam_load_vec3(local);
+
+    (void)unused;
+    if (ang != 0) {
+        v = shz_vec3_rotate_y_u16(v, (uint16_t)(-ang));
+    }
+    zam_store_vec3(local, shz_vec3_add(v, zam_load_vec3(center)));
+#else
+    NJS_MATRIX matrix;
+    NJS_POINT3 turned;
+
+    (void)unused;
+    njUnitMatrix(&matrix);
+    TURN_MATRIX(njRotateY, &matrix, -ang);
+    njCalcVector(&matrix, local, &turned);
+    local->x = turned.x + center->x;
+    local->y = turned.y + center->y;
+    local->z = turned.z + center->z;
+#endif
+#else
     NJS_MATRIX matrix;
     NJS_POINT3 turned;
 
@@ -2233,6 +2433,7 @@ static void point_from_local(NJS_POINT3 *unused, NJS_POINT3 *center, Angle ang,
     local->x = turned.x + center->x;
     local->y = turned.y + center->y;
     local->z = turned.z + center->z;
+#endif
 }
 
 /* a sphere against a rectangle. the two touch when the sphere overlaps the
@@ -2483,7 +2684,16 @@ static void collide_sweep_rectangle(struct collision_work *collision,
         stride.y = 0.0F;
         stride.z = 0.0F;
     }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: inline shz_ceilf instead of libm ceilf */
+    count = (int)shz_ceilf(distance * (1.0F / SWEEP_STRIDE));
+#else
     count = (int)ceilf(distance * (1.0F / SWEEP_STRIDE));
+#endif
+#else
+    count = (int)ceilf(distance * (1.0F / SWEEP_STRIDE));
+#endif
     pos.x = last.x;
     pos.y = last.y + radius;
     pos.z = last.z;
@@ -2643,7 +2853,16 @@ static void collide_sweep_rectangle2(struct collision_work *collision,
         stride.y = 0.0F;
         stride.z = 0.0F;
     }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: inline shz_ceilf instead of libm ceilf */
+    count = (int)shz_ceilf(distance * (1.0F / SWEEP_STRIDE));
+#else
     count = (int)ceilf(distance * (1.0F / SWEEP_STRIDE));
+#endif
+#else
+    count = (int)ceilf(distance * (1.0F / SWEEP_STRIDE));
+#endif
     pos.x = last.x;
     pos.y = last.y + height;
     pos.z = last.z;
@@ -2899,7 +3118,16 @@ static void collide_sweep_wall(struct collision_work *collision,
         stride.y = 0.0F;
         stride.z = 0.0F;
     }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: inline shz_ceilf instead of libm ceilf */
+    count = (int)shz_ceilf(distance * (1.0F / SWEEP_STRIDE));
+#else
     count = (int)ceilf(distance * (1.0F / SWEEP_STRIDE));
+#endif
+#else
+    count = (int)ceilf(distance * (1.0F / SWEEP_STRIDE));
+#endif
     pos.x = last.x;
     pos.y = last.y + height;
     pos.z = last.z;
@@ -3147,6 +3375,28 @@ static Bool list_near_and_test_reach(struct task_work *work,
                                      struct task_work *other_work,
                                      struct collision_work *other)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: prefetch other->shapes and compute squared distance with FIPR */
+    Float reach = collision->radius + other->radius;
+    Float distance;
+
+    SHZ_PREFETCH(other->shapes);
+    distance = shz_vec3_distance_sqr(zam_load_vec3(&work->pos),
+                                     zam_load_vec3(&other_work->pos));
+    collision_list_near(collision, other, distance);
+    return distance < reach * reach;
+#else
+    Float reach = collision->radius + other->radius;
+    Float dx = work->pos.x - other_work->pos.x;
+    Float dy = work->pos.y - other_work->pos.y;
+    Float dz = work->pos.z - other_work->pos.z;
+    Float distance = (dx * dx) + (dy * dy) + (dz * dz);
+
+    collision_list_near(collision, other, distance);
+    return distance < reach * reach;
+#endif
+#else
     Float radius = collision->radius;
     Float other_radius = other->radius;
     /* @hack spelling: from and to, Float cursors stepped across the members
@@ -3186,6 +3436,7 @@ static Bool list_near_and_test_reach(struct task_work *work,
 
     collision_list_near(collision, other, distance);
     return distance < limit;
+#endif
 }
 
 /* each check of two records tests every shape of one against every shape

@@ -1255,6 +1255,23 @@ void model_weld(NJS_OBJECT *object, NJS_MOTION *motion, Float frame,
         pose_get_matrix(welds->node_b, NULL);
         points_b = object_b->model->points;
         normals_b = object_b->model->normals;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: bone matrices are rigid, so invert XMTRX by transposing its
+         * rotation block and transform vertices with inline FTRV calls */
+        shz_xmtrx_invert_rigid();
+        shz_xmtrx_apply_4x4((const shz_mat4x4_t *)matrix_a);
+        for (i = 0; i < welds->count; i++) {
+            index_a = welds->pairs[i * 2];
+            index_b = welds->pairs[(i * 2) + 1];
+            zam_store_vec3(
+                &points_b[index_b],
+                shz_xmtrx_transform_point3(zam_load_vec3(&points_a[index_a])));
+            zam_store_vec3(
+                &normals_b[index_b],
+                shz_xmtrx_transform_vec3(zam_load_vec3(&normals_a[index_a])));
+        }
+#else
         njInvertMatrix(NULL);
         njMultiMatrix(NULL, matrix_a);
         for (i = 0; i < welds->count; i++) {
@@ -1263,6 +1280,17 @@ void model_weld(NJS_OBJECT *object, NJS_MOTION *motion, Float frame,
             njCalcPoint(NULL, &points_a[index_a], &points_b[index_b]);
             njCalcVector(NULL, &normals_a[index_a], &normals_b[index_b]);
         }
+#endif
+#else
+        njInvertMatrix(NULL);
+        njMultiMatrix(NULL, matrix_a);
+        for (i = 0; i < welds->count; i++) {
+            index_a = welds->pairs[i * 2];
+            index_b = welds->pairs[(i * 2) + 1];
+            njCalcPoint(NULL, &points_a[index_a], &points_b[index_b]);
+            njCalcVector(NULL, &normals_a[index_a], &normals_b[index_b]);
+        }
+#endif
         njPopMatrix(2);
         welds++;
     }

@@ -1591,6 +1591,34 @@ Angle angle_unwrap(Angle from, Angle to)
 
 int vector_angle(NJS_VECTOR *v1, NJS_VECTOR *v2, NJS_VECTOR *normal)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: use shz_acosf, and skip the cross product entirely when normal
+     * is NULL (otherwise test sign directly with unnormalized cross product) */
+    shz_vec3_t a = zam_load_vec3(v1);
+    shz_vec3_t b = zam_load_vec3(v2);
+    int angle = (int)(shz_acosf(shz_vec3_dot(a, b)) * ANGLE_PER_RADIAN);
+
+    if (normal != NULL &&
+        shz_vec3_dot(zam_load_vec3(normal), shz_vec3_cross(a, b)) < 0.0F) {
+        angle = 0x10000 - angle;
+    }
+    return angle;
+#else
+    /* faster: skip njOuterProduct when normal is NULL */
+    NJS_VECTOR cross;
+    int angle;
+
+    angle = (int)(acosf(njInnerProduct(v1, v2)) * ANGLE_PER_RADIAN);
+    if (normal != NULL) {
+        njOuterProduct(v1, v2, &cross);
+        if (njInnerProduct(normal, &cross) < 0.0F) {
+            angle = 0x10000 - angle;
+        }
+    }
+    return angle;
+#endif
+#else
     NJS_VECTOR cross;
     int angle;
 
@@ -1600,10 +1628,44 @@ int vector_angle(NJS_VECTOR *v1, NJS_VECTOR *v2, NJS_VECTOR *normal)
         angle = 0x10000 - angle;
     }
     return angle;
+#endif
 }
 
 Bool draw_on_screen(struct task_work *work)
 {
+#ifdef NONMATCHING
+    /* faster: njProjectScreen only reads XMTRX so drop the redundant
+     * njPushMatrix/njPopMatrix; compute margin with shz_inv_sqrtf_fsrra(dist2)
+     * instead of FSQRT+FDIV, and test x against [-margin, SCREEN_WIDTH+margin]
+     * without dividing */
+    NJS_POINT2 point;
+    Float margin = 0.0F;
+#ifdef DREAMCAST
+    Float dist_sq = shz_vec3_distance_sqr(zam_load_vec3(&camera_work->pos),
+                                          zam_load_vec3(&work->pos));
+
+    njProjectScreen(NULL, &work->pos, &point);
+    if (dist_sq > 0.0F) {
+        margin = 3000.0F * shz_inv_sqrtf_fsrra(dist_sq);
+    }
+#else
+    Float distance;
+
+    njProjectScreen(NULL, &work->pos, &point);
+    distance = njDistanceP2P(&camera_work->pos, &work->pos);
+    if (distance != 0.0F) {
+        margin = 3000.0F / distance;
+    }
+#endif
+    point.x = port_view_x(point.x);
+    if (point.x < -margin || point.x > SCREEN_WIDTH + margin) {
+        return FALSE;
+    }
+    if (SQUARE(SCREEN_MIDDLE_Y - point.y) < SQUARE(margin + SCREEN_MIDDLE_Y)) {
+        return TRUE;
+    }
+    return FALSE;
+#else
     NJS_POINT2 point;
     Float distance;
     Float margin;
@@ -1613,10 +1675,6 @@ Bool draw_on_screen(struct task_work *work)
     njProjectScreen(NULL, &work->pos, &point);
     njPopMatrix(1);
     distance = njDistanceP2P(&camera_work->pos, &work->pos);
-#ifdef NONMATCHING
-    /* keeps the value the tag below names: a margin of 0 */
-    margin = 0.0F;
-#endif
     /* @bug uninitialized: at distance 0, the BT at 0x8c058df4 skips the
      * division that sets margin. the FADD at 0x8c058e02 then reads FR4 as
      * njDistanceP2P left it, holding the squared distance, 0 */
@@ -1624,10 +1682,6 @@ Bool draw_on_screen(struct task_work *work)
     if (distance != 0.0F) {
         margin = 3000.0F / distance;
     }
-#ifdef NONMATCHING
-    /* x as port.h's window holds it, so that 16:9 widens the test */
-    point.x = port_view_x(point.x);
-#endif
     across = (point.x + margin) / (SCREEN_WIDTH + (2.0F * margin));
     if (across < 0.0F || across > 1.0F) {
         return FALSE;
@@ -1636,6 +1690,7 @@ Bool draw_on_screen(struct task_work *work)
         return TRUE;
     }
     return FALSE;
+#endif
 }
 
 void model_blend(NJS_MODEL *from, NJS_MODEL *to, NJS_MODEL *out, Float blend)
@@ -2177,7 +2232,17 @@ Float float_wrap(Float value, Float period)
     if (period == 0.0F) {
         return 0.0F;
     }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: use SH4ZAM's inline shz_floorf (FTRC/FLOAT) instead of libm
+     * floorf */
+    return value - (shz_floorf(value / period) * period);
+#else
     return value - (floorf(value / period) * period);
+#endif
+#else
+    return value - (floorf(value / period) * period);
+#endif
 }
 
 int tree_list_nodes(NJS_OBJECT *root, NJS_OBJECT **nodes)

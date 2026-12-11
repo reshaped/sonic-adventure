@@ -226,6 +226,67 @@ void particle_run(void)
 
 void particle_draw_all(void)
 {
+#ifdef NONMATCHING
+    /* faster: skip empty pools and deduplicate blend-mode, constant-material,
+     * and sprite-depth state switches across consecutive pools and particles */
+    struct particle_pool *pool;
+    struct particle *particle;
+    struct particle_anim *anim;
+    NJS_SPRITE *sprite = &particle_sprite;
+    Bool has_blend = FALSE;
+    Int last_src = 0;
+    Int last_dst = 0;
+    Bool has_particle_state = FALSE;
+    NJS_ARGB last_color = {0.0F, 0.0F, 0.0F, 0.0F};
+    Float last_depth = 0.0F;
+    int count = 0;
+
+    njFogDisable();
+    for (pool = particle_pools; pool != NULL; pool = pool->next) {
+        particle = pool->particles;
+        if (particle == NULL) {
+            continue;
+        }
+        anim = pool->anim;
+        sprite->tlist = anim->tlist;
+        sprite->tanim = anim->tanim;
+        if (!has_blend || anim->src_blend != last_src) {
+            njColorBlendingMode(NJD_SOURCE_COLOR, anim->src_blend);
+            last_src = anim->src_blend;
+        }
+        if (!has_blend || anim->dst_blend != last_dst) {
+            njColorBlendingMode(NJD_DESTINATION_COLOR, anim->dst_blend);
+            last_dst = anim->dst_blend;
+        }
+        has_blend = TRUE;
+        for (; particle != NULL; particle = particle->next) {
+            if (particle->step != NULL) {
+                if (!has_particle_state || particle->color.a != last_color.a ||
+                    particle->color.r != last_color.r ||
+                    particle->color.g != last_color.g ||
+                    particle->color.b != last_color.b) {
+                    njSetConstantMaterial(&particle->color);
+                    last_color = particle->color;
+                }
+                if (!has_particle_state || particle->depth != last_depth) {
+                    sprite_set_depth(particle->depth);
+                    last_depth = particle->depth;
+                }
+                has_particle_state = TRUE;
+                sprite->p = particle->pos;
+                sprite->sx = sprite->sy = particle->scale;
+                sprite->ang = particle->ang;
+                sprite_draw_3d(sprite, particle->frame,
+                               NJD_SPRITE_ANGLE | NJD_SPRITE_COLOR |
+                                   NJD_SPRITE_SCALE | NJD_SPRITE_ALPHA);
+                count++;
+            }
+        }
+    }
+    njSetConstantMaterial(&clear_material);
+    njFogEnable();
+    particle_drawn = count;
+#else
     struct particle_pool *pool;
     struct particle *particle;
     struct particle_anim *anim;
@@ -267,6 +328,7 @@ void particle_draw_all(void)
     njSetConstantMaterial(&clear_material);
     njFogEnable();
     particle_drawn = count;
+#endif
 }
 
 void particle_free_all(void)

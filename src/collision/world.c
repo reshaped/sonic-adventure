@@ -88,6 +88,11 @@
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <sh4zam/shz_mem.h>
+#endif
+#endif
 
 /* the most objects each of the world's arrays holds */
 #define NEAR_ADDED 128 /* tasks' objects a collect keeps */
@@ -526,6 +531,64 @@ static void world_land_draw_visible(void)
 #endif
     Sint16 i;
 
+#ifdef NONMATCHING
+    /* faster: prefetch upcoming land entries, objects and models, and skip
+     * zero-translation, zero-rotation and parent-matrix reloads on static
+     * land pieces */
+    draw_models_begin();
+    njPushMatrix(NULL);
+    if (world_land->flags & (LAND_TEXLIST | LAND_PVM)) {
+        njSetTexture(world_land->texlist);
+    }
+    for (i = world_drawn_count - 1; i >= 0; i--) {
+#ifdef DREAMCAST
+        if (i > 0) {
+            SHZ_PREFETCH(world_drawn[i - 1]);
+        }
+#endif
+        entry = world_drawn[i];
+        object = entry->object;
+#if REGION > REGION_JAPAN
+        model = object->model;
+        if (model == LAND_NO_MODEL) {
+            continue;
+        }
+#endif
+#ifdef DREAMCAST
+        SHZ_PREFETCH(object->model);
+#endif
+        {
+            Bool has_pos = (object->pos[0] != 0.0F || object->pos[1] != 0.0F ||
+                            object->pos[2] != 0.0F);
+            Bool has_ang =
+                ((object->ang[0] | object->ang[1] | object->ang[2]) != 0);
+
+            if (has_pos) {
+                njTranslate(NULL, object->pos[0], object->pos[1],
+                            object->pos[2]);
+            }
+            if (has_ang) {
+                njRotateXYZ(NULL, object->ang[0], object->ang[1],
+                            object->ang[2]);
+            }
+#ifdef DREAMCAST
+            if (i > 0) {
+                SHZ_PREFETCH(world_drawn[i - 1]->object);
+            }
+#endif
+#if REGION <= REGION_JAPAN
+            draw_model_unculled(object->model);
+#else
+            draw_model_unculled(model);
+#endif
+            if (has_pos || has_ang) {
+                matrix_load_parent();
+            }
+        }
+    }
+    njPopMatrix(1);
+    draw_models_end();
+#else
     draw_models_begin();
     njPushMatrix(NULL);
     if (world_land->flags & (LAND_TEXLIST | LAND_PVM)) {
@@ -562,6 +625,7 @@ static void world_land_draw_visible(void)
     }
     njPopMatrix(1);
     draw_models_end();
+#endif
 }
 
 /* draw the land's moving parts, each at its frame */
@@ -656,6 +720,130 @@ void world_show_land(void)
  * half the clip of a point half the clip ahead of the camera, or with
  * LAND_FAR within ninja's far clip of it. the clip is the land's with
  * LAND_CLIP, else ninja's far clip */
+#ifdef NONMATCHING
+/* faster: cache the 16:9 clip scale across frames, compute the range sphere
+ * center directly with FSCA instead of pushing a matrix, and test entries with
+ * SH4ZAM squared distance */
+static void world_land_list_visible(void)
+{
+    static Float cached_aspect = 1.0F;
+    static Float cached_w = 0.0F;
+    static Float cached_dist = 0.0F;
+    static Float cached_clip_scale = 1.0F;
+    struct land_entry *entry;
+    Float clip;
+    Sint16 i;
+    Sint16 count;
+
+    entry = world_land->entries;
+    dat_8c764e6c = -1;
+    if (world_land->flags & LAND_CLIP) {
+        clip = world_land->clip;
+    } else {
+        clip = _nj_far_clip_;
+    }
+    if (port_draw_aspect != 1.0F) {
+        Float w = _nj_screen_.w;
+        Float dist = _nj_screen_.dist;
+
+        if (port_draw_aspect != cached_aspect || w != cached_w ||
+            dist != cached_dist) {
+            Float half = w * 0.5F;
+            Float scale_x = dist * port_draw_aspect;
+
+            cached_aspect = port_draw_aspect;
+            cached_w = w;
+            cached_dist = dist;
+            cached_clip_scale =
+                dist * njSqrt((scale_x * scale_x) + (half * half)) /
+                (scale_x * njSqrt((dist * dist) + (half * half)));
+        }
+        clip *= cached_clip_scale;
+    }
+    clip *= 0.5F;
+    count = 0;
+#ifdef DREAMCAST
+    {
+        shz_sincos_t sx = zam_fsca(camera_work->ang.x);
+        shz_sincos_t sy = zam_fsca(camera_work->ang.y);
+        Float horiz = -(clip * sx.cos);
+        shz_vec3_t cam_center =
+            shz_vec3_init(camera_work->pos.x + (horiz * sy.sin),
+                          camera_work->pos.y + (clip * sx.sin),
+                          camera_work->pos.z + (horiz * sy.cos));
+
+        for (i = world_land->count - 1; i >= 0; entry++, i--) {
+            if (entry->blocks && !(entry->blocks & world_land_blocks)) {
+                continue;
+            }
+            if (!(entry->flags & LAND_DRAWN)) {
+                continue;
+            }
+            {
+                shz_vec3_t center = zam_load_vec3(&entry->center);
+                Float radius = entry->radius;
+                Float reach =
+                    ((entry->flags & LAND_FAR) ? _nj_far_clip_ : clip) + radius;
+
+                if (shz_vec3_distance_sqr(cam_center, center) > reach * reach) {
+                    continue;
+                }
+                world_drawn[count++] = entry;
+                if (count >= DRAWN) {
+                    world_drawn_count = count;
+                    return;
+                }
+            }
+        }
+    }
+#else
+    {
+        NJS_POINT3 offset;
+        Float x;
+        Float y;
+        Float z;
+
+        offset.x = offset.y = 0.0F;
+        offset.z = -clip;
+        njPushMatrix(&_unit_matrix_);
+        TURN(njRotateY, camera_work->ang.y);
+        TURN(njRotateX, camera_work->ang.x);
+        njCalcPoint(NULL, &offset, &offset);
+        njPopMatrix(1);
+        x = camera_work->pos.x + offset.x;
+        y = camera_work->pos.y + offset.y;
+        z = camera_work->pos.z + offset.z;
+        for (i = world_land->count - 1; i >= 0; entry++, i--) {
+            Float dx;
+            Float dy;
+            Float dz;
+            Float reach;
+
+            if (entry->blocks && !(entry->blocks & world_land_blocks)) {
+                continue;
+            }
+            if (!(entry->flags & LAND_DRAWN)) {
+                continue;
+            }
+            reach = ((entry->flags & LAND_FAR) ? _nj_far_clip_ : clip) +
+                    entry->radius;
+            dx = x - entry->center.x;
+            dy = y - entry->center.y;
+            dz = z - entry->center.z;
+            if ((dx * dx) + (dy * dy) + (dz * dz) > reach * reach) {
+                continue;
+            }
+            world_drawn[count++] = entry;
+            if (count >= DRAWN) {
+                world_drawn_count = count;
+                return;
+            }
+        }
+    }
+#endif
+    world_drawn_count = count;
+}
+#else
 #if REGION <= REGION_JAPAN
 static void world_land_list_visible(void)
 {
@@ -680,20 +868,6 @@ static void world_land_list_visible(void)
     } else {
         clip = _nj_far_clip_;
     }
-#ifdef NONMATCHING
-    /* 16:9 grows the clip so that the near test reaches as far along the
-     * view's side edges as it does at 4:3. along a line at an angle a off the
-     * camera's heading, the test reaches clip * cos(a). the edges lie where
-     * tan(a) is half / dist at 4:3, and half / scale_x under 16:9 */
-    if (port_draw_aspect != 1.0F) {
-        Float half = _nj_screen_.w * 0.5F;
-        Float dist = _nj_screen_.dist;
-        Float scale_x = dist * port_draw_aspect;
-
-        clip *= dist * njSqrt((scale_x * scale_x) + (half * half)) /
-                (scale_x * njSqrt((dist * dist) + (half * half)));
-    }
-#endif
     offset.x = offset.y = 0.0F;
     offset.z = -(clip * 0.5F);
     clip *= 0.5F;
@@ -786,20 +960,6 @@ static void world_land_list_visible(void)
     } else {
         clip = _nj_far_clip_;
     }
-#ifdef NONMATCHING
-    /* 16:9 grows the clip so that the near test reaches as far along the
-     * view's side edges as it does at 4:3. along a line at an angle a off the
-     * camera's heading, the test reaches clip * cos(a). the edges lie where
-     * tan(a) is half / dist at 4:3, and half / scale_x under 16:9 */
-    if (port_draw_aspect != 1.0F) {
-        Float half = _nj_screen_.w * 0.5F;
-        Float dist = _nj_screen_.dist;
-        Float scale_x = dist * port_draw_aspect;
-
-        clip *= dist * njSqrt((scale_x * scale_x) + (half * half)) /
-                (scale_x * njSqrt((dist * dist) + (half * half)));
-    }
-#endif
     offset.x = offset.y = 0.0F;
     offset.z = -(clip * 0.5F);
     clip *= 0.5F;
@@ -870,30 +1030,150 @@ static void world_land_list_visible(void)
     world_drawn_count = count;
 }
 #endif
+#endif
 
 void world_set_land_material(Float gray)
 {
     world_land_material = gray;
 }
 
-#ifdef NONMATCHING
-/* whether squared alone shows that the loops' test, njSqrt(squared) -
- * radius < reach, fails. the land's loops then skip FSQRT. an entry that
- * passes the test has a root under radius + reach. FSQRT and each operation
- * here err by under 2^-23 of their result. that entry's squared then lies
- * under 1 + 2^-21 times the sum's square. the bound is 1 + 2^-10 times it. a
- * NaN or infinite bound skips nothing. a sum under 0 fails every test, and
- * may skip anything */
-ALWAYS_INLINE Bool world_beyond(Float squared, Float radius, Float reach)
-{
-    Float sum = radius + reach;
-
-    return squared > sum * sum * (1.0F + 1.0F / 1024.0F);
-}
-#endif
-
 void world_list_near(Float x, Float y, Float z, Float radius)
 {
+#ifdef NONMATCHING
+    /* faster: test pure squared distances without FSQRT, prefetch land
+     * entries, and on Dreamcast rotate turned model centers in registers
+     * without XMTRX push/pop */
+    struct world_object *out = world_objects;
+    struct world_object *added;
+    NJS_OBJECT *object;
+    struct land_entry *entry;
+    Sint16 count;
+#ifdef DREAMCAST
+    shz_vec3_t target = shz_vec3_init(x, y, z);
+#endif
+
+    world_count = 0;
+#ifdef DREAMCAST
+    for (added = &world_near_added[world_near_added_count - 1];
+         added >= world_near_added; added--) {
+        shz_vec3_t center;
+        Float reach;
+
+        object = added->object;
+        center = zam_load_vec3(&object->model->center);
+        if (added->flags & WORLD_TURNED) {
+            center = shz_vec3_rotate_zxy_u16(center, (uint16_t)object->ang[2],
+                                             (uint16_t)object->ang[0],
+                                             (uint16_t)object->ang[1]);
+        }
+        center =
+            shz_vec3_add(center, shz_vec3_init(object->pos[0], object->pos[1],
+                                               object->pos[2]));
+        reach = object->model->r + radius + ADDED_MARGIN;
+        if (shz_vec3_distance_sqr(target, center) < reach * reach) {
+            out->object = object;
+            out->owner = added->owner;
+            out->flags = added->flags;
+            world_count += 1;
+            out++;
+            if (world_count >= WORLD_OBJECTS) {
+                return;
+            }
+        }
+    }
+    if (world_land_enabled == TRUE && world_land != NULL) {
+        for (entry = world_near_land, count = world_near_land_count; count > 0;
+             entry++, count--) {
+            Float reach;
+
+            SHZ_PREFETCH(entry + 2);
+            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
+                continue;
+            }
+            reach = radius + entry->radius;
+            if (reach > 0.0F &&
+                shz_vec3_distance_sqr(target, zam_load_vec3(&entry->center)) <
+                    reach * reach) {
+                out->flags = entry->flags;
+                out->owner = NULL;
+                out->object = entry->object;
+                world_count += 1;
+                out++;
+                if (world_count >= WORLD_OBJECTS) {
+                    return;
+                }
+            }
+        }
+    }
+#else
+    njPushMatrix(NULL);
+    for (added = &world_near_added[world_near_added_count - 1];
+         added >= world_near_added; added--) {
+        NJS_POINT3 center;
+        Float dx;
+        Float dy;
+        Float dz;
+        Float reach;
+
+        object = added->object;
+        if (!(added->flags & WORLD_TURNED)) {
+            dx = x - object->pos[0] - object->model->center.x;
+            dy = y - object->pos[1] - object->model->center.y;
+            dz = z - object->pos[2] - object->model->center.z;
+        } else {
+            njUnitMatrix(NULL);
+            TURN(njRotateZ, object->ang[2]);
+            TURN(njRotateX, object->ang[0]);
+            TURN(njRotateY, object->ang[1]);
+            njCalcPoint(NULL, &object->model->center, &center);
+            dx = x - object->pos[0] - center.x;
+            dy = y - object->pos[1] - center.y;
+            dz = z - object->pos[2] - center.z;
+        }
+        reach = object->model->r + radius + ADDED_MARGIN;
+        if ((dx * dx) + (dy * dy) + (dz * dz) < reach * reach) {
+            out->object = object;
+            out->owner = added->owner;
+            out->flags = added->flags;
+            world_count += 1;
+            out++;
+            if (world_count >= WORLD_OBJECTS) {
+                njPopMatrix(1);
+                return;
+            }
+        }
+    }
+    njPopMatrix(1);
+    if (world_land_enabled == TRUE && world_land != NULL) {
+        for (entry = world_near_land, count = world_near_land_count; count > 0;
+             entry++, count--) {
+            Float dx;
+            Float dy;
+            Float dz;
+            Float reach;
+
+            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
+                continue;
+            }
+            dx = entry->center.x - x;
+            dy = entry->center.y - y;
+            dz = entry->center.z - z;
+            reach = radius + entry->radius;
+            if (reach > 0.0F &&
+                (dx * dx) + (dy * dy) + (dz * dz) < reach * reach) {
+                out->flags = entry->flags;
+                out->owner = NULL;
+                out->object = entry->object;
+                world_count += 1;
+                out++;
+                if (world_count >= WORLD_OBJECTS) {
+                    return;
+                }
+            }
+        }
+    }
+#endif
+#else
     struct world_object *out = world_objects;
     struct world_object *added;
     NJS_OBJECT *object;
@@ -961,11 +1241,6 @@ void world_list_near(Float x, Float y, Float z, Float radius)
             dx *= dx;
             dy *= dy;
             dz *= dz;
-#ifdef NONMATCHING
-            if (world_beyond(dx + dy + dz, radius, entry->radius)) {
-                continue;
-            }
-#endif
             distance = njSqrt(dx + dy + dz);
             distance -= radius;
             reach = entry->radius;
@@ -981,10 +1256,229 @@ void world_list_near(Float x, Float y, Float z, Float radius)
             }
         }
     }
+#endif
 }
 
 void world_collect_near_players(void)
 {
+#ifdef NONMATCHING
+    /* faster: test pure squared distances without FSQRT, prefetch land
+     * entries, and on Dreamcast rotate turned model centers in registers
+     * without XMTRX push/pop */
+    struct world_object *out = world_objects;
+    struct world_object *added;
+    struct world_object *near_added;
+    NJS_OBJECT *object;
+    struct land_entry *entry;
+    struct land_entry *near_land;
+    NJS_POINT3 positions[2];
+    NJS_POINT3 *pos;
+    struct task_work **players;
+    int player_count;
+    int i;
+    Sint16 count;
+    Float radius;
+
+    pos = positions;
+    players = player_work;
+    *pos = camera_work->pos;
+    player_count = 1;
+    if (*players != NULL) {
+        *pos = (*players)->pos;
+        players++;
+        if (*players != NULL) {
+            pos++;
+            *pos = (*players)->pos;
+            player_count++;
+        }
+    } else {
+        players++;
+        if (*players != NULL) {
+            *pos = (*players)->pos;
+        }
+    }
+    world_count = 0;
+    world_near_added_count = 0;
+    near_added = world_near_added;
+#ifdef DREAMCAST
+    for (added = &world_added[world_added_count - 1]; added >= world_added;
+         added--) {
+        object = added->object;
+        if (added->owner->work->flags & WORLD_TESTED) {
+            shz_vec3_t center = zam_load_vec3(&object->model->center);
+
+            if (added->flags & WORLD_TURNED) {
+                center = shz_vec3_rotate_zxy_u16(
+                    center, (uint16_t)object->ang[2], (uint16_t)object->ang[0],
+                    (uint16_t)object->ang[1]);
+            }
+            center = shz_vec3_add(
+                center,
+                shz_vec3_init(object->pos[0], object->pos[1], object->pos[2]));
+            radius = world_near_radius;
+            for (pos = positions, i = player_count; i > 0;
+                 i--, radius = SECOND_RADIUS, pos++) {
+                Float reach = object->model->r + radius;
+
+                if (shz_vec3_distance_sqr(zam_load_vec3(pos), center) <
+                    reach * reach) {
+                    *near_added++ = *added;
+                    world_near_added_count += 1;
+                    out->object = object;
+                    out->owner = added->owner;
+                    out->flags = added->flags;
+                    world_count += 1;
+                    out++;
+                    if (world_near_added_count >= NEAR_ADDED) {
+                        goto added_done;
+                    }
+                    if (world_count >= WORLD_OBJECTS) {
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+added_done:
+    world_near_land_count = 0;
+    near_land = world_near_land;
+    if (world_land_enabled == TRUE && world_land != NULL) {
+        Float near_r = world_near_radius;
+        shz_vec3_t p0 = zam_load_vec3(&positions[0]);
+        shz_vec3_t p1 = player_count > 1 ? zam_load_vec3(&positions[1]) : p0;
+        Bool has_p1 = player_count > 1;
+        Sint16 near_land_count = 0;
+        Sint16 total_count = world_count;
+
+        for (entry = world_land->entries, count = world_land->count; count > 0;
+             entry++, count--) {
+            shz_vec3_t center;
+            Float r0;
+            Bool hit;
+
+            SHZ_PREFETCH(entry + 2);
+            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
+                continue;
+            }
+            center = zam_load_vec3(&entry->center);
+            r0 = near_r + entry->radius;
+            hit = r0 > 0.0F && shz_vec3_distance_sqr(center, p0) < r0 * r0;
+            if (!hit && has_p1) {
+                Float r1 = SECOND_RADIUS + entry->radius;
+
+                hit = r1 > 0.0F && shz_vec3_distance_sqr(center, p1) < r1 * r1;
+            }
+            if (hit) {
+                *near_land++ = *entry;
+                near_land_count += 1;
+                out->flags = entry->flags;
+                out->owner = NULL;
+                out->object = entry->object;
+                total_count += 1;
+                out++;
+                if (near_land_count >= NEAR_LAND ||
+                    total_count >= WORLD_OBJECTS) {
+                    break;
+                }
+            }
+        }
+        world_near_land_count = near_land_count;
+        world_count = total_count;
+    }
+#else
+    njPushMatrix(NULL);
+    for (added = &world_added[world_added_count - 1]; added >= world_added;
+         added--) {
+        object = added->object;
+        if (added->owner->work->flags & WORLD_TESTED) {
+            NJS_POINT3 center;
+            Float cx;
+            Float cy;
+            Float cz;
+
+            if (!(added->flags & WORLD_TURNED)) {
+                cx = object->pos[0] + object->model->center.x;
+                cy = object->pos[1] + object->model->center.y;
+                cz = object->pos[2] + object->model->center.z;
+            } else {
+                njUnitMatrix(NULL);
+                TURN(njRotateZ, object->ang[2]);
+                TURN(njRotateX, object->ang[0]);
+                TURN(njRotateY, object->ang[1]);
+                njCalcPoint(NULL, &object->model->center, &center);
+                cx = object->pos[0] + center.x;
+                cy = object->pos[1] + center.y;
+                cz = object->pos[2] + center.z;
+            }
+            radius = world_near_radius;
+            for (pos = positions, i = player_count; i > 0;
+                 i--, radius = SECOND_RADIUS, pos++) {
+                Float dx = pos->x - cx;
+                Float dy = pos->y - cy;
+                Float dz = pos->z - cz;
+                Float reach = object->model->r + radius;
+
+                if ((dx * dx) + (dy * dy) + (dz * dz) < reach * reach) {
+                    *near_added++ = *added;
+                    world_near_added_count += 1;
+                    out->object = object;
+                    out->owner = added->owner;
+                    out->flags = added->flags;
+                    world_count += 1;
+                    out++;
+                    if (world_near_added_count >= NEAR_ADDED) {
+                        goto added_done;
+                    }
+                    if (world_count >= WORLD_OBJECTS) {
+                        njPopMatrix(1);
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+added_done:
+    njPopMatrix(1);
+    world_near_land_count = 0;
+    near_land = world_near_land;
+    if (world_land_enabled == TRUE && world_land != NULL) {
+        for (entry = world_land->entries, count = world_land->count; count > 0;
+             entry++, count--) {
+            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
+                continue;
+            }
+            radius = world_near_radius;
+            for (i = player_count, pos = positions; i > 0;
+                 radius = SECOND_RADIUS, i--, pos++) {
+                Float dx = entry->center.x - pos->x;
+                Float dy = entry->center.y - pos->y;
+                Float dz = entry->center.z - pos->z;
+                Float reach = radius + entry->radius;
+
+                if (reach > 0.0F &&
+                    (dx * dx) + (dy * dy) + (dz * dz) < reach * reach) {
+                    *near_land++ = *entry;
+                    world_near_land_count += 1;
+                    out->flags = entry->flags;
+                    out->owner = NULL;
+                    out->object = entry->object;
+                    world_count += 1;
+                    out++;
+                    if (world_near_land_count >= NEAR_LAND) {
+                        return;
+                    }
+                    if (world_count >= WORLD_OBJECTS) {
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+#endif
+#else
     struct world_object *out = world_objects;
     struct world_object *added;
     struct world_object *near_added;
@@ -1175,11 +1669,6 @@ added_done:
                 dx *= dx;
                 dy *= dy;
                 dz *= dz;
-#ifdef NONMATCHING
-                if (world_beyond(dx + dy + dz, radius, entry->radius)) {
-                    continue;
-                }
-#endif
                 center_distance = njSqrt(dx + dy + dz);
                 distance = center_distance - radius;
                 reach = entry->radius;
@@ -1221,6 +1710,7 @@ added_done:
     if (0) {
         njSqrt(SECOND_RADIUS);
     }
+#endif
 #endif
 }
 
