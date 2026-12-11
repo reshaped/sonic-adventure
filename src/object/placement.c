@@ -509,7 +509,8 @@ have_other:
             const Float *rp = &reach->range;
             Float r = *rp++;
 
-            if (r >= 0.0F && !in_range_or_near((Float *)rp, x, y, z, r, other)) {
+            if (r >= 0.0F &&
+                !in_range_or_near((Float *)rp, x, y, z, r, other)) {
                 continue;
             }
         }
