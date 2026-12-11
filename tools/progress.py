@@ -38,7 +38,7 @@ from code_ranges import CATEGORIES, overlap, written
 from config import Config
 from images import CONFIG, PROGRAMS, binaries
 from link import section
-from regions import DEFAULT, chosen, viewed
+from regions import DEFAULT, chosen, run as region_run
 from shc_object import section_table
 from tool import content, fail, save
 
@@ -295,15 +295,16 @@ def bodies(source, texts, tables):
     - a body or block whose lines stand nowhere in texts;
     - two whose lines overlap, with neither inside the other;
     - two on the same lines, one with a basis and one open."""
-    text = viewed(source, 'latin-1')
+    text, numbers = region_run(content(source).decode('latin-1'), source)
     lines, sites = text.split('\n'), []
     ends = [each.line - 1 for each in csource.parse(text).directives if csource.pragma(each) == ['endasm']]
     for line, what, found in tags.check_c(source, text, tables, []):
         body = construct(lines, ends, line, what)
         if body is None:
-            fail(f'{source}:{line}: {what} has no end')
+            fail(f'{source}:{numbers[line - 1]}: {what} has no end')
         if body:
-            sites.append((f'{source}:{line}: {what}', [cut(each) for each in body], standing(found and found[0])))
+            sites.append((f'{source}:{numbers[line - 1]}: {what}', [cut(each) for each in body],
+                          standing(found and found[0])))
     starts = {}
     for line, text in texts.items():
         starts.setdefault(text, []).append(line)
@@ -332,9 +333,9 @@ def functions(source, texts, tables):
     functions are those tags.check_src() finds. A function's lines run from
     its first label to the next function's first label. A line ahead of the
     first function is open."""
-    text = viewed(source, 'latin-1')
+    text, numbers = region_run(content(source).decode('latin-1'), source)
     labels = tags.starts(text.split('\n'))
-    firsts = sorted((next(run for run in labels if line - 1 in run)[0] + 1, standing(found and found[0]))
+    firsts = sorted((numbers[next(run for run in labels if line - 1 in run)[0]], standing(found and found[0]))
                     for line, _, found in tags.check_src(source, text, tables, []))
     found, at, kind = {}, 0, 'open'
     for line in sorted(texts):

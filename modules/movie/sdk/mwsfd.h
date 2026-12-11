@@ -164,8 +164,10 @@ Sint32 mwPlySfdSetCond(struct mwsfd_player *ply);
 Sint32 mwPlySfdInit(struct mwsfd_player *ply, Sint32 file_type, Sint32 tunit);
 Sint32 mwPlySfdFinish(struct mwsfd_player *ply);
 /* lay out work, of work_size bytes, for a handle of a file_type stream and
- * create the handle. returns NULL, with the error code recorded, when work
- * is too small or Sofdec can't create the handle or set its error function */
+ * create the handle. returns NULL, with the error code recorded, when Sofdec
+ * can't create the handle or set its error function (leaving the handle
+ * undestroyed on the latter). an undersized work does not record an error
+ * code; it calls mwmng_error_register_args and returns NULL if that returns */
 struct sfd_handle *mwPlySfdCreate(struct mwsfd_player *ply, Sint32 file_type,
                                   Sint32 bps, Sint32 width, Sint32 height,
                                   Sint32 frames, char *work, Sint32 work_size);

@@ -171,7 +171,9 @@ endif
 ifneq ($(words $(REGION)),1)
 $(error REGION='$(REGION)': must name one region of config/regions.txt)
 endif
-TOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(REGION)
+# $1 as one shell word, whatever it holds, as a person's .gdi name or REGION may
+quoted = '$(subst ','\'',$1)'
+TOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(call quoted,$(REGION))
 # What each compiler defines for the build's region: REGION, its row in
 # config/regions.txt, and each region's macro, its own row
 # (TOOLCHAIN.md#regions). tools/regions.py --defines gives them as SHC's
@@ -215,7 +217,7 @@ COMPILERS_MK := $(firstword $(wildcard $(patsubst %,config/%/compilers.mk,$(CHAI
 # review and test
 REGIONAL := $(filter-out accept clean format help review test,$(or $(MAKECMDGOALS),all))
 HELD := $(strip $(file <build/region.txt))
-ifneq ($(and $(REGIONAL),$(HELD),$(filter-out $(HELD),$(REGION))),)
+ifneq ($(and $(or $(REGIONAL),$(filter accept,$(MAKECMDGOALS))),$(HELD),$(filter-out $(HELD),$(REGION))),)
 $(error build/ holds $(HELD)'s files, and this make builds $(REGION)'s; run make clean first, or build $(REGION) in another checkout)
 endif
 # The goals that build, each of which needs the C compiler and sha256sum
@@ -281,7 +283,7 @@ here = $(filter-out $(ELSEWHERE),$1)
 # USED_RELEASES from the region's active routes so host checks require only
 # the SHC releases this region actually uses (plus R32 for asmsh/lnk/cnvs)
 RELEASES := R10 R26 R32 V51R03
-$(foreach r,GAME SDK RUNTIME,$(if $(filter $($r_RELEASE),$(RELEASES)),,$(error $(COMPILERS_MK): \
+$(foreach r,GAME SDK RUNTIME,$(if $(and $(filter 1,$(words $($r_RELEASE))),$(filter $(RELEASES),$($r_RELEASE))),,$(error $(COMPILERS_MK): \
 	$r_RELEASE names the release of a route, one of $(RELEASES))))
 RELEASE_CONFLICTS := $(sort $(foreach r,$(RELEASES),$(filter $($r_C),$(foreach o,$(filter-out $r,$(RELEASES)),$($o_C)))))
 ifneq ($(RELEASE_CONFLICTS),)

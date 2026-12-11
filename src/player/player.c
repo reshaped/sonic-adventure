@@ -123,10 +123,18 @@ extern Bool no_slope_near;
 #endif
 /* the matrices of a weld's two nodes in the pose, and their inverses back
  * into each node's frame */
+#ifdef NONMATCHING
+/* faster: align weld matrices to 8 bytes for shz_xmtrx_apply_4x4 pair loads */
+static NJS_MATRIX player_weld_matrix_a __attribute__((aligned(8)));
+static NJS_MATRIX player_weld_matrix_b __attribute__((aligned(8)));
+static NJS_MATRIX player_weld_inverse_a __attribute__((aligned(8)));
+static NJS_MATRIX player_weld_inverse_b __attribute__((aligned(8)));
+#else
 static NJS_MATRIX player_weld_matrix_a;
 static NJS_MATRIX player_weld_matrix_b;
 static NJS_MATRIX player_weld_inverse_a;
 static NJS_MATRIX player_weld_inverse_b;
+#endif
 /* each player's step and draw, as player_suspend found them */
 static void (*player_saved_steps[PLAYER_COUNT])(struct task *task);
 static void (*player_saved_draws[PLAYER_COUNT])(struct task *task);
@@ -1049,14 +1057,26 @@ int player_move_into_wall(struct task_work *work, struct task_motion *motion)
     back.y = -motion->speed.y;
     back.z = -motion->speed.z;
 #ifdef NONMATCHING
-    /* faster: test squared length and normalize with one FSRRA */
-    player_try_unit_vec(&back);
+    /* faster: test squared length and normalize with one FSRRA, clamping the
+     * dot product to [-1, 1] before acosf */
+    {
+        Float dot;
+
+        player_try_unit_vec(&back);
+        dot = njInnerProduct(&normal, &back);
+        if (dot < -1.0F) {
+            dot = -1.0F;
+        } else if (dot > 1.0F) {
+            dot = 1.0F;
+        }
+        ang = (Angle)(acosf(dot) * ANGLE_PER_RADIAN);
+    }
 #else
     if (njScalor(&back) != 0.0F) {
         njUnitVector(&back);
     }
-#endif
     ang = (Angle)(acosf(njInnerProduct(&normal, &back)) * ANGLE_PER_RADIAN);
+#endif
     if (ang > TURN_AWAY) {
         return PLAYER_WALL_AWAY;
     }
@@ -9778,18 +9798,37 @@ static struct {
     Uint32 absent_b;
 } player_weld_absent[PLAYER_COUNT];
 
-static void player_weld_absent_sync(Uint8 slot, const struct weld *welds,
+static void player_weld_absent_sync(Uint8 slot, struct weld *welds,
                                     const NJS_OBJECT *base)
 {
     if (slot < PLAYER_COUNT &&
         (player_weld_absent[slot].welds != welds ||
          player_weld_absent[slot].base != base ||
          player_weld_absent[slot].rev != player_weld_topology_rev)) {
+        Bool topology_changed =
+            player_weld_absent[slot].rev != 0 &&
+            player_weld_absent[slot].rev != player_weld_topology_rev;
+
         player_weld_absent[slot].welds = welds;
         player_weld_absent[slot].base = base;
         player_weld_absent[slot].rev = player_weld_topology_rev;
         player_weld_absent[slot].absent_a = 0;
         player_weld_absent[slot].absent_b = 0;
+        if (topology_changed && welds != NULL) {
+            struct weld *w;
+
+            for (w = welds; w->base != NULL; w++) {
+                if (w->kind == WELD_OFF) {
+                    continue;
+                }
+                w->node_a = tree_node_index(w->base, w->object_a);
+                if (w->kind < WELD_MARK || w->kind > WELD_MARK + 5) {
+                    w->node_b = w->object_b != NULL
+                                    ? tree_node_index(w->base, w->object_b)
+                                    : 0;
+                }
+            }
+        }
     }
 }
 
@@ -9832,7 +9871,7 @@ static inline Bool player_weld_matrix_rigid(const NJS_MATRIX *m)
 
     return (e0 * e0) + (e1 * e1) + (e2 * e2) + (d01 * d01) + (d02 * d02) +
                (d12 * d12) <
-           1e-5F;
+           1e-8F;
 }
 #endif
 #endif

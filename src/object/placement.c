@@ -503,14 +503,13 @@ have_other:
             continue;
         }
 #ifdef NONMATCHING
-        /* faster: walk reach sequentially with one base pointer and compare
-         * finite negative sentinel REACH_MARK directly in FP registers */
+        /* faster: compare finite negative sentinel REACH_MARK directly in FP
+         * registers before testing range against reach->pos */
         {
-            const Float *rp = &reach->range;
-            Float r = *rp++;
+            Float r = reach->range;
 
             if (r >= 0.0F &&
-                !in_range_or_near((Float *)rp, x, y, z, r, other)) {
+                !in_range_or_near(&reach->pos.x, x, y, z, r, other)) {
                 continue;
             }
         }
@@ -550,8 +549,8 @@ have_other:
          * test reads its pose: both (and any negative range) take REACH_MARK */
         reach->pos = entry->pos;
         reach->range =
-            saved || range < 0.0F ||
-                    (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS
+            saved || (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS ||
+                    range < 0.0F
                 ? REACH_MARK
                 : range;
 #endif
@@ -657,26 +656,24 @@ static void place_near_one(void)
             continue;
         }
 #ifdef NONMATCHING
-        /* faster: walk reach sequentially with one base pointer (range then
-         * pos.x/y/z) so SH-4 uses post-increment loads without splitting reach
-         * into four loop induction variables or spilling z */
+        /* faster: compare finite negative sentinel REACH_MARK directly in FP
+         * registers and reject axis-by-axis against reach->pos */
         {
-            const Float *rp = &reach->range;
-            Float r = *rp++;
+            Float r = reach->range;
 
             if (r >= 0.0F) {
-                Float d = x - *rp++;
+                Float d = x - reach->pos.x;
                 Float dist = d * d;
 
                 if (dist > r) {
                     continue;
                 }
-                d = y - *rp++;
+                d = y - reach->pos.y;
                 dist += d * d;
                 if (dist > r) {
                     continue;
                 }
-                d = z - *rp;
+                d = z - reach->pos.z;
                 dist += d * d;
                 if (dist > r) {
                     continue;
@@ -715,8 +712,8 @@ static void place_near_one(void)
         /* the reach, as in place_near_two */
         reach->pos = entry->pos;
         reach->range =
-            saved || range < 0.0F ||
-                    (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS
+            saved || (attr & (KIND_RANGE | KIND_ALWAYS)) == KIND_ALWAYS ||
+                    range < 0.0F
                 ? REACH_MARK
                 : range;
 #endif

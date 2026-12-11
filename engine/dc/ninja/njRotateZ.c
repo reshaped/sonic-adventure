@@ -9,6 +9,7 @@ static void __attribute__((noinline, cold)) turn_rows(NJS_MATRIX *m, Angle ang)
 
 /* set m to R * m, where R rotates by ang about z. a null m selects the
  * current matrix, in XMTRX */
+#undef njRotateZ
 void njRotateZ(NJS_MATRIX *m, Angle ang)
 {
     if (m == NULL) {

@@ -187,14 +187,22 @@ struct sprite_vertex *sprite_send_plane(const NJS_SPRITE *sp, Int n,
         cut[1] = corners[1];
         cut[2] = corners[2];
         cut[3] = corners[3];
-        sprite_project(&cut[0], views[0], shz_invf_fsrra(views[0].z), scale_x,
-                       scale_y);
-        sprite_project(&cut[1], views[1], shz_invf_fsrra(views[1].z), scale_x,
-                       scale_y);
-        sprite_project(&cut[2], views[2], shz_invf_fsrra(views[2].z), scale_x,
-                       scale_y);
-        sprite_project(&cut[3], views[3], shz_invf_fsrra(views[3].z), scale_x,
-                       scale_y);
+        if (!(nearer & 8U)) {
+            sprite_project(&cut[0], views[0], shz_invf_fsrra(views[0].z),
+                           scale_x, scale_y);
+        }
+        if (!(nearer & 4U)) {
+            sprite_project(&cut[1], views[1], shz_invf_fsrra(views[1].z),
+                           scale_x, scale_y);
+        }
+        if (!(nearer & 2U)) {
+            sprite_project(&cut[2], views[2], shz_invf_fsrra(views[2].z),
+                           scale_x, scale_y);
+        }
+        if (!(nearer & 1U)) {
+            sprite_project(&cut[3], views[3], shz_invf_fsrra(views[3].z),
+                           scale_x, scale_y);
+        }
         return sprite_clip_near(sq, nearer, cut, views);
     }
     sprite_project(&corners[0], views[0], shz_invf_fsrra(views[0].z), scale_x,

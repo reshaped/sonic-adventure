@@ -625,8 +625,7 @@ def measured(source, lis):
     - each automatic array that takes a body, at its template: the one
       unnamed datum of the array's size that its function loads;
     - each text with its null, where its placeholder ends a string, or ends
-      it but for the zeros that pad an array's template. asmsh's
-      listing gives no strings, so a patched source can't take texts.
+      it but for the zeros that pad an array's template.
 
     Fails, naming the source, where:
 

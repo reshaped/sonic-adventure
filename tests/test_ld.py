@@ -2507,14 +2507,25 @@ class Pools(unittest.TestCase):
         self.assertEqual(ld.pool_targets(text, base, base + len(buf), words=[base + 0x10]),
                          [base + 0x20, base + 0x60])
 
+    def test_pool_targets_reports_mova_followed_by_fmov_load(self):
+        # MOVA @(disp,PC),R0 at 0 targeting 0x20 followed by FMOV.S @R0,FR0 (0xF008) loads the float literal through
+        # the operand cache and must be reported, unlike a bare MOVA (0xC70E at 4 -> 0x40 followed by RTS/NOP).
+        buf = bytearray(0x60)
+        struct.pack_into('<5H', buf, 0x00, 0xC707, 0xF008, 0xC70E, 0x000B, 0x0009)
+        struct.pack_into('<H', buf, 0x20, 0xD001)
+        struct.pack_into('<H', buf, 0x40, 0xD001)
+        base = 0x8C010000
+        text = elf.Section(1, '.text', 1, elf.ALLOC, base, len(buf), 4, bytes(buf))
+        self.assertEqual(ld.pool_targets(text, base, base + len(buf)), [base + 0x20])
+
     def test_pools_matches_p0_and_p1_cached_view_pointers_and_ignores_p2_uncached(self):
         # Test both directions:
         # 1) P1 (0x8c) image whose pool word holds a P0 (0x0c) pointer into a .bss data row
         # 2) P0 (0x0c) image whose pool word holds a P1 (0x8c) pointer into a .data data row
-        # Plus a P2 uncached pointer (0xac) that must NOT match.
+        # Plus a P2 uncached pointer (0xac) pointing at a second cache line (_other) that must NOT match.
         cases = [
-            ('p0 pointer into p1 bss', 0x8C010000, 0x8C020000, 0x0C020000, 0xAC020000, '.bss'),
-            ('p1 pointer into p0 data', 0x0C900000, 0x0C904000, 0x8C904000, 0xAC904000, '.data'),
+            ('p0 pointer into p1 bss', 0x8C010000, 0x8C020000, 0x0C020000, 0xAC020020, '.bss'),
+            ('p1 pointer into p0 data', 0x0C900000, 0x0C904000, 0x8C904000, 0xAC904020, '.data'),
         ]
         for label, text_base, data_base, ptr_word, p2_word, sec_name in cases:
             with self.subTest(label):
@@ -2526,6 +2537,7 @@ class Pools(unittest.TestCase):
                 symbols = [
                     elf.Symbol('_kfn', text_base, len(code), 1, gcclink.FUNCTION, elf.GLOBAL),
                     elf.Symbol('_datum', data_base, 16, 2, elf.OBJECT_SYMBOL, elf.GLOBAL),
+                    elf.Symbol('_other', data_base + 32, 16, 2, elf.OBJECT_SYMBOL, elf.GLOBAL),
                 ]
                 relocs = {1: [elf.Relocation(text_base + 8, 1, elf.DIR32, 0),
                               elf.Relocation(text_base + 12, 1, elf.DIR32, 0)]}

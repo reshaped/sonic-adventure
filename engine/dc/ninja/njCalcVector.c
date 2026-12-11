@@ -7,7 +7,7 @@
 ALWAYS_INLINE void unit_store(shz_vec3_t v, NJS_VECTOR *vd)
 {
     if (_nj_matrix_flag_) {
-        v = shz_vec3_normalize(v);
+        v = shz_vec3_normalize_safe(v);
     }
     zam_store_vec3(vd, v);
 }
@@ -32,6 +32,7 @@ transform_by(NJS_MATRIX *m, NJS_VECTOR *vs, NJS_VECTOR *vd)
 /* vd = (vs, 0) times m, made unit length, to FSRRA's precision, while
  * _nj_matrix_flag_ is set. a null m selects the current matrix, in XMTRX. vd
  * may be vs */
+#undef njCalcVector
 void njCalcVector(NJS_MATRIX *m, NJS_VECTOR *vs, NJS_VECTOR *vd)
 {
     if (m != NULL) {

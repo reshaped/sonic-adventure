@@ -698,9 +698,10 @@ static int refit_wait;
 static int refit_next = REFIT_FRAMES;
 static int refit_calm;
 /* stage_ran is TRUE where a stage loop ran step 0 this frame. first_fits is
- * TRUE where step 0 left room for the first picture. spare_fits is TRUE where
- * both halves fit with step 0 longer by ENGAGE_ROOM. later_kept is TRUE where
- * the last frame kept its later 2D and sprites */
+ * TRUE where step 0, the first picture's replay room, and the last TA transfer
+ * (ta_time) fit before the middle vsync. spare_fits is TRUE where both halves
+ * fit with step 0 longer by ENGAGE_ROOM. later_kept is TRUE where the last
+ * frame kept its later 2D and sprites */
 static int stage_ran;
 static int first_fits;
 static int spare_fits;
@@ -1633,10 +1634,7 @@ callback_draws(const struct task *task)
 
 static inline void sync_record_models(void)
 {
-    present_record_models =
-        !frame_redrawing && keeping != KEEP_NONE &&
-        (present_task != first_task || present_task == NULL ||
-         !callback_draws(present_task));
+    present_record_models = !frame_redrawing && keeping != KEEP_NONE;
 }
 
 /* mark task DREW_FIRST for a draw its step made on step 0, and make it
@@ -1656,7 +1654,6 @@ static void marks_first(struct task *task)
     if (watching != NULL && watch_drew(task)) {
         first_task = NULL;
     }
-    sync_record_models();
 }
 
 /* TRUE where matrices a and b have the same bits. it compares words, where
@@ -2280,7 +2277,6 @@ void present_forget(struct task *task)
     }
     if (task == first_task) {
         first_task = NULL;
-        sync_record_models();
     }
     /* a sprite the task's step drew on step 1 between present_untimed's
      * begin and end stands for its step 0 draws of that kind, as its marks
@@ -3034,7 +3030,6 @@ void present_run(struct task *task, void (*step)(struct task *task))
     present_wide(anchor, cover);
     present_task = task;
     if (keeping == KEEP_FIRST && frame_step == 0) {
-        present_record_models = TRUE;
         /* no watch takes a task with no callback, which so runs its step by
          * step_measured, in the present kernel */
         if (callback_draws(task)) {
@@ -3042,7 +3037,6 @@ void present_run(struct task *task, void (*step)(struct task *task))
         } else {
             step_measured(task, step);
         }
-        present_record_models = TRUE;
     } else if (rewinding) {
         step_later(task, step);
     } else {
@@ -3606,16 +3600,14 @@ static Uint32 first_room(void)
            flats_price(&later_flats);
 }
 
-/* TRUE where the PVR can take the first picture on time. the picture's replay
- * ends first counts into the frame. Kamui starts a render only at a vsync. the
- * render running now must end by the middle vsync, where the first picture's
- * starts. the first picture's lists must reach the TA by then too. its own
- * render must end by the frame's last vsync, where the second's starts. the
- * last render's and transfer's lengths, as Kamui times them, stand in for the
- * next. a first picture's own transfer can run longer, and past FIRST_ROOM's
- * margin it can miss the middle vsync. Kamui keeps a render's start as TCNT0,
- * which counts down as syTmrGetCount counts up. its complement is the start on
- * syTmrGetCount's clock */
+/* TRUE where the PVR's render deadlines fit the split. Kamui starts a render
+ * only at a vsync: the render running now must end by the middle vsync, where
+ * the first picture's starts, and the first picture's own render must end by
+ * the frame's last vsync, where the second's starts. the last render's length,
+ * as Kamui times it, stands in for the next (first_fits tests whether step 0's
+ * replay and TA transfer finish by the middle vsync). Kamui keeps a render's
+ * start as TCNT0, which counts down as syTmrGetCount counts up; its complement
+ * is the start on syTmrGetCount's clock */
 static int pvr_fits(void)
 {
     Uint32 started = ~kmiIntStatisticData.render_start;

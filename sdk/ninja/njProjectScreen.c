@@ -12,11 +12,19 @@ void njProjectScreen(NJS_MATRIX *m, NJS_POINT3 *p3, NJS_POINT2 *p2)
 
     if (m == NULL) {
         pt = shz_xmtrx_transform_point3(zam_load_vec3(p3));
-    } else {
-        assert((uintptr_t)m % 8 == 0);
+    } else if (((uintptr_t)m & 7U) == 0) {
         pt = shz_mat4x4_transform_vec4_sh4((const shz_mat4x4_t *)m,
                                            zam_load_vec4(p3, 1.0F))
                  .xyz;
+    } else {
+        const Float *mat = *m;
+        Float x = p3->x;
+        Float y = p3->y;
+        Float z = p3->z;
+
+        pt.x = (mat[0] * x) + (mat[4] * y) + (mat[8] * z) + mat[12];
+        pt.y = (mat[1] * x) + (mat[5] * y) + (mat[9] * z) + mat[13];
+        pt.z = (mat[2] * x) + (mat[6] * y) + (mat[10] * z) + mat[14];
     }
     inv_z = pt.z > 0.0F ? shz_invf_fsrra(pt.z) : shz_invf(pt.z);
     dist_inv_z = _nj_screen_.dist * inv_z;

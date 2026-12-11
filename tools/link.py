@@ -369,10 +369,16 @@ def joined(config, source, written):
         fail(f"{source}: {len(unstored)} bytes at {hexa(min(unstored))} fall in 1ST_READ.BIN's bss, which its file "
              f"doesn't store")
 
+    section_last = {}
+    if ZERO_TAILS:
+        for name, start, end in held:
+            if name.startswith('P'):
+                last = max((address for address in written if start <= address < end), default=-1)
+                if last >= 0:
+                    section_last[name] = max(section_last.get(name, -1), last)
+
     def row(name, start, end):
-        last = end
-        if ZERO_TAILS and name.startswith('P'):
-            last = max((address for address in written if start <= address < end), default=end)
+        last = section_last.get(name, end) if ZERO_TAILS and name.startswith('P') else end
         return bytes(written.get(address, 0 if name in ZEROED or address > last else config.fill)
                      for address in range(start, end))
 

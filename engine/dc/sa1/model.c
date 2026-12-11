@@ -219,12 +219,14 @@ static inline struct colors *point_colors(struct point *points, int count)
 _Static_assert(sizeof(struct point) == 16, "a point isn't 16 bytes");
 
 /* the operand cache, as live.h's OC_LINE, OC_SETS and OC_SIZE give it.
- * palettes 0 to 3 and the unlit offsets lie in sets OC_SETS / 2 to
+ * bake_entries opens 16 KB-aligned .bss.sa1_live_colors and pads to 0x6000
+ * bytes so palettes 0 to 3 and the unlit offsets lie in sets OC_SETS / 2 to
  * OC_SETS - 1 (disjoint from the primary draw kernels' literal pools in sets
- * 5 to 254). the draws' scratch in _nj_vertex_buf_ starts on set 0, after a
- * single lead line on set OC_SETS - 1 that project_points' first pass writes,
- * so a model's points and colors have all 256 sets (0 to 255, up to 256
- * points) before reaching the palettes' sets */
+ * 5 to 254). draw_model_init places the draws' scratch in _nj_vertex_buf_ on
+ * set 0 after a single lead line on set OC_SETS - 1 (written by
+ * project_points' first pass), so the first 8 KiB of scratch (sets 0 to 255,
+ * up to 256 points) stay disjoint from the palettes' sets; larger models wrap
+ * into sets 256 and up */
 
 /* claim each line wholly inside [start, end) by MOVCA.L, which reads no
  * memory. as the SH-4 software manual gives MOVCA.L, a claimed line's first

@@ -1411,7 +1411,19 @@ def fit(image, passed):
         for line, (_, _, row) in wanted.items():
             lines.setdefault(row, []).append((line, other))
     pads, moved, kinds = {}, {}, [output(piece.input) for piece in image.data]
+    # Data rows whose input section aligns to the full operand cache (>= 16 KB)
+    # have fixed cache sets regardless of any line padding ahead of them.
+    aligns = {}
+    for row, piece in enumerate(image.data):
+        if Path(piece.path).is_file():
+            for _, obj in elf.opened(piece.path):
+                for section in obj.sections:
+                    if section.name == piece.input:
+                        aligns[row] = max(aligns.get(row, 0), section.align)
     for row, into in enumerate([*kinds, '.data']):
+        if aligns.get(row, 0) >= OCACHE_LINES * OCACHE_LINE:
+            moved[into] = 0
+            continue
         ahead = 0 if row == len(kinds) and into in kinds and into in image.starts else moved.get(into, 0)
         pad = next((pad for pad in range(OCACHE_LINES)
                     if not any((line + ahead + pad) % OCACHE_LINES in bars[other]
@@ -1422,16 +1434,40 @@ def fit(image, passed):
     return pads
 
 
+def _mova_loads_r0(text, after, end, known):
+    """Whether instructions immediately following MOVA @(disp,PC),R0 perform a
+    memory load through R0 (such as FMOV.S @R0,FRn or MOV.{B,W,L} @R0/@(R0,Rm))
+    before overwriting R0 or returning."""
+    for pc in range(after, min(after + 8, end), 2):
+        if pc in known:
+            break
+        op = int.from_bytes(text.data[pc - text.address:pc - text.address + 2], 'little')
+        if (op & 0xF0FF) in (0xF008, 0xF009, 0x6000, 0x6001, 0x6002, 0x6004, 0x6005, 0x6006):
+            return True
+        if (op & 0xF00F) in (0xF006, 0x000C, 0x000D, 0x000E):
+            return True
+        if (op & 0xFFF0) in (0x8400, 0x8500) or (op & 0xF0F0) == 0x5000:
+            return True
+        if op == 0x000B or (op >> 12) in (0xA, 0xB, 0xE):
+            # RTS, BRA, BSR, or MOV #imm,R0
+            if (op >> 8) == 0xE0 or op == 0x000B or (op >> 12) in (0xA, 0xB):
+                break
+        if (op >> 8) in (0x90, 0xD0, 0xC7):
+            # MOV.W/MOV.L/MOVA writing R0
+            break
+    return False
+
+
 def pool_targets(text, start, end, words=()):
     """The address of each load target of the code from start to end in
     text, the .text of a pass, once each, in order. A target is the address
     a MOV.W @(disp,PC) or MOV.L @(disp,PC) there loads, where it lies
-    before end. MOVA @(disp,PC),R0 computes an effective address without an
-    operand-cache load, so its target is marked as data to skip during
-    decoding rather than reported as a load target. The decode runs from
-    start, a half word at a time, skipping every half word of words
-    (R_SH_DIR32 relocation offsets) and of each target it has found, since a
-    pool follows the code that loads it."""
+    before end. MOVA @(disp,PC),R0 marks its target as data to skip during
+    decoding, and reports it as a load target when followed by a load through
+    R0 (such as FMOV.S @R0,FRn). The decode runs from start, a half word at a
+    time, skipping every half word of words (R_SH_DIR32 relocation offsets)
+    and of each target it has found, since a pool follows the code that loads
+    it."""
     targets = set()
     known = {half for at in words for half in range(at, at + 4, 2)}
     for at in range(start, end, 2):
@@ -1443,7 +1479,8 @@ def pool_targets(text, start, end, words=()):
         elif code >> 12 == MOV_L:
             target, width, load = (at & ~3) + 4 + (code & 0xFF) * 4, 4, True
         elif code >> 8 == MOVA:
-            target, width, load = (at & ~3) + 4 + (code & 0xFF) * 4, 4, False
+            target, width = (at & ~3) + 4 + (code & 0xFF) * 4, 4
+            load = _mova_loads_r0(text, at + 2, end, known)
         else:
             continue
         if target < end:

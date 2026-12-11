@@ -895,36 +895,25 @@ static Bool plane_crossed_by_player(struct camera_collision *collision)
 {
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-    /* faster: rotate into the plane's local frame with shz_vec3_rotate_*_u16
-     * instead of building and inverting a stack matrix */
+    /* faster: rotate both history samples into the plane's local frame with
+     * shz_vec3_rotate_*_u16 instead of building and inverting a stack matrix,
+     * rejecting same-side and coplanar segments before njDistanceL2PL */
     NJS_POINT3 before;
     NJS_POINT3 after;
     NJS_POINT3 hit;
     NJS_LINE line;
-    Float x = collision->col_pos.x;
-    Float y = collision->col_pos.y;
-    Float z = collision->col_pos.z;
     Float sx = collision->col_scl.x;
     Float sy = collision->col_scl.y;
-    Float dx = x - player_work[0]->pos.x;
-    Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
-    Float dz = z - player_work[0]->pos.z;
-    Float distance = (dx * dx) + (dy * dy) + (dz * dz);
-    Float range = (sx * sx) + (sy * sy);
 
-    if (distance > range) {
-        return FALSE;
-    }
     player_get_history(0, 1, &after, NULL);
     player_get_history(0, 2, &before, NULL);
     after.y += TEST_HEIGHT;
     before.y += TEST_HEIGHT;
     zam_store_vec3(&before, camera_to_collision_local(collision, &before));
     zam_store_vec3(&after, camera_to_collision_local(collision, &after));
-    if (before.z < 0.0F && after.z < 0.0F) {
-        return FALSE;
-    }
-    if (before.z > 0.0F && after.z > 0.0F) {
+    if ((before.z < 0.0F && after.z < 0.0F) ||
+        (before.z > 0.0F && after.z > 0.0F) ||
+        (before.z == 0.0F && after.z == 0.0F)) {
         return FALSE;
     }
     line.px = before.x;
@@ -1082,17 +1071,22 @@ static Bool block_holds_player(struct camera_collision *collision)
     Float sx = collision->col_scl.x;
     Float sy = collision->col_scl.y;
     Float sz = collision->col_scl.z;
-    Float dx = x - player_work[0]->pos.x;
-    Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
-    Float dz = z - player_work[0]->pos.z;
-    Float distance = (dx * dx) + (dy * dy) + (dz * dz);
-    Float range = (sx * sx) + (sy * sy) + (sz * sz);
+    Float dx;
+    Float dy;
+    Float dz;
+    Float distance;
+    Float range;
 
+    player_get_history(0, 1, &point, NULL);
+    point.y += TEST_HEIGHT;
+    dx = x - point.x;
+    dy = y - point.y;
+    dz = z - point.z;
+    distance = (dx * dx) + (dy * dy) + (dz * dz);
+    range = (sx * sx) + (sy * sy) + (sz * sz);
     if (distance > range) {
         return FALSE;
     }
-    player_get_history(0, 1, &point, NULL);
-    point.y += TEST_HEIGHT;
     local = camera_to_collision_local(collision, &point);
     if (local.x > sx || local.x < -sx || local.y > sy || local.y < -sy ||
         local.z > sz || local.z < -sz) {

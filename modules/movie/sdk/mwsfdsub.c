@@ -37,7 +37,8 @@ extern void mwmng_error_register_args(const char *format, Sint32 value);
 #define AUDIO_RING_BYTES 0x12000 /* the audio decoder's ring */
 #define AUDIO_PLAYER_BYTES 0x80a0 /* the audio decoder's player */
 #else
-/* a cache line. each region of work starts on one */
+/* a cache line. work's base is rounded up to one; subsequent sub-buffers
+ * follow back-to-back at their computed sizes */
 #define CACHE_LINE 32
 #define BYTE_BITS 8
 /* a picture's chroma planes, and the pictures a decoder predicts from */
@@ -188,6 +189,8 @@ static Sint32 mwply_work_size = 0;
 /* a word nothing reads, at the end of the object's data */
 static Sint32 dat_8cedd674 = 0;
 #else
+/* system streams require bps >= (SYSTEM_BYTES - INPUT_UNIT) * BYTE_BITS so
+ * that *picture = *stream - SYSTEM_BYTES stays positive */
 void mwPlySfdCalcWorkStmBuf(Sint32 type, Sint32 bps, Sint32 *stream,
                             Sint32 *system, Sint32 *picture, Sint32 *sound,
                             Sint32 *adx_ring, Sint32 *adx_work)

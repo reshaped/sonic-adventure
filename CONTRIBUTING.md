@@ -12,7 +12,7 @@ Send pull requests against `main`, one change per commit, with a subject that sa
 
 By sending a pull request, you dedicate whatever rights you hold in your change to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Never commit the disc's files, or anything that make extracts from them.
 
-No disc? You can still read the code, run the disc-free checks, and open a draft that says what's unverified. Changes to matching sources, tables or tools get the full build with the disc before merging: `make check` can't stand in for it. Changes confined to non-matching code don't need a matching rebuild; run the checks for each port that they affect (`make dc` and `make dc-disc`, or `make pc` and `make native`), and `make engine-test` for engine changes.
+No disc? You can still read the code, run the disc-free checks, and open a draft that says what's unverified. Changes to matching sources, tables or tools get the full build with the disc before merging: `make check` can't stand in for it. Changes confined to non-matching code don't need a matching rebuild. Run the checks for each affected port: `make dc` and `make dc-disc` for Dreamcast, `make pc` and `make native` for PC. Run `make engine-test` for engine changes.
 
 Call out changes to recorded hashes, code accounting, splice rules or other verification tables separately ([What passing means](#what-passing-means)).
 
@@ -20,8 +20,8 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 
 | Command | Result |
 |---|---|
-| `make` | Every binary rebuilds byte for byte against the disc, PRS compression and all. |
-| `make relink` | Each binary's objects link in one pass and match its splice byte for byte (`REGION=jp` only; [Build model](TOOLCHAIN.md#build-model)). |
+| `make` | Every binary in the selected region rebuilds byte for byte against the disc, PRS compression and all. |
+| `make relink` | Each binary's objects link in one pass, and the result matches its splice byte for byte (`REGION=jp` only; [Build model](TOOLCHAIN.md#build-model)). |
 | `make shift` | Each whole link is tested at two shifted bases. Every aligned 32-bit word moves by both shifts or stays unchanged under both; `config/jp/kept.txt` accounts for unchanged values in the binary's span (`REGION=jp` only; [Build model](TOOLCHAIN.md#build-model)). |
 | `make check` | Without the disc, checks linked-source hashes, imported definitions, tracked offset tables and README.md's numbers. It also checks that every byte of code has a writer. |
 | `make test` | The tests for the tools, builds and ports pass, and the vendored tools match their pins. |
@@ -29,11 +29,11 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | `make review` | Tag checks and a list of the `@asm open` tags ([Assembly evidence](TAGS.md#assembly-evidence)). |
 | `make dc` | Compiles the GCC Dreamcast port with warnings as errors, checks the disc-derived content, imports and memory limits, and links every image anew ([Build model](PORTS.md#build-model)). |
 | `make dc-disc` | Builds a disc from the port's link, checks replaced files against the manifest and preserves the other files' placements ([Memory contract and disc](PORTS.md#memory-contract-and-disc)). |
-| `make dc-check` | Without the disc, builds the port's disc-independent objects and supporting tools, and writes to `build/dc/check.txt` the hashes of those objects, `libsh4zam.a`, `libdivide.a`, the toolchain's `libgcc.a` and two of prskit's compression results. It also checks import uses, the disc-free part of the census and that each source with initializers from the disc has a readable offset table. Compare the sums across hosts at the same commit, checkout path and `SH_ELF` ([Build model](PORTS.md#build-model)). |
+| `make dc-check` | Without the disc, builds the port's disc-independent objects and supporting tools. It writes hashes to `build/dc/check.txt` for those objects, `libsh4zam.a`, `libdivide.a`, the toolchain's `libgcc.a` and prskit's compressed output for two files. It also checks import uses, the disc-free part of the census and that each source with initializers from the disc has a readable offset table. Compare the sums across hosts at the same commit, checkout path and `SH_ELF` ([Build model](PORTS.md#build-model)). |
 | `make pc` | Builds the PC game, `play`, from the disc; it doesn't run it ([Native game](ENGINE.md#native-game)). |
 | `make native` | Runs `play` headless for 600 vsyncs with Emerald Coast's first act as the target, and checks that missing startup symbols are rejected ([Starting the game](ENGINE.md#starting-the-game)). |
 | `make engine-test` | Compiles and runs C17 and C++17 code against the engine's C ABI, and runs the engine tests ([Build goals](ENGINE.md#build-goals)). |
-| `make accept` | On a tree matching `HEAD`, runs the region's gates (`lint`, `all`, `check`, Dreamcast/PC port gates, and `test` for `REGION=jp`; `lint`, `all`, `check`, and `test` for `REGION=us`/`REGION=eu`) and writes the commit, region, gate results, manifest/output hashes, and verified counts to `build/accept.txt`. Does not run `relink` or `shift`. |
+| `make accept` | On a tree matching `HEAD`, runs `lint`, `all`, `check` and `test` for the selected region. For `REGION=jp` it also runs the Dreamcast and PC port gates. It records the commit, region, gate results, manifest and output hashes, and verified counts in `build/accept.txt`. Does not run `relink` or `shift`. |
 
 **Host and disc requirements:**
 
@@ -42,7 +42,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 - **Disc + SHC:** `make`, `make relink` and `make shift`.
 - **Disc, no SHC:** `make dc` and `make dc-disc` (build GCC and fetch SH4ZAM on first use; `make dc-disc` requires the `.gdi` and tracks, not just extracted files).
 - **PC and engine goals (Python 3.9+):** `make pc` needs the disc, a C compiler, `clang`, `readelf`, `nm`, `objcopy` and a C++17 toolchain (downloads Vulkan headers, glslang and `pl_mpeg` on first use); `make native` also needs `strip` (no display); `make play` needs SDL3 and Vulkan; `make engine-test` needs Clang and C++17 without the disc (some tests also use SDL3, SH4ZAM or `SH_ELF`).
-- **All gates:** `make accept` needs everything its gates require ([Build](README.md#build)).
+- **Acceptance:** `make accept` needs the tools and disc for the gates it runs in the selected region ([Build](README.md#build)).
 
 What passing doesn't show:
 
@@ -52,14 +52,14 @@ What passing doesn't show:
 - **Lint and review check a tag's form, not its argument** ([Reviewing a tag](TAGS.md#reviewing-a-tag)).
 - **Clang's diagnostics help us read the C; they don't establish a match.** Clang reads the stub's placeholders and never sees inline assembly's instructions. SHC's output and the byte comparisons decide whether the reconstruction matches ([C for SHC](TOOLCHAIN.md#c-for-shc)).
 - **The import and census checks don't prove every name or address is right.** Different images can define a name at the same address. The import check reads the stage loads from `loader_read_stage_files` and uses `uses.txt`, which still needs review; the census catches literal addresses and simple expressions, not every address constructed at runtime ([Imports and the census](PORTS.md#imports-and-the-census)).
-- **`make dc-check` is not `make dc`.** It doesn't link any images or check disc-derived content. Its sums aren't reference hashes: comparison across hosts shows only whether they built the same covered objects, archives and `libgcc.a`, and whether their prskit compresses two files alike. The sums don't cover prskit or shckit themselves. Only the matching build verifies offset tables against stub builds.
+- **`make dc-check` is not `make dc`.** It doesn't link any images or check disc-derived content. Its sums aren't reference hashes. A match across hosts means the covered files agree: the objects, the archives (including the toolchain's `libgcc.a`) and prskit's compressed output for two files. The sums don't cover prskit or shckit themselves. Only the matching build verifies offset tables against stub builds.
 - **The gates don't show how either port plays.** `make dc` and `make accept` don't boot the Dreamcast disc; `make native` runs without pictures, sound or a pad. Test the disc on a console, and the PC game with `make play`. `make accept` also doesn't run `make relink` or `make shift`.
 
-CI runs `make test`, `make check` and `make lint`, and builds gdi and prskit. It has no disc, so it doesn't run `make dc`. It runs `make check` and `make lint` for each other region too ([Regions](TOOLCHAIN.md#regions)). A second job runs `make dc-check`, `make test` and `make engine-test` with the Dreamcast toolchain and SH4ZAM, for the checks and tests that need them.
+CI runs `make test`, `make check` and `make lint`, and builds gdi and prskit. It has no disc, so it doesn't run `make dc`. `make check` and `make lint` run for JP, US and EU ([Regions](TOOLCHAIN.md#regions)). A second job runs `make dc-check`, `make test` and `make engine-test` with the Dreamcast toolchain and SH4ZAM, for the checks and tests that need them.
 
 ## One source, end to end
 
-`modules/stg05/camera_sweep.c` holds a camera sweep, three functions that two stages use: Windy Valley (`STG02`) and Red Mountain (`STG05`). It compiles once, and each stage's table places the object at that stage's own addresses:
+`modules/stg05/camera_sweep.c` holds a camera sweep, three functions that two stages use: Windy Valley (`STG02`) and Red Mountain (`STG05`). This example uses `REGION=jp`. The source compiles once, and each stage's table places the object at that stage's own addresses:
 
 ```sh
 grep 'stg05/camera_sweep' config/jp/*/splits.txt
@@ -85,7 +85,7 @@ grep 'modules/stg05/camera_sweep.bin$' config/jp/SHA256SUMS | sha256sum -c -
 
 `-W` treats the source as modified, so make compiles it again. Both lines should end in `OK`.
 
-With the disc, rebuild both stages and compare them with the originals:
+With the extracted files under `orig/SONICADV/`, rebuild both stages and compare them with the originals:
 
 ```sh
 make build/SONICADV/STG02.PRS build/SONICADV/STG05.PRS

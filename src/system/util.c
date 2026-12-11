@@ -2234,9 +2234,16 @@ Float float_wrap(Float value, Float period)
     }
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-    /* faster: use SH4ZAM's inline shz_floorf (FTRC/FLOAT) instead of libm
-     * floorf */
-    return value - (shz_floorf(value / period) * period);
+    /* faster: use SH4ZAM's inline shz_floorf (FTRC/FLOAT) while the quotient
+     * can have a fractional part; |q| >= 2^23 is already integral in float */
+    {
+        Float q = value / period;
+
+        if (shz_fabsf(q) < 8388608.0F) {
+            return value - (shz_floorf(q) * period);
+        }
+        return value - (q * period);
+    }
 #else
     return value - (floorf(value / period) * period);
 #endif

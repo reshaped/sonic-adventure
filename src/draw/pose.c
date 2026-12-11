@@ -84,11 +84,16 @@ static inline int pose_type_factors(Uint32 type)
     return factors;
 }
 
-static inline NJS_MKEY_F *pose_find_key(NJS_MKEY_F *keys, Uint32 count,
-                                        Uint32 frame)
+static inline Float pose_find_pair(NJS_MKEY_F *keys, Uint32 count,
+                                   Float exact_frame, Uint32 frame,
+                                   Uint32 frames, NJS_MKEY_F **key_out,
+                                   NJS_MKEY_F **next_out)
 {
     Uint32 lo = 0;
     Uint32 hi = count > 1 ? count - 1 : 0;
+    NJS_MKEY_F *key;
+    NJS_MKEY_F *next;
+    Uint32 span;
 
     while (lo < hi) {
         Uint32 mid = lo + ((hi - lo + 1) >> 1);
@@ -99,7 +104,38 @@ static inline NJS_MKEY_F *pose_find_key(NJS_MKEY_F *keys, Uint32 count,
             hi = mid - 1;
         }
     }
-    return keys + lo;
+    key = keys + lo;
+    *key_out = key;
+    if (count <= 1) {
+        *next_out = key;
+        return 0.0F;
+    }
+    if (lo + 1 >= count) {
+        *next_out = keys;
+        if (key->keyframe == frames - 1) {
+            return exact_frame - (Float)key->keyframe;
+        }
+        span = (frames - key->keyframe) + keys[0].keyframe;
+    } else {
+        next = key + 1;
+        *next_out = next;
+        if (key->keyframe == frames - 1) {
+            *next_out = keys;
+            return exact_frame - (Float)key->keyframe;
+        }
+        span = next->keyframe - key->keyframe;
+    }
+    if (span == 0) {
+        return 0.0F;
+    }
+#ifdef DREAMCAST
+    /* a key's frame is a Uint32, so the span between two keys is a positive
+     * whole number. SH4ZAM's shz_divf_fsrra divides by FSRRA of the span's
+     * square, within 2^-20 of the quotient */
+    return shz_divf_fsrra(exact_frame - (Float)key->keyframe, (Float)span);
+#else
+    return (exact_frame - (Float)key->keyframe) / (Float)span;
+#endif
 }
 #endif
 
@@ -198,10 +234,11 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
              * last frame, nbFrame - 1, runs on to its first key over one
              * frame */
 #ifdef NONMATCHING
-            /* faster: binary search the sorted keyframes in O(log N) */
+            /* faster: binary search the sorted keyframes in O(log N) and
+             * return a bounded pair */
             frame = walk->frame;
-            key = pose_find_key(mdata->p[i], mdata->nb[i], frame);
-            next = key + 1;
+            rate = pose_find_pair(mdata->p[i], mdata->nb[i], walk->frame, frame,
+                                  walk->frames, &key, &next);
 #else
             frame = walk->frame;
             key = mdata->p[i];
@@ -210,29 +247,14 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
                 key++;
                 next++;
             }
-#endif
             if (key->keyframe == walk->frames - 1) {
                 next = mdata->p[i];
                 rate = walk->frame - key->keyframe;
             } else {
-#ifdef DREAMCAST
-#ifdef NONMATCHING
-                /* a key's frame is a Uint32, so the span between two keys
-                 * is a whole number from 0 to 2^32. SH4ZAM's shz_divf_fsrra
-                 * divides by FSRRA of the span's square, within 2^-20 of the
-                 * quotient. a span of 0 gives the infinity or the NaN the
-                 * FDIV does */
-                rate = shz_divf_fsrra(walk->frame - key->keyframe,
-                                      (Float)(next->keyframe - key->keyframe));
-#else
                 rate = (walk->frame - key->keyframe) /
                        (Float)(next->keyframe - key->keyframe);
-#endif
-#else
-                rate = (walk->frame - key->keyframe) /
-                       (Float)(next->keyframe - key->keyframe);
-#endif
             }
+#endif
             switch (i) {
             case FACTOR_POS:
 #ifdef NONMATCHING
@@ -325,10 +347,11 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
                 continue;
             }
 #ifdef NONMATCHING
-            /* faster: binary search the sorted keyframes in O(log N) */
+            /* faster: binary search the sorted keyframes in O(log N) and
+             * return a bounded pair */
             frame = walk->frame;
-            key = pose_find_key(mdata->p[i], mdata->nb[i], frame);
-            next = key + 1;
+            rate = pose_find_pair(mdata->p[i], mdata->nb[i], walk->frame, frame,
+                                  walk->frames, &key, &next);
 #else
             frame = walk->frame;
             key = mdata->p[i];
@@ -337,25 +360,14 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
                 key++;
                 next++;
             }
-#endif
             if (key->keyframe == walk->frames - 1) {
                 next = mdata->p[i];
                 rate = walk->frame - key->keyframe;
             } else {
-#ifdef DREAMCAST
-#ifdef NONMATCHING
-                /* as in the case of two factors */
-                rate = shz_divf_fsrra(walk->frame - key->keyframe,
-                                      (Float)(next->keyframe - key->keyframe));
-#else
                 rate = (walk->frame - key->keyframe) /
                        (Float)(next->keyframe - key->keyframe);
-#endif
-#else
-                rate = (walk->frame - key->keyframe) /
-                       (Float)(next->keyframe - key->keyframe);
-#endif
             }
+#endif
             switch (i) {
             case FACTOR_POS:
 #ifdef NONMATCHING

@@ -7,11 +7,22 @@
 #include "draw/pose.h"
 #include "player/player.h"
 #include "player/weld.h"
+#ifdef NONMATCHING
+#include "system/util.h"
+#endif
 
+#ifdef NONMATCHING
+/* faster: align weld matrices to 8 bytes for shz_xmtrx_apply_4x4 pair loads */
+static NJS_MATRIX weld_matrix_a __attribute__((aligned(8)));
+static NJS_MATRIX weld_matrix_b __attribute__((aligned(8)));
+static NJS_MATRIX weld_inverse_a __attribute__((aligned(8)));
+static NJS_MATRIX weld_inverse_b __attribute__((aligned(8)));
+#else
 static NJS_MATRIX weld_matrix_a;
 static NJS_MATRIX weld_matrix_b;
 static NJS_MATRIX weld_inverse_a;
 static NJS_MATRIX weld_inverse_b;
+#endif
 
 #ifdef NONMATCHING
 #ifdef DREAMCAST
@@ -33,7 +44,7 @@ static inline Bool weld_matrix_rigid(const NJS_MATRIX *m)
 
     return (e0 * e0) + (e1 * e1) + (e2 * e2) + (d01 * d01) + (d02 * d02) +
                (d12 * d12) <
-           1e-5F;
+           1e-8F;
 }
 #endif
 #endif
@@ -75,6 +86,16 @@ void player_weld(int player, NJS_OBJECT *object, NJS_MOTION *motion,
         pose_action(&_unit_matrix_, &action, frame, anim->actions->nodes, NULL);
         for (; weld->base != NULL; weld++) {
             if (weld->base == object) {
+#ifdef NONMATCHING
+                /* resolve or skip absent nodes (0xff) before indexing into
+                 * pose_matrices */
+                if (weld->node_a == 0xff) {
+                    weld->node_a = tree_node_index(weld->base, weld->object_a);
+                    if (weld->node_a == 0xff) {
+                        continue;
+                    }
+                }
+#endif
                 pose_get_matrix(weld->node_a, &weld_matrix_a);
 #ifdef NONMATCHING
                 /* handle marker welds before the two-object path so origin,
@@ -121,6 +142,13 @@ void player_weld(int player, NJS_OBJECT *object, NJS_MOTION *motion,
                     }
                     njPopMatrix(1);
                 } else if (weld->object_b != NULL) {
+                    if (weld->node_b == 0xff) {
+                        weld->node_b =
+                            tree_node_index(weld->base, weld->object_b);
+                        if (weld->node_b == 0xff) {
+                            continue;
+                        }
+                    }
                     points_a = weld->object_a->model->points;
                     normals_a = weld->object_a->model->normals;
                     pose_get_matrix(weld->node_b, &weld_matrix_b);

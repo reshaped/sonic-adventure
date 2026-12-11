@@ -90,7 +90,9 @@ static NJS_VECTOR light_base;
  * palettes 0 to 3 then takes sets 256 + 64p to 256 + 64p + 63, and
  * draw_unlit_offsets takes sets 256 to 511, disjoint from the primary draw
  * kernels' literal pools in sets 5 to 254 (rare, mesh, model, present, matrix)
- * and from the draws' scratch in sets 0 to 255 */
+ * and from the first 8 KiB of draw scratch (sets 0 to 255, up to 256 points;
+ * larger models wrap into sets 256 and up, and project_points' lead line
+ * writes set 511) */
 #ifdef DREAMCAST
 union draw_colors draw_colors __attribute__((
     section(".bss.sa1_live_colors"), aligned(OC_LINE), no_reorder, nocommon));
@@ -172,11 +174,15 @@ ALWAYS_INLINE void draw_framed(NJS_MODEL *model, Uint32 how)
     if (!FRAME_DRAWS() || event_skipping) {
         return;
     }
+#ifdef DREAMCAST
     if (present_record_models) {
         draw_framed_tracked(model, how);
         return;
     }
     draw_live(model, how);
+#else
+    draw_framed_tracked(model, how);
+#endif
 }
 
 void draw_model(NJS_MODEL *model)
@@ -281,12 +287,7 @@ void draw_set_light(Float x, Float y, Float z)
 
 void draw_divide_light(Float scale)
 {
-#ifdef DREAMCAST
-    /* faster: signed FSRRA reciprocal replaces the blocking FDIV */
-    Float inv = shz_invf(scale);
-#else
     Float inv = 1.0F / scale;
-#endif
 
     sa1_live_light.x = light_base.x * inv;
     sa1_live_light.y = light_base.y * inv;

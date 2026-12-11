@@ -623,7 +623,8 @@ $(patsubst %.c,build/dc/%.o,$(filter $(INLINE_C),$(GRAFTED_C))): build/dc/%.o: %
 $(DC_INLINE_OBJ:.o=.c): ;
 
 # GCC compiles an image's content under the game's flags, and the float pass
-# reads its constants as R32 reads a gen/ range's C. GNU ld then links it as
+# reads its constants as the region's game release reads a gen/ range's C. GNU
+# ld then links it as
 # content.ld says: each name it defines, and each it uses from elsewhere, at
 # its address in the image. cmp holds the link's bytes to content.bin, the
 # image's. The content writes each pointer into RAM as a name, which the link

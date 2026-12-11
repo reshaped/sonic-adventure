@@ -64,10 +64,18 @@ static Uint32 dat_8c6c08bc;
 /* motion_weld's matrices: those of a weld's nodes node_a and node_b in the
  * pose, and their inverses. pose_action copies a matrix out to
  * motion_pose_matrix, and nothing reads it there */
+#ifdef NONMATCHING
+/* faster: align weld matrices to 8 bytes for shz_xmtrx_apply_4x4 pair loads */
+static NJS_MATRIX motion_weld_matrix_a __attribute__((aligned(8)));
+static NJS_MATRIX motion_weld_matrix_b __attribute__((aligned(8)));
+static NJS_MATRIX motion_weld_inverse_a __attribute__((aligned(8)));
+static NJS_MATRIX motion_weld_inverse_b __attribute__((aligned(8)));
+#else
 static NJS_MATRIX motion_weld_matrix_a;
 static NJS_MATRIX motion_weld_matrix_b;
 static NJS_MATRIX motion_weld_inverse_a;
 static NJS_MATRIX motion_weld_inverse_b;
+#endif
 static NJS_MATRIX motion_pose_matrix;
 
 struct motion *motion_create(struct task_work *work, int size)
@@ -310,6 +318,38 @@ static inline void motion_find_span(const NJS_MKEY_F *keys, Uint32 nb,
     *start_out = lo - 1;
     *end_out = lo;
 }
+
+static inline void motion_find_span_a(const NJS_MKEY_A *keys, Uint32 nb,
+                                      Float frame, Uint32 *start_out,
+                                      Uint32 *end_out)
+{
+    Uint32 lo;
+    Uint32 hi;
+
+    if (nb <= 1 || frame <= (Float)keys[0].keyframe) {
+        *start_out = 0;
+        *end_out = 0;
+        return;
+    }
+    if (frame > (Float)keys[nb - 1].keyframe) {
+        *start_out = nb - 1;
+        *end_out = 0;
+        return;
+    }
+    lo = 1;
+    hi = nb - 1;
+    while (lo < hi) {
+        Uint32 mid = lo + ((hi - lo) >> 1);
+
+        if ((Float)keys[mid].keyframe < frame) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    *start_out = lo - 1;
+    *end_out = lo;
+}
 #endif
 
 static void motion_blend_make(struct task_work *work, struct motion *motion)
@@ -454,8 +494,7 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
 #ifdef NONMATCHING
                 /* faster: binary search the sorted angle keyframes in O(log N)
                  */
-                motion_find_span((const NJS_MKEY_F *)keys, nb, motion->frame,
-                                 &start, &end);
+                motion_find_span_a(keys, nb, motion->frame, &start, &end);
 #else
                 while (motion->frame > (Float)keys[end].keyframe) {
                     if (end >= nb - 1) {
@@ -730,31 +769,6 @@ static void motion_blend_free(struct task_work *work, struct motion *motion)
     }
 }
 
-#ifdef NONMATCHING
-#ifdef DREAMCAST
-/* faster: test whether a posed bone matrix has an orthonormal 3x3 basis so
- * rigid seams can invert directly in XMTRX while scaled seams fall back to
- * njInvertMatrix's exact affine inverse */
-static inline Bool motion_weld_matrix_rigid(const NJS_MATRIX *m)
-{
-    const shz_mat4x4_t *mat = (const shz_mat4x4_t *)m;
-    shz_vec3_t c0 = mat->col[0].xyz;
-    shz_vec3_t c1 = mat->col[1].xyz;
-    shz_vec3_t c2 = mat->col[2].xyz;
-    Float e0 = shz_vec3_magnitude_sqr(c0) - 1.0F;
-    Float e1 = shz_vec3_magnitude_sqr(c1) - 1.0F;
-    Float e2 = shz_vec3_magnitude_sqr(c2) - 1.0F;
-    Float d01 = shz_vec3_dot(c0, c1);
-    Float d02 = shz_vec3_dot(c0, c2);
-    Float d12 = shz_vec3_dot(c1, c2);
-
-    return (e0 * e0) + (e1 * e1) + (e2 * e2) + (d01 * d01) + (d02 * d02) +
-               (d12 * d12) <
-           1e-5F;
-}
-#endif
-#endif
-
 /* PLAYER_WELDING puts one side of each weld on the posed object back to
  * its copies. it then carries those through the two nodes' matrices onto
  * the other side's vertices */
@@ -846,19 +860,12 @@ void motion_weld(struct task_work *work, struct motion *motion)
                 case WELD_TO_A:
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-                    /* faster: invert bone matrix b directly in XMTRX when its
-                     * 3x3 basis is orthonormal, otherwise use njInvertMatrix's
+                    /* faster: invert only bone matrix b with njInvertMatrix's
                      * exact affine inverse, then transform seam vertices with
                      * inline FTRV calls */
-                    if (motion_weld_matrix_rigid(&motion_weld_matrix_b)) {
-                        njPushMatrix(&motion_weld_matrix_b);
-                        shz_xmtrx_invert_rigid();
-                    } else {
-                        njSetMatrix(&motion_weld_inverse_b,
-                                    &motion_weld_matrix_b);
-                        njInvertMatrix(&motion_weld_inverse_b);
-                        njPushMatrix(&motion_weld_inverse_b);
-                    }
+                    njSetMatrix(&motion_weld_inverse_b, &motion_weld_matrix_b);
+                    njInvertMatrix(&motion_weld_inverse_b);
+                    njPushMatrix(&motion_weld_inverse_b);
                     shz_xmtrx_apply_4x4(
                         (const shz_mat4x4_t *)&motion_weld_matrix_a);
                     for (i = 0; i < weld->count; i++) {
@@ -910,19 +917,12 @@ void motion_weld(struct task_work *work, struct motion *motion)
                 case WELD_TO_B:
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-                    /* faster: invert bone matrix a directly in XMTRX when its
-                     * 3x3 basis is orthonormal, otherwise use njInvertMatrix's
+                    /* faster: invert only bone matrix a with njInvertMatrix's
                      * exact affine inverse, then transform seam vertices with
                      * inline FTRV calls */
-                    if (motion_weld_matrix_rigid(&motion_weld_matrix_a)) {
-                        njPushMatrix(&motion_weld_matrix_a);
-                        shz_xmtrx_invert_rigid();
-                    } else {
-                        njSetMatrix(&motion_weld_inverse_a,
-                                    &motion_weld_matrix_a);
-                        njInvertMatrix(&motion_weld_inverse_a);
-                        njPushMatrix(&motion_weld_inverse_a);
-                    }
+                    njSetMatrix(&motion_weld_inverse_a, &motion_weld_matrix_a);
+                    njInvertMatrix(&motion_weld_inverse_a);
+                    njPushMatrix(&motion_weld_inverse_a);
                     shz_xmtrx_apply_4x4(
                         (const shz_mat4x4_t *)&motion_weld_matrix_b);
                     for (i = 0; i < weld->count; i++) {

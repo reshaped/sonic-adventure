@@ -3396,7 +3396,8 @@ class Bytecode(unittest.TestCase):
         # itself (by python, or via TOOL_ENV), and each that invokes a project tool passes TOOL_ENV so REGION reaches
         # it too. Each runs the interpreter python_cmd names, and none python3 itself
         makefile = (ROOT / 'Makefile').read_text()
-        self.assertIn('\nTOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(REGION)\n', makefile)
+        self.assertIn('\nTOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(call quoted,$(REGION))\n',
+                      makefile)
         self.assertIn('\npython = PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) $(python_cmd)\n', makefile)
         compilers = [p.relative_to(ROOT).as_posix() for p in sorted(ROOT.glob('config/*/compilers.mk'))]
         calls = [call for path in ('Makefile', *compilers, 'dc.mk', 'config/gcc.mk', 'engine/engine.mk')

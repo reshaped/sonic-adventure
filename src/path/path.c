@@ -571,7 +571,9 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
         Float t_num;
         Float dist_sq;
 
-        SHZ_PREFETCH(point + 2);
+        if (i > 2) {
+            SHZ_PREFETCH(point + 2);
+        }
         point++;
         to_v = zam_load_vec3(i != 1 ? &point->pos : &path->points[0].pos);
         ab = shz_vec3_sub(to_v, from_v);
@@ -590,14 +592,14 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
             on_v = shz_vec3_add(from_v, shz_vec3_scale(ab, t));
             dist_sq = shz_vec3_distance_sqr(pos_v, on_v);
         }
-        if (start == 0.0F || dist_sq < best) {
+        if (!has_best || dist_sq < best) {
             has_best = TRUE;
             best = dist_sq;
             zam_store_vec3(&best_on, on_v);
             zam_store_vec3(&best_from, from_v);
             best_start = start;
         }
-        start += length;
+        start += length != 0.0F ? length : 1.0F;
     }
     if (!has_best) {
         return best;
@@ -660,14 +662,14 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
             dz = pos->z - on.z;
             dist_sq = (dx * dx) + (dy * dy) + (dz * dz);
         }
-        if (start == 0.0F || dist_sq < best) {
+        if (!has_best || dist_sq < best) {
             has_best = TRUE;
             best = dist_sq;
             best_on = on;
             best_from = *from;
             best_start = start;
         }
-        start += length;
+        start += length != 0.0F ? length : 1.0F;
     }
     if (!has_best) {
         return best;

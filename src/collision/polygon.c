@@ -167,6 +167,14 @@ static struct polygon polygon_pool[MESH_POLYGONS];
 /* the triangles polygon_collect_near listed, mesh by mesh */
 static int near_polygon_count;
 static struct polygon *near_polygons[NEAR_POLYGONS];
+#ifdef NONMATCHING
+/* clamp a normalized component to [-1, 1] before asinf so FSRRA roundoff past
+ * unit length never triggers a domain error */
+static inline Float clamp_unit(Float v)
+{
+    return v < -1.0F ? -1.0F : (v > 1.0F ? 1.0F : v);
+}
+#endif
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 /* faster: inline unfused cross product using shz_opaquef so equal products
@@ -460,12 +468,7 @@ static void triangle_normal(const char *v0, const char *v1, const char *v2,
 {
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-    /* faster: compute the unfused cross product inline via shz_opaquef instead
-     * of an out-of-line call to polygon_normal_unfused */
-    zam_store_vec3(normal,
-                   tri_normal_vec3(zam_load_vec3((const NJS_POINT3 *)v0),
-                                   zam_load_vec3((const NJS_POINT3 *)v1),
-                                   zam_load_vec3((const NJS_POINT3 *)v2)));
+    polygon_normal_unfused(v0, v1, v2, normal);
 #else
     Float ux;
     Float uy;
@@ -931,7 +934,12 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                         (d0 < -ball->radius && d1 < -ball->radius)) {
                         continue;
                     }
-                    njPushMatrix(NULL);
+                    shz_mat4x4_t saved_xmtrx;
+                    Bool pushed = njPushMatrix(NULL);
+
+                    if (!pushed) {
+                        shz_xmtrx_store_4x4(&saved_xmtrx);
+                    }
                     load_normal_basis(n);
                     zam_store_vec3(&tri[1], shz_xmtrx_transform_vec3(
                                                 zam_load_vec3(&tri[1])));
@@ -982,7 +990,11 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                         travelled += sweep->spacing;
                     }
                     if (!hit) {
-                        njPopMatrix(1);
+                        if (pushed) {
+                            njPopMatrix(1);
+                        } else {
+                            shz_xmtrx_load_4x4(&saved_xmtrx);
+                        }
                         continue;
                     }
                     sweep->hit = TRUE;
@@ -1001,8 +1013,9 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                         -(Angle)(atan2f(contact->hit.normal.x,
                                         contact->hit.normal.y) *
                                  ANGLE_PER_RADIAN);
-                    contact->hit.ang_x = (Angle)(asinf(contact->hit.normal.z) *
-                                                 ANGLE_PER_RADIAN);
+                    contact->hit.ang_x =
+                        (Angle)(asinf(clamp_unit(contact->hit.normal.z)) *
+                                ANGLE_PER_RADIAN);
                     shz_xmtrx_transpose();
                     foot.x = pos.x;
                     foot.y = 0.0F;
@@ -1026,7 +1039,11 @@ static void sweep_model(struct polygon_ball *ball, NJS_OBJECT *object,
                     part.z = 0.0F;
                     njCalcPoint(NULL, &part, &out);
                     contact->hit.normal_speed = out;
-                    njPopMatrix(1);
+                    if (pushed) {
+                        njPopMatrix(1);
+                    } else {
+                        shz_xmtrx_load_4x4(&saved_xmtrx);
+                    }
                     sweep->count++;
                 }
 #else
@@ -1934,7 +1951,16 @@ int polygon_collect_near(struct polygon_ball *ball)
     }
     for (i = world_count, object = world_objects; i > 0; i--, object++) {
         mesh = polygon_lookup_mesh(object->object);
-        if (mesh == NULL || mesh->polygons == NULL || mesh->near != NULL) {
+        if (mesh != NULL && mesh->polygons != NULL) {
+            mesh->near_count = 1;
+        }
+    }
+    for (mesh = collision_mesh_list; mesh != NULL; mesh = mesh->next) {
+        if (mesh->near_count == 0) {
+            continue;
+        }
+        mesh->near_count = 0;
+        if (near == NEAR_END) {
             continue;
         }
         polygon = mesh->polygons;
@@ -1962,7 +1988,6 @@ int polygon_collect_near(struct polygon_ball *ball)
             if (debug_hidden >= 0) {
                 njPrintC(NJM_LOCATION(2, 21), "WARNING: NEAR-poly is FULL");
             }
-            break;
         }
     }
     near_polygon_count = near - near_polygons;
@@ -3462,7 +3487,6 @@ static __attribute__((noinline)) void index_look(struct sides_query *query,
     Float posw = point3_axis(pos, w);
     struct surface *side;
     NJS_VECTOR normal;
-    shz_vec3_t n;
     Float e1;
     Float e2;
     Float e3;
@@ -3478,17 +3502,33 @@ static __attribute__((noinline)) void index_look(struct sides_query *query,
     if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
         return;
     }
-    n = tri_normal_vec3(zam_load_vec3(p0), zam_load_vec3(p1),
-                        zam_load_vec3(p2));
-    zam_store_vec3(&normal, n);
+#ifdef DREAMCAST
+    {
+        shz_vec3_t n = tri_normal_vec3(zam_load_vec3(p0), zam_load_vec3(p1),
+                                       zam_load_vec3(p2));
+
+        zam_store_vec3(&normal, n);
+        nw = point3_axis(&normal, w);
+        if (nw * nw < 0.01F * 0.01F) {
+            return;
+        }
+        plane = -shz_vec3_dot(n, zam_load_vec3(p0));
+        nu = point3_axis(&normal, u);
+        nv = point3_axis(&normal, v);
+        level = shz_divf(-(nu * posu) - (nv * posv) - plane, nw);
+    }
+#else
+    triangle_normal((const char *)p0, (const char *)p1, (const char *)p2,
+                    &normal);
     nw = point3_axis(&normal, w);
     if (nw * nw < 0.01F * 0.01F) {
         return;
     }
-    plane = -shz_vec3_dot(n, zam_load_vec3(p0));
+    plane = -((normal.x * p0->x) + (normal.y * p0->y) + (normal.z * p0->z));
     nu = point3_axis(&normal, u);
     nv = point3_axis(&normal, v);
-    level = shz_divf(-(nu * posu) - (nv * posv) - plane, nw);
+    level = (-(nu * posu) - (nv * posv) - plane) / nw;
+#endif
     side = NULL;
     if (level < posw) {
         if (!query->sides[minus].found || level > query->sides[minus].level) {
@@ -3523,7 +3563,8 @@ static __attribute__((noinline)) void finalize_sides(struct sides_query *query)
             UNIT_NORMAL(&side->normal);
             side->ang_z = -(Angle)(atan2f(side->normal.x, side->normal.y) *
                                    ANGLE_PER_RADIAN);
-            side->ang_x = (Angle)(asinf(side->normal.z) * ANGLE_PER_RADIAN);
+            side->ang_x =
+                (Angle)(asinf(clamp_unit(side->normal.z)) * ANGLE_PER_RADIAN);
         }
     }
 }
@@ -3829,7 +3870,8 @@ static __attribute__((noinline)) Bool sweep_touch(
     contact.hit.ang_z =
         -(Angle)(atan2f(contact.hit.normal.x, contact.hit.normal.y) *
                  ANGLE_PER_RADIAN);
-    contact.hit.ang_x = (Angle)(asinf(contact.hit.normal.z) * ANGLE_PER_RADIAN);
+    contact.hit.ang_x =
+        (Angle)(asinf(clamp_unit(contact.hit.normal.z)) * ANGLE_PER_RADIAN);
     point_v = shz_vec3_sub(from, shz_vec3_scale(n, pos_y));
     zam_store_vec3(&contact.hit.point, point_v);
     zam_store_vec3(&contact.hit.pos,
@@ -3860,7 +3902,8 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     struct touch_polygon *touched;
     struct polygon_contact *listed;
     struct polygon_contact *hit_contact;
-    Bool held;
+    Bool pushed;
+    Bool saved_local;
     Bool hit;
     Bool more;
     Uint32 two_sided;
@@ -3881,6 +3924,7 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
     Float e3;
     shz_vec3_t from_v;
     shz_vec3_t moved_v;
+    shz_mat4x4_t saved_xmtrx;
     NJS_POINT3 tri[3];
     NJS_POINT3 pos;
     NJS_VECTOR speed;
@@ -3909,7 +3953,8 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         length = 0.0F;
         stride_scale = 0.0F;
     }
-    held = FALSE;
+    pushed = FALSE;
+    saved_local = FALSE;
     tri[0].x = tri[0].y = tri[0].z = 0.0F;
     for (count = mesh->near_count, near = mesh->near; count > 0;
          count--, near++) {
@@ -3943,8 +3988,13 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
         if ((d0 > reach && d1 > reach) || (d0 < -reach && d1 < -reach)) {
             continue;
         }
-        if (!held) {
-            held = njPushMatrix(NULL);
+        if (!pushed && !saved_local) {
+            if (njPushMatrix(NULL)) {
+                pushed = TRUE;
+            } else {
+                shz_xmtrx_store_4x4(&saved_xmtrx);
+                saved_local = TRUE;
+            }
         }
         load_normal_basis(n);
         zam_store_vec3(&tri[1], shz_xmtrx_transform_vec3(e1_v));
@@ -3993,8 +4043,10 @@ Bool polygon_sweep(struct polygon_ball *ball, NJS_OBJECT *object, Uint32 flags)
             break;
         }
     }
-    if (held) {
+    if (pushed) {
         njPopMatrix(1);
+    } else if (saved_local) {
+        shz_xmtrx_load_4x4(&saved_xmtrx);
     }
     count = touch_polygon_count;
     if (count < 1) {
@@ -4755,7 +4807,9 @@ Bool polygon_cast_ray(struct ray_query *query)
         shz_vec3_t ray_origin = zam_load_vec3(&query->origin);
         shz_vec3_t ray_dir = zam_load_vec3(&query->dir);
         Float length2 = query->length * query->length;
-        Bool held = FALSE;
+        Bool pushed = FALSE;
+        Bool saved_local = FALSE;
+        shz_mat4x4_t saved_xmtrx;
 
         (void)found;
         (void)gap;
@@ -4827,8 +4881,13 @@ Bool polygon_cast_ray(struct ray_query *query)
                 } else if (dir_y < 0.01F) {
                     continue;
                 }
-                if (!held) {
-                    held = njPushMatrix(NULL);
+                if (!pushed && !saved_local) {
+                    if (njPushMatrix(NULL)) {
+                        pushed = TRUE;
+                    } else {
+                        shz_xmtrx_store_4x4(&saved_xmtrx);
+                        saved_local = TRUE;
+                    }
                 }
                 load_normal_basis(n);
                 tri[0].x = tri[0].y = tri[0].z = 0.0F;
@@ -4869,12 +4928,15 @@ Bool polygon_cast_ray(struct ray_query *query)
                 }
             }
         }
-        if (held) {
+        if (pushed) {
             njPopMatrix(1);
+        } else if (saved_local) {
+            shz_xmtrx_load_4x4(&saved_xmtrx);
         }
         if (met) {
             query->surface.ang_x =
-                (Angle)(asinf(query->surface.normal.z) * ANGLE_PER_RADIAN);
+                (Angle)(asinf(clamp_unit(query->surface.normal.z)) *
+                        ANGLE_PER_RADIAN);
             query->surface.ang_z = -(Angle)(atan2f(query->surface.normal.x,
                                                    query->surface.normal.y) *
                                             ANGLE_PER_RADIAN);
@@ -5233,12 +5295,7 @@ void polygon_normal(const char *v0, const char *v1, const char *v2,
 {
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-    /* faster: compute the unfused cross product inline via shz_opaquef instead
-     * of an out-of-line call to polygon_normal_unfused */
-    zam_store_vec3(normal,
-                   tri_normal_vec3(zam_load_vec3((const NJS_POINT3 *)v0),
-                                   zam_load_vec3((const NJS_POINT3 *)v1),
-                                   zam_load_vec3((const NJS_POINT3 *)v2)));
+    polygon_normal_unfused(v0, v1, v2, normal);
 #else
     Float ux;
     Float uy;

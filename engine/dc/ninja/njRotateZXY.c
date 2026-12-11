@@ -21,8 +21,9 @@ static void __attribute__((noinline)) turn_rows(NJS_MATRIX *m, Angle angx,
 /* set m to Rz * Rx * Ry * m, where Rz rotates by angz about z, Rx by angx
  * about x and Ry by angy about y. a null m selects the current matrix, in
  * XMTRX. zero angles return at once; single non-zero axes take SH4ZAM's
- * single-axis rotation (skipping two FSCAs, 3x3 build, FRCHG and FR12-15
- * spills); two or three axes take SH4ZAM's fused turn */
+ * single-axis rotation (skipping two FSCAs, 3x3 build and FR12-15 spills;
+ * SH4ZAM restores the caller's FR bank via FRCHG); two or three axes take
+ * SH4ZAM's fused turn */
 void njRotateZXY(NJS_MATRIX *m, Angle angx, Angle angy, Angle angz)
 {
     if (m != NULL) {

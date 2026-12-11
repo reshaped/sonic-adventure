@@ -117,7 +117,7 @@ def main(argv):
                         help="FLAG: SHC's -fpu=single for the source, which R10 doesn't take")
     parser.add_argument('-double', choices=('float',), help="FLAG: SHC's -double=float for the source")
     parser.add_argument('-aggressive', choices=('2',),
-                        help="FLAG: SHC's -aggressive=2 for the source, which the probes read under R32 alone")
+                        help="FLAG: SHC's -aggressive=2 for the source, which the probes read under R32 and V51R03 alone")
     parser.add_argument('--system', action='append', default=[], metavar='DIR',
                         help="a directory of system headers, whose lines keep their constants as GCC reads them")
     parser.add_argument('--assembly', metavar='TEXT', help="check TEXT's .FDATA.S constants")

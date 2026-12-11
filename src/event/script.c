@@ -144,25 +144,25 @@ static const struct script_row *stage_scripts[STAGE_ROWS] = {
 #else
 /* a stage's script tables, one per text language */
 #define STAGE_SCRIPTS(tables)                                                  \
-    (tables)[TEXT_JAPANESE], (tables)[TEXT_ENGLISH], (tables)[TEXT_FRENCH],    \
-        (tables)[TEXT_SPANISH], (tables)[TEXT_GERMAN]
+    {(tables)[TEXT_JAPANESE], (tables)[TEXT_ENGLISH], (tables)[TEXT_FRENCH],   \
+     (tables)[TEXT_SPANISH], (tables)[TEXT_GERMAN]}
 
 /* each stage's script table in each text language, or null where
  * script_pick runs the field's. US 1.005's has no row for STAGE_NONE */
 static const struct script_row *stage_scripts[STAGE_COUNT][TEXT_LANGUAGES] = {
     {NULL}, /* STAGE_PRACTICE */
-    {STAGE_SCRIPTS(beach_script_table)}, /* STAGE_BEACH */
-    {STAGE_SCRIPTS(windy_script_table)}, /* STAGE_WINDY */
-    {STAGE_SCRIPTS(twinkle_script_table)}, /* STAGE_TWINKLE */
-    {STAGE_SCRIPTS(highway_script_table)}, /* STAGE_HIGHWAY */
-    {STAGE_SCRIPTS(mountain_script_table)}, /* STAGE_MOUNTAIN */
-    {STAGE_SCRIPTS(sky_deck_script_table)}, /* STAGE_SKY_DECK */
-    {STAGE_SCRIPTS(ruin_script_table)}, /* STAGE_RUIN */
-    {STAGE_SCRIPTS(icecap_script_table)}, /* STAGE_ICECAP */
-    {STAGE_SCRIPTS(casino_script_table)}, /* STAGE_CASINO */
-    {STAGE_SCRIPTS(final_script_table)}, /* STAGE_FINAL */
+    STAGE_SCRIPTS(beach_script_table), /* STAGE_BEACH */
+    STAGE_SCRIPTS(windy_script_table), /* STAGE_WINDY */
+    STAGE_SCRIPTS(twinkle_script_table), /* STAGE_TWINKLE */
+    STAGE_SCRIPTS(highway_script_table), /* STAGE_HIGHWAY */
+    STAGE_SCRIPTS(mountain_script_table), /* STAGE_MOUNTAIN */
+    STAGE_SCRIPTS(sky_deck_script_table), /* STAGE_SKY_DECK */
+    STAGE_SCRIPTS(ruin_script_table), /* STAGE_RUIN */
+    STAGE_SCRIPTS(icecap_script_table), /* STAGE_ICECAP */
+    STAGE_SCRIPTS(casino_script_table), /* STAGE_CASINO */
+    STAGE_SCRIPTS(final_script_table), /* STAGE_FINAL */
     {NULL}, /* 11, unnamed */
-    {STAGE_SCRIPTS(shelter_script_table)}, /* STAGE_SHELTER */
+    STAGE_SCRIPTS(shelter_script_table), /* STAGE_SHELTER */
     {NULL}, /* 13, unnamed */
     {NULL}, /* 14, unnamed */
     {NULL}, /* STAGE_CHAOS0 */
@@ -189,9 +189,9 @@ static const struct script_row *stage_scripts[STAGE_COUNT][TEXT_LANGUAGES] = {
     {NULL}, /* STAGE_SHOOTING1 */
     {NULL}, /* STAGE_SHOOTING2 */
     {NULL}, /* STAGE_SUNABOARD */
-    {STAGE_SCRIPTS(station_square_garden_script_table)}, /* STAGE_ALIFE_SS */
-    {STAGE_SCRIPTS(egg_carrier_garden_script_table)}, /* STAGE_ALIFE_EG */
-    {STAGE_SCRIPTS(mystic_ruins_garden_script_table)}, /* STAGE_ALIFE_MR */
+    STAGE_SCRIPTS(station_square_garden_script_table), /* STAGE_ALIFE_SS */
+    STAGE_SCRIPTS(egg_carrier_garden_script_table), /* STAGE_ALIFE_EG */
+    STAGE_SCRIPTS(mystic_ruins_garden_script_table), /* STAGE_ALIFE_MR */
     {NULL}, /* STAGE_ALIFE_RACE */
 };
 #endif

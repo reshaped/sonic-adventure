@@ -234,8 +234,10 @@ window   sprite    114
 
 # the Ninja globals the draws read most, first in .bss, which starts on
 # the operand cache's 16 KB, so that no change to the rest of .bss moves
-# their sets. ld.py moves them on by whole lines, as above, where a line
-# of a kernel's pool would take one of theirs
+# their sets. draw_colors's .bss.sa1_live_colors section is 16 KB-aligned
+# (sets 256 to 511 are fixed, so any conflicting kernel moves instead);
+# ld.py moves _nj_parameterkm_ and _nj_current_matrix_ptr_ on by whole lines
+# where a kernel's pool would take one of theirs
 data     src/draw/model.src        draw_colors
 data     sdk/ninja/njkm.c          _nj_parameterkm_
 data     sdk/ninja/njGlobal.c      _nj_current_matrix_ptr_

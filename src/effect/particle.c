@@ -243,11 +243,8 @@ void particle_draw_all(void)
 
     njFogDisable();
     for (pool = particle_pools; pool != NULL; pool = pool->next) {
-        particle = pool->particles;
-        if (particle == NULL) {
-            continue;
-        }
         anim = pool->anim;
+        particle = pool->particles;
         sprite->tlist = anim->tlist;
         sprite->tanim = anim->tanim;
         if (!has_blend || anim->src_blend != last_src) {
@@ -259,6 +256,9 @@ void particle_draw_all(void)
             last_dst = anim->dst_blend;
         }
         has_blend = TRUE;
+        if (particle == NULL) {
+            continue;
+        }
         for (; particle != NULL; particle = particle->next) {
             if (particle->step != NULL) {
                 if (!has_particle_state || particle->color.a != last_color.a ||

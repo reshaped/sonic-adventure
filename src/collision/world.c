@@ -1086,7 +1086,9 @@ void world_list_near(Float x, Float y, Float z, Float radius)
              entry++, count--) {
             Float reach;
 
-            SHZ_PREFETCH(entry + 2);
+            if (count > 2) {
+                SHZ_PREFETCH(entry + 2);
+            }
             if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }
@@ -1357,7 +1359,9 @@ added_done:
             Float r0;
             Bool hit;
 
-            SHZ_PREFETCH(entry + 2);
+            if (count > 2) {
+                SHZ_PREFETCH(entry + 2);
+            }
             if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }

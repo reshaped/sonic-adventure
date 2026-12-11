@@ -12,11 +12,6 @@
 
 #include "draw/draw.h"
 #include "draw/model.h"
-#ifdef NONMATCHING
-/* FRAME_DRAWS and event_skipping for skipping held-step motion-link walks */
-#include "system/frame.h"
-#include "system/port.h"
-#endif
 
 static void action_link_translate_keys(NJS_OBJECT *object);
 static void action_link_scale_keys(NJS_OBJECT *object);
@@ -850,8 +845,10 @@ static void action_link_morph_points(NJS_POINT3 **data, NJS_POINT3 *out,
 #ifdef NONMATCHING
 #ifdef DREAMCAST
         /* faster: prefetch the next cache line of both morph sources */
-        SHZ_PREFETCH(first + 3);
-        SHZ_PREFETCH(second + 3);
+        if (left > 3) {
+            SHZ_PREFETCH(first + 3);
+            SHZ_PREFETCH(second + 3);
+        }
 #endif
 #endif
         action_link_blend_point(&first->x, &second->x, &out->x, weight);
@@ -875,8 +872,10 @@ static void action_link_morph_normals(NJS_POINT3 **data, NJS_POINT3 *out,
 #ifdef NONMATCHING
 #ifdef DREAMCAST
         /* faster: prefetch the next cache line of both normal morph sources */
-        SHZ_PREFETCH(first + 3);
-        SHZ_PREFETCH(second + 3);
+        if (left > 3) {
+            SHZ_PREFETCH(first + 3);
+            SHZ_PREFETCH(second + 3);
+        }
 #endif
 #endif
         action_link_blend_normal(&first->x, &second->x, &out->x, weight);
@@ -1477,13 +1476,6 @@ void draw_action_link(NJS_ACTION_LINK *link, Float ratio)
     NJS_OBJECT *object;
     NJS_MOTION_LINK *motions;
 
-#ifdef NONMATCHING
-    /* faster: skip motion-link keyframe blending and bone traversal on held
-     * steps or skipped events when no motion callback observes node matrices */
-    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
-        return;
-    }
-#endif
     if (ratio > 1.0F) {
         return;
     }
@@ -1506,13 +1498,6 @@ void draw_action_link(NJS_ACTION_LINK *link, Float ratio)
 
 void draw_motion_link(NJS_OBJECT *object, NJS_MOTION_LINK *link, Float ratio)
 {
-#ifdef NONMATCHING
-    /* faster: skip motion-link keyframe blending and bone traversal on held
-     * steps or skipped events when no motion callback observes node matrices */
-    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
-        return;
-    }
-#endif
     if (ratio > 1.0F) {
         return;
     }
@@ -1534,13 +1519,6 @@ void draw_motion_link(NJS_OBJECT *object, NJS_MOTION_LINK *link, Float ratio)
 void draw_shape_motion_link(NJS_OBJECT *object, NJS_MOTION_LINK *link,
                             NJS_MOTION_LINK *shape, Float ratio)
 {
-#ifdef NONMATCHING
-    /* faster: skip shape-motion-link blending and bone traversal on held steps
-     * or skipped events when no motion callback observes node matrices */
-    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
-        return;
-    }
-#endif
     if (ratio > 1.0F) {
         return;
     }

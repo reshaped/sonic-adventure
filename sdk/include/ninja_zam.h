@@ -273,7 +273,7 @@ ALWAYS_INLINE void zam_njCalcVector(NJS_MATRIX *m, NJS_VECTOR *vs,
         shz_vec3_t out = shz_xmtrx_transform_vec4(zam_load_vec4(vs, 0.0F)).xyz;
 
         if (_nj_matrix_flag_) {
-            out = shz_vec3_normalize(out);
+            out = shz_vec3_normalize_safe(out);
         }
         zam_store_vec3(vd, out);
     } else {

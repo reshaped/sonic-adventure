@@ -6,6 +6,7 @@
 /* set m to the unit matrix, _unit_matrix_. a null m selects the current
  * matrix, in XMTRX. SH4ZAM's identity sets XMTRX in the registers, with no
  * load of _unit_matrix_. shz_memcpy4_16 copies _unit_matrix_ to m by words */
+#undef njUnitMatrix
 void njUnitMatrix(NJS_MATRIX *m)
 {
     if (m == NULL) {

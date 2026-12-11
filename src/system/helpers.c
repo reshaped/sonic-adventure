@@ -1257,9 +1257,9 @@ void model_weld(NJS_OBJECT *object, NJS_MOTION *motion, Float frame,
         normals_b = object_b->model->normals;
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-        /* faster: bone matrices are rigid, so invert XMTRX by transposing its
-         * rotation block and transform vertices with inline FTRV calls */
-        shz_xmtrx_invert_rigid();
+        /* faster: keep njInvertMatrix's exact affine inverse for scaled poses,
+         * then compose matrix_a and transform vertices with inline FTRVs */
+        njInvertMatrix(NULL);
         shz_xmtrx_apply_4x4((const shz_mat4x4_t *)matrix_a);
         for (i = 0; i < welds->count; i++) {
             index_a = welds->pairs[i * 2];

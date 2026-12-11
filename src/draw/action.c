@@ -11,11 +11,6 @@
 
 #include "draw/draw.h"
 #include "draw/model.h"
-#ifdef NONMATCHING
-/* FRAME_DRAWS and event_skipping for skipping held-step motion walks */
-#include "system/frame.h"
-#include "system/port.h"
-#endif
 
 static void action_translate_keys(NJS_OBJECT *object);
 static void action_scale_keys(NJS_OBJECT *object);
@@ -760,8 +755,10 @@ static void action_morph_points(NJS_MODEL *model, Sint32 count,
 #ifdef NONMATCHING
 #ifdef DREAMCAST
         /* faster: prefetch the next cache line of both morph sources */
-        SHZ_PREFETCH(first + 3);
-        SHZ_PREFETCH(second + 3);
+        if (left > 3) {
+            SHZ_PREFETCH(first + 3);
+            SHZ_PREFETCH(second + 3);
+        }
 #endif
 #endif
         action_blend_point(&first->x, &second->x, &out->x, weight);
@@ -785,8 +782,10 @@ static void action_morph_normals(NJS_MODEL *model, Sint32 count,
 #ifdef NONMATCHING
 #ifdef DREAMCAST
         /* faster: prefetch the next cache line of both normal morph sources */
-        SHZ_PREFETCH(first + 3);
-        SHZ_PREFETCH(second + 3);
+        if (left > 3) {
+            SHZ_PREFETCH(first + 3);
+            SHZ_PREFETCH(second + 3);
+        }
 #endif
 #endif
         action_blend_normal(&first->x, &second->x, &out->x, weight);
@@ -810,8 +809,10 @@ static void action_morph_normals_after_points(NJS_MODEL *model, Sint32 count,
 #ifdef NONMATCHING
 #ifdef DREAMCAST
         /* faster: prefetch the next cache line of both normal morph sources */
-        SHZ_PREFETCH(first + 3);
-        SHZ_PREFETCH(second + 3);
+        if (left > 3) {
+            SHZ_PREFETCH(first + 3);
+            SHZ_PREFETCH(second + 3);
+        }
 #endif
 #endif
         action_blend_normal(&first->x, &second->x, &out->x, weight);
@@ -923,11 +924,8 @@ static void action_scale_object(NJS_OBJECT *object)
     Float z;
 
 #ifdef NONMATCHING
-    /* faster: skip njScale(NULL, 1, 1, 1) when NJD_EVAL_UNIT_SCL is set or all
-     * three scale components are 1.0F */
-    if (object->evalflags & NJD_EVAL_UNIT_SCL) {
-        return;
-    }
+    /* faster: skip njScale(NULL, 1, 1, 1) when all three scale components are
+     * 1.0F */
     x = *scl++;
     y = *scl++;
     z = *scl;
@@ -1169,13 +1167,6 @@ void draw_action(NJS_ACTION *action, Float frame)
     NJS_MOTION *motion = action->motion;
     NJS_OBJECT *object = action->object;
 
-#ifdef NONMATCHING
-    /* faster: skip keyframe evaluation and bone traversal on held steps or
-     * skipped events when no motion callback observes node matrices */
-    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
-        return;
-    }
-#endif
     if (action_start_motion(motion, frame) == 0) {
         action_select_steps(object);
         njGetkmPointer();
@@ -1186,13 +1177,6 @@ void draw_action(NJS_ACTION *action, Float frame)
 
 void draw_motion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
 {
-#ifdef NONMATCHING
-    /* faster: skip keyframe evaluation and bone traversal on held steps or
-     * skipped events when no motion callback observes node matrices */
-    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
-        return;
-    }
-#endif
     if (action_start_motion(motion, frame) == 0) {
         action_select_steps(object);
         njGetkmPointer();
@@ -1204,13 +1188,6 @@ void draw_motion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
 void draw_shape_motion(NJS_OBJECT *object, NJS_MOTION *motion,
                        NJS_MOTION *shape, Float frame)
 {
-#ifdef NONMATCHING
-    /* faster: skip keyframe/shape morphing and bone traversal on held steps or
-     * skipped events when no motion callback observes node matrices */
-    if (_nj_motion_callback_ == NULL && (!FRAME_DRAWS() || event_skipping)) {
-        return;
-    }
-#endif
     if (action_start_motion(motion, frame) == 0 &&
         action_start_shape(shape, frame) == 0) {
         action_select_steps(object);

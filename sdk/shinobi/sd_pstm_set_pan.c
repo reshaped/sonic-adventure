@@ -10,7 +10,8 @@
 static Uint8 pan_ch_bits[4] = {0x20, 0x10, 0x00, 0x30};
 
 /* for SDD_PSTM_ALL_CH, -1, pan[target_ch] is the entry before pan[0], the last
- * of unk_14 */
+ * of unk_14, and the channel switch matches neither case, submitting the prior
+ * call's payload bytes */
 #if REGION <= REGION_JAPAN
 SDE_ERR sdPstmSetPan(SDPSTM handle, const Sint8 target_ch, const Sint8 pan,
                      const Sint32 fade_time)
@@ -116,10 +117,9 @@ error:
 SDE_ERR sdPstmSetPan(SDPSTM handle, const Sint8 target_ch, const Sint8 pan,
                      const Sint32 fade_time)
 {
-    /* @hack spelling: stream_pan_command, static in the function, whose params
-     * SHC addresses through a pool word of their own (MOV.L at 0x8c677410). at
-     * file scope, SHC addresses them from the command's address, the function
-     * runs 36 bytes short and 71 of 165 words differ */
+    /* @hack spelling: stream_pan_command, static in the function, so SHC
+     * addresses its params through a pool word of their own rather than from
+     * the command's base address (as in the Japanese build above) */
     static struct sd_host_command stream_pan_command;
     SDE_ERR err;
     struct sd_stream *stream;
@@ -180,8 +180,7 @@ SDE_ERR sdPstmSetPan(SDPSTM handle, const Sint8 target_ch, const Sint8 pan,
         stream_pan_command.params[3] = 0;
         /* @bug uninitialized: on a port of one channel, nothing writes
          * pans[1], and the command sends the low byte of whatever its frame
-         * slot holds (MOV.L @(4,R4),R3 at 0x8c67747e, MOV.B R3,@R1 at
-         * 0x8c677482) */
+         * slot holds */
 #ifdef NONMATCHING
         /* repairs the unset pan the tag names. on a port of one channel,
          * this side sends pans[0], that channel's pan */

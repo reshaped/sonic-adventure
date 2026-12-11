@@ -720,11 +720,36 @@ def cases(function):
     def prs_read_tuple(match):
         if match[1] is not None:
             return match[1], match[3]
-        if match[2] not in loader_defs:
-            fail(f'{where(match.start())} reads macro {match[2]}, which {LOADER_C} does not define')
-        val = loader_defs[match[2]].strip()
-        lit = re.fullmatch(r'"([^"]+)"', val)
-        return (lit.group(1) if lit else match[2]), match[3]
+        name, seen = match[2], set()
+        while True:
+            if re.fullmatch(r'TEXT_\d+', name) and f'{name}_LENGTH' in loader_defs:
+                if re.fullmatch(r'(SET|CAMERA)_AREA_[0-5]', match[3]):
+                    return name, match[3]
+                fail(f'{where(match.start())} reads disc text {match[2]} into {match[3]}, '
+                     'which the memory contract requires to name a literal image file')
+            if name not in loader_defs:
+                fail(f'{where(match.start())} reads macro {name}, which {LOADER_C} does not define')
+            if name in seen:
+                fail(f'{where(match.start())} reads macro {match[2]}, whose definition in {LOADER_C} loops')
+            seen.add(name)
+            val = loader_defs[name].strip()
+            if lit := re.fullmatch(r'"([^"]+)"', val):
+                return lit.group(1), match[3]
+            if re.fullmatch(r'[A-Z]\w*', val):
+                name = val
+                continue
+            fail(f'{where(match.start())} reads macro {match[2]}, whose definition in {LOADER_C} is not a string '
+                 'literal')
+
+    def tail_sets(segment):
+        # Unconditional top-level constant area assignments preceding a read in a reached tail.
+        found_sets = {}
+        if '{' in segment or '}' in segment or re.search(r'\b(?:if|else|switch|while|for)\b', segment):
+            return found_sets
+        for stmt in segment.split(';'):
+            if assigned := re.fullmatch(r'\s*([a-z]\w*)\s*=\s*([A-Z]\w*)\s*', stmt):
+                found_sets.setdefault(assigned[1], set()).add(assigned[2])
+        return found_sets
 
     found, labels = [], []
     for label, (low, high) in zip(case_labels, spans):
@@ -755,15 +780,30 @@ def cases(function):
             if jump[1] not in reached:
                 reached.append(jump[1])
                 jumps += GOTO.finditer(code, *targets[jump[1]])
-        taken = taking(FILE_READ, low, high) + [read for target in reached for read in taking(FILE_READ,
-                                                                                            *targets[target])]
-        sets = {}
-        for piece in (part, *(code[targets[target][0]:targets[target][1]] for target in reached)):
-            for variable, area in re.findall(r'\b([a-z]\w*)\s*=\s*([A-Z]\w*)\s*;', piece):
-                sets.setdefault(variable, set()).add(area)
-        for read in taken:
-            if read[1][0].islower() and read[1] not in sets:
-                fail(f"{where(read.start())} reads to {read[1]}, which case {labels[-1]} doesn't set to an area")
+        own_reads = [(low, False, read) for read in taking(FILE_READ, low, high)]
+        tail_reads = [(targets[target][0], True, read) for target in reached
+                      for read in taking(FILE_READ, *targets[target])]
+        taken = [read for _, _, read in own_reads + tail_reads]
+        own_sets = {}
+        for variable, area in re.findall(r'\b([a-z]\w*)\s*=\s*([A-Z]\w*)\s*;', part):
+            own_sets.setdefault(variable, set()).add(area)
+        read_areas = set()
+        for piece_low, is_tail, read in own_reads + tail_reads:
+            if read[1][0].islower():
+                available = {}
+                if is_tail:
+                    for variable, area_set in own_sets.items():
+                        available.setdefault(variable, set()).update(area_set)
+                    for variable, area_set in tail_sets(code[piece_low:read.start()]).items():
+                        available.setdefault(variable, set()).update(area_set)
+                else:
+                    for variable, area in re.findall(r'\b([a-z]\w*)\s*=\s*([A-Z]\w*)\s*;', code[low:read.start()]):
+                        available.setdefault(variable, set()).add(area)
+                if read[1] not in available:
+                    fail(f"{where(read.start())} reads to {read[1]}, which case {labels[-1]} doesn't set to an area")
+                read_areas.update(available[read[1]])
+            else:
+                read_areas.add(read[1])
         for write in writes:
             variable = write[1] or write[2]
             if variable in {read[1] for read in taken} and not re.compile(rf'{variable}\s*=\s*[A-Z]\w*\s*;').match(
@@ -778,7 +818,7 @@ def cases(function):
             fail(f"{where(label.start())}'s case {labels[-1]} reads a file and no PRS file, which the memory contract "
                  "doesn't read")
         if reads:
-            found.append((labels, reads, sorted({area for read in taken for area in sets.get(read[1], {read[1]})})))
+            found.append((labels, reads, sorted(read_areas)))
         if part.strip():
             labels = []
     return found
@@ -942,6 +982,21 @@ def contract(images):
     if 'WORK_SIZE' in movie:
         movie_work_size = movie['WORK_SIZE']
     elif all(k in movie for k in ('MAX_BPS', 'MAX_WIDTH', 'MAX_HEIGHT', 'POOL_FRAMES')):
+        movie_work_setup = (
+            'movie_params.ftype = MWD_PLY_FTYPE_SFD;',
+            'movie_params.dtype = MWD_PLY_DTYPE_AUTO;',
+            'movie_params.max_bps = MAX_BPS;',
+            'movie_params.max_width = MAX_WIDTH;',
+            'movie_params.max_height = MAX_HEIGHT;',
+            'movie_params.nfrm_pool_wk = POOL_FRAMES;',
+            'movie_params.wksize = mwPlyCalcWorkSofdec(',
+            'movie_params.ftype, movie_params.max_bps, movie_params.max_width,',
+            'movie_params.max_height, movie_params.nfrm_pool_wk);',
+            'movie_params.work = WORK;',
+        )
+        if not runs(body(MOVIE_C, 'int movie_main(int list)'), movie_work_setup, ()):
+            fail(f'{MOVIE_C}: movie_main computes movie_params.wksize other than by mwPlyCalcWorkSofdec on '
+                 'MAX_BPS, MAX_WIDTH, MAX_HEIGHT and POOL_FRAMES')
         bps, width, height, frames = movie['MAX_BPS'], movie['MAX_WIDTH'], movie['MAX_HEIGHT'], movie['POOL_FRAMES']
         stream_sz = (((bps // 8) + 2048) // 2048) * 2048
         chroma_w = (((width // 2) + 31) // 32) * 32
@@ -960,11 +1015,15 @@ def contract(images):
     text = csource.code(TEXTURE_C)
     room_lines = [(line.strip(), held) for line, held in zip(text.split('\n'), conditions(text, TEXTURE_C))
                   if re.match(r'\s*#\s*(?:define|undef)\s+FILE_ROOM\b', line)]
-    if ([line for line, held in room_lines if held in (('#ifdef NONMATCHING',), ())] != [ROOM_DEFINITION]
-            or any(held not in ((), ('#ifdef NONMATCHING',), ('#ifdef NONMATCHING #else',))
-                   for _, held in room_lines)):
-        fail(f'{TEXTURE_C}: defines FILE_ROOM other than once, as {ROOM_DEFINITION}, on the non-matching side of an '
-             "#ifdef NONMATCHING: the room the memory contract gives a texture's read")
+    if regions.chosen() == 'jp':
+        if ([line for line, held in room_lines if held == ('#ifdef NONMATCHING',)] != [ROOM_DEFINITION]
+                or any(held not in (('#ifdef NONMATCHING',), ('#ifdef NONMATCHING #else',))
+                       for _, held in room_lines)):
+            fail(f'{TEXTURE_C}: defines FILE_ROOM other than once, as {ROOM_DEFINITION}, on the non-matching side of '
+                 "an #ifdef NONMATCHING: the room the memory contract gives a texture's read")
+    elif [line for line, held in room_lines if held == ()] != [ROOM_DEFINITION] or len(room_lines) != 1:
+        fail(f'{TEXTURE_C}: defines FILE_ROOM other than once, unconditionally as {ROOM_DEFINITION}: '
+             "the room the memory contract gives a texture's read")
     # the reads whose rooms FILE_ROOM gives, and the zeroing the event's
     # owner below takes from EVENT_MODULE_SIZE
     for definition, run in TEXTURE_READS.items():
