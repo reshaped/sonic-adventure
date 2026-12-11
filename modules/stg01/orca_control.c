@@ -32,9 +32,18 @@ void orca_control_end(void)
     beach_bridge_remove();
     if (orca_task != NULL) {
         task_kill(orca_task);
+#ifdef NONMATCHING
+        /* clear pointers after killing so orca_control_end is idempotent and
+         * beach_sea_height never dereferences a retired task */
+        orca_task = NULL;
+#endif
     }
     if (sea_task != NULL) {
         task_kill(sea_task);
+#ifdef NONMATCHING
+        /* clear retired sea_task pointer */
+        sea_task = NULL;
+#endif
     }
 }
 
