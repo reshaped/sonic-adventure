@@ -54,9 +54,12 @@ DC_ADDED += $(patsubst %,1st_read:engine/dc/aicaflow/%.c,aicaflow_shinobi aicafl
 # picture, and AICAflow's sound for it, with the sound's bank and flow, the
 # DSP presets it calls and the builder they are made with. It adds SH4ZAM's
 # splash too, which the main executable has no room for: there, dc.mk
-# compiles engine/dc/sh4zam_splash.c to nothing
+# compiles engine/dc/sh4zam_splash.c to nothing. It adds the runtime's exp
+# and pow as well (engine/dc/aicaflow/runtime), which only the splash calls,
+# through engine/dc/aicaflow/include/math.h: with its own, ADVERTISE imports
+# none of them, and the main executable's link leaves them out
 DC_ADDED += $(patsubst %,advertise:engine/dc/aicaflow/%.c,splash lib/splash_audio lib/splash_assets lib/dsp_prefabs lib/dsp \
-    sh4zam_splash)
+    sh4zam_splash) $(patsubst %,advertise:engine/dc/aicaflow/runtime/%.c,_in_exps _in_pows _in_logs _i_ldes powf consts)
 endif
 
 # DC_STARTS, the output sections of its data, of .rodata, .data and .bss,
