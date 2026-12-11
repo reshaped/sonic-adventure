@@ -1,7 +1,30 @@
 #include <ninja.h> /* NOLINT(misc-include-cleaner) */
 
-/* clang-format off */
 #ifdef DREAMCAST
+#ifdef NONMATCHING
+/* faster: C+SH4ZAM body using shz_xmtrx_transform_point3 and FSRRA reciprocal
+ * replaces the SHC inline-asm FDIV/FIPR implementation */
+void njProjectScreen(NJS_MATRIX *m, NJS_POINT3 *p3, NJS_POINT2 *p2)
+{
+    shz_vec3_t pt;
+    Float inv_z;
+    Float dist_inv_z;
+
+    if (m == NULL) {
+        pt = shz_xmtrx_transform_point3(zam_load_vec3(p3));
+    } else {
+        assert((uintptr_t)m % 8 == 0);
+        pt = shz_mat4x4_transform_vec4_sh4((const shz_mat4x4_t *)m,
+                                           zam_load_vec4(p3, 1.0F))
+                 .xyz;
+    }
+    inv_z = pt.z > 0.0F ? shz_invf_fsrra(pt.z) : shz_invf(pt.z);
+    dist_inv_z = _nj_screen_.dist * inv_z;
+    p2->x = _nj_screen_.cx + (pt.x * dist_inv_z * _nj_scr_aspect_x_);
+    p2->y = _nj_screen_.cy + (pt.y * dist_inv_z * _nj_scr_aspect_y_);
+}
+#else
+/* clang-format off */
 /* project p3, transformed by m, onto the screen into p2. with x, y and z the
  * transformed point, p2->x = _nj_screen_.cx + _nj_screen_.dist * x / z *
  * _nj_scr_aspect_x_, and p2->y likewise from y and _nj_scr_aspect_y_. a null m
@@ -83,5 +106,6 @@ void njProjectScreen(NJS_MATRIX *m, NJS_POINT3 *p3, NJS_POINT2 *p2)
         BRA         ?divide
         FMOV.S      FR3,FR6
 }
-#endif
 /* clang-format on */
+#endif
+#endif

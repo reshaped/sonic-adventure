@@ -23,7 +23,7 @@ void njPointCameraInterest(NJS_CAMERA *c, Float x, Float y, Float z)
     Float *m = _nj_camera_matrix_;
 
     if (len2 > 0.0F) {
-        dir = shz_vec3_scale(dir, _builtin_fsrra(len2));
+        dir = shz_vec3_scale(dir, shz_inv_sqrtf_fsrra(len2));
     } else {
         dir = shz_vec3_init(0.0F, 0.0F, 1.0F);
     }
@@ -31,20 +31,21 @@ void njPointCameraInterest(NJS_CAMERA *c, Float x, Float y, Float z)
     c->vy = dir.y;
     c->vz = dir.z;
     xz_len2 = (dir.x * dir.x) + (dir.z * dir.z);
-    xz_len = shz_sqrtf_sh4(xz_len2);
     len2 = xz_len2 + (dir.y * dir.y);
-    inv_len = _builtin_fsrra(len2);
-    cos_pitch = xz_len * inv_len;
-    sin_pitch = -dir.y * inv_len;
+    inv_len = shz_inv_sqrtf_fsrra(len2);
     if (xz_len2 > NO_YAW_LENGTH2_MAX) {
-        Float inv_xz = _builtin_fsrra(xz_len2);
+        Float inv_xz = shz_inv_sqrtf_fsrra(xz_len2);
 
+        xz_len = xz_len2 * inv_xz;
         cos_yaw = dir.z * inv_xz;
         sin_yaw = dir.x * inv_xz;
     } else {
+        xz_len = xz_len2 > 0.0F ? shz_sqrtf_fsrra(xz_len2) : 0.0F;
         cos_yaw = 1.0F;
         sin_yaw = 0.0F;
     }
+    cos_pitch = xz_len * inv_len;
+    sin_pitch = -dir.y * inv_len;
     roll = zam_fsca(c->roll);
     /* _nj_camera_matrix_ = Rz(roll) * Rx(pitch) * Ry(yaw), matching
      * njRotateY(yaw), njRotateX(pitch), njRotateZ(roll) on the unit matrix */

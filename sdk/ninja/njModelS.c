@@ -763,6 +763,11 @@ Sint32 _njSimpleCalcModel(NJS_MODEL *model)
     normals = model->normals;
     model_clip_or = 0;
     mp = _nj_current_matrix_ptr_;
+#ifdef NONMATCHING
+    /* faster: zam_njPushMatrix(NULL) no longer writes XMTRX to the new top
+     * slot, so flush XMTRX to *mp here before ENV_COLUMN_DOT reads it */
+    st_ext((Float(*)[4])mp);
+#endif
     screen = &_nj_screen_;
 #ifdef NONMATCHING
     /* the picture's aspect, which 16:9 sets in place of Ninja's

@@ -259,6 +259,12 @@ GCC_APART := sdk/runtime/consts.c sdk/shinobi/_0sbver.c engine/dc/unfused.c
 # it runs prints
 GCC_LTO_LINK := $(filter -m%,$(GCC_TARGET)) -O2 -flto=8 -flto-partition=1to1 -fuse-linker-plugin \
 	-ffunction-sections -fdata-sections $(GCC_ZEROS_IN_DATA) $(GCC_AS_SHC) $(GAS_CHECKS:%=-Wa,%) -Werror -g0
+# Out-of-line implementations whose public names are inlined via macros in
+# sdk/include/ninja_zam.h
+build/dc/sdk/ninja/njAddVector.o build/dc/sdk/ninja/njCalcVector.o \
+build/dc/sdk/ninja/njRotateX.o build/dc/sdk/ninja/njRotateY.o \
+build/dc/sdk/ninja/njRotateZ.o build/dc/sdk/ninja/njSubVector.o \
+build/dc/sdk/ninja/njUnitMatrix.o: private GCCFLAGS += -DNINJA_ZAM_OUT_OF_LINE
 # GCC 16.2 fills a BF/S's slot in car_drive with the taken arm's
 # instruction, while the fall-through reads the register it writes
 build/dc/modules/adv00/traffic.o: private GCCFLAGS += -fno-delayed-branch
