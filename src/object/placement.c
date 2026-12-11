@@ -2,11 +2,6 @@
  * them */
 #include <ninja.h>
 #include <sg_xpt.h>
-#ifdef DREAMCAST
-#ifdef NONMATCHING
-#include <sh4zam/shz_mem.h>
-#endif
-#endif
 
 #include "adv00/object_list.h"
 #include "adv0100/object_list.h"
@@ -273,8 +268,8 @@ static Sint8 placed_act;
 #define REACH_MARK (-1.0F)
 
 struct placement_reach {
-    NJS_POINT3 pos;
     Float range;
+    NJS_POINT3 pos;
 };
 static struct placement_reach placement_reaches[PLACEMENT_COUNT]
     __attribute__((aligned(sizeof(struct placement_reach))));
@@ -499,12 +494,6 @@ have_other:
     for (i = placement_count - 1; i >= 0; placement++, i--) {
 #ifdef NONMATCHING
         reach--;
-#ifdef DREAMCAST
-        /* faster: prefetch placements and placement_reaches one cache line
-         * ahead */
-        SHZ_PREFETCH(placement + 2);
-        SHZ_PREFETCH(reach - 2);
-#endif
 #endif
         flags = placement->flags;
         /* @hack spelling: PLACEMENT_ACTIVE tested as flags' sign bit, which SHC
@@ -514,11 +503,15 @@ have_other:
             continue;
         }
 #ifdef NONMATCHING
-        /* faster: compare finite negative sentinel REACH_MARK directly in FP
-         * registers instead of an FPUL bitcast via float_is_inf */
-        if (reach->range >= 0.0F &&
-            !in_range_or_near(&reach->pos.x, x, y, z, reach->range, other)) {
-            continue;
+        /* faster: walk reach sequentially with one base pointer and compare
+         * finite negative sentinel REACH_MARK directly in FP registers */
+        {
+            const Float *rp = &reach->range;
+            Float r = *rp++;
+
+            if (r >= 0.0F && !in_range_or_near((Float *)rp, x, y, z, r, other)) {
+                continue;
+            }
         }
 #endif
         entry = placement->entry;
@@ -654,12 +647,6 @@ static void place_near_one(void)
     for (i = placement_count - 1; i >= 0; placement++, i--) {
 #ifdef NONMATCHING
         reach--;
-#ifdef DREAMCAST
-        /* faster: prefetch placements and placement_reaches one cache line
-         * ahead */
-        SHZ_PREFETCH(placement + 2);
-        SHZ_PREFETCH(reach - 2);
-#endif
 #endif
         flags = placement->flags;
         /* @hack spelling: PLACEMENT_ACTIVE tested as the sign bit, as in
@@ -669,11 +656,31 @@ static void place_near_one(void)
             continue;
         }
 #ifdef NONMATCHING
-        /* faster: compare finite negative sentinel REACH_MARK directly in FP
-         * registers instead of an FPUL bitcast via float_is_inf */
-        if (reach->range >= 0.0F &&
-            !in_range(&reach->pos, x, y, z, reach->range)) {
-            continue;
+        /* faster: walk reach sequentially with one base pointer (range then
+         * pos.x/y/z) so SH-4 uses post-increment loads without splitting reach
+         * into four loop induction variables or spilling z */
+        {
+            const Float *rp = &reach->range;
+            Float r = *rp++;
+
+            if (r >= 0.0F) {
+                Float d = x - *rp++;
+                Float dist = d * d;
+
+                if (dist > r) {
+                    continue;
+                }
+                d = y - *rp++;
+                dist += d * d;
+                if (dist > r) {
+                    continue;
+                }
+                d = z - *rp;
+                dist += d * d;
+                if (dist > r) {
+                    continue;
+                }
+            }
         }
 #endif
         entry = placement->entry;
