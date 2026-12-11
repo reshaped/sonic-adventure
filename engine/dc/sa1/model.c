@@ -218,16 +218,15 @@ static inline struct colors *point_colors(struct point *points, int count)
  * fills a 32-byte cache line */
 _Static_assert(sizeof(struct point) == 16, "a point isn't 16 bytes");
 
-/* the operand cache, as live.h's OC_LINE, OC_SETS and OC_SIZE give it. code
- * reads its literal pools through it. 1ST_READ.BIN's kernel.txt lays out
- * the code the draws run first, then the object walks', which call the
- * draws, then the sweep's, whose pools no draw reads. the draws' scratch in
- * _nj_vertex_buf_ starts at the first line in the set of polygon_sweep's
- * first whole line, or in set OC_SETS / 2 where that set lies under it,
- * or in set OC_SETS - 2 where that set is the cache's last.
- * project_points' first pass writes that line, the points start on the
- * next, and their colors follow them, so the scratch takes the sweep's
- * sets first, and the cache's first OC_SETS / 2 only past its last */
+/* the operand cache, as live.h's OC_LINE, OC_SETS and OC_SIZE give it.
+ * bake_entries opens 16 KB-aligned .bss.sa1_live_colors and pads to 0x6000
+ * bytes so palettes 0 to 3 and the unlit offsets lie in sets OC_SETS / 2 to
+ * OC_SETS - 1 (disjoint from the primary draw kernels' literal pools in sets
+ * 5 to 254). draw_model_init places the draws' scratch in _nj_vertex_buf_ on
+ * set 0 after a single lead line on set OC_SETS - 1 (written by
+ * project_points' first pass), so the first 8 KiB of scratch (sets 0 to 255,
+ * up to 256 points) stay disjoint from the palettes' sets; larger models wrap
+ * into sets 256 and up */
 
 /* claim each line wholly inside [start, end) by MOVCA.L, which reads no
  * memory. as the SH-4 software manual gives MOVCA.L, a claimed line's first
@@ -516,11 +515,22 @@ static inline Bool past_edge(struct edge edge, Float across, Float z,
  * the screen. past an edge, nothing the draw sends reaches a pixel. a point
  * there at z > 0 projects past the edge. a clipped triangle keeps only its
  * part at z >= 1, which lies there too */
-OUT_OF_LINE Bool model_off_screen(const NJS_MODEL *model)
+/* a land model's bounding sphere in view space, shared across
+ * model_off_screen, points_off_screen, and any_past_near so XMTRX transforms
+ * model->center once per land model */
+struct land_sphere {
+    shz_vec3_t center;
+    Float reach;
+};
+
+OUT_OF_LINE Bool model_off_screen(const NJS_MODEL *model,
+                                  struct land_sphere *sphere)
 {
     shz_vec3_t center = view_point(&model->center);
     Float reach = LAND_REACH * model->r;
 
+    sphere->center = center;
+    sphere->reach = reach;
     return past_edge(view.left, center.x, center.z, reach) ||
            past_edge(view.right, center.x, center.z, reach) ||
            past_edge(view.top, center.y, center.z, reach) ||
@@ -582,9 +592,21 @@ OUT_OF_LINE Bool points_above(const NJS_MODEL *model, Float x, Float y, Float z,
 }
 
 /* whether any of model's points lies farther than view.screen.near, by its
- * z, its dot with XMTRX's z row */
-OUT_OF_LINE Bool any_past_near(const NJS_MODEL *model)
+ * z, its dot with XMTRX's z row. a land model's points all lie within
+ * LAND_REACH times r of its center, so spheres wholly behind or wholly past
+ * view.screen.near decide without streaming model's vertex buffer */
+OUT_OF_LINE Bool any_past_near(const NJS_MODEL *model,
+                               const struct land_sphere *sphere)
 {
+    Float z = sphere->center.z;
+    Float reach = sphere->reach;
+
+    if (z + reach <= view.screen.near) {
+        return FALSE;
+    }
+    if (z - reach > view.screen.near) {
+        return model->nbPoint > 0;
+    }
     return points_above(model, 0.0F, 0.0F, 1.0F, view.screen.near);
 }
 
@@ -604,12 +626,13 @@ ALWAYS_INLINE Bool points_past(const NJS_MODEL *model, struct edge edge,
  * center lies past. it tests only where model's sphere of LAND_REACH times r
  * lies within PLANE_REACH of the eye. the center's |x| + |y| + |z| is at least
  * its distance */
-OUT_OF_LINE Bool points_off_screen(const NJS_MODEL *model)
+OUT_OF_LINE Bool points_off_screen(const NJS_MODEL *model,
+                                   const struct land_sphere *sphere)
 {
-    shz_vec3_t center = view_point(&model->center);
+    shz_vec3_t center = sphere->center;
 
     if (!(shz_fabsf(center.x) + shz_fabsf(center.y) + shz_fabsf(center.z) +
-              (LAND_REACH * model->r) <
+              sphere->reach <
           PLANE_REACH)) {
         return FALSE;
     }
@@ -660,16 +683,22 @@ static inline int palette_entry(int entry)
  * probes. of the acts' land, mountain_land0 needs the most slots, 341 */
 #define BAKE_SLOTS 512
 #define BAKE_PROBES 8
-/* the room for entries in bake_entries, a byte a point. a bake that doesn't
- * fit in what is left forgets them all first, as a land's load does. of the
- * acts' land, icecap_act2_land bakes the most points under one light,
- * 16,542 */
-#define BAKE_BYTES 0x5000
+/* the room for entries in bake_entries, a byte a point. sized so that
+ * bake_entries (aligned to OC_SIZE at the start of .bss.sa1_live_colors) plus
+ * BAKE_PAST, rounded up to OC_LINE, ends at 0x6000 bytes (OC_SIZE / 2 mod
+ * OC_SIZE), placing the palettes that follow it on O-cache set 256 with no
+ * wasted padding. a bake that doesn't fit in what is left forgets them all
+ * first, as a land's load does. of the acts' land, icecap_act2_land bakes the
+ * most points under one light, 16,542 */
+#define BAKE_BYTES 0x5fe0
 _Static_assert(SA_UNLIT_OFFSETS <= BAKE_BYTES,
                "a model's entries may not fit in bake_entries");
 /* the entries past a bake's that zam_palette_pairs reads, which bake_entries
  * holds past its BAKE_BYTES */
 #define BAKE_PAST 3
+_Static_assert((((BAKE_BYTES + BAKE_PAST + OC_LINE - 1) & ~(OC_LINE - 1)) &
+                (OC_SIZE - 1)) == OC_SIZE / 2,
+               "bake_entries must end on the operand cache's half");
 /* the bit of a slot's at that marks a light seen but not baked */
 #define BAKE_SEEN 0x80000000
 /* a bake holds each point's entry less BAKE_MIDDLE, as a signed byte. MOV.B's
@@ -695,7 +724,8 @@ static Bool land_draw __attribute__((no_reorder));
 static Uint32 bake_pass __attribute__((no_reorder));
 /* the bytes of bake_entries' room the bakes fill */
 static int bake_used __attribute__((no_reorder));
-static Sint8 bake_entries[BAKE_BYTES + BAKE_PAST] __attribute__((no_reorder));
+static Sint8 bake_entries[BAKE_BYTES + BAKE_PAST] __attribute__((
+    section(".bss.sa1_live_colors"), aligned(OC_SIZE), no_reorder));
 static struct bake bakes[BAKE_SLOTS] __attribute__((no_reorder));
 
 /* model's first slot, before the mask: its address over 16. an NJS_MODEL
@@ -2106,10 +2136,11 @@ ALWAYS_INLINE void sa1_live_nested(const NJS_MODEL *model)
  * list words, as header.h says */
 ALWAYS_INLINE void sa1_live_land(const NJS_MODEL *model)
 {
+    struct land_sphere sphere;
     int near_points;
 
-    if (model_off_screen(model) || points_off_screen(model)) {
-        if (any_past_near(model)) {
+    if (model_off_screen(model, &sphere) || points_off_screen(model, &sphere)) {
+        if (any_past_near(model, &sphere)) {
             set_meshes_header(model);
         }
         return;

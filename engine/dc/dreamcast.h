@@ -7,9 +7,10 @@
 #include <njtypes.h>
 
 /* syTmrGetCount's counts in a second, at 1.28 microseconds a count, and in
- * a vsync, at 59.94 Hz */
+ * a vsync, at 59.94 Hz (or 50 Hz in PAL50) */
 #define COUNTS_PER_SECOND 781250
 #define VSYNC_COUNTS 13034
+#define PAL_VSYNC_COUNTS 15625
 /* add the frame to the readout's counter and hitch counts, and to its page
  * where one shows. the readout is the port's on-screen timing display. a
  * frame at frame_interval 0, as in a skip, adds to none, and the counter's

@@ -206,7 +206,7 @@ ALWAYS_INLINE void easy_corner(struct sa1_easy_corner *corner,
     corner->x = p->x;
     corner->y = p->y;
     corner->reciprocal_z = p->reciprocal_z;
-    corner->view_z = 1.0F / p->reciprocal_z;
+    corner->view_z = shz_invf(p->reciprocal_z);
     corner->view_x = (p->x - state->screen.cx) * corner->view_z * inverse_x;
     corner->view_y = (p->y - state->screen.cy) * corner->view_z * inverse_y;
     corner->intensity = p->intensity;
@@ -235,18 +235,34 @@ easy_send_corner(struct sa1_easy_vertex *sq, Uint32 control,
  * lies beyond z = 1. return the address past the last vertex. state's scales
  * lie above 0, the screen's distance times an aspect of 1 or 16:9's 3/4, so
  * SH4ZAM's shz_invf_fsrra, FSRRA of a scale's square, gives its reciprocal */
+/* cached reciprocals of state->screen's scales for easy_clip */
+static struct {
+    Float scale_x, scale_y;
+    Float inv_x, inv_y;
+} easy_inv_cache;
+
 ALWAYS_INLINE struct sa1_easy_vertex *
 easy_clip(struct sa1_easy_vertex *sq, const struct sa1_easy_point *a,
           const struct sa1_easy_point *b, const struct sa1_easy_point *c,
           Bool textured, const NJS_COLOR *uv, const struct sa1_live_easy *state)
 {
-    Float inverse_x = shz_invf_fsrra(state->screen.scale_x);
-    Float inverse_y = shz_invf_fsrra(state->screen.scale_y);
+    Float inverse_x;
+    Float inverse_y;
     struct sa1_easy_corner in[3];
     struct sa1_easy_corner out[4];
     int count = 0;
     int last = 2;
     int i;
+
+    if (state->screen.scale_x != easy_inv_cache.scale_x ||
+        state->screen.scale_y != easy_inv_cache.scale_y) {
+        easy_inv_cache.scale_x = state->screen.scale_x;
+        easy_inv_cache.scale_y = state->screen.scale_y;
+        easy_inv_cache.inv_x = shz_invf_fsrra(state->screen.scale_x);
+        easy_inv_cache.inv_y = shz_invf_fsrra(state->screen.scale_y);
+    }
+    inverse_x = easy_inv_cache.inv_x;
+    inverse_y = easy_inv_cache.inv_y;
 
     easy_corner(&in[0], a, textured, uv, 0, inverse_x, inverse_y, state);
     easy_corner(&in[1], b, textured, uv, 1, inverse_x, inverse_y, state);
@@ -550,17 +566,23 @@ ALWAYS_INLINE void easy_set_header(const NJS_MATERIAL *material, Uint32 flags,
 /* open a polygon with color at the end of list, as the njStart functions
  * do. list is the translucent list where trans is TRUE, and the opaque one
  * otherwise. return the address of its first vertex */
-ALWAYS_INLINE struct sa1_easy_vertex *
-easy_open(Uint32 **list, Bool textured, Bool trans, const NJS_ARGB *color)
+ALWAYS_INLINE struct sa1_easy_vertex *easy_open(Uint32 **list, Bool textured,
+                                                Bool trans,
+                                                const NJS_ARGB *color,
+                                                Uint32 *last_qacr)
 {
     struct nj_parameterkm *header = &sa1_live_header;
     Uint32 at = (Uint32)*list;
+    Uint32 qacr = ZAM_SQ_AREA(at);
     struct sa1_easy_header *sq =
         (struct sa1_easy_header *)((at & ZAM_SQ_ADDRESS) | ZAM_SQ_BASE);
 
     sa1_live_sq_base = at & LIST_TOP;
-    ZAM_QACR0 = ZAM_SQ_AREA(at);
-    ZAM_QACR1 = ZAM_SQ_AREA(at);
+    if (qacr != *last_qacr) {
+        ZAM_QACR0 = qacr;
+        ZAM_QACR1 = qacr;
+        *last_qacr = qacr;
+    }
     sq->color.b = color->b;
     sq->color.g = color->g;
     sq->color.r = color->r;
@@ -588,6 +610,7 @@ ALWAYS_INLINE void sa1_easy_draw(const NJS_MODEL *model,
     const struct sa1_easy_point *points = state->points;
     int behind = easy_project(model, state);
     Bool near = behind != 0;
+    Uint32 last_qacr = ~0U;
     int left;
 
     if (behind == model->nbPoint) {
@@ -626,7 +649,7 @@ ALWAYS_INLINE void sa1_easy_draw(const NJS_MODEL *model,
             taken = &color;
         }
         list = trans ? &header->trans_polygon : &header->opaque_polygon;
-        sq = easy_open(list, textured, trans, taken);
+        sq = easy_open(list, textured, trans, taken, &last_qacr);
         SHZ_PREFETCH(meshset->meshes);
         if (textured) {
             sq = near ? easy_textured_near(sq, meshset, points, state)
