@@ -4350,11 +4350,20 @@ static void amy_draw_feather(struct task_work *work, struct task_motion *motion,
 
 static void amy_set_hammer(struct player *record)
 {
+#ifdef NONMATCHING
+    /* faster: track rig topology changes for weld absent-node caching */
+    if (record->upgrades & PLAYER_AMY_LONG_HAMMER) {
+        player_rig_set_link(&amy_thumb_minus_z->sibling, &amy_long_hammer);
+    } else {
+        player_rig_set_link(&amy_thumb_minus_z->sibling, &amy_hammer);
+    }
+#else
     if (record->upgrades & PLAYER_AMY_LONG_HAMMER) {
         amy_thumb_minus_z->sibling = &amy_long_hammer;
     } else {
         amy_thumb_minus_z->sibling = &amy_hammer;
     }
+#endif
 }
 
 static void amy_stand(struct task_work *work, struct task_motion *motion,

@@ -703,6 +703,44 @@ static void snake_segment_burn(struct task_work *work)
     NJS_VECTOR along;
     NJS_VECTOR speed;
 
+#ifdef NONMATCHING
+    /* faster: only push/build/pop the segment matrix when the segment is
+     * actually firing its burners (eliminates 11 idle matrix setups/frame) */
+    if (SEGMENT(work)->state[BURNING] == 1 && work->tick++ > TASK_TIMER(work)) {
+        njPushMatrix(&_unit_matrix_);
+        njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
+        TURN(njRotateY, work->ang.y);
+        TURN(njRotateZ, work->ang.z);
+        TURN(njRotateX, work->ang.x);
+        from.x = 4.0F;
+        from.y = -5.0F;
+        from.z = 12.0F;
+        along.x = 0.35F;
+        along.y = 0.0F;
+        along.z = 1.15F;
+        njCalcPoint(NULL, &from, &pos);
+        njCalcVector(NULL, &along, &speed);
+        flame_create(&pos, &speed, 1.0F);
+        from.x = 4.0F;
+        from.y = -5.0F;
+        from.z = -12.0F;
+        along.x = 0.35F;
+        along.y = 0.0F;
+        along.z = -1.15F;
+        njCalcPoint(NULL, &from, &pos);
+        njCalcVector(NULL, &along, &speed);
+        flame_create(&pos, &speed, 1.0F);
+        njPopMatrix(1);
+        if (SEGMENT(work)->state[BURN_STEPS]++ > 16) {
+            SEGMENT(work)->state[BURNING] = 0;
+            SEGMENT(work)->state[BURN_STEPS] = 0;
+        }
+        if (PLACE(work) == SOUND_PLACE) {
+            sound_play_at(SE_BURNERS, 0, 0, 0, work->pos.x, work->pos.y,
+                          work->pos.z);
+        }
+    }
+#else
     njPushMatrix(&_unit_matrix_);
     njTranslate(NULL, work->pos.x, work->pos.y, work->pos.z);
     TURN(njRotateY, work->ang.y);
@@ -737,6 +775,7 @@ static void snake_segment_burn(struct task_work *work)
         }
     }
     njPopMatrix(1);
+#endif
 }
 
 static void snake_segment_roll(struct task_work *work)
@@ -757,12 +796,22 @@ static void snake_segment_wait(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    /* faster: fix the shipped double-draw bug where snake_segment_wait drew
+     * the segment twice per frame while waiting to burst */
+    if (work->tick++ < TASK_TIMER(work)) {
+        snake_segment_draw_part(work);
+    } else {
+        snake_segment_burst(task);
+    }
+#else
     if (work->tick++ < TASK_TIMER(work)) {
         snake_segment_draw_part(work);
     } else {
         snake_segment_burst(task);
     }
     snake_segment_draw_part(work);
+#endif
 }
 
 static void snake_segment_end(struct task *task, struct task_work *work)
@@ -941,6 +990,23 @@ static void snake_end_when_gone(struct task_work *work)
     }
 }
 
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+/* faster: snake_follow fuses snake_face_along directly onto a single FIPR +
+ * FSRRA reciprocal length on Dreamcast */
+#else
+static void snake_face_along(struct task_work *work, NJS_VECTOR *along)
+{
+    Float y;
+    Float length;
+
+    work->ang.y = (Angle)(atan2f(along->z, -along->x) * ANGLE_PER_RADIAN);
+    y = along->y;
+    length = njSqrt(VECTOR_SQUARED(along));
+    work->ang.z = (Angle)(acosf(y / length) * ANGLE_PER_RADIAN) - 0x4000;
+}
+#endif
+#else
 static void snake_face_along(struct task_work *work, NJS_VECTOR *along)
 {
     Float y;
@@ -954,6 +1020,7 @@ static void snake_face_along(struct task_work *work, NJS_VECTOR *along)
     length = njSqrt(VECTOR_SQUARED(along));
     work->ang.z = (Angle)(acosf(y / length) * ANGLE_PER_RADIAN) - 0x4000;
 }
+#endif
 
 static void snake_circle(struct task_work *work, struct lockon_target *record)
 {
@@ -970,6 +1037,27 @@ static void snake_circle(struct task_work *work, struct lockon_target *record)
  * it starts its roll once the one ahead has rolled ROLL_LAG further */
 static void snake_follow(struct task_work *ahead, struct task_work *work)
 {
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    /* faster: fuse snake_face_along and njUnitVector onto a single FIPR +
+     * shz_inv_sqrtf_fsrra(len2) with shz_atan2f and shz_acosf (zero FSQRT,
+     * zero FDIV) */
+    Float spacing = snake_parts[PLACE(work)].spacing;
+    shz_vec3_t ahead_pos = zam_load_vec3(&ahead->pos);
+    shz_vec3_t back = shz_vec3_sub(zam_load_vec3(&work->pos), ahead_pos);
+    Float len2 = shz_vec3_magnitude_sqr(back);
+    Float inv_len = shz_inv_sqrtf_fsrra(len2);
+
+    work->ang.y = (Angle)(shz_atan2f(back.z, -back.x) * ANGLE_PER_RADIAN);
+    work->ang.z =
+        (Angle)(shz_acosf(back.y * inv_len) * ANGLE_PER_RADIAN) - 0x4000;
+    zam_store_vec3(
+        &work->pos,
+        shz_vec3_add(ahead_pos, shz_vec3_scale(back, spacing * inv_len)));
+    if (ahead->ang.x - work->ang.x > ROLL_LAG) {
+        SEGMENT(work)->state[ROLLING] = 1;
+    }
+#else
     NJS_VECTOR back;
     Float spacing = snake_parts[PLACE(work)].spacing;
 
@@ -987,6 +1075,26 @@ static void snake_follow(struct task_work *ahead, struct task_work *work)
     if (ahead->ang.x - work->ang.x > ROLL_LAG) {
         SEGMENT(work)->state[ROLLING] = 1;
     }
+#endif
+#else
+    NJS_VECTOR back;
+    Float spacing = snake_parts[PLACE(work)].spacing;
+
+    back.x = work->pos.x - ahead->pos.x;
+    back.y = work->pos.y - ahead->pos.y;
+    back.z = work->pos.z - ahead->pos.z;
+    snake_face_along(work, &back);
+    njUnitVector(&back);
+    back.x *= spacing;
+    back.y *= spacing;
+    back.z *= spacing;
+    work->pos.x = ahead->pos.x + back.x;
+    work->pos.y = ahead->pos.y + back.y;
+    work->pos.z = ahead->pos.z + back.z;
+    if (ahead->ang.x - work->ang.x > ROLL_LAG) {
+        SEGMENT(work)->state[ROLLING] = 1;
+    }
+#endif
 }
 
 /* move the lead round its circle, and each other segment up behind the one

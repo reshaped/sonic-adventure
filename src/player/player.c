@@ -67,6 +67,31 @@
  * ground, though other tests can too. a wall whose normal faces the
  * player's motion, reversed, meets that motion head on */
 #define FACING_TURN 0x2c00
+#ifdef NONMATCHING
+/* faster: cos(FACING_TURN = 0x2c00) for dot-product angle threshold checks,
+ * and a fused magnitude-squared + FSRRA unit-vector helper */
+#define FACING_TURN_COS 0.471396737F
+
+static inline Bool player_try_unit_vec(NJS_VECTOR *v)
+{
+#ifdef DREAMCAST
+    shz_vec3_t vec = zam_load_vec3(v);
+    Float mag_sq = shz_vec3_magnitude_sqr(vec);
+
+    if (mag_sq <= 0.0F) {
+        return FALSE;
+    }
+    zam_store_vec3(v, shz_vec3_scale(vec, shz_inv_sqrtf_fsrra(mag_sq)));
+    return TRUE;
+#else
+    if (njScalor(v) == 0.0F) {
+        return FALSE;
+    }
+    njUnitVector(v);
+    return TRUE;
+#endif
+}
+#endif
 
 /* how the wall sweeps mark each contact in contact_flags, which nothing
  * reads: as ground, or as a wall the ball moves into */
@@ -729,9 +754,14 @@ void player_shake_touched(struct task_work *work, struct task_motion *motion,
         return;
     }
     push.y = 0.0F;
+#ifdef NONMATCHING
+    /* faster: test squared length and normalize with one FSRRA */
+    player_try_unit_vec(&push);
+#else
     if (njScalor(&push) != 0.0F) {
         njUnitVector(&push);
     }
+#endif
     anim = &record->anim;
     frames = (Float)anim->actions[anim->current].action->motion->nbFrame;
     half = frames * 0.5F;
@@ -1018,9 +1048,14 @@ int player_move_into_wall(struct task_work *work, struct task_motion *motion)
     back.x = -motion->speed.x;
     back.y = -motion->speed.y;
     back.z = -motion->speed.z;
+#ifdef NONMATCHING
+    /* faster: test squared length and normalize with one FSRRA */
+    player_try_unit_vec(&back);
+#else
     if (njScalor(&back) != 0.0F) {
         njUnitVector(&back);
     }
+#endif
     ang = (Angle)(acosf(njInnerProduct(&normal, &back)) * ANGLE_PER_RADIAN);
     if (ang > TURN_AWAY) {
         return PLAYER_WALL_AWAY;
@@ -2544,12 +2579,20 @@ static void player_follow_path(struct task_work *work,
         njDistanceP2PL(&to, &plane, &ahead);
         to = motion->speed;
         njDistanceP2PL(&to, &plane, &moving);
+#ifdef NONMATCHING
+        /* faster: normalize both vectors in one FIPR+FSRRA pass each */
+        if (!player_try_unit_vec(&moving) || !player_try_unit_vec(&ahead)) {
+            work->flags &= ~PLAYER_ON_PATH;
+            return;
+        }
+#else
         if (njScalor(&moving) == 0.0F || njScalor(&ahead) == 0.0F) {
             work->flags &= ~PLAYER_ON_PATH;
             return;
         }
         njUnitVector(&ahead);
         njUnitVector(&moving);
+#endif
         ang = vector_angle(&ahead, &moving, &record->contact->normal);
         ang = (Uint16)(ang + work->ang.y);
         if (angle_distance(ang, motion->aim.y) > 0x4000) {
@@ -3766,11 +3809,18 @@ void player_accel_slope(struct task_work *work, struct task_motion *motion,
         plane.vy = record->ground_normal.y;
         plane.vz = record->ground_normal.z;
         njDistanceP2PL(&world_gravity, &plane, &to);
+#ifdef NONMATCHING
+        /* faster: test squared length and normalize with one FSRRA */
+        if (!player_try_unit_vec(&to)) {
+            to = world_gravity;
+        }
+#else
         if (njScalor(&to) != 0.0F) {
             njUnitVector(&to);
         } else {
             to = world_gravity;
         }
+#endif
     }
     to.x *= record->consts.gravity * 0.4F;
     to.y *= record->consts.gravity * 0.4F;
@@ -3789,12 +3839,21 @@ void player_accel_slope(struct task_work *work, struct task_motion *motion,
     player_limit_speed(work, motion, record);
     player_stop_creep(work, motion);
     to = motion->speed;
+#ifdef NONMATCHING
+    /* faster: test squared length and normalize with one FSRRA */
+    if (player_try_unit_vec(&to)) {
+        ang = (Angle)(atan2f(to.z, to.x) * ANGLE_PER_RADIAN);
+        motion->aim.y = ang;
+        work->ang.y = ang;
+    }
+#else
     if (njScalor(&to) != 0.0F) {
         njUnitVector(&to);
         ang = (Angle)(atan2f(to.z, to.x) * ANGLE_PER_RADIAN);
         motion->aim.y = ang;
         work->ang.y = ang;
     }
+#endif
 }
 
 void player_turn_upright(struct task_work *work, struct task_motion *motion,
@@ -4345,6 +4404,19 @@ int player_collide(struct task_work *work, struct task_motion *motion,
         speed = motion->speed;
         collision_get_hit_normal(work, &normal);
         record->wall_normal = normal;
+#ifdef NONMATCHING
+        /* faster: test squared length and normalize with one FSRRA */
+        if (!player_try_unit_vec(&normal)) {
+            normal.x = 0.0F;
+            normal.y = 0.0F;
+            normal.z = 0.0F;
+        }
+        if (!player_try_unit_vec(&speed)) {
+            speed.x = 0.0F;
+            speed.y = 0.0F;
+            speed.z = 0.0F;
+        }
+#else
         if (njScalor(&normal) == 0.0F) {
             normal.x = 0.0F;
             normal.y = 0.0F;
@@ -4359,6 +4431,7 @@ int player_collide(struct task_work *work, struct task_motion *motion,
         } else {
             njUnitVector(&speed);
         }
+#endif
         dot = njInnerProduct(&speed, &normal);
         if (record->speed.x >= 15.0F) {
             result = PLAYER_CRASHED;
@@ -4432,6 +4505,17 @@ int player_collide(struct task_work *work, struct task_motion *motion,
                         speed.x += normal.x;
                         speed.y = 0.0F;
                         speed.z += normal.z;
+#ifdef NONMATCHING
+                        /* faster: single FIPR+FSRRA instead of njScalor +
+                         * njUnitVector */
+                        if (player_try_unit_vec(&speed)) {
+                            motion->speed.x = record->speed.x * speed.x;
+                            motion->speed.z = record->speed.x * speed.z;
+                        } else {
+                            motion->speed.x = 0.0F;
+                            motion->speed.z = 0.0F;
+                        }
+#else
                         if (njScalor(&speed) != 0.0F) {
                             njUnitVector(&speed);
                             motion->speed.x = record->speed.x * speed.x;
@@ -4440,6 +4524,7 @@ int player_collide(struct task_work *work, struct task_motion *motion,
                             motion->speed.x = 0.0F;
                             motion->speed.z = 0.0F;
                         }
+#endif
                     } else {
                         player_slide_along_wall(work, motion, record);
                     }
@@ -4537,6 +4622,19 @@ int player_collide(struct task_work *work, struct task_motion *motion,
         speed = motion->speed;
         collision_get_hit_normal(work, &normal);
         record->wall_normal = normal;
+#ifdef NONMATCHING
+        /* faster: test squared length and normalize with one FSRRA */
+        if (!player_try_unit_vec(&normal)) {
+            normal.x = 0.0F;
+            normal.y = 0.0F;
+            normal.z = 0.0F;
+        }
+        if (!player_try_unit_vec(&speed)) {
+            speed.x = 0.0F;
+            speed.y = 0.0F;
+            speed.z = 0.0F;
+        }
+#else
         if (njScalor(&normal) == 0.0F) {
             normal.x = 0.0F;
             normal.y = 0.0F;
@@ -4551,6 +4649,7 @@ int player_collide(struct task_work *work, struct task_motion *motion,
         } else {
             njUnitVector(&speed);
         }
+#endif
         dot = njInnerProduct(&speed, &normal);
         if (record->speed.x >= 15.0F) {
             result = PLAYER_CRASHED;
@@ -4632,6 +4731,17 @@ int player_collide(struct task_work *work, struct task_motion *motion,
                         speed.x += normal.x;
                         speed.y = 0.0F;
                         speed.z += normal.z;
+#ifdef NONMATCHING
+                        /* faster: single FIPR+FSRRA instead of njScalor +
+                         * njUnitVector */
+                        if (player_try_unit_vec(&speed)) {
+                            motion->speed.x = record->speed.x * speed.x;
+                            motion->speed.z = record->speed.x * speed.z;
+                        } else {
+                            motion->speed.x = 0.0F;
+                            motion->speed.z = 0.0F;
+                        }
+#else
                         if (njScalor(&speed) != 0.0F) {
                             njUnitVector(&speed);
                             motion->speed.x = record->speed.x * speed.x;
@@ -4640,6 +4750,7 @@ int player_collide(struct task_work *work, struct task_motion *motion,
                             motion->speed.x = 0.0F;
                             motion->speed.z = 0.0F;
                         }
+#endif
                     } else {
                         player_slide_along_wall(work, motion, record);
                     }
@@ -4949,6 +5060,18 @@ static Uint32 player_collide_world(struct task_work *work,
             push.x = ball->hit.pos.x + ball->hit.speed.x - ball->pos.x;
             push.y = 0.0F;
             push.z = ball->hit.pos.z + ball->hit.speed.z - ball->pos.z;
+#ifdef NONMATCHING
+            /* faster: test squared length and normalize with one FSRRA */
+            if (player_try_unit_vec(&push)) {
+                move = motion->speed;
+                move.y = 0.0F;
+                if (player_try_unit_vec(&move)) {
+                    if (njInnerProduct(&push, &move) < 0.0F) {
+                        mask &= ~4;
+                    }
+                }
+            }
+#else
             if (njScalor(&push) != 0.0F) {
                 njUnitVector(&push);
                 move = motion->speed;
@@ -4960,13 +5083,40 @@ static Uint32 player_collide_world(struct task_work *work,
                     }
                 }
             }
+#endif
         }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: compare dot(normal, hit.normal) against cos(FACING_TURN)
+         * instead of calling vector_angle (acosf) */
+        if (shz_vec3_dot(zam_load_vec3(&ball->normal),
+                         zam_load_vec3(&ball->hit.normal)) < FACING_TURN_COS) {
+            player_step_up(work, ball, entry);
+            ang = shz_vec3_dot(zam_load_vec3(&ball->normal),
+                               zam_load_vec3(&ball->hit.normal)) >=
+                          FACING_TURN_COS
+                      ? 0
+                      : FACING_TURN + 1;
+            mask |= 2;
+        } else {
+            ang = 0;
+        }
+#else
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
         if (ang > FACING_TURN) {
             player_step_up(work, ball, entry);
             ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
             mask |= 2;
         }
+#endif
+#else
+        ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+        if (ang > FACING_TURN) {
+            player_step_up(work, ball, entry);
+            ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+            mask |= 2;
+        }
+#endif
         if (!(work->flags & PLAYER_ON_TASK) && !(entry->flags & 0x200040) &&
             ((ang <= FACING_TURN && (mask & 5) == 5) ||
              njInnerProduct(&world_gravity, &ball->normal) >
@@ -5022,6 +5172,39 @@ static Uint32 player_collide_world(struct task_work *work,
                         player_tilt_to_ground(work, record, ball);
                     }
                 } else {
+#ifdef NONMATCHING
+                    /* faster: compute asinf(normal.z) and asinf(normal.x) once
+                     * and reuse pitch/roll when tilting to the ground */
+                    pitch = (int)(asinf(ball->hit.normal.z) * ANGLE_PER_RADIAN);
+                    roll = -(int)(asinf(ball->hit.normal.x) * ANGLE_PER_RADIAN);
+                    ball->hit.ang_x = pitch;
+                    if (ball->hit.normal.y >= 0.0F) {
+                        ball->hit.ang_z = roll;
+                    } else {
+                        ball->hit.ang_z = -roll + 0x8000;
+                    }
+                    if (motion->speed.x != 0.0F || motion->speed.z != 0.0F ||
+                        !(record->last_flags & PLAYER_ON_LAND) ||
+                        njInnerProduct(&world_gravity, &ball->hit.normal) <
+                            njInnerProduct(&world_gravity, &ball->normal)) {
+                        if (ball->hit.normal.y < 0.0F) {
+                            other_pitch = 0x8000 - pitch;
+                            other_roll = 0x8000 - roll;
+                            pitch_distance =
+                                angle_distance(work->ang.x, other_pitch);
+                            roll_distance =
+                                angle_distance(work->ang.z, other_roll);
+                            if (pitch_distance < roll_distance) {
+                                ball->hit.ang_x = other_pitch;
+                                ball->hit.ang_z = roll;
+                            } else {
+                                ball->hit.ang_x = pitch;
+                                ball->hit.ang_z = other_roll;
+                            }
+                        }
+                        player_tilt_to_ground(work, record, ball);
+                    }
+#else
                     ball->hit.ang_x =
                         (int)(asinf(ball->hit.normal.z) * ANGLE_PER_RADIAN);
                     if (ball->hit.normal.y >= 0.0F) {
@@ -5057,6 +5240,7 @@ static Uint32 player_collide_world(struct task_work *work,
                         }
                         player_tilt_to_ground(work, record, ball);
                     }
+#endif
                 }
                 if (!result) {
                     ball->normal.x = ball->normal.z = 0.0F;
@@ -5091,6 +5275,16 @@ static Uint32 player_collide_world(struct task_work *work,
                 record->ground_normal = ball->hit.normal;
                 if (entry->flags & WORLD_NO_SLOPE) {
                     position = ball->hit.speed;
+#ifdef NONMATCHING
+                    /* faster: test squared length and normalize with one FSRRA
+                     */
+                    if (player_try_unit_vec(&position)) {
+                        length = njScalor(&ball->speed);
+                        ball->hit.speed.x = position.x * length;
+                        ball->hit.speed.y = position.y * length;
+                        ball->hit.speed.z = position.z * length;
+                    }
+#else
                     if (njScalor(&position) != 0.0F) {
                         length = njScalor(&ball->speed);
                         njUnitVector(&position);
@@ -5098,6 +5292,7 @@ static Uint32 player_collide_world(struct task_work *work,
                         ball->hit.speed.y = position.y * length;
                         ball->hit.speed.z = position.z * length;
                     }
+#endif
                 }
                 /* @hack redundant: a block that never runs, behind a 0 &&
                  * that SHC doesn't fold away. the image tests R9, which
@@ -5454,8 +5649,13 @@ static Uint32 player_collide_world(struct task_work *work,
                 push.y = ball->hit.point.y + ball->hit.speed.y - ball->pos.y;
             }
             push.z = ball->hit.point.z + ball->hit.speed.z - ball->pos.z;
+#ifdef NONMATCHING
+            /* faster: test squared length and normalize with one FSRRA */
+            if (player_try_unit_vec(&push)) {
+#else
             if (njScalor(&push) != 0.0F) {
                 njUnitVector(&push);
+#endif
                 /* the way the player faces, on the slope it stands on */
                 if (record->speed.x >= 0.0F) {
                     move.x = 1.0F;
@@ -5474,12 +5674,38 @@ static Uint32 player_collide_world(struct task_work *work,
                 }
             }
         }
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+        /* faster: compare dot(normal, hit.normal) against cos(FACING_TURN)
+         * instead of calling vector_angle (acosf) */
+        if (shz_vec3_dot(zam_load_vec3(&ball->normal),
+                         zam_load_vec3(&ball->hit.normal)) < FACING_TURN_COS) {
+            player_step_up(work, ball, entry);
+            ang = shz_vec3_dot(zam_load_vec3(&ball->normal),
+                               zam_load_vec3(&ball->hit.normal)) >=
+                          FACING_TURN_COS
+                      ? 0
+                      : FACING_TURN + 1;
+            mask |= 2;
+        } else {
+            ang = 0;
+        }
+#else
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
         if (ang > FACING_TURN) {
             player_step_up(work, ball, entry);
             ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
             mask |= 2;
         }
+#endif
+#else
+        ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+        if (ang > FACING_TURN) {
+            player_step_up(work, ball, entry);
+            ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+            mask |= 2;
+        }
+#endif
         if (!(work->flags & PLAYER_ON_TASK) && !(entry->flags & 0x200040) &&
             ((ang <= FACING_TURN && (mask & 5) == 5) ||
              njInnerProduct(&world_gravity, &ball->normal) >
@@ -5537,6 +5763,39 @@ static Uint32 player_collide_world(struct task_work *work,
                         player_tilt_to_ground(work, record, ball);
                     }
                 } else {
+#ifdef NONMATCHING
+                    /* faster: compute asinf(normal.z) and asinf(normal.x) once
+                     * and reuse pitch/roll when tilting to the ground */
+                    pitch = (int)(asinf(ball->hit.normal.z) * ANGLE_PER_RADIAN);
+                    roll = -(int)(asinf(ball->hit.normal.x) * ANGLE_PER_RADIAN);
+                    ball->hit.ang_x = pitch;
+                    if (ball->hit.normal.y >= 0.0F) {
+                        ball->hit.ang_z = roll;
+                    } else {
+                        ball->hit.ang_z = -roll + 0x8000;
+                    }
+                    if (motion->speed.x != 0.0F || motion->speed.z != 0.0F ||
+                        !(record->last_flags & PLAYER_ON_LAND) ||
+                        njInnerProduct(&world_gravity, &ball->hit.normal) <
+                            njInnerProduct(&world_gravity, &ball->normal)) {
+                        if (ball->hit.normal.y < 0.0F) {
+                            other_pitch = 0x8000 - pitch;
+                            other_roll = 0x8000 - roll;
+                            pitch_distance =
+                                angle_distance(work->ang.x, other_pitch);
+                            roll_distance =
+                                angle_distance(work->ang.z, other_roll);
+                            if (pitch_distance < roll_distance) {
+                                ball->hit.ang_x = other_pitch;
+                                ball->hit.ang_z = roll;
+                            } else {
+                                ball->hit.ang_x = pitch;
+                                ball->hit.ang_z = other_roll;
+                            }
+                        }
+                        player_tilt_to_ground(work, record, ball);
+                    }
+#else
                     ball->hit.ang_x =
                         (int)(asinf(ball->hit.normal.z) * ANGLE_PER_RADIAN);
                     if (ball->hit.normal.y >= 0.0F) {
@@ -5572,6 +5831,7 @@ static Uint32 player_collide_world(struct task_work *work,
                         }
                         player_tilt_to_ground(work, record, ball);
                     }
+#endif
                 }
                 if (!result) {
                     ball->normal.x = ball->normal.z = 0.0F;
@@ -5606,6 +5866,16 @@ static Uint32 player_collide_world(struct task_work *work,
                 record->ground_normal = ball->hit.normal;
                 if (entry->flags & WORLD_NO_SLOPE) {
                     position = ball->hit.speed;
+#ifdef NONMATCHING
+                    /* faster: test squared length and normalize with one FSRRA
+                     */
+                    if (player_try_unit_vec(&position)) {
+                        length = njScalor(&ball->speed);
+                        ball->hit.speed.x = position.x * length;
+                        ball->hit.speed.y = position.y * length;
+                        ball->hit.speed.z = position.z * length;
+                    }
+#else
                     if (njScalor(&position) != 0.0F) {
                         length = njScalor(&ball->speed);
                         njUnitVector(&position);
@@ -5613,6 +5883,7 @@ static Uint32 player_collide_world(struct task_work *work,
                         ball->hit.speed.y = position.y * length;
                         ball->hit.speed.z = position.z * length;
                     }
+#endif
                 }
                 /* @hack redundant: a block that never runs, behind a 0 &&
                  * that SHC doesn't fold away. the image tests R9, which
@@ -8335,6 +8606,34 @@ int player_collide_wall(struct task_work *work, struct task_motion *motion,
                 direction.x = -motion->speed.x;
                 direction.y = -motion->speed.y;
                 direction.z = -motion->speed.z;
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+                /* faster: fuse unit-vector check with dot vs cos(FACING_TURN)
+                 */
+                if (player_try_unit_vec(&direction)) {
+                    if (shz_vec3_dot(zam_load_vec3(&direction),
+                                     zam_load_vec3(&ball->hit.normal)) >=
+                        FACING_TURN_COS) {
+                        if (record->speed.x >= record->consts.crash_speed) {
+                            result = PLAYER_CRASHED;
+                        } else {
+                            result = 1;
+                        }
+                    }
+                }
+#else
+                if (player_try_unit_vec(&direction)) {
+                    ang = vector_angle(&direction, &ball->hit.normal, NULL);
+                    if (ang <= FACING_TURN) {
+                        if (record->speed.x >= record->consts.crash_speed) {
+                            result = PLAYER_CRASHED;
+                        } else {
+                            result = 1;
+                        }
+                    }
+                }
+#endif
+#else
                 if (njScalor(&direction) != 0.0F) {
                     njUnitVector(&direction);
                     ang = vector_angle(&direction, &ball->hit.normal, NULL);
@@ -8346,6 +8645,7 @@ int player_collide_wall(struct task_work *work, struct task_motion *motion,
                         }
                     }
                 }
+#endif
                 ball->pos = ball->hit.pos;
                 work->pos.x = ball->hit.pos.x - offset.x;
                 work->pos.y = ball->hit.pos.y - offset.y;
@@ -9464,6 +9764,79 @@ static void player_anim_free_blend(struct player_anim *anim)
     }
 }
 
+#ifdef NONMATCHING
+/* bumped whenever a character rig's child/sibling pointer changes or welds are
+ * initialized, so absent (0xff) weld rows do not re-walk the skeleton every
+ * frame while the rig topology is unchanged */
+Uint32 player_weld_topology_rev = 1;
+
+static struct {
+    const struct weld *welds;
+    const NJS_OBJECT *base;
+    Uint32 rev;
+    Uint32 absent_a;
+    Uint32 absent_b;
+} player_weld_absent[PLAYER_COUNT];
+
+static void player_weld_absent_sync(Uint8 slot, const struct weld *welds,
+                                    const NJS_OBJECT *base)
+{
+    if (slot < PLAYER_COUNT &&
+        (player_weld_absent[slot].welds != welds ||
+         player_weld_absent[slot].base != base ||
+         player_weld_absent[slot].rev != player_weld_topology_rev)) {
+        player_weld_absent[slot].welds = welds;
+        player_weld_absent[slot].base = base;
+        player_weld_absent[slot].rev = player_weld_topology_rev;
+        player_weld_absent[slot].absent_a = 0;
+        player_weld_absent[slot].absent_b = 0;
+    }
+}
+
+static Uint8 player_weld_lookup_cached(Uint8 slot, Uint32 row, Bool is_b,
+                                       NJS_OBJECT *base, NJS_OBJECT *object)
+{
+    Uint32 bit = row < 32 ? (1U << row) : 0U;
+    Uint32 *mask = NULL;
+    Uint8 idx;
+
+    if (slot < PLAYER_COUNT && bit != 0) {
+        mask = is_b ? &player_weld_absent[slot].absent_b
+                    : &player_weld_absent[slot].absent_a;
+        if (*mask & bit) {
+            return 0xff;
+        }
+    }
+    idx = tree_node_index(base, object);
+    if (idx == 0xff && mask != NULL) {
+        *mask |= bit;
+    }
+    return idx;
+}
+#ifdef DREAMCAST
+/* faster: test whether a posed bone matrix has an orthonormal 3x3 basis so
+ * rigid seams can invert directly in XMTRX while scaled seams fall back to
+ * njInvertMatrix's exact affine inverse */
+static inline Bool player_weld_matrix_rigid(const NJS_MATRIX *m)
+{
+    const shz_mat4x4_t *mat = (const shz_mat4x4_t *)m;
+    shz_vec3_t c0 = mat->col[0].xyz;
+    shz_vec3_t c1 = mat->col[1].xyz;
+    shz_vec3_t c2 = mat->col[2].xyz;
+    Float e0 = shz_vec3_magnitude_sqr(c0) - 1.0F;
+    Float e1 = shz_vec3_magnitude_sqr(c1) - 1.0F;
+    Float e2 = shz_vec3_magnitude_sqr(c2) - 1.0F;
+    Float d01 = shz_vec3_dot(c0, c1);
+    Float d02 = shz_vec3_dot(c0, c2);
+    Float d12 = shz_vec3_dot(c1, c2);
+
+    return (e0 * e0) + (e1 * e1) + (e2 * e2) + (d01 * d01) + (d02 * d02) +
+               (d12 * d12) <
+           1e-5F;
+}
+#endif
+#endif
+
 void player_update_welds(struct task_work *work, struct task_motion *motion,
                          struct player *record)
 {
@@ -9536,6 +9909,10 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
             }
         }
         anim->weld_mode = PLAYER_WELDING;
+#ifdef NONMATCHING
+        /* invalidate per-player absent-node masks whenever welds are rebuilt */
+        player_weld_topology_rev++;
+#endif
         break;
     case PLAYER_WELDING:
         if (anim->state == PLAYER_ANIM_BLENDING) {
@@ -9545,28 +9922,285 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
             pose_action(&_unit_matrix_, anim->actions[anim->action].action,
                         anim->frame, anim->actions[anim->action].nodes, NULL);
         }
+#ifdef NONMATCHING
+        /* faster: synchronize per-player absent-node bitmask for this table,
+         * active skeleton root, and rig topology revision */
+        player_weld_absent_sync((Uint8)PLAYER_VARS(work)->player, anim->welds,
+                                anim->actions[anim->action].action->object);
+#endif
         while (weld->base != NULL) {
             if (weld->base == anim->actions[anim->action].action->object) {
                 if (weld->node_a == 0xff) {
+#ifdef NONMATCHING
+                    /* faster: skip repeating tree_node_index for rows already
+                     * known absent under this rig topology revision */
+                    weld->node_a = player_weld_lookup_cached(
+                        (Uint8)PLAYER_VARS(work)->player,
+                        (Uint32)(weld - anim->welds), FALSE, weld->base,
+                        weld->object_a);
+#else
                     weld->node_a = tree_node_index(weld->base, weld->object_a);
+#endif
                     weld++;
                     continue;
                 }
                 pose_get_matrix(weld->node_a, &player_weld_matrix_a);
-                if (weld->object_b != NULL) {
+#ifdef NONMATCHING
+                /* handle marker welds before the two-object path so origin,
+                 * axis and the matrix push/pop stay paired, and only invert
+                 * bone matrices that the weld kind reads (using rigid XMTRX
+                 * inversion on Dreamcast only when the 3x3 basis is
+                 * orthonormal) */
+                if (weld->kind >= WELD_MARK && weld->kind <= WELD_MARK + 5) {
+                    point.x = point.y = point.z = 0.0F;
+                    other.x = other.y = other.z = 0.0F;
+                    if (weld->count == 0) {
+                        other.x = 1.0F;
+                    } else if (weld->count == 1) {
+                        other.y = 1.0F;
+                    } else {
+                        other.z = 1.0F;
+                    }
+                    njPushMatrix(&player_weld_matrix_a);
+                    switch (weld->kind) {
+                    case WELD_MARK:
+                        njCalcPoint(NULL, &point, &record->weld_point0);
+                        njCalcVector(NULL, &other, &record->weld_axis0);
+                        break;
+                    case WELD_MARK + 1:
+                        njCalcPoint(NULL, &point, &record->weld_point1);
+                        njCalcVector(NULL, &other, &record->weld_axis1);
+                        break;
+                    case WELD_MARK + 2:
+                        njCalcPoint(NULL, &point, &record->weld_point2);
+                        njCalcVector(NULL, &other, &record->weld_axis2);
+                        break;
+                    case WELD_MARK + 3:
+                        njCalcPoint(NULL, &point, &record->weld_point3);
+                        njCalcVector(NULL, &other, &record->weld_axis3);
+                        break;
+                    case WELD_MARK + 4:
+                        njCalcPoint(NULL, &point, &record->weld_point4);
+                        njCalcVector(NULL, &other, &record->weld_axis4);
+                        break;
+                    case WELD_MARK + 5:
+                        njCalcPoint(NULL, &point, &record->weld_point5);
+                        njCalcVector(NULL, &other, &record->weld_axis5);
+                        break;
+                    }
+                    njPopMatrix(1);
+                } else if (weld->object_b != NULL) {
                     points_a = weld->object_a->model->points;
                     normals_a = weld->object_a->model->normals;
-#ifdef NONMATCHING
-                    /* only WELD_BOTH and WELD_TO_B read a's inverse */
-                    if (weld->kind == WELD_BOTH || weld->kind == WELD_TO_B) {
+                    if (weld->node_b == 0xff) {
+                        weld->node_b = player_weld_lookup_cached(
+                            (Uint8)PLAYER_VARS(work)->player,
+                            (Uint32)(weld - anim->welds), TRUE, weld->base,
+                            weld->object_b);
+                        weld++;
+                        continue;
+                    }
+                    pose_get_matrix(weld->node_b, &player_weld_matrix_b);
+                    points_b = weld->object_b->model->points;
+                    normals_b = weld->object_b->model->normals;
+                    switch (weld->kind) {
+                    case WELD_BOTH:
+#ifdef DREAMCAST
+                        if (player_weld_matrix_rigid(&player_weld_matrix_a) &&
+                            player_weld_matrix_rigid(&player_weld_matrix_b)) {
+                            njPushMatrix(&player_weld_matrix_a);
+                            shz_xmtrx_invert_rigid();
+                            shz_xmtrx_apply_4x4(
+                                (const shz_mat4x4_t *)&player_weld_matrix_b);
+                            for (i = 0; i < weld->count; i++) {
+                                shz_vec3_t va =
+                                    zam_load_vec3(&weld->vertices[i * 4]);
+                                shz_vec3_t vb =
+                                    zam_load_vec3(&weld->vertices[(i * 4) + 2]);
+                                shz_vec3_t na =
+                                    zam_load_vec3(&weld->vertices[(i * 4) + 1]);
+                                shz_vec3_t nb =
+                                    zam_load_vec3(&weld->vertices[(i * 4) + 3]);
+
+                                index_a = weld->indices[i * 2];
+                                zam_store_vec3(
+                                    &points_a[index_a],
+                                    shz_vec3_scale(
+                                        shz_vec3_add(
+                                            va, shz_xmtrx_transform_point3(vb)),
+                                        0.5F));
+                                zam_store_vec3(
+                                    &normals_a[index_a],
+                                    shz_vec3_normalize_safe(shz_vec3_add(
+                                        na, shz_xmtrx_transform_vec3(nb))));
+                            }
+                            shz_xmtrx_invert_rigid();
+                            for (i = 0; i < weld->count; i++) {
+                                shz_vec3_t va =
+                                    zam_load_vec3(&weld->vertices[i * 4]);
+                                shz_vec3_t vb =
+                                    zam_load_vec3(&weld->vertices[(i * 4) + 2]);
+                                shz_vec3_t na =
+                                    zam_load_vec3(&weld->vertices[(i * 4) + 1]);
+                                shz_vec3_t nb =
+                                    zam_load_vec3(&weld->vertices[(i * 4) + 3]);
+
+                                index_b = weld->indices[(i * 2) + 1];
+                                zam_store_vec3(
+                                    &points_b[index_b],
+                                    shz_vec3_scale(
+                                        shz_vec3_add(
+                                            vb, shz_xmtrx_transform_point3(va)),
+                                        0.5F));
+                                zam_store_vec3(
+                                    &normals_b[index_b],
+                                    shz_vec3_normalize_safe(shz_vec3_add(
+                                        nb, shz_xmtrx_transform_vec3(na))));
+                            }
+                            njPopMatrix(1);
+                            break;
+                        }
+#endif
                         njSetMatrix(&player_weld_inverse_a,
                                     &player_weld_matrix_a);
                         njInvertMatrix(&player_weld_inverse_a);
-                    }
+                        njSetMatrix(&player_weld_inverse_b,
+                                    &player_weld_matrix_b);
+                        njInvertMatrix(&player_weld_inverse_b);
+                        for (i = 0; i < weld->count; i++) {
+                            index_a = weld->indices[i * 2];
+                            index_b = weld->indices[(i * 2) + 1];
+                            vertex_a = &weld->vertices[i * 4];
+                            vertex_b = &weld->vertices[(i * 4) + 2];
+                            njCalcPoint(&player_weld_matrix_a, vertex_a,
+                                        &point);
+                            njCalcPoint(&player_weld_matrix_b, vertex_b,
+                                        &other);
+                            point.x = (point.x + other.x) * 0.5F;
+                            point.y = (point.y + other.y) * 0.5F;
+                            point.z = (point.z + other.z) * 0.5F;
+                            njCalcPoint(&player_weld_inverse_a, &point,
+                                        &points_a[index_a]);
+                            njCalcPoint(&player_weld_inverse_b, &point,
+                                        &points_b[index_b]);
+                            njCalcVector(&player_weld_matrix_a,
+                                         &weld->vertices[(i * 4) + 1], &point);
+                            njCalcVector(&player_weld_matrix_b,
+                                         &weld->vertices[(i * 4) + 3], &other);
+                            point.x += other.x;
+                            point.y += other.y;
+                            point.z += other.z;
+                            njUnitVector(&point);
+                            njCalcVector(&player_weld_inverse_a, &point,
+                                         &normals_a[index_a]);
+                            njCalcVector(&player_weld_inverse_b, &point,
+                                         &normals_b[index_b]);
+                        }
+                        break;
+                    case WELD_TO_A:
+#ifdef DREAMCAST
+                        if (player_weld_matrix_rigid(&player_weld_matrix_b)) {
+                            njPushMatrix(&player_weld_matrix_b);
+                            shz_xmtrx_invert_rigid();
+                        } else {
+                            njSetMatrix(&player_weld_inverse_b,
+                                        &player_weld_matrix_b);
+                            njInvertMatrix(&player_weld_inverse_b);
+                            njPushMatrix(&player_weld_inverse_b);
+                        }
+                        shz_xmtrx_apply_4x4(
+                            (const shz_mat4x4_t *)&player_weld_matrix_a);
+                        for (i = 0; i < weld->count; i++) {
+                            shz_vec3_t va =
+                                zam_load_vec3(&weld->vertices[i * 4]);
+                            shz_vec3_t na =
+                                zam_load_vec3(&weld->vertices[(i * 4) + 1]);
+
+                            index_a = weld->indices[i * 2];
+                            index_b = weld->indices[(i * 2) + 1];
+                            zam_store_vec3(&points_a[index_a], va);
+                            zam_store_vec3(&points_b[index_b],
+                                           shz_xmtrx_transform_point3(va));
+                            zam_store_vec3(&normals_a[index_a], na);
+                            zam_store_vec3(&normals_b[index_b],
+                                           shz_xmtrx_transform_vec3(na));
+                        }
+                        njPopMatrix(1);
 #else
+                        njSetMatrix(&player_weld_inverse_b,
+                                    &player_weld_matrix_b);
+                        njInvertMatrix(&player_weld_inverse_b);
+                        njPushMatrix(&player_weld_inverse_b);
+                        njMultiMatrix(NULL, &player_weld_matrix_a);
+                        for (i = 0; i < weld->count; i++) {
+                            index_a = weld->indices[i * 2];
+                            index_b = weld->indices[(i * 2) + 1];
+                            points_a[index_a] = weld->vertices[i * 4];
+                            njCalcPoint(NULL, &weld->vertices[i * 4],
+                                        &points_b[index_b]);
+                            normals_a[index_a] = weld->vertices[(i * 4) + 1];
+                            njCalcVector(NULL, &weld->vertices[(i * 4) + 1],
+                                         &normals_b[index_b]);
+                        }
+                        njPopMatrix(1);
+#endif
+                        break;
+                    case WELD_TO_B:
+#ifdef DREAMCAST
+                        if (player_weld_matrix_rigid(&player_weld_matrix_a)) {
+                            njPushMatrix(&player_weld_matrix_a);
+                            shz_xmtrx_invert_rigid();
+                        } else {
+                            njSetMatrix(&player_weld_inverse_a,
+                                        &player_weld_matrix_a);
+                            njInvertMatrix(&player_weld_inverse_a);
+                            njPushMatrix(&player_weld_inverse_a);
+                        }
+                        shz_xmtrx_apply_4x4(
+                            (const shz_mat4x4_t *)&player_weld_matrix_b);
+                        for (i = 0; i < weld->count; i++) {
+                            shz_vec3_t vb =
+                                zam_load_vec3(&weld->vertices[(i * 4) + 2]);
+                            shz_vec3_t nb =
+                                zam_load_vec3(&weld->vertices[(i * 4) + 3]);
+
+                            index_a = weld->indices[i * 2];
+                            index_b = weld->indices[(i * 2) + 1];
+                            zam_store_vec3(&points_b[index_b], vb);
+                            zam_store_vec3(&points_a[index_a],
+                                           shz_xmtrx_transform_point3(vb));
+                            zam_store_vec3(&normals_b[index_b], nb);
+                            zam_store_vec3(&normals_a[index_a],
+                                           shz_xmtrx_transform_vec3(nb));
+                        }
+                        njPopMatrix(1);
+#else
+                        njSetMatrix(&player_weld_inverse_a,
+                                    &player_weld_matrix_a);
+                        njInvertMatrix(&player_weld_inverse_a);
+                        njPushMatrix(&player_weld_inverse_a);
+                        njMultiMatrix(NULL, &player_weld_matrix_b);
+                        for (i = 0; i < weld->count; i++) {
+                            index_a = weld->indices[i * 2];
+                            index_b = weld->indices[(i * 2) + 1];
+                            points_b[index_b] = weld->vertices[(i * 4) + 2];
+                            njCalcPoint(NULL, &weld->vertices[(i * 4) + 2],
+                                        &points_a[index_a]);
+                            normals_b[index_b] = weld->vertices[(i * 4) + 3];
+                            njCalcVector(NULL, &weld->vertices[(i * 4) + 3],
+                                         &normals_a[index_a]);
+                        }
+                        njPopMatrix(1);
+#endif
+                        break;
+                    }
+                }
+#else
+                if (weld->object_b != NULL) {
+                    points_a = weld->object_a->model->points;
+                    normals_a = weld->object_a->model->normals;
                     njSetMatrix(&player_weld_inverse_a, &player_weld_matrix_a);
                     njInvertMatrix(&player_weld_inverse_a);
-#endif
                     if (weld->node_b == 0xff) {
                         weld->node_b =
                             tree_node_index(weld->base, weld->object_b);
@@ -9576,17 +10210,8 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
                     pose_get_matrix(weld->node_b, &player_weld_matrix_b);
                     points_b = weld->object_b->model->points;
                     normals_b = weld->object_b->model->normals;
-#ifdef NONMATCHING
-                    /* and only WELD_BOTH and WELD_TO_A read b's */
-                    if (weld->kind == WELD_BOTH || weld->kind == WELD_TO_A) {
-                        njSetMatrix(&player_weld_inverse_b,
-                                    &player_weld_matrix_b);
-                        njInvertMatrix(&player_weld_inverse_b);
-                    }
-#else
                     njSetMatrix(&player_weld_inverse_b, &player_weld_matrix_b);
                     njInvertMatrix(&player_weld_inverse_b);
-#endif
                 } else {
                     point.x = point.y = point.z = 0.0F;
                     other.x = other.y = other.z = 0.0F;
@@ -9690,6 +10315,7 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
                     njPopMatrix(1);
                     break;
                 }
+#endif
             }
             weld++;
         }
@@ -9838,7 +10464,12 @@ void player_mouth_destroy(struct task *task)
     if (mouth == NULL) {
         return;
     }
+#ifdef NONMATCHING
+    /* faster: track rig topology changes for weld absent-node caching */
+    player_rig_set_link(&mouth->face->sibling, mouth->mouth);
+#else
     mouth->face->sibling = mouth->mouth;
+#endif
 }
 
 void player_mouth_step(struct task *task)
@@ -9861,7 +10492,13 @@ void player_mouth_step(struct task *task)
         mouth->key = 0;
         player_records[PLAYER_VARS(work)->player]->mouth = mouth;
         if (mouth->script == NULL) {
+#ifdef NONMATCHING
+            /* faster: track rig topology changes for weld absent-node caching
+             */
+            player_rig_set_link(&mouth->face->sibling, mouth->mouth);
+#else
             mouth->face->sibling = mouth->mouth;
+#endif
             mouth->amount = 0.0F;
             mouth->step = 0.0F;
             work->mode = MOUTH_STILL;
@@ -9872,7 +10509,13 @@ void player_mouth_step(struct task *task)
     case MOUTH_NEXT_KEY:
         mouth->from = mouth->to;
         if (mouth->script == NULL || mouth->script[mouth->key].steps == 0) {
+#ifdef NONMATCHING
+            /* faster: track rig topology changes for weld absent-node caching
+             */
+            player_rig_set_link(&mouth->face->sibling, mouth->mouth);
+#else
             mouth->face->sibling = mouth->mouth;
+#endif
             mouth->amount = 0.0F;
             mouth->step = 0.0F;
             mouth->to = 0;
@@ -9902,7 +10545,12 @@ void player_mouth_step(struct task *task)
             work->mode = MOUTH_NEXT_KEY;
             ++mouth->key;
         }
+#ifdef NONMATCHING
+        /* faster: track rig topology changes for weld absent-node caching */
+        player_rig_set_link(&mouth->face->sibling, mouth->blend);
+#else
         mouth->face->sibling = mouth->blend;
+#endif
         break;
     case MOUTH_STILL:
         if (talk->steps != 0) {
@@ -9913,7 +10561,13 @@ void player_mouth_step(struct task *task)
         } else {
             mouth->amount = 0.0F;
             mouth->step = 0.0F;
+#ifdef NONMATCHING
+            /* faster: track rig topology changes for weld absent-node caching
+             */
+            player_rig_set_link(&mouth->face->sibling, mouth->mouth);
+#else
             mouth->face->sibling = mouth->mouth;
+#endif
             break;
         }
         /* fall through */
@@ -9928,7 +10582,12 @@ void player_mouth_step(struct task *task)
         mouth->amount = (Float)talk->timer / (Float)talk->steps;
         index = 0;
         player_mouth_blend(blend, mouth, &index);
+#ifdef NONMATCHING
+        /* faster: track rig topology changes for weld absent-node caching */
+        player_rig_set_link(&mouth->face->sibling, mouth->blend);
+#else
         mouth->face->sibling = mouth->blend;
+#endif
         break;
     }
 }
@@ -11154,12 +11813,20 @@ void player_push_out_of(struct task_work *work)
     gap -= shape->radius;
     gap -= work->collision->shapes->radius;
     if (gap < 0.0F) {
+#ifdef NONMATCHING
+        /* faster: test squared length and normalize with one FSRRA */
+        if (!player_try_unit_vec(&away)) {
+            away.x = 1.0F;
+            away.y = away.z = 0.0F;
+        }
+#else
         if (njScalor(&away) == 0.0F) {
             away.x = 1.0F;
             away.y = away.z = 0.0F;
         } else {
             njUnitVector(&away);
         }
+#endif
         gap = -0.2F - gap;
         player->pos.x += gap * away.x;
         player->pos.y += gap * away.y;
@@ -11185,12 +11852,20 @@ void player_push_out_of(struct task_work *work)
         gap -= shape->radius;
         gap -= work->collision->shapes->radius;
         if (gap < 0.0F) {
+#ifdef NONMATCHING
+            /* faster: test squared length and normalize with one FSRRA */
+            if (!player_try_unit_vec(&away)) {
+                away.x = 1.0F;
+                away.y = away.z = 0.0F;
+            }
+#else
             if (njScalor(&away) == 0.0F) {
                 away.x = 1.0F;
                 away.y = away.z = 0.0F;
             } else {
                 njUnitVector(&away);
             }
+#endif
             gap = -0.2F - gap;
             player->pos.x += gap * away.x;
             player->pos.y += gap * away.y;
