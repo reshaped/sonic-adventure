@@ -425,6 +425,13 @@ static void beach_act0_step(struct task *task)
         return;
     }
     if (njDistanceP2P(&exit, &player->pos) < EXIT_NEAR) {
+#ifdef NONMATCHING
+        /* retire act 0's bridge, active orca and sea before changing to act 1;
+         * on JP act 0's sea has no act-change kill check and otherwise stays
+         * alive alongside act 1's sea, flickering the shared ocean material
+         * and registering a duplicate water collision plane */
+        orca_control_end();
+#endif
         work->mode = BEACH_INIT;
         stream_destroy();
         world_change_act(1);

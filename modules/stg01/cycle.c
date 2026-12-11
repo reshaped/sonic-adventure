@@ -289,11 +289,17 @@ void beach_act1_wave_step(struct task *task)
         task->destructor = beach_cycle_destroy;
         task->draw = beach_cycle_advance;
         work->mode = CYCLE_RUN;
+#ifdef NONMATCHING
+        /* start act 1's wave cycle on its own texture family instead of
+         * walking through water textures first */
+        work->tick = ACT1_WAVE;
+#else
         /* los_wt04, the water's fifth texture. past the water cycle's twelve,
          * act 1's texlist holds los_wt12 and los_wt13, at 69 and 70. the tick
          * counts up through them into the waves' own textures, and cycles
          * there */
         work->tick = ACT1_WATER + 4;
+#endif
         VARS(work)->entries = beach_act1_wave_cycles;
         VARS(work)->count = ENTRIES(beach_act1_wave_cycles);
         VARS(work)->textures = WAVE_TEXTURES;
@@ -354,9 +360,15 @@ void beach_act1_water_step(struct task *task)
         task->destructor = beach_cycle_destroy;
         task->draw = beach_cycle_advance;
         work->mode = CYCLE_RUN;
+#ifdef NONMATCHING
+        /* start act 1's water cycle on its own texture family instead of
+         * walking through sand textures first */
+        work->tick = ACT1_WATER;
+#else
         /* the sand's first texture. the tick counts up through the sand's
          * textures into the water's own, and cycles there */
         work->tick = ACT1_SAND;
+#endif
         VARS(work)->entries = beach_act1_water_cycles;
         VARS(work)->count = ENTRIES(beach_act1_water_cycles);
         VARS(work)->textures = WATER_TEXTURES;
