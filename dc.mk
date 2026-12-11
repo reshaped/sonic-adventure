@@ -234,6 +234,12 @@ DC_DIVIDE_LIB := build/dc/engine/dc/libdivide.a
 # 1ST_READ.BIN's link takes it. Without AICAFLOW no command changes, and the
 # C decodes
 ifneq ($(AICAFLOW),)
+# The sound on AICAflow is Japan's alone so far: a later region's Sofdec
+# rotates its rings by mwSndAdjustBuf and its kin (sdk/sofdec/mw_rna.c),
+# which engine/dc/aicaflow/mw_afx.c has none of
+ifneq ($(REGION),jp)
+$(error AICAFLOW: the sound on AICAflow builds Japan's disc alone, and REGION is $(REGION))
+endif
 DC_ADX_SOURCE := $(AICAFLOW)/driver/sh4/src/adx_sh4.s
 DC_ADX_OBJ := build/dc/aicaflow/adx_sh4.o
 build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += -DAICAFLOW_ADX

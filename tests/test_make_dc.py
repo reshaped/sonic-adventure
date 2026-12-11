@@ -17,6 +17,7 @@ import memory
 import support
 import test_ld
 from support import (A_TABLE, BODIES, BSDTAR, BUILT, CC, COMMANDS, COMPILERS, CURL, FOUND, GNU_TAR, HASH, HASHED, HOLD,
+                     LATER_REGION,
                      LIBLZMA, LINUX, MACS, MAKE, MEASURE, MOD_DATA, MODULE, MOTION, NO_ROWS, ORIGINALS, PINNED, RAN,
                      SEARCHED, STUB_SHC, WIBO, ZLIB, depends, host, listing, make, path_with_bin, placing,
                      settle, tabled)
@@ -985,6 +986,15 @@ class Gcc(unittest.TestCase):
         self.assertIn('build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += '
                       '-DAICAFLOW_ADX\n',
                       (ROOT / 'dc.mk').read_text())
+
+    def test_aicaflow_stops_a_build_of_a_region_other_than_japan_s(self):
+        # the sound on AICAflow is Japan's alone: a later region's Sofdec rotates its rings by mwSndAdjustBuf, which
+        # engine/dc/aicaflow/mw_afx.c has none of
+        with stood_in({**LATER_REGION, 'aicaflow/driver/sh4/src/adx_sh4.s': DIVIDE,
+                       'engine/dc/aicaflow/imports.txt': ''}) as root:
+            status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', 'AICAFLOW=aicaflow', 'REGION=xx')
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("AICAFLOW: the sound on AICAflow builds Japan's disc alone, and REGION is xx.  Stop.", output)
 
     def test_python_changes_no_command_s_record(self):
         # a record holds python3 whatever PYTHON names, so a build that sets PYTHON builds nothing again
