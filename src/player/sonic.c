@@ -722,8 +722,10 @@ static void sonic_homing_start(struct task_work *work,
                                struct player *record);
 static void sonic_homing(struct task_work *work, struct task_motion *motion,
                          struct player *record);
+#if REGION <= REGION_JAPAN
 static struct task_work *sonic_restart_attack(struct task_work *work,
                                               struct player *record);
+#endif
 static Bool sonic_light_attack(struct task_work *work,
                                struct task_motion *motion,
                                struct player *record);
@@ -5378,8 +5380,13 @@ static void sonic_homing(struct task_work *work, struct task_motion *motion,
  * return its target, or null for none. the target is the nearest item or
  * enemy near him, but the rival where the rival is nearer. with no task
  * near him, there's none, rival or not */
+#if REGION <= REGION_JAPAN
 static struct task_work *sonic_restart_attack(struct task_work *work,
                                               struct player *record)
+#else
+struct task_work *sonic_restart_attack(struct task_work *work,
+                                       struct player *record)
+#endif
 {
     struct near_task *near;
     struct task_work *best;

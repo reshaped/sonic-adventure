@@ -12,9 +12,7 @@
 #include "player/textures.h"
 #include "shared/clouds.h"
 #include "shared/fade.h"
-#if REGION <= REGION_JAPAN
 #include "shared/move.h"
-#endif
 #include "shared/shapes.h"
 #include "sound/stream.h"
 #include "system/task.h"
@@ -406,10 +404,10 @@ void ev0052_script(int phase)
         break;
     case EVENT_END:
         event_camera_release();
-        event_pads_on();
 #if REGION <= REGION_JAPAN
-        event_move_stop_all();
+        event_pads_on();
 #endif
+        event_move_stop_all();
         event_shapes_clear_firm_players(event_get_player(0));
         event_shapes_clear_firm_players(event_get_player(2));
         event_clear_paths(event_get_player(0));

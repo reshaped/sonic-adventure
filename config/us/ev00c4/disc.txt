@@ -1,0 +1,43 @@
+# EV00C4.PRS is identical on the US and European discs. Its imports
+# match neither resident image. Only the matching link needs these
+# addresses. The port takes each name from its own 1ST_READ.BIN.
+0x8c10ea9c  _divls
+0x8c42ef48  e102_object
+0x8c439860  e102_slide_stand_action
+0x8c43861c  e102_slide_stop_action
+0x8c435df8  e102_stand_action
+0x8c425768  e102_texlist
+0x8c04c100  event_camera_release
+0x8c04c8c2  event_camera_set_ang
+0x8c04c8de  event_camera_set_pos
+0x8c04c01a  event_camera_take
+0x8c04ba28  event_clear_motions
+0x8c04b660  event_get_player
+0x8c04b568  event_message_close
+0x8c04b440  event_message_wait
+0x8c04aada  event_pads_off
+0x8c04aad4  event_pads_on
+0x8c04b9e0  event_play_action
+0x8c04bbc6  event_play_pad
+0x8c04b940  event_reset_player
+0x8c04b800  event_set_ang
+0x8c04b79a  event_set_pos
+0x8c04aae0  event_take_control
+0x8c04ccb4  event_voice_play
+0x8c04b320  event_wait
+0x8c099da0  heap_alloc
+0x8c099e2c  heap_calloc
+0x8c099e62  heap_free
+0x8c6431fc  njDrawLine2D
+0x8c094c70  sound_load_file
+0x8c0955f0  sound_play_for
+0x8c095904  sound_set_pan
+0x8c095948  sound_set_pitch
+0x8c0958c0  sound_set_volume
+0x8c095890  sound_stop_id
+0x8c10a666  stream_request_music
+0x8c09984e  task_create
+0x8c099aa6  task_kill
+0x8c75761c  text_language
+0x8c09ae8a  thread_get_data
+0x8c10cc4c  vibration_start

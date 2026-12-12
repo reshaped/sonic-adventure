@@ -405,6 +405,8 @@ In images with section rows, the rows and justified fill cover the stored image.
 
 A `symbols.txt` row is `ADDRESS NAME`, the name as in C, without the object format's leading underscore. Each name has one row; several names may share an address. `make relink` fails if the whole link defines a name at an address different from the one in its row. It reads only the names that objects export, so a static's row goes unchecked. An image's table may name addresses in a binary loaded beside it. A garden's table, for example, names addresses in `AL_MAIN`. Every image but the loader (`ALONE` in `tools/images.py`) also takes `1ST_READ.BIN`'s names outside its own span, in linked addresses, where its own table doesn't give them.
 
+The US and European discs carry identical copies of `EV00C4.PRS`. Its imports point to a different resident layout from either disc's. The overlay's [disc.txt](config/us/ev00c4/disc.txt) records each such `ADDRESS NAME` pair. Only a name inherited from `1ST_READ.BIN` can have a row. Extraction reads the action's object pointer at that address and the matching link reproduces it. The GCC link takes the object by name from the region's own resident image, as it does for the event's calls.
+
 An image with `gen/` ranges has a `data.txt` too, which gives each definition in those ranges ([Generated ranges](#generated-ranges)).
 
 `1ST_READ.BIN` takes definitions from images loaded beside it through `config/jp/1st_read/imports.txt`. A row is `NAME IMAGE [SYMBOL] [hand-off: REASON]`: the name that main uses, the image defining it, and that image's own symbol if the names differ. The link takes the address from the image's `symbols.txt`; the imports table doesn't repeat it.

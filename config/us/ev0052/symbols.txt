@@ -189,6 +189,3 @@
 0x0cba1e44  path_editor_normal_shortcuts
 0x0cba1f40  path_editor_selected_shortcuts
 0x0cba203c  event_stopwatch
-#
-# retarget: names another image defines, pinned where this image's own bytes bind them
-0x0cb8251e  event_pads_on  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c049214

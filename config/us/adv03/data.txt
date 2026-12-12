@@ -5498,7 +5498,7 @@
 0x0c9c9d60  object
 0x0c9c9d94  struct death_zone[3]
 0x0c9c9dac  struct death_zone[2]
-0x0c9c9dbc  mixed[3]  # retarget: stand-in, replaces Japan items that changed
+0x0c9c9dbc  struct death_zone *[3]
 0x0c9c9dc8  material[2]
 0x0c9c9df0  strips[7]
 0x0c9c9dfe  strips[5]

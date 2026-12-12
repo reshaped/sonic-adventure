@@ -43,12 +43,17 @@
 #include "player/race/text.inc"
 
 #if REGION <= REGION_JAPAN
+#ifdef NONMATCHING
+/* Both uses OR the mask into an unsigned button field. */
+#define pad_jump_buttons_signed pad_jump_buttons
+#else
 /* @hack type: pad_jump_buttons under a second name, a Sint32 the link
  * places at its address. at GOAL_ARRIVE, SHC then loads the 0 for
  * aim->jumps into R2 before the store to press (MOV #0,R2 at 0x8c08553c);
  * through pad.h's Uint32, or a cast of it, R3 takes the 0 after the store,
  * and 3 of race_sonic_drive's 706 words differ */
 extern Sint32 pad_jump_buttons_signed;
+#endif
 
 #endif
 enum course {

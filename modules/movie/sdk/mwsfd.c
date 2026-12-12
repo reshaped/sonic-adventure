@@ -24,8 +24,14 @@
 #include "movie/sdk/sjuni.h"
 
 extern Sint32 mwg_rnv_ndrop;
-/* Ninja's end-of-render flag, which Ninja's own sources see as volatile */
+#ifdef NONMATCHING
+/* The movie and Ninja share the flag njWaitVSync sets. GCC sees both
+ * declarations at link time. SHC moves the store in the movie callback
+ * if the movie declares the flag volatile too (US 0x8cecfc58). */
+extern volatile Sint32 _nj_eor_flag_;
+#else
 extern Sint32 _nj_eor_flag_;
+#endif
 
 /* calls of the members around the player that no header of this tree
  * declares in the form US 1.005 calls them */

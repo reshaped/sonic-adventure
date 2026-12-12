@@ -1008,6 +1008,3 @@
 # retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/stg07/mirror.c:B at +0x10: 0x0ca67238  mirror_aim_pos
 0x0ca67020  fire_glow
 0x0ca67040  aoki_switch_flags
-#
-# retarget: names another image defines, pinned where this image's own bytes bind them
-0x8c03700c  njSimpleDrawModel  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives 0x8c621574

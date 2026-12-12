@@ -503,7 +503,7 @@ IMPORTED := $(sort $(foreach i,$(if $(IMPORTS),$(shell awk '{ sub(/#.*/, "") } N
 # per-image record build/tables/$1.txt invalidates only that image when a
 # child override is added or removed (even with an older parent timestamp)
 table_files = $(call image_dir,$1)/splits.txt $(call image_dir,$1)/symbols.txt $(call image_dir,1st_read)/symbols.txt \
-	$(if $(filter 1st_read,$1),$(IMPORTS) $(IMPORTED))
+	$(wildcard $(call image_dir,$1)/disc.txt) $(if $(filter 1st_read,$1),$(IMPORTS) $(IMPORTED))
 image_tables = $(call table_files,$1) $(wildcard $(call image_dir,$1)/data.txt)
 tables = $(call table_files,$1) $(if $(COMPILING),build/tables/$1.txt)
 # The image a source reads its bodies from: the first, by name, that links it

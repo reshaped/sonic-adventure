@@ -3201,9 +3201,21 @@ void njMakeMotionLink(void)
         scl[1] = _nj_motion_link_scl_[1];
         scl[2] = _nj_motion_link_scl_[2];
     }
+#ifdef NONMATCHING
+    /* The three Ex routines work on XMTRX. A null matrix selects it in
+     * the port, as it does for a node that takes its own pose. */
+    njTranslate(NULL, pos[0], pos[1], pos[2]);
+    if (_nj_rotate_func_flag_ > 0) {
+        njRotateZXY(NULL, ang[0], ang[1], ang[2]);
+    } else {
+        njRotateXYZ(NULL, ang[0], ang[1], ang[2]);
+    }
+    njScale(NULL, scl[0], scl[1], scl[2]);
+#else
     njTranslateEx((NJS_VECTOR *)pos);
     njRotateEx(ang, _nj_rotate_func_flag_);
     njScaleEx((NJS_VECTOR *)scl);
+#endif
 }
 #endif
 

@@ -197,16 +197,16 @@
 0x0c95ff58  chaos0_wobble_motion
 0x0c95ff5c  chaos0_wobble_rest
 0x0c95ff60  chaos0_wobble_radii
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fedc  chaos0_light_inner_angle
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fee0  chaos0_light_outer_angle
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fee8  chaos0_light_red
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95feec  chaos0_light_green
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fef0  chaos0_light_blue
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fef4  chaos0_light_specular
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fef8  chaos0_light_diffuse
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95fefc  chaos0_light_ambient
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95ff00  chaos0_light_near
-# retarget: unplaced, the database has no exact address for it (weak): 0x0c95ff04  chaos0_light_far
+0x0c95ff64  chaos0_light_inner_angle
+0x0c95ff68  chaos0_light_outer_angle
+0x0c95ff70  chaos0_light_red
+0x0c95ff74  chaos0_light_green
+0x0c95ff78  chaos0_light_blue
+0x0c95ff7c  chaos0_light_specular
+0x0c95ff80  chaos0_light_diffuse
+0x0c95ff84  chaos0_light_ambient
+0x0c95ff88  chaos0_light_near
+0x0c95ff8c  chaos0_light_far
 0x0c9600e8  searchlight_dir
 0x0c9600f8  car_sprite
 0x0c960118  car_matrix
