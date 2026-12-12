@@ -501,7 +501,7 @@ class Downloads(unittest.TestCase):
         # sees one, and the receipt is as without them
         with self.toolchain() as (root, path):
             with open(root / 'bin/configure', 'a') as file:
-                file.write(f'echo "env ${{CFLAGS_FOR_TARGET-none}} ${{CPATH-none}} ${{C_INCLUDE_PATH-none}}" '
+                file.write(f'echo "env ${{REGION-none}} ${{CFLAGS_FOR_TARGET-none}} ${{CPATH-none}} ${{C_INCLUDE_PATH-none}}" '
                            f'>> {root / "ran.log"}\n')
             expected = receipt(root)
             with unittest.mock.patch.dict(os.environ, {'CFLAGS_FOR_TARGET': '-O0', 'CPATH': str(root / 'bin'),
@@ -510,7 +510,7 @@ class Downloads(unittest.TestCase):
                 status, output = make(root, 'tools/sh-elf/bin/sh-elf-gcc', path=path)
             self.assertEqual(status, 0, output)
             seen = [line for line in (root / 'ran.log').read_text().splitlines() if line.startswith('env ')]
-        self.assertEqual(seen, ['env none none none'] * 2)
+        self.assertEqual(seen, ['env none none none none'] * 2)
 
     def test_builds_the_toolchain_with_the_jobs_make_takes(self):
         # make() passes -j1 before the test's -j. Each make of the toolchain is this make's own executable, MAKE, and
