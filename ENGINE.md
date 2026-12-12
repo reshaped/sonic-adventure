@@ -160,7 +160,7 @@ If the camera stays still on step 0 after moving only on later steps of the prev
 
 [`overlay.c`](engine/dc/overlay.c) renders the readout: FPS, frame times, SH-4 cache counters, per-task times (`TASKS`) and the 16:9 / 60 fps toggles ([The readout](README.md#the-readout)). Hooks in [`task.c`](src/system/task.c) collect per-task timings only while the `TASKS` page is open (zero timer reads or hash probes when closed).
 
-On boot, [`sh4zam_splash.c`](engine/dc/sh4zam_splash.c) shows the SH4ZAM splash screen (skippable with Start) after the Sega logo by unpacking a PRS-compressed indexed bitmap into a `syMalloc` buffer and freeing it before the logo sequence resumes.
+On boot, [`sh4zam_splash.c`](engine/dc/sh4zam_splash.c) shows the SH4ZAM splash screen (skippable with Start) after the Sega logo by unpacking a PRS-compressed indexed bitmap into a `syMalloc` buffer and freeing it before the logo sequence resumes. An `AICAFLOW` build has no room for it in the main executable: there the splash is an object of `ADVERTISE.PRS`, which the logos load before it.
 
 ### Crash screen
 

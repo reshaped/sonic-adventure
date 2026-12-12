@@ -31,6 +31,13 @@
 #include "../../engine/dc/sh4zam_splash.h"
 #endif
 #endif
+#ifdef AICAFLOW_SOUND
+/* in dc.mk's AICAFLOW builds, AICAflow's splash ends the logos, from
+ * ADVERTISE's image, which they load after SEGA's for SH4ZAM's splash and
+ * that */
+#include <engine/dc/aicaflow/fx.h>
+#include <engine/dc/aicaflow/splash.h>
+#endif
 
 #define TEXT_1_LENGTH 9
 #define TEXT_2_LENGTH 9
@@ -72,6 +79,9 @@ enum logo_mode {
     LOGO_SH4ZAM_SHOW = 3,
     LOGO_SH4ZAM_FADE_OUT = 4,
 #endif
+#endif
+#ifdef AICAFLOW_SOUND
+    LOGO_AICAFLOW = 5,
 #endif
     LOGO_END = 15
 };
@@ -172,6 +182,18 @@ void boot_init(void)
     save_reset_all();
 }
 
+#ifdef AICAFLOW_SOUND
+/* load ADVERTISE.PRS, which nothing holds while the logos show: it holds
+ * SH4ZAM's splash, which the main executable has no room for, and
+ * AICAflow's. FALSE where the file doesn't open, and the logos end */
+static Bool logo_advertise_load(void)
+{
+    return loader_read_prs("advertise.prs", MODULE_AREA) == 0;
+}
+/* so the logos load the splash only once the image that holds it is there */
+#define sh4zam_splash_load() (logo_advertise_load() && sh4zam_splash_load())
+#endif
+
 int logo_step(void)
 {
     pad_enable();
@@ -223,12 +245,30 @@ int logo_step(void)
     case LOGO_SH4ZAM_FADE_OUT:
         if (title_fade_step(-LOGO_FADE_SPEED)) {
             sh4zam_splash_release();
+#ifdef AICAFLOW_SOUND
+            aicaflow_splash_begin();
+            logo_mode = LOGO_AICAFLOW;
+#else
             logo_mode = LOGO_END;
+#endif
         }
         title_fade_draw();
         sh4zam_splash_draw();
         break;
 #endif
+#endif
+#ifdef AICAFLOW_SOUND
+    case LOGO_AICAFLOW:
+        if (aicaflow_splash_update(pad_press_live[0] & PDD_DGT_ST)) {
+            aicaflow_splash_draw();
+        } else {
+            aicaflow_splash_end();
+            /* the splash's sound took the DSP: the game's effect program
+             * goes back on the next frame, where the game has set one */
+            afx_fx_release();
+            logo_mode = LOGO_END;
+        }
+        break;
 #endif
     case LOGO_END:
         logo_mode = LOGO_IDLE;

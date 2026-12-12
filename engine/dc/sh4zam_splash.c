@@ -8,7 +8,11 @@
  * The artwork is the SH4ZAM project's logo (from the MIT-licensed upstream
  * repository https://github.com/gyrovorbis/sh4zam), belonging to the SH4ZAM
  * project's authors and included here under the upstream repository's notice;
- * this repository's own license does not cover it. */
+ * this repository's own license does not cover it.
+ *
+ * dc.mk's AICAFLOW builds compile it to nothing, with SH4ZAM_SPLASH_ABSENT:
+ * ADVERTISE holds it, as config/dreamcast.mk's DC_ADDED says. */
+#ifndef SH4ZAM_SPLASH_ABSENT
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
@@ -2165,3 +2169,4 @@ void sh4zam_splash_release(void)
     njReleaseTexture(&splash_texlist);
     splash_loaded = FALSE;
 }
+#endif

@@ -4,6 +4,15 @@
 #include <sofdec.h>
 #include <string.h>
 
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#ifdef AICAFLOW_ADX
+/* make dc's AICAFLOW builds decode stereo blocks as adx_dcda.c says */
+#define ADX_DecodeSteFloat adx_decode_ste_aicaflow
+#endif
+#endif
+#endif
+
 #define ADXPD_MAX_OBJ 8
 /* a new expander's filter: its cutoff, and the sample rate it assumes, in
  * hertz */

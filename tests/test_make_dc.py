@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import shutil
+import sys
 import tempfile
 import unittest
 import unittest.mock
@@ -16,6 +17,7 @@ import memory
 import support
 import test_ld
 from support import (A_TABLE, BODIES, BSDTAR, BUILT, CC, COMMANDS, COMPILERS, CURL, FOUND, GNU_TAR, HASH, HASHED, HOLD,
+                     LATER_REGION,
                      LIBLZMA, LINUX, MACS, MAKE, MEASURE, MOD_DATA, MODULE, MOTION, NO_ROWS, ORIGINALS, PINNED, RAN,
                      SEARCHED, STUB_SHC, WIBO, ZLIB, depends, host, listing, make, path_with_bin, placing,
                      settle, tabled)
@@ -964,6 +966,49 @@ def receipt(root):
 
 
 class Gcc(unittest.TestCase):
+    def test_aicaflow_assembles_its_adx_decoder_into_the_wrappers_archive_and_changes_nothing_without_it(self):
+        # the decoder's object comes from the checkout AICAFLOW names, and the archive holds it after the wrappers'.
+        # Without AICAFLOW make names neither, and the archive's command is as it was. The link takes the imports
+        # of what only an AICAFLOW build links from the tree's engine/dc/aicaflow/imports.txt
+        kernel = 'aicaflow/driver/sh4/src/adx_sh4.s'
+        with stood_in({kernel: DIVIDE, 'engine/dc/aicaflow/imports.txt': ''}) as root:
+            status, plain = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
+            self.assertEqual(status, 0, plain)
+            status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', 'AICAFLOW=aicaflow')
+            self.assertEqual(status, 0, output)
+        archive = 'sh-elf/bin/sh-elf-ar rcsD build/dc/engine/dc/libdivide.a build/dc/engine/dc/divide.o'
+        self.assertIn(f'{archive}\n', plain)
+        self.assertNotIn('adx_sh4', plain)
+        self.assertIn(f'--little -o build/dc/aicaflow/adx_sh4.o {kernel}\n', output)
+        self.assertIn(f'{archive} build/dc/aicaflow/adx_sh4.o\n', output)
+        # the decoder's C and its caller's alone see AICAFLOW_ADX: no source of this tree is either
+        self.assertNotIn('-DAICAFLOW_ADX', output)
+        self.assertIn('build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += '
+                      '-DAICAFLOW_ADX\n',
+                      (ROOT / 'dc.mk').read_text())
+
+    def test_aicaflow_stops_a_build_of_a_region_other_than_japan_s(self):
+        # the sound on AICAflow is Japan's alone: a later region's Sofdec rotates its rings by mwSndAdjustBuf, which
+        # engine/dc/aicaflow/mw_afx.c has none of
+        with stood_in({**LATER_REGION, 'aicaflow/driver/sh4/src/adx_sh4.s': DIVIDE,
+                       'engine/dc/aicaflow/imports.txt': ''}) as root:
+            status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', 'AICAFLOW=aicaflow', 'REGION=xx')
+        self.assertNotEqual(status, 0, output)
+        self.assertIn("AICAFLOW: the sound on AICAflow builds Japan's disc alone, and REGION is xx.  Stop.", output)
+
+    def test_python_changes_no_command_s_record(self):
+        # a record holds python3 whatever PYTHON names, so a build that sets PYTHON builds nothing again
+        with stood_in() as root:
+            records = []
+            for settings in ((), (f'PYTHON={sys.executable}',)):
+                status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', *settings)
+                self.assertEqual(status, 0, output)
+                records.append({path.relative_to(root): path.read_text() for path in root.rglob('*.cmd')})
+        self.assertTrue(any('python3 tools/' in text for text in records[0].values()))
+        self.assertEqual(records[0], records[1])
+        self.assertIn(f"'{sys.executable}' tools/", output)
+        self.assertNotIn('python3 tools/', output)
+
     def test_compiles_each_c_source_and_assembles_each_src_file(self):
         with stood_in() as root:
             status, output = make(root, 'dc', 'SH_ELF=sh-elf', 'CC=true')
@@ -1095,7 +1140,7 @@ class Gcc(unittest.TestCase):
                 status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
                 self.assertNotEqual(status, 0, output)
                 self.assertIn(f'{entry}: an entry of DC_REPLACED, and not P.src:C or P.c:C, P.src a .src file an image '
-                              "places, P.c one of ASMCODE's and C a C source.  Stop.", output)
+                              "places, P.c one of ASMCODE's or DC_ABSENT's and C a C source.  Stop.", output)
                 # only make dc's goals check it
                 status, output = make(root, '-n', 'check')
                 self.assertEqual(status, 0, output)
@@ -1327,11 +1372,11 @@ class Gcc(unittest.TestCase):
         named = [line for line in (ROOT / 'dc.mk').read_text().splitlines()
                  if 'GCC_LTO' in line and not line.startswith('#')]
         self.assertEqual(named[0], '$(DC_LTO_OBJ): private GCCFLAGS += $(GCC_LTO)')
-        self.assertIn("$(Q)SH_ELF=$(SH_ELF) python3 tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt "
+        self.assertIn("$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt "
                       'build/dc/link', named[1:])
         for line in named[1:]:
             with self.subTest(line=line):
-                self.assertRegex(line, r"^\t?\$\(Q\)SH_ELF=\$\(SH_ELF\) python3 tools/\w+\.py --lto='\$\(GCC_LTO_LINK\)' "
+                self.assertRegex(line, r"^\t?\$\(Q\)SH_ELF=\$\(SH_ELF\) \$\(python_cmd\) tools/\w+\.py --lto='\$\(GCC_LTO_LINK\)' "
                                        r'[^$]*$')
         named = [line.split()[0] for line in (ROOT / 'config/gcc.mk').read_text().splitlines()
                  if re.search(whole, line) and not line.startswith('#')]
