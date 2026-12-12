@@ -245,7 +245,7 @@ CASINO = 'stg09'
 CASINO_C = Path('modules/stg09/casino.c')
 CASINO_H = Path('modules/stg09/casino.h')
 # each source the contract reads, which make dc's link depends on. The
-# contract reads the symbols.txt of each field MESSAGES names too.
+# contract also reads symbols.txt for each field in message_files().
 SOURCES = (*MACROS, CAST_C, DEMO_C, STAGE_C, TEXTURE_C, ICECAP_C, CASINO_C, CASINO_H)
 
 # the two forms of read cases() takes in loader.c, each matched from the
@@ -281,12 +281,15 @@ CARD_BLOCK_SIZE = 512
 
 # the sizes in bytes the contract gives files by hand, as SHA256SUMS holds
 # no line for them. tools/disc.py holds each size to the disc it maps.
-# - MESSAGES gives the longest message file each field reads to
-#   field_messages, by image.
+# - message_files() gives the longest message file each field reads to
+#   field_messages, by image. The US and European discs carry the same
+#   localized files under different directory names.
 # - CAST gives the textures cast_load reads.
 # - BANKS gives each fight's two bank files, by its key in WORK. The fight's
 #   banks take the longer file's whole sectors.
 MESSAGES = {'adv00': ('SS_MES_S.BIN', 29580), 'adv02': ('MR_MES_S.BIN', 9652), 'adv03': ('PAST_MES_K.BIN', 2680)}
+LOCALIZED_MESSAGES = {'adv00': ('SS_MES_S_G.BIN', 36296), 'adv02': ('MR_MES_S_G.BIN', 14696),
+                      'adv03': ('PAST_MES_E_J.BIN', 3384)}
 CAST = {'KNUCKLES.PRS': 27423, 'EV_TR2_BIG.PRS': 248920, 'AMY.PRS': 67183, 'MILES.PRS': 37906}
 BANKS = {'EROBO': (('EROBO.PB', 301560), ('EROBO.NB', 295156)), 'E101R': (('E101R.PB', 308288), ('E101R.NB', 180920))}
 
@@ -905,12 +908,17 @@ def by_file():
     return found
 
 
+def message_files():
+    """The largest file each field can load, in bytes before sector rounding."""
+    return MESSAGES if regions.chosen() == 'jp' else LOCALIZED_MESSAGES
+
+
 def contract(images):
     """The Contract for images, the names of images config/ describes, each
     once. A state holds no image that images leaves out, and no work past
     one. contract() reads config/'s tables, the sources SOURCES names and
-    the symbols.txt of each field MESSAGES names. stage_states() and check()
-    read no source.
+    symbols.txt for each field in message_files(). stage_states() and
+    check() read no source.
 
     contract() fails, naming the file, image or state at fault, on:
     - an image config/ doesn't describe, or one images names twice;
@@ -937,7 +945,7 @@ def contract(images):
       writes file or sectors elsewhere but on the matching side;
     - an event_load that zeroes EVENT_MODULE other than as EVENT_ZEROING,
       outside any conditional;
-    - a field of MESSAGES whose symbols.txt gives no field_messages;
+    - a field of message_files() whose symbols.txt gives no field_messages;
     - a PRS file loader.c or ICECAP_C reads to an area no source the
       contract reads gives;
     - an image but 1ST_READ.BIN whose origin isn't the destination of each
@@ -1045,7 +1053,7 @@ def contract(images):
     # each field's messages run from field_messages, where the field's tables
     # put it, through its longest file's whole sectors
     anchored = {}
-    for image, (_, size) in MESSAGES.items():
+    for image, (_, size) in message_files().items():
         if image in images:
             symbols = home(image) / 'symbols.txt'
             table = {name: address for address, name in named(symbols)}

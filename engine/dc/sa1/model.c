@@ -2028,20 +2028,50 @@ OUT_OF_LINE void draw_meshes(const NJS_MODEL *model, struct point *points,
     send_meshes(model, points, clipped, UNLIT_WHITE, FALSE);
 }
 
-/* set the header words as draw_meshes leaves them after model's meshsets,
- * and send nothing */
+/* A rejected model still sets up the next polygon. Take the mode
+ * and blend bits from the final material, even if it has no texture.
+ * Keep the texture words from the last change of global ID. Two
+ * names for the same ID can carry different words. */
 OUT_OF_LINE void set_meshes_header(const NJS_MODEL *model)
 {
     const NJS_MESHSET *meshset = model->meshsets;
-    int meshsets;
+    int left = model->nbMeshset;
+    const NJS_TEXMEMLIST *load = NULL;
+    Uint32 current = sa1_live_texture;
+    Uint32 drawn;
 
-    for (meshsets = model->nbMeshset; meshsets != 0; meshsets--, meshset++) {
+    if (!left) {
+        return;
+    }
+    do {
         const NJS_MATERIAL *material =
             &model->mats[meshset->type_matId & MATERIAL_ID];
-        Uint32 drawn = drawn_flags(material);
 
-        set_header(material, drawn, drawn_mode(drawn));
+        drawn = drawn_flags(material);
+        if (drawn & NJD_FLAG_USE_TEXTURE) {
+            const NJS_TEXMEMLIST *texture = TEXTURE_RECORD(
+                sa1_live_texlist
+                    ->textures[material->attr_texId & MATERIAL_TEXTURE]
+                    .texaddr);
+
+            if (texture->globalIndex != current) {
+                current = texture->globalIndex;
+                load = texture;
+            }
+        }
+        meshset++;
+    } while (--left);
+
+    if (load) {
+        sa1_live_texture = current;
+        sa1_live_header.TexturePARAMBUFFER = load->texparambuffer;
+        sa1_live_header.TSPPARAMBUFFER =
+            (sa1_live_header.TSPPARAMBUFFER & ~TSP_UV_SIZE) |
+            (load->tspparambuffer & TSP_UV_SIZE);
     }
+    /* The mode still describes the last meshset. Its texture lookup
+     * already ran, so leave the texture words alone. */
+    set_header(NULL, drawn & ~NJD_FLAG_USE_TEXTURE, drawn_mode(drawn));
 }
 
 /* project model's points into view.scratch, shade them unless every one is

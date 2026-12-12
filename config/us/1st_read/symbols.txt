@@ -7634,7 +7634,6 @@
 0x8c19ad48  text_hex_digits
 0x8c19ae9c  marker_box_object
 0x8c19af8c  marker_square_object
-0x8c19b434  marker_yellow_ball_object
 0x8c19b434  marker_red_ball_object
 0x8c19b468  edit_mode
 0x8c19b46c  dat_8c1b1844
@@ -10125,6 +10124,7 @@
 0x8c5680b4  frog_node_1_object
 0x8c5680e8  frog_object
 0x8c56b2b8  frog_swim_action
+0x8c56ca1c  dat_8c58332c
 0x8c56ffa0  frog_kick_action
 0x8c56ffa8  frog_shapes
 0x8c56ffdc  frog_weld_pairs
@@ -14525,8 +14525,8 @@
 0x8c7a1e3c  program_selected
 0x8c7a1e40  menu_task
 0x8c7a1e48  dash_matrix
-# retarget: unplaced, the database has no exact address for it (weak); Japan's address lies in US sdk/sofdec/adx_fs.c:B: 0x8c7aac38  sonic_toe_plus_z_face_normals
-# retarget: unplaced, the database has no exact address for it (weak); Japan's address lies in US sdk/sofdec/adx_fs.c:B: 0x8c7aadb8  sonic_toe_minus_z_face_normals
+0x8c7a1e88  sonic_toe_plus_z_face_normals
+0x8c7a2008  sonic_toe_minus_z_face_normals
 0x8c7a2188  tails_wave_phase
 0x8c7a218c  tails_wave_blend
 0x8c7a2190  tails_matrix0
@@ -14537,7 +14537,7 @@
 0x8c7a2300  tails_trail_colors
 0x8c7a2310  tails_inner_points
 0x8c7a2340  tails_inner_colors
-# retarget: unplaced, the database has no exact address for it (weak); Japan's address lies in US sdk/sofdec/adx_fs.c:B: 0x8c7ab100  tails_tail_face_normals
+0x8c7a2350  tails_tail_face_normals
 0x8c7a25f0  knuckles_dig_forced
 0x8c7a25f4  knuckles_dig_forced_sound
 0x8c7a25f8  knuckles_dig_chances

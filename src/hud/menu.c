@@ -726,6 +726,11 @@ static void menu_step(struct task *task)
         work->tint = 0xffffffff;
         work->scale_x = work->scale_y = 1.0F;
         moved = FALSE;
+#ifdef NONMATCHING
+        /* GCC cannot prove that moved guards every read of best. The
+         * first eligible item still wins regardless of its distance. */
+        best = 0.0F;
+#endif
         switch (menu->kind) {
         case MENU_ROW:
         case MENU_GRID:
@@ -899,6 +904,11 @@ static void menu_step(struct task *task)
         work->tint = 0xffffffff;
         work->scale_x = work->scale_y = 1.0F;
         moved = FALSE;
+#ifdef NONMATCHING
+        /* GCC cannot prove that moved guards every read of best. The
+         * first eligible item still wins regardless of its distance. */
+        best = 0.0F;
+#endif
         switch (menu->kind) {
         case MENU_ROW:
         case MENU_GRID:

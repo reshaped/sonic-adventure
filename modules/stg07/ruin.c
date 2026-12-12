@@ -7,6 +7,9 @@
 #include "camera/camera.h"
 #include "collision/world.h"
 #include "draw/light.h"
+#if REGION > REGION_JAPAN
+#include "draw/model.h"
+#endif
 #include "object/placement.h"
 #include "player/player.h"
 #include "sound/stream.h"
@@ -259,8 +262,13 @@ static void ruin_sky_draw(struct task *task)
                 njTranslateV(NULL, &camera_work->pos);
                 njSetTexture(&bg_ruin_texlist);
                 njScale(NULL, 2.0F, 2.0F, 2.0F);
+#if REGION <= REGION_JAPAN
                 njSimpleDrawModel(&ruin_sky_dome_model);
                 njSimpleDrawModel(&ruin_sky_floor_model);
+#else
+                draw_model(&ruin_sky_dome_model);
+                draw_model(&ruin_sky_floor_model);
+#endif
                 njPopMatrix(1);
                 njFogEnable();
             }

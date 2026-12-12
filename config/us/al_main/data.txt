@@ -10338,8 +10338,8 @@
 0x0ca53048  texlist
 0x0ca53050  words[40]
 0x0ca530f0  NJS_SPRITE
-0x0ca53110  Float[6]
-0x0ca53128  mixed[24]  # retarget: stand-in, US bytes no Japan item has: new data
+# card_message_offsets holds six x offsets for each of the five text languages.
+0x0ca53110  Float[30]
 0x0ca53188  Sint32[12]
 0x0ca5419c  texlist
 0x0ca54278  strips[72]

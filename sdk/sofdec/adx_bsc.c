@@ -793,6 +793,17 @@ void ADXB_EndDecode(ADXB adxb)
     Sint16 *obuf = dec->obuf;
     Sint32 pcmbsize = adxb->pcmbsize;
     Sint32 pcmbdist = adxb->pcmbdist;
+#ifdef NONMATCHING
+    /* Count every input block in dec_dtlen. Only complete stereo pairs
+     * advance the two PCM rings. The last block's padding costs samples
+     * only on the step that reaches the trap or the end of the stream. */
+    Sint32 nblk = ADXPD_GetNumBlk(adxb->xpd);
+    Sint32 nsmpl = (dec->nch == 2 ? nblk / 2 : nblk) * blksmpl;
+
+    if (nsmpl > nleft) {
+        nsmpl = nleft > 0 ? nleft : 0;
+    }
+#else
     Sint32 nlp = (nleft + blksmpl - 1) / blksmpl;
     Sint32 pad = blksmpl - ((nleft + blksmpl - 1) % blksmpl) - 1;
     Sint32 nblk = ADXPD_GetNumBlk(adxb->xpd);
@@ -806,6 +817,7 @@ void ADXB_EndDecode(ADXB adxb)
     if (nlp <= nblk) {
         nsmpl -= pad;
     }
+#endif
     /* @hack spelling: wpos = wpos + nsmpl, which keeps adxb in R12, blksmpl in
      * R11 and wpos in R13 (0x8c675c8e, 0x8c675c9a, 0x8c675ca4). as
      * wpos += nsmpl, the three trade registers and 19 of 109 words differ */

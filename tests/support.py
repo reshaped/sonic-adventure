@@ -266,7 +266,8 @@ def make(root, *args, path=None, uname=LINUX, env=None):
     give them, and none of SETTINGS, such as the SH_ELF that names the
     tests' toolchain, unless env explicitly supplies them."""
     given = {name: value for name, value in os.environ.items()
-             if name not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'GNUMAKEFLAGS', 'MAKEFILES', *SETTINGS)}
+             if name not in ('MAKEFLAGS', 'MFLAGS', 'MAKELEVEL', 'GNUMAKEFLAGS', 'MAKEFILES',
+                             'RETRY_WIBO_TIMEOUT', *SETTINGS)}
     if env:
         given.update(env)
     given['LC_ALL'] = 'C'

@@ -207,6 +207,12 @@ static uint32_t *word(uint32_t address)
 /* owner.c's WORD */
 volatile KMDWORD *owner_slots_word(KMDWORD address)
 {
+#ifdef OWNER_PICTURES
+    /* Count down on every read. The scripted capture crosses zero. */
+    if (address == 0xffd8000c) {
+        --*word(address);
+    }
+#endif
     return word(address);
 }
 
@@ -710,6 +716,30 @@ static void two_finished(void)
     expect("0 1 2 3 4 5 6");
 }
 
+/* At the timeout boundary a render end can share a blank with
+ * another picture already waiting. The blank sees the first still
+ * rendering. The next blank selects it and starts the second. */
+static void end_at_timeout(void)
+{
+    set_up("a render ends at its last blank", 1);
+    DEVICE.render_timeout = 1;
+    flip(0, "lv");
+    flip(0, "lv(vr)");
+    if (kmiIntStatisticData.render_timeouts || DEVICE.render_busy ||
+        DEVICE.slot_state[0] != SLOT_RENDERED ||
+        DEVICE.slot_state[1] != SLOT_TA_DONE) {
+        fail("the blank timed out a render with its end pending");
+    }
+    event('v');
+    if (DEVICE.slot_state[0] != SLOT_SHOWN ||
+        DEVICE.slot_state[1] != SLOT_RENDERING) {
+        fail("the queued render missed its own blank");
+    }
+    event('r');
+    event('v');
+    expect("0 1");
+}
+
 /* a second picture still waits for its render when its flip ends, as a late
  * frame leaves it. the next frame's first picture's lists end ahead of that
  * render */
@@ -963,12 +993,167 @@ static void seeded(uint32_t seed, uint32_t frames)
     }
 }
 
+#ifdef OWNER_PICTURES
+static int save_capture(const char *path)
+{
+    FILE *out = fopen(path, "wb");
+    int written;
+
+    if (!out) {
+        return 1;
+    }
+    written = fwrite((const void *)&owner_pictures, sizeof(owner_pictures), 1,
+                     out) == 1;
+    return fclose(out) != 0 || !written;
+}
+
+/* Run the real recorder past both ring ends. A blank and render completion
+ * in one interrupt should hold the previous selection for one more blank. */
+static int capture(const char *path)
+{
+    int i;
+
+    set_up("picture history", 1);
+    *word(0xffd8000c) = 330;
+    for (i = 0; i < 16; i++) {
+        owner_note_step(0);
+        flip(1, "l");
+        event('v');
+        event('r');
+        owner_note_step(1);
+        owner_note_result(1, 0);
+        flip(0, "lv");
+        if (i != 15) {
+            event('r');
+        }
+    }
+    interrupt("vr");
+    event('v');
+    owner_pictures.control = STOP_ON_REFUSAL;
+    owner_note_result(8, 1);
+    event('v');
+    owner_note_step(2);
+    if (owner_pictures.control != FROZEN) {
+        fail("a refusal left the recorder running");
+    }
+    if (save_capture(path)) {
+        return 1;
+    }
+    owner_pictures.control = STOP_ON_HOLD;
+    event('v');
+    if (owner_pictures.control != FROZEN) {
+        fail("an empty display check left the recorder running");
+    }
+    if (owner_pictures.totals.streak != 0) {
+        fail("the next hold would count across a stop");
+    }
+    return failures != 0;
+}
+
+/* A picture already in flight crosses the boundary. The route starts
+ * with its selection, then four holds. Only an overflow and a render
+ * timeout reach the display after the intermediate dump. */
+static int route(const char *start, const char *end)
+{
+    int i;
+
+    flip(1, "l");
+    event('v');
+    owner_pictures.control = RESTART | STOP_ON_REFUSAL | STOP_ON_HOLD;
+    owner_note_step(1);
+    owner_note_result(7, 1);
+    event('v');
+    event('r');
+    owner_note_step(0);
+    if (owner_pictures.control != (STOP_ON_REFUSAL | STOP_ON_HOLD)) {
+        fail("the restart lost its stop conditions");
+    }
+    owner_pictures.control = 0;
+    event('v');
+    for (i = 0; i < 4; i++) {
+        event('v');
+    }
+    owner_note_result(0, 0);
+    if (save_capture(start)) {
+        return 1;
+    }
+    owner_note_step(0);
+    flip(1, "oOv");
+    owner_note_step(1);
+    owner_note_step(2);
+    owner_note_result(1 | (2 << 8), 0);
+    flip(0, "lv");
+    DEVICE.render_timeout = 0;
+    event('v');
+    /* An end after the reset belongs to no running picture. */
+    event('r');
+    event('v');
+    if (kmiIntStatisticData.render_timeouts != 1) {
+        fail("the unfinished render did not time out");
+    }
+    return save_capture(end) || failures != 0;
+}
+
+/* The 30 fps owner can hold before or after looking for a rendered
+ * slot. Neither a skipped field nor a countdown is such a hold. */
+static int gates(const char *path)
+{
+    set_up("30 fps display checks", 0);
+    owner_pictures.control = RESTART;
+    owner_note_step(0);
+    flip(0, "vlv");
+    interrupt("vr");
+    DEVICE.vsync_remaining = 1;
+    flip(0, "lv");
+    DEVICE.display_mode |= KM_DSPMODE_INTERLACE;
+    *word(0xa05f810c) = 0x400;
+    event('v');
+    *word(0xa05f810c) = 0;
+    DEVICE.vsync_remaining = 2;
+    event('v');
+    event('v');
+    return save_capture(path) || failures != 0;
+}
+
+/* A repeated end after selection can offer the same picture again.
+ * A genuine end on the timeout blank still belongs to its picture.
+ * The next render must wait for its own start and end. */
+static int queued(const char *path)
+{
+    set_up("a picture waits for its own render end", 1);
+    owner_pictures.control = RESTART;
+    owner_note_step(0);
+    flip(0, "lv");
+    event('r');
+    event('v');
+    event('r');
+    event('v');
+    flip(0, "lv");
+    DEVICE.render_timeout = 0;
+    flip(0, "l(vr)");
+    event('v');
+    event('r');
+    event('v');
+    expect("0 1 2");
+    return save_capture(path) || failures != 0;
+}
+#endif
+
 int main(int argc, char **argv)
 {
     uint32_t seeds = argc == 3 ? (uint32_t)strtoul(argv[1], NULL, 0) : 64;
     uint32_t frames = argc == 3 ? (uint32_t)strtoul(argv[2], NULL, 0) : 256;
     uint32_t seed;
 
+#ifdef OWNER_PICTURES
+    if (argc == 6) {
+        return capture(argv[1]) || route(argv[2], argv[3]) || gates(argv[4]) ||
+               queued(argv[5]);
+    }
+    if (argc == 2) {
+        return capture(argv[1]);
+    }
+#endif
     if (argc != 1 && argc != 3) {
         fprintf(stderr, "usage: owner_slots [SEEDS FRAMES]\n");
         return 2;
@@ -976,6 +1161,7 @@ int main(int argc, char **argv)
     one_a_frame("one picture a frame at 30 fps", 0);
     one_a_frame("one picture a frame at 60 fps", 1);
     two_finished();
+    end_at_timeout();
     late_second();
     reset();
     overflow();

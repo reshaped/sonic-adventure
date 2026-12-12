@@ -942,6 +942,24 @@ class Marks(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 unit(d, 'src/a.c', header.replace('char **lines', 'char * *lines'))
 
+    def test_equipment_can_replace_either_link_of_a_ninja_object(self):
+        if not shutil.which('clang'):
+            self.skipTest('no clang')
+        # The caller takes a host pointer to a four-byte field. Check both
+        # ends of that call with the declarations the native game sees.
+        obj = re.search(r'typedef struct obj \{.*?\} NJS_OBJECT;', marks.text_of(ROOT / 'sdk/include/njtypes.h'), re.S)
+        header = 'src/player/player.h'
+        link = re.search(r'static inline void player_rig_set_link\(.*?\n\}', marks.text_of(ROOT / header), re.S)
+        with tempfile.TemporaryDirectory() as d:
+            source = ('typedef unsigned int Uint32; typedef float Float; typedef int Angle; typedef void NJS_MODEL;\n'
+                      'Uint32 player_weld_topology_rev;\n' + marks.ninja(obj[0]) + '\n' + unit(d, header, link[0]) +
+                      '\nvoid equip(NJS_OBJECT *node, NJS_OBJECT *part) {\n'
+                      '    player_rig_set_link(&node->child, part);\n'
+                      '    player_rig_set_link(&node->sibling, part);\n'
+                      '}\n')
+            subprocess.run(['clang', '-fms-extensions', '-fsyntax-only', '-x', 'c', '-'], input=source, text=True,
+                           check=True)
+
     def test_a_tasks_variables_are_marked_as_task_h_spells_them_and_end_the_pass_spelled_another_way(self):
         # the union's pointers, which no struct's mark reaches: a member moved, renamed or given a comment would
         # leave the union the host's 24 bytes

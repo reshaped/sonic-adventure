@@ -615,8 +615,11 @@
 0x0ca4b2c0  alife_ball_object
 0x0ca4b9fc  alife_drum_model
 0x0ca4bd40  dat_0ca4cc08
+0x0ca4dd90  dat_0ca4ec58
 0x0ca4e8a0  alife_trumpet_model
+0x0ca4e8c8  dat_0ca4f790
 0x0ca4f788  dat_0ca50650
+0x0ca4f7b0  dat_0ca50678
 0x0ca509d4  dat_0ca5189c
 0x0ca50cc4  dat_0ca51b8c
 0x0ca51100  dat_0ca51fc8

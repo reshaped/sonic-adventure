@@ -17,6 +17,9 @@
 #include "path/path.h"
 #include "player/knuckles.h"
 #include "player/player.h"
+#if REGION > REGION_JAPAN
+#include "player/sonic.h"
+#endif
 #include "shooting/camera.h"
 #include "sound/sound.h"
 #include "stage/stage.h"
@@ -25,13 +28,6 @@
 #include "system/util.h"
 #include "system/vector.h"
 
-#if REGION > REGION_JAPAN
-/* sonic.c's search for the light attack's target, which US 1.005's
- * camera_step_eyes calls (0x8c0af5a0). sonic.h does not declare it yet */
-struct task_work *sonic_restart_attack(struct task_work *work,
-                                       struct player *record);
-
-#endif
 /* whether a trigger is pulled: a trigger let go reads 0 */
 /* @hack spelling: the trigger shifted up a byte and offset by 32768, which
  * SHC tests as SHLL8 and TST (0x8c01ecfa, 0x8c01ecfc). a trigger is a

@@ -8468,7 +8468,12 @@
 0x0ca32618  model
 0x0ca32640  object
 0x0ca32674  material[1]
-0x0ca32688  mixed[296]  # retarget: stand-in, replaces Japan items that changed
+0x0ca32688  strips[63]
+0x0ca32708  uv[56]
+0x0ca327e8  meshset[1]
+0x0ca32800  points[32]
+0x0ca32980  normals[32]
+0x0ca32b00  model
 0x0ca32b28  object
 0x0ca32b5c  material[1]
 0x0ca32b70  strips[19]

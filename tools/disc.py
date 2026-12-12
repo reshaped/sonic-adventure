@@ -20,10 +20,10 @@ file, 1ST_READ.BIN, keeps its last sector, as build/gdi rebuild requires,
 so it starts later where it needs fewer sectors. Any other file keeps its
 first sector unless it grows. Files that grow move in path order, each to
 the start of the first free run, by sector, that holds it, and the rest of
-that run stays free. The free runs are at first those build/gdi map calls
-unreferenced. Each file that grows then frees the sectors it held, which
-join any free run they meet. So no two files take the same sectors, and no
-file the disc keeps gives any up.
+that run stays free. If that order runs out of room, try the largest
+files first from the original map. Each attempt starts with the runs
+build/gdi map calls unreferenced. As each file moves, its old sectors
+join any free run they meet. The files the disc keeps give up no sectors.
 
 disc.py checks the following in this order. Each group, between blank
 lines, names every problem it finds, and disc.py stops after the first
@@ -91,6 +91,7 @@ import argparse
 import hashlib
 import os
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -215,16 +216,17 @@ def plan(mapped, sizes):
     each takes the first sectors of the first free run that holds it, and
     its old extent then joins the free runs. The free runs start as those
     the map calls unreferenced, and each is joined to the runs it meets. The
-    boot file takes no free run: it keeps its last sector, and starts later
-    where it needs fewer sectors.
+    boot file keeps its last sector and starts later where it needs fewer
+    sectors. If path order fails, retry in descending order of sectors
+    needed, breaking ties by path. Europe has one run long enough for
+    MOVIE.BIN. A small event can take part of it first.
 
     The plan fails with a line for each of these:
     - a path the disc holds no file at;
     - a boot file that needs more sectors than it holds;
     - a file that no free run holds."""
     on_disc = file_runs(mapped)
-    free = joined([region.start, region.count] for region in mapped if region.kind == FREE)
-    placed, problems = {}, []
+    placed, growing, problems = {}, {}, []
     for path, size in sorted(sizes.items()):
         if path not in on_disc:
             problems.append(f'{path}: no file of the disc')
@@ -237,20 +239,33 @@ def plan(mapped, sizes):
             elif need < old.count:
                 placed[path] = old.start + old.count - need
             continue
-        if need <= old.count:
-            continue
-        run = next((run for run in free if run[1] >= need), None)
-        if run is None:
-            problems.append(f'{path}: needs {need} sectors, {need - old.count} more than it holds, and no run of the '
-                            "disc's free sectors holds them")
-            continue
-        placed[path] = run[0]
-        run[0] += need
-        run[1] -= need
-        free = joined(free + [[old.start, old.count]])
-    if problems:
-        fail(*problems)
-    return placed
+        if need > old.count:
+            growing[path] = need
+
+    def fit(order):
+        free = joined([region.start, region.count] for region in mapped if region.kind == FREE)
+        moved, missing = {}, []
+        for path in order:
+            old, need = on_disc[path], growing[path]
+            run = next((run for run in free if run[1] >= need), None)
+            if run is None:
+                missing.append(f'{path}: needs {need} sectors, {need - old.count} more than it holds, and no run of '
+                               "the disc's free sectors holds them")
+                continue
+            moved[path] = run[0]
+            run[0] += need
+            run[1] -= need
+            free = joined(free + [[old.start, old.count]])
+        return moved, missing
+
+    moved, missing = fit(growing)
+    if missing:
+        retry, still_missing = fit(sorted(growing, key=lambda path: -growing[path]))
+        if not still_missing:
+            moved, missing = retry, []
+    if problems or missing:
+        fail(*problems, *missing)
+    return {**placed, **moved}
 
 
 def limits(images_of, terms):
@@ -290,17 +305,23 @@ def limits(images_of, terms):
 def check_sized_files(on_disc):
     """The problems with the file sizes the memory contract gives by hand,
     against on_disc, the original disc's file runs as file_runs() gives
-    them, as lines. Each file memory.MESSAGES, memory.CAST and memory.BANKS
-    give a size must be a file of the disc under SONICADV/ of that many
-    bytes."""
+    them, as lines. Check the exact sizes of the files the contract names
+    and hold every other field message to the same field's upper bound."""
     problems = []
-    for name, size in [*memory.MESSAGES.values(), *memory.CAST.items(), *sum(memory.BANKS.values(), ())]:
+    messages = memory.message_files().values()
+    for name, size in [*messages, *memory.CAST.items(), *sum(memory.BANKS.values(), ())]:
         path = f'{DISC_DIR}/{name}'
         if path not in on_disc:
             problems.append(f'{path}: no file of the disc, and the memory contract gives it {size} bytes')
         elif on_disc[path].size != size:
             problems.append(f'{path}: holds {on_disc[path].size} bytes on the disc, and the memory contract gives it '
                             f'{size}')
+    for name, size in messages:
+        prefix = f'{DISC_DIR}/{name.split("_MES_")[0]}_MES_'
+        for path, run in on_disc.items():
+            if (path.startswith(prefix) and path.endswith('.BIN') and path != f'{DISC_DIR}/{name}' and
+                    run.size > size):
+                problems.append(f'{path}: holds {run.size} bytes, longer than {name} at {size}')
     return problems
 
 
@@ -317,6 +338,24 @@ def gdi(*argv):
     if done.returncode:
         fail(*done.stdout.splitlines(), f'{GDI} {argv[0]} failed')
     return done.stdout
+
+
+def rebuild(original, partial, edits, count):
+    """Give gdi room to keep all count replacement files open through verification."""
+    # The JP disc has 258 replacements. macOS can start the build with a soft limit of 256. At verification
+    # gdi also holds both images (up to 99 tracks and one descriptor each) and the standard streams.
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = count + 2 * (99 + 1) + 3
+    if hard != resource.RLIM_INFINITY:
+        wanted = min(wanted, hard)
+    raise_limit = soft != resource.RLIM_INFINITY and soft < wanted
+    if raise_limit:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+    try:
+        gdi('rebuild', original, partial, *edits)
+    finally:
+        if raise_limit:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
 
 
 def removed(path):
@@ -432,7 +471,7 @@ def build(original, manifest, out):
     edits = [field for path, source in sources.items() for field in ('--replace', path, source)]
     edits += [field for path, start in placed.items() for field in ('--place', path, start)]
     try:
-        gdi('rebuild', original, partial, *edits)
+        rebuild(original, partial, edits, len(sources))
         disc = partial / Path(original).name
         problems = check_rebuilt(disc, partial / 'check', on_disc, sources, placed, found.hashes)
         if problems:

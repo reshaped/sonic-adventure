@@ -15,6 +15,9 @@
 #include "stg01/orca_control.h"
 #include "stg01/pier.h"
 #include "stg01/sea.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -448,6 +451,13 @@ static void beach_pier_draw(struct task *task)
     Angle ang;
 
     texture_set_stage();
+#ifdef NONMATCHING
+    /* draw_tree would skip the whole section. Keep the stage texture
+     * for the next draw. */
+    if (!FRAME_DRAWS() || event_skipping) {
+        return;
+    }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateZ, work->ang.z, ang);
@@ -620,6 +630,13 @@ static void beach_pier_piece_draw(struct task *task)
     Angle ang;
 
     texture_set_stage();
+#ifdef NONMATCHING
+    /* A piece still spins and falls on a held step. Only its model
+     * needs the transform. */
+    if (!FRAME_DRAWS() || event_skipping) {
+        return;
+    }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateX, work->ang.x, ang);

@@ -2421,6 +2421,18 @@ Bool collision_mesh_update(void)
 }
 
 #ifdef NONMATCHING
+/* The same wall must be in reach before and after the boxes are
+ * ready. FIPR can round either way at REACH. All three releases
+ * square y first, then add the squares of x and z by FMAC. */
+ALWAYS_INLINE Bool side_too_far(const NJS_POINT3 *first, const NJS_POINT3 *pos)
+{
+    Float x = first->x - pos->x;
+    Float y = first->y - pos->y;
+    Float z = first->z - pos->z;
+
+    return __builtin_fmaf(z, z, __builtin_fmaf(x, x, y * y)) > REACH * REACH;
+}
+
 /* forward declarations shared between polygon_find_sides (cold/fallback) and
  * polygon_find_sides_indexed (warm) so both exits produce identical finalized
  * unit normals and surface angles */
@@ -2468,13 +2480,7 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
     polygon = mesh->polygons;
     mesh_flags = mesh->flags;
     for (; polygon != NULL; polygon = polygon->next) {
-        if (((polygon->vertex[0].x - query->pos.x) *
-             (polygon->vertex[0].x - query->pos.x)) +
-                ((polygon->vertex[0].y - query->pos.y) *
-                 (polygon->vertex[0].y - query->pos.y)) +
-                ((polygon->vertex[0].z - query->pos.z) *
-                 (polygon->vertex[0].z - query->pos.z)) >
-            REACH * REACH) {
+        if (side_too_far(&polygon->vertex[0], &query->pos)) {
             continue;
         }
         /* share index_look with polygon_find_sides_indexed so both paths
@@ -3624,7 +3630,7 @@ Bool polygon_find_sides_indexed(struct sides_query *query, NJS_OBJECT *object,
     struct polygon *polygon;
     struct surface *side;
     const NJS_POINT3 *p0;
-    shz_vec3_t pos_v;
+    NJS_POINT3 pos;
     Sint32 mesh_flags;
     Bool any;
     int looks;
@@ -3641,17 +3647,16 @@ Bool polygon_find_sides_indexed(struct sides_query *query, NJS_OBJECT *object,
     for (i = SIDES, side = query->sides; i > 0; i--, side++) {
         side->found = FALSE;
     }
-    pos_v = zam_load_vec3(&query->pos);
-    query->sides[SIDE_MINUS_X].level = pos_v.x + REACH;
-    query->sides[SIDE_PLUS_X].level = pos_v.x - REACH;
-    query->sides[SIDE_BELOW].level = pos_v.y + REACH;
-    query->sides[SIDE_ABOVE].level = pos_v.y - REACH;
-    query->sides[SIDE_MINUS_Z].level = pos_v.z + REACH;
-    query->sides[SIDE_PLUS_Z].level = pos_v.z - REACH;
+    pos = query->pos;
+    query->sides[SIDE_MINUS_X].level = pos.x + REACH;
+    query->sides[SIDE_PLUS_X].level = pos.x - REACH;
+    query->sides[SIDE_BELOW].level = pos.y + REACH;
+    query->sides[SIDE_ABOVE].level = pos.y - REACH;
+    query->sides[SIDE_MINUS_Z].level = pos.z + REACH;
+    query->sides[SIDE_PLUS_Z].level = pos.z - REACH;
     mesh_flags = mesh->flags;
     while ((polygon = box_walk_next(&walk, &looks)) != NULL) {
-        if (shz_vec3_distance_sqr(zam_load_vec3(&polygon->vertex[0]), pos_v) >
-            REACH * REACH) {
+        if (side_too_far(&polygon->vertex[0], &pos)) {
             continue;
         }
         p0 = polygon->vertex;

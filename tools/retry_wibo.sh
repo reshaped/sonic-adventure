@@ -13,12 +13,14 @@ attempt() {
     # exit 124/137 itself without triggering a retry.
     LC_ALL=C timeout --verbose -k "$GRACE" "$HUNG" sh -c 'exec "$@" 2>&1' sh "$@" >"$log" 2>"$monitor"
     status=$?
-    if [ -s "$monitor" ]; then cat "$monitor" >>"$log"; fi
+    # macOS also reports a normal exit. Keep only the tool output on success.
+    if [ "$status" -ne 0 ] && [ -s "$monitor" ]; then cat "$monitor" >>"$log"; fi
 }
 
 attempt "$@"
 case $status in 124|137) ;; *) exit "$status";; esac
-if ! grep -q '^timeout: sending signal TERM to command ' "$monitor"; then exit "$status"; fi
+# GNU timeout prints TERM and macOS prints term(15).
+if ! grep -Eq '^timeout: sending signal (TERM|term\(15\)) to command ' "$monitor"; then exit "$status"; fi
 # A tool can print a fatal diagnostic before hanging. Preserve the normal
 # admitted-warning check when deciding whether its incomplete attempt is eligible.
 if ! awk -v admitted="$admitted" '/ \([EWF]\) / { if (admitted != "" && index($0, admitted) && !seen++) next; exit 1 }' "$log"; then
