@@ -1140,7 +1140,7 @@ class Gcc(unittest.TestCase):
                 status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
                 self.assertNotEqual(status, 0, output)
                 self.assertIn(f'{entry}: an entry of DC_REPLACED, and not P.src:C or P.c:C, P.src a .src file an image '
-                              "places, P.c one of ASMCODE's and C a C source.  Stop.", output)
+                              "places, P.c one of ASMCODE's or DC_ABSENT's and C a C source.  Stop.", output)
                 # only make dc's goals check it
                 status, output = make(root, '-n', 'check')
                 self.assertEqual(status, 0, output)

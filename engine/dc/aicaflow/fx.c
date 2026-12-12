@@ -119,9 +119,8 @@ static uint8_t returns[OUTPUT_BYTES];
 static uint8_t returned;
 /* the levels the game gives the outputs 0 and 1 */
 static int8_t levels[OUTPUTS_LEVELLED];
-/* whether the game has set the program, whether the program that runs
- * isn't it, and whether its levels aren't the game's */
-static uint8_t set;
+/* whether the program that runs isn't the one kept, and whether its levels
+ * aren't the game's */
 static uint8_t behind;
 static uint8_t levelled;
 
@@ -133,21 +132,30 @@ static void registers_read(uint16_t *to, const uint8_t *from, uint32_t count)
     }
 }
 
-int afx_fx_program_attach(const void *data, uint32_t size)
+/* the first entry of the bank of type, size bytes at data, where the bank
+ * holds its bytes, or null */
+static const uint8_t *bank_first(const void *data, uint32_t size,
+                                 const char *type, uint32_t bytes)
 {
     const uint8_t *bank = data;
-    const uint8_t *program;
-    uint16_t *words;
     uint32_t at;
+
+    if (bank == NULL || size < BANK_FIRST + 4 || memcmp(bank, type, 4) != 0 ||
+        afx_read32(bank + BANK_COUNT) == 0) {
+        return NULL;
+    }
+    at = afx_read32(bank + BANK_FIRST);
+    return afx_range(at, bytes, size) ? bank + at : NULL;
+}
+
+int afx_fx_program_attach(const void *data, uint32_t size)
+{
+    const uint8_t *program = bank_first(data, size, "SFPB", PROGRAM_BYTES);
+    uint16_t *words;
     uint32_t i;
 
     kept = 0;
-    if (bank == NULL || size < BANK_FIRST + 4 || memcmp(bank, "SFPB", 4) != 0 ||
-        afx_read32(bank + BANK_COUNT) == 0) {
-        return -1;
-    }
-    at = afx_read32(bank + BANK_FIRST);
-    if (!afx_range(at, PROGRAM_BYTES, size)) {
+    if (program == NULL) {
         return -1;
     }
     if (scene == NULL) {
@@ -156,7 +164,6 @@ int afx_fx_program_attach(const void *data, uint32_t size)
             return -1;
         }
     }
-    program = bank + at;
     words = scene->words;
     registers_read(words, program + PROGRAM_MPRO, AFX_DSP_MPRO_WORDS);
     registers_read(words + AFX_DSP_MPRO_WORDS, program + PROGRAM_COEF,
@@ -184,19 +191,13 @@ int afx_fx_program_attach(const void *data, uint32_t size)
 
 int afx_fx_output_attach(const void *data, uint32_t size)
 {
-    const uint8_t *bank = data;
-    uint32_t at;
+    const uint8_t *output = bank_first(data, size, "SFOB", OUTPUT_BYTES);
 
     returned = 0;
-    if (bank == NULL || size < BANK_FIRST + 4 || memcmp(bank, "SFOB", 4) != 0 ||
-        afx_read32(bank + BANK_COUNT) == 0) {
+    if (output == NULL) {
         return -1;
     }
-    at = afx_read32(bank + BANK_FIRST);
-    if (!afx_range(at, OUTPUT_BYTES, size)) {
-        return -1;
-    }
-    memcpy(returns, bank + at, OUTPUT_BYTES);
+    memcpy(returns, output, OUTPUT_BYTES);
     returned = 1;
     /* the returns are the install's: install again */
     behind = 1;
@@ -216,12 +217,6 @@ int afx_fx_places_attach(const void *data)
     }
     memcpy(places, table + 4, PLACES_BYTES);
     return 0;
-}
-
-void afx_fx_set(void)
-{
-    set = 1;
-    behind = 1;
 }
 
 void afx_fx_release(void)
@@ -306,7 +301,7 @@ void afx_fx_frame(void)
     uint32_t began = (uint32_t)afx_host_timer_ms_gettime64();
 #endif
 
-    if (!set || !kept || !returned) {
+    if (!kept || !returned) {
         return;
     }
     /* a program to install takes every level and place the game has given,

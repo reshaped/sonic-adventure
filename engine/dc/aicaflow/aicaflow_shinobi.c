@@ -38,7 +38,6 @@
 #define SOUND_SOURCE_BIT 2U
 
 static SYG2DMA sound_dma;
-static int sound_dma_open;
 /* a transfer is under way until its end has been handled, which is later
  * than the end the channel's registers show */
 static volatile int dma_in_flight;
@@ -59,15 +58,9 @@ static Uint32 timer_rest; /* the counts after them, below 3125 */
 
 int afx_shinobi_init(void)
 {
-    if (sound_dma_open) {
-        return 0;
-    }
-    if (syG2DmaOpen(&sound_dma, SYE_G2_DMA_TYPE_AICA) != SYE_G2_ERR_NOTHING) {
-        return -1;
-    }
-    sound_dma_open = 1;
-    dma_in_flight = 0;
-    return 0;
+    return syG2DmaOpen(&sound_dma, SYE_G2_DMA_TYPE_AICA) == SYE_G2_ERR_NOTHING
+               ? 0
+               : -1;
 }
 
 void afx_shinobi_poll(void)
@@ -147,7 +140,7 @@ int afx_host_spu_dma_transfer(const void *source, uintptr_t address,
     Sint32 mask;
     int result = -1;
 
-    if (!sound_dma_open || block || size == 0 || (size & 31) != 0) {
+    if (block || size == 0 || (size & 31) != 0) {
         return -1;
     }
     mask = get_imask();

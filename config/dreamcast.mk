@@ -6,11 +6,12 @@
 # pass (PORTS.md#shcs-c-under-gcc)
 
 # DC_REPLACED, the C that replaces a source at the link, each as P.src:C,
-# P.src a .src file, or P.c:C, P.c one of ASMCODE's. C compiles to
-# build/dc/P.o, the object P.src would assemble to or P.c compile to, which
-# the source's image links in its place. SA1's model draws, whose layer, of
-# NONMATCHING_C, includes the Dreamcast engine's model walk, and the engine's
-# drawers of sprite_draw_3d's sprites and njSprite's
+# P.src a .src file, or P.c:C, P.c one of ASMCODE's or DC_ABSENT's. C
+# compiles to build/dc/P.o, the object P.src would assemble to or P.c
+# compile to, which the source's image links in its place. SA1's model
+# draws, whose layer, of NONMATCHING_C, includes the Dreamcast engine's
+# model walk, and the engine's drawers of sprite_draw_3d's sprites and
+# njSprite's
 DC_REPLACED := src/draw/model.src:src/draw/model.c src/draw/sprite.src:engine/dc/sprite.c \
     sdk/ninja/njSprite.src:engine/dc/njSprite.c
 # Ninja replacements on SH4ZAM (matrix copies/products/turns/inverse,

@@ -27,15 +27,19 @@
 #include <aicaflow/host.h>
 #include <stdint.h>
 
-/* the sound library's MIDI ports, and the channels of each */
+/* the banks of each kind, by number: the game's multi units number them
+ * from 0 to 8 */
+#define SFX_BANKS 9
+/* the sound library's MIDI ports, and the channels of each. the calls
+ * below that take a port but afx_sfx_midi take one of 0 to SFX_PORTS - 1 */
 #define SFX_PORTS 8
 #define SFX_CHANNELS 16
 
 /* set every port's channels as MIDI's reset leaves them, once AICAflow has
  * started */
 void afx_sfx_init(void);
-/* program bank number, size bytes at data, which asset holds in sound
- * memory, in place of the one there was. asset must stay until the bank is
+/* program bank number, below SFX_BANKS, with none attached: size bytes at data,
+ * which asset holds in sound memory. asset must stay until the bank is
  * detached. it returns 0, or -1 for a bank whose tables don't lie within
  * size or that finds no room here: then no program of number plays */
 int afx_sfx_programs_attach(int number, const void *data, uint32_t size,

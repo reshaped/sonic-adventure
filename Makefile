@@ -149,7 +149,8 @@ endif
 # which names the interpreter that runs the same tools. AICAFLOW has no
 # stamp either: the objects it changes name its file among their
 # prerequisites and its flag or its member in their commands' records
-# (dc.mk), as those AICAFLOW_REPORT changes hold its flag. REGION has
+# (dc.mk), as those AICAFLOW_REPORT and AICAFLOW_SFX_ONLY change hold
+# their flags. REGION has
 # build/region.txt, which rebuilds nothing: it stops a make of another
 # region. Change a setting in the file that sets it
 SETTINGS := CC PYTHON WIBO R10 R26 R32 V51R03 REGION SH_ELF AICAFLOW AICAFLOW_REPORT AICAFLOW_SFX_ONLY V SEARCH PACK MAKE HUNG GRACE

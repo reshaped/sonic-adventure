@@ -42,8 +42,6 @@ int afx_fx_output_attach(const void *data, uint32_t size);
  * 0, or -1 for data that holds none, or that finds no room here: then
  * every channel stays where the bank's program has it */
 int afx_fx_places_attach(const void *data);
-/* have the program installed, at the next frame */
-void afx_fx_set(void);
 /* the level of output 0 or 1, the reverb's left and right, as
  * sdSndSetFxOutPrm gives it. any other output keeps the bank's */
 void afx_fx_level(int output, int level);

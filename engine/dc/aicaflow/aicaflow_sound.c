@@ -41,11 +41,9 @@
  * and what they wrote under the stack was the heap's block below it: a
  * task's record, which the game followed once the cutscene ended */
 #define DOWNLOAD_STACK 0x3000
-/* the memory blocks the game sets up at once */
-#define MEMORY_BLOCKS 8
-/* the program banks sound memory holds, by number: the game numbers them
- * from 0 to 8 */
-#define BANKS 16
+/* the memory blocks the game sets up at once: it destroys each before it
+ * makes the next */
+#define MEMORY_BLOCKS 2
 /* how long a bank's drop waits for AICAflow to let it go */
 #define BANK_WAIT_MS 100
 /* the oldest multi unit sd_multi_unit_download.c takes as it stands */
@@ -83,13 +81,13 @@ static Bool started;
 static struct memory_block memory_blocks[MEMORY_BLOCKS];
 /* each program bank's asset in sound memory, AFX_ASSET_INVALID, 0, for
  * none */
-static afx_asset_t banks[BANKS];
+static afx_asset_t banks[SFX_BANKS];
 /* the stack a bank's work runs on, once sdDrvInit's stand-in has it from the
- * SDK's heap, and whether that work is on it now */
+ * SDK's heap */
 static Uint8 *download_stack;
-static Bool download_stack_held;
+/* the ports opened, handles' first so many: the game never closes one */
 static SDHANDLE handles[SDD_MIDI_PORT_MAX];
-static Bool ports_open[SDD_MIDI_PORT_MAX];
+static Sint32 ports_opened;
 
 SDE_ERR afx_sdLibInit(void *wrk_ptr, Sint32 mem_blk_handle_max,
                       Sint32 second_host_cmd_max)
@@ -103,7 +101,8 @@ SDE_ERR afx_sdLibInit(void *wrk_ptr, Sint32 mem_blk_handle_max,
 /* the SDK's driver: AICAflow starts in its place, from the firmware the
  * block holds, whose header gives its size, as the game sets the block's
  * to 0. afx_init refuses any other file. the game calls again once it has
- * destroyed the block, which finds AICAflow started or not */
+ * destroyed the block, which finds AICAflow started or not. sound.c calls
+ * it only once sdLibInit's stand-in has the DMA channel */
 SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
 {
     const struct memory_block *block = (const struct memory_block *)handle;
@@ -112,9 +111,7 @@ SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
     if (started) {
         return SDE_ERR_NOTHING;
     }
-    /* the layer, which sdLibInit's stand-in has started already */
-    if (block == NULL || !block->used || block->data == NULL ||
-        afx_shinobi_init() != 0) {
+    if (block == NULL || !block->used || block->data == NULL) {
         return SDE_ERR_NO_INIT;
     }
     memcpy(&info, (const uint8_t *)block->data + AFX_FIRMWARE_INFO_OFFSET,
@@ -304,10 +301,6 @@ static void bank_drop(Sint32 number)
 static SDE_ERR bank_upload(SDE_DATA_TYPE type, Sint32 number, const void *data,
                            Sint32 size)
 {
-
-    if (!started) {
-        return SDE_ERR_NO_INIT;
-    }
     if (type == SDE_DATA_TYPE_MIDI_SEQ_BANK) {
         return afx_sfx_sequences_attach(number, data, (uint32_t)size) == 0
                    ? SDE_ERR_NOTHING
@@ -324,7 +317,7 @@ static SDE_ERR bank_upload(SDE_DATA_TYPE type, Sint32 number, const void *data,
     if (type != SDE_DATA_TYPE_MIDI_PRG_BANK) {
         return SDE_ERR_NOTHING;
     }
-    if (number < 0 || number >= BANKS || data == NULL || size <= 0) {
+    if (number < 0 || number >= SFX_BANKS || data == NULL || size <= 0) {
         AFX_COUNT(afx_mw_counts.upload_failures++);
         return SDE_ERR_PTR_NULL;
     }
@@ -371,7 +364,7 @@ static SDE_ERR multi_unit_upload(const struct multi_unit_head *head)
     bank = (const struct multi_unit_bank *)(head + 1);
     for (i = 0; i < head->num; i++, bank++) {
         if (bank->data_size > 0 && bank->type == SDE_DATA_TYPE_MIDI_PRG_BANK &&
-            bank->bank >= 0 && bank->bank < BANKS && started) {
+            bank->bank >= 0 && bank->bank < SFX_BANKS) {
             bank_drop(bank->bank);
         }
     }
@@ -438,21 +431,21 @@ __asm__("\t.pushsection\t.text.afx_stack_call,\"ax\",@progbits\n"
 /* clang-format on */
 
 /* the download on the downloads' stack, as DOWNLOAD_STACK says, or where
- * the game called from when there is none */
+ * the game called from when there is none. a download runs to its end
+ * before the next: the game's threads switch only where they yield */
 static SDE_ERR download(SDMEMBLK handle, SDE_DATA_TYPE type, Sint32 number)
 {
     struct download download = {(const struct memory_block *)handle, type,
                                 number};
-    SDE_ERR result;
 
-    if (download_stack == NULL || download_stack_held) {
+    if (!started) {
+        return SDE_ERR_NO_INIT;
+    }
+    if (download_stack == NULL) {
         return download_run(&download);
     }
-    download_stack_held = TRUE;
-    result = afx_stack_call(download_stack + DOWNLOAD_STACK, download_run,
-                            &download);
-    download_stack_held = FALSE;
-    return result;
+    return afx_stack_call(download_stack + DOWNLOAD_STACK, download_run,
+                          &download);
 }
 
 SDE_ERR afx_sdMultiUnitDownload(SDMEMBLK handle)
@@ -473,15 +466,14 @@ SDE_ERR afx_sdSndSetSpace(const SDE_SPACE space)
     return SDE_ERR_NOTHING;
 }
 
-/* the banks hold one program and one output, the game's 0 and 0 */
+/* the banks hold one program and one output, the game's 0 and 0, which
+ * play once the banks have come: the game sets them at its start, before
+ * any bank */
 SDE_ERR afx_sdSndSetFxPrg(const Sint8 new_fx_prg_num,
                           const Sint8 new_fx_out_num)
 {
-    if (new_fx_prg_num != 0 || new_fx_out_num != 0) {
-        return SDE_ERR_PRM_OVER_RANGE;
-    }
-    afx_fx_set();
-    return SDE_ERR_NOTHING;
+    return new_fx_prg_num == 0 && new_fx_out_num == 0 ? SDE_ERR_NOTHING
+                                                      : SDE_ERR_PRM_OVER_RANGE;
 }
 
 /* the game gives every output the pan 0, which leaves it the bank's */
@@ -502,25 +494,18 @@ SDE_ERR afx_sdQsndSetPos(const Sint8 *pos)
 /* whether handle is an open port's */
 static Bool port_open(SDMIDI handle)
 {
-    ptrdiff_t index = handle - handles;
-
-    return handle != NULL && index >= 0 && index < SDD_MIDI_PORT_MAX &&
-           ports_open[index];
+    return handle != NULL && handle >= handles &&
+           handle < handles + ports_opened;
 }
 
 SDE_ERR afx_sdMidiOpenPort(SDMIDI *handle)
 {
-    Sint32 i;
-
-    for (i = 0; i < SDD_MIDI_PORT_MAX; i++) {
-        if (!ports_open[i]) {
-            ports_open[i] = TRUE;
-            *handle = &handles[i];
-            return SDE_ERR_NOTHING;
-        }
+    if (ports_opened == SDD_MIDI_PORT_MAX) {
+        *handle = NULL;
+        return SDE_ERR_HANDLE_NO_ENOUGH;
     }
-    *handle = NULL;
-    return SDE_ERR_HANDLE_NO_ENOUGH;
+    *handle = &handles[ports_opened++];
+    return SDE_ERR_NOTHING;
 }
 
 /* the sequence plays on the port, as the frames come (sfx.h) */

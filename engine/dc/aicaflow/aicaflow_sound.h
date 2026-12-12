@@ -45,7 +45,8 @@ struct afx_sfx_counts {
 struct afx_fx_counts {
     Uint32 installs; /* the times AICAflow took the program */
     /* the times it refused it, as where sound memory has no room for the
-     * program's delay: the effect is off then, until the game sets it */
+     * program's delay: the effect is off then, and the next frame that
+     * changes a level or a place tries again */
     Uint32 refused;
     Uint32 ms_most; /* the longest an install has held the game */
 };

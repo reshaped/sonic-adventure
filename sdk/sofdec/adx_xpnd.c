@@ -7,12 +7,7 @@
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 #ifdef AICAFLOW_ADX
-/* in make dc's AICAFLOW builds ADXPD_ExecHndl decodes stereo blocks by
- * adx_dcda.c's adx_decode_ste_aicaflow, which takes ADX_DecodeSteFloat's
- * arguments, decodes in AICAflow's assembly where it can, and calls
- * ADX_DecodeSteFloat where it can't. the choice lies there and not in
- * ADX_DecodeSteFloat, which must keep the size its place in the image has
- * room for */
+/* make dc's AICAFLOW builds decode stereo blocks as adx_dcda.c says */
 #define ADX_DecodeSteFloat adx_decode_ste_aicaflow
 #endif
 #endif

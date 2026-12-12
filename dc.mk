@@ -143,7 +143,8 @@ $(eval $(call stamp,ld,$(SH_ELF)/bin/sh-elf-gcc,$(SH_ELF)/bin/sh-elf-ld $(SH_ELF
 # data of its gen/ ranges. config/dreamcast.mk composes the rest. An entry
 # P.src:C of DC_REPLACED compiles C to build/dc/P.o, the object P.src would
 # assemble to, so C replaces P.src. An entry P.c:C replaces P.c alike, P.c
-# one of ASMCODE's sources, whose functions are inline assembly. An entry
+# one of ASMCODE's sources, whose functions are inline assembly, or of
+# DC_ABSENT's (config/dreamcast.mk). An entry
 # IMAGE:C of DC_ADDED compiles C to build/dc/C.o, which IMAGE links after
 # its sources'. GNU as assembles each .src file that no entry of DC_REPLACED
 # names. No SHC builds C either names
@@ -250,9 +251,8 @@ build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS 
 # AICAflow without threads or files, its realloc the layer's
 # (afx_shinobi_realloc), the layer's math.h and malloc.h ahead of the
 # SDK's, and the checkout's headers and sources. The disc's sound driver,
-# SONICADV/MASARU.DRV, which the
-# game reads into the work area and gives sdDrvInit, takes AICAflow's
-# firmware, DC_AICAFLOW_DRIVER
+# SONICADV/MASARU.DRV, which the game reads into the work area and gives
+# sdDrvInit, takes AICAflow's firmware, DC_AICAFLOW_DRIVER
 DC_AICAFLOW_FLAGS := -DAFX_HOST_THREADS=0 -DAFX_NO_FILE_IO -Drealloc=afx_shinobi_realloc \
 	-Iengine/dc/aicaflow/include $(addprefix -I$(AICAFLOW)/driver/,host/shim sh4/include include format/include . \
 	splash/src splash/generated)
@@ -289,15 +289,14 @@ DC_OBJ_LISTS := DC_C_OBJ DC_PAIRED_OBJ DC_INLINE_OBJ DC_ASM_OBJ DC_CONTENT_OBJ D
 DC_OBJ := $(foreach l,$(DC_OBJ_LISTS),$($l))
 # Stop on an entry of DC_REPLACED that isn't P.src:C or P.c:C, P.src a
 # .src file an image places, P.c one of ASMCODE's or DC_ABSENT's and C a C
-# source, and on
-# one of DC_ADDED that isn't IMAGE:C, C a C source. Stop too where an added
-# C compiles to another source's object
+# source, and on one of DC_ADDED that isn't IMAGE:C, C a C source. Stop too
+# where an added C compiles to another source's object
 ifneq ($(DC_GOALS),)
 UNREPLACED := $(strip $(foreach r,$(DC_REPLACED),$(if $(and $(filter 2,$(words $(subst :, ,$r))),\
 	$(filter $(ASM_SRC) $(ASMCODE) $(DC_ABSENT),$(word 1,$(subst :, ,$r))),$(filter %.c,$(wildcard $(word 2,$(subst :, ,$r))))),,$r)))
 ifneq ($(UNREPLACED),)
 $(error $(UNREPLACED): an entry of DC_REPLACED, and not P.src:C or P.c:C, P.src a .src file an image places, \
-	P.c one of ASMCODE's and C a C source)
+	P.c one of ASMCODE's or DC_ABSENT's and C a C source)
 endif
 UNADDED := $(strip $(foreach a,$(DC_ADDED),$(if $(and $(filter 2,$(words $(subst :, ,$a))),\
 	$(filter %.c,$(wildcard $(word 2,$(subst :, ,$a))))),,$a)))
@@ -531,7 +530,7 @@ $(DC_SH4ZAM_LIB): $(DC_SH4ZAM_OBJ) build/dc/sh4zam/members.txt $(LD_ID) \
 	$(Q)$(dc_archive)
 
 # GNU as assembles the wrappers as it does SH4ZAM's assembly, and the
-# archive holds their object alone
+# archive holds their object, and with AICAFLOW the ADX kernel's
 $(DC_DIVIDE_OBJ): build/dc/%.o: %.s $(GCC_ID) $$(call dc_recorded,$$*.s,dc_sh4zam_as)
 	@$(call status,gas,$<)
 	$(Q)$(dc_sh4zam_as)

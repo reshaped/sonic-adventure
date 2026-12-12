@@ -71,11 +71,6 @@ struct MwSnd {
     Sint32 num_chan;
     Sint32 sfreq;
     Sint32 vol;
-    /* the renderer's pans, which mwSndGetPan gives back. a stream keeps
-     * AICAflow's own, mono in the centre and stereo hard left and right:
-     * the renderer sets 0, or -15 and 15, as it starts a port, and nothing
-     * changes them */
-    Sint32 pan[CHANNELS];
     /* each channel's ring, from syMalloc */
     Sint16 *ring[CHANNELS];
     /* where each channel's last write ended, from 1 to RING_SAMPLES, or 0
@@ -289,6 +284,8 @@ int mwSndGetSfreq(MwSnd *snd, int *sfreq)
     return 0;
 }
 
+/* 0, as mw_sdcs.c's: mwRnaSetStmHdInfo, which alone asks for the port's
+ * rate, volume and pans, then goes no further */
 int mwSndGetBitPerSmpl(MwSnd *snd, int *bps)
 {
     (void)snd;
@@ -296,16 +293,18 @@ int mwSndGetBitPerSmpl(MwSnd *snd, int *bps)
     return 0;
 }
 
-/* twice what mw_sdcs.c's mwSndSetVol sent the driver for the port's volume */
 int mwSndGetVol(MwSnd *snd, int *vol)
 {
-    *vol = snd->vol == 0 ? 2 * 127 : -2 * (snd->vol * 10 / 18);
+    (void)snd;
+    *vol = 0;
     return 0;
 }
 
 int mwSndGetPan(MwSnd *snd, Sint8 ch, int *pan)
 {
-    *pan = snd->pan[ch];
+    (void)snd;
+    (void)ch;
+    *pan = 0;
     return 0;
 }
 
@@ -336,9 +335,14 @@ int mwSndSetFx(MwSnd *snd, Sint8 ch, Sint8 lev)
     return 0;
 }
 
+/* a stream keeps AICAflow's pans, mono in the centre and stereo hard left
+ * and right: the renderer sets 0, or -15 and 15, as it starts a port, and
+ * nothing changes them */
 int mwSndSetPan(MwSnd *snd, Sint8 ch, int pan)
 {
-    snd->pan[ch] = pan;
+    (void)snd;
+    (void)ch;
+    (void)pan;
     return 0;
 }
 

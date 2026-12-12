@@ -10,10 +10,8 @@
  * project's authors and included here under the upstream repository's notice;
  * this repository's own license does not cover it.
  *
- * dc.mk's AICAFLOW builds have no room for the splash in the main
- * executable. They compile this file to nothing there, with
- * SH4ZAM_SPLASH_ABSENT, and ADVERTISE, which the logos load before the
- * splash, holds it (engine/dc/aicaflow/sh4zam_splash.c). */
+ * dc.mk's AICAFLOW builds compile it to nothing, with SH4ZAM_SPLASH_ABSENT:
+ * ADVERTISE holds it, as config/dreamcast.mk's DC_ADDED says. */
 #ifndef SH4ZAM_SPLASH_ABSENT
 #include <ninja.h>
 #include <sg_xpt.h>

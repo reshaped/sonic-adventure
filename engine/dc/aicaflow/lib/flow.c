@@ -1,4 +1,3 @@
-/* AICAflow's driver/sh4/src/flow.c, from the checkout dc.mk's AICAFLOW names,
- * as an object of the main executable's own (config/dreamcast.mk's
- * DC_ADDED), so that its link-time compile reads it */
+/* AICAflow's driver/sh4/src/flow.c, from dc.mk's AICAFLOW
+ * checkout, as config/dreamcast.mk's DC_ADDED says */
 #include <sh4/src/flow.c>
