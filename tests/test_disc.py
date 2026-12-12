@@ -90,6 +90,13 @@ class Plan(unittest.TestCase):
                 placed = disc.plan(mapped, {'SONICADV/B.PRS': need * 2048 - 1, 'SONICADV/A.BIN': 12 * 2048})
                 self.assertEqual(placed, {'SONICADV/A.BIN': 45039, 'SONICADV/B.PRS': start})
 
+    def test_retries_from_the_original_map_when_only_one_run_holds_the_larger_file(self):
+        # A needs 12 sectors and B needs 22. Taking the first 12 of the 30 for A leaves no room for B.
+        mapped = disc.regions(MAP + '  45099      12             unreferenced\n', 'map')
+        sizes = {'SONICADV/A.BIN': 12 * 2048, 'SONICADV/B.PRS': 22 * 2048, '1ST_READ.BIN': 28 * 2048}
+        self.assertEqual(disc.plan(mapped, sizes), {'SONICADV/B.PRS': 45039, 'SONICADV/A.BIN': 45099,
+                                                   '1ST_READ.BIN': 45071})
+
     def test_joins_the_extent_a_file_leaves_to_the_free_sectors_it_meets(self):
         # A.BIN moves to the second unreferenced run, and its 4 sectors and the 3 unreferenced after them hold B.BIN's
         # 7, which neither holds alone
@@ -434,6 +441,24 @@ class Built(unittest.TestCase):
                                                                     "didn't write" for each in held) + '$'):
                     disc.build(Path('sa1.gdi'), Path('manifest.txt'), Path(out))
                 self.assertEqual({path: path.read_bytes() for path in root.rglob('*') if path.is_file()}, files)
+
+    def test_both_localized_discs_bound_every_language_by_the_largest_file_in_its_field(self):
+        messages = """\
+  46000      18      36296  SONICADV/SS_MES_S_G.BIN
+  46018       8      14696  SONICADV/MR_MES_S_G.BIN
+  46026       2       3384  SONICADV/PAST_MES_E_J.BIN
+  46028       8      14524  SONICADV/MR_MES_M_G.BIN
+"""
+        for region, directory in (('us', 'SONICADV'), ('eu', 'SONICAD')):
+            with self.subTest(region=region), mock.patch.dict(os.environ, REGION=region), \
+                    mock.patch.object(disc, 'DISC_DIR', directory):
+                mapped = ('\n'.join(SIZED.splitlines()[3:]) + '\n' + messages).replace('SONICADV', directory)
+                runs = disc.file_runs(disc.regions(mapped, 'map'))
+                self.assertEqual(disc.check_sized_files(runs), [])
+                path = f'{directory}/MR_MES_M_G.BIN'
+                runs[path] = runs[path]._replace(size=14697)
+                self.assertEqual(disc.check_sized_files(runs),
+                                 [f'{path}: holds 14697 bytes, longer than MR_MES_S_G.BIN at 14696'])
 
     def test_fails_on_a_file_the_memory_contract_sizes_otherwise_and_leaves_no_disc(self):
         # the original disc's SS_MES_S.BIN holds a byte more than MESSAGES gives, and it holds no E101R.NB
