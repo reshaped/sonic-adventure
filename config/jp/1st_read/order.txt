@@ -23,10 +23,10 @@ text      0x8c0100a0
 searched  build/dc/src/collision/world.o              .text.world_land_draw_visible                0x0  0x194
 searched  build/dc/src/system/cache.o                 P                                          0x1a0  0xf0
 searched  build/dc/sdk/ninja/njkm.o                   .text.njStartVertexNonTexOpaque            0x290  0x68
-searched  build/dc/src/draw/model.o                   .text.set_meshes_header                    0x2f8  0x154
-searched  build/dc/src/draw/model.o                   .text.draw_model_unculled                  0x44c  0xa0
-searched  build/dc/src/draw/model.o                   .text.strips_untextured                    0x4ec  0xd0
-searched  build/dc/src/draw/model.o                   .text.make_unlit                           0x5bc  0x4c
+searched  build/dc/src/draw/model.o                   .text.set_meshes_header                    0x2f8  0x148
+searched  build/dc/src/draw/model.o                   .text.draw_model_unculled                  0x440  0xa0
+searched  build/dc/src/draw/model.o                   .text.strips_untextured                    0x4e0  0xd0
+searched  build/dc/src/draw/model.o                   .text.make_unlit                           0x5b0  0x4c
 searched  build/dc/src/draw/model.o                   .text.draw_meshes                          0x620  0x340
 searched  build/dc/sdk/ninja/njTexture.o              .text.njSetTexture                         0x960  0x14
 searched  build/dc/src/draw/model.o                   .text.set_point_alpha                      0x974  0xd4
