@@ -32,7 +32,8 @@ VERBOSE := $(filter-out 0,$(V))
 ## SEARCH=1: have dc-order search the warm rows' whole block too
 ## PACK=1: have dc-order lay the warm rows with no byte free among them
 Q := $(if $(VERBOSE),,@)
-# $1 as one shell word, whatever it holds, as a person's .gdi name may
+# $1 as one shell word, whatever it holds, as a person's .gdi name, PYTHON or
+# REGION may
 quoted = '$(subst ','\'',$1)'
 ## PYTHON=path: run this Python interpreter instead of python3
 # pyenv's python3 is a shim that runs pyenv's scripts before each Python it
@@ -172,8 +173,6 @@ endif
 ifneq ($(words $(REGION)),1)
 $(error REGION='$(REGION)': must name one region of config/regions.txt)
 endif
-# $1 as one shell word, whatever it holds, as a person's .gdi name or REGION may
-quoted = '$(subst ','\'',$1)'
 TOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(call quoted,$(REGION))
 # What each compiler defines for the build's region: REGION, its row in
 # config/regions.txt, and each region's macro, its own row
