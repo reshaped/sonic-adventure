@@ -724,8 +724,8 @@ class Hung(unittest.TestCase):
             time.sleep(2)
             survived = (root / 'survived').exists()
         self.assertNotEqual(status, 0, output)
-        for sent in ('TERM', 'KILL'):
-            self.assertIn(f"timeout: sending signal {sent} to command '{WIBO}'", output)
+        for sent in (r'(TERM|term\(15\))', r'(KILL|kill\(9\))'):
+            self.assertRegex(output, f"timeout: sending signal {sent} to command '{WIBO}'")
         self.assertFalse(survived)
 
     def test_the_stand_in_for_timeout_runs_the_tool_it_is_given(self):
@@ -748,14 +748,13 @@ class Hung(unittest.TestCase):
         fake_124 = '#!/bin/sh\necho x >> tries\nexit 124\n'
         with checkout({**SEARCHED, WIBO: hang_once, 'tools/shc-v5.0r32/shc.exe': ''}) as root:
             (root / WIBO).chmod(0o755)
-            with mock.patch.dict(os.environ, {'RETRY_WIBO_TIMEOUT': '1'}):
-                status, output = make(root, 'build/modules/mod/b.obj', 'HUNG=0.5', 'GRACE=0.5')
+            status, output = make(root, 'build/modules/mod/b.obj', 'HUNG=0.5', 'GRACE=0.5',
+                                  env={'RETRY_WIBO_TIMEOUT': '1'})
             self.assertEqual(status, 0, output)
             self.assertIn('retrying once', output)
         with checkout({**SEARCHED, WIBO: fake_124, 'tools/shc-v5.0r32/shc.exe': ''}) as root:
             (root / WIBO).chmod(0o755)
-            with mock.patch.dict(os.environ, {'RETRY_WIBO_TIMEOUT': '1'}):
-                status, output = make(root, 'build/modules/mod/b.obj', 'HUNG=2', 'GRACE=1')
+            status, output = make(root, 'build/modules/mod/b.obj', 'HUNG=2', 'GRACE=1', env={'RETRY_WIBO_TIMEOUT': '1'})
             self.assertNotEqual(status, 0, output)
             self.assertEqual((root / 'tries').read_text().splitlines(), ['x'])
 
