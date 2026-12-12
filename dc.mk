@@ -33,7 +33,7 @@ endif
 UNFETCHED  := $(filter-out $(if $(SH4ZAM),$(shell sha256sum $(SH4ZAM) 2> /dev/null | \
 	awk 'NR == FNR { line[$$1 " " $$2]; next } ($$1 " " $$2) in line { print $$2 }' tools/SHA256SUMS -)),$(SH4ZAM))
 DOWNLOADS  += $(filter-out $(wildcard $(PINNED_GCC) $(filter-out $(UNFETCHED),$(SH4ZAM))), \
-	$(if $(filter dc dc-disc dc-check dc-stubs dc-order,$(MAKECMDGOALS)),$(PINNED_GCC) $(SH4ZAM)))
+	$(if $(filter dc dc-disc dc-pictures dc-check dc-stubs dc-order,$(MAKECMDGOALS)),$(PINNED_GCC) $(SH4ZAM)))
 # The toolchain's sources unpack with tar, one that gzip compressed and four
 # that xz did, and build with c++. Where the driver is a download, UNPACKED
 # has the host checked for tar, and for gzip where tar runs it, and the check
@@ -41,7 +41,7 @@ DOWNLOADS  += $(filter-out $(wildcard $(PINNED_GCC) $(filter-out $(UNFETCHED),$(
 # each image's content with cmp, and make dc-check builds no content
 UNPACKED   += %/sh-elf-gcc
 $(call check_host,$(if $(filter %/sh-elf-gcc,$(DOWNLOADS)),$(call unpacker,liblzma,xz) c++) \
-	$(if $(filter dc dc-disc dc-order,$(MAKECMDGOALS)),cmp))
+	$(if $(filter dc dc-disc dc-pictures dc-order,$(MAKECMDGOALS)),cmp))
 
 # make reads config/gcc.mk, GCC's flags, and config/dreamcast.mk, the
 # port's composition, for DC_GOALS alone, so a fault in either stops only a
@@ -648,7 +648,7 @@ dc-order: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB)
 
 # make dc-disc builds its disc from the one .gdi in orig/, the Makefile's
 # GDI_IMAGE, and its tracks
-ifneq ($(filter dc-disc,$(MAKECMDGOALS)),)
+ifneq ($(filter dc-disc dc-pictures,$(MAKECMDGOALS)),)
 ifneq ($(FOUND),1)
 $(error dc-disc needs the disc's .gdi and its tracks in orig/, and orig/ holds $(FOUND) .gdi files)
 endif

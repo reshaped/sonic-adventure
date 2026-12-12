@@ -1407,7 +1407,7 @@ class Gcc(unittest.TestCase):
         # writes them. make dc-check links nothing
         with stood_in() as root:
             for goals in (('dc-order', 'dc'), ('dc', 'dc-order'), ('dc-order', 'dc-disc'),
-                          ('dc-order', 'build/dc/manifest.txt')):
+                          ('dc-order', 'dc-pictures'), ('dc-order', 'build/dc/manifest.txt')):
                 with self.subTest(goals=goals):
                     status, output = make(root, '-n', *goals, 'SH_ELF=sh-elf')
                     self.assertNotEqual(status, 0, output)

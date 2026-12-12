@@ -34,6 +34,7 @@ TOOLS = {
     'offsets': (['src/main.c'], "offsets/jp/src/main.txt: missing; it records where src/main.c's data sits in the "
                                 'original. make offsets writes it on x86 Linux; a renamed source takes a git mv; see '
                                 'TOOLCHAIN.md#stub-and-full-builds'),
+    'pictures': (['pictures.bin'], 'pictures.bin: No such file or directory'),
     'progress': (['--patched', '--grafted', '--inline'], OUTSIDE),
     'publish': (['spec.txt', 'out', 'manifest.txt'], 'spec.txt: No such file or directory'),
     'regions': (['--view', 'jp', 'src/main.c'], 'config/regions.txt: No such file or directory'),

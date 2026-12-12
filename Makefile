@@ -202,14 +202,14 @@ ifneq ($(and $(or $(REGIONAL),$(filter accept,$(MAKECMDGOALS))),$(HELD),$(filter
 $(error build/ holds $(HELD)'s files, and this make builds $(REGION)'s; run make clean first, or build $(REGION) in another checkout)
 endif
 # The goals that build, each of which needs the C compiler and sha256sum
-BUILDING   := $(filter all check progress relink shift offsets dc dc-disc dc-check dc-stubs dc-order pc,$(or $(MAKECMDGOALS),all))
+BUILDING   := $(filter all check progress relink shift offsets dc dc-disc dc-pictures dc-check dc-stubs dc-order pc,$(or $(MAKECMDGOALS),all))
 # The stub pass and the disc build use different initializers for the
 # same object. A single run must choose one set of include paths.
 ifneq ($(and $(filter dc-stubs,$(MAKECMDGOALS)),$(filter-out dc-stubs,$(MAKECMDGOALS))),)
 $(error make dc-stubs takes no other goal)
 endif
 # The goals that build with GCC
-DC_GOALS   := $(filter dc dc-disc dc-check dc-stubs dc-order build/dc/%,$(MAKECMDGOALS))
+DC_GOALS   := $(filter dc dc-disc dc-pictures dc-check dc-stubs dc-order build/dc/%,$(MAKECMDGOALS))
 # The goals for which make reads dc.mk, make dc's rules: DC_GOALS, and a
 # file under tools/sh-elf/ or tools/sh4zam/, which dc.mk alone builds or
 # fetches. A fault in dc.mk stops only a run that names one of these goals
@@ -240,11 +240,11 @@ COMPILING  := $(filter-out accept clean format help lint review test $(ENGINE_GO
 # The goals of COMPILING that may write build/gen/ from the disc: those that
 # build the images, the matching build's or GCC's, and a file under build/.
 # For these alone make keeps the records of the commands that write it
-FROM_DISC  := $(filter all relink shift dc dc-disc dc-order pc build/%,$(COMPILING))
+FROM_DISC  := $(filter all relink shift dc dc-disc dc-pictures dc-order pc build/%,$(COMPILING))
 # Only goals that can run SHC refresh wibo and compiler stamps. The
 # host check for those builds also requires timeout and the tools that
 # fetch any missing releases.
-SHC_GOALS  := $(if $(RUNS_SHC),$(filter-out dc dc-disc dc-check dc-stubs dc-order pc build/dc/%,$(COMPILING)))
+SHC_GOALS  := $(if $(RUNS_SHC),$(filter-out dc dc-disc dc-pictures dc-check dc-stubs dc-order pc build/dc/%,$(COMPILING)))
 
 include $(COMPILERS_MK)
 # A source of GAME_ASMCODE_C's takes that route alone, whatever ASMCODE finds
@@ -807,6 +807,9 @@ dc:
 ## build a disc of make dc's link, in build/dc/disc/
 dc-disc:
 
+## build a disc with picture timing and display history
+dc-pictures: dc-disc
+
 ## build and sum make dc's objects that need no disc
 dc-check:
 
@@ -877,7 +880,7 @@ $(error make accept takes no other goal)
 endif
 # make -j runs the goals at once, and dc-order writes the kernel table and
 # order.txt that the link of make dc and dc-disc reads
-ifneq ($(and $(filter dc-order,$(MAKECMDGOALS)),$(filter dc dc-disc build/dc/manifest.txt,$(MAKECMDGOALS))),)
+ifneq ($(and $(filter dc-order,$(MAKECMDGOALS)),$(filter dc dc-disc dc-pictures build/dc/manifest.txt,$(MAKECMDGOALS))),)
 $(error make dc-order takes no goal that links: make dc-order, then make dc)
 endif
 
@@ -1504,7 +1507,7 @@ $(MISSING):
 # Building the images or GCC's objects, say what orig/ lacks before any
 # compile, not after the images whose files it holds, and before dc.mk
 # builds the toolchain or fetches a file of SH4ZAM's, where it does either
-ifneq ($(filter all relink shift dc dc-disc dc-order pc,$(or $(MAKECMDGOALS),all)),)
+ifneq ($(filter all relink shift dc dc-disc dc-pictures dc-order pc,$(or $(MAKECMDGOALS),all)),)
 $(C_OBJ) $(ASM_OBJ) $(DC_OBJ) $(PINNED_GCC) $(SH4ZAM): | $(MISSING)
 endif
 else ifneq ($(FOUND),1)
@@ -1518,7 +1521,7 @@ else
 # wrong .gdi fails first. Building GCC's objects, it does the same, and
 # extracts before dc.mk builds the toolchain or fetches a file of SH4ZAM's
 $(MISSING): unpack
-ifneq ($(filter all relink shift dc dc-disc dc-order pc,$(or $(MAKECMDGOALS),all)),)
+ifneq ($(filter all relink shift dc dc-disc dc-pictures dc-order pc,$(or $(MAKECMDGOALS),all)),)
 $(C_OBJ) $(ASM_OBJ) $(DC_OBJ) $(PINNED_GCC) $(SH4ZAM): | unpack
 endif
 unpack: build/gdi
@@ -1711,7 +1714,7 @@ build/lint/windows.ok: $(C_FILES) tools/windows.py $(REGION_TOOLS) build/lint/fi
 # A cached check depends too on the recipe and options this file gives it
 build/lint/format.ok build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok build/lint/windows.ok $(TIDIED): Makefile
 
-.PHONY: all relink shift check offsets dc dc-disc dc-check dc-stubs dc-order native pc play engine-test accept test \
+.PHONY: all relink shift check offsets dc dc-disc dc-pictures dc-check dc-stubs dc-order native pc play engine-test accept test \
 	 progress lint review format clean help unpack stub-bodies stub-includes \
 	FORCE
 .DELETE_ON_ERROR:
