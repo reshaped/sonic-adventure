@@ -34,11 +34,9 @@ Q := $(if $(VERBOSE),,@)
 # that runs Python sets it there too
 export PYTHONPYCACHEPREFIX := build/pycache
 
-# Stop before all, check, progress, relink, shift, offsets, dc, dc-disc,
-# dc-check, dc-order, pc, lint or format runs on a host that lacks what the
-# goal needs,
-# and name what it lacks; README.md#build lists it, or for pc names the
-# document that does. A goal that names a file gets no such check. make -n
+# Check the host before building, testing or formatting. Name each
+# missing tool. README.md#build lists the requirements and links to the
+# PC build instructions. File targets skip this check. make -n
 # checks the versions of make and Python, and no command. It still writes
 # build/deps.mk, build/expected.txt, build/checked.txt, each record, CC's
 # stamp and the inventories, and, with sha256sum, the stamps of the tools in
@@ -204,9 +202,14 @@ ifneq ($(and $(or $(REGIONAL),$(filter accept,$(MAKECMDGOALS))),$(HELD),$(filter
 $(error build/ holds $(HELD)'s files, and this make builds $(REGION)'s; run make clean first, or build $(REGION) in another checkout)
 endif
 # The goals that build, each of which needs the C compiler and sha256sum
-BUILDING   := $(filter all check progress relink shift offsets dc dc-disc dc-check dc-order pc,$(or $(MAKECMDGOALS),all))
+BUILDING   := $(filter all check progress relink shift offsets dc dc-disc dc-check dc-stubs dc-order pc,$(or $(MAKECMDGOALS),all))
+# The stub pass and the disc build use different initializers for the
+# same object. A single run must choose one set of include paths.
+ifneq ($(and $(filter dc-stubs,$(MAKECMDGOALS)),$(filter-out dc-stubs,$(MAKECMDGOALS))),)
+$(error make dc-stubs takes no other goal)
+endif
 # The goals that build with GCC
-DC_GOALS   := $(filter dc dc-disc dc-check dc-order build/dc/%,$(MAKECMDGOALS))
+DC_GOALS   := $(filter dc dc-disc dc-check dc-stubs dc-order build/dc/%,$(MAKECMDGOALS))
 # The goals for which make reads dc.mk, make dc's rules: DC_GOALS, and a
 # file under tools/sh-elf/ or tools/sh4zam/, which dc.mk alone builds or
 # fetches. A fault in dc.mk stops only a run that names one of these goals
@@ -238,12 +241,10 @@ COMPILING  := $(filter-out accept clean format help lint review test $(ENGINE_GO
 # build the images, the matching build's or GCC's, and a file under build/.
 # For these alone make keeps the records of the commands that write it
 FROM_DISC  := $(filter all relink shift dc dc-disc dc-order pc build/%,$(COMPILING))
-# Where the host runs SHC, SHC_GOALS is those of COMPILING that may run it,
-# each but dc, dc-disc, dc-check, dc-order, pc and a file under build/dc/. For these
-# alone make refreshes the stamps of wibo and SHC's releases. For those of
-# them in BUILDING, the host check asks for timeout, and for what downloads
-# wibo and SHC's releases where one isn't in place
-SHC_GOALS  := $(if $(RUNS_SHC),$(filter-out dc dc-disc dc-check dc-order pc build/dc/%,$(COMPILING)))
+# Only goals that can run SHC refresh wibo and compiler stamps. The
+# host check for those builds also requires timeout and the tools that
+# fetch any missing releases.
+SHC_GOALS  := $(if $(RUNS_SHC),$(filter-out dc dc-disc dc-check dc-stubs dc-order pc build/dc/%,$(COMPILING)))
 
 include $(COMPILERS_MK)
 # A source of GAME_ASMCODE_C's takes that route alone, whatever ASMCODE finds
@@ -808,6 +809,9 @@ dc-disc:
 
 ## build and sum make dc's objects that need no disc
 dc-check:
+
+## run dc-check and compile body sources with stub data
+dc-stubs:
 
 ## record where each of the kernel table's warm rows lies
 dc-order:
@@ -1707,7 +1711,7 @@ build/lint/windows.ok: $(C_FILES) tools/windows.py $(REGION_TOOLS) build/lint/fi
 # A cached check depends too on the recipe and options this file gives it
 build/lint/format.ok build/lint/asm.ok build/lint/tags.ok build/lint/guards.ok build/lint/asms.ok build/lint/windows.ok $(TIDIED): Makefile
 
-.PHONY: all relink shift check offsets dc dc-disc dc-check dc-order native pc play engine-test accept test \
+.PHONY: all relink shift check offsets dc dc-disc dc-check dc-stubs dc-order native pc play engine-test accept test \
 	 progress lint review format clean help unpack stub-bodies stub-includes \
 	FORCE
 .DELETE_ON_ERROR:
