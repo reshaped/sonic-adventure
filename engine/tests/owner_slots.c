@@ -710,6 +710,30 @@ static void two_finished(void)
     expect("0 1 2 3 4 5 6");
 }
 
+/* At the timeout boundary a render end can share a blank with
+ * another picture already waiting. The blank sees the first still
+ * rendering. The next blank selects it and starts the second. */
+static void end_at_timeout(void)
+{
+    set_up("a render ends at its last blank", 1);
+    DEVICE.render_timeout = 1;
+    flip(0, "lv");
+    flip(0, "lv(vr)");
+    if (kmiIntStatisticData.render_timeouts || DEVICE.render_busy ||
+        DEVICE.slot_state[0] != SLOT_RENDERED ||
+        DEVICE.slot_state[1] != SLOT_TA_DONE) {
+        fail("the blank timed out a render with its end pending");
+    }
+    event('v');
+    if (DEVICE.slot_state[0] != SLOT_SHOWN ||
+        DEVICE.slot_state[1] != SLOT_RENDERING) {
+        fail("the queued render missed its own blank");
+    }
+    event('r');
+    event('v');
+    expect("0 1");
+}
+
 /* a second picture still waits for its render when its flip ends, as a late
  * frame leaves it. the next frame's first picture's lists end ahead of that
  * render */
@@ -976,6 +1000,7 @@ int main(int argc, char **argv)
     one_a_frame("one picture a frame at 30 fps", 0);
     one_a_frame("one picture a frame at 60 fps", 1);
     two_finished();
+    end_at_timeout();
     late_second();
     reset();
     overflow();

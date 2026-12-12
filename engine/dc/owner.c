@@ -623,13 +623,21 @@ static void time_out_transfer(int slot)
  * render_timeout 0, the first check stops a render instead. a render past
  * render_timeout checks is stopped, with the SDRAM interface reset and both
  * region arrays rebuilt */
-static int time_out_slots(void)
+static int time_out_slots(int ending)
 {
     int busy = 0;
     int i;
 
     for (i = 0; i < SLOTS; i++) {
         if (DEVICE.slot_state[i] < 0 || (DEVICE.slot_state[i] & 1)) {
+            continue;
+        }
+        /* At 60 fps this blank can start the next render. Keep the
+         * old slot busy until the handler takes its pending end, or
+         * the new render would take that end as its own. */
+        if (i == ending && DEVICE.slot_state[i] == SLOT_RENDERING) {
+            slot_busy = 1;
+            busy = 1;
             continue;
         }
         if (DEVICE.render_timeout == 0) {
@@ -722,7 +730,7 @@ static void release_flip(int vblank)
  * can reopen the slot's bank before its render ends. the vblank that ends the
  * 60 fps frame lets a pending flip go on by release_flip. Kamui's frame would
  * hold that flip while a slot renders */
-static void vblank_in(void)
+static void vblank_in(KMDWORD status)
 {
     INT_STATUS = INT_VBLANK_IN;
     DEVICE.callback_pending |= RUN(VSYNC_CALLBACK);
@@ -737,7 +745,8 @@ static void vblank_in(void)
         if (count_down() == 0) {
             /* time_out_slots runs for its timeouts and slot_busy. at 60 fps
              * a slot under way holds nothing */
-            time_out_slots();
+            time_out_slots((status & INT_RENDER_END_TSP) ? DEVICE.render_slot
+                                                         : -1);
             show_rendered();
             start_oldest();
             vblank_awaited = 0;
@@ -748,7 +757,8 @@ static void vblank_in(void)
         }
         return;
     }
-    if (count_down() == 0 && time_out_slots() == 0) {
+    /* At 30 fps keep Kamui's timeout and dispatch order. */
+    if (count_down() == 0 && time_out_slots(-1) == 0) {
         show_rendered();
         start_render();
         DEVICE.flip_pending = 0;
@@ -836,7 +846,7 @@ static KMINT32 handle_interrupt(void)
     int i;
 
     if (vblank) {
-        vblank_in();
+        vblank_in(status);
     }
     if (status & INT_HBLANK_IN) {
         INT_STATUS = INT_HBLANK_IN;
