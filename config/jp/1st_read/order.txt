@@ -99,7 +99,7 @@ searched  build/dc/src/system/util.o                  .text.points_blend        
 searched  build/dc/src/collision/collision.o          .text.list_near_and_test_reach            0x63e0  0x1b8
 searched  build/dc/src/player/tails.o                 .text.tails_draw                          0x65c0  0x810
 searched  build/dc/sdk/ninja/njNearClippingLine.o     .text.njNearClippingLine                  0x6e00  0x220
-searched  build/dc/sdk/ninja/njGenerateFogTable3.o    .text.njGenerateFogTable3                 0x7040  0x1f4
+searched  build/dc/sdk/ninja/njGenerateFogTable3.o    .text.njGenerateFogTable3                 0x7040  0x204
 searched  build/dc/src/effect/particle.o              .text.particle_run                        0x7260  0x1b8
 searched  build/dc/src/collision/world.o              .text.world_land_list_visible             0x7440  0x1c0
 searched  build/dc/src/draw/model.o                   .text.draw_divide_light                   0x7620  0x30
