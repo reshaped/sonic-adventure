@@ -840,13 +840,15 @@ SH_ELF_PREFIX := $(call quoted,$(CURDIR)/tools/sh-elf.part)
 # sh_elf_map's path must open it, where a symlink led to the checkout too. No
 # make that COMMAND runs inherits this make's flags, its jobserver among them,
 # and no configure a CFLAGS_FOR_TARGET, which would compile libgcc.a under
-# flags the receipt doesn't name.
+# flags the receipt doesn't name. Binutils takes REGION for a linker
+# script's memory region. A game region there leaves a bare jp, us or eu
+# after output sections, which ld rejects even for a link with no inputs.
 # SH_ELF_MAKE and SH_ELF_INSTALL run this make's own executable, $(MAKE). The
 # first builds a package with this make's -j, if it has one, and the second
 # installs it with one job. MAKEINFO=true keeps each from writing a manual,
 # which would need makeinfo
 sh_elf = (mkdir -p build/toolchain/$1.build && cd -P build/toolchain/$1.build && \
-	unset MAKEFLAGS MFLAGS MAKELEVEL CFLAGS_FOR_TARGET && $2) >> build/toolchain/$1.log 2>&1 || \
+	unset MAKEFLAGS MFLAGS MAKELEVEL REGION CFLAGS_FOR_TARGET && $2) >> build/toolchain/$1.log 2>&1 || \
 	(echo 'build/toolchain/$1.log: $1 failed'; false)
 SH_ELF_MAKE = $(MAKE) $(filter -j%,$(MAKEFLAGS))
 SH_ELF_INSTALL = $(MAKE)
