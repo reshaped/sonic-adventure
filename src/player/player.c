@@ -37,6 +37,7 @@
 #if REGION > REGION_JAPAN
 #include "player/big.h"
 #endif
+#include "player/cone.h"
 #include "player/effects.h"
 #include "player/player.h"
 #include "player/target.h"
@@ -62,16 +63,8 @@
 #include "system/util.h"
 #include "system/vector.h"
 
-/* 61.875 degrees: the most a surface's normal can turn from a direction
- * and still face it. a normal facing the player's up marks the surface as
- * ground, though other tests can too. a wall whose normal faces the
- * player's motion, reversed, meets that motion head on */
-#define FACING_TURN 0x2c00
 #ifdef NONMATCHING
-/* faster: cos(FACING_TURN = 0x2c00) for dot-product angle threshold checks,
- * and a fused magnitude-squared + FSRRA unit-vector helper */
-#define FACING_TURN_COS 0.471396737F
-
+/* Skip the square root when testing a stationary player. */
 static inline Bool player_try_unit_vec(NJS_VECTOR *v)
 {
 #ifdef DREAMCAST
@@ -5106,29 +5099,16 @@ static Uint32 player_collide_world(struct task_work *work,
 #endif
         }
 #ifdef NONMATCHING
-#ifdef DREAMCAST
-        /* faster: compare dot(normal, hit.normal) against cos(FACING_TURN)
-         * instead of calling vector_angle (acosf) */
-        if (shz_vec3_dot(zam_load_vec3(&ball->normal),
-                         zam_load_vec3(&ball->hit.normal)) < FACING_TURN_COS) {
+        /* A step can replace the contact normal. Test the new pair
+         * before deciding whether the surface counts as ground. */
+        ang = 0;
+        if (!player_faces(&ball->normal, &ball->hit.normal)) {
             player_step_up(work, ball, entry);
-            ang = shz_vec3_dot(zam_load_vec3(&ball->normal),
-                               zam_load_vec3(&ball->hit.normal)) >=
-                          FACING_TURN_COS
-                      ? 0
-                      : FACING_TURN + 1;
-            mask |= 2;
-        } else {
-            ang = 0;
-        }
-#else
-        ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
-        if (ang > FACING_TURN) {
-            player_step_up(work, ball, entry);
-            ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+            if (!player_faces(&ball->normal, &ball->hit.normal)) {
+                ang = FACING_TURN + 1;
+            }
             mask |= 2;
         }
-#endif
 #else
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
         if (ang > FACING_TURN) {
@@ -5695,29 +5675,16 @@ static Uint32 player_collide_world(struct task_work *work,
             }
         }
 #ifdef NONMATCHING
-#ifdef DREAMCAST
-        /* faster: compare dot(normal, hit.normal) against cos(FACING_TURN)
-         * instead of calling vector_angle (acosf) */
-        if (shz_vec3_dot(zam_load_vec3(&ball->normal),
-                         zam_load_vec3(&ball->hit.normal)) < FACING_TURN_COS) {
+        /* A step can replace the contact normal. Test the new pair
+         * before deciding whether the surface counts as ground. */
+        ang = 0;
+        if (!player_faces(&ball->normal, &ball->hit.normal)) {
             player_step_up(work, ball, entry);
-            ang = shz_vec3_dot(zam_load_vec3(&ball->normal),
-                               zam_load_vec3(&ball->hit.normal)) >=
-                          FACING_TURN_COS
-                      ? 0
-                      : FACING_TURN + 1;
-            mask |= 2;
-        } else {
-            ang = 0;
-        }
-#else
-        ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
-        if (ang > FACING_TURN) {
-            player_step_up(work, ball, entry);
-            ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+            if (!player_faces(&ball->normal, &ball->hit.normal)) {
+                ang = FACING_TURN + 1;
+            }
             mask |= 2;
         }
-#endif
 #else
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
         if (ang > FACING_TURN) {
@@ -8627,32 +8594,15 @@ int player_collide_wall(struct task_work *work, struct task_motion *motion,
                 direction.y = -motion->speed.y;
                 direction.z = -motion->speed.z;
 #ifdef NONMATCHING
-#ifdef DREAMCAST
-                /* faster: fuse unit-vector check with dot vs cos(FACING_TURN)
-                 */
-                if (player_try_unit_vec(&direction)) {
-                    if (shz_vec3_dot(zam_load_vec3(&direction),
-                                     zam_load_vec3(&ball->hit.normal)) >=
-                        FACING_TURN_COS) {
-                        if (record->speed.x >= record->consts.crash_speed) {
-                            result = PLAYER_CRASHED;
-                        } else {
-                            result = 1;
-                        }
+                /* A stationary player has no direction to test. */
+                if (player_try_unit_vec(&direction) &&
+                    player_faces(&direction, &ball->hit.normal)) {
+                    if (record->speed.x >= record->consts.crash_speed) {
+                        result = PLAYER_CRASHED;
+                    } else {
+                        result = 1;
                     }
                 }
-#else
-                if (player_try_unit_vec(&direction)) {
-                    ang = vector_angle(&direction, &ball->hit.normal, NULL);
-                    if (ang <= FACING_TURN) {
-                        if (record->speed.x >= record->consts.crash_speed) {
-                            result = PLAYER_CRASHED;
-                        } else {
-                            result = 1;
-                        }
-                    }
-                }
-#endif
 #else
                 if (njScalor(&direction) != 0.0F) {
                     njUnitVector(&direction);

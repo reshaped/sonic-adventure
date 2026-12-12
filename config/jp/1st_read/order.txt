@@ -174,9 +174,9 @@ searched  build/dc/sdk/ninja/njCalcVector.o           .text.transform_by        
 searched  build/dc/src/player/tails.o                 .text.tails_bend_points                  0x16a00  0x1d8
 searched  build/dc/sdk/ninja/kmvertex_kamui_lib.o     .text.kmProcessVertexRenderState         0x16c00  0x6f4
 searched  build/dc/src/object/common.o                .text.model_draw                         0x17320  0xa0
-searched  build/dc/src/player/sonic.o                 .text.sonic_step                         0x173e0  0x289c
-searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ca0  0x398
-searched  build/dc/sdk/ninja/kmglobal_kamui_lib.o     .text.kmSetFogTable                      0x1a060  0x6c
+searched  build/dc/src/player/sonic.o                 .text.sonic_step                         0x173e0  0x28ec
+searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ce0  0x398
+searched  build/dc/sdk/ninja/kmglobal_kamui_lib.o     .text.kmSetFogTable                      0x1a080  0x6c
 searched  build/dc/src/system/present.o               .text.present_hold                       0x1a100  0x34
 searched  build/dc/src/player/tails.o                 .text.tails_sway_step                    0x1a160  0x2b8
 searched  build/dc/src/system/present.o               .text.keep_draw                          0x1a440  0x340
@@ -209,7 +209,7 @@ searched  build/dc/src/collision/collision.o          .text.collide_enemy_object
 searched  build/dc/src/system/util.o                  .text.tree_find_node                     0x1f8e0  0x70
 searched  build/dc/src/collision/polygon.o            .text_last.heights_visit                 0x1f980  0x58
 searched  build/dc/src/object/ring.o                  .text.ring_draw                          0x1fa00  0x138
-searched  build/dc/src/player/player.o                .text.player_collide_world               0x1fb60  0x1e3c
+searched  build/dc/src/player/player.o                .text.player_collide_world               0x1fb40  0x1e70
 searched  build/dc/src/collision/world.o              .text.world_list_near                    0x219c0  0x1ec
 searched  build/dc/src/draw/action_link.o             .text.action_link_transform              0x21be0  0x124
 searched  build/dc/src/camera/camera.o                .text.camera_push_out                    0x21d40  0x2b4
