@@ -258,11 +258,11 @@ DC_AICAFLOW_FLAGS := -DAFX_HOST_THREADS=0 -DAFX_NO_FILE_IO -Drealloc=afx_shinobi
 	splash/src splash/generated)
 # AICAFLOW_REPORT=1 has the sound's counts on kos-tool's console every few
 # seconds, under its GD resident (engine/dc/aicaflow/aicaflow_sound.c)
-DC_AICAFLOW_FLAGS += $(if $(AICAFLOW_REPORT),-DAICAFLOW_REPORT)
+DC_AICAFLOW_FLAGS += $(if $(filter-out 0,$(AICAFLOW_REPORT)),-DAICAFLOW_REPORT)
 # AICAFLOW_SFX_ONLY=1 keeps the streams, the music and the voices, at no
 # gain: they run as ever, so the game's timing is its own, and the effects
 # are heard alone (engine/dc/aicaflow/mw_afx.c)
-DC_AICAFLOW_FLAGS += $(if $(AICAFLOW_SFX_ONLY),-DAICAFLOW_SFX_ONLY)
+DC_AICAFLOW_FLAGS += $(if $(filter-out 0,$(AICAFLOW_SFX_ONLY)),-DAICAFLOW_SFX_ONLY)
 DC_AICAFLOW_DRIVER := build/dc/SONICADV/MASARU.DRV
 # what ADVERTISE, which holds AICAflow's splash, takes of the main
 # executable's AICAflow, for tools/spec.py's --imports
@@ -830,7 +830,7 @@ DC_CHECKED := $(filter-out $(DC_BODY_OBJ) $(DC_CONTENT_OBJ),$(DC_OBJ))
 DC_UNCHECKED := $(filter-out $(DC_CHECKED),$(DC_OBJ)) build/dc/census.ok build/dc/manifest.txt
 DC_LINKING := $(filter-out dc-check,$(DC_GOALS))
 ifneq ($(DC_GOALS),)
-$(shell mkdir -p $(sort $(dir $(if $(DC_LINKING),$(DC_OBJ),$(DC_CHECKED)))) build/dc/check)
+$(shell mkdir -p $(sort $(dir $(if $(DC_LINKING),$(DC_OBJ),$(DC_CHECKED)) $(DC_AICAFLOW_DRIVER))) build/dc/check)
 endif
 dc-check: build/dc/imports.ok build/dc/check.txt $(READS) $(if $(BODY_C),build/dc/offsets.ok)
 	@$(call status,census,$(call image_dir,1st_read)/census.txt)

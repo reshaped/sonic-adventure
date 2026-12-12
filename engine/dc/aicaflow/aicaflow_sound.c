@@ -46,6 +46,8 @@
 /* the program banks sound memory holds, by number: the game numbers them
  * from 0 to 8 */
 #define BANKS 16
+/* how long a bank's drop waits for AICAflow to let it go */
+#define BANK_WAIT_MS 100
 /* the oldest multi unit sd_multi_unit_download.c takes as it stands */
 #define MULTI_UNIT_VER 1
 /* the kind of a MIDI message, and the first of the system messages */
@@ -273,16 +275,26 @@ SDE_ERR afx_sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE transfer_mode)
 }
 
 /* program bank number leaves sound memory, with the effects attached to it.
- * a bank a flow still holds goes once that flow does */
+ * its flows hold it until AICAflow recycles their instances, those of
+ * voices that stopped a frame ago too: the next bank wants its room, so
+ * this waits for that, up to BANK_WAIT_MS, and past that the bank goes once
+ * the last flow does */
 static void bank_drop(Sint32 number)
 {
+    Uint32 began = (Uint32)afx_host_timer_ms_gettime64();
+
     afx_sfx_programs_detach(number);
-    if (banks[number] != AFX_ASSET_INVALID) {
-        if (afx_asset_free(banks[number]) != 0) {
-            (void)afx_asset_release(banks[number]);
-        }
-        banks[number] = AFX_ASSET_INVALID;
+    if (banks[number] == AFX_ASSET_INVALID) {
+        return;
     }
+    while (afx_asset_free(banks[number]) != 0) {
+        if ((Uint32)afx_host_timer_ms_gettime64() - began >= BANK_WAIT_MS) {
+            (void)afx_asset_release(banks[number]);
+            break;
+        }
+        afx_shinobi_poll();
+    }
+    banks[number] = AFX_ASSET_INVALID;
 }
 
 /* take size bytes at data as the bank of type and number, in place of the

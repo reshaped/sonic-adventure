@@ -40,9 +40,8 @@ void afx_sfx_init(void);
  * size or that finds no room here: then no program of number plays */
 int afx_sfx_programs_attach(int number, const void *data, uint32_t size,
                             afx_asset_t asset);
-/* stop the voices of program bank number and free its flows, so its asset
- * may go. it waits for AICAflow to give their channels back, up to a tenth
- * of a second */
+/* stop the voices of program bank number and release its flows, which go
+ * once AICAflow has recycled their instances: then the asset may go */
 void afx_sfx_programs_detach(int number);
 /* keep a copy of sequence bank number, in place of the one there was. it
  * returns 0, or -1 for one that isn't a sequence bank or finds no room */

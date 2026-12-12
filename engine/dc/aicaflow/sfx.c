@@ -16,7 +16,6 @@
  * are as manatools reads them (github.com/dakrk/manatools,
  * src/manatools/mpb.cpp), and the sequences' events and their time as
  * AICAforge's afx_mlt does (src/afx_mlt_c.c) */
-#include <engine/dc/aicaflow/aicaflow_shinobi.h>
 #include <engine/dc/aicaflow/aicaflow_sound.h>
 #include <engine/dc/aicaflow/sfx.h>
 
@@ -160,8 +159,6 @@
 #define RELEASE_MOST_MS 8000
 /* how long a voice may wait for AICAflow to take its start */
 #define START_WAIT_MS 100
-/* how long a detach waits for AICAflow to give its voices' channels back */
-#define DETACH_WAIT_MS 100
 /* the identity of a bank AICAflow holds for the effects, with its asset */
 #define BANK_ID 0x58464653
 
@@ -828,9 +825,9 @@ void afx_sfx_midi(int port, uint8_t status, uint8_t first, uint8_t second,
     }
 }
 
-/* the port's sequence ends where it is, its voices are released, and no
- * pedal of its channels holds a note */
-static void port_quiet(int port)
+/* the port's sequence ends where it is, and no pedal of its channels holds
+ * a note past its gate */
+static void port_end(int port)
 {
     int i;
 
@@ -838,6 +835,12 @@ static void port_quiet(int port)
     for (i = 0; i < SFX_CHANNELS; i++) {
         channels[port][i].sustain = 0;
     }
+}
+
+/* port_end, and the port's voices are released */
+static void port_quiet(int port)
+{
+    port_end(port);
     voices_release(port, -1, -1);
 }
 
@@ -1178,9 +1181,7 @@ static void programs_free(struct programs *programs)
             continue;
         }
         /* a flow an instance still holds goes once AICAflow recycles it */
-        if (afx_asset_free(split->flow) != 0) {
-            (void)afx_asset_release(split->flow);
-        }
+        (void)afx_asset_release(split->flow);
         flow_count--;
     }
     free(programs->layers);
@@ -1320,44 +1321,16 @@ int afx_sfx_programs_attach(int number, const void *data, uint32_t size,
 
 void afx_sfx_programs_detach(int number)
 {
-    struct programs *programs;
-    afx_instance_t stopped[VOICES];
-    int count = 0;
-    uint32_t began;
+    struct programs *programs = programs_find(number);
     uint32_t i;
 
-    programs = programs_find(number);
     if (programs == NULL) {
         return;
     }
     for (i = 0; i < VOICES; i++) {
-        struct voice *voice = &voices[i];
-
-        if (voice->state != VOICE_FREE && voice->programs == programs) {
-            if (voice->instance != 0) {
-                stopped[count++] = voice->instance;
-            }
-            voice_stop(voice);
+        if (voices[i].state != VOICE_FREE && voices[i].programs == programs) {
+            voice_stop(&voices[i]);
         }
-    }
-    /* AICAflow keeps a flow while an instance of it lives */
-    began = now_ms();
-    for (;;) {
-        int alive = 0;
-        int k;
-
-        for (k = 0; k < count; k++) {
-            afx_instance_status_t status;
-
-            if (afx_instance_status(stopped[k], &status) !=
-                -AFX_STALE_GENERATION) {
-                alive++;
-            }
-        }
-        if (alive == 0 || passed(now_ms(), began + DETACH_WAIT_MS)) {
-            break;
-        }
-        afx_shinobi_poll();
     }
     programs_free(programs);
 }
@@ -1372,10 +1345,11 @@ int afx_sfx_sequences_attach(int number, const void *data, uint32_t size)
     }
     sequences = &sequence_banks[number];
     if (sequences->data != NULL) {
-        /* the ports that play from it end: their notes sound on */
+        /* the ports that play from it end: their notes sound to their
+         * gates */
         for (i = 0; i < SFX_PORTS; i++) {
             if (players[i].bank == number) {
-                players[i].playing = 0;
+                port_end(i);
             }
         }
         free(sequences->data);
