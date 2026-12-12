@@ -270,6 +270,20 @@ def original(gdi=REBUILDING, files=None, written=None):
 
 
 class Built(unittest.TestCase):
+    def test_rebuild_borrows_descriptors_only_up_to_the_hard_limit(self):
+        limit = disc.resource.RLIMIT_NOFILE
+        unlimited = disc.resource.RLIM_INFINITY
+        for soft, hard, wanted in ((256, unlimited, 461), (256, 300, 300), (512, unlimited, None),
+                                   (unlimited, unlimited, None), (256, 256, None)):
+            with self.subTest(soft=soft, hard=hard):
+                with mock.patch.object(disc.resource, 'getrlimit', return_value=(soft, hard)), \
+                        mock.patch.object(disc.resource, 'setrlimit') as change, \
+                        mock.patch.object(disc, 'gdi', side_effect=KeyboardInterrupt), \
+                        self.assertRaises(KeyboardInterrupt):
+                    disc.rebuild('game.gdi', 'disc.partial', [], 258)
+                expected = [] if wanted is None else [mock.call(limit, (wanted, hard)), mock.call(limit, (soft, hard))]
+                self.assertEqual(change.call_args_list, expected)
+
     def test_writes_the_disc_with_the_manifest_s_hash_in_disc_txt(self):
         files = original()
         with tree(files) as root:

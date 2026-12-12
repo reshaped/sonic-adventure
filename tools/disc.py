@@ -91,6 +91,7 @@ import argparse
 import hashlib
 import os
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -319,6 +320,24 @@ def gdi(*argv):
     return done.stdout
 
 
+def rebuild(original, partial, edits, count):
+    """Give gdi room to keep all count replacement files open through verification."""
+    # The JP disc has 258 replacements. macOS can start the build with a soft limit of 256. At verification
+    # gdi also holds both images (up to 99 tracks and one descriptor each) and the standard streams.
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = count + 2 * (99 + 1) + 3
+    if hard != resource.RLIM_INFINITY:
+        wanted = min(wanted, hard)
+    raise_limit = soft != resource.RLIM_INFINITY and soft < wanted
+    if raise_limit:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+    try:
+        gdi('rebuild', original, partial, *edits)
+    finally:
+        if raise_limit:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+
+
 def removed(path):
     """Remove the directory at path and all it holds, where it exists. One
     it can't remove fails, naming the first file it can't remove."""
@@ -432,7 +451,7 @@ def build(original, manifest, out):
     edits = [field for path, source in sources.items() for field in ('--replace', path, source)]
     edits += [field for path, start in placed.items() for field in ('--place', path, start)]
     try:
-        gdi('rebuild', original, partial, *edits)
+        rebuild(original, partial, edits, len(sources))
         disc = partial / Path(original).name
         problems = check_rebuilt(disc, partial / 'check', on_disc, sources, placed, found.hashes)
         if problems:
