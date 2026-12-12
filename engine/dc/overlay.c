@@ -13,6 +13,9 @@
 #include "engine/dc/crash.h"
 #include "engine/dc/dreamcast.h"
 #include "engine/dc/overlay.h"
+#ifdef OWNER_PICTURES
+#include "engine/dc/owner.h"
+#endif
 #include "sdk/ninja/njkamui.h"
 #include "rules.h"
 #include "sa1/text.h"
@@ -458,6 +461,11 @@ static void zone_end(int zone)
 
 void overlay_mark(enum overlay_mark mark)
 {
+#ifdef OWNER_PICTURES
+    if (mark == MARK_STEP0_END || mark == MARK_LATER_END) {
+        owner_note_step(frame_step);
+    }
+#endif
     if (!counting) {
         return;
     }
@@ -922,6 +930,11 @@ void overlay_end(Uint32 wait, Uint32 busy, int late)
      * second can hold hundreds of them, each past a budget of 0 */
     if (frame_interval != 0) {
         shown = present_shown(late);
+#ifdef OWNER_PICTURES
+        _Static_assert((int)SHOWNS == PICTURE_RESULTS && SHOWN_BOTH == 1,
+                       "the recorder counts one bucket per presenter result");
+        owner_note_result(((Uint32)late << 8) | shown, shown >= HELD_LATE);
+#endif
         if (readout >= READOUT_PERF) {
             figured = present_figures(&frame);
             page_out = figured ? frame.out : STORES;

@@ -289,6 +289,10 @@ void (*_nj_rotate_func_)(NJS_MATRIX *m, Angle angx, Angle angy, Angle angz);
 #else
 /* the March 1999 Ninja has no _nj_rotate_func_: its motion links rotate by
  * njRotateEx and _nj_rotate_func_flag_ */
+#ifdef NONMATCHING
+/* The game's action links still share one rotation across both slots. */
+void (*_nj_rotate_func_)(NJS_MATRIX *m, Angle angx, Angle angy, Angle angz);
+#endif
 #endif
 void (*_nj_int_f_func_)(Float *values, Float *out, Float rate);
 void (*_nj_int_a_func_)(Angle *values, Angle *out, Float rate);

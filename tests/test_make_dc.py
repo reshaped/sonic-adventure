@@ -501,7 +501,7 @@ class Downloads(unittest.TestCase):
         # sees one, and the receipt is as without them
         with self.toolchain() as (root, path):
             with open(root / 'bin/configure', 'a') as file:
-                file.write(f'echo "env ${{CFLAGS_FOR_TARGET-none}} ${{CPATH-none}} ${{C_INCLUDE_PATH-none}}" '
+                file.write(f'echo "env ${{REGION-none}} ${{CFLAGS_FOR_TARGET-none}} ${{CPATH-none}} ${{C_INCLUDE_PATH-none}}" '
                            f'>> {root / "ran.log"}\n')
             expected = receipt(root)
             with unittest.mock.patch.dict(os.environ, {'CFLAGS_FOR_TARGET': '-O0', 'CPATH': str(root / 'bin'),
@@ -510,7 +510,7 @@ class Downloads(unittest.TestCase):
                 status, output = make(root, 'tools/sh-elf/bin/sh-elf-gcc', path=path)
             self.assertEqual(status, 0, output)
             seen = [line for line in (root / 'ran.log').read_text().splitlines() if line.startswith('env ')]
-        self.assertEqual(seen, ['env none none none'] * 2)
+        self.assertEqual(seen, ['env none none none none'] * 2)
 
     def test_builds_the_toolchain_with_the_jobs_make_takes(self):
         # make() passes -j1 before the test's -j. Each make of the toolchain is this make's own executable, MAKE, and
@@ -1407,7 +1407,7 @@ class Gcc(unittest.TestCase):
         # writes them. make dc-check links nothing
         with stood_in() as root:
             for goals in (('dc-order', 'dc'), ('dc', 'dc-order'), ('dc-order', 'dc-disc'),
-                          ('dc-order', 'build/dc/manifest.txt')):
+                          ('dc-order', 'dc-pictures'), ('dc-order', 'build/dc/manifest.txt')):
                 with self.subTest(goals=goals):
                     status, output = make(root, '-n', *goals, 'SH_ELF=sh-elf')
                     self.assertNotEqual(status, 0, output)
@@ -2599,6 +2599,34 @@ class LinkTime(unittest.TestCase):
 
 
 class Check(unittest.TestCase):
+    def test_dc_stubs_compiles_body_sources_without_changing_the_sums(self):
+        with self.checked() as root:
+            sums = root / 'build/dc/check.txt'
+            before = sums.read_bytes()
+            status, output = make(root, 'dc-stubs', 'SH_ELF=sh-elf', 'CC=bin/cc')
+            self.assertEqual(status, 0, output)
+            self.assertIn('gcc    modules/mod/a.c', output)
+            command = (root / 'build/dc/modules/mod/a.o.cmd').read_text()
+            self.assertIn('-Ibuild/stub/modules', command)
+            self.assertNotIn('-Ibuild/gen/modules', command)
+            self.assertEqual(sums.read_bytes(), before)
+            self.assertFalse((root / 'build/gen/mod/content.c').exists())
+            self.assertEqual(make(root, 'dc-stubs', 'SH_ELF=sh-elf', 'CC=bin/cc'), (0, CENSUS_LINE))
+            status, output = make(root, 'dc-stubs', 'dc', 'SH_ELF=sh-elf', 'CC=bin/cc')
+            self.assertNotEqual(status, 0)
+            self.assertIn('make dc-stubs takes no other goal', output)
+
+    def test_the_disc_build_replaces_an_object_compiled_with_stubs(self):
+        with stood_in({**CHECK_NEEDS, **PARTLY_CHECKED}) as root:
+            status, output = make(root, 'dc-stubs', 'SH_ELF=sh-elf', 'CC=bin/cc')
+            self.assertEqual(status, 0, output)
+            settle(root)
+            target = 'build/dc/modules/mod/a.o'
+            status, output = make(root, '-n', target, 'SH_ELF=sh-elf', 'CC=bin/cc')
+            self.assertEqual(status, 0, output)
+            self.assertIn('-Ibuild/gen/modules', compiles(output)[target])
+            self.assertNotIn('-Ibuild/stub/modules', compiles(output)[target])
+
     def test_builds_and_sums_what_make_dc_builds_with_neither_the_disc_nor_shc_on_any_host(self):
         # orig/ is empty, and the tree holds no wibo, no release of SHC and no stamp of either. make dc-check compiles
         # or assembles each of make dc's objects but a.c's and mod's content, and archives SH4ZAM's. build/prskit

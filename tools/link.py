@@ -14,7 +14,9 @@ environment, which the Makefile exports, name wibo and R32's directory, by
 default tools/wibo-i686 and tools/shc-v5.0r32.
 
 The link defines each name the object takes from outside at the address the
-image's tables give it (Config.symbols). A generated source's .syms file may
+image's tables give it (Config.symbols). An overlay's disc.txt gives the
+addresses of resident imports frozen in its disc copy, where those differ
+from the resident image the disc ships. A generated source's .syms file may
 add names or repeat bindings, but cannot change an existing name's address.
 An address inside the source's ranges is the source's to define. A name the
 object takes from outside binds there only as a second name that
@@ -209,12 +211,12 @@ def section(source, name):
 
 
 def symbols(config, *syms):
-    """The image's (address, name) pairs, as config.symbols() gives them,
-    then the pairs the .syms files of syms add, file by file. A .syms pair
+    """The image's (address, name) pairs, as config.disc_symbols() gives
+    them, then the pairs the .syms files of syms add, file by file. A .syms pair
     adds its name where no earlier pair gives it, and a repeat of an earlier
     pair adds nothing. A .syms pair that gives an earlier pair's name another
     address fails."""
-    names = config.symbols()
+    names = config.disc_symbols()
     known = {name: address for address, name in names}
     for path in syms:
         for address, name in named(path):

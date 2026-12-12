@@ -19,6 +19,10 @@ void sonic_step(struct task *task);
  * TASK_MOTION, and the rider's player number in its vars */
 void sonic_board_start(struct task *task);
 #if REGION > REGION_JAPAN
+/* Restart the light attack and return its target. The eyes camera
+ * follows the same target as Sonic. */
+struct task_work *sonic_restart_attack(struct task_work *work,
+                                       struct player *record);
 /* uncurl a player that is curled up: it walks, in Sonic's uncurling
  * action. nothing calls it */
 void sonic_uncurl(struct task_work *work, struct player *record);

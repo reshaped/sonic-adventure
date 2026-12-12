@@ -13,6 +13,9 @@
 #include "stg01/bridge.h"
 #include "stg01/orca_control.h"
 #include "stg01/sea.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -427,6 +430,13 @@ static void beach_bridge_draw(struct task *task)
     int i;
 
     texture_set_stage();
+#ifdef NONMATCHING
+    /* The editor draws all 25 planks and their joints here. Keep the
+     * stage texture even when draw_tree would skip every part. */
+    if (!FRAME_DRAWS() || event_skipping) {
+        return;
+    }
+#endif
     njPushMatrix(NULL);
     njTranslateV(NULL, &work->pos);
     TURN_VIA(njRotateY, work->ang.y, ang);
@@ -509,6 +519,12 @@ static void beach_bridge_end_draw(struct task *task)
     Angle ang;
 
     texture_set_stage();
+#ifdef NONMATCHING
+    /* Even a hidden end binds the texture before testing its mode. */
+    if (!FRAME_DRAWS() || event_skipping) {
+        return;
+    }
+#endif
     if (work->submode == PIECE_SHOWN) {
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
@@ -592,6 +608,12 @@ static void beach_bridge_plank_draw(struct task *task)
 
     if (work->submode == PIECE_SHOWN) {
         texture_set_stage();
+#ifdef NONMATCHING
+        /* A hidden plank never binds the texture. A held step still does. */
+        if (!FRAME_DRAWS() || event_skipping) {
+            return;
+        }
+#endif
         njPushMatrix(NULL);
         njTranslateV(NULL, &work->pos);
         TURN_VIA(njRotateZ, work->ang.z, ang);

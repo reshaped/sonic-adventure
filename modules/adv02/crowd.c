@@ -397,7 +397,23 @@ void mystic_ruins_messages_load(void)
 #endif
     if (loader_read_file(message_file, &field_messages) != -1) {
         script_set_lines_table(field_messages.table);
+#ifdef NONMATCHING
+        /* Both western discs name mr_mes_k_g.bin but omit the file. Try
+         * it first for installations with a translation. Knuckles' English
+         * lines have the same eleven people in the same order. */
+#if REGION > REGION_JAPAN
+    } else if (message_file == message_files[TEXT_GERMAN][CHARACTER_KNUCKLES] &&
+               loader_read_file(message_files[TEXT_ENGLISH][CHARACTER_KNUCKLES],
+                                &field_messages) != -1) {
+        script_set_lines_table(field_messages.table);
+#endif
+#endif
     } else {
+#ifdef NONMATCHING
+        /* Walkers add this count to their rows even after a failed read. */
+        field_messages.people = 0;
+        field_messages.table = NULL;
+#endif
         script_set_lines_table(NULL);
     }
 #if REGION <= REGION_JAPAN

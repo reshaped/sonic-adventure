@@ -992,6 +992,3 @@
 0x0cb8632a  event_bird_create
 0x0cb8635a  event_family_bird_a_create
 0x0cb8638a  event_family_bird_b_create
-#
-# retarget: names another image defines, pinned where this image's own bytes bind them
-0x0cbabc10  ev001a_eggmobile_action_5  # retarget: this image binds it here; 1ST_READ.BIN's row in the tree gives nothing

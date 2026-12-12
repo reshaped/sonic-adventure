@@ -118,6 +118,21 @@ extern struct color_vertex vtx4[4];
 extern NJS_ARGB _njm_col[3][2];
 extern NJS_ARGB _njm_col2[2];
 
+#ifdef NONMATCHING
+/* The US and EU clippers assign and read the previous vertex in the
+ * same expression. Take both endpoints before interpolating either UV. */
+static inline void clip_uv(struct clip_vertex *out,
+                           const struct model_vertex *from,
+                           const struct model_vertex *to, Float t)
+{
+    const Float *a = from->payload.tex.uv;
+    const Float *b = to->payload.tex.uv;
+
+    out->u = a[0] + (b[0] - a[0]) * t;
+    out->v = a[1] + (b[1] - a[1]) * t;
+}
+#endif
+
 /* call _njCalcModel and return its result, with the caller's R8 saved before
  * and restored after. model->nbPoint must not exceed _nj_vertex_num_ */
 Sint32 njCalcModel(NJS_MODEL *model);
@@ -2129,6 +2144,10 @@ static void model_clip_smooth_tex_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#ifdef NONMATCHING
+            clip_uv(&vtx2[output_count], vertices[previous], vertices[corner],
+                    edge_t);
+#else
 #if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
@@ -2156,6 +2175,7 @@ static void model_clip_smooth_tex_triangle(struct model_vertex *v0,
                   v_from->payload.tex.uv[1]) *
                  edge_t);
             /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
 #endif
             vtx2[output_count].lit.diffuse.a =
                 _njm_col[previous][0].a +
@@ -2281,6 +2301,10 @@ static void model_clip_smooth_env_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#ifdef NONMATCHING
+            clip_uv(&vtx2[output_count], vertices[previous], vertices[corner],
+                    edge_t);
+#else
 #if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
@@ -2308,6 +2332,7 @@ static void model_clip_smooth_env_triangle(struct model_vertex *v0,
                   v_from->payload.tex.uv[1]) *
                  edge_t);
             /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
 #endif
             vtx2[output_count].lit.diffuse.a =
                 _njm_col[previous][0].a +
@@ -2413,6 +2438,10 @@ static void model_clip_unlit_tex_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#ifdef NONMATCHING
+            clip_uv(&vtx2[output_count], vertices[previous], vertices[corner],
+                    edge_t);
+#else
 #if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
@@ -2440,6 +2469,7 @@ static void model_clip_unlit_tex_triangle(struct model_vertex *v0,
                   v_from->payload.tex.uv[1]) *
                  edge_t);
             /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
 #endif
             vtx2[output_count].color = diffuse_argb;
             output_count++;
@@ -2532,6 +2562,10 @@ static void model_clip_unlit_env_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#ifdef NONMATCHING
+            clip_uv(&vtx2[output_count], vertices[previous], vertices[corner],
+                    edge_t);
+#else
 #if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
@@ -2554,6 +2588,7 @@ static void model_clip_unlit_env_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      v_from->payload.tex.uv[1]) *
                                     edge_t);
+#endif
 #endif
             vtx2[output_count].color = diffuse_argb;
             output_count++;
@@ -9465,6 +9500,10 @@ static void model_clip_constant_tex_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#ifdef NONMATCHING
+            clip_uv(&vtx2[output_count], vertices[previous], vertices[corner],
+                    edge_t);
+#else
 #if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
@@ -9492,6 +9531,7 @@ static void model_clip_constant_tex_triangle(struct model_vertex *v0,
                   v_from->payload.tex.uv[1]) *
                  edge_t);
             /* NOLINTEND(clang-diagnostic-unsequenced) */
+#endif
 #endif
             vtx2[output_count].color = packed_colors[0];
             vtx2[output_count].offset = packed_colors[1];
@@ -9585,6 +9625,10 @@ static void model_clip_constant_env_triangle(struct model_vertex *v0,
             vtx2[output_count].sy =
                 (near_reciprocal * projection_y * view_y) + _nj_screen_.cy;
             vtx2[output_count].oow = near_reciprocal;
+#ifdef NONMATCHING
+            clip_uv(&vtx2[output_count], vertices[previous], vertices[corner],
+                    edge_t);
+#else
 #if REGION <= REGION_JAPAN
             vtx2[output_count].u = vertices[previous]->payload.tex.uv[0] +
                                    ((vertices[corner]->payload.tex.uv[0] -
@@ -9607,6 +9651,7 @@ static void model_clip_constant_env_triangle(struct model_vertex *v0,
                                    ((vertices[corner]->payload.tex.uv[1] -
                                      v_from->payload.tex.uv[1]) *
                                     edge_t);
+#endif
 #endif
             vtx2[output_count].color = packed_colors[0];
             vtx2[output_count].offset = packed_colors[1];

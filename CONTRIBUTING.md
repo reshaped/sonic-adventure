@@ -29,6 +29,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | `make review` | Tag checks and a list of the `@asm open` tags ([Assembly evidence](TAGS.md#assembly-evidence)). |
 | `make dc` | Compiles the GCC Dreamcast port with warnings as errors, checks the disc-derived content, imports and memory limits, and links every image anew ([Build model](PORTS.md#build-model)). |
 | `make dc-disc` | Builds a disc from the port's link, checks replaced files against the manifest and preserves the other files' placements ([Memory contract and disc](PORTS.md#memory-contract-and-disc)). |
+| `make dc-stubs` | Runs `dc-check` and compiles the sources that read disc data with placeholder initializers. Run it alone. Its extra objects stay out of the sums. The next disc build recompiles them with the actual data. |
 | `make dc-check` | Without the disc, builds the port's disc-independent objects and supporting tools. It writes hashes to `build/dc/check.txt` for those objects, `libsh4zam.a`, `libdivide.a`, the toolchain's `libgcc.a` and prskit's compressed output for two files. It also checks import uses, the disc-free part of the census and that each source with initializers from the disc has a readable offset table. Compare the sums across hosts at the same commit, checkout path and `SH_ELF` ([Build model](PORTS.md#build-model)). |
 | `make pc` | Builds the PC game, `play`, from the disc; it doesn't run it ([Native game](ENGINE.md#native-game)). |
 | `make native` | Runs `play` headless for 600 vsyncs with Emerald Coast's first act as the target, and checks that missing startup symbols are rejected ([Starting the game](ENGINE.md#starting-the-game)). |
@@ -55,7 +56,7 @@ What passing doesn't show:
 - **`make dc-check` is not `make dc`.** It doesn't link any images or check disc-derived content. Its sums aren't reference hashes. A match across hosts means the covered files agree: the objects, the archives (including the toolchain's `libgcc.a`) and prskit's compressed output for two files. The sums don't cover prskit or shckit themselves. Only the matching build verifies offset tables against stub builds.
 - **The gates don't show how either port plays.** `make dc` and `make accept` don't boot the Dreamcast disc; `make native` runs without pictures, sound or a pad. Test the disc on a console, and the PC game with `make play`. `make accept` also doesn't run `make relink` or `make shift`.
 
-CI runs `make test`, `make check` and `make lint`, and builds gdi and prskit. It has no disc, so it doesn't run `make dc`. `make check` and `make lint` run for JP, US and EU ([Regions](TOOLCHAIN.md#regions)). A second job runs `make dc-check`, `make test` and `make engine-test` with the Dreamcast toolchain and SH4ZAM, for the checks and tests that need them.
+CI runs `make test`, `make check` and `make lint`, and builds gdi and prskit. It has no disc, so it doesn't run `make dc`. `make check` and `make lint` run for JP, US and EU ([Regions](TOOLCHAIN.md#regions)). The GCC jobs run `make dc-stubs` for all three regions. The JP job also runs `make test` and `make engine-test` with the Dreamcast toolchain and SH4ZAM.
 
 ## One source, end to end
 

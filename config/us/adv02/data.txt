@@ -3414,7 +3414,11 @@
 0x0c9dac78  model
 0x0c9daca0  object
 0x0c9dacd4  material[1]
-0x0c9dace8  mixed[582]  # retarget: stand-in, replaces Japan items that changed
+0x0c9dace8  strips[171]
+0x0c9dae40  meshset[1]
+0x0c9dae58  points[80]
+0x0c9db218  normals[80]
+0x0c9db5d8  model
 0x0c9db600  object
 0x0c9db634  material[1]
 0x0c9db648  strips[23]

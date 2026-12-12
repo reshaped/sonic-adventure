@@ -1030,8 +1030,8 @@
 0x8c1b9298  normals[72]
 0x8c1b95f8  model
 0x8c1b9620  object[1]
-0x8c1bb4e8  words[2]
-0x8c1bb4f0  mixed[404]  # retarget: stand-in, replaces Japan items that changed
+0x8c1bb4e8  words[1]
+0x8c1bb4ec  path_point[81]
 0x8c1bbb40  path
 0x8c1bbb50  path_point[79]
 0x8c1bc17c  path

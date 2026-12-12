@@ -7,9 +7,6 @@
 #include "draw/pose.h"
 #include "player/player.h"
 #include "player/weld.h"
-#ifdef NONMATCHING
-#include "system/util.h"
-#endif
 
 #ifdef NONMATCHING
 /* faster: align weld matrices to 8 bytes for shz_xmtrx_apply_4x4 pair loads */
@@ -84,19 +81,21 @@ void player_weld(int player, NJS_OBJECT *object, NJS_MOTION *motion,
     switch (anim->weld_mode) {
     case PLAYER_WELDING:
         pose_action(&_unit_matrix_, &action, frame, anim->actions->nodes, NULL);
+#ifdef NONMATCHING
+        /* An event can pose the player before the next gameplay step. */
+        player_bind_welds((Uint8)player, weld);
+#endif
         for (; weld->base != NULL; weld++) {
             if (weld->base == object) {
 #ifdef NONMATCHING
-                /* resolve or skip absent nodes (0xff) before indexing into
-                 * pose_matrices */
-                if (weld->node_a == 0xff) {
-                    weld->node_a = tree_node_index(weld->base, weld->object_a);
-                    if (weld->node_a == 0xff) {
-                        continue;
-                    }
+                /* Only read a matrix the current motion supplied. */
+                if (weld->kind == WELD_OFF || weld->node_a == 0xff ||
+                    !pose_get_matrix(weld->node_a, &weld_matrix_a)) {
+                    continue;
                 }
-#endif
+#else
                 pose_get_matrix(weld->node_a, &weld_matrix_a);
+#endif
 #ifdef NONMATCHING
                 /* handle marker welds before the two-object path so origin,
                  * axis and the matrix push/pop stay paired, and only invert
@@ -142,16 +141,12 @@ void player_weld(int player, NJS_OBJECT *object, NJS_MOTION *motion,
                     }
                     njPopMatrix(1);
                 } else if (weld->object_b != NULL) {
-                    if (weld->node_b == 0xff) {
-                        weld->node_b =
-                            tree_node_index(weld->base, weld->object_b);
-                        if (weld->node_b == 0xff) {
-                            continue;
-                        }
+                    if (weld->node_b == 0xff ||
+                        !pose_get_matrix(weld->node_b, &weld_matrix_b)) {
+                        continue;
                     }
                     points_a = weld->object_a->model->points;
                     normals_a = weld->object_a->model->normals;
-                    pose_get_matrix(weld->node_b, &weld_matrix_b);
                     points_b = weld->object_b->model->points;
                     normals_b = weld->object_b->model->normals;
                     switch (weld->kind) {
@@ -473,7 +468,12 @@ void player_weld(int player, NJS_OBJECT *object, NJS_MOTION *motion,
     case PLAYER_WELD_MAKE:
     case PLAYER_WELD_FREE:
     default:
+#ifdef NONMATCHING
+        /* An event has no seams to pose before setup or after release. */
+        return;
+#else
         while (1) {
         }
+#endif
     }
 }

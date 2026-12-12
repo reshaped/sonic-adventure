@@ -200,6 +200,10 @@ static void emblem_view_draw_page(struct emblem_view *work)
     item = items;
     numbers = colors = items;
     (void)item->stage;
+#ifdef NONMATCHING
+    /* Relative offsets accumulate from the last absolute placement. */
+    place_x = place_y = 0.0F;
+#endif
     for (; i < count; i++) {
         if (items[i].flags & ITEM_RELATIVE) {
             place_x += items[i].x;

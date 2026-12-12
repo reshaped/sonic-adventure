@@ -33,7 +33,7 @@ endif
 UNFETCHED  := $(filter-out $(if $(SH4ZAM),$(shell sha256sum $(SH4ZAM) 2> /dev/null | \
 	awk 'NR == FNR { line[$$1 " " $$2]; next } ($$1 " " $$2) in line { print $$2 }' tools/SHA256SUMS -)),$(SH4ZAM))
 DOWNLOADS  += $(filter-out $(wildcard $(PINNED_GCC) $(filter-out $(UNFETCHED),$(SH4ZAM))), \
-	$(if $(filter dc dc-disc dc-check dc-order,$(MAKECMDGOALS)),$(PINNED_GCC) $(SH4ZAM)))
+	$(if $(filter dc dc-disc dc-pictures dc-check dc-stubs dc-order,$(MAKECMDGOALS)),$(PINNED_GCC) $(SH4ZAM)))
 # The toolchain's sources unpack with tar, one that gzip compressed and four
 # that xz did, and build with c++. Where the driver is a download, UNPACKED
 # has the host checked for tar, and for gzip where tar runs it, and the check
@@ -41,7 +41,7 @@ DOWNLOADS  += $(filter-out $(wildcard $(PINNED_GCC) $(filter-out $(UNFETCHED),$(
 # each image's content with cmp, and make dc-check builds no content
 UNPACKED   += %/sh-elf-gcc
 $(call check_host,$(if $(filter %/sh-elf-gcc,$(DOWNLOADS)),$(call unpacker,liblzma,xz) c++) \
-	$(if $(filter dc dc-disc dc-order,$(MAKECMDGOALS)),cmp))
+	$(if $(filter dc dc-disc dc-pictures dc-order,$(MAKECMDGOALS)),cmp))
 
 # make reads config/gcc.mk, GCC's flags, and config/dreamcast.mk, the
 # port's composition, for DC_GOALS alone, so a fault in either stops only a
@@ -648,7 +648,7 @@ dc-order: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB)
 
 # make dc-disc builds its disc from the one .gdi in orig/, the Makefile's
 # GDI_IMAGE, and its tracks
-ifneq ($(filter dc-disc,$(MAKECMDGOALS)),)
+ifneq ($(filter dc-disc dc-pictures,$(MAKECMDGOALS)),)
 ifneq ($(FOUND),1)
 $(error dc-disc needs the disc's .gdi and its tracks in orig/, and orig/ holds $(FOUND) .gdi files)
 endif
@@ -728,7 +728,28 @@ build/dc/imports.ok: $(C_FILES) $(foreach p,$(DC_PAIRS),$(lastword $(subst :, ,$
 # its SHC object does. The Makefile's rule writes them from the disc by the
 # source's table of offsets and its reads, so they need no SHC
 DC_BODY_OBJ := $(BODY_C:%.c=build/dc/%.o)
+# CI can compile these sources against the matching build's placeholder
+# initializers too. Only dc-stubs uses these paths. Each command
+# records the include path, so the next disc build recompiles the source
+# against build/gen even when the disc files are older than its stub.
+ifneq ($(filter dc-stubs,$(DC_GOALS)),)
+# The port appends elements to two arrays. Their includes must end
+# with a complete element and a comma. Keep the matching stubs intact.
+DC_APPEND := build/dc/check/events
+$(call record,$(DC_APPEND)/ev0003/script/ev0003_flight.inc,{0}$(comma))
+$(call record,$(DC_APPEND)/shared/orbs/event_orbs_glow_normals.inc,{0}$(comma))
+$(DC_BODY_OBJ): private GAME_INC := $(DC_APPEND),$(STUB_INC)
+$(DC_BODY_OBJ): private SDK_INC := $(SDK_STUB_INC)
+$(DC_BODY_OBJ): private GD_INC := $(GD_STUB_INC)
+DC_SDK_SPLIT := $(filter $(MOVIE_SDK) $(SDK_ASMCODE_C),$(ASMCODE))
+$(filter $(DC_BODY_OBJ),$(DC_SDK_SPLIT:%.c=build/dc/%.o)): private ASMCODE_INC := $(SDK_STUB_INC)
+$(DC_BODY_OBJ): | stub-includes
+DC_STUB_OBJ := $(DC_BODY_OBJ)
+$(shell mkdir -p build/dc/check $(sort $(dir $(DC_STUB_OBJ))))
+dc-stubs: dc-check $(DC_STUB_OBJ)
+else
 $(DC_BODY_OBJ): build/dc/%.o: build/gen/%/bodies.txt
+endif
 
 # make dc-check builds make dc's objects that need no disc, so a host with
 # none builds them, and sums them, so two hosts can compare what they built.
@@ -748,11 +769,11 @@ $(DC_BODY_OBJ): build/dc/%.o: build/gen/%/bodies.txt
 DC_CHECKED := $(filter-out $(DC_BODY_OBJ) $(DC_CONTENT_OBJ),$(DC_OBJ))
 # DC_UNCHECKED is what make dc builds and make dc-check doesn't: the objects
 # of the body sources and of the contents, the census and the link.
-# DC_LINKING is this run's goals but dc-check: with none, the run is make
-# dc-check's alone. make makes the directory of each target whose record the
-# run keeps
-DC_UNCHECKED := $(filter-out $(DC_CHECKED),$(DC_OBJ)) build/dc/census.ok build/dc/manifest.txt
-DC_LINKING := $(filter-out dc-check,$(DC_GOALS))
+# DC_LINKING leaves out the two disc-free checks. Make needs a directory
+# for each target whose command it records, including the extra objects
+# for dc-stubs. Only DC_CHECKED goes into the sums.
+DC_UNCHECKED := $(filter-out $(DC_CHECKED) $(DC_STUB_OBJ),$(DC_OBJ)) build/dc/census.ok build/dc/manifest.txt
+DC_LINKING := $(filter-out dc-check dc-stubs,$(DC_GOALS))
 ifneq ($(DC_GOALS),)
 $(shell mkdir -p $(sort $(dir $(if $(DC_LINKING),$(DC_OBJ),$(DC_CHECKED)))) build/dc/check)
 endif
@@ -840,13 +861,15 @@ SH_ELF_PREFIX := $(call quoted,$(CURDIR)/tools/sh-elf.part)
 # sh_elf_map's path must open it, where a symlink led to the checkout too. No
 # make that COMMAND runs inherits this make's flags, its jobserver among them,
 # and no configure a CFLAGS_FOR_TARGET, which would compile libgcc.a under
-# flags the receipt doesn't name.
+# flags the receipt doesn't name. Binutils takes REGION for a linker
+# script's memory region. A game region there leaves a bare jp, us or eu
+# after output sections, which ld rejects even for a link with no inputs.
 # SH_ELF_MAKE and SH_ELF_INSTALL run this make's own executable, $(MAKE). The
 # first builds a package with this make's -j, if it has one, and the second
 # installs it with one job. MAKEINFO=true keeps each from writing a manual,
 # which would need makeinfo
 sh_elf = (mkdir -p build/toolchain/$1.build && cd -P build/toolchain/$1.build && \
-	unset MAKEFLAGS MFLAGS MAKELEVEL CFLAGS_FOR_TARGET && $2) >> build/toolchain/$1.log 2>&1 || \
+	unset MAKEFLAGS MFLAGS MAKELEVEL REGION CFLAGS_FOR_TARGET && $2) >> build/toolchain/$1.log 2>&1 || \
 	(echo 'build/toolchain/$1.log: $1 failed'; false)
 SH_ELF_MAKE = $(MAKE) $(filter -j%,$(MAKEFLAGS))
 SH_ELF_INSTALL = $(MAKE)

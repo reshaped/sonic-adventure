@@ -445,6 +445,42 @@ static void traffic_destroy(struct task *task)
 /* make the group's cars last to first, each its task's first child, so
  * the children run in table order. each car's ahead is the next car in the
  * table, and the last car's is the first */
+#ifdef NONMATCHING
+/* Count down to zero without forming a pointer before the first spec.
+ * Close the ring through the children that were actually allocated. */
+static void traffic_create_cars(struct task *task)
+{
+    int mode = task->work->mode;
+    int left = traffic_groups[mode].count;
+    struct task_work *last = NULL;
+
+    while (left > 0) {
+        const struct car_spec *spec = &traffic_groups[mode].cars[--left];
+        struct task *car = task_create_child(
+            TASK_WORK | TASK_MOTION | TASK_FORCE, car_init, task);
+        struct task_work *work;
+
+        if (!car) {
+            continue;
+        }
+        work = car->work;
+        work->mode = CAR_DRIVE;
+        CAR_COLOR(work) = spec->color;
+        CAR_KIND(work) = spec->kind;
+        work->timer = 0;
+        CAR_DISTANCE(work) = spec->distance;
+        CAR_SPEED(work) = car_kinds[spec->kind].speed;
+        if (last) {
+            CAR(work)->ahead = car->next->work;
+        } else {
+            last = work;
+        }
+    }
+    if (last) {
+        CAR(last)->ahead = task->child->work;
+    }
+}
+#else
 #if REGION <= REGION_JAPAN
 static void traffic_create_cars(struct task *task)
 {
@@ -523,6 +559,7 @@ static void traffic_create_cars(struct task *task)
     }
     CAR(last->work)->ahead = car->work;
 }
+#endif
 #endif
 
 static void car_init(struct task *task)

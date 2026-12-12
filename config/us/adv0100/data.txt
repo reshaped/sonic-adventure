@@ -5739,7 +5739,9 @@
 0x0ca85818  land_motion[1]
 0x0ca85830  land
 0x0ca85854  land_entry[104]
-0x0ca87138  mixed[41]  # retarget: stand-in, replaces Japan items that changed
+# The first shape also opens the data after the last node in ADV0130.
+0x0ca87138  struct collision_shape[2]
+0x0ca871a0  words[15]
 0x0ca871dc  material[3]
 0x0ca87218  strips[5]
 0x0ca87222  strips[7]

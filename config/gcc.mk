@@ -375,6 +375,11 @@ build/dc/src/draw/sprite.o build/dc/sdk/ninja/njSprite.o: private GCCFLAGS += -I
 build/dc/sdk/ninja/njDraw.o build/dc/sdk/ninja/njDrawPolygon2D.o build/dc/sdk/ninja/njDrawLine2D.o \
 build/dc/sdk/ninja/njDrawLine3D.o build/dc/sdk/ninja/njDebug.o build/dc/sdk/ninja/njModelE.o: private GCCFLAGS += \
 	-Iengine/include -Iengine/sa1 -Iengine/dc
+# The two cold objects that collect the optional picture trace. Each
+# command file records the switch so a normal build drops the recorder.
+ifneq ($(filter dc-pictures,$(MAKECMDGOALS)),)
+build/dc/engine/dc/owner.o build/dc/engine/dc/overlay.o: private GCCFLAGS += -DOWNER_PICTURES
+endif
 # the readout submits screen vertices through the same font and strip headers
 build/dc/engine/dc/overlay.o: private GCCFLAGS += -Iengine/include -Iengine/sa1 -Iengine/dc
 # the game's frame end asks the Dreamcast engine's mode, which 16:9's file

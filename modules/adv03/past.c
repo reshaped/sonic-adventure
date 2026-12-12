@@ -870,12 +870,12 @@ static void scroll_uvs(NJS_OBJECT *object)
      * scrolls it, so it shows the UVs as the step ahead of that one left
      * them. a split frame is a frame of play shown as two pictures. its
      * second follows the frame's last step, and would show the scroll the
-     * next first picture shows. present_found has it draw the UVs as this
+     * next first picture shows. present_found_uv lends it the UVs as this
      * step finds them, so each picture shows the scroll a step on.
      * cycles_step's textures hold for two steps or four, and show in as
      * many pictures either way */
     if (frame_split && frame_step != 0) {
-        present_found(uv, SCROLLED_UVS * sizeof(NJS_COLOR));
+        present_found_uv(object->model->meshsets, SCROLLED_UVS);
     }
 #endif
     for (i = 0; i < SCROLLED_UVS; i++, uv++) {
@@ -894,13 +894,12 @@ static void scroll_uvs(NJS_OBJECT *object)
      * scrolls it, so it shows the UVs as the step ahead of that one left
      * them. a split frame is a frame of play shown as two pictures. its
      * second follows the frame's last step, and would show the scroll the
-     * next first picture shows. present_found has it draw the UVs as this
+     * next first picture shows. present_found_uv lends it the UVs as this
      * step finds them, so each picture shows the scroll a step on.
      * cycles_step's textures hold for two steps or four, and show in as
      * many pictures either way */
     if (frame_split && frame_step != 0) {
-        present_found(object->model->meshsets->vertuv,
-                      SCROLLED_UVS * sizeof(NJS_COLOR));
+        present_found_uv(object->model->meshsets, SCROLLED_UVS);
         present_found(&uv_scroll, sizeof(uv_scroll));
     }
 #endif

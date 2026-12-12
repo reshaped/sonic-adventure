@@ -1772,8 +1772,7 @@
 0x0c9b0c44  mdata3[117]
 0x0c9b173c  motion
 0x0c9b1748  action
-0x0c9b1750  words[1]
-0x0c9b1754  mixed[27]  # retarget: stand-in, replaces Japan items that changed
+0x0c9b1750  mkey_f[7]
 0x0c9b17c0  mkey_a[7]
 0x0c9b1830  mkey_f[7]
 0x0c9b18a0  mkey_f[7]

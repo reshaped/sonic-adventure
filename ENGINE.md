@@ -162,6 +162,37 @@ If the camera stays still on step 0 after moving only on later steps of the prev
 
 On boot, [`sh4zam_splash.c`](engine/dc/sh4zam_splash.c) shows the SH4ZAM splash screen (skippable with Start) after the Sega logo by unpacking a PRS-compressed indexed bitmap into a `syMalloc` buffer and freeing it before the logo sequence resumes.
 
+### Display timing
+
+`make dc-pictures` builds a disc that records which pictures reach the display. A frame can submit both pictures and still miss a blank. The normal disc omits the recorder.
+
+1. Run `python3 tools/pictures.py --locate build/dc/link/1st_read/final.elf` on the build you booted. It prints a debugger command to dump the 2,104 bytes of `owner_pictures`. Use the CPU's cached view.
+2. Once the stage settles, write **8** to the first 32-bit word. At the end of step 0 the recorder clears both histories and the totals, then records that step. Pictures in flight keep their numbers.
+3. Dump the range at two checkpoints and run `python3 tools/pictures.py --since start.bin end.bin`. Both dumps must come from one continuous recording. A picture requested before the first dump can reach the display between dumps. The longest hold run covers the whole recording.
+4. Run `python3 tools/pictures.py end.bin` for totals and the last 32 foreground and 64 interrupt events. Earlier 1,932-byte dumps contain only the events. If the debugger stopped during an update, let it finish and dump again.
+
+The first word also controls when recording stops.
+
+| Stop on | Keep history | Restart first |
+|---|---|---|
+| Presenter refusal with a known reason | 1 | 9 |
+| Display hold at 60 fps | 2 | 10 |
+| Either | 3 | 11 |
+
+A stop sets the word to 4 and ends the current hold run. Write 0 between interrupts to resume. Restart for continuous totals after a gap.
+
+#### Reading the trace
+
+Compare completed selections per blank and per display check on the same route, with the same inputs, camera and display mode. Repeat with the recorder and task timings off to check whether either changed the frame rate.
+
+* **Before submission.** `step` counts simulation steps. `request` at `kmRender` assigns a picture number. For a frame that stayed at one picture, [the presenter](src/system/present.c) reports the first reason. Check the CPU budgets (`first`, `second`) and GPU budget (`pvr`) separately. A submitted pair can still run late.
+* **At a hold.** The owner samples the hardware after timeout handling and before starting another render. `TA` means the tile accelerator was busy, `queued` means a slot had finished its lists and awaited rendering, and `render` means the renderer was busy. At 30 fps a busy slot can prevent the display check from looking for a completed slot.
+* **At selection.** Each blank after field and countdown skips either holds the previous picture or selects a slot. Only the first selection of a completed render counts. The report separates overflows and slots without a fresh render end (`unfinished`).
+
+Follow the picture number from request through lists, render and selection. Age is in timer ticks, about 13,034 per blank at 60 Hz. Keep events within half a timer period of each other. Equal timestamps across histories leave their order unknown.
+
+`render end pending` means one interrupt delivered a blank and a render end. At 60 fps the owner keeps the slot busy even on the timeout blank. The [slot test](engine/tests/owner_slots.c) shows the next blank selecting the picture and starting the queued render. Stopping on the hold hides the finish, so leave recording on to see both events. At 30 fps the owner follows Kamui's timeout order.
+
 ### Crash screen
 
 [`crash.c`](engine/dc/crash.c) writes 3 by 5 glyphs directly into the displayed frame buffer one video-memory word at a time, allowing exception, interrupt and vblank handlers to draw reports without calling the renderer.

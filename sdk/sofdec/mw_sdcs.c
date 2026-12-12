@@ -919,6 +919,10 @@ int mwSndSetVol(MwSnd *snd, int vol)
             att = -127;
         }
     }
+#ifdef NONMATCHING
+    /* With no active channels, report success as mwSndSetFx does. */
+    err = 0;
+#endif
     for (i = 0; i < snd->usech; i++) {
         err = sdPstmSetVolMw(snd->port, i, att, 0);
         if (err != 0) {
@@ -947,6 +951,10 @@ int mwSndSetDrctLev(MwSnd *snd, Sint8 lev)
     int err;
     int i;
 
+#ifdef NONMATCHING
+    /* With no active channels, report success as mwSndSetFx does. */
+    err = 0;
+#endif
     for (i = 0; i < snd->usech; i++) {
         err = sdPstmSetDrctLevMw(snd->port, i, lev);
         if (err != 0) {
@@ -1112,6 +1120,10 @@ int mwSndSetPitch(MwSnd *snd, Sint16 semi, Sint16 fine)
         cents = fine * 256 / 100;
     }
     pitch = s + cents;
+#ifdef NONMATCHING
+    /* With no active channels, report success as mwSndSetFx does. */
+    err = 0;
+#endif
     for (i = 0; i < snd->usech; i++) {
         err = sdPstmSetPitchMw(snd->port, i, pitch, 0);
         if (err != 0) {

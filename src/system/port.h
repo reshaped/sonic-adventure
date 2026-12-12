@@ -517,6 +517,11 @@ void present_untimed(int begin);
  * STORE_DRAWS, where the blocks are kept: both pictures still show, and
  * present_figures counts the block */
 void present_found(void *block, Uint32 bytes);
+/* As present_found, for all pairs of a mesh whose UVs scroll. Every draw
+ * must read them through mesh->vertuv and leave them alone. The pass
+ * lends the callbacks a copy by that pointer. The writer keeps the live
+ * array, and the pass puts its pointer back before the replay. */
+void present_found_uv(NJS_MESHSET *mesh, Uint32 pairs);
 /* the shadow functions' call for each shadow they place. they draw by
  * Ninja's easy draws, which present_record never sees. so present.c draws
  * each task's shadows once a picture. a shadow draws on step 0. step 1 of a

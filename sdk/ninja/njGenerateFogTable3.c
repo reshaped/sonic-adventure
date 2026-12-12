@@ -103,6 +103,26 @@ void njGenerateFogTable3(NJS_FOG_TABLE fog, Float n, Float f)
 #endif
         }
     } else {
+#ifdef NONMATCHING
+        /* The divisors increase even across rows (31/16 to 2).
+         * If entry zero at -f lies beyond -n, seven probes find
+         * the last entry that does. Keep FDIV and the strict
+         * comparison so a depth on the near plane gets zero fog. */
+        if (n > f) {
+            Int last = 0;
+            Int step;
+
+            for (step = FOG_TABLE_ENTRIES / 2; step; step >>= 1) {
+                i = last + step;
+                if (-n < -f / ENTRY_DIVISOR(i)) {
+                    last = i;
+                }
+            }
+            count = last + 1;
+        } else {
+            count = 0;
+        }
+#else
         /* count the entries farther than n, which come first */
         count = 0;
         for (i = 0; i < FOG_TABLE_ENTRIES; i++) {
@@ -111,6 +131,7 @@ void njGenerateFogTable3(NJS_FOG_TABLE fog, Float n, Float f)
                 count++;
             }
         }
+#endif
         /* n becomes the depth of the first entry no farther than n, where the
          * fog reaches 0 */
         distance = -f / ENTRY_DIVISOR(count);

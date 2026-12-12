@@ -80,6 +80,13 @@ extern void ntLDBrowser(void);
 extern Sint8 texture_buffer[];
 extern NJS_MATRIX matrix_stack[];
 #ifdef NONMATCHING
+#if REGION > REGION_JAPAN
+/* The boot screens and the overlays share these settings. The disc
+ * places them in bss outside the sources. */
+int display_mode;
+int text_language;
+int voice_language;
+#endif
 /* 1ST_READ.BIN's tables place the two in B32, the bss whose objects start
  * on a 32-byte boundary. no source of the image defines them. this side
  * defines them here, on a 32-byte boundary too */

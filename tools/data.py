@@ -159,7 +159,7 @@ class Config(config.Config):
     def __init__(self, name):
         super().__init__(name)
         self.names = {}
-        for address, symbol in self.symbols():
+        for address, symbol in self.disc_symbols():
             self.names.setdefault(address, symbol)
 
     def image(self, path):
