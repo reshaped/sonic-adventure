@@ -275,6 +275,11 @@ MARKED_SITES = {
     # word by word
     'src/draw/motion.c': [BLEND],
     'events/shared/motion.c': [BLEND],
+    # The slot belongs to the object. Its child and sibling each hold
+    # one 32-bit address even when the pointer to the slot is wider.
+    'src/player/player.h': [
+        ('player_rig_set_link(NJS_OBJECT **slot,', f'player_rig_set_link(NJS_OBJECT *{MARK} *slot,'),
+    ],
     'src/player/player.c': [
         ('    void **keys = (void **)motion->mdata;', f'    void *{MARK} *keys = (void *{MARK} *)motion->mdata;'),
     ],

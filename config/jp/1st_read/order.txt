@@ -146,7 +146,7 @@ searched  build/dc/src/collision/polygon.o            .text.strip_next          
 searched  build/dc/src/draw/pose.o                    .text.pose_node                           0xdd80  0x598
 searched  build/dc/src/player/sonic.o                 .text.sonic_sway_step                     0xe340  0x408
 searched  build/dc/src/system/present.o               .text_last.present_sprite                 0xe780  0x54
-searched  build/dc/src/player/player.o                .text.player_update_welds                 0xe800  0xfdc
+searched  build/dc/src/player/player.o                .text.player_update_welds                 0xe800  0xf14
 searched  build/dc/src/collision/collision.o          .text.collision_collide_all               0xf800  0xcb0
 searched  build/dc/src/effect/dust.o                  .text.dust_step                          0x104e0  0xb4
 searched  build/dc/sdk/ninja/njInvertMatrix.o         .text.njInvertMatrix                     0x105c0  0x2d0
