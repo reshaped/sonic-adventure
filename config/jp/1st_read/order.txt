@@ -182,7 +182,7 @@ searched  build/dc/src/player/tails.o                 .text.tails_sway_step     
 searched  build/dc/src/system/present.o               .text.keep_draw                          0x1a440  0x340
 searched  build/dc/sdk/ninja/njRotateX.o              .text.unlikely.turn_rows                 0x1a7a0  0xdc
 searched  build/dc/sdk/ninja/njtri_filled_with_tex.o  .text.njtri_filled_with_tex              0x1a8a0  0x1c8
-searched  build/dc/src/collision/polygon.o            .text_last.polygon_find_sides_indexed    0x1aaa0  0x3cc
+searched  build/dc/src/collision/polygon.o            .text_last.polygon_find_sides_indexed    0x1aaa0  0x3d0
 searched  build/dc/sdk/ninja/njNearClipping.o         .text.njNearClipping                     0x1aea0  0x234
 searched  build/dc/sdk/ninja/njDrawTriangle3D.o       .text.njDrawTriangle3D                   0x1b100  0x2b8
 searched  build/dc/src/enemy/saru.o                   .text.saru_step                          0x1b3e0  0x1124

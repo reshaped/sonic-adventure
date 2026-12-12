@@ -307,13 +307,13 @@ HOOKS = {
 }
 # the console's rewrites of shipped C in the SH-4's own instructions that
 # keep a matching side: the collision index's searches, the ball's sweep and
-# the near list's walk, and polygon_find_sides, whose rewrite calls the
-# index's look, with that look's declaration above it. the host takes each
+# the near list's walk, and polygon_find_sides, whose rewrite opens with
+# the reach test it shares with the index. the host takes each
 # one's matching side. a guard is known by its first line of code past its
 # #ifdef, whatever comment opens it, with the count of guards that open so
 CONSOLE = {
     'src/collision/polygon.c': {
-        'LINKED_LAST(index_look)': 1,
+        'ALWAYS_INLINE Bool side_too_far(const NJS_POINT3 *first, const NJS_POINT3 *pos)': 1,
         '    struct surface *side;': 1,
         '    collision_mesh_pool_init_indexed(mesh_pool, MESHES);': 2,
         '            triangles = strip.count - 2;': 1,
