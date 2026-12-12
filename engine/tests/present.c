@@ -5062,6 +5062,115 @@ static int found_long(void)
     return 0;
 }
 
+/* The jungle's five meshes. Each has its own UV list and the fifth
+ * moves backwards. The land reads only through the mesh pointer. */
+#define BANKS 5
+#define PAIRS 266
+static const int pairs[BANKS] = {48, 32, 14, 46, 126};
+static NJS_MESHSET banks[BANKS];
+static NJS_COLOR river[PAIRS];
+static NJS_COLOR before_scroll[PAIRS], second_view[PAIRS];
+static int borrowed[BANKS];
+static int phase;
+
+static void river_draw(struct task *task)
+{
+    int i, at = 0;
+
+    gated_draw(task);
+    for (i = 0; i < BANKS; i++) {
+        if (frame_redrawing) {
+            borrowed[i] = banks[i].vertuv != river + at;
+            memcpy(second_view + at, banks[i].vertuv,
+                   pairs[i] * sizeof(NJS_COLOR));
+        } else {
+            HOLD(banks[i].vertuv == river + at);
+        }
+        at += pairs[i];
+    }
+}
+
+static void river_step(struct task *task)
+{
+    int i, j, at = 0;
+    int delta;
+
+    stepped();
+    memcpy(before_scroll, river, sizeof(river));
+    present_untimed(TRUE);
+    if (FAKE(task)->flag == 1) {
+        present_found_uv(banks, 0x40000001U);
+    }
+    for (i = 0; i < BANKS; i++) {
+        present_found_uv(&banks[i], pairs[i]);
+    }
+    present_untimed(FALSE);
+    HOLD(timer_register == TIMER_RUNS);
+    phase = (phase + 1) & 255;
+    delta = phase ? 1 : -256;
+    for (i = 0; i < BANKS; i++) {
+        HOLD(banks[i].vertuv == river + at);
+        for (j = 0; j < pairs[i]; j++) {
+            river[at++].tex.v += i == BANKS - 1 ? -delta : delta;
+        }
+    }
+    if (FAKE(task)->flag == 2 && frame_step == 1) {
+        task_destroy(task);
+    }
+}
+
+static int found_uv(void)
+{
+    struct fake *writer;
+    Uint32 room = 0;
+    int i, f, at = 0;
+
+    start();
+    for (i = 0; i < BANKS; i++) {
+        banks[i].vertuv = river + at;
+        at += pairs[i];
+        room += (sizeof(struct found) + 2 * sizeof(NJS_COLOR *) +
+                 pairs[i] * sizeof(NJS_COLOR) + HELD_UNIT - 1) &
+                ~(size_t)(HELD_UNIT - 1);
+    }
+    CHECK(at == PAIRS && room < FOUND_ROOM(sizeof(river)));
+    for (i = 0; i < PAIRS; i++) {
+        river[i].color = UV(i, 32767 - i);
+    }
+    make(uv_land_step, river_draw, 0.0F);
+    writer = make(river_step, NULL, 0.0F);
+    probe = read_founds;
+    found_room = (int)room;
+    WARM();
+    phase = 253;
+    for (f = 0; f < 4; f++) {
+        CHECK(found_frame(f % 2 ? 2 : 3) == SHOWN_BOTH && fault == 0);
+        CHECK(!memcmp(second_view, before_scroll, sizeof(river)));
+        CHECK(tops[0] - tops[1] == room);
+        for (i = 0, at = 0; i < BANKS; i++) {
+            CHECK(borrowed[i] && banks[i].vertuv == river + at);
+            at += pairs[i];
+        }
+    }
+    /* An impossible count takes no room. The last list alone falls
+     * back to its live coordinates when the store is one unit short. */
+    writer->flag = 1;
+    found_room -= HELD_UNIT;
+    CHECK(found_frame(2) == SHOWN_BOTH && fault == 0);
+    for (i = 0; i < BANKS; i++) {
+        CHECK(borrowed[i] == (i != BANKS - 1));
+    }
+    at = PAIRS - pairs[BANKS - 1];
+    CHECK(!memcmp(second_view, before_scroll, at * sizeof(NJS_COLOR)));
+    CHECK(!memcmp(second_view + at, river + at,
+                  pairs[BANKS - 1] * sizeof(NJS_COLOR)));
+    writer->flag = 2;
+    found_room = -1;
+    CHECK(found_frame(2) == SHOWN_BOTH && fault == 0);
+    CHECK(!memcmp(second_view, river, sizeof(river)));
+    return 0;
+}
+
 /* 45. bytes a task draws from, which a task behind it writes each step: the
  * land's scroll and its textures. unnamed, the pass draws them as the frame
  * left them, and each state shows in two pictures. named by present_found,
@@ -5075,6 +5184,7 @@ static int case_found(void)
     PART(found_later());
     PART(found_runs());
     PART(found_long());
+    PART(found_uv());
     return 0;
 }
 
