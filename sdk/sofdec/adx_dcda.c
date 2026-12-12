@@ -21,10 +21,16 @@ static inline Uint16 adx_read_scale(const Uint8 *p)
     return (Uint16)(((unsigned)p[0] << 8) | p[1]);
 }
 
-/* saturate a Q16 float sample to 16-bit signed PCM before casting to int,
- * matching SH-4 FTRC saturation without undefined overflow */
+/* a Q16 float sample as 16-bit signed PCM. on the Dreamcast FTRC saturates
+ * by itself, so the cast alone gives it, and the decode keeps its speed: at
+ * make dc's -Os GCC calls a function with the checks for each sample rather
+ * than inline it (#13). a host saturates first, since its cast of a value
+ * past int's range is undefined */
 static inline Sint16 adx_q16_to_pcm(Float x)
 {
+#ifdef DREAMCAST
+    return (Sint16)((int)x >> 16);
+#else
     if (x >= 2147483648.0F) {
         return 32767;
     }
@@ -32,6 +38,7 @@ static inline Sint16 adx_q16_to_pcm(Float x)
         return -32768;
     }
     return (Sint16)((int)x >> 16);
+#endif
 }
 #endif
 
