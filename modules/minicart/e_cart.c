@@ -2815,6 +2815,12 @@ static void cart_find_route(struct task *task, int act)
     i = 0;
     routes = cart_routes[act];
     for (; i < SEARCH_POINTS; ++i) {
+#ifdef NONMATCHING
+        /* Read the route and point from the same search cursor. */
+        search = &cart_current->search;
+        if (spheres_overlap(&routes[search->route].points[search->point],
+                            SEARCH_RADIUS, &work->pos, SEARCH_RADIUS)) {
+#else
         /* @hack spelling: search set inside the call's first argument, which
          * SHC evaluates after the others, so the search's address comes
          * after the radius copies (0x0c91173c); set by a statement of its own
@@ -2823,6 +2829,7 @@ static void cart_find_route(struct task *task, int act)
         if (spheres_overlap(&routes[(search = &cart_current->search)->route]
                                  .points[search->point],
                             SEARCH_RADIUS, &work->pos, SEARCH_RADIUS)) {
+#endif
             cart_current->route = cart_current->search.route + 1;
             cart_current->route_point = cart_current->search.point;
             return;

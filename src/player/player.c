@@ -12782,6 +12782,11 @@ void player_idle_voice(struct task_work *work)
     case CHARACTER_BIG:
         voice = 395;
         break;
+#ifdef NONMATCHING
+    default:
+        /* Eggman and Tikal have no idle remarks. */
+        return;
+#endif
     }
     if (list != NULL && rand() * RAND_SCALE >= 0.5F) {
         while (*list != -1) {

@@ -1647,17 +1647,27 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
     (void)pvm_textures->filename;
     njSetPvmTextureList(&loaded, pvm_textures, names, PVM_TEXTURES);
 #endif
+#ifdef NONMATCHING
+    /* Preserve the loader's status while copying the texture list. */
+    Sint32 result = njLoadTexturePvmMemory(MODULE_AREA, &loaded);
+#else
     njLoadTexturePvmMemory(MODULE_AREA, &loaded);
+#endif
     count = texlist->nbTexture;
     textures = texlist->textures;
     for (i = 0; i < count; i++) {
         textures[i].texaddr = pvm_textures[i].texaddr;
         textures[i].attr = pvm_textures[i].attr;
     }
+#ifdef NONMATCHING
+    /* Return the same status as the JP path. */
+    return result;
+#else
     /* @hack spelling: no return value is set. no caller in the sources
      * reads the result, and with return 0, texture.c's object no longer
      * matches; count unmeasured */
     /* NOLINTBEGIN(clang-diagnostic-return-type) */
+#endif
 #endif
 }
 #if REGION > REGION_JAPAN
