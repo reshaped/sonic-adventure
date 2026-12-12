@@ -12,8 +12,10 @@ import ld
 import memory
 import spec
 import test_ld
+from config import gcc_object
 from images import images
 from support import GAME_TREE, GAME_TREE_C, cwd, tree
+from tables import rows
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1025,6 +1027,21 @@ class Starts(unittest.TestCase):
 
 
 class Reviewed(unittest.TestCase):
+    def test_warm_rows_follow_the_recorded_places(self):
+        # Without the disc we can check the order of the objects. Only the link can tell which section holds
+        # each function, including two names GCC gave the same body.
+        home = ROOT / 'config/jp/1st_read'
+        warm = [gcc_object(row[1], home.name) for _, row in rows(home / 'kernel.txt') if row[0] == 'warm']
+        searched = [row for _, row in rows(home / 'order.txt') if row[0] == 'searched']
+        # The record lists the kernels first, then the warm rows in address order.
+        self.assertTrue(warm)
+        self.assertGreaterEqual(len(searched), len(warm))
+        end = 0
+        for obj, (_, path, section, place, size) in zip(warm, searched[-len(warm):]):
+            self.assertEqual(obj, Path(path), f'{path} {section} at {place}, run make dc-order')
+            self.assertGreaterEqual(int(place, 0), end, f'{path} {section} at {place}')
+            end = int(place, 0) + int(size, 0)
+
     def test_holds_each_import_row_for_one_image_to_the_memory_contract(self):
         # spec.py holds the rows to the memory contract only where make dc links, so this holds the tree's. A row for
         # every image is left out: only the objects say which images it binds in. An alias imports nothing
