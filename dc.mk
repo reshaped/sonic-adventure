@@ -249,12 +249,14 @@ build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS 
 # AICAFLOW_SOUND. The main executable adds AICAflow's library and its layer
 # (config/dreamcast.mk's DC_ADDED), which compile under DC_AICAFLOW_FLAGS:
 # AICAflow without threads or files, locking the G2 bus once for each run of
-# its accesses (the layer's afx_host_g2_lock), its realloc the layer's
+# its accesses (the layer's afx_host_g2_lock), its streams reading the sound
+# processor's clock once in 64 ms and working it out between from the
+# layer's millisecond timer (afx_host_timer_ms_gettime64), its realloc the layer's
 # (afx_shinobi_realloc), the layer's math.h and malloc.h ahead of the
 # SDK's, and the checkout's headers and sources. The disc's sound driver,
 # SONICADV/MASARU.DRV, which the game reads into the work area and gives
 # sdDrvInit, takes AICAflow's firmware, DC_AICAFLOW_DRIVER
-DC_AICAFLOW_FLAGS := -DAFX_HOST_THREADS=0 -DAFX_HOST_G2_LOCK=1 -DAFX_NO_FILE_IO -Drealloc=afx_shinobi_realloc \
+DC_AICAFLOW_FLAGS := -DAFX_HOST_THREADS=0 -DAFX_HOST_G2_LOCK=1 -DAFX_HOST_STREAM_CLOCK_MS=64 -DAFX_NO_FILE_IO -Drealloc=afx_shinobi_realloc \
 	-Iengine/dc/aicaflow/include $(addprefix -I$(AICAFLOW)/driver/,host/shim sh4/include include format/include . \
 	splash/src splash/generated)
 # AICAFLOW_REPORT=1 has the sound's counts on kos-tool's console every few

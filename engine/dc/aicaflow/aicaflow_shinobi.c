@@ -367,7 +367,10 @@ void afx_host_thd_pass(void)
 
 /* the milliseconds since syTmrInit(). a count is 1.28 microseconds, and the
  * 32 bits of them wrap in 91 minutes, so a longer gap between two calls
- * loses time. AICAflow measures only waits of a second or less. 3125 counts
+ * loses time. AICAflow measures waits of a second or less, and its streams
+ * the time since they last read the sound processor's clock, which they do
+ * once in 64 ms; a stream's transfer interrupt may call it too, and it masks
+ * every interrupt while it reads the count. 3125 counts
  * are exactly 4 ms, so the time is kept as whole blocks of them and a rest,
  * and no 64-bit number is divided: the SH-4 does that in libgcc's
  * __udivdi3, half a kilobyte of the main image */
