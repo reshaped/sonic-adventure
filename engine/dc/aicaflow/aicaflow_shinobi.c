@@ -85,6 +85,67 @@ void afx_host_g2_write_32(uintptr_t address, uint32_t value)
               SYE_G2_ADR_MODE_ADD, SYE_G2_ADR_MODE_ADD);
 }
 
+/* each G2 DMA channel's suspend register, through P2, as Shinobi's
+ * struct g2_dma_registers lays them out from 0xa05f7800 (sg_syg2.h): a
+ * channel stops while its bit 0 is set */
+#define G2_DMA_SUSPEND(channel)                                                \
+    (*(volatile Uint32 *)(0xa05f781cU + 0x20U * (Uint32)(channel)))
+#define G2_DMA_SUSPENDED 1U
+/* the lock's state: the interrupt mask in its low bits, and above them a bit
+ * for each channel already suspended */
+#define G2_MASK_BITS 0xfU
+#define G2_CHANNELS_SHIFT 4
+
+/* the bus's lock for a run of AICAflow's raw accesses, such as a command's
+ * words and its queue head (platform_shim.h): every interrupt masked, every
+ * DMA channel suspended and the bus's FIFO empty, as syG2Write and syG2Read
+ * make them for each word */
+afx_host_g2_state_t afx_host_g2_lock(void)
+{
+    afx_host_g2_state_t state = (afx_host_g2_state_t)get_imask();
+    int channel;
+
+    set_imask(IMASK_ALL);
+    for (channel = 0; channel < G2_DMA_CHANNELS; channel++) {
+        if (G2_DMA_SUSPEND(channel) & G2_DMA_SUSPENDED) {
+            state |= 1U << (G2_CHANNELS_SHIFT + channel);
+        }
+        G2_DMA_SUSPEND(channel) = G2_DMA_SUSPENDED;
+    }
+    syG2FifoWaitEmpty();
+    return state;
+}
+
+/* each channel the lock suspended resumes, and the mask comes back */
+void afx_host_g2_unlock(afx_host_g2_state_t state)
+{
+    int channel;
+
+    for (channel = 0; channel < G2_DMA_CHANNELS; channel++) {
+        if (!(state & (1U << (G2_CHANNELS_SHIFT + channel)))) {
+            G2_DMA_SUSPEND(channel) = 0;
+        }
+    }
+    set_imask((Sint32)(state & G2_MASK_BITS));
+}
+
+uint32_t afx_host_g2_read_32_raw(uintptr_t address)
+{
+    return *(volatile uint32_t *)address;
+}
+
+void afx_host_g2_write_32_raw(uintptr_t address, uint32_t value)
+{
+    *(volatile uint32_t *)address = value;
+}
+
+/* as syG2Write waits before every eighth word to sound memory */
+void afx_host_g2_fifo_wait(void)
+{
+    syG2FifoWaitEmpty();
+    syG2AicaFifoWaitEmpty();
+}
+
 /* address is an offset in sound memory. source is on 4, and size a multiple
  * of 4, as AICAflow gives them */
 void afx_host_spu_memload(uintptr_t address, const void *source, size_t size)
