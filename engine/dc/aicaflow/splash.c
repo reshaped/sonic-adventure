@@ -37,8 +37,8 @@
 #include <math.h>
 #endif
 
-#include "splash_audio.h"
-#include "splash_timeline.h"
+#include <splash_audio.h>
+#include <splash_timeline.h>
 
 /* the screen Ninja's 2D calls draw on, whose 16:9 view squeezes the logo
  * toward its middle as it does the game's other logos (njDrawPolygon) */
