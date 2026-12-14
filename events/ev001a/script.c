@@ -135,11 +135,6 @@ extern NJS_TEXLIST ev001a_emerald_texlist;
 extern NJS_ACTION ev001a_emerald_action;
 extern NJS_TEXLIST event_eggmobile_texlist;
 #if REGION > REGION_JAPAN
-/* the Egg Mobile's action after ev001a_eggmobile_action_3 ends, which only
- * the US disc's data holds (its texture and motion data are imported
- * later) */
-extern NJS_ACTION ev001a_eggmobile_action_5;
-
 /* the event's messages in each language of text_language */
 static const char *ev001a_japanese_messages[12] = {
     TEXT_1, TEXT_2, TEXT_3, TEXT_4,  TEXT_5,  TEXT_6,
@@ -856,7 +851,7 @@ void ev001a_script(int phase)
                           2.0F, 0, 5);
         event_wait_motions(event_eggmobile_get_task());
         event_play_action(event_eggmobile_get_task(),
-                          &ev001a_eggmobile_action_5, &event_eggmobile_texlist,
+                          &ev001a_eggmobile_action_0, &event_eggmobile_texlist,
                           1.0F, EVENT_REPEAT, 8);
         event_camera_set_ang(EVENT_EASE_LINEAR, 40, 0xddb, 0xbbb7, 0xfb00);
         event_camera_set_pos(EVENT_EASE_LINEAR, 40, 15.13F, 1545.6F, 3229.38F);

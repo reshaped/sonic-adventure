@@ -41,6 +41,7 @@
 *          port_wide_x                        1st_read    port_wide_x                    0x8c  only engine/dc/njSprite.c defines it, and the tables give it no address
 *          present_drawing                    1st_read    present_drawing                0x8c  only src/system/present.c defines it, and the tables give it no address
 *          present_found                      1st_read    present_found                  0x8c  only src/system/present.c defines it, and the tables give it no address
+*          present_found_uv                   1st_read    present_found_uv               0x8c  only src/system/present.c defines it, and the tables give it no address
 *          present_plain                      1st_read    present_plain                  0x8c  only src/system/present.c defines it, and the tables give it no address
 *          present_read                       1st_read    present_read                   0x8c  only src/system/present.c defines it, and the tables give it no address
 *          present_rewound                    1st_read    present_rewound                0x8c  only src/system/present.c defines it, and the tables give it no address
@@ -55,8 +56,6 @@
 *          zam_vec3_turn_yxz                  1st_read    zam_vec3_turn_yxz              0x8c  only engine/dc/turn.c defines it, and the tables give it no address
 *          zam_vec3_turn_z                    1st_read    zam_vec3_turn_z                0x8c  only engine/dc/turn.c defines it, and the tables give it no address
 1st_read   draw_palettes                      1st_read    draw_colors                    -     palette.src's name for draw_colors, an object that starts with the palettes
-1st_read   kmi_profile_unsigned_fallback      1st_read    kmiGetProfileInt               -     kmiGetProfileInt declared with a KMDWORD fallback, for kmiInitializeDriver's call
-1st_read   pad_jump_buttons_signed            1st_read    pad_jump_buttons               -     pad_jump_buttons as a Sint32, for race_sonic_drive's read
 adv0100    draw_palettes                      1st_read    draw_colors                    0x8c  palette.src's name for draw_colors, an object that starts with the palettes
 advertise  menus_set_character_number         1st_read    set_character_number           0x8c  set_character_number without a prototype, so trial.c's call passes its argument as an int
 advertise  menus_set_stage_act                1st_read    stage_set_stage_act            0x8c  stage_set_stage_act without a prototype, so trial.c's call passes its arguments as ints

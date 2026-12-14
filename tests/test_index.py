@@ -230,6 +230,35 @@ class Index(unittest.TestCase):
         self.wait(mesh)
         self.same(POINTS)
 
+    def test_waiting_for_boxes_keeps_the_same_wall_and_angles_at_the_limit_of_reach(self):
+        self.start()
+        mesh = self.make([WALLS[0]] * 16)  # Enough polygons for the index, all on the same plane.
+        # At x = 0xc34f7d12 the shipped squares give 220 squared and FIPR gives one float more.
+        # At x = 0xc34f5f8d the two trade places. Bracket both decisions by one float in x.
+        cases = [
+            ((-2, 7, -4), 1),
+            ((word_float(0xc34f7d11), -4, -5.99), 1),
+            ((word_float(0xc34f7d12), -4, -5.99), 1),
+            ((word_float(0xc34f7d13), -4, -5.99), 0),
+            ((word_float(0xc34f5f8c), 2.4, -7), 1),
+            ((word_float(0xc34f5f8d), 2.4, -7), 0),
+            ((word_float(0xc34f5f8e), 2.4, -7), 0),
+        ]
+        cold = {}
+        for point, expected in cases:
+            with self.subTest(point=point):
+                found, words = cold[point] = self.search(*SEARCHES[1], point)
+                self.assertEqual(found, expected)
+                self.assertEqual(words[11], expected)  # SIDE_PLUS_X
+                if found:
+                    self.assertEqual(words[13:15], [0, 0xffffc000])  # ang_x and ang_z turn up to +x.
+                    for value, want in zip(words[15:19], (12.5, 1, 0, 0)):
+                        self.assertAlmostEqual(word_float(value), want, delta=1e-4)
+        self.wait(mesh)
+        for point, result in cold.items():
+            with self.subTest(point=point):
+                self.assertEqual(self.search(*SEARCHES[1], point), result)
+
     def test_sides_levels_and_normals_match_triangle_planes(self):
         # Independently verify index_look's found flags, plane levels, and unit normals along all three axes (X, Y, Z)
         # so the sides test is not solely comparing index_look against itself.

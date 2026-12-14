@@ -120,20 +120,22 @@
  * one frame: nothing reads through an address an earlier frame named, so a
  * kind whose record is freed just makes no call.
  *
- * a task may draw from bytes that a task behind it writes on each step. the
- * land draws its models' materials and UVs ahead of the tasks that cycle and
- * scroll them. step 0's draw so shows those bytes as the step ahead of it left
- * them. the pass follows the frame's last step, and would show the state the
- * next first picture shows: a scroll would move in every other picture. the
- * writer names the bytes by port.h's present_found as each of its later steps
- * begins. the pass's callbacks then find each block the frame's last step
- * named, as that step found it, and the frame's last bytes go back ahead of
- * the pass's tail. a last step that names none leaves them each block as the
- * frame left it. a task whose step draws bytes ahead of its own writes to them
- * names them so too, as Hedgehog Hammer's machine names its targets. the
- * blocks take room first_draws' store has left once step 0 ends. one that
- * finds none draws as the frame left it, and holds no split off.
- * present_figures counts it for the readout, and gives the store as full.
+ * The land draws before the tasks that cycle its textures and scroll
+ * its UVs. The second picture draws after the last step. By then the
+ * writers have already moved on to the next frame's first picture.
+ * Without a snapshot each scroll would stand still every other picture.
+ *
+ * A writer calls present_found before changing a block on each later
+ * step. Only the last step's blocks matter. The pass installs their
+ * earlier values for the callbacks and restores the live values before
+ * the tail. A writer that draws its own block first can do the same,
+ * as Hedgehog Hammer does for its targets.
+ *
+ * For a whole mesh present_found_uv saves the coordinates once. The
+ * block the pass swaps is just the mesh's pointer to them. Both kinds
+ * of entry use the room left in first_draws after step 0. If an entry
+ * won't fit, both pictures still draw. The pass uses the live value
+ * and present_figures counts the loss and reports the store as full.
  *
  * each picture also replays the 2D the other half of the frame drew, text.c's
  * prints among it. it replays too the sprites njDrawSprite3D drew there, moved
@@ -551,7 +553,7 @@ _Static_assert((FIELD_VARS << (VARS_WORDS - 1)) < FIELD_BLOCK,
  * present_read, and sets the watch's block. step_first gives back the room its
  * own step took, so reads is empty as step 0 ends, and a later step's block
  * keeps its room to the frame's end. read_watch sets rewinds_full too, where
- * an armed task's block finds no room. present_found alone enters a block in
+ * an armed task's block finds no room. found_take enters a block in
  * founds, in room first_draws' store has left once step 0 ends, and counts in
  * founds_lost a block that finds none. it gives the room of an earlier step's
  * blocks back, and present_second does where the frame's last step named
@@ -1364,13 +1366,11 @@ static int reads_used;
  * puts back the outer callback's as each callback ends */
 static struct rewind *giving LINKED_LAST_DATA(giving);
 
-/* a block of bytes a step named by present_found, in an entry of first_held.
- * a later step of a split frame takes the entry: first_draws keeps nothing
- * past step 0, and the pass's tail reads only what step 0 kept. the block's
- * bytes follow the entry twice. the first are as the step found them. the
- * second are the frame's last, which founds_put keeps there while the pass
- * holds the first in block. task is the task whose step named the block, or
- * null where none ran. block is null once that task is deleted */
+/* Two values follow the entry in first_held. The writer saves the
+ * first before its step. founds_put saves the second before drawing
+ * and puts it back afterwards. For a mesh these are both pointers.
+ * The first points just past the second, to a copy of the UV list.
+ * task is the writer, if any. Deleting it clears block. */
 struct found {
     struct found *next;
     struct task *task;
@@ -1715,7 +1715,7 @@ static void draws_clear(struct draws *list)
  * against the room between that line and top before it rounds them, so no
  * sum wraps: a top under that line has no room, and bytes past the room fit
  * whatever their rounding. a replay reads only words a keep wrote there, and
- * founds_put only bytes present_found or it wrote, so MOVCA.L may claim each
+ * founds_put only bytes saved for the pass, so MOVCA.L may claim each
  * whole line unread */
 #ifdef DREAMCAST
 #ifndef PRESENT_CLAIM_LINE
@@ -2943,17 +2943,13 @@ void present_plain(void)
     TSTR = run;
 }
 
-LINKED_LAST(present_found)
-void present_found(void *block, Uint32 bytes)
+/* Keep room for both states of block. For a mesh the block is its UV
+ * pointer and one copy of the coordinates follows both pointers. */
+LINKED_LAST(found_take)
+static struct found *found_take(void *block, Uint32 bytes, Uint32 pairs)
 {
     struct found *found;
-    Uint8 run;
 
-    /* the pass runs at frame_step 0, so a callback names nothing */
-    if (!frame_split || frame_step == 0) {
-        return;
-    }
-    run = timer_stop();
     /* the pass gives the blocks the frame's last step named, so the blocks
      * an earlier step named give their room back, as present_second gives
      * them back where the frame's last step named none */
@@ -2965,14 +2961,13 @@ void present_found(void *block, Uint32 bytes)
         founds_step = frame_step;
         founds_top = first_draws.top;
     }
-    /* the entry and the block's bytes twice. a block longer than the room
-     * under top fits nowhere, and the test of it keeps the sum from
-     * wrapping. a block with no room takes no entry: the pass draws it as
-     * the frame left it, and the store is none the fuller. founds_lost
-     * counts it */
-    found = bytes <= first_draws.top
-                ? store_take(&first_draws, sizeof(struct found) + 2 * bytes)
-                : NULL;
+    /* Bound both sizes before adding them. Even three copies of the
+     * entire store fit in a Uint32. store_take checks the actual room. */
+    found =
+        bytes <= first_draws.top && pairs <= first_draws.top / sizeof(NJS_COLOR)
+            ? store_take(&first_draws, sizeof(struct found) + 2 * bytes +
+                                           pairs * sizeof(NJS_COLOR))
+            : NULL;
     if (found == NULL) {
         founds_lost++;
     } else {
@@ -2980,10 +2975,60 @@ void present_found(void *block, Uint32 bytes)
         found->task = present_task;
         found->block = block;
         found->bytes = bytes;
-        /* a block may lie off a word's boundary, as a model's UVs may, so
-         * the runtime's memcpy moves it */
-        memcpy(FOUND_BYTES(found, FALSE), block, bytes);
         founds = found;
+    }
+    return found;
+}
+
+/* Most blocks are now a texture ID or a UV pointer. An aligned word
+ * needs one load and one store. A step can still name any byte range. */
+static inline __attribute__((always_inline)) void
+found_copy(void *to, const void *from, Uint32 bytes)
+{
+#ifdef DREAMCAST
+    if (bytes == sizeof(Uint32) && !(((uintptr_t)to | (uintptr_t)from) & 3)) {
+        __builtin_memcpy(__builtin_assume_aligned(to, 4),
+                         __builtin_assume_aligned(from, 4), sizeof(Uint32));
+        return;
+    }
+#endif
+    memcpy(to, from, bytes);
+}
+
+LINKED_LAST(present_found)
+void present_found(void *block, Uint32 bytes)
+{
+    struct found *found;
+    Uint8 run;
+
+    /* the pass runs at frame_step 0, so a callback names nothing */
+    if (!frame_split || frame_step == 0) {
+        return;
+    }
+    run = timer_stop();
+    found = found_take(block, bytes, 0);
+    if (found != NULL) {
+        found_copy(FOUND_BYTES(found, FALSE), block, bytes);
+    }
+    TSTR = run;
+}
+
+LINKED_LAST(present_found_uv)
+void present_found_uv(NJS_MESHSET *mesh, Uint32 pairs)
+{
+    struct found *found;
+    NJS_COLOR *copy;
+    Uint8 run;
+
+    if (!frame_split || frame_step == 0) {
+        return;
+    }
+    run = timer_stop();
+    found = found_take(&mesh->vertuv, sizeof(copy), pairs);
+    if (found != NULL) {
+        copy = (NJS_COLOR *)(FOUND_BYTES(found, TRUE) + sizeof(copy));
+        memcpy(copy, mesh->vertuv, pairs * sizeof(*copy));
+        found_copy(FOUND_BYTES(found, FALSE), &copy, sizeof(copy));
     }
     TSTR = run;
 }
@@ -3005,13 +3050,13 @@ static void founds_put(int found)
     if (found) {
         for (each = founds; each != NULL; each = each->next) {
             if (each->block != NULL) {
-                memcpy(FOUND_BYTES(each, TRUE), each->block, each->bytes);
+                found_copy(FOUND_BYTES(each, TRUE), each->block, each->bytes);
             }
         }
     }
     for (each = founds; each != NULL; each = each->next) {
         if (each->block != NULL) {
-            memcpy(each->block, FOUND_BYTES(each, !found), each->bytes);
+            found_copy(each->block, FOUND_BYTES(each, !found), each->bytes);
         }
     }
 }

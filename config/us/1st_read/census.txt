@@ -55,13 +55,12 @@ sdk/shinobi/sy_g2_sys_init.c                     0x0cffffff                  1  
 sdk/shinobi/syhw.c                               0x0cff0000                  1  anchor  IDLE_MEMORY       0x0cff0000  0x0d000000  the last 64 KB of RAM, where syHwInit starts each idle DMA's address
 # the rows --dc alone counts: numbers a non-matching build holds at a name's
 # address, in a file 1ST_READ.BIN's SHC build doesn't read or in its image
-events/ev0065/script.c                           0x0cb80008                  1  data  EVENT_SOUND_ID + 7, the id of a sound the script plays, which no code reads as an address
-events/ev00bf/script.c                           0x0cb80008                  1  data  EVENT_SOUND_ID + 7, the id of a sound the script plays, which no code reads as an address
 modules/movie/movie.c                            0x8c900000                  1  anchor  WORK              0x8c900000  0x8cc00000  up to 3 MB from MODULE_AREA, through P1, reserving room for mwPlyCalcWorkSofdec's player work
 modules/shooting/shooting.c                      0x0cb80000                  1  anchor  EXTRA_AREA        0x0cb80000  0x0cc00000  EXTRA_AREA as shooting_scene_file holds it. 1ST_READ.BIN's loader reads shtpath1.PRS or shtpath2.PRS there, whose first word points at the course's scenes
 # the bodies 1ST_READ.BIN's sources take from the disc
 build/gen/src/camera/layouts/camera_layouts.inc  0x0cb50000  0x0cb68000    109  anchor  CAMERA_AREA_0     0x0cb50000  0x0cb68000  camera_layouts' rows, each the address of an act's camera file in the area loader_read_camera reads it to
 build/gen/src/system/util/font_ascii.inc         0x0c8ec040  0x0d000000      2  data  the ASCII font's glyphs, rows of bits
+build/gen/src/system/util/font_latin.inc         0x8c8ec040  0x8d000000      1  data  the Latin font's glyphs, rows of bits
 build/gen/src/system/util/font_wide.inc          0x0c8ec040  0x0d000000    156  data  the wide font's glyphs, rows of bits
 build/gen/src/system/util/font_wide.inc          0x8c8ec040  0x8d000000     14  data  the wide font's glyphs, rows of bits
 build/gen/src/system/util/font_wide.inc          0xac8ec040  0xad000000      1  data  the wide font's glyphs, rows of bits

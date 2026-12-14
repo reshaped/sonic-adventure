@@ -128,8 +128,7 @@ Bool path_sample_from(struct path *path, struct path_sample *sample,
                       struct path_mark *mark);
 #endif
 /* set *index to the point that starts the segment holding distance, and
- * return TRUE. a distance past the points' lengths summed sets count, after
- * reading one point past the last */
+ * return TRUE. a distance past the points' lengths summed sets count */
 Bool path_find_segment(struct path *path, Float distance, Uint32 *index);
 /* set *distance to how far along path point index is, the lengths of the
  * points before it summed, and return TRUE. returns FALSE, leaving
@@ -137,9 +136,10 @@ Bool path_find_segment(struct path *path, Float distance, Uint32 *index);
 Bool path_get_distance(struct path *path, Uint32 index, Float *distance);
 /* distance, wrapped into 0 to the path's length as float_wrap wraps it */
 Float path_wrap(struct path *path, Float distance);
-/* return how far pos is from path. unless null, nearest gets the point of
- * the path nearest pos, and along that point's distance along the path. a
- * path that stops needs 2 points or more */
+/* Return the distance from pos to the path. The first segment wins a
+ * tie. Unless null, nearest gets its closest point and along gets the
+ * distance to that point from the start of the path. A path that stops
+ * needs at least two points. */
 Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
                         Float *along);
 /* path_sample for a b-spline, which needs 5 points or more. up is the

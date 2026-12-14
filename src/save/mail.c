@@ -23,6 +23,7 @@
 #endif
 #include "system/loader.h"
 #include "system/task.h"
+#include "system/must_load.h" /* NOLINT(misc-include-cleaner) */
 
 #if REGION > REGION_JAPAN
 /* texts from the disc: the pages' two file names, then the four writers'

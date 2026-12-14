@@ -7,7 +7,8 @@
 
 /* read the field's message file: mr_mes_l.bin while FLAG_LAST_STORY is set,
  * else the current character's. give script its lines table and the field's
- * script table. a file that can't be opened leaves no lines table. then create
+ * script table. the port tries English lines for Knuckles if the German
+ * file is missing. a failed load leaves no lines table. then create
  * the crowd task. as each act starts, it starts the act's people, and in the
  * jungle the walkers on its paths. when the task or its record can't be
  * allocated, the tables are set all the same, and no crowd task runs */

@@ -3163,7 +3163,7 @@
 0x0c9cc8d4  object
 0x0c9cc908  object
 0x0c9cc93c  object
-0x0c9cc970  mixed[13]  # retarget: stand-in, replaces Japan items that changed
+0x0c9cc970  struct collision_shape[1]
 0x0c9cccc4  material[1]
 0x0c9cccd8  strips[5]
 0x0c9ccce4  meshset[1]

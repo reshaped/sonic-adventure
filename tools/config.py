@@ -573,6 +573,22 @@ class Config:
         return own + [(address, name) for address, name in named(home(FIRST) / 'symbols.txt')
                       if not low <= address < high and name not in given]
 
+    def disc_symbols(self):
+        """The addresses to read from the disc and reproduce in the matching
+        link. An overlay may carry imports from an earlier resident layout.
+        Only names it inherits from 1ST_READ.BIN can have a disc.txt row."""
+        names = self.symbols()
+        disc = self.path / 'disc.txt'
+        if not disc.is_file():
+            return names
+        pinned = {name: address for address, name in named(disc)}
+        own = {name for _, name in named(self.path / 'symbols.txt')}
+        inherited = {name for _, name in names} - own
+        for name in pinned:
+            if self.name == FIRST or name not in inherited:
+                fail(f'{disc}: {name} is not an inherited name')
+        return [(pinned.get(name, address), name) for address, name in names]
+
 
 def configs():
     """Every image's Config, in name order."""

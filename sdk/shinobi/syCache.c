@@ -75,7 +75,13 @@
  * the tag holds bits 10 to 28 of the line's address. a store of 0 purges
  * the entry */
 #define OC_ADDRESS_ARRAY 0xf4000000
+#ifdef NONMATCHING
+/* Each read or write of a hardware tag must reach the address array. */
+#define OC_ENTRY(i)                                                            \
+    (*(volatile Uint32 *)(OC_ADDRESS_ARRAY | ((i) << LINE_SHIFT)))
+#else
 #define OC_ENTRY(i) (*(Uint32 *)(OC_ADDRESS_ARRAY | ((i) << LINE_SHIFT)))
+#endif
 /* the array's OC_ENTRIES entries form two halves of OC_HALF. in RAM mode,
  * only the first OC_CACHED entries of each half cache lines */
 #define OC_ENTRIES 512
@@ -97,13 +103,13 @@
 #define OCBI_WALK_MIN 0x30000
 #define WRITE_BACK_WALK_MIN 0x10000
 
-/* UNCACHED(walk) is a walk over the cache's entries, run in P2 as the
- * shipped code runs it. P2 is the uncached mirror of memory */
 #ifdef NONMATCHING
-/* GCC calls the walk as a function, so its build calls the walk's P2
- * address */
-#define P2(address) ((Uint32)(address) | P2_BASE)
-#define UNCACHED(walk) ((void (*)(Uint32, Uint32, Bool))P2(walk))
+/* Use the same uncached address-array walk as Japan. */
+#define CCR_ORA_BIT CCR_ORA_SHIFT
+#define OPERAND_TAG(entry) OC_ENTRY(entry)
+#define OPERAND_ENTRIES OC_ENTRIES
+#define HALF_ENTRIES OC_HALF
+#define CACHED_ENTRIES OC_CACHED
 #else
 /* SHC expands the walk inline, in code that enter_p2 has moved to P2 */
 #define UNCACHED(walk) walk
@@ -801,6 +807,10 @@ static void ocbi_lines(Uint32 address, Uint32 size)
         ADD         #32,R4
 }
 
+#ifdef NONMATCHING
+/* The shared walk_entries reads the tag in both halves. The index
+ * walk below also ORs in R12, which the caller never sets. */
+#else
 /* drop each line from first to last that entries 0 to 255 hold. an entry's
  * line is its tag ORed with its offset in the array. first is a line as
  * LINE_MASK gives it, and last one as PHYSICAL_LINE_MASK does. the walk
@@ -966,6 +976,7 @@ static void ocbi_high_entries(Uint32 first, Uint32 last, Bool ram)
         MOV.L       @R15+,R10
         MOV.L       @R15+,R11
 }
+#endif
 
 /* ocbi_lines, purging each line by OCBP */
 /* @asm opcode: cache-line, OCBP @R4 at 0x8c5fc384 purges one line */
@@ -983,6 +994,10 @@ static void ocbp_lines(Uint32 address, Uint32 size)
         ADD         #32,R4
 }
 
+#ifdef NONMATCHING
+/* The shared walk_entries reads the tag in both halves. The index
+ * walk below also ORs in R12, which the caller never sets. */
+#else
 /* ocbi_low_entries, purging each line by OCBP */
 /* @asm opcode: cache-line, OCBP @R1 at 0x8c5fc444, in syCacheOCBP, purges an
  * entry's line */
@@ -1140,6 +1155,7 @@ static void ocbp_high_entries(Uint32 first, Uint32 last, Bool ram)
         MOV.L       @R15+,R10
         MOV.L       @R15+,R11
 }
+#endif
 
 /* ocbi_lines, writing each line back by OCBWB */
 /* @asm opcode: cache-line, OCBWB @R4 at 0x8c5fc5d8 writes back one line */
@@ -1157,6 +1173,10 @@ static void ocbwb_lines(Uint32 address, Uint32 size)
         ADD         #32,R4
 }
 
+#ifdef NONMATCHING
+/* The shared walk_entries reads the tag in both halves. The index
+ * walk below also ORs in R12, which the caller never sets. */
+#else
 /* ocbi_low_entries, writing each line back by OCBWB */
 /* @asm opcode: cache-line, OCBWB @R1 at 0x8c5fc698, in syCacheOCWB, writes back
  * an entry's line */
@@ -1314,6 +1334,7 @@ static void ocbwb_high_entries(Uint32 first, Uint32 last, Bool ram)
         MOV.L       @R15+,R10
         MOV.L       @R15+,R11
 }
+#endif
 
 #ifdef NONMATCHING
 /* always inlined, so that the NOPs run in purge_entries, in P2. a call
@@ -1437,7 +1458,6 @@ void syCacheOCI_P2_(void)
     CCR |= CCR_OCI;
 }
 
-#if REGION <= REGION_JAPAN
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 /* code at its P2 address runs uncached */
@@ -1510,6 +1530,7 @@ static __attribute__((noinline)) void walk_entries(Uint32 first, Uint32 last,
 #endif
 #endif
 
+#if REGION <= REGION_JAPAN
 void syCacheOCBI(void *address, Sint32 size)
 {
     Uint32 first;
@@ -1570,6 +1591,12 @@ void syCacheOCBI(void *address, Uint32 size)
     } else {
         mask = get_imask();
         set_imask(IMASK_ALL);
+#ifdef NONMATCHING
+        /* The shared walk compares physical addresses, even for P1. */
+        last = ((Uint32)address + size - 1) & PHYSICAL_LINE_MASK;
+        ((entry_walk *)P2(walk_entries))(first & PHYSICAL_LINE_MASK, last,
+                                         INVALIDATE);
+#else
         enter_p2();
         last = ((Uint32)address + size - 1) & PHYSICAL_LINE_MASK;
         ram = CCR_ORA(CCR);
@@ -1580,6 +1607,7 @@ void syCacheOCBI(void *address, Uint32 size)
         } else {
             UNCACHED(ocbi_high_entries)(first, last, ram);
         }
+#endif
         set_imask(mask);
     }
 }
@@ -1645,6 +1673,12 @@ void syCacheOCBP(void *address, Uint32 size)
     } else {
         mask = get_imask();
         set_imask(IMASK_ALL);
+#ifdef NONMATCHING
+        /* The shared walk compares physical addresses, even for P1. */
+        last = ((Uint32)address + size - 1) & PHYSICAL_LINE_MASK;
+        ((entry_walk *)P2(walk_entries))(first & PHYSICAL_LINE_MASK, last,
+                                         PURGE);
+#else
         enter_p2();
         last = ((Uint32)address + size - 1) & PHYSICAL_LINE_MASK;
         ram = CCR_ORA(CCR);
@@ -1655,6 +1689,7 @@ void syCacheOCBP(void *address, Uint32 size)
         } else {
             UNCACHED(ocbp_high_entries)(first, last, ram);
         }
+#endif
         set_imask(mask);
     }
 }
@@ -1719,6 +1754,12 @@ void syCacheOCWB(void *address, Uint32 size)
     } else {
         mask = get_imask();
         set_imask(IMASK_ALL);
+#ifdef NONMATCHING
+        /* The shared walk compares physical addresses, even for P1. */
+        last = ((Uint32)address + size - 1) & PHYSICAL_LINE_MASK;
+        ((entry_walk *)P2(walk_entries))(first & PHYSICAL_LINE_MASK, last,
+                                         WRITE_BACK);
+#else
         enter_p2();
         last = ((Uint32)address + size - 1) & PHYSICAL_LINE_MASK;
         ram = CCR_ORA(CCR);
@@ -1729,6 +1770,7 @@ void syCacheOCWB(void *address, Uint32 size)
         } else {
             UNCACHED(ocbwb_high_entries)(first, last, ram);
         }
+#endif
         set_imask(mask);
     }
 }

@@ -1012,5 +1012,5 @@
 # retarget: unplaced, the database has no exact address for it (extrapolated); it lies in modules/b_chaos7/camera.c:B at +0x40: 0x0ca6c340  shot_target
 0x0ca6c2d0  super_dash_matrix
 0x0ca6c310  super_aura_sound
-# retarget: unplaced, the database has no exact address for it (weak): 0x0cc4462c  sonic_clear_motion
-# retarget: unplaced, the database has no exact address for it (weak): 0x0cc45d60  dat_0cc45d60
+0x0cc4462c  sonic_clear_motion
+0x0cc45d60  dat_0cc45d60
