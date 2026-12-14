@@ -466,6 +466,11 @@ int movie_main(int list)
         cast_free();
     }
     njWaitVSync();
+#ifdef AICAFLOW_SOUND
+    /* the closed ports give their rings and streams back to the heap, so
+     * that the game's vertex buffer fits where it was */
+    aicaflow_sound_frame();
+#endif
     movie_restore_display(1);
     njWaitVSync();
     if (result >= 0) {
