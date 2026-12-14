@@ -235,12 +235,6 @@ DC_DIVIDE_LIB := build/dc/engine/dc/libdivide.a
 # 1ST_READ.BIN's link takes it. Without AICAFLOW no command changes, and the
 # C decodes
 ifneq ($(AICAFLOW),)
-# The sound on AICAflow is Japan's alone so far: a later region's Sofdec
-# rotates its rings by mwSndAdjustBuf and its kin (sdk/sofdec/mw_rna.c),
-# which engine/dc/aicaflow/mw_afx.c has none of
-ifneq ($(REGION),jp)
-$(error AICAFLOW: the sound on AICAflow builds Japan's disc alone, and REGION is $(REGION))
-endif
 DC_ADX_SOURCE := $(AICAFLOW)/driver/sh4/src/adx_sh4.s
 DC_ADX_OBJ := build/dc/aicaflow/adx_sh4.o
 build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += -DAICAFLOW_ADX
@@ -254,7 +248,8 @@ build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS 
 # layer's millisecond timer (afx_host_timer_ms_gettime64), its realloc the layer's
 # (afx_shinobi_realloc), the layer's math.h and malloc.h ahead of the
 # SDK's, and the checkout's headers and sources. The disc's sound driver,
-# SONICADV/MASARU.DRV, which the game reads into the work area and gives
+# MASARU.DRV in DISC_DIR (SONICAD/ on Europe's), which the game reads into
+# the work area and gives
 # sdDrvInit, takes AICAflow's firmware, DC_AICAFLOW_DRIVER
 DC_AICAFLOW_FLAGS := -DAFX_HOST_THREADS=0 -DAFX_HOST_G2_LOCK=1 -DAFX_HOST_STREAM_CLOCK_MS=64 -DAFX_NO_FILE_IO -Drealloc=afx_shinobi_realloc \
 	-Iengine/dc/aicaflow/include $(addprefix -I$(AICAFLOW)/driver/,host/shim sh4/include include format/include . \
@@ -266,17 +261,17 @@ DC_AICAFLOW_FLAGS += $(if $(filter-out 0,$(AICAFLOW_REPORT)),-DAICAFLOW_REPORT)
 # gain: they run as ever, so the game's timing is its own, and the effects
 # are heard alone (engine/dc/aicaflow/mw_afx.c)
 DC_AICAFLOW_FLAGS += $(if $(filter-out 0,$(AICAFLOW_SFX_ONLY)),-DAICAFLOW_SFX_ONLY)
-DC_AICAFLOW_DRIVER := build/dc/SONICADV/MASARU.DRV
+DC_AICAFLOW_DRIVER := build/dc/$(DISC_DIR)/MASARU.DRV
 # what ADVERTISE, which holds AICAflow's splash, takes of the main
 # executable's AICAflow, for tools/spec.py's --imports
 DC_AICAFLOW_IMPORTS := engine/dc/aicaflow/imports.txt
 # the file holds the firmware and, behind it, the table of QSound's places
 # from the disc's own driver, DC_SDK_DRIVER, for engine/dc/aicaflow/fx.c
 # (tools/qsound.py)
-DC_SDK_DRIVER := build/dc/orig/SONICADV/MASARU.DRV
+DC_SDK_DRIVER := build/dc/orig/$(DISC_DIR)/MASARU.DRV
 $(DC_SDK_DRIVER): build/gdi
 	@$(call status,gdi,$@)
-	$(Q)build/gdi extract $(call quoted,$(GDI_IMAGE)) build/dc/orig SONICADV/MASARU.DRV
+	$(Q)build/gdi extract $(call quoted,$(GDI_IMAGE)) build/dc/orig $(DISC_DIR)/MASARU.DRV
 $(filter build/dc/engine/dc/aicaflow/%,$(DC_ADDED_OBJ)): private GCCFLAGS += $(DC_AICAFLOW_FLAGS)
 # SH4ZAM's splash is ADVERTISE's (engine/dc/aicaflow/sh4zam_splash.c): the
 # main executable's object of it, which its kernel table places, holds
@@ -730,7 +725,7 @@ endif
 endif
 # the files of the disc that are no image's, as tools/disc.py's --file
 # takes them: with AICAFLOW, the sound driver
-DC_DISC_FILES = $(DC_AICAFLOW_DRIVER:%= --file SONICADV/MASARU.DRV %)
+DC_DISC_FILES = $(DC_AICAFLOW_DRIVER:%= --file $(DISC_DIR)/MASARU.DRV %)
 dc-disc: build/dc/manifest.txt build/gdi $(DC_AICAFLOW_DRIVER)
 	@$(call status,disc,build/dc/disc)
 	$(Q)rm -rf build/dc/disc build/dc/disc.partial

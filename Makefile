@@ -24,7 +24,7 @@ REGION ?= jp
 export REGION
 ## SH_ELF=dir: use this sh-elf toolchain instead of building one
 SH_ELF ?= tools/sh-elf
-## AICAFLOW=dir: play Japan's sound through this AICAflow checkout
+## AICAFLOW=dir: play the sound through this AICAflow checkout
 ## AICAFLOW_REPORT=1: with AICAFLOW, the sound's counts on kos-tool's console
 ## AICAFLOW_SFX_ONLY=1: with AICAFLOW, the music and the voices silent
 ## V=1: print commands, bytes by category and relink's stand-ins

@@ -28,7 +28,14 @@
  * lock (open, start, stop, close and the levels) may wait for AICAflow's
  * interrupt, so they run in afx_mw_server, from the main loop or the
  * movie's with interrupts open, while live keeps the renderer off that
- * stream */
+ * stream.
+ *
+ * a later region's renderer (mwRna 1.18) pauses a stream by rotating its
+ * rings so that they start at the play position, rounded up to a block
+ * (mwSndAdjustBuf), and a play then starts from there, as it does here from
+ * the rotated rings. its copies of a ring's first bytes past the ring's end
+ * (mwSndTrnsEx) have no place here either, and its volume is in tenths of a
+ * decibel down */
 #include <engine/dc/aicaflow/aicaflow_sound.h>
 
 #include <aicaflow/stream.h>
@@ -51,8 +58,11 @@
 /* AICAflow's rings: twice the renderer's, so all it has unplayed fits with
  * room to spare */
 #define STREAM_FRAMES (2 * RING_SAMPLES)
+#if REGION <= REGION_JAPAN
 /* the renderer's volume: 0 is full, and VOL_SILENT, 99.9 dB down, silent */
 #define VOL_SILENT 255
+#endif
+/* the tenths of a decibel of the renderer's quietest volume */
 #define VOL_TENTHS 999
 /* the tenths of a decibel that halve a stream's gain */
 #define GAIN_STEP 60
@@ -60,6 +70,10 @@
  * start counts as early: the stream ran dry before the renderer had fed it,
  * not at its data's end */
 #define EARLY_PASSES 20
+#if REGION > REGION_JAPAN
+/* the bytes of the blocks a ring rotates by, as mw_sdcs.c's */
+#define BLOCK_BYTES 0x100
+#endif
 
 struct MwSnd {
     /* TRUE from mwSndOpenPort until afx_mw_server has cleaned up after
@@ -70,7 +84,13 @@ struct MwSnd {
     Sint32 max_chan;
     Sint32 num_chan;
     Sint32 sfreq;
+    /* the volume, in tenths of a decibel down, from 0 to VOL_TENTHS */
     Sint32 vol;
+#if REGION > REGION_JAPAN
+    /* mwSndAdjustBuf's: the bytes from the play position to the block the
+     * rotated rings start at, or BLOCK_BYTES where it was a block's start */
+    Sint32 rest;
+#endif
     /* each channel's ring, from syMalloc */
     Sint16 *ring[CHANNELS];
     /* where each channel's last write ended, from 1 to RING_SAMPLES, or 0
@@ -257,7 +277,11 @@ int mwSndSetHdInfo(MwSnd *snd)
 }
 
 /* the renderer gives 16 bits only, which is all this plays */
+#if REGION <= REGION_JAPAN
 int mwSndPlay(MwSnd *snd, int bps, Uint16 freq)
+#else
+int mwSndPlay(MwSnd *snd, int bps, int freq)
+#endif
 {
     if (bps != 16) {
         return SDE_ERR_PRM_OVER_RANGE;
@@ -316,18 +340,35 @@ int mwSndGetPlayPos(MwSnd *snd, Sint8 ch, int *pos)
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
+/* vol from 0, full, to VOL_SILENT, VOL_TENTHS tenths down */
 int mwSndSetVol(MwSnd *snd, int vol)
 {
     if (vol < 0) {
         vol = 0;
     }
-    snd->vol = vol > VOL_SILENT ? VOL_SILENT : vol;
+    snd->vol = (vol > VOL_SILENT ? VOL_SILENT : vol) * VOL_TENTHS / VOL_SILENT;
     return 0;
 }
+#else
+/* vol in tenths of a decibel, from -VOL_TENTHS to 0, full */
+int mwSndSetVol(MwSnd *snd, int vol)
+{
+    if (vol > 0) {
+        vol = 0;
+    }
+    snd->vol = vol < -VOL_TENTHS ? VOL_TENTHS : -vol;
+    return 0;
+}
+#endif
 
 /* the effect send, the pitch and the filter play no part: the streams play
  * dry, at their own pitch */
+#if REGION <= REGION_JAPAN
 int mwSndSetFx(MwSnd *snd, Sint8 ch, Sint8 lev)
+#else
+int mwSndSetFx(MwSnd *snd, int ch, int lev)
+#endif
 {
     (void)snd;
     (void)ch;
@@ -457,20 +498,100 @@ int mwSndGetHdPrm(void *obj, Sint32 arg1, Sint16 arg2)
     (void)arg2;
     return 0;
 }
+#if REGION > REGION_JAPAN
 
-/* a volume from 0, full, to VOL_SILENT, as AICAflow's linear gain from 0 to
- * 255. the renderer's volume is the decibels down, scaled so that
- * VOL_SILENT is VOL_TENTHS tenths of one, and the gain is 255 * 10^(-x/200)
- * for x tenths down: halved every GAIN_STEP, and straight between. 48 dB
- * down and more is silent */
-static uint8_t gain_of(Sint32 vol)
+int mwSndTrnsEx(MwSnd *snd, Sint8 ch, int dst, void *src)
 {
-    Sint32 down = vol * VOL_TENTHS / VOL_SILENT;
+    (void)snd;
+    (void)ch;
+    (void)dst;
+    (void)src;
+    return 0;
+}
+
+int mwSndGetMblkStatEx(MwSnd *snd, Sint8 ch, SDE_MEMBLK_STAT *stat)
+{
+    (void)snd;
+    (void)ch;
+    *stat = SDE_MEMBLK_STAT_TRANSFER_FINISHED;
+    return 0;
+}
+
+void mwSndSetupDsound(void *dsound)
+{
+    (void)dsound;
+}
+
+static void reverse(Sint16 *first, Sint16 *last)
+{
+    while (first < --last) {
+        Sint16 sample = *first;
+
+        *first++ = *last;
+        *last = sample;
+    }
+}
+
+/* rotate the rings to start at byte rdbyte, rounded up to a block, as
+ * mw_sdcs.c's do. nbyte, the bytes from rdbyte that the renderer wrote,
+ * less the rounding, is where the next play's data ends. wkbuf is unused:
+ * the rings rotate in place */
+void mwSndAdjustBuf(MwSnd *snd, Sint32 rdbyte, void *wkbuf, Sint32 nbyte)
+{
+    Sint32 shift;
+    Sint32 end;
+    Sint32 i;
+
+    (void)wkbuf;
+    snd->rest = BLOCK_BYTES - rdbyte % BLOCK_BYTES;
+    shift = rdbyte / BLOCK_BYTES + (snd->rest < BLOCK_BYTES);
+    shift = ring_index(shift * BLOCK_BYTES / (Sint32)sizeof(Sint16));
+    end = nbyte;
+    if (snd->rest < BLOCK_BYTES) {
+        end -= snd->rest;
+    }
+    end /= (Sint32)sizeof(Sint16);
+    if (end < 0) {
+        end = 0;
+    }
+    for (i = 0; i < snd->num_chan; i++) {
+        Sint16 *ring = snd->ring[i];
+
+        reverse(ring, ring + shift);
+        reverse(ring + shift, ring + RING_SAMPLES);
+        reverse(ring, ring + RING_SAMPLES);
+        snd->end[i] = end > RING_SAMPLES ? RING_SAMPLES : end;
+    }
+}
+
+/* take the rounding off *ndata, and store *ndata within the ring in *wrpos
+ * and 0 in *rdpos */
+void mwSndAdjustPos(MwSnd *snd, Sint32 *wrpos, Sint32 *rdpos, Sint32 *ndata)
+{
+    if (snd->rest < BLOCK_BYTES) {
+        *ndata -= snd->rest / (Sint32)sizeof(Sint16);
+    }
+    *wrpos = *ndata % RING_SAMPLES;
+    *rdpos = 0;
+}
+
+void mwSndAdjustFlshPos(MwSnd *snd, Sint32 nflsh, Sint32 ndata, Sint32 *flshpos)
+{
+    (void)snd;
+    *flshpos = (nflsh + ndata) % RING_SAMPLES;
+}
+#endif
+
+/* a volume of down tenths of a decibel down as AICAflow's linear gain from
+ * 0 to 255: 255 * 10^(-down/200), halved every GAIN_STEP, and straight
+ * between. 48 dB down and more is silent */
+static uint8_t gain_of(Sint32 down)
+{
     Sint32 high;
 
 #ifdef AICAFLOW_SFX_ONLY
     /* dc.mk's AICAFLOW_SFX_ONLY: every stream plays, at no gain */
-    if (vol >= 0) {
+    if (down >= 0) {
         return 0;
     }
 #endif

@@ -348,7 +348,9 @@ int movie_main(int list)
     njSetVSyncFunction(movie_vsync);
     njWaitVSync();
     movie_restore_display(0);
+#ifndef AICAFLOW_SOUND
     sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE_DMA);
+#endif
     pad_enable();
     pad_scan();
     if (list == LIST_CAST) {
@@ -399,6 +401,10 @@ int movie_main(int list)
         movie_frame = -1;
         for (;;) {
             njWaitVSync();
+#ifdef AICAFLOW_SOUND
+            /* AICAflow's part of the frame, as in Japan's loop above */
+            aicaflow_sound_frame();
+#endif
             mwPlyStartFrame();
             movie_frame++;
             if (adxpd_internal_error != 0) {
@@ -446,6 +452,10 @@ int movie_main(int list)
         }
         mwPlyStop(movie_player);
         njWaitVSync();
+#ifdef AICAFLOW_SOUND
+        /* the stream stops before the next movie's starts */
+        aicaflow_sound_frame();
+#endif
         mwPlyDestroy(movie_player);
         if (result <= 0) {
             break;
