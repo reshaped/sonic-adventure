@@ -189,12 +189,9 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
         return NULL;
     }
 #ifdef NONMATCHING
-    /* faster: walk->factors is precomputed once per walk, and leaf bones skip
-     * pushing and popping the matrix stack */
+    /* faster: walk->factors is precomputed once per walk, and no bone pushes
+     * the matrix stack: the matrix it stores below serves its children */
     factors = walk->factors;
-    if (object->child != NULL) {
-        njPushMatrix(NULL);
-    }
 #else
     type = walk->type;
     factors = 0;
@@ -471,9 +468,9 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
         }
     }
 #ifdef NONMATCHING
-    /* faster: store XMTRX with MOVCA.L into 32-byte aligned pose_matrices, and
-     * skip push/pop on leaf bones (reloading the parent matrix only when a
-     * leaf child is followed by another sibling) */
+    /* faster: store XMTRX with MOVCA.L into 32-byte aligned pose_matrices,
+     * and load it back from there where a child is followed by another. the
+     * walk's caller puts back the matrix it had */
     {
         NJS_MATRIX *self_matrix = walk->matrix;
 
@@ -484,20 +481,15 @@ static NJS_OBJECT *pose_node(NJS_OBJECT *object, struct pose_walk *walk)
 #endif
         walk->matrix++;
         child = object->child;
-        if (child != NULL) {
-            while (child != NULL) {
-                Bool leaf = (child->child == NULL);
-
-                child = pose_node(child, walk);
-                if (child != NULL && leaf) {
+        while (child != NULL) {
+            child = pose_node(child, walk);
+            if (child != NULL) {
 #ifdef DREAMCAST
-                    shz_xmtrx_load_4x4((const shz_mat4x4_t *)self_matrix);
+                shz_xmtrx_load_4x4((const shz_mat4x4_t *)self_matrix);
 #else
-                    njSetMatrix(NULL, self_matrix);
+                njSetMatrix(NULL, self_matrix);
 #endif
-                }
             }
-            njPopMatrix(1);
         }
     }
 #else
