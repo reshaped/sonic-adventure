@@ -135,7 +135,7 @@ NATIVE_RESOURCE := $(shell $(NATIVE_CC) -print-resource-dir 2>/dev/null)
 NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(NATIVE_RESOURCE)/include -DNONMATCHING $(REGION_CPP) \
 	-include engine/native/prelude.h $(NATIVE_OPT) -g -fcommon \
 	-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv -ffp-contract=off -fno-builtin -fms-extensions \
-	-Wno-error=return-mismatch -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
+	-Wno-error=return-mismatch -Wno-error=incompatible-pointer-types -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
 # The game's C, its data and the SDK's pass through the float pass,
 # which gives each constant and static initializer SHC's value and wraps each
 # product SHC wouldn't fuse, so -ffp-contract=on fuses as R26 and R32 do and FMA
