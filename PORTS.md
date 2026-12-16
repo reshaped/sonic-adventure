@@ -206,7 +206,7 @@ Each image links at its table base in relink object order. Fixed-offset records 
 
 **Symbol binding and two-pass link.** Undefined symbols bind to the first applicable provider: an imports-table row ([`config/imports.txt`](config/imports.txt) for non-derived providers like `skip_owed` in [`skip.c`](src/event/skip.c)), a memory-contract anchor, or a concurrently live image defining the name in its span (except during a [hand-off](TOOLCHAIN.md#image-tables)). If any names remain unbound, the link fails and lists them in `build/dc/link/unbound.txt`.
 
-[`tools/ld.py`](tools/ld.py) links every image twice—first to establish layout and exported addresses, then to reproduce that exact layout (`STARTOF`/`SIZEOF` included). [`tools/verify.py`](tools/verify.py) checks bindings, anchors, archive members and DWARF types/alignments against definitions ([`config/declarations.txt`](config/declarations.txt) lists exceptions; guards repair mismatched retail declarations like `ground_below_int`).
+[`tools/ld.py`](tools/ld.py) links every image twice—first to establish layout and exported addresses, then to reproduce that exact layout (`STARTOF`/`SIZEOF` included). An image whose objects, script and tools are as its last link read them isn't linked again. [`tools/verify.py`](tools/verify.py) checks bindings, anchors, archive members and DWARF types/alignments against definitions ([`config/declarations.txt`](config/declarations.txt) lists exceptions; guards repair mismatched retail declarations like `ground_below_int`).
 
 ## Memory contract and disc
 

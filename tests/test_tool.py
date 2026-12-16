@@ -5,9 +5,11 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from support import ROOT, tree
-from tool import publish, run_child
+import tool
+from tool import publish, reused, run_child, spread
 
 
 class Publish(unittest.TestCase):
@@ -82,6 +84,62 @@ class RunChild(unittest.TestCase):
         # a child that sends itself TERM, which kills it only where TERM isn't blocked
         done = run_child([sys.executable, '-c', 'import os, signal\nos.kill(os.getpid(), signal.SIGTERM)'])
         self.assertEqual(done.returncode, -signal.SIGTERM)
+
+
+class Spread(unittest.TestCase):
+    def setUp(self):
+        patched = mock.patch.object(tool, 'jobs', return_value=3)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_gives_the_results_in_order_from_other_processes(self):
+        found = spread(lambda item: (item * item, os.getpid()), range(50))
+        self.assertEqual([square for square, _ in found], [item * item for item in range(50)])
+        self.assertNotIn(os.getpid(), {process for _, process in found})
+
+    def test_raises_what_the_first_failing_item_raised(self):
+        def work(item):
+            if item in (7, 30):
+                tool.fail(f'item {item}')
+            return item
+
+        with self.assertRaisesRegex(SystemExit, r': item 7\Z'):
+            spread(work, range(50))
+
+    def test_a_term_stops_the_children_and_no_process_runs_on_as_the_tool(self):
+        # each process's child holds a pipe's end, which reads as closed once all have ended. A process that left its
+        # fork would print past the spread
+        script = ('import os, sys\nimport tool\n'
+                  'tool.stoppable()\ntool.jobs = lambda: 3\n'
+                  'def work(item):\n    print("on", flush=True)\n    tool.run_child(["sleep", "60"])\n'
+                  'try:\n    tool.spread(work, range(9))\nfinally:\n    print("past", os.getpid(), flush=True)\n')
+        with subprocess.Popen([sys.executable, '-c', script], env={**os.environ, 'PYTHONPATH': str(ROOT / 'tools')},
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as child:
+            for _ in range(3):
+                self.assertEqual(child.stdout.readline(), 'on\n')
+            child.terminate()
+            printed, errors = child.communicate(timeout=20)
+        self.assertEqual((child.returncode, printed, errors), (128 + signal.SIGTERM, f'past {child.pid}\n', ''))
+
+
+class Reused(unittest.TestCase):
+    def test_works_out_again_only_what_reads_another_value_or_no_longer_stands(self):
+        ran = []
+
+        def work(item):
+            ran.append(item)
+            return item * 2
+
+        def run(*given, **options):
+            ran.clear()
+            return reused({item: (Path(f'kept/{item}'), reads) for item, reads in given}, work, **options)
+
+        with tree({}), mock.patch.object(tool, 'jobs', return_value=1):
+            self.assertEqual((run((1, ['a']), (2, ['b'])), ran), ({1: 2, 2: 4}, [1, 2]))
+            self.assertEqual((run((1, ['a']), (2, ['b'])), ran), ({1: 2, 2: 4}, []))
+            self.assertEqual((run((1, ['a']), (2, ['c'])), ran), ({1: 2, 2: 4}, [2]))
+            self.assertEqual((run((1, ['a']), (2, ['c']), stands=lambda item, found: item != 1), ran),
+                             ({1: 2, 2: 4}, [1]))
 
 
 if __name__ == '__main__':

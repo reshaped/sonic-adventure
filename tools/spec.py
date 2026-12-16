@@ -450,7 +450,7 @@ def bind(known, contract, archives, added, first=()):
     if missing:
         fail(*missing)
     paths = sorted({path for image in known for path in objects[image]})
-    read = {path: unit(elf.read(content(path), path)) for path in paths}
+    read = dict(zip(paths, gcclink.survey(paths, unit)))
     units = {image: [read[path] for path in objects[image]] for image in known}
     defined = {image: set().union(*(each.defined for each in units[image])) for image in known}
     spans = {image: tuple(map(memory.physical, config.span())) for image, config in configs.items()}

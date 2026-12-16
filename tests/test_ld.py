@@ -20,6 +20,7 @@ import elf
 import gcclink
 import ld
 from support import MAKE
+import tool
 from tables import hexa
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -478,6 +479,15 @@ class Fixture(unittest.TestCase):
         self.out = Path(self.id().rsplit('.', 1)[1])
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.root)
+        # what a test patches is called in this process; the tests of ld.py's command line share work out
+        patched = mock.patch.object(tool, 'jobs', return_value=1)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def forget(self):
+        """Remove the record of each pass, so that the next run links each again."""
+        for record in self.out.glob('*/*.pickle'):
+            record.unlink()
 
     def layouts(self, images, roots=None, pads=None):
         """Each image's layout pass, by image. roots gives each image's roots, as rooted() does by default, and pads
@@ -1538,6 +1548,7 @@ class Link(Fixture):
             with self.subTest(failed):
                 ld.coordinate(self.images, self.out)
                 self.assertEqual(len(list(self.out.glob('*/final.elf'))), 3)
+                self.forget()
                 with mock.patch.object(ld, 'link', changed(name, stage, inputs)), \
                         self.assertRaisesRegex(SystemExit, f'{name}: {failed}'):
                     ld.coordinate(self.images, self.out)
@@ -1663,6 +1674,7 @@ class Link(Fixture):
             (self.out / 'gone/final.elf').write_bytes(b'')
 
         stale()
+        self.forget()
         with mock.patch.object(ld, 'link', linked):
             ld.coordinate(self.images, self.out)
         self.assertEqual(before[0], [])
@@ -1672,6 +1684,38 @@ class Link(Fixture):
         with self.assertRaisesRegex(SystemExit, 'not a row'):
             ld.main([str(self.out / 'bad.txt'), str(self.out)])
         self.assertEqual(list(self.out.glob('*/final.elf')), [])
+
+    def test_links_a_pass_again_only_where_what_it_reads_or_wrote_changed(self):
+        link, linked = ld.link, []
+
+        def linking_(image, roots, values, out, stage):
+            linked.append((image.name, stage))
+            return link(image, roots, values, out, stage)
+
+        def again():
+            linked.clear()
+            return ld.coordinate(self.images, self.out)
+
+        with mock.patch.object(ld, 'link', linking_):
+            first = again()
+            self.assertEqual(len(linked), 2 * len(self.images))
+            kept = {path: path.read_bytes() for path in self.out.glob('*/*.elf')}
+            self.assertEqual((again(), linked), (first, []))
+            # a final pass that isn't as it was left, one that is gone, and a layout pass that is gone
+            for damage, expected in ((lambda: (self.out / 'ova/final.elf').write_bytes(b'other'), [('ova', 'final')]),
+                                     ((self.out / 'ovb/final.elf').unlink, [('ovb', 'final')]),
+                                     ((self.out / 'main/layout.map').unlink, [('main', 'layout')])):
+                damage()
+                self.assertEqual((again(), linked), (first, expected))
+                self.assertEqual({path: path.read_bytes() for path in kept}, kept)
+            # an input of another content, which keeps its time
+            source, stamp = Path('ovb.o'), os.stat('ovb.o')
+            held = source.read_bytes()
+            self.addCleanup(source.write_bytes, held)
+            source.write_bytes(held + b'\0')
+            os.utime(source, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            again()
+            self.assertEqual({name for name, _ in linked}, {'ovb'})
 
 
 class LinkTime(Fixture):
@@ -1739,7 +1783,7 @@ class LinkTime(Fixture):
         self.assertEqual(gcclink.taken(self.out, 'ova'), {})
         self.assertIn(f' {self.lto}/whole.elf.ltrans0.o (fat.o 10 insns)\n', (self.lto / 'whole.log').read_text())
         self.assertEqual(sorted(path.name for path in self.lto.iterdir()),
-                         ['argv.txt', 'fat.o', 'objects.txt', 'provisional.ld', 'whole.ld', 'whole.log'])
+                         ['argv.txt', 'fat.o', 'made_by.txt', 'objects.txt', 'provisional.ld', 'whole.ld', 'whole.log'])
         self.assertEqual((self.lto / 'fat.o').read_bytes(), (self.root / 'ltrans/fat.o').read_bytes())
         # the passes link the link-time object in fat.o's place and nothing of gone.o: what GCC dropped is no part
         # of the image, and each datum lies in a section of its own

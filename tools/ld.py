@@ -395,7 +395,7 @@ import elf
 import gcclink
 from images import home
 from tables import hexa
-from tool import content, fail, remove, run_child, save, stoppable
+from tool import content, digest, fail, remove, reused, run_child, save, spread, stoppable, tools_digest
 
 # the SH-4's instruction cache: its lines, and the bytes of each. It holds
 # one line a set, and takes an address's set from its bits 5 to 12, so 256
@@ -442,6 +442,9 @@ COMMON = 0xFFF2
 # the file of each pass's import values, by the pass's name, which is also
 # the stem of its script's, map's and ELF's names
 PASSES = {'layout': 'provisional.ld', 'final': 'imports.ld'}
+# the record of an image's link-time compile, which made_by() gives, beside the
+# objects it wrote
+KEY = 'made_by.txt'
 # the output sections between .head and .tail, in order. Each gives its
 # name, the patterns of GCC's sections it takes, and the kinds of SHC's. Its
 # first kind names its first run
@@ -1661,21 +1664,31 @@ def moved(layouts, finals):
     """The layout check's problems: one for each item of an image's
     signature that its two passes describe otherwise, or that one lacks.
     layouts and finals give each image's layout pass and final pass."""
-    problems = []
-    for name, layout in layouts.items():
-        old, new = signature(layout), signature(finals[name])
-        for item in sorted(old.keys() | new.keys()):
-            if old.get(item) != new.get(item):
-                problems.append(f"{name}: {item} is {old.get(item, 'absent')} in {layout.elf.where}, and "
-                                f"{new.get(item, 'absent')} in {finals[name].elf.where}")
+    return [problem for name, layout in layouts.items() for problem in moved_in(name, layout, finals[name])]
+
+
+def moved_in(name, layout, final):
+    """moved()'s problems of the image named name, whose passes are layout
+    and final."""
+    problems, old, new = [], signature(layout), signature(final)
+    for item in sorted(old.keys() | new.keys()):
+        if old.get(item) != new.get(item):
+            problems.append(f"{name}: {item} is {old.get(item, 'absent')} in {layout.elf.where}, and "
+                            f"{new.get(item, 'absent')} in {final.elf.where}")
     return problems
 
 
-def clear(out):
+# the record relinked() keeps of a pass, by the pass's name, and the name
+# under which clear() keeps the final pass's ELF for it
+KEPT, ASIDE = '{}.pickle', 'final.last'
+
+
+def clear(out, keep=True):
     """Remove the final.elf of each directory in out, whether or not the
-    spec names its image. Once it has tried each, it fails, naming each
-    final.elf it can't remove. It fails too on each symlink in out to a
-    directory, through which it removes nothing. An out that isn't there
+    spec names its image. One relinked() has a record of is renamed to
+    ASIDE, where relinked() alone finds it, if keep. Once it has tried each,
+    it fails, naming each final.elf it can't remove. It fails too on each
+    symlink in out to a directory, through which it removes nothing. An out that isn't there
     holds no final.elf, and one it can't list fails, naming it."""
     problems = []
     try:
@@ -1695,7 +1708,10 @@ def clear(out):
             # no symlink: unlink removes one that names a directory
             if stat.S_ISDIR(final.lstat().st_mode):
                 raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), str(final))
-            final.unlink()
+            if keep and (each / KEPT.format('final')).is_file() and not final.is_symlink():
+                os.replace(final, each / ASIDE)
+            else:
+                final.unlink()
         except (FileNotFoundError, NotADirectoryError):
             pass  # it holds no final.elf, or it isn't a directory
         except OSError as error:
@@ -1721,6 +1737,26 @@ def named_data(path):
             and symbol.section != elf.UNDEFINED and symbol.name.startswith('_')]
 
 
+def toolchain(gcc):
+    """The hash of each program of the toolchain that the link-time compile
+    runs, gcc its driver, on a line each."""
+    programs = [gcc, *(gcclink.SH_ELF / 'bin' / name for name in ('sh-elf-as', 'sh-elf-ld'))]
+    for name in ('lto1', 'lto-wrapper', 'collect2', 'liblto_plugin.so'):
+        programs += sorted(gcclink.SH_ELF.glob(f'libexec/gcc/sh-elf/*/{name}'))
+    return '\n'.join(digest(path) for path in programs if path.is_file())
+
+
+def made_by(read, directory):
+    """The record KEY keeps of a link-time compile: the hash of read, the
+    texts that say all it reads, then that of each file it left under
+    directory but the record and its log, with the file's path, in the
+    paths' order."""
+    joined = '\0'.join(read).encode()
+    written = sorted(path for path in directory.rglob('*') if path.is_file() and path.name not in (KEY, 'whole.log'))
+    held = ''.join(f'{digest(path)}  {path}\n' for path in written)
+    return f'{hashlib.sha256(joined).hexdigest()}\n{held}'.encode()
+
+
 def whole(images, roots, out, flags):
     """images as GNU ld links them, by name, once GCC's link-time compile
     has compiled each image's intermediate code whole, as gcclink.py's
@@ -1728,10 +1764,13 @@ def whole(images, roots, out, flags):
     gcclink.rooted() does, and flags are the compile's, config/gcc.mk's
     GCC_LTO_LINK, or None for a link with no link-time compile.
 
-    It empties each image's out/IMAGE/lto/ first, so the directory holds
-    this run's compile or nothing, and a link with no compile leaves no
-    record of an earlier one for tools/verify.py to read. Given flags, an
-    image's compile takes each of its objects that carries the code, and
+    An image whose compile would read what its last one read keeps that
+    one: made_by() gives what a compile reads and writes, which KEY records
+    under out/IMAGE/lto/ once it passes. Any other out/IMAGE/lto/ is emptied
+    first, so the directory holds this link's compile or nothing, and a link
+    with no compile leaves no record of an earlier one for tools/verify.py
+    to read. The compiles run over tool.py's spread(), those of the most
+    objects first. Given flags, an image's compile takes each of its objects that carries the code, and
     links all of its inputs once, under out/IMAGE/lto/, by the script and
     the import values of its layout pass, and with its wraps, so that each
     object's code lies as in the pass. The script is the pass's without the
@@ -1775,15 +1814,21 @@ def whole(images, roots, out, flags):
     It fails naming a directory it can't empty or make, or a file it can't
     write or remove, and as gcclink.link_time() does."""
     gcc = (gcclink.SH_ELF / 'bin/sh-elf-gcc').resolve()
-    carried, problems = {}, []
+    # each object that carries the code, by its image, with each datum it
+    # defines by a global name, which a debugger reads and writes by that name
+    def scan(name):
+        return {path: named_data(path) for path in images[name].inputs if carries(path)}
+
+    if flags is None:
+        carried = {name: {} for name in images}
+    elif not gcclink.PATH.fullmatch(str(out)):  # which fails below, and leaves no file
+        carried = {name: scan(name) for name in images}
+    else:
+        carried = reused({name: (out / name / 'carried.pickle', [[(path, digest(path)) for path in image.inputs]])
+                          for name, image in images.items()}, scan)
+    problems = []
     for name, image in images.items():
         directory = out / name / gcclink.LINK_TIME
-        try:
-            if directory.exists():
-                shutil.rmtree(directory)
-        except OSError as error:
-            fail(f'{error.filename}: {error.strerror}')
-        carried[name] = [path for path in image.inputs if carries(path)] if flags is not None else []
         # each object a row of the kernel table names, by its path, with
         # the kind of its first such row
         rowed = {}
@@ -1805,28 +1850,46 @@ def whole(images, roots, out, flags):
                         'letters, digits and _ . / - alone; link under a directory named so')
     if problems:
         fail(*problems)
-    for name, image in images.items():
-        taken = carried[name]
-        if not taken:
-            continue
-        directory = out / name / gcclink.LINK_TIME
-        try:
-            directory.mkdir(parents=True)
-        except OSError as error:
-            fail(f'{error.filename}: {error.strerror}')
-        # each datum the objects define by a global name, which a debugger
-        # reads and writes by that name
-        data = [datum for path in taken for datum in named_data(path)]
-        assigned = directory / PASSES['layout']
-        save(assigned, imports_text(image, provisional(images, image), 'layout').encode())
-        save(directory / 'whole.ld', script_text(image._replace(starts=[]), list(dict.fromkeys([*roots[name], *data])),
-                                                 assigned, 'link-time', {}).encode())
+    tools = toolchain(gcc) if any(carried.values()) else ''
+
+    def asked(name):
+        """The compile's command and import values for the image named name, and all it reads."""
+        image, taken, directory = images[name], carried[name], out / name / gcclink.LINK_TIME
         entry = f'_{image.entry}' if image.entry else hexa(image.origin)
         command = [gcc, *flags, '-nostdlib', '-Q', '-save-temps', '-o', directory / 'whole.elf',
                    f'-Wl,-T,{directory / "whole.ld"}', f'-Wl,-e,{entry}', '-Wl,--no-warn-rwx-segments',
                    *(f'-Wl,{option}' for option in gcclink.wraps()),
                    *(f'-Wl,-u,_{symbol}' for symbol in dict.fromkeys(
                        [*CALLED_BY_GCC, *(anchor.symbol for anchor in image.anchors)])), *image.inputs]
+        values = provisional(images, image)
+        read = [tools, tools_digest(), *map(str, command), repr(image), repr(roots[name]), repr(values),
+                *(digest(path) for path in image.inputs)]
+        return command, values, read
+
+    def stands(name):
+        """Whether the image named name has no compile and no record of one, or its last compile read the same."""
+        directory = out / name / gcclink.LINK_TIME
+        if not carried[name]:
+            return not directory.exists()
+        record = directory / KEY
+        return record.is_file() and content(record) == made_by(asked(name)[2], directory)
+
+    def compile_whole(name):
+        image, taken, directory = images[name], carried[name], out / name / gcclink.LINK_TIME
+        try:
+            if directory.exists():
+                shutil.rmtree(directory)
+            if not taken:
+                return
+            directory.mkdir(parents=True)
+        except OSError as error:
+            fail(f'{error.filename}: {error.strerror}')
+        command, values, read = asked(name)
+        data = [datum for path in taken for datum in taken[path]]
+        assigned = directory / PASSES['layout']
+        save(assigned, imports_text(image, values, 'layout').encode())
+        save(directory / 'whole.ld', script_text(image._replace(starts=[]), list(dict.fromkeys([*roots[name], *data])),
+                                                 assigned, 'link-time', {}).encode())
         try:
             done = run_child(list(map(str, command)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                              errors='replace', env={**os.environ, 'LC_ALL': 'C'})
@@ -1866,14 +1929,17 @@ def whole(images, roots, out, flags):
                    "would leave the link" for each in unclaimed))
         save(directory / gcclink.OBJECTS, ''.join(f'{path} {made.get(path, "-")}\n' for path in taken).encode())
         remove(sorted(directory.glob('whole.elf*')))
+        save(directory / KEY, made_by(read, directory))
+
+    spread(compile_whole, sorted((name for name in images if not stands(name)), key=lambda name: -len(carried[name])))
     return gcclink.link_time(images, out)
 
 
-def kept(out, layouts):
-    """The problems of the data the link-time compile roots, once every
-    layout pass has run: one for each datum that an object the compile took
-    defines by a global name, as named_data() gives them, and that its
-    image's layout pass, of layouts, doesn't define. The compile's script
+def kept(out, name, layout):
+    """The problems of the data the link-time compile roots in the image named
+    name, once its layout pass, layout, has run: one for each datum that an
+    object the compile took defines by a global name, as named_data() gives
+    them, and that the pass doesn't define. The compile's script
     roots each such name, so GCC drops none while the root holds, and a
     pass that lacks one links an image whose datum no debugger finds. The
     pass reads the image as linked, so a weak datum that another input
@@ -1881,22 +1947,49 @@ def kept(out, layouts):
     the layout pass, and so to this.
 
     It fails as gcclink.taken() and elf.opened() do."""
-    problems = []
-    for name, layout in layouts.items():
-        defined = gcclink.exports(layout.elf)
-        script = out / name / gcclink.LINK_TIME / 'whole.ld'
-        problems += [f'{name}: {path} defines {datum}, a datum of a global name, which {script} roots for its '
-                     f"link-time compile, and {layout.elf.where} doesn't define it: GCC dropped a datum a debugger "
-                     'reads by that name'
-                     for path in gcclink.taken(out, name) for datum in dict.fromkeys(named_data(path))
-                     if datum not in defined]
-    return problems
+    defined = gcclink.exports(layout.elf)
+    script = out / name / gcclink.LINK_TIME / 'whole.ld'
+    return [f'{name}: {path} defines {datum}, a datum of a global name, which {script} roots for its '
+            f"link-time compile, and {layout.elf.where} doesn't define it: GCC dropped a datum a debugger "
+            'reads by that name'
+            for path in gcclink.taken(out, name) for datum in dict.fromkeys(named_data(path))
+            if datum not in defined]
 
 
-def coordinate(images, out, flags=None):
+def relinked(images, roots, values, out, stage, reads, work):
+    """work(name, passed) of each of images, by name, passed its pass named
+    stage as link() gives it from roots[name] and values[name]. Where the
+    pass and work would read what they read the last time, and the pass's
+    ELF and map lie as it left them, it is what work gave then: neither
+    runs, and the two files stay. reads[name] says what else they read, as
+    reused() takes it. It fails as link() and work do."""
+    def written(name):
+        return [gcclink.pass_file(out, name, stage, suffix) for suffix in ('.elf', '.map')]
+
+    def anew(name):
+        found = work(name, link(images[name], roots[name], values[name], out, stage))
+        return [digest(path) for path in written(name)], found
+
+    def stands(name, last):
+        return all(path.is_file() for path in written(name)) and last[0] == [digest(path) for path in written(name)]
+
+    if stage == 'final':
+        for name in images:
+            aside = out / name / ASIDE
+            if aside.is_file():
+                os.replace(aside, written(name)[0])
+    records = {name: (out / name / KEPT.format(stage), [image, roots[name], values[name], reads[name],
+                                                        [digest(path) for path in image.inputs]])
+               for name, image in images.items()}
+    return {name: found for name, (_, found) in reused(records, anew, stands).items()}
+
+
+def coordinate(images, out, flags=None, read=True):
     """Link images, the spec's, under out, and hold each final pass to its
     layout pass. It returns the import values, layout passes and final
-    passes, each by image, as resolve() and link() give them. Every layout
+    passes, each by image, as resolve() and link() give them, and None for
+    the final passes unless read. relinked() links no pass again that would
+    read what its last run read. Every layout
     pass runs, then across()'s check, stale()'s of each image and kept()'s,
     then resolve(), then every final pass, then the layout check.
 
@@ -1914,24 +2007,36 @@ def coordinate(images, out, flags=None):
     fails on every problem across(), stale() and kept() give, at once, and
     then on every problem the layout check finds, at once."""
     clear(out)
+    linker = digest(gcclink.SH_ELF / 'bin/sh-elf-ld')
     try:
         roots = gcclink.rooted(images)
         images = whole(images, roots, out, flags)
-        layouts = {name: link(image, roots[name], provisional(images, image), out, 'layout')
-                   for name, image in images.items()}
+
+        compiles = [out / name / gcclink.LINK_TIME / KEY for name in images]
+        values = {name: provisional(images, image) for name, image in images.items()}
+        laid = relinked(images, roots, values, out, 'layout',
+                        {name: [linker, digest(record) if record.is_file() else None]
+                         for name, record in zip(images, compiles)},
+                        lambda name, passed: (passed, kept(out, name, passed)))
+        layouts = {name: passed for name, (passed, _) in laid.items()}
         problems = across(images, layouts)
         problems += [problem for name, image in images.items() for problem in stale(image, layouts[name])]
-        problems += kept(out, layouts)
+        problems += [problem for _, dropped in laid.values() for problem in dropped]
         if problems:
             fail(*problems)
         bound = resolve(images, layouts)
-        finals = {name: link(image, roots[name], bound[name], out, 'final') for name, image in images.items()}
-        problems = moved(layouts, finals)
+
+        wrong = relinked(images, roots, bound, out, 'final',
+                         {name: [linker, *(digest(gcclink.pass_file(out, name, 'layout', suffix))
+                                           for suffix in ('.elf', '.map'))] for name in images},
+                         lambda name, passed: moved_in(name, layouts[name], passed))
+        problems = [problem for name in images for problem in wrong[name]]
         if problems:
             fail(*problems)
+        finals = {name: gcclink.linked(out, name, 'final') for name in images} if read else None
     except BaseException:
         try:
-            clear(out)
+            clear(out, keep=False)
         except SystemExit as left:
             print(left, file=sys.stderr)
         raise
@@ -1946,7 +2051,7 @@ def main(argv):
                                                        'as one word: --lto=FLAGS')
     args = parser.parse_args(argv)
     clear(args.out)
-    coordinate(gcclink.read(args.spec), args.out, None if args.lto is None else args.lto.split())
+    coordinate(gcclink.read(args.spec), args.out, None if args.lto is None else args.lto.split(), read=False)
 
 
 if __name__ == '__main__':

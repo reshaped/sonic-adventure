@@ -127,7 +127,7 @@ from pathlib import Path
 
 import elf
 from tables import NAME as C_NAME, SECTION, address, hexa, rows
-from tool import content, fail
+from tool import content, fail, spread
 
 SH_ELF = Path(os.environ.get('SH_ELF', 'tools/sh-elf'))
 # RAM's size, and where each of its two views starts, by VIEW's spelling
@@ -419,6 +419,19 @@ def linkables(path):
     return LINKABLES[key]
 
 
+def survey(paths, work):
+    """[work(found) for each object of paths], found its Elf, read over
+    tool.py's spread(). linkables() then holds each object. It fails as
+    content() and elf.read() do."""
+    def read(path):
+        found = elf.read(content(path), path)
+        return work(found), [(None, linkable(found))]
+
+    results = spread(read, paths)
+    LINKABLES.update(zip(map(elf.stamp, paths), (facts for _, facts in results)))
+    return [result for result, _ in results]
+
+
 def inputs(image):
     """Each of image's inputs as (path, member, Elf), in link order.
     elf.opened() reads each."""
@@ -663,7 +676,10 @@ def compiled_whole(out, path):
 
 def linked(out, name, stage):
     """The pass named stage of the image named name under out, as a Linked:
-    its ELF and its map's placements. It fails as content() does, and as
-    elf.read() and placements() do on the ELF and the map."""
+    its ELF and its map's placements. A section the image doesn't load, such
+    as debugging information, comes without its bytes. It fails as content()
+    does, and as elf.read() and placements() do on the ELF and the map."""
     found, mapped = pass_file(out, name, stage, '.elf'), pass_file(out, name, stage, '.map')
-    return Linked(elf.read(content(found), found), placements(content(mapped).decode('latin-1'), mapped))
+    read = elf.read(content(found), found)
+    sections = [section if section.flags & elf.ALLOC else section._replace(data=b'') for section in read.sections]
+    return Linked(read._replace(sections=sections), placements(content(mapped).decode('latin-1'), mapped))
