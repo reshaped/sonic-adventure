@@ -3811,6 +3811,12 @@ Bool polygon_find_heights_indexed(struct height_query *query,
             }
             goto done;
         }
+        /* a group whose centers all lie under low holds no polygon the skip
+         * stops at, so the skip passes it unread. the last group's centers
+         * reach past high, so this stops at it or before */
+        for (g = 0; (Float)centers[g].high <= low; g++) {
+        }
+        at = g * GROUP_BOXES;
         while (low > polygon_pool[boxes[at].polygon].center.z) {
             at++;
         }
