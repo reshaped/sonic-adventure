@@ -12,7 +12,9 @@ TOOLCHAIN.md#image-tables gives the rows of splits.txt and symbols.txt and
 their rules, and TOOLCHAIN.md#generated-ranges data.txt's.
 """
 
+import os
 import re
+from functools import lru_cache
 
 from tool import content, fail
 
@@ -125,7 +127,20 @@ def spell(declaration):
 
 
 def named(path):
-    """A symbols.txt's (address, name) rows. Two names can share an address; a name has one row."""
+    """A symbols.txt's (address, name) rows. Two names can share an address; a
+    name has one row. A run reads a file once while its time and size hold:
+    most images' names take 1ST_READ.BIN's too."""
+    try:
+        status = os.stat(path)
+    except OSError as error:
+        fail(f'{path}: {error.strerror}')
+    return list(named_once(str(path), os.getcwd(), status.st_mtime_ns, status.st_size))
+
+
+@lru_cache(maxsize=None)
+def named_once(path, *_):
+    """named()'s rows of the file at path, as it lies under the stamp the
+    rest give."""
     found, seen = [], {}
     for where, row in rows(path):
         if len(row) != 2 or not NAME.fullmatch(row[1]):
