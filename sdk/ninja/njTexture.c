@@ -132,7 +132,12 @@ Sint32 njSetTextureNum(Uint32 n)
             return -1;
         }
         _nj_current_ctx_->TexturePARAMBUFFER = texture;
+#ifdef NONMATCHING
+        /* Kamui's global parameter isn't built, as njColorBlendingMode
+         * says */
+#else
         kmSetVertexRenderState(_nj_current_ctx_);
+#endif
     }
     return 1;
 }
