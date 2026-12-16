@@ -335,6 +335,8 @@ static SDE_ERR bank_upload(SDE_DATA_TYPE type, Sint32 number, const void *data,
     AFX_COUNT(afx_mw_counts.uploads++);
     if (afx_sfx_programs_attach(number, data, (uint32_t)size, banks[number]) !=
         0) {
+        /* no program plays from it: give its room back */
+        bank_drop(number);
         return SDE_ERR_DATA_ILLEGAL_TYPE;
     }
     return SDE_ERR_NOTHING;

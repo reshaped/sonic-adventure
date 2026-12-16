@@ -548,6 +548,8 @@ static void start(MwSnd *snd)
     send(snd);
     set_imask(mask);
     if (afx_stream_start(snd->stream) != 0) {
+        /* drop what was sent: the next pass sends it again */
+        (void)afx_stream_stop(snd->stream);
         return;
     }
     snd->started = TRUE;
