@@ -2787,8 +2787,12 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
  * stream task is made again, as after a boss */
 #define ARENA_BYTES_SURE 32768
 #define ARENA_SPARE (64 * 1024)
-/* the slots of the table of meshes found */
+/* the sets of the table of meshes found, each of MESHES_SEEN_WAYS slots.
+ * Emerald Coast's demo looks up about 175 objects a frame. one slot a set
+ * sends one lookup in eight or more to the walk of collision_mesh_list, as two
+ * objects take turns at a slot. two slots send about one in forty */
 #define MESHES_SEEN 64
+#define MESHES_SEEN_WAYS 2
 /* mesh_boxes.mesh where its mesh is gone */
 #define BOXES_FREE 0xff
 /* what polygon_find_heights adds to a polygon's squared radius for its
@@ -2879,7 +2883,7 @@ struct boxes_making {
 struct box_arena {
     struct mesh_boxes *boxes[MESHES]; /* each BOXES_MADE mesh's */
     Uint8 states[MESHES]; /* each mesh's enum boxes_state */
-    struct mesh_seen seen[MESHES_SEEN];
+    struct mesh_seen seen[MESHES_SEEN][MESHES_SEEN_WAYS];
     struct boxes_making making;
     int wanted; /* the meshes BOXES_WANTED */
     int used; /* the words the boxes take, from the start */
@@ -3227,7 +3231,8 @@ LINKED_LAST(arena_clear) static void arena_clear(struct box_arena *arena)
         arena->states[i] = BOXES_OFF;
     }
     for (i = 0; i < MESHES_SEEN; i++) {
-        arena->seen[i].object = NULL;
+        arena->seen[i][0].object = NULL;
+        arena->seen[i][1].object = NULL;
     }
     arena->making.place = -1;
     arena->wanted = 0;
@@ -3300,11 +3305,11 @@ static void boxes_forget(struct box_arena *arena, int place)
     arena->states[place] = BOXES_OFF;
 }
 
-/* the slot of the table of meshes found for object */
+/* the first slot of object's set in the table of meshes found */
 ALWAYS_INLINE struct mesh_seen *mesh_seen_slot(struct box_arena *arena,
                                                NJS_OBJECT *object)
 {
-    return &arena->seen[((Uint32)object / sizeof(NJS_OBJECT)) % MESHES_SEEN];
+    return arena->seen[((Uint32)object / sizeof(NJS_OBJECT)) % MESHES_SEEN];
 }
 
 /* free the meshes as collision_mesh_pool_init does, and forget every
@@ -3324,9 +3329,9 @@ collision_mesh_pool_init_indexed(struct collision_mesh *meshes, int count)
 /* take the buckets as the update makes a mesh. the mesh's place forgets the
  * boxes of a mesh made there before. collision_mesh_alloc puts each mesh first
  * in collision_mesh_list, so a walk finds it for its object. the mesh takes
- * its object's slot in arena->seen, where the slot is empty or holds that
- * object. a mesh that doesn't move waits for a search to want its boxes.
- * a null mesh takes the shipped call alone */
+ * the slot of its object's set in arena->seen that holds that object, or
+ * else an empty one. a mesh that doesn't move waits for a search to want its
+ * boxes. a null mesh takes the shipped call alone */
 LINKED_LAST(collision_mesh_take_buckets_indexed)
 __attribute__((noinline, noclone)) void
 collision_mesh_take_buckets_indexed(struct collision_mesh *mesh)
@@ -3342,6 +3347,10 @@ collision_mesh_take_buckets_indexed(struct collision_mesh *mesh)
     place = mesh - mesh_pool;
     boxes_forget(arena, place);
     seen = mesh_seen_slot(arena, mesh->object);
+    if (seen[0].object != mesh->object &&
+        (seen[1].object == mesh->object || seen[0].object != NULL)) {
+        seen++;
+    }
     if (seen->object == NULL || seen->object == mesh->object) {
         seen->object = mesh->object;
         seen->mesh = mesh;
@@ -3587,17 +3596,27 @@ static __attribute__((noinline)) void finalize_sides(struct sides_query *query)
 }
 
 /* the mesh the shipped walk of collision_mesh_list finds for object. where
- * object's slot holds a mesh that still holds object, that mesh is the find.
- * else the walk runs, and the slot keeps its find */
+ * a slot of object's set holds a mesh that still holds object, that mesh is
+ * the find, and the slot moves first. else the walk runs, and the set's first
+ * slot keeps its find. the other slot keeps what the first held, unless the
+ * first held object */
 ALWAYS_INLINE struct collision_mesh *index_mesh(struct box_arena *arena,
                                                 NJS_OBJECT *object)
 {
     struct mesh_seen *seen = mesh_seen_slot(arena, object);
+    struct mesh_seen hit;
     struct collision_mesh *mesh;
 
-    if (object != NULL && seen->object == object &&
-        seen->mesh->object == object) {
-        return seen->mesh;
+    if (object != NULL) {
+        if (seen[0].object == object && seen[0].mesh->object == object) {
+            return seen[0].mesh;
+        }
+        if (seen[1].object == object && seen[1].mesh->object == object) {
+            hit = seen[1];
+            seen[1] = seen[0];
+            seen[0] = hit;
+            return hit.mesh;
+        }
     }
     for (mesh = collision_mesh_list; mesh != NULL; mesh = mesh->next) {
         if (mesh->object == object) {
@@ -3605,8 +3624,11 @@ ALWAYS_INLINE struct collision_mesh *index_mesh(struct box_arena *arena,
         }
     }
     if (mesh != NULL && object != NULL) {
-        seen->object = object;
-        seen->mesh = mesh;
+        if (seen[0].object != object) {
+            seen[1] = seen[0];
+        }
+        seen[0].object = object;
+        seen[0].mesh = mesh;
     }
     return mesh;
 }
