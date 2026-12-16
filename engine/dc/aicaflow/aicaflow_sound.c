@@ -82,8 +82,8 @@ static struct memory_block memory_blocks[MEMORY_BLOCKS];
 /* each program bank's asset in sound memory, AFX_ASSET_INVALID, 0, for
  * none */
 static afx_asset_t banks[SFX_BANKS];
-/* the stack a bank's work runs on, once sdDrvInit's stand-in has it from the
- * SDK's heap */
+/* the stack a bank's work runs on, from the SDK's heap: sdDrvInit's stand-in
+ * has it before the sound counts as started */
 static Uint8 *download_stack;
 /* the ports opened, handles' first so many: the game never closes one */
 static SDHANDLE handles[SDD_MIDI_PORT_MAX];
@@ -100,7 +100,8 @@ SDE_ERR afx_sdLibInit(void *wrk_ptr, Sint32 mem_blk_handle_max,
 
 /* the SDK's driver: AICAflow starts in its place, from the firmware the
  * block holds, whose header gives its size, as the game sets the block's
- * to 0. afx_init refuses any other file. the game calls again once it has
+ * to 0. afx_init refuses any other file. without a stack for the banks' work
+ * the start fails, and no sound plays. the game calls again once it has
  * destroyed the block, which finds AICAflow started or not. sound.c calls
  * it only once sdLibInit's stand-in has the DMA channel */
 SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
@@ -116,15 +117,18 @@ SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
     }
     memcpy(&info, (const uint8_t *)block->data + AFX_FIRMWARE_INFO_OFFSET,
            sizeof(info));
+    download_stack = syMalloc(DOWNLOAD_STACK);
+    if (download_stack == NULL) {
+        return SDE_ERR_NO_INIT;
+    }
     if (afx_init(block->data, info.load_bytes) != 0) {
+        syFree(download_stack);
         return SDE_ERR_NO_INIT;
     }
     started = TRUE;
     afx_sfx_init();
     /* QSound's places follow the firmware in the file */
     (void)afx_fx_places_attach((const uint8_t *)block->data + info.load_bytes);
-    /* without it, a bank's work runs where the game called from */
-    download_stack = syMalloc(DOWNLOAD_STACK);
     return SDE_ERR_NOTHING;
 }
 
@@ -430,9 +434,9 @@ __asm__("\t.pushsection\t.text.afx_stack_call,\"ax\",@progbits\n"
         "\t.popsection\n");
 /* clang-format on */
 
-/* the download on the downloads' stack, as DOWNLOAD_STACK says, or where
- * the game called from when there is none. a download runs to its end
- * before the next: the game's threads switch only where they yield */
+/* the download on the downloads' stack, as DOWNLOAD_STACK says. a download
+ * runs to its end before the next: the game's threads switch only where they
+ * yield */
 static SDE_ERR download(SDMEMBLK handle, SDE_DATA_TYPE type, Sint32 number)
 {
     struct download download = {(const struct memory_block *)handle, type,
@@ -440,9 +444,6 @@ static SDE_ERR download(SDMEMBLK handle, SDE_DATA_TYPE type, Sint32 number)
 
     if (!started) {
         return SDE_ERR_NO_INIT;
-    }
-    if (download_stack == NULL) {
-        return download_run(&download);
     }
     return afx_stack_call(download_stack + DOWNLOAD_STACK, download_run,
                           &download);
