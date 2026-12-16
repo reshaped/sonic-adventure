@@ -65,8 +65,9 @@ void native_address32(void *object, unsigned long size, int mark, void *address)
         fprintf(stderr, "sa1: mark %#x in no table\n", mark);
         exit(2);
     }
-    if ((uintptr_t)address > UINT32_MAX) {
-        fprintf(stderr, "sa1: mark %#x address %p doesn't fit in 32 bits\n",
+    /* a word keeps an address of the domain by its low half */
+    if ((uint64_t)(uintptr_t)address >> 32 != (uint64_t)NATIVE_DOMAIN >> 32) {
+        fprintf(stderr, "sa1: mark %#x address %p lies outside the domain\n",
                 mark, address);
         exit(2);
     }

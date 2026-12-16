@@ -130,6 +130,23 @@ static inline void native_fpu_game(uint32_t game)
 {
     __builtin_ia32_ldmxcsr(game);
 }
+#elif defined(__aarch64__)
+/* FPCR is AArch64's MXCSR, and 0 its reset. both bits of RMode round toward
+ * zero. FZ flushes a denormal operand too, which MXCSR keeps apart as DAZ */
+#define FPCR_RMODE_ZERO (3U << 22)
+#define FPCR_FZ (1U << 24)
+static inline void native_fpu_game(uint32_t game)
+{
+    __builtin_arm_wsr64("fpcr", game);
+}
+
+static inline uint32_t native_fpu_host(void)
+{
+    uint32_t game = (uint32_t)__builtin_arm_rsr64("fpcr");
+
+    native_fpu_game(0);
+    return game;
+}
 #endif
 /* a frame's lists are over, and njkm.c's write pointers start again */
 void native_lists_over(void);

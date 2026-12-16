@@ -42,7 +42,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 - **SHC + wibo, no disc:** `make check` and `make offsets` (x86-64 Linux). If `make check` reports stale `README.md` numbers, run `make progress`.
 - **Disc + SHC:** `make`, `make relink` and `make shift`.
 - **Disc, no SHC:** `make dc` and `make dc-disc` (build GCC and fetch SH4ZAM on first use; `make dc-disc` requires the `.gdi` and tracks, not just extracted files).
-- **PC and engine goals (Python 3.9+):** `make pc` needs the disc, a C compiler, `clang`, `readelf`, `nm`, `objcopy` and a C++17 toolchain (downloads Vulkan headers, glslang and `pl_mpeg` on first use); `make native` also needs `strip` (no display); `make play` needs SDL3 and Vulkan; `make engine-test` needs Clang and C++17 without the disc (some tests also use SDL3, SH4ZAM or `SH_ELF`).
+- **PC and engine goals (Python 3.9+):** `make pc` needs the disc, a C compiler, `clang`, `readelf`, `nm`, `objcopy` and a C++17 toolchain (downloads Vulkan headers, glslang and `pl_mpeg` on first use); `make native` also needs `strip` (no display); `make play` needs SDL3 and Vulkan; `make engine-test` needs Clang and C++17 without the disc (some tests also use SDL3, SH4ZAM or `SH_ELF`). On a Mac, Homebrew's LLVM, `aarch64-elf-binutils` and glslang take the place of `clang`, the binutils and the fetched glslang ([On a Mac](ENGINE.md#on-a-mac)).
 - **Acceptance:** `make accept` needs the tools and disc for the gates it runs in the selected region ([Build](README.md#build)).
 
 What passing doesn't show:

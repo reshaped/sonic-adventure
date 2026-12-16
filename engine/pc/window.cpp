@@ -4,11 +4,14 @@
 #include <SDL3/SDL_vulkan.h>
 #if defined(__SSE__)
 #include <xmmintrin.h>
+#elif defined(__aarch64__)
+#include <arm_acle.h>
 #endif
 
 #include <algorithm>
 
 #include "input.h"
+#include "library.h"
 #include "pvr.h"
 #include "sa_pc.h"
 
@@ -50,6 +53,9 @@ Window *window_open(const char *title, uint32_t width, uint32_t height,
                     uint32_t flags, const char *settings, const Image *icon,
                     std::string &why)
 {
+#ifdef __APPLE__
+    SDL_SetHint(SDL_HINT_VULKAN_LIBRARY, vulkan_file());
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         why = SDL_GetError();
         return nullptr;
@@ -190,6 +196,9 @@ constexpr int FRAME_BYTES = 2 * sizeof(int16_t);
 #if defined(__SSE__)
 /* the host's own rounding: every exception masked, to nearest, no flush */
 constexpr unsigned int DEFAULT_MXCSR = 0x1f80U;
+#elif defined(__aarch64__)
+/* the same of AArch64's FPCR */
+constexpr uint64_t DEFAULT_FPCR = 0;
 #endif
 
 /* render what the device's thread asks for, a piece at a time. render under
@@ -202,6 +211,10 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int wanted, int)
     unsigned int mode = _mm_getcsr();
 
     _mm_setcsr(DEFAULT_MXCSR);
+#elif defined(__aarch64__)
+    uint64_t mode = __arm_rsr64("fpcr");
+
+    __arm_wsr64("fpcr", DEFAULT_FPCR);
 #endif
     while (wanted > 0) {
         /* a part of a frame asked for renders whole. bytes holds to a piece
@@ -215,6 +228,8 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int wanted, int)
     }
 #if defined(__SSE__)
     _mm_setcsr(mode);
+#elif defined(__aarch64__)
+    __arm_wsr64("fpcr", mode);
 #endif
 }
 

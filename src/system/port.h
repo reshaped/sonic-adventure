@@ -20,14 +20,23 @@ struct task;
  * cold row names. it moves no code ahead of it, but moves with any that
  * changes size outside the kernels' windows. GCC's clones of the function
  * go there too */
+#ifndef __APPLE__
 #define LINKED_LAST(name) __attribute__((section(".text_last." #name)))
+#else
+/* a Mac's clang takes no section of an ELF object's, and no ld.py links it */
+#define LINKED_LAST(name)
+#endif
 /* put name, a datum a change adds, in a section of its own. tools/ld.py
  * places it after the image's other data, ahead of only what a kernel.txt
  * cold row names. it moves no datum ahead of it. ld.py keeps it off the
  * operand cache's sets of a kernel's literal pool that points into it. the
  * pools of the kernels that kernel runs with stay off its sets too. ld.py
  * moves the last data on by whole lines to do so */
+#ifndef __APPLE__
 #define LINKED_LAST_DATA(name) __attribute__((section(".data_last." #name)))
+#else
+#define LINKED_LAST_DATA(name)
+#endif
 
 /* the port's toggles, each off at boot. chord.h's port_chord flips them */
 enum port_toggle { TOGGLE_READOUT, TOGGLE_WIDE, TOGGLE_FAST, TOGGLES };

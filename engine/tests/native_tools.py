@@ -1719,6 +1719,16 @@ class Stubs(unittest.TestCase):
             stubs.main(str(Path(d, 'stubs.c')), str(Path(d, 'a.o')), *options)
             return Path(d, 'stubs.c').read_text().splitlines()[4:], said.getvalue()
 
+    def test_a_mac_s_library_gives_the_names_its_sdk_lists(self):
+        # Mach-O spells a C name after an underscore, and a header may give a call's symbol so itself
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'libSystem.tbd').write_text("exports:\n  - targets: [ arm64e-macos ]\n    symbols: [ _fopen, "
+                                                "'_select$1050',\n      ___error, dyld_stub_binder ]\n")
+            given = stubs.exports(Path(d, 'libSystem.tbd'))
+        self.assertEqual(given, {'fopen', 'select$1050', '__error'})
+        self.assertEqual([stubs.spelled(name, given) for name in ('fopen', '_fopen', '__error', '_errno')],
+                         ['fopen', 'fopen', '__error', '_errno'])
+
     def test_each_needed_name_takes_what_its_row_gives(self):
         # by the tree's own tables and memory contract
         lines, said = self.write(ROWS, lengths=None)

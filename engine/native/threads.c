@@ -8,7 +8,8 @@
  * Linux switches by ucontext. Windows' fibers take stacks where the system
  * places them, so there a context is a stack pointer. native_switch keeps
  * the registers on that stack, with the stack's bounds from the TEB. Windows'
- * exceptions and Wine's fault handler test a frame against those bounds */
+ * exceptions and Wine's fault handler test a frame against those bounds.
+ * macOS deprecates ucontext, so there too a context is a stack pointer */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +18,9 @@
 #include <windows.h>
 #else
 #include <sys/mman.h>
+#ifndef NATIVE_MAC
 #include <ucontext.h>
+#endif
 #endif
 
 #include "native.h"
@@ -28,7 +31,13 @@
  * faults in the guard, and the stack below stays whole. a frame of
  * GUARD_SIZE or more can pass over the guard without touching it */
 #define STACKS (NATIVE_DOMAIN + 0x42000000UL)
+#ifdef NATIVE_MAC
+/* Cocoa and Metal, which the engine's window calls, run on the game's threads
+ * and take more than Linux's drivers do */
+#define STACK_SIZE 0x100000UL
+#else
 #define STACK_SIZE 0x40000UL
+#endif
 #define GUARD_SIZE 0x10000UL
 #define SLOT_SIZE (GUARD_SIZE + STACK_SIZE)
 #define CONTEXTS 64
@@ -161,6 +170,73 @@ static int guard(void *at, size_t size)
     return VirtualFree(at, size, MEM_DECOMMIT) != 0;
 }
 #else
+#ifdef NATIVE_MAC
+/* native_switch(from, to) saves what AAPCS64 keeps across a call, x19 to x30
+ * and d8 to d15, on the running stack. it writes that stack's pointer to
+ * *from, and loads the same from the stack at to */
+void native_switch(void **from, void *to);
+__asm__(".text\n"
+        ".balign 4\n"
+        ".globl native_switch\n"
+        ".type native_switch, %function\n"
+        "native_switch:\n"
+        "    sub sp, sp, #160\n"
+        "    stp x19, x20, [sp]\n"
+        "    stp x21, x22, [sp, #16]\n"
+        "    stp x23, x24, [sp, #32]\n"
+        "    stp x25, x26, [sp, #48]\n"
+        "    stp x27, x28, [sp, #64]\n"
+        "    stp x29, x30, [sp, #80]\n"
+        "    stp d8, d9, [sp, #96]\n"
+        "    stp d10, d11, [sp, #112]\n"
+        "    stp d12, d13, [sp, #128]\n"
+        "    stp d14, d15, [sp, #144]\n"
+        "    mov x9, sp\n"
+        "    str x9, [x0]\n"
+        "    mov sp, x1\n"
+        "    ldp x19, x20, [sp]\n"
+        "    ldp x21, x22, [sp, #16]\n"
+        "    ldp x23, x24, [sp, #32]\n"
+        "    ldp x25, x26, [sp, #48]\n"
+        "    ldp x27, x28, [sp, #64]\n"
+        "    ldp x29, x30, [sp, #80]\n"
+        "    ldp d8, d9, [sp, #96]\n"
+        "    ldp d10, d11, [sp, #112]\n"
+        "    ldp d12, d13, [sp, #128]\n"
+        "    ldp d14, d15, [sp, #144]\n"
+        "    add sp, sp, #160\n"
+        "    ret\n"
+        ".size native_switch, . - native_switch\n");
+
+typedef void *saved;
+
+/* native_switch's frame in words, and its word of x30 */
+#define FRAME_WORDS 20
+#define FRAME_LINK 11
+
+/* a stack whose switch returns into entry. the frame is zeros but entry, so
+ * a walk of the stack ends there */
+static void make(saved *self, char *stack, size_t size, void (*entry)(void))
+{
+    void **sp = (void **)(stack + size) - FRAME_WORDS;
+
+    memset(sp, 0, FRAME_WORDS * sizeof *sp);
+    sp[FRAME_LINK] = (void *)entry;
+    *self = sp;
+}
+
+static void swap(saved *from, saved *to)
+{
+    native_switch(from, *to);
+}
+
+static void jump(saved *to)
+{
+    void *left;
+
+    native_switch(&left, *to);
+}
+#else
 typedef ucontext_t saved;
 
 static void make(saved *self, char *stack, size_t size, void (*entry)(void))
@@ -187,6 +263,7 @@ static void jump(saved *to)
     setcontext(to);
     stop("switch threads");
 }
+#endif
 
 /* fresh zeros at a stack, 1 where it holds. the map falls on the threads'
  * own pages, which native_threads_reserve took */

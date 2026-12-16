@@ -248,6 +248,16 @@ A run loads directly from the disc and uses local files for player settings and 
 
 `play` looks up certain game statics by name in its own symbol table, so `make pc` leaves it unstripped; a stripped binary or one missing a required symbol refuses to start and reports what's missing.
 
+### On a Mac
+
+On an Apple-silicon Mac, `make pc` takes `NATIVE_HOST=macos` by itself. Mach-O can't store an address in 32 bits, so the game is still an ELF image there:
+
+- Homebrew's Clang compiles the game and its shim to AArch64 ELF objects with Apple's calling convention and headers, and GNU `ld` links them at the game's domain, 16 TB up, where macOS leaves 4 GB free.
+- [`mac_imports.py`](engine/tools/mac_imports.py) gives the image a jump for each C library and engine function it calls.
+- [`loader.c`](engine/mac/loader.c) is the program macOS starts. It holds the image in a section, reserves the domain, maps the image, fills the jumps by name, and calls the game. The backend is ordinary Mach-O C++ in the same program and draws through MoltenVK.
+
+`build/engine/native/play.elf` keeps the image's debug information; `aarch64-elf-addr2line -f -e` names an address in it.
+
 ## PC rendering
 
 [`engine/pc/`](engine/pc) provides a Vulkan raster renderer with SDL3 for windowing, pads and sound (building headless when SDL3 is absent). Headless and windowed modes share the same picture pipeline; the window presents the latest completed picture at the display refresh rate without altering game timing, and pictures may render above 640 by 480 before filtering down.

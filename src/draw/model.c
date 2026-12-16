@@ -105,7 +105,13 @@ union draw_colors draw_colors __attribute__((nocommon));
  * draw_colors is nocommon */
 extern Uint32
     sa1_live_colors[SA_PALETTES * SA_PALETTE_ENTRIES * 2 + SA_UNLIT_OFFSETS]
+#ifdef __APPLE__
+    ;
+/* clang has no alias for a Mac, so there the assembler gives it */
+__asm__(".globl sa1_live_colors\n.set sa1_live_colors, draw_colors");
+#else
     __attribute__((alias("draw_colors")));
+#endif
 int draw_debug_counts[DRAW_DEBUG_COUNTS];
 
 /* the scratch draw_model_init lays out, for DRAW_MOST_POINTS points, fits
