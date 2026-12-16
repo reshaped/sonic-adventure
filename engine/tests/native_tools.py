@@ -688,11 +688,11 @@ class Asm2c(unittest.TestCase):
         # with every function written, none is the host's
         self.assertNotIn('native_jsr((uint32_t)(uintptr_t)&e_', self.written(source.format(trap='')))
 
-    def test_a_jsr_to_the_game_s_c_is_called_by_x86_64_s_system_v_convention_alone(self):
-        # the call passes integers and floats in registers of their own, as those calls do: Windows' and another
-        # processor's pass them another way, and there the JSR ends the run by name
+    def test_a_jsr_to_the_game_s_c_is_called_where_integers_and_floats_take_registers_of_their_own(self):
+        # x86-64's System V calls and AArch64's pass them so: Windows' and another processor's pass them another
+        # way, and there the JSR ends the run by name
         text = self.written(SOURCE)
-        self.assertIn('\n#if defined(__x86_64__) && !defined(_WIN32)\n', text)
+        self.assertIn('\n#if (defined(__x86_64__) && !defined(_WIN32)) || defined(__aarch64__)\n', text)
         self.assertNotIn('__i386__', text)
 
     def test_a_register_an_instruction_may_have_written_names_no_function(self):
@@ -1514,6 +1514,16 @@ class Refs(unittest.TestCase):
                     with self.assertRaises(SystemExit) as failed:
                         refs.Pass(*mode).run(f'define void @f() {{\n{line}\n}}', 'a.ll')
                     self.assertRegex(str(failed.exception), r'^a\.ll:2: .*: ' + re.escape(line.strip()) + '$')
+
+    def test_aarch64_s_call_with_no_prototype_passes_a_host_pointer(self):
+        # AArch64's clang writes such a call as its arguments alone, so the function's declaration tells it
+        call = '  %3 = call i32 @peek(ptr addrspace(271) noundef %2)'
+        loose, typed = 'declare i32 @peek(...) #1', 'declare i32 @peek(ptr addrspace(271) noundef) #1'
+        self.assertEqual(refs.Pass(DOMAIN).run(f'{call}\n{loose}').split('\n')[-2:],
+                         ['  %3 = call i32 @peek(ptr noundef %ref.6)', loose])
+        for declared, base in ((typed, DOMAIN), (loose, 0)):
+            with self.subTest(declared=declared, base=base):
+                self.assertEqual(refs.Pass(base).run(f'{call}\n{declared}'), f'{call}\n{declared}')
 
     def test_a_function_that_takes_a_reference_and_then_any_arguments_ends_the_pass_past_0(self):
         # x86-64's clang writes a call with no prototype as its arguments' types and then ..., and the pass hands the
