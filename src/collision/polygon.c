@@ -2777,9 +2777,16 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
 /* the boxes a group holds, and the last group may hold fewer */
 #define GROUP_BOXES 8
 /* the most of the heap the boxes take, and the least they take past the
- * arena's head */
-#define ARENA_BYTES 32768
+ * arena's head. the heaviest acts of Emerald Coast, Windy Valley, Hot
+ * Shelter, Sky Deck and Ice Cap fill 32 KB. their searches then read every
+ * polygon of each mesh refused its boxes */
+#define ARENA_BYTES (128 * 1024)
 #define ARENA_BYTES_FEWEST 4096
+/* past ARENA_BYTES_SURE, the arena leaves ARENA_SPARE of the largest free
+ * block. AICAflow's streams take 16 KB a channel from the heap whenever the
+ * stream task is made again, as after a boss */
+#define ARENA_BYTES_SURE 32768
+#define ARENA_SPARE (64 * 1024)
 /* the slots of the table of meshes found */
 #define MESHES_SEEN 64
 /* mesh_boxes.mesh where its mesh is gone */
@@ -3242,6 +3249,10 @@ LINKED_LAST(arena_take) static struct box_arena *arena_take(void)
         return arena_held();
     }
     syMallocStat(&free_bytes, &bytes);
+    if (bytes > ARENA_BYTES_SURE) {
+        bytes = bytes - ARENA_BYTES_SURE > ARENA_SPARE ? bytes - ARENA_SPARE
+                                                       : ARENA_BYTES_SURE;
+    }
     if (bytes > ARENA_BYTES) {
         bytes = ARENA_BYTES;
     }
