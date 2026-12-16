@@ -118,6 +118,11 @@ config/1st_read/imports.txt, as config.imports() reads it, imports its
 symbol from the image it names into 1ST_READ.BIN under its name. The import
 takes the view that image's symbols.txt spells the symbol's address in.
 
+Each --imports option names a table of more such rows, which follow
+config/imports.txt's as if they were its own: the rows of what only some
+builds link, whose names no image takes in the others, where a row that
+binds nothing would fail.
+
 A row of config/imports.txt is IMAGE NAME PROVIDER SYMBOL VIEW REASON.
 IMAGE * makes it a row for every image that takes NAME and has no row of
 its own for it. A row whose PROVIDER is its IMAGE is an alias, with VIEW -.
@@ -225,6 +230,8 @@ from tables import ADDRESS, hexa, named, rows
 from tool import content, fail, save
 
 IMPORTS = Path('config/imports.txt')
+# the tables the --imports options name, whose rows follow IMPORTS's
+MORE_IMPORTS = []
 # the record tools/content.py writes beside an image's content's C
 RECORD = 'build/gen/{image}/content.txt'
 # the IMAGE of a row of config/imports.txt for every image, and the VIEW of
@@ -303,7 +310,7 @@ def reviewed(known):
     first = set(found)
     form = (f'not a row: IMAGE NAME PROVIDER SYMBOL VIEW REASON, IMAGE {EVERY} or an image config/ describes, '
             f'PROVIDER an image config/ describes, and VIEW 0x0c or 0x8c, or {OWN} where PROVIDER is IMAGE')
-    for where, fields in rows(IMPORTS):
+    for where, fields in [row for path in (IMPORTS, *MORE_IMPORTS) for row in rows(path)]:
         if len(fields) < 6 or fields[5:] == [HANDOFF]:
             fail(f'{where}: {form}')
         image, name, provider, symbol, spelled, *reason = fields
@@ -906,6 +913,8 @@ def main(argv):
     parser.add_argument('--add', metavar=('IMAGE', 'PATH'), nargs=2, action='append', default=[],
                         help="an object that replaces no source's, which IMAGE links after its sources' objects; "
                              'given again, another, in order')
+    parser.add_argument('--imports', metavar='FILE', type=Path, action='append', default=[],
+                        help="a table of more reviewed rows, as config/imports.txt's; given again, another, in order")
     parser.add_argument('--starts', metavar='OUTPUTS', default='',
                         help="the output sections of its data, of .rodata, .data and .bss, joined by commas, that "
                              "each image starts on the 16 KB of the SH-4's operand cache, where its tables place "
@@ -914,6 +923,7 @@ def main(argv):
                         help="write each name nothing binds there, an image, a kind and a name to a line, with gen/ "
                              "after one only its image's content takes")
     args = parser.parse_args(argv)
+    MORE_IMPORTS[:] = args.imports
     known = images()
     contract = memory.contract(known)
     added = {}

@@ -30,6 +30,9 @@
 #include "system/loader.h"
 #include "system/pad.h"
 #include "system/sbinit.h"
+#ifdef AICAFLOW_SOUND
+#include <engine/dc/aicaflow/aicaflow_sound.h>
+#endif
 
 #if REGION > REGION_JAPAN
 /* src/progress/movie.c's record of the display, which movie_main fills for
@@ -186,7 +189,9 @@ int movie_main(int list)
     njSetVSyncFunction(movie_vsync);
     njWaitVSync();
     movie_display(DISPLAY_MOVIES, list);
+#ifndef AICAFLOW_SOUND
     sdMemBlkSetTransferMode(SDE_MEMBLK_TRANSFER_MODE_DMA);
+#endif
     pad_enable();
     pad_scan();
     if (list == LIST_CAST) {
@@ -221,6 +226,12 @@ int movie_main(int list)
         movie_frame = -1;
         for (;;) {
             njWaitVSync();
+#ifdef AICAFLOW_SOUND
+            /* AICAflow's part of the frame, which the main loop runs
+             * while the game plays: the streams that ADX's server, in
+             * the vertical blank here, asked for */
+            aicaflow_sound_frame();
+#endif
             mwPlyStartFrame();
             movie_frame++;
             if (adxpd_internal_error != 0) {
@@ -277,6 +288,10 @@ int movie_main(int list)
         }
         mwPlyStop(movie_player);
         njWaitVSync();
+#ifdef AICAFLOW_SOUND
+        /* the stream stops before the next movie's starts */
+        aicaflow_sound_frame();
+#endif
         mwPlyDestroy(movie_player);
         if (movie_result <= 0) {
             break;
@@ -624,7 +639,9 @@ static void movie_display(int mode, int list)
 static void movie_vsync(void)
 {
     ADXT_ExecServer();
+#ifndef AICAFLOW_SOUND
     sdSysServer();
+#endif
     loader_poll_drive();
     buExecServer();
 }

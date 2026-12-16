@@ -852,7 +852,9 @@ void mwl_ply_disp_cbfn(void *obj, Sint32 time, Sint32 tunit, Sint32 dfno)
         ADXT_SetWaitPlayStart(ply->adxt, 0);
         ADXT_ExecServer();
         mw_start_time = (Sint32)syTmrCountToMicro(syTmrGetCount()) / 100;
+#ifndef AICAFLOW_SOUND
         sdSysServer();
+#endif
         mwPlyUnlock(imask);
     }
 }

@@ -36,6 +36,7 @@ TOOLS = {
                                 'TOOLCHAIN.md#stub-and-full-builds'),
     'progress': (['--patched', '--grafted', '--inline'], OUTSIDE),
     'publish': (['spec.txt', 'out', 'manifest.txt'], 'spec.txt: No such file or directory'),
+    'qsound': (['aicaflow.drv', 'MASARU.DRV', 'out.drv'], 'aicaflow.drv: No such file or directory'),
     'regions': (['--view', 'jp', 'src/main.c'], 'config/regions.txt: No such file or directory'),
     'relink': (['stg01'], OUTSIDE),
     'spec': (['spec.txt'], OUTSIDE),

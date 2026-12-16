@@ -242,7 +242,8 @@ own. The script aligns each other run that has bounds.
 The script places .comment, the compiler's name, at address 0, where it
 loads nowhere. It places each DWARF section DEBUG lists there too, under
 its own name. ld fails on any other DWARF section, as one the script
-doesn't place.
+doesn't place. It discards .eh_frame of libgcc.a's members, the unwind
+tables of those GCC compiled from C, which nothing of an image reads.
 
 ld.py fails on SPEC as gcclink.py's read() does.
 
@@ -468,6 +469,7 @@ INCLUDE "{assigned}"
   .rela.dyn : {{ *(.rela.*) *(.rela[A-Z]*) }}
   ASSERT(SIZEOF(.rela.dyn) == 0, "it holds a dynamic relocation")
   .comment 0 : {{ *(.comment) }}
+  /DISCARD/ : {{ *libgcc.a:(.eh_frame) }}
 {debug}}}
 '''
 

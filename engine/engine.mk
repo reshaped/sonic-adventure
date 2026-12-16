@@ -9,8 +9,8 @@
 
 # The engine's scripts need Python 3.9: marks.py joins two dicts with |,
 # census.py calls str.removeprefix, and boundary.py functools.cache
-ifneq ($(shell PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) python3 -c 'import sys; print(sys.version_info >= (3, 9))'),True)
-$(error the engine's goals need Python 3.9 or later, as python3)
+ifneq ($(shell $(python) -c 'import sys; print(sys.version_info >= (3, 9))'),True)
+$(error the engine's goals need Python 3.9 or later, as $(or $(value PYTHON),python3))
 endif
 
 # The engine's host code builds with the host's compilers: CC for C, and
