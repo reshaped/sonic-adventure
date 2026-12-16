@@ -687,12 +687,17 @@ dc_spec = SH_ELF=$(SH_ELF) $(python_cmd) tools/spec.py --archive $(DC_SH4ZAM_LIB
 # first removes the manifest and the disc made from it, so a link that fails
 # or stops leaves neither. A check or an object that fails before the link
 # leaves both as they were, and make's status says the run failed
+#
+# QUICK=1 on the command line leaves the census, the import check and
+# tools/verify.py out, for a build to try a change with. The recipe is then
+# another, so the next make dc without it links and checks again
+DC_QUICK := $(if $(filter command line,$(origin QUICK)),$(filter-out 0,$(QUICK)))
 define dc_link
 $(Q)rm -rf $@ build/dc/disc build/dc/disc.partial
 $(Q)mkdir -p build/dc/link
 $(Q)$(call dc_spec,build/dc/link)
 $(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt build/dc/link
-$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/verify.py --abi='$(GCC_ABI)' build/dc/link/spec.txt build/dc/link
+$(Q)$(if $(DC_QUICK),:,SH_ELF=$(SH_ELF) $(python_cmd) tools/verify.py --abi='$(GCC_ABI)' build/dc/link/spec.txt build/dc/link)
 $(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/publish.py build/dc/link/spec.txt build/dc/link $@
 endef
 build/dc/manifest.txt: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB) $(MEMORY_SOURCES) $(DC_PUBLISHED) \
@@ -700,7 +705,7 @@ build/dc/manifest.txt: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB) $(MEMORY_S
 		tools/verify.py \
 		tools/decls.py tools/dwarf.py tools/publish.py tools/manifest.py tools/gcclink.py tools/elf.py \
 		$(MEMORY_TOOLS) build/prskit $(LD_ID) $$(call dc_recorded,config/imports.txt,dc_link) | \
-		build/dc/census.ok build/dc/imports.ok
+		$(if $(DC_QUICK),,build/dc/census.ok build/dc/imports.ok)
 	@$(call status,link,build/dc/link)
 	$(dc_link)
 
