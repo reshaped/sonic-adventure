@@ -146,12 +146,12 @@ searched  build/dc/src/collision/polygon.o            .text.strip_next          
 searched  build/dc/src/draw/pose.o                    .text.pose_node                           0xdd80  0x598
 searched  build/dc/src/player/sonic.o                 .text.sonic_sway_step                     0xe340  0x408
 searched  build/dc/src/system/present.o               .text_last.present_sprite                 0xe780  0x54
-searched  build/dc/src/player/player.o                .text.player_update_welds                 0xe800  0xf14
+searched  build/dc/src/player/player.o                .text.player_update_welds                 0xe800  0xf64
 searched  build/dc/src/collision/collision.o          .text.collision_collide_all               0xf800  0xcb0
 searched  build/dc/src/effect/dust.o                  .text.dust_step                          0x104e0  0xb4
 searched  build/dc/sdk/ninja/njInvertMatrix.o         .text.njInvertMatrix                     0x105c0  0x2d0
 searched  build/dc/sdk/shinobi/pdmain.o               .text.pdExecPeripheralServer             0x108c0  0x1b4
-searched  build/dc/src/object/placement.o             .text.place_near_one                     0x10aa0  0x39c
+searched  build/dc/src/object/placement.o             .text.place_near_one                     0x10aa0  0x394
 searched  build/dc/src/draw/action.o                  .text.draw_action                        0x10e60  0x88
 searched  build/dc/src/system/present.o               .text.marks_first                        0x10f20  0x4c
 searched  build/dc/src/player/player.o                .text.player_step_up                     0x10fa0  0x554
@@ -174,8 +174,8 @@ searched  build/dc/sdk/ninja/njCalcVector.o           .text.transform_by        
 searched  build/dc/src/player/tails.o                 .text.tails_bend_points                  0x16a00  0x1d8
 searched  build/dc/sdk/ninja/kmvertex_kamui_lib.o     .text.kmProcessVertexRenderState         0x16c00  0x6f4
 searched  build/dc/src/object/common.o                .text.model_draw                         0x17320  0xa0
-searched  build/dc/src/player/sonic.o                 .text.sonic_step                         0x173e0  0x28ec
-searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ce0  0x398
+searched  build/dc/src/player/sonic.o                 .text.sonic_step                         0x173e0  0x2668
+searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ce0  0x208
 searched  build/dc/sdk/ninja/kmglobal_kamui_lib.o     .text.kmSetFogTable                      0x1a080  0x6c
 searched  build/dc/src/system/present.o               .text.present_hold                       0x1a100  0x34
 searched  build/dc/src/player/tails.o                 .text.tails_sway_step                    0x1a160  0x2b8
