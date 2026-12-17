@@ -140,6 +140,8 @@ extern int frame_later_draws;
 /* TRUE on a step whose draws reach a picture */
 #define FRAME_DRAWS()                                                          \
     (frame_step == 0 || (frame_later_draws && frame_step == 1))
+/* draw_model and draw_tree skip the transforms on a hidden event too. */
+#define FRAME_DRAWS_MODELS() (FRAME_DRAWS() && !event_skipping)
 /* the stage loops' call after each step. after step 0 of a split frame it
  * shows the first picture at the frame's middle vsync. that picture replays
  * the last frame's 2D and sprites from after its step 0 */
@@ -517,6 +519,11 @@ void present_untimed(int begin);
  * STORE_DRAWS, where the blocks are kept: both pictures still show, and
  * present_figures counts the block */
 void present_found(void *block, Uint32 bytes);
+/* As present_found, for all pairs of a mesh whose UVs scroll. Every draw
+ * must read them through mesh->vertuv and leave them alone. The pass
+ * lends the callbacks a copy by that pointer. The writer keeps the live
+ * array, and the pass puts its pointer back before the replay. */
+void present_found_uv(NJS_MESHSET *mesh, Uint32 pairs);
 /* the shadow functions' call for each shadow they place. they draw by
  * Ninja's easy draws, which present_record never sees. so present.c draws
  * each task's shadows once a picture. a shadow draws on step 0. step 1 of a

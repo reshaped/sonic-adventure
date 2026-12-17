@@ -718,6 +718,23 @@ void njChangeGlobal(void)
     _nj_2d_clip_[1].y = clip[1].y;
 }
 
+#ifdef NONMATCHING
+/* Kamui still points at the freed buffer until configuration succeeds.
+ * Its fatal error callback returns, so stop here if allocation fails. */
+static Uint32 *allocate_vertex_buffer(void)
+{
+    Uint32 bytes = (_nj_vertex_buffer_size_ + BUFFER_EXTRA) * 4;
+    void *buffer = syMalloc(bytes);
+
+    if (!buffer) {
+        _nj_SystemConfigStruct_.pVertexBuffer = NULL;
+        _nj_SystemConfigStruct_.nVertexBufferSize = 0;
+        port_stop("NO VERTEX BUFFER", NULL, bytes);
+    }
+    return (Uint32 *)((Uint32)buffer | P1_TO_P2);
+}
+#endif
+
 #if REGION <= REGION_JAPAN
 void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
 {
@@ -764,10 +781,14 @@ void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
          * 0x8c657b90, 0x8c657bb4 in 1ST_READ.BIN); converted once, after the
          * arms, the function is 66 bytes shorter and 172 of 205 words differ */
         total = (Float)_nj_vertex_buffer_size_;
+#ifdef NONMATCHING
+        _nj_SystemConfigStruct_.pVertexBuffer = allocate_vertex_buffer();
+#else
         _nj_SystemConfigStruct_.pVertexBuffer =
             (Uint32 *)((Uint32)syMalloc((_nj_vertex_buffer_size_ * 4) +
                                         (BUFFER_EXTRA * 4)) |
                        P1_TO_P2);
+#endif
         _nj_SystemConfigStruct_.nVertexBufferSize =
             _nj_vertex_buffer_size_ + BUFFER_EXTRA;
     } else if (_nj_usr_vertex_buffer_size_ >=
@@ -871,10 +892,14 @@ void njInitVertexBuffer(Sint32 op, Sint32 om, Sint32 tp, Sint32 tm, Sint32 pt)
         /* @hack spelling: the total converted in each arm, where one
          * conversion after them would do */
         total = (Float)_nj_vertex_buffer_size_;
+#ifdef NONMATCHING
+        _nj_SystemConfigStruct_.pVertexBuffer = allocate_vertex_buffer();
+#else
         _nj_SystemConfigStruct_.pVertexBuffer =
             (Uint32 *)((Uint32)syMalloc((_nj_vertex_buffer_size_ * 4) +
                                         (BUFFER_EXTRA * 4)) |
                        P1_TO_P2);
+#endif
         _nj_SystemConfigStruct_.nVertexBufferSize =
             _nj_vertex_buffer_size_ + BUFFER_EXTRA;
     } else if (_nj_usr_vertex_buffer_size_ >=

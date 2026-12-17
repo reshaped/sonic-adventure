@@ -208,6 +208,7 @@ struct programs {
     struct layer *layers; /* LAYERS for each program */
     struct split *splits;
     uint32_t split_count;
+    uint32_t playable;
     uint8_t *curves; /* CURVE for each */
     uint32_t curve_count;
 };
@@ -232,10 +233,14 @@ struct voice {
     afx_instance_t instance;
     uint32_t born; /* when the note came, in milliseconds */
     uint32_t end; /* when to stop it, or 0 for never */
-    uint32_t off; /* when a sequence's note is released, or 0 */
+    uint32_t gate; /* end step while playing, then time in milliseconds */
+    uint32_t pitched;
+    float remaining; /* fraction of a one-shot left at pitched */
+    float duration; /* milliseconds for the whole sample at that pitch */
     struct programs *programs;
     uint16_t split;
     uint8_t state;
+    uint8_t gated; /* sequence note, including a gate of zero steps */
     uint8_t send; /* the SEND_ bits */
     uint8_t port;
     uint8_t channel;
@@ -306,9 +311,15 @@ struct afx_sfx_counts afx_sfx_counts;
 #endif
 static struct programs program_banks[SFX_BANKS];
 static struct sequences sequence_banks[SFX_BANKS];
-static struct channel channels[SFX_PORTS][SFX_CHANNELS];
-static struct voice voices[VOICES];
-static struct player players[SFX_PORTS];
+struct effect_work {
+    struct channel channel[SFX_PORTS][SFX_CHANNELS];
+    struct voice voice[VOICES];
+    struct player player[SFX_PORTS];
+};
+
+static struct channel (*channels)[SFX_CHANNELS];
+static struct voice *voices;
+static struct player *players;
 /* what each port's volume adds to its voices' total level */
 static uint8_t port_falls[SFX_PORTS];
 /* what the bytes EVENT_GATE_MORE and EVENT_STEP_MORE onward add */
@@ -323,8 +334,7 @@ static uint32_t now_ms(void)
     return (uint32_t)afx_host_timer_ms_gettime64();
 }
 
-/* the time t as a voice's end or off keeps it: 0 there is one that never
- * comes */
+/* A voice's end of 0 means it never stops. */
 static uint32_t at(uint32_t t)
 {
     return t != 0 ? t : 1;
@@ -336,11 +346,21 @@ static int passed(uint32_t now, uint32_t when)
     return (int32_t)(now - when) >= 0;
 }
 
-void afx_sfx_init(void)
+uint32_t afx_sfx_work_size(void)
 {
+    return sizeof(struct effect_work);
+}
+
+void afx_sfx_init(void *work)
+{
+    struct effect_work *effects = work;
     int port;
     int i;
 
+    memset(effects, 0, sizeof(*effects));
+    voices = effects->voice;
+    players = effects->player;
+    channels = effects->channel;
     for (port = 0; port < SFX_PORTS; port++) {
         for (i = 0; i < SFX_CHANNELS; i++) {
             struct channel *channel = &channels[port][i];
@@ -511,13 +531,13 @@ static uint32_t release_ms(const struct split *split, int32_t cents)
     return ms < RELEASE_MOST_MS ? ms : RELEASE_MOST_MS;
 }
 
-/* how long the split's sample plays at a pitch of cents, with its slack.
+/* how long the split's sample plays at a pitch of cents, without slack.
  * the pitch holds to the chip's eight octaves either way, as pitch_word's.
  * in float, whose division the SH-4 does itself, where 64-bit integers
  * took libgcc's __udivdi3, half a kilobyte of the main image; it may come
  * out 1 ms short or long of the exact time, which the slack covers. every
  * conversion goes through int32_t, which the FPU converts itself */
-static uint32_t sample_ms(const struct split *split, int32_t cents)
+static float sample_ms(const struct split *split, int32_t cents)
 {
     int32_t octave;
     float ms;
@@ -533,7 +553,7 @@ static uint32_t sample_ms(const struct split *split, int32_t cents)
     ms = (float)(int32_t)split->loop_end * (65536000.0F / RATE) /
          (float)(int32_t)ratio;
     ms = octave >= 0 ? ms / (float)(1 << octave) : ms * (float)(1 << -octave);
-    return (uint32_t)(int32_t)ms + ONE_SHOT_SLACK_MS;
+    return ms;
 }
 
 static void voice_free(struct voice *voice)
@@ -611,14 +631,26 @@ static struct voice *voice_victim(uint8_t priority, int started)
     return found;
 }
 
+/* At 100 ms the cue is stale, including when the timer has wrapped. */
+static int expire_start(struct voice *voice, uint32_t now)
+{
+    if (voice->state == VOICE_START &&
+        passed(now, voice->born + START_WAIT_MS)) {
+        AFX_COUNT(afx_sfx_counts.dropped++);
+        voice_free(voice);
+        return 1;
+    }
+    return 0;
+}
+
 /* a free voice, or one taken from a voice the note of priority outranks */
-static struct voice *voice_take(uint8_t priority)
+static struct voice *voice_take(uint8_t priority, uint32_t now)
 {
     struct voice *victim;
     int i;
 
     for (i = 0; i < VOICES; i++) {
-        if (voices[i].state == VOICE_FREE) {
+        if (voices[i].state == VOICE_FREE || expire_start(&voices[i], now)) {
             return &voices[i];
         }
     }
@@ -663,10 +695,9 @@ static void voices_release(int port, int channel, int key)
 }
 
 /* start a voice for each layer of the channel's program whose splits take
- * the key and velocity. a sequence's note is released at off, and any other
- * has an off of 0 */
+ * the key and velocity. Only sequence notes have a gate. */
 static void note_on(int port, int channel_number, uint8_t key, uint8_t velocity,
-                    uint8_t priority, uint32_t off)
+                    uint8_t priority, int gated, uint32_t gate)
 {
     const struct channel *channel = &channels[port][channel_number];
     struct programs *programs = programs_find(channel->bank);
@@ -699,14 +730,15 @@ static void note_on(int port, int channel_number, uint8_t key, uint8_t velocity,
             if (split->flow == AFX_ASSET_INVALID) {
                 break;
             }
-            voice = voice_take(priority);
+            voice = voice_take(priority, now);
             if (voice == NULL) {
                 AFX_COUNT(afx_sfx_counts.dropped++);
                 break;
             }
             voice->state = VOICE_START;
             voice->born = now;
-            voice->off = off;
+            voice->gated = gated;
+            voice->gate = gate;
             voice->programs = programs;
             voice->split = (uint16_t)s;
             voice->port = (uint8_t)port;
@@ -802,7 +834,7 @@ void afx_sfx_midi(int port, uint8_t status, uint8_t first, uint8_t second,
         if (second == 0) {
             voices_release(port, channel, first);
         } else {
-            note_on(port, channel, first, second, priority, 0);
+            note_on(port, channel, first, second, priority, 0, 0);
         }
         break;
     case MIDI_CONTROL:
@@ -811,10 +843,15 @@ void afx_sfx_midi(int port, uint8_t status, uint8_t first, uint8_t second,
     case MIDI_PROGRAM:
         channels[port][channel].program = first;
         break;
-    case MIDI_BEND:
-        channels[port][channel].bend = (uint16_t)(first | second << BEND_BITS);
-        channel_send(port, channel, SEND_PITCH);
+    case MIDI_BEND: {
+        uint16_t bend = (uint16_t)(first | second << BEND_BITS);
+
+        if (channels[port][channel].bend != bend) {
+            channels[port][channel].bend = bend;
+            channel_send(port, channel, SEND_PITCH);
+        }
         break;
+    }
     default:
         break;
     }
@@ -824,9 +861,29 @@ void afx_sfx_midi(int port, uint8_t status, uint8_t first, uint8_t second,
  * a note past its gate */
 static void port_end(int port)
 {
+    struct player *player = &players[port];
     int i;
 
-    players[port].playing = 0;
+    /* Notes can outlast their sequence. Only then turn their remaining
+     * steps into deadlines, measured from the last step we processed. */
+    if (player->playing) {
+        uint32_t when = player->seen - (player->rest >> 16);
+
+        for (i = 0; i < VOICES; i++) {
+            struct voice *voice = &voices[i];
+
+            if (voice->port == port && voice->gated) {
+                int32_t left = (int32_t)(voice->gate - player->step);
+
+                voice->gate = when;
+                if (left > 0) {
+                    voice->gate +=
+                        (uint32_t)((uint64_t)left * player->unit >> 16);
+                }
+            }
+        }
+        player->playing = 0;
+    }
     for (i = 0; i < SFX_CHANNELS; i++) {
         channels[port][i].sustain = 0;
     }
@@ -912,14 +969,26 @@ static int voice_patch(struct voice *voice)
     if (result != 0) {
         return voice_result(voice, result);
     }
-    /* a one-shot ends once its sample has played at its pitch: a new pitch
-     * moves its end no sooner */
+    /* Only an accepted patch changes consumption. Keep the original
+     * deadline during the final slack, even if bends keep arriving. */
     if ((voice->send & SEND_PITCH) && voice->state == VOICE_ON &&
         !(split->flags & SPLIT_LOOPS)) {
-        uint32_t end = at(now_ms() + sample_ms(split, cents));
+        uint32_t now = now_ms();
 
-        if (voice->end == 0 || (int32_t)(end - voice->end) > 0) {
-            voice->end = end;
+        if (voice->end == 0) {
+            voice->remaining = 1.0F;
+        } else if (voice->duration > 0) {
+            voice->remaining -=
+                (float)(int32_t)(now - voice->pitched) / voice->duration;
+        } else {
+            voice->remaining = 0;
+        }
+        if (voice->remaining > 0) {
+            voice->pitched = now;
+            voice->duration = sample_ms(split, cents);
+            voice->end = at(
+                now + (uint32_t)(int32_t)(voice->remaining * voice->duration) +
+                ONE_SHOT_SLACK_MS);
         }
     }
     voice->send = 0;
@@ -932,11 +1001,19 @@ static int voice_start(struct voice *voice, uint32_t now)
 {
     const struct split *split = voice_split(voice);
     afx_instance_t instance = 0;
-    int result = afx_instance_activate(split->flow, &instance);
+    int result;
+
+    if (expire_start(voice, now)) {
+        return GO_ON;
+    }
+    result = afx_instance_activate(split->flow, &instance);
 
     if (result == -AFX_NO_CHANNELS || result == -AFX_NO_FLOW_SLOTS) {
         struct voice *victim = voice_victim(voice->priority, 1);
 
+        if (expire_start(voice, now_ms())) {
+            return GO_ON;
+        }
         if (victim != NULL) {
             result =
                 afx_instance_replace(victim->instance, split->flow, &instance);
@@ -947,14 +1024,12 @@ static int voice_start(struct voice *voice, uint32_t now)
         }
     }
     if (result == -AFX_IPC_FULL || result == -AFX_BUSY) {
-        if (!passed(now, voice->born + START_WAIT_MS)) {
-            return BLOCKED;
-        }
+        return BLOCKED;
     }
     if (result != 0) {
         AFX_COUNT(afx_sfx_counts.dropped++);
         voice_free(voice);
-        return result == -AFX_IPC_FULL || result == -AFX_BUSY ? BLOCKED : GO_ON;
+        return GO_ON;
     }
     voice->instance = instance;
     voice->state = VOICE_ON;
@@ -978,11 +1053,14 @@ void afx_sfx_frame(void)
     for (i = 0; i < VOICES; i++) {
         struct voice *voice = &voices[i];
 
-        if (voice->state == VOICE_ON && voice->off != 0 &&
-            passed(now, voice->off) &&
+        expire_start(voice, now);
+        if (voice->state == VOICE_ON && voice->gated &&
             !channels[voice->port][voice->channel].sustain) {
-            voice->off = 0;
-            voice_release(voice, now);
+            const struct player *player = &players[voice->port];
+
+            if (passed(player->playing ? player->step : now, voice->gate)) {
+                voice_release(voice, now);
+            }
         }
     }
     /* first the voices whose time is up, whose channels the starts may take */
@@ -998,7 +1076,7 @@ void afx_sfx_frame(void)
         struct voice *voice = &voices[i];
 
         if (voice->state == VOICE_START) {
-            blocked = voice_start(voice, now) == BLOCKED;
+            blocked = voice_start(voice, now_ms()) == BLOCKED;
         } else if (voice->state != VOICE_FREE && voice->send != 0) {
             blocked = voice_patch(voice) == BLOCKED;
         }
@@ -1162,15 +1240,24 @@ static void split_read(struct programs *programs, const uint8_t *data,
         }
     }
     if (split->flow == AFX_ASSET_INVALID && earlier == s) {
-        if (split_flow(&programs->bank, registers, &split->flow) == 0) {
+        int result = split_flow(&programs->bank, registers, &split->flow);
+
+        if (!result) {
             split->flags |= SPLIT_OWNS_FLOW;
             flow_count++;
         } else {
+            if (result == -AFX_BAD_SAMPLE || result == -AFX_BAD_FORMAT) {
+                AFX_COUNT(afx_sfx_counts.unsupported++);
+            } else {
+                AFX_COUNT(afx_sfx_counts.flow_failures++);
+            }
             split->flow = AFX_ASSET_INVALID;
         }
     }
     if (split->flow == AFX_ASSET_INVALID) {
         AFX_COUNT(afx_sfx_counts.bad_splits++);
+    } else {
+        programs->playable++;
     }
 }
 
@@ -1288,6 +1375,13 @@ int afx_sfx_programs_attach(int number, const void *data, uint32_t size,
     programs->split_count =
         (uint32_t)programs_walk(bank, size, programs, offsets);
     free(offsets);
+    if (!programs->playable) {
+        programs_free(programs);
+        return -1;
+    }
+    if (programs->playable < programs->split_count) {
+        AFX_COUNT(afx_sfx_counts.partial++);
+    }
     return 0;
 }
 
@@ -1348,7 +1442,7 @@ static uint32_t sequence_take(struct player *player, uint32_t bytes)
 
     while (bytes-- != 0) {
         if (player->at >= player->size) {
-            player->playing = 0;
+            port_end((int)(player - players));
             return 0;
         }
         value = value << 8 | player->data[player->at++];
@@ -1358,7 +1452,7 @@ static uint32_t sequence_take(struct player *player, uint32_t bytes)
 
 /* the port's next event, as the head of this file reads them, and the step
  * the one after it comes at */
-static void sequence_event(int port, struct player *player, uint32_t now)
+static void sequence_event(int port, struct player *player)
 {
     uint32_t gate = 0;
     uint32_t step = 0;
@@ -1382,13 +1476,9 @@ static void sequence_event(int port, struct player *player, uint32_t now)
         gate += sequence_take(player, (c >> NOTE_GATE_SHIFT) + 1);
         step += sequence_take(player, c & NOTE_LONG_STEP ? 2 : 1);
         if (player->playing && second != 0) {
-            /* the gate's steps in milliseconds: 0 is no time to release */
-            uint32_t off =
-                now + (uint32_t)((uint64_t)gate * player->unit >> 16);
-
             AFX_COUNT(afx_sfx_counts.sequence_notes++);
             note_on(port, (int)(c & MIDI_CHANNEL), (uint8_t)first,
-                    (uint8_t)second, player->priority, at(off));
+                    (uint8_t)second, player->priority, 1, player->step + gate);
         }
     } else if (kind >= MIDI_CONTROL && kind <= MIDI_BEND) {
         first = sequence_take(player, 1);
@@ -1424,14 +1514,14 @@ static void sequence_event(int port, struct player *player, uint32_t now)
     } else if (c == EVENT_TEMPO) {
         first = sequence_take(player, 2);
         step += sequence_take(player, 1);
-        if (first != 0) {
+        if (player->playing && first != 0) {
             player->unit = first * player->rate;
         }
     } else if (player->left != 0) {
         /* the end within a reference ends the reference */
         player->left = 1;
     } else {
-        player->playing = 0;
+        port_end(port);
     }
     player->next += step;
     if (player->left != 0 && --player->left == 0) {
@@ -1452,12 +1542,20 @@ static void sequence_frame(int port, uint32_t now)
     }
     player->seen = now;
     player->rest += (elapsed < STALL_MS ? elapsed : STALL_MS) << 16;
-    player->step += player->rest / player->unit;
-    player->rest %= player->unit;
-    for (events = 0; player->playing && player->step >= player->next &&
-                     events < EVENTS_A_FRAME;
-         events++) {
-        sequence_event(port, player, now);
+    /* Spend time only up to the next event. It can change the length
+     * of the very next step. Keep unspent time across the event cap. */
+    for (events = 0; player->playing && events < EVENTS_A_FRAME; events++) {
+        uint32_t steps = player->next - player->step;
+        uint32_t available = player->rest / player->unit;
+
+        if (steps > available) {
+            player->step += available;
+            player->rest -= available * player->unit;
+            break;
+        }
+        player->step = player->next;
+        player->rest -= steps * player->unit;
+        sequence_event(port, player);
     }
 }
 

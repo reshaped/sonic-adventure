@@ -24,6 +24,9 @@ struct afx_mw_counts {
     Uint32 gap_frames;
     Uint32 underruns; /* times a stream played past its data */
     Uint32 underruns_early; /* those of them soon after the stream's start */
+    Uint32 attached;
+    Uint32 attachment_failures;
+    Uint32 retries;
     Uint32 uploads; /* program banks uploaded to sound memory */
     Uint32 upload_failures; /* program banks that found no room or failed */
 };
@@ -38,6 +41,9 @@ struct afx_sfx_counts {
     Uint32 voices; /* voices that hold a channel or wait for one, now */
     Uint32 voices_most;
     /* splits that can't play: a sample outside its bank, or no flow */
+    Uint32 unsupported;
+    Uint32 flow_failures;
+    Uint32 partial;
     Uint32 bad_splits;
     Uint32 sequences; /* sequences started */
     Uint32 sequence_notes; /* the notes they came to */
@@ -59,6 +65,7 @@ extern struct afx_fx_counts afx_fx_counts;
 
 /* the sound ports' part of aicaflow_sound_frame */
 void afx_mw_server(void);
+Bool aicaflow_sound_ready(void);
 /* the main loop's part, once a frame, outside any interrupt: AICAflow's
  * reports, and the streams' starts, stops, levels and staged data */
 void aicaflow_sound_frame(void);
@@ -91,7 +98,7 @@ SDE_ERR afx_sdMidiPlay(SDMIDI handle, const Sint8 bank_num,
                        const Sint8 data_num, const Sint8 priority);
 SDE_ERR afx_sdMidiStop(SDMIDI handle);
 SDE_ERR afx_sdMidiSetMes(SDMIDI handle, SDS_MIDI_MES *midi_mes_ptr,
-                         const Uint8 midi_mes, ...);
+                         int midi_mes, ...);
 SDE_ERR afx_sdMidiSendMes(SDMIDI handle, const SDS_MIDI_MES *midi_mes_ptr,
                           const Sint8 priority);
 SDE_ERR afx_sdMidiSetVol(SDMIDI handle, const Sint8 vol,

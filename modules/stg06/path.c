@@ -128,7 +128,13 @@ void sky_deck_path_join_step(struct task *task)
                 if (j >= path->count) {
                     continue;
                 }
+#ifdef NONMATCHING
+                if (!player_join_path(number, path)) {
+                    continue;
+                }
+#else
                 player_join_path(number, path);
+#endif
                 HELD(work) |= 1 << number;
             } else if (!(player->flags & PLAYER_ON_PATH)) {
                 PATH_VARS(work)->wait[number] = 0;

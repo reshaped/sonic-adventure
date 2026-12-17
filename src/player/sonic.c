@@ -22,6 +22,7 @@
 #include "object/common.h"
 #include "object/panel.h"
 #include "object/ring.h"
+#include "player/cone.h"
 #include "player/effects.h"
 #include "player/player.h"
 #include "player/s_mot.h"
@@ -386,7 +387,6 @@ enum sonic_action {
  * and moves its distance, from DASH_STEP_LEAST to DASH_STEP_MOST */
 #define LIGHT_DASH_SPEED 16.0F
 #define LIGHT_DASH_STEPS 10
-#define RING_CONE 0x3000
 #define RING_STEPS 5
 #define LIGHT_DASH_TURN 0x1800
 #define DASH_STEP_LEAST 2.0F
@@ -722,13 +722,22 @@ static void sonic_homing_start(struct task_work *work,
                                struct player *record);
 static void sonic_homing(struct task_work *work, struct task_motion *motion,
                          struct player *record);
+#if REGION <= REGION_JAPAN
 static struct task_work *sonic_restart_attack(struct task_work *work,
                                               struct player *record);
+#endif
 static Bool sonic_light_attack(struct task_work *work,
                                struct task_motion *motion,
                                struct player *record);
+#ifdef NONMATCHING
+/* Keep the light dash checks out of sonic_step's fixed space in the
+ * Japanese kernel layout. */
+static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
+                             struct player *record) __attribute__((noinline));
+#else
 static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
                              struct player *record);
+#endif
 static Bool sonic_try_hurt(struct task_work *work, struct task_motion *motion,
                            struct player *record);
 static Bool sonic_try_jump(struct task_work *work, struct task_motion *motion,
@@ -5378,8 +5387,13 @@ static void sonic_homing(struct task_work *work, struct task_motion *motion,
  * return its target, or null for none. the target is the nearest item or
  * enemy near him, but the rival where the rival is nearer. with no task
  * near him, there's none, rival or not */
+#if REGION <= REGION_JAPAN
 static struct task_work *sonic_restart_attack(struct task_work *work,
                                               struct player *record)
+#else
+struct task_work *sonic_restart_attack(struct task_work *work,
+                                       struct player *record)
+#endif
 {
     struct near_task *near;
     struct task_work *best;
@@ -5583,37 +5597,26 @@ static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
         to = ring->pos;
         njAddVector(&to, &shape->center);
         njSubVector(&to, &work->pos);
+#ifdef NONMATCHING
+        /* An overlapping ring has no direction. Leave it to collision. */
+        if (!(njScalor2(&to) > 0.0F)) {
+            continue;
+        }
+#endif
         njUnitVector(&to);
 #ifdef NONMATCHING
-#ifdef DREAMCAST
-        /* faster: compare dot(dir, to) against cos(RING_CONE = 0x3000) instead
-         * of calling vector_angle (acosf) for every candidate ring */
+        /* A nearer ring at the edge of the turn still wins. */
         (void)angle;
-        if (shz_vec3_dot(zam_load_vec3(&dir), zam_load_vec3(&to)) >=
-            0.38268343F) {
-            if (best == NULL || near->distance < best_distance) {
-                best = ring;
-                best_distance = near->distance;
-            }
-        }
+        if (ring_in_cone(&dir, &to)) {
 #else
         angle = vector_angle(&dir, &to, NULL);
         if (angle <= RING_CONE) {
+#endif
             if (best == NULL || near->distance < best_distance) {
                 best = ring;
                 best_distance = near->distance;
             }
         }
-#endif
-#else
-        angle = vector_angle(&dir, &to, NULL);
-        if (angle <= RING_CONE) {
-            if (best == NULL || near->distance < best_distance) {
-                best = ring;
-                best_distance = near->distance;
-            }
-        }
-#endif
     }
     if (best == NULL) {
         return;
@@ -5637,7 +5640,8 @@ static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
     }
 #ifdef NONMATCHING
     /* faster: compare squared length against 1.0F without taking a sqrt */
-    if (!(njScalor2(&to) > 1.0F)) {
+    /* At rest keep the nonzero direction to the nearby ring. */
+    if (!(njScalor2(&to) > 1.0F) && njScalor2(&motion->speed) > 0.0F) {
 #else
     if (!(njScalor(&to) > 1.0F)) {
 #endif

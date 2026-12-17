@@ -117,18 +117,21 @@ SDE_ERR afx_sdDrvInit(SDMEMBLK handle)
     }
     memcpy(&info, (const uint8_t *)block->data + AFX_FIRMWARE_INFO_OFFSET,
            sizeof(info));
-    download_stack = syMalloc(DOWNLOAD_STACK);
+    /* Keep the per-voice and port state above the downward-growing
+     * stack. Both live for the driver's lifetime. */
+    download_stack = syMalloc(DOWNLOAD_STACK + afx_sfx_work_size());
     if (download_stack == NULL) {
         return SDE_ERR_NO_INIT;
     }
     if (afx_init(block->data, info.load_bytes) != 0) {
         syFree(download_stack);
+        download_stack = NULL;
         return SDE_ERR_NO_INIT;
     }
-    started = TRUE;
-    afx_sfx_init();
+    afx_sfx_init(download_stack + DOWNLOAD_STACK);
     /* QSound's places follow the firmware in the file */
     (void)afx_fx_places_attach((const uint8_t *)block->data + info.load_bytes);
+    started = TRUE;
     return SDE_ERR_NOTHING;
 }
 
@@ -139,12 +142,17 @@ SDE_ERR afx_sdSysServer(void)
     return SDE_ERR_NOTHING;
 }
 
+Bool aicaflow_sound_ready(void)
+{
+    return started;
+}
+
 void aicaflow_sound_frame(void)
 {
     if (started) {
         afx_shinobi_poll();
-        afx_mw_server();
     }
+    afx_mw_server();
 }
 
 #ifdef AICAFLOW_REPORT
@@ -155,8 +163,9 @@ void aicaflow_sound_frame(void)
 #define RESIDENT ((volatile Uint32 *)0x8c004000)
 #define RESIDENT_MAGIC 0x53524447U
 #define REPORT_FRAMES 300
-/* the 19 names' 143 characters, ten digits each and the newline */
-#define REPORT_LINE 336
+/* 25 labels of at most 13 bytes, ten decimal digits each and a newline */
+#define REPORT_LINE (25 * (13 + 10) + 1)
+static Bool retry_bank[SFX_BANKS];
 
 typedef int (*resident_write_t)(int fd, const void *buffer, unsigned count);
 
@@ -203,6 +212,12 @@ static void report(void)
     at = report_value(at, " fxms=", afx_fx_counts.ms_most);
     at = report_value(at, " uploads=", afx_mw_counts.uploads);
     at = report_value(at, " failed=", afx_mw_counts.upload_failures);
+    at = report_value(at, " attached=", afx_mw_counts.attached);
+    at = report_value(at, " attachfail=", afx_mw_counts.attachment_failures);
+    at = report_value(at, " retries=", afx_mw_counts.retries);
+    at = report_value(at, " partial=", afx_sfx_counts.partial);
+    at = report_value(at, " unsupported=", afx_sfx_counts.unsupported);
+    at = report_value(at, " flowfail=", afx_sfx_counts.flow_failures);
     at = report_value(at, " streams=", afx_mw_counts.starts);
     at = report_value(at, " underruns=", afx_mw_counts.underruns);
     at = report_value(at, " early=", afx_mw_counts.underruns_early);
@@ -325,6 +340,12 @@ static SDE_ERR bank_upload(SDE_DATA_TYPE type, Sint32 number, const void *data,
         AFX_COUNT(afx_mw_counts.upload_failures++);
         return SDE_ERR_PTR_NULL;
     }
+#ifdef AICAFLOW_REPORT
+    if (retry_bank[number]) {
+        afx_mw_counts.retries++;
+    }
+    retry_bank[number] = TRUE;
+#endif
     bank_drop(number);
     if (afx_sample_bank_upload(data, (uint32_t)size, &banks[number]) != 0) {
         banks[number] = AFX_ASSET_INVALID;
@@ -335,10 +356,13 @@ static SDE_ERR bank_upload(SDE_DATA_TYPE type, Sint32 number, const void *data,
     AFX_COUNT(afx_mw_counts.uploads++);
     if (afx_sfx_programs_attach(number, data, (uint32_t)size, banks[number]) !=
         0) {
+        AFX_COUNT(afx_mw_counts.attachment_failures++);
         /* no program plays from it: give its room back */
         bank_drop(number);
         return SDE_ERR_DATA_ILLEGAL_TYPE;
     }
+    AFX_COUNT(afx_mw_counts.attached++);
+    AFX_COUNT(retry_bank[number] = FALSE);
     return SDE_ERR_NOTHING;
 }
 
@@ -465,6 +489,9 @@ SDE_ERR afx_sdBankDownload(SDMEMBLK handle, const SDE_DATA_TYPE bank_type,
 /* in mono the effects play centred */
 SDE_ERR afx_sdSndSetSpace(const SDE_SPACE space)
 {
+    if (!started) {
+        return SDE_ERR_NO_INIT;
+    }
     afx_sfx_mono(space == SDE_SPACE_MONO);
     return SDE_ERR_NOTHING;
 }
@@ -475,6 +502,9 @@ SDE_ERR afx_sdSndSetSpace(const SDE_SPACE space)
 SDE_ERR afx_sdSndSetFxPrg(const Sint8 new_fx_prg_num,
                           const Sint8 new_fx_out_num)
 {
+    if (!started) {
+        return SDE_ERR_NO_INIT;
+    }
     return new_fx_prg_num == 0 && new_fx_out_num == 0 ? SDE_ERR_NOTHING
                                                       : SDE_ERR_PRM_OVER_RANGE;
 }
@@ -484,6 +514,9 @@ SDE_ERR afx_sdSndSetFxOutPrm(const Sint8 out_num, const Sint8 out_pan,
                              const Sint8 out_lev)
 {
     (void)out_pan;
+    if (!started) {
+        return SDE_ERR_NO_INIT;
+    }
     afx_fx_level(out_num, out_lev);
     return SDE_ERR_NOTHING;
 }
@@ -503,6 +536,10 @@ static Bool port_open(SDMIDI handle)
 
 SDE_ERR afx_sdMidiOpenPort(SDMIDI *handle)
 {
+    if (!started) {
+        *handle = NULL;
+        return SDE_ERR_NO_INIT;
+    }
     if (ports_opened == SDD_MIDI_PORT_MAX) {
         *handle = NULL;
         return SDE_ERR_HANDLE_NO_ENOUGH;
@@ -536,15 +573,19 @@ SDE_ERR afx_sdMidiStop(SDMIDI handle)
 /* pack the message as shinobi.h says: the second data byte, the first, the
  * port and channel, and the kind */
 SDE_ERR afx_sdMidiSetMes(SDMIDI handle, SDS_MIDI_MES *midi_mes_ptr,
-                         const Uint8 midi_mes, ...)
+                         int midi_mes, ...)
 {
-    ptrdiff_t index = handle - handles;
+    ptrdiff_t index;
     Uint8 kind = midi_mes & MES_KIND;
     int first = 0;
     int second = 0;
     va_list data;
 
     memset(midi_mes_ptr, 0, sizeof(*midi_mes_ptr));
+    if (!port_open(handle)) {
+        return SDE_ERR_HANDLE_ILLEGAL_VALUE;
+    }
+    index = handle - handles;
     if (midi_mes >= MES_SYSTEM) {
         return SDE_ERR_NOTHING;
     }

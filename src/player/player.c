@@ -37,9 +37,13 @@
 #if REGION > REGION_JAPAN
 #include "player/big.h"
 #endif
+#include "player/cone.h"
 #include "player/effects.h"
 #include "player/player.h"
 #include "player/target.h"
+#ifdef NONMATCHING
+#include "player/weld.h"
+#endif
 #include "progress/progress.h"
 #include "sboard/sand.h"
 #include "sound/sound.h"
@@ -62,16 +66,8 @@
 #include "system/util.h"
 #include "system/vector.h"
 
-/* 61.875 degrees: the most a surface's normal can turn from a direction
- * and still face it. a normal facing the player's up marks the surface as
- * ground, though other tests can too. a wall whose normal faces the
- * player's motion, reversed, meets that motion head on */
-#define FACING_TURN 0x2c00
 #ifdef NONMATCHING
-/* faster: cos(FACING_TURN = 0x2c00) for dot-product angle threshold checks,
- * and a fused magnitude-squared + FSRRA unit-vector helper */
-#define FACING_TURN_COS 0.471396737F
-
+/* Skip the square root when testing a stationary player. */
 static inline Bool player_try_unit_vec(NJS_VECTOR *v)
 {
 #ifdef DREAMCAST
@@ -5106,29 +5102,16 @@ static Uint32 player_collide_world(struct task_work *work,
 #endif
         }
 #ifdef NONMATCHING
-#ifdef DREAMCAST
-        /* faster: compare dot(normal, hit.normal) against cos(FACING_TURN)
-         * instead of calling vector_angle (acosf) */
-        if (shz_vec3_dot(zam_load_vec3(&ball->normal),
-                         zam_load_vec3(&ball->hit.normal)) < FACING_TURN_COS) {
+        /* A step can replace the contact normal. Test the new pair
+         * before deciding whether the surface counts as ground. */
+        ang = 0;
+        if (!player_faces(&ball->normal, &ball->hit.normal)) {
             player_step_up(work, ball, entry);
-            ang = shz_vec3_dot(zam_load_vec3(&ball->normal),
-                               zam_load_vec3(&ball->hit.normal)) >=
-                          FACING_TURN_COS
-                      ? 0
-                      : FACING_TURN + 1;
-            mask |= 2;
-        } else {
-            ang = 0;
-        }
-#else
-        ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
-        if (ang > FACING_TURN) {
-            player_step_up(work, ball, entry);
-            ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+            if (!player_faces(&ball->normal, &ball->hit.normal)) {
+                ang = FACING_TURN + 1;
+            }
             mask |= 2;
         }
-#endif
 #else
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
         if (ang > FACING_TURN) {
@@ -5695,29 +5678,16 @@ static Uint32 player_collide_world(struct task_work *work,
             }
         }
 #ifdef NONMATCHING
-#ifdef DREAMCAST
-        /* faster: compare dot(normal, hit.normal) against cos(FACING_TURN)
-         * instead of calling vector_angle (acosf) */
-        if (shz_vec3_dot(zam_load_vec3(&ball->normal),
-                         zam_load_vec3(&ball->hit.normal)) < FACING_TURN_COS) {
+        /* A step can replace the contact normal. Test the new pair
+         * before deciding whether the surface counts as ground. */
+        ang = 0;
+        if (!player_faces(&ball->normal, &ball->hit.normal)) {
             player_step_up(work, ball, entry);
-            ang = shz_vec3_dot(zam_load_vec3(&ball->normal),
-                               zam_load_vec3(&ball->hit.normal)) >=
-                          FACING_TURN_COS
-                      ? 0
-                      : FACING_TURN + 1;
-            mask |= 2;
-        } else {
-            ang = 0;
-        }
-#else
-        ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
-        if (ang > FACING_TURN) {
-            player_step_up(work, ball, entry);
-            ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
+            if (!player_faces(&ball->normal, &ball->hit.normal)) {
+                ang = FACING_TURN + 1;
+            }
             mask |= 2;
         }
-#endif
 #else
         ang = vector_angle(&ball->normal, &ball->hit.normal, NULL);
         if (ang > FACING_TURN) {
@@ -8314,6 +8284,47 @@ static Uint32 player_collide_pinball(struct task_work *work,
 }
 #endif
 
+#ifdef NONMATCHING
+/* A repeated point has no heading. Look through it to the next distinct
+ * point, or back along the incoming segment at a stopped end. Only the
+ * yaw matters here, so the replacement tangent needs no normalization. */
+static Bool player_path_sample(struct path *path, struct path_sample *sample)
+{
+    struct path_mark mark = {0, 0, -1};
+    int i;
+    int j;
+
+    if (!path_sample_from(path, sample, &mark)) {
+        return FALSE;
+    }
+    if (sample->ahead.x != 0 || sample->ahead.z != 0) {
+        return TRUE;
+    }
+    j = mark.index;
+    for (i = 1; i < path->count; i++) {
+        if (++j == path->count) {
+            if (path->ends == PATH_STOP) {
+                break;
+            }
+            j = 0;
+        }
+        sample->ahead.x = path->points[j].pos.x - sample->pos.x;
+        sample->ahead.z = path->points[j].pos.z - sample->pos.z;
+        if (sample->ahead.x != 0 || sample->ahead.z != 0) {
+            return TRUE;
+        }
+    }
+    for (j = mark.index - 1; j >= 0; j--) {
+        sample->ahead.x = sample->pos.x - path->points[j].pos.x;
+        sample->ahead.z = sample->pos.z - path->points[j].pos.z;
+        if (sample->ahead.x != 0 || sample->ahead.z != 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+#endif
+
 void player_move_on_path(struct task_work *work, struct task_motion *motion,
                          struct player *record)
 {
@@ -8324,7 +8335,11 @@ void player_move_on_path(struct task_work *work, struct task_motion *motion,
 
     work->flags &= ~(PLAYER_ON_PATH | PLAYER_ON_GROUND);
     sample.distance = record->path_distance;
+#ifdef NONMATCHING
+    if (player_path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#else
     if (path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#endif
         if (angle_distance(motion->aim.y,
                            (Angle)(atan2f(sample.ahead.z, sample.ahead.x) *
                                    ANGLE_PER_RADIAN)) > 0x4000) {
@@ -8339,7 +8354,11 @@ void player_move_on_path(struct task_work *work, struct task_motion *motion,
         return;
     }
     sample.distance = record->path_distance;
+#ifdef NONMATCHING
+    if (player_path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#else
     if (path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#endif
         heading =
             (Angle)(atan2f(sample.ahead.z, sample.ahead.x) * ANGLE_PER_RADIAN);
         up.x = up.z = 0.0F;
@@ -8627,32 +8646,15 @@ int player_collide_wall(struct task_work *work, struct task_motion *motion,
                 direction.y = -motion->speed.y;
                 direction.z = -motion->speed.z;
 #ifdef NONMATCHING
-#ifdef DREAMCAST
-                /* faster: fuse unit-vector check with dot vs cos(FACING_TURN)
-                 */
-                if (player_try_unit_vec(&direction)) {
-                    if (shz_vec3_dot(zam_load_vec3(&direction),
-                                     zam_load_vec3(&ball->hit.normal)) >=
-                        FACING_TURN_COS) {
-                        if (record->speed.x >= record->consts.crash_speed) {
-                            result = PLAYER_CRASHED;
-                        } else {
-                            result = 1;
-                        }
+                /* A stationary player has no direction to test. */
+                if (player_try_unit_vec(&direction) &&
+                    player_faces(&direction, &ball->hit.normal)) {
+                    if (record->speed.x >= record->consts.crash_speed) {
+                        result = PLAYER_CRASHED;
+                    } else {
+                        result = 1;
                     }
                 }
-#else
-                if (player_try_unit_vec(&direction)) {
-                    ang = vector_angle(&direction, &ball->hit.normal, NULL);
-                    if (ang <= FACING_TURN) {
-                        if (record->speed.x >= record->consts.crash_speed) {
-                            result = PLAYER_CRASHED;
-                        } else {
-                            result = 1;
-                        }
-                    }
-                }
-#endif
 #else
                 if (njScalor(&direction) != 0.0F) {
                     njUnitVector(&direction);
@@ -9785,73 +9787,64 @@ static void player_anim_free_blend(struct player_anim *anim)
 }
 
 #ifdef NONMATCHING
-/* bumped whenever a character rig's child/sibling pointer changes or welds are
- * initialized, so absent (0xff) weld rows do not re-walk the skeleton every
- * frame while the rig topology is unchanged */
+/* Each row already holds both node indices. A missing node (0xff)
+ * lasts as long as a successful lookup, even beyond row 31. The base
+ * belongs to the row, so switching actions on the same rig leaves the
+ * indices of every base intact. */
 Uint32 player_weld_topology_rev = 1;
 
 static struct {
-    const struct weld *welds;
-    const NJS_OBJECT *base;
-    Uint32 rev;
-    Uint32 absent_a;
-    Uint32 absent_b;
-} player_weld_absent[PLAYER_COUNT];
+    const struct weld *table;
+    Uint32 revision;
+} player_weld_bindings[PLAYER_COUNT];
 
-static void player_weld_absent_sync(Uint8 slot, struct weld *welds,
-                                    const NJS_OBJECT *base)
+/* Slots sharing a table also share its meshes. Only the first takes
+ * the original vertices and only the last puts them back. Binding a
+ * topology for an event alone does not acquire the backups. */
+static struct weld *weld_owners[PLAYER_COUNT];
+
+static Bool weld_owned(struct weld *table)
 {
-    if (slot < PLAYER_COUNT &&
-        (player_weld_absent[slot].welds != welds ||
-         player_weld_absent[slot].base != base ||
-         player_weld_absent[slot].rev != player_weld_topology_rev)) {
-        Bool topology_changed =
-            player_weld_absent[slot].rev != 0 &&
-            player_weld_absent[slot].rev != player_weld_topology_rev;
+    int i;
 
-        player_weld_absent[slot].welds = welds;
-        player_weld_absent[slot].base = base;
-        player_weld_absent[slot].rev = player_weld_topology_rev;
-        player_weld_absent[slot].absent_a = 0;
-        player_weld_absent[slot].absent_b = 0;
-        if (topology_changed && welds != NULL) {
-            struct weld *w;
-
-            for (w = welds; w->base != NULL; w++) {
-                if (w->kind == WELD_OFF) {
-                    continue;
-                }
-                w->node_a = tree_node_index(w->base, w->object_a);
-                if (w->kind < WELD_MARK || w->kind > WELD_MARK + 5) {
-                    w->node_b = w->object_b != NULL
-                                    ? tree_node_index(w->base, w->object_b)
-                                    : 0;
-                }
-            }
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        if (weld_owners[i] == table) {
+            return TRUE;
         }
+    }
+    return FALSE;
+}
+
+static Uint8 weld_node(NJS_OBJECT *base, NJS_OBJECT *object)
+{
+    int index = tree_node_index(base, object);
+
+    return index < 0 || index >= 0xff ? 0xff : (Uint8)index;
+}
+
+void player_bind_welds(Uint8 slot, struct weld *table)
+{
+    struct weld *weld;
+
+    if (slot < PLAYER_COUNT && player_weld_bindings[slot].table == table &&
+        player_weld_bindings[slot].revision == player_weld_topology_rev) {
+        return;
+    }
+    for (weld = table; weld->base != NULL; weld++) {
+        if (weld->kind == WELD_OFF) {
+            continue;
+        }
+        weld->node_a = weld_node(weld->base, weld->object_a);
+        if (weld->object_b != NULL && weld->kind < WELD_MARK) {
+            weld->node_b = weld_node(weld->base, weld->object_b);
+        }
+    }
+    if (slot < PLAYER_COUNT) {
+        player_weld_bindings[slot].table = table;
+        player_weld_bindings[slot].revision = player_weld_topology_rev;
     }
 }
 
-static Uint8 player_weld_lookup_cached(Uint8 slot, Uint32 row, Bool is_b,
-                                       NJS_OBJECT *base, NJS_OBJECT *object)
-{
-    Uint32 bit = row < 32 ? (1U << row) : 0U;
-    Uint32 *mask = NULL;
-    Uint8 idx;
-
-    if (slot < PLAYER_COUNT && bit != 0) {
-        mask = is_b ? &player_weld_absent[slot].absent_b
-                    : &player_weld_absent[slot].absent_a;
-        if (*mask & bit) {
-            return 0xff;
-        }
-    }
-    idx = tree_node_index(base, object);
-    if (idx == 0xff && mask != NULL) {
-        *mask |= bit;
-    }
-    return idx;
-}
 #ifdef DREAMCAST
 /* faster: test whether a posed bone matrix has an orthonormal 3x3 basis so
  * rigid seams can invert directly in XMTRX while scaled seams fall back to
@@ -9913,6 +9906,14 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #endif
     switch (anim->weld_mode) {
     case PLAYER_WELD_MAKE:
+#ifdef NONMATCHING
+        if (weld_owned(weld)) {
+            weld_owners[PLAYER_VARS(work)->player] = weld;
+            anim->weld_mode = PLAYER_WELDING;
+            player_bind_welds(PLAYER_VARS(work)->player, weld);
+            break;
+        }
+#endif
         for (; weld->base != NULL; weld++) {
             switch (weld->kind) {
             case WELD_MARK:
@@ -9922,12 +9923,29 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
             case WELD_MARK + 4:
             case WELD_MARK + 5:
                 weld->vertices = NULL;
+#ifdef NONMATCHING
+                /* Bind the markers with the seams after setup. */
+#else
                 weld->node_a = tree_node_index(weld->base, weld->object_a);
+#endif
                 weld->node_b = 0;
                 break;
             default:
                 weld->vertices =
                     heap_alloc(weld->count * (4 * sizeof(NJS_POINT3)));
+#ifdef NONMATCHING
+                if (!weld->vertices) {
+                    while (weld != anim->welds) {
+                        weld--;
+                        if (weld->vertices) {
+                            heap_free(weld->vertices);
+                            weld->vertices = NULL;
+                        }
+                    }
+                    anim->weld_mode = PLAYER_WELD_FREE;
+                    return;
+                }
+#endif
                 model_a = weld->object_a->model;
                 model_b = weld->object_b->model;
                 for (i = 0; i < weld->count; i++) {
@@ -9940,20 +9958,38 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
                     weld->vertices[(i * 4) + 3] =
                         model_b->normals[weld->indices[(i * 2) + 1]];
                 }
+#ifdef NONMATCHING
+                break;
+#else
                 weld->node_a = tree_node_index(weld->base, weld->object_a);
                 weld->node_b = tree_node_index(weld->base, weld->object_b);
                 /* fall through */
+#endif
             case WELD_OFF:
                 break;
             }
         }
         anim->weld_mode = PLAYER_WELDING;
 #ifdef NONMATCHING
-        /* invalidate per-player absent-node masks whenever welds are rebuilt */
+        weld_owners[PLAYER_VARS(work)->player] = anim->welds;
         player_weld_topology_rev++;
+        player_bind_welds((Uint8)PLAYER_VARS(work)->player, anim->welds);
 #endif
         break;
     case PLAYER_WELDING:
+#ifdef NONMATCHING
+    {
+        struct player_action *current = &anim->actions[anim->action];
+
+        if (!current->nodes) {
+            return;
+        }
+        pose_action(&_unit_matrix_,
+                    anim->state == PLAYER_ANIM_BLENDING ? anim->blend
+                                                        : current->action,
+                    anim->frame, current->nodes - 1, NULL);
+    }
+#else
         if (anim->state == PLAYER_ANIM_BLENDING) {
             pose_action(&_unit_matrix_, anim->blend, anim->frame,
                         anim->actions[anim->action].nodes, NULL);
@@ -9961,29 +9997,28 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
             pose_action(&_unit_matrix_, anim->actions[anim->action].action,
                         anim->frame, anim->actions[anim->action].nodes, NULL);
         }
+#endif
 #ifdef NONMATCHING
-        /* faster: synchronize per-player absent-node bitmask for this table,
-         * active skeleton root, and rig topology revision */
-        player_weld_absent_sync((Uint8)PLAYER_VARS(work)->player, anim->welds,
-                                anim->actions[anim->action].action->object);
+        /* A new shoe can change both the toe and the indices after it. */
+        player_bind_welds((Uint8)PLAYER_VARS(work)->player, anim->welds);
 #endif
         while (weld->base != NULL) {
             if (weld->base == anim->actions[anim->action].action->object) {
-                if (weld->node_a == 0xff) {
 #ifdef NONMATCHING
-                    /* faster: skip repeating tree_node_index for rows already
-                     * known absent under this rig topology revision */
-                    weld->node_a = player_weld_lookup_cached(
-                        (Uint8)PLAYER_VARS(work)->player,
-                        (Uint32)(weld - anim->welds), FALSE, weld->base,
-                        weld->object_a);
+                /* A short pose leaves the old matrix in the destination. */
+                if (weld->kind == WELD_OFF || weld->node_a == 0xff ||
+                    !pose_get_matrix(weld->node_a, &player_weld_matrix_a)) {
+                    weld++;
+                    continue;
+                }
 #else
+                if (weld->node_a == 0xff) {
                     weld->node_a = tree_node_index(weld->base, weld->object_a);
-#endif
                     weld++;
                     continue;
                 }
                 pose_get_matrix(weld->node_a, &player_weld_matrix_a);
+#endif
 #ifdef NONMATCHING
                 /* handle marker welds before the two-object path so origin,
                  * axis and the matrix push/pop stay paired, and only invert
@@ -10029,17 +10064,13 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
                     }
                     njPopMatrix(1);
                 } else if (weld->object_b != NULL) {
-                    points_a = weld->object_a->model->points;
-                    normals_a = weld->object_a->model->normals;
-                    if (weld->node_b == 0xff) {
-                        weld->node_b = player_weld_lookup_cached(
-                            (Uint8)PLAYER_VARS(work)->player,
-                            (Uint32)(weld - anim->welds), TRUE, weld->base,
-                            weld->object_b);
+                    if (weld->node_b == 0xff ||
+                        !pose_get_matrix(weld->node_b, &player_weld_matrix_b)) {
                         weld++;
                         continue;
                     }
-                    pose_get_matrix(weld->node_b, &player_weld_matrix_b);
+                    points_a = weld->object_a->model->points;
+                    normals_a = weld->object_a->model->normals;
                     points_b = weld->object_b->model->points;
                     normals_b = weld->object_b->model->normals;
                     switch (weld->kind) {
@@ -10361,6 +10392,15 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
         break;
     case PLAYER_WELD_FREE:
     default:
+#ifdef NONMATCHING
+        if (weld_owners[PLAYER_VARS(work)->player] != weld) {
+            break;
+        }
+        weld_owners[PLAYER_VARS(work)->player] = NULL;
+        if (weld_owned(weld)) {
+            break;
+        }
+#endif
         for (; weld->base != NULL; weld++) {
             if (weld->vertices != NULL) {
                 model_a = weld->object_a->model;
@@ -11289,18 +11329,43 @@ void player_spin_path(Uint8 player, struct path *path)
     PLAYER_VARS(work)->arg.path = path;
 }
 
+#ifdef NONMATCHING
+Bool player_join_path(Uint8 player, struct path *path)
+#else
 void player_join_path(Uint8 player, struct path *path)
+#endif
 {
     struct task_work *work = player_work[player];
+#ifdef NONMATCHING
+    struct path_sample sample;
 
+    if (!work || !path || path->count < 2 || path->length <= 0.0F) {
+        return FALSE;
+    }
+    /* A repeated point costs one travel unit. Reject a projection past
+     * the declared end before a loop can wrap it to a different point. */
+    sample.distance = -1.0F;
+    path_find_nearest(path, &work->pos, NULL, &sample.distance);
+    if (sample.distance < 0.0F ||
+        (path->ends == PATH_LOOP && sample.distance >= path->length) ||
+        !player_path_sample(path, &sample)) {
+        return FALSE;
+    }
+#else
     if (work == NULL) {
         return;
     }
+#endif
     work->flags |= PLAYER_REQUEST;
     work->submode = PLAYER_MODE_JOIN_PATH;
     PLAYER_VARS(work)->arg.path = path;
+#ifdef NONMATCHING
+    player_records[player]->path_distance = sample.distance;
+    return TRUE;
+#else
     path_find_nearest(path, &work->pos, NULL,
                       &player_records[player]->path_distance);
+#endif
 }
 
 void player_hang_path(Uint8 player, struct path *path, int point)
@@ -12782,6 +12847,11 @@ void player_idle_voice(struct task_work *work)
     case CHARACTER_BIG:
         voice = 395;
         break;
+#ifdef NONMATCHING
+    default:
+        /* Eggman and Tikal have no idle remarks. */
+        return;
+#endif
     }
     if (list != NULL && rand() * RAND_SCALE >= 0.5F) {
         while (*list != -1) {

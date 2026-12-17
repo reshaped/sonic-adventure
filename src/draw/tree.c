@@ -4,7 +4,7 @@
 #include "draw/model.h"
 #include "draw/tree.h"
 #ifdef NONMATCHING
-/* FRAME_DRAWS and event_skipping for skipping held-step tree walks */
+/* FRAME_DRAWS_MODELS for skipping held-step tree walks */
 #include "system/frame.h"
 #include "system/port.h"
 #endif
@@ -138,7 +138,7 @@ void draw_tree(NJS_OBJECT *object)
     /* faster: skip matrix push/translate/rotate/scale/pop traversal on held
      * steps or skipped events when every leaf draw_model_nested would return
      * immediately */
-    if (!FRAME_DRAWS() || event_skipping) {
+    if (!FRAME_DRAWS_MODELS()) {
         return;
     }
 #endif

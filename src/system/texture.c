@@ -1552,8 +1552,8 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
 #if REGION > REGION_JAPAN
     NJS_TEXLIST loaded;
 #ifdef NONMATCHING
-    /* as in texture_load_pvm: one name's room, which each name takes */
-    char names[PVM_NAME_SIZE];
+    /* The scratch list retains this shared filename between calls. */
+    static char names[PVM_NAME_SIZE];
 #else
     char names[PVM_TEXTURES * PVM_NAME_SIZE];
 #endif
@@ -1635,6 +1635,7 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
     /* the archive loads into the scratch list, as texture_load_pvm's does,
      * and texlist takes each texture's address and attributes from it */
 #ifdef NONMATCHING
+    memset(pvm_textures, 0, sizeof(pvm_textures));
     loaded.textures = pvm_textures;
     loaded.nbTexture = PVM_TEXTURES;
     for (i = 0; i < PVM_TEXTURES; i++) {
@@ -1647,17 +1648,37 @@ Sint32 texture_load_prs_file(char *name, NJS_TEXLIST *texlist)
     (void)pvm_textures->filename;
     njSetPvmTextureList(&loaded, pvm_textures, names, PVM_TEXTURES);
 #endif
+#ifdef NONMATCHING
+    /* The PVM reader replaces nbTexture with the header count before
+     * filling the list. Check its capacity before it writes any entries. */
+    Uint32 entries = MODULE_AREA[10] | ((Uint32)MODULE_AREA[11] << 8);
+    Sint32 result;
+
+    if (entries < texlist->nbTexture || entries > PVM_TEXTURES) {
+        return -1;
+    }
+    result = njLoadTexturePvmMemory(MODULE_AREA, &loaded);
+    if (result <= 0 || loaded.nbTexture < texlist->nbTexture) {
+        return -1;
+    }
+#else
     njLoadTexturePvmMemory(MODULE_AREA, &loaded);
+#endif
     count = texlist->nbTexture;
     textures = texlist->textures;
     for (i = 0; i < count; i++) {
         textures[i].texaddr = pvm_textures[i].texaddr;
         textures[i].attr = pvm_textures[i].attr;
     }
+#ifdef NONMATCHING
+    /* Return the same status as the JP path. */
+    return result;
+#else
     /* @hack spelling: no return value is set. no caller in the sources
      * reads the result, and with return 0, texture.c's object no longer
      * matches; count unmeasured */
     /* NOLINTBEGIN(clang-diagnostic-return-type) */
+#endif
 #endif
 }
 #if REGION > REGION_JAPAN

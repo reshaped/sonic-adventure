@@ -370,7 +370,7 @@ enum weld_kind {
 /* an entry in a character's table of actions */
 struct player_action {
     NJS_ACTION *action;
-    Uint8 nodes; /* in its model */
+    Uint8 nodes; /* motion track count, not the last index */
     Sint8 mode; /* how it plays, for its anim state */
     Uint16 next; /* the action after it, for those that end */
     Float blend; /* how much of the way it blends in a step: 1 at once */
@@ -980,7 +980,12 @@ void player_set_mode(Uint8 player, Uint8 mode);
  * and at a point of it, in PLAYER_MODE_HANG, or in PLAYER_MODE_LEDGE turned
  * to ang. the player keeps path while it's on it, and point must index it.
  * only player_join_path leaves an empty slot alone */
+#ifdef NONMATCHING
+/* A trigger holds the player only once the request has been made. */
+Bool player_join_path(Uint8 player, struct path *path);
+#else
 void player_join_path(Uint8 player, struct path *path);
+#endif
 void player_hang_path(Uint8 player, struct path *path, int point);
 void player_ledge_path(Uint8 player, struct path *path, int point,
                        struct angles *ang);

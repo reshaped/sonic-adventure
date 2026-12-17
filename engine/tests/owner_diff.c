@@ -405,7 +405,16 @@ static void chip_wake(void)
     if (chance(odds.vblank)) {
         status |= INT_VBLANK_IN;
     }
-    if (chance(rendering ? odds.render : 1)) {
+    /* Kamui credits even a stray end to the current slot. Compare the
+     * shared contract here. The owner-only runs and owner_slots exercise
+     * stale ends, including a reset on the same blank. */
+    if (chance(rendering ? odds.render : 1) &&
+        (with_isp_overflow ||
+         (kmiDeviceExtension.slot_state[kmiDeviceExtension.render_slot] ==
+              SLOT_RENDERING &&
+          (!(status & INT_VBLANK_IN) ||
+           kmiIntStatisticData.render_wait <
+               (KMDWORD)kmiDeviceExtension.render_timeout)))) {
         status |= INT_RENDER_END;
         rendering = 0;
     }

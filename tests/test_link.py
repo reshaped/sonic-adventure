@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path, PureWindowsPath
 from unittest import mock
 
+import data
 import link
 from config import Config
 from support import MODULE, WIBO, tree
@@ -82,6 +83,27 @@ class SRecords(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
+    def test_extraction_and_the_matching_link_share_the_disc_address_of_an_import(self):
+        disc = 'config/jp/mod/disc.txt'
+        with tree({**MODULE, disc: '0x8c010180  main\n'}):
+            config = Config('mod')
+            self.assertIn((0x8c0101a0, 'main'), config.symbols())
+            self.assertEqual(data.Config('mod').names[0x8c010180], 'main')
+            self.assertEqual([a for a, name in link.symbols(config) if name == 'main'], [0x8c010180])
+            for name in ('shared', 'a_init', 'shadowed', 'unknown'):
+                Path(disc).write_text(f'0x8c010180  {name}\n')
+                with self.assertRaisesRegex(SystemExit, f'{disc}: {name} is not an inherited name'):
+                    link.symbols(config)
+
+    def test_disc_import_wins_either_order_of_a_resident_alias(self):
+        resident = 'config/jp/1st_read/symbols.txt'
+        alias = '0x8c010180  independent\n'
+        for rows in (alias + MODULE[resident], MODULE[resident] + alias):
+            with tree({**MODULE, resident: rows, 'config/jp/mod/disc.txt': '0x8c010180  main\n'}):
+                self.assertEqual(data.Config('mod').names[0x8c010180], 'main')
+                self.assertIn((0x8c010180, 'main'), link.symbols(Config('mod')))
+                self.assertIn((0x8c0101a0, 'main'), Config('mod').symbols())
+
     def test_adds_the_new_names_of_a_syms_file(self):
         with tree(dict(MODULE, **{'x.syms': '0x0c900050  dat_0c900050\n0x0c900000  a_init\n'})):
             names = link.symbols(Config('mod'), Path('x.syms'))

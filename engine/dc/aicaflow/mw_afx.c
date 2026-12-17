@@ -28,10 +28,18 @@
  * lock (open, start, stop, close and the levels) may wait for AICAflow's
  * interrupt, so they run in afx_mw_server, from the main loop or the
  * movie's with interrupts open, while live keeps the renderer off that
- * stream */
+ * stream.
+ *
+ * a later region's renderer (mwRna 1.18) pauses a stream by rotating its
+ * rings so that they start at the play position, rounded up to a block
+ * (mwSndAdjustBuf), and a play then starts from there, as it does here from
+ * the rotated rings. its copies of a ring's first bytes past the ring's end
+ * (mwSndTrnsEx) have no place here either, and its volume is in tenths of a
+ * decibel down */
 #include <engine/dc/aicaflow/aicaflow_sound.h>
 
 #include <aicaflow/stream.h>
+#include <platform_shim.h>
 
 #include <machine.h>
 #include <mw_snd.h>
@@ -51,8 +59,11 @@
 /* AICAflow's rings: twice the renderer's, so all it has unplayed fits with
  * room to spare */
 #define STREAM_FRAMES (2 * RING_SAMPLES)
+#if REGION <= REGION_JAPAN
 /* the renderer's volume: 0 is full, and VOL_SILENT, 99.9 dB down, silent */
 #define VOL_SILENT 255
+#endif
+/* the tenths of a decibel of the renderer's quietest volume */
 #define VOL_TENTHS 999
 /* the tenths of a decibel that halve a stream's gain */
 #define GAIN_STEP 60
@@ -60,6 +71,11 @@
  * start counts as early: the stream ran dry before the renderer had fed it,
  * not at its data's end */
 #define EARLY_PASSES 20
+#define RETRY_PASSES 8
+#if REGION > REGION_JAPAN
+/* the bytes of the blocks a ring rotates by, as mw_sdcs.c's */
+#define BLOCK_BYTES 0x100
+#endif
 
 struct MwSnd {
     /* TRUE from mwSndOpenPort until afx_mw_server has cleaned up after
@@ -70,7 +86,11 @@ struct MwSnd {
     Sint32 max_chan;
     Sint32 num_chan;
     Sint32 sfreq;
-    Sint32 vol;
+    /* the volume, in tenths of a decibel down, from 0 to VOL_TENTHS */
+    volatile Sint32 vol;
+#if REGION > REGION_JAPAN
+    Sint32 discard; /* samples skipped up to the next block */
+#endif
     /* each channel's ring, from syMalloc */
     Sint16 *ring[CHANNELS];
     /* where each channel's last write ended, from 1 to RING_SAMPLES, or 0
@@ -98,6 +118,13 @@ struct MwSnd {
     Sint32 stream_vol;
     /* the renderer's play switch */
     volatile Bool want_play;
+    volatile Uint32 generation;
+    /* A failed driver still gives Sofdec a clock, without staging PCM. */
+    Bool silent;
+    int failures;
+    Uint32 clock_ms;
+    Uint32 clock_frames;
+    Uint32 fraction;
     /* TRUE while the stream plays for the renderer: mwSndGetPlayPos reads
      * it */
     volatile Bool playing;
@@ -137,6 +164,26 @@ static uint32_t played(MwSnd *snd)
     return frames;
 }
 
+/* drop what the stream hasn't been given up to where the renderer's writes
+ * resumed, where every channel has data from there */
+static void resync(MwSnd *snd)
+{
+    Sint32 at = snd->resync;
+    Sint32 i;
+
+    if (at <= snd->sent) {
+        return;
+    }
+    for (i = 0; i < snd->num_chan; i++) {
+        if (snd->written[i] < at) {
+            return;
+        }
+    }
+    AFX_COUNT(afx_mw_counts.gap_frames += (Uint32)(at - snd->sent));
+    snd->sent = at;
+    snd->resync = -1;
+}
+
 /* send what every channel has, past what has gone, to the stream */
 static void send(MwSnd *snd)
 {
@@ -146,6 +193,12 @@ static void send(MwSnd *snd)
     for (i = 1; i < snd->num_chan; i++) {
         if (snd->written[i] < ready) {
             ready = snd->written[i];
+        }
+    }
+    if (snd->resync >= 0) {
+        resync(snd);
+        if (snd->resync > snd->sent) {
+            return;
         }
     }
     while (snd->sent < ready) {
@@ -169,26 +222,6 @@ static void send(MwSnd *snd)
         }
         snd->sent += taken;
     }
-}
-
-/* drop what the stream hasn't been given up to where the renderer's writes
- * resumed, where every channel has data from there */
-static void resync(MwSnd *snd)
-{
-    Sint32 at = snd->resync;
-    Sint32 i;
-
-    snd->resync = -1;
-    if (at <= snd->sent) {
-        return;
-    }
-    for (i = 0; i < snd->num_chan; i++) {
-        if (snd->written[i] < at) {
-            return;
-        }
-    }
-    AFX_COUNT(afx_mw_counts.gap_frames += (Uint32)(at - snd->sent));
-    snd->sent = at;
 }
 
 /* the streams close in afx_mw_server, after mwSndClosePort: a port still
@@ -219,7 +252,7 @@ MwSnd *mwSndOpenPort(int nch)
             continue;
         }
         memset(snd, 0, sizeof(*snd));
-        for (ch = 0; ch < nch; ch++) {
+        for (ch = 0; aicaflow_sound_ready() && ch < nch; ch++) {
             snd->ring[ch] = syMalloc(RING_BYTES);
             if (snd->ring[ch] == NULL) {
                 while (ch-- > 0) {
@@ -257,13 +290,37 @@ int mwSndSetHdInfo(MwSnd *snd)
 }
 
 /* the renderer gives 16 bits only, which is all this plays */
+#if REGION <= REGION_JAPAN
 int mwSndPlay(MwSnd *snd, int bps, Uint16 freq)
+#else
+int mwSndPlay(MwSnd *snd, int bps, int freq)
+#endif
 {
-    if (bps != 16) {
+#if REGION > REGION_JAPAN
+    if (freq > 88200) {
         return SDE_ERR_PRM_OVER_RANGE;
+    }
+#endif
+    if (!snd || !snd->used || snd->closed || bps != 16 || freq < 2000) {
+        return SDE_ERR_PRM_OVER_RANGE;
+    }
+    /* Producer accounting starts here, before any unlocked backend
+     * call. Retries rewind the consumer only. */
+    snd->generation++;
+    snd->failures = 0;
+    snd->live = snd->playing = FALSE;
+    snd->sent = 0;
+    snd->resync = -1;
+    for (int ch = 0; ch < snd->num_chan; ch++) {
+        snd->written[ch] = snd->end[ch];
     }
     snd->sfreq = freq;
     snd->want_play = TRUE;
+    snd->silent = snd->ring[0] == NULL;
+    if (snd->silent) {
+        snd->clock_ms = (Uint32)afx_host_timer_ms_gettime64();
+        snd->clock_frames = snd->fraction = 0;
+    }
     return 0;
 }
 
@@ -312,22 +369,49 @@ int mwSndGetPan(MwSnd *snd, Sint8 ch, int *pan)
 int mwSndGetPlayPos(MwSnd *snd, Sint8 ch, int *pos)
 {
     (void)ch;
-    *pos = snd->playing ? ring_index((Sint32)played(snd)) : 0;
+    if (snd->silent && snd->want_play) {
+        Uint32 now = (Uint32)afx_host_timer_ms_gettime64();
+        Uint32 ticks = (now - snd->clock_ms) * snd->sfreq + snd->fraction;
+
+        snd->clock_ms = now;
+        snd->fraction = ticks % 1000;
+        snd->clock_frames = (snd->clock_frames + ticks / 1000) % RING_SAMPLES;
+        *pos = snd->clock_frames;
+    } else {
+        *pos = snd->playing ? ring_index((Sint32)played(snd)) : 0;
+    }
     return 0;
 }
 
+#if REGION <= REGION_JAPAN
+/* vol from 0, full, to VOL_SILENT, VOL_TENTHS tenths down */
 int mwSndSetVol(MwSnd *snd, int vol)
 {
     if (vol < 0) {
         vol = 0;
     }
-    snd->vol = vol > VOL_SILENT ? VOL_SILENT : vol;
+    snd->vol = (vol > VOL_SILENT ? VOL_SILENT : vol) * VOL_TENTHS / VOL_SILENT;
     return 0;
 }
+#else
+/* vol in tenths of a decibel, from -VOL_TENTHS to 0, full */
+int mwSndSetVol(MwSnd *snd, int vol)
+{
+    if (vol > 0) {
+        vol = 0;
+    }
+    snd->vol = vol < -VOL_TENTHS ? VOL_TENTHS : -vol;
+    return 0;
+}
+#endif
 
 /* the effect send, the pitch and the filter play no part: the streams play
  * dry, at their own pitch */
+#if REGION <= REGION_JAPAN
 int mwSndSetFx(MwSnd *snd, Sint8 ch, Sint8 lev)
+#else
+int mwSndSetFx(MwSnd *snd, int ch, int lev)
+#endif
 {
     (void)snd;
     (void)ch;
@@ -394,9 +478,12 @@ int mwSndTrns(MwSnd *snd, Sint8 ch, int dst, void *src, int size)
         ofs + nsmpl > RING_SAMPLES) {
         return 0;
     }
+    if (!snd->ring[ch]) {
+        return 0;
+    }
     memcpy(&snd->ring[ch][ofs], src, (size_t)nsmpl * sizeof(Sint16));
     snd->end[ch] = ofs + nsmpl;
-    if (!snd->live) {
+    if (!snd->want_play) {
         return 0;
     }
     expected = ring_index(snd->written[ch]);
@@ -404,14 +491,12 @@ int mwSndTrns(MwSnd *snd, Sint8 ch, int dst, void *src, int size)
         snd->written[ch] += ring_index(ofs - expected);
         /* the renderer ran dry and moved on to the play position: the
          * stream goes on from this write */
-        if (snd->written[ch] <= (Sint32)played(snd) &&
-            (snd->resync < 0 || snd->written[ch] < snd->resync)) {
+        if (snd->written[ch] > snd->resync) {
             snd->resync = snd->written[ch];
         }
     }
     snd->written[ch] += nsmpl;
-    if (ch == snd->num_chan - 1) {
-        resync(snd);
+    if (snd->live) {
         send(snd);
     }
     return 0;
@@ -457,20 +542,95 @@ int mwSndGetHdPrm(void *obj, Sint32 arg1, Sint16 arg2)
     (void)arg2;
     return 0;
 }
+#if REGION > REGION_JAPAN
 
-/* a volume from 0, full, to VOL_SILENT, as AICAflow's linear gain from 0 to
- * 255. the renderer's volume is the decibels down, scaled so that
- * VOL_SILENT is VOL_TENTHS tenths of one, and the gain is 255 * 10^(-x/200)
- * for x tenths down: halved every GAIN_STEP, and straight between. 48 dB
- * down and more is silent */
-static uint8_t gain_of(Sint32 vol)
+int mwSndTrnsEx(MwSnd *snd, Sint8 ch, int dst, void *src)
 {
-    Sint32 down = vol * VOL_TENTHS / VOL_SILENT;
+    (void)snd;
+    (void)ch;
+    (void)dst;
+    (void)src;
+    return 0;
+}
+
+int mwSndGetMblkStatEx(MwSnd *snd, Sint8 ch, SDE_MEMBLK_STAT *stat)
+{
+    (void)snd;
+    (void)ch;
+    *stat = SDE_MEMBLK_STAT_TRANSFER_FINISHED;
+    return 0;
+}
+
+void mwSndSetupDsound(void *dsound)
+{
+    (void)dsound;
+}
+
+static void reverse(Sint16 *first, Sint16 *last)
+{
+    while (first < last && first < --last) {
+        Sint16 sample = *first;
+
+        *first++ = *last;
+        *last = sample;
+    }
+}
+
+/* rotate the rings to start at byte rdbyte, rounded up to a block, as
+ * mw_sdcs.c's do. nbyte, the bytes from rdbyte that the renderer wrote,
+ * less the rounding, is where the next play's data ends. wkbuf is unused:
+ * the rings rotate in place */
+void mwSndAdjustBuf(MwSnd *snd, Sint32 rdbyte, void *wkbuf, Sint32 nbyte)
+{
+    Sint32 shift;
+    Sint32 end;
+    Sint32 i;
+
+    (void)wkbuf;
+    snd->discard = (BLOCK_BYTES - rdbyte % BLOCK_BYTES) % BLOCK_BYTES / 2;
+    shift = ring_index(rdbyte / 2 + snd->discard);
+    end = nbyte / 2;
+    if (snd->discard > end) {
+        snd->discard = end;
+    }
+    end -= snd->discard;
+    for (i = 0; i < snd->num_chan; i++) {
+        Sint16 *ring = snd->ring[i];
+
+        if (ring && shift) {
+            reverse(ring, ring + shift);
+            reverse(ring + shift, ring + RING_SAMPLES);
+            reverse(ring, ring + RING_SAMPLES);
+        }
+        snd->end[i] = end > RING_SAMPLES ? RING_SAMPLES : end;
+    }
+}
+
+/* take the rounding off *ndata, and store *ndata within the ring in *wrpos
+ * and 0 in *rdpos */
+void mwSndAdjustPos(MwSnd *snd, Sint32 *wrpos, Sint32 *rdpos, Sint32 *ndata)
+{
+    *ndata -= *ndata < snd->discard ? *ndata : snd->discard;
+    *wrpos = *ndata % RING_SAMPLES;
+    *rdpos = 0;
+}
+
+void mwSndAdjustFlshPos(MwSnd *snd, Sint32 nflsh, Sint32 ndata, Sint32 *flshpos)
+{
+    *flshpos = (nflsh + ndata - snd->discard) % RING_SAMPLES;
+}
+#endif
+
+/* a volume of down tenths of a decibel down as AICAflow's linear gain from
+ * 0 to 255: 255 * 10^(-down/200), halved every GAIN_STEP, and straight
+ * between. 48 dB down and more is silent */
+static uint8_t gain_of(Sint32 down)
+{
     Sint32 high;
 
 #ifdef AICAFLOW_SFX_ONLY
     /* dc.mk's AICAFLOW_SFX_ONLY: every stream plays, at no gain */
-    if (vol >= 0) {
+    if (down >= 0) {
         return 0;
     }
 #endif
@@ -492,13 +652,14 @@ static void close_stream(MwSnd *snd)
 }
 
 /* open a stream for snd's channels and rate, unless the open one has them */
-static Bool open_stream(MwSnd *snd)
+static int open_stream(MwSnd *snd)
 {
     afx_stream_config_t config;
+    int result;
 
     if (snd->stream != NULL && snd->stream_chan == snd->num_chan &&
         snd->stream_rate == snd->sfreq) {
-        return TRUE;
+        return 0;
     }
     close_stream(snd);
     memset(&config, 0, sizeof(config));
@@ -506,26 +667,61 @@ static Bool open_stream(MwSnd *snd)
     config.rate_hz = (uint32_t)snd->sfreq;
     config.format = AFX_STREAM_PCM16;
     config.ring_frames = STREAM_FRAMES;
-    if (afx_stream_open(&config, &snd->stream) != 0) {
+    result = afx_stream_open(&config, &snd->stream);
+    if (result != 0) {
         snd->stream = NULL;
-        return FALSE;
+        return result;
     }
-    snd->stream_chan = snd->num_chan;
-    snd->stream_rate = snd->sfreq;
+    snd->stream_chan = config.channels;
+    snd->stream_rate = config.rate_hz;
     AFX_COUNT(snd->underruns_seen = 0);
     /* a volume no port has, so the first pass sets the stream's */
     snd->stream_vol = -1;
-    return TRUE;
+    return 0;
 }
 
-/* give the stream snd's volume, where it changed. the renderer writes
- * nothing meanwhile */
-static void set_levels(MwSnd *snd)
+/* Backend calls can let a blank change the request. Only cache the
+ * level the backend accepted, and only charge failures to this play. */
+static int set_levels(MwSnd *snd)
 {
-    if (snd->stream_vol != snd->vol) {
-        snd->stream_vol = snd->vol;
-        afx_stream_gain(snd->stream, gain_of(snd->vol));
+    Sint32 vol = snd->vol;
+    int result = 0;
+
+    if (snd->stream_vol != vol) {
+        result = afx_stream_gain(snd->stream, gain_of(vol));
+        if (!result) {
+            snd->stream_vol = vol;
+        }
     }
+    return result;
+}
+
+/* Called masked. Exhaustion and command pressure can clear on the next
+ * pass. On a permanent failure let the movie finish on the silent clock. */
+static void stream_failure(MwSnd *snd, Uint32 generation, int result)
+{
+    if (generation != snd->generation || !snd->want_play) {
+        return;
+    }
+    switch (-result) {
+    case AFX_BUSY:
+    case AFX_IPC_FULL:
+    case AFX_NO_CHANNELS:
+    case AFX_NO_FLOW_SLOTS:
+    case AFX_NO_AICA_RAM:
+    case AFX_NO_HOST_RAM:
+    case AFX_TIMEOUT:
+        /* Only startup needs a deadline. A live stream keeps mixing at
+         * its last accepted gain, and set_levels retries the latest one. */
+        if (snd->playing || ++snd->failures < RETRY_PASSES) {
+            return;
+        }
+    }
+    snd->clock_frames = snd->playing ? (Uint32)played(snd) % RING_SAMPLES : 0;
+    snd->clock_ms = (Uint32)afx_host_timer_ms_gettime64();
+    snd->fraction = 0;
+    snd->silent = TRUE;
+    snd->playing = snd->live = FALSE;
 }
 
 /* start the stream with what the rings hold from offset 0, as a play of the
@@ -533,30 +729,45 @@ static void set_levels(MwSnd *snd)
 static void start(MwSnd *snd)
 {
     Sint32 mask;
-    Sint32 i;
+    Uint32 generation = snd->generation;
+    int result = open_stream(snd);
 
-    if (snd->sfreq <= 0 || !open_stream(snd)) {
+    if (!result) {
+        result = set_levels(snd);
+    }
+    mask = held();
+    if (result) {
+        stream_failure(snd, generation, result);
+        set_imask(mask);
         return;
     }
-    set_levels(snd);
-    mask = held();
-    for (i = 0; i < snd->num_chan; i++) {
-        snd->written[i] = snd->end[i];
+    if (!snd->want_play || snd->generation != generation) {
+        set_imask(mask);
+        return;
     }
     snd->sent = 0;
-    snd->resync = -1;
     send(snd);
     set_imask(mask);
-    if (afx_stream_start(snd->stream) != 0) {
+    result = afx_stream_start(snd->stream);
+    if (result != 0) {
         /* drop what was sent: the next pass sends it again */
         (void)afx_stream_stop(snd->stream);
+        mask = held();
+        stream_failure(snd, generation, result);
+        set_imask(mask);
         return;
+    }
+    /* Start applies a non-default gain without reporting command failure.
+     * Confirm it once against the active instance. */
+    if (gain_of(snd->stream_vol) != 255) {
+        snd->stream_vol = -1;
     }
     snd->started = TRUE;
     AFX_COUNT(afx_mw_counts.starts++);
     AFX_COUNT(snd->passes = 0);
     mask = held();
-    if (snd->want_play) {
+    if (snd->want_play && snd->generation == generation) {
+        snd->failures = 0;
         snd->playing = TRUE;
         snd->live = TRUE;
         send(snd);
@@ -595,18 +806,22 @@ void afx_mw_server(void)
             afx_stream_stop(snd->stream);
             snd->started = FALSE;
         }
-        if (!snd->started && snd->want_play) {
+        if (!snd->started && snd->want_play && !snd->silent) {
             start(snd);
         }
-        if (!snd->started) {
+        if (!snd->started || !snd->playing) {
             continue;
         }
         mask = held();
+        Uint32 generation = snd->generation;
         snd->live = FALSE;
         set_imask(mask);
-        set_levels(snd);
+        int result = set_levels(snd);
         mask = held();
-        if (snd->want_play) {
+        if (result) {
+            stream_failure(snd, generation, result);
+        }
+        if (snd->playing) {
             snd->live = TRUE;
             send(snd);
             afx_stream_poll(snd->stream);

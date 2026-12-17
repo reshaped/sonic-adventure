@@ -60,8 +60,7 @@ void main(void)
     }
     if (sectors <= 0 ||
         gdFsRead(file, sectors, (void *)PASSPORT_AREA) != GDD_ERR_OK) {
-        sbExitSystem();
-        syBtExit();
+        port_stop("READ FAILED", name, 0);
     }
 #else
     while (file == NULL) {
@@ -79,6 +78,19 @@ void main(void)
 }
 
 #ifdef NONMATCHING
+/* The loader links Ninja too. It can't use the game's crash screen
+ * because sp.bin replaces the game, so return to the boot ROM. */
+void port_stop(const char *what, const char *name, Uint32 number)
+{
+    (void)what;
+    (void)name;
+    (void)number;
+    sbExitSystem();
+    for (;;) {
+        syBtExit();
+    }
+}
+
 /* LOADER.BIN's present_sprite, which port.h declares, keeps no sprite for
  * a picture to come. each draws at its call */
 Int present_sprite(enum present_kind kind, const void *what, Int count, Int a,

@@ -33,7 +33,7 @@ endif
 UNFETCHED  := $(filter-out $(if $(SH4ZAM),$(shell sha256sum $(SH4ZAM) 2> /dev/null | \
 	awk 'NR == FNR { line[$$1 " " $$2]; next } ($$1 " " $$2) in line { print $$2 }' tools/SHA256SUMS -)),$(SH4ZAM))
 DOWNLOADS  += $(filter-out $(wildcard $(PINNED_GCC) $(filter-out $(UNFETCHED),$(SH4ZAM))), \
-	$(if $(filter dc dc-disc dc-check dc-order,$(MAKECMDGOALS)),$(PINNED_GCC) $(SH4ZAM)))
+	$(if $(filter dc dc-disc dc-pictures dc-check dc-stubs dc-order,$(MAKECMDGOALS)),$(PINNED_GCC) $(SH4ZAM)))
 # The toolchain's sources unpack with tar, one that gzip compressed and four
 # that xz did, and build with c++. Where the driver is a download, UNPACKED
 # has the host checked for tar, and for gzip where tar runs it, and the check
@@ -41,7 +41,7 @@ DOWNLOADS  += $(filter-out $(wildcard $(PINNED_GCC) $(filter-out $(UNFETCHED),$(
 # each image's content with cmp, and make dc-check builds no content
 UNPACKED   += %/sh-elf-gcc
 $(call check_host,$(if $(filter %/sh-elf-gcc,$(DOWNLOADS)),$(call unpacker,liblzma,xz) c++) \
-	$(if $(filter dc dc-disc dc-order,$(MAKECMDGOALS)),cmp))
+	$(if $(filter dc dc-disc dc-pictures dc-order,$(MAKECMDGOALS)),cmp))
 
 # make reads config/gcc.mk, GCC's flags, and config/dreamcast.mk, the
 # port's composition, for DC_GOALS alone, so a fault in either stops only a
@@ -87,10 +87,18 @@ SH_ELF_GCC := --target=sh-elf --enable-languages=c --with-newlib --without-heade
 # it holds each flag that shapes libgcc.a, and is one text in every checkout
 # of a host
 sh_elf_map = --with-debug-prefix-map=$1=.
-SH_ELF_REQUEST := $(strip $(SH_ELF_SOURCES) $(shell awk '$$2 ~ "^tools/sh-elf.src/"' tools/SHA256SUMS) \
+SH_ELF_INPUTS := $(strip $(SH_ELF_SOURCES) $(shell awk '$$2 ~ "^tools/sh-elf.src/"' tools/SHA256SUMS) \
 	host $(HOST) binutils $(SH_ELF_BINUTILS) gcc $(SH_ELF_GCC) $(call sh_elf_map,CURDIR))
+SH_ELF_REQUEST := clean-region-v1 $(SH_ELF_INPUTS)
 ifneq ($(wildcard $(PINNED_GCC)),)
-ifneq ($(strip $(file <tools/sh-elf/request.txt)),$(SH_ELF_REQUEST))
+SH_ELF_INSTALLED := $(strip $(file <tools/sh-elf/request.txt))
+ifeq ($(SH_ELF_INSTALLED),$(SH_ELF_INPUTS))
+# Earlier receipts predate unsetting REGION. Exercise ld's default script
+# on a tiny binary input before trusting an otherwise identical install.
+ifneq ($(shell tools/sh-elf/bin/sh-elf-ld -EL -e 0 -o /dev/null -b binary tools/sh-elf/request.txt 2>/dev/null && echo ok),ok)
+$(error tools/sh-elf: the old linker failed a test link; remove tools/sh-elf, and make builds it again)
+endif
+else ifneq ($(SH_ELF_INSTALLED),$(SH_ELF_REQUEST))
 $(error tools/sh-elf: its request.txt names another build than dc.mk's; remove tools/sh-elf, and make builds it again)
 endif
 endif
@@ -235,12 +243,6 @@ DC_DIVIDE_LIB := build/dc/engine/dc/libdivide.a
 # 1ST_READ.BIN's link takes it. Without AICAFLOW no command changes, and the
 # C decodes
 ifneq ($(AICAFLOW),)
-# The sound on AICAflow is Japan's alone so far: a later region's Sofdec
-# rotates its rings by mwSndAdjustBuf and its kin (sdk/sofdec/mw_rna.c),
-# which engine/dc/aicaflow/mw_afx.c has none of
-ifneq ($(REGION),jp)
-$(error AICAFLOW: the sound on AICAflow builds Japan's disc alone, and REGION is $(REGION))
-endif
 DC_ADX_SOURCE := $(AICAFLOW)/driver/sh4/src/adx_sh4.s
 DC_ADX_OBJ := build/dc/aicaflow/adx_sh4.o
 build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += -DAICAFLOW_ADX
@@ -254,7 +256,8 @@ build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS 
 # layer's millisecond timer (afx_host_timer_ms_gettime64), its realloc the layer's
 # (afx_shinobi_realloc), the layer's math.h and malloc.h ahead of the
 # SDK's, and the checkout's headers and sources. The disc's sound driver,
-# SONICADV/MASARU.DRV, which the game reads into the work area and gives
+# MASARU.DRV in DISC_DIR (SONICAD/ on Europe's), which the game reads into
+# the work area and gives
 # sdDrvInit, takes AICAflow's firmware, DC_AICAFLOW_DRIVER
 DC_AICAFLOW_FLAGS := -DAFX_HOST_THREADS=0 -DAFX_HOST_G2_LOCK=1 -DAFX_HOST_STREAM_CLOCK_MS=64 -DAFX_NO_FILE_IO -Drealloc=afx_shinobi_realloc \
 	-Iengine/dc/aicaflow/include $(addprefix -I$(AICAFLOW)/driver/,host/shim sh4/include include format/include . \
@@ -266,17 +269,21 @@ DC_AICAFLOW_FLAGS += $(if $(filter-out 0,$(AICAFLOW_REPORT)),-DAICAFLOW_REPORT)
 # gain: they run as ever, so the game's timing is its own, and the effects
 # are heard alone (engine/dc/aicaflow/mw_afx.c)
 DC_AICAFLOW_FLAGS += $(if $(filter-out 0,$(AICAFLOW_SFX_ONLY)),-DAICAFLOW_SFX_ONLY)
-DC_AICAFLOW_DRIVER := build/dc/SONICADV/MASARU.DRV
+DC_AICAFLOW_DRIVER := build/dc/$(DISC_DIR)/MASARU.DRV
 # what ADVERTISE, which holds AICAflow's splash, takes of the main
 # executable's AICAflow, for tools/spec.py's --imports
 DC_AICAFLOW_IMPORTS := engine/dc/aicaflow/imports.txt
 # the file holds the firmware and, behind it, the table of QSound's places
 # from the disc's own driver, DC_SDK_DRIVER, for engine/dc/aicaflow/fx.c
 # (tools/qsound.py)
-DC_SDK_DRIVER := build/dc/orig/SONICADV/MASARU.DRV
-$(DC_SDK_DRIVER): build/gdi
+DC_SDK_DRIVER := build/dc/orig/$(DISC_DIR)/MASARU.DRV
+# Tracks can change without the descriptor changing. Read the selected
+# image each time, but leave an identical extraction's timestamp alone.
+$(DC_SDK_DRIVER): build/gdi FORCE
 	@$(call status,gdi,$@)
-	$(Q)build/gdi extract $(call quoted,$(GDI_IMAGE)) build/dc/orig SONICADV/MASARU.DRV
+	$(Q)set -e; mkdir -p $(@D); tmp=$$(mktemp -d build/dc/orig.XXXXXX); trap 'rm -rf "$$tmp"' EXIT; \
+		build/gdi extract $(call quoted,$(GDI_IMAGE)) "$$tmp" $(DISC_DIR)/MASARU.DRV; \
+		file="$$tmp/$(DISC_DIR)/MASARU.DRV"; cmp -s "$$file" $@ || mv "$$file" $@
 $(filter build/dc/engine/dc/aicaflow/%,$(DC_ADDED_OBJ)): private GCCFLAGS += $(DC_AICAFLOW_FLAGS)
 # SH4ZAM's splash is ADVERTISE's (engine/dc/aicaflow/sh4zam_splash.c): the
 # main executable's object of it, which its kernel table places, holds
@@ -284,7 +291,7 @@ $(filter build/dc/engine/dc/aicaflow/%,$(DC_ADDED_OBJ)): private GCCFLAGS += $(D
 build/dc/engine/dc/sh4zam_splash.o: private GCCFLAGS += -DSH4ZAM_SPLASH_ABSENT
 build/dc/src/main.o build/dc/src/sound/sound.o build/dc/src/system/frame.o \
 build/dc/modules/movie/movie.o build/dc/modules/movie/sdk/mwsfd.o \
-build/dc/src/progress/demo.o: private GCCFLAGS += -DAICAFLOW_SOUND -I.
+build/dc/sdk/sofdec/mw_rna.o build/dc/src/progress/demo.o: private GCCFLAGS += -DAICAFLOW_SOUND -I.
 endif
 # DC_OBJ is every object make dc builds, from the lists DC_OBJ_LISTS names
 DC_OBJ_LISTS := DC_C_OBJ DC_PAIRED_OBJ DC_INLINE_OBJ DC_ASM_OBJ DC_CONTENT_OBJ DC_SH4ZAM_OBJ DC_DIVIDE_OBJ \
@@ -723,14 +730,14 @@ dc-order: $(DC_LINKED) $(DC_SH4ZAM_LIB) $(DC_DIVIDE_LIB)
 
 # make dc-disc builds its disc from the one .gdi in orig/, the Makefile's
 # GDI_IMAGE, and its tracks
-ifneq ($(filter dc-disc,$(MAKECMDGOALS)),)
+ifneq ($(filter dc-disc dc-pictures,$(MAKECMDGOALS)),)
 ifneq ($(FOUND),1)
 $(error dc-disc needs the disc's .gdi and its tracks in orig/, and orig/ holds $(FOUND) .gdi files)
 endif
 endif
 # the files of the disc that are no image's, as tools/disc.py's --file
 # takes them: with AICAFLOW, the sound driver
-DC_DISC_FILES = $(DC_AICAFLOW_DRIVER:%= --file SONICADV/MASARU.DRV %)
+DC_DISC_FILES = $(DC_AICAFLOW_DRIVER:%= --file $(DISC_DIR)/MASARU.DRV %)
 dc-disc: build/dc/manifest.txt build/gdi $(DC_AICAFLOW_DRIVER)
 	@$(call status,disc,build/dc/disc)
 	$(Q)rm -rf build/dc/disc build/dc/disc.partial
@@ -806,7 +813,28 @@ build/dc/imports.ok: $(C_FILES) $(foreach p,$(DC_PAIRS),$(lastword $(subst :, ,$
 # its SHC object does. The Makefile's rule writes them from the disc by the
 # source's table of offsets and its reads, so they need no SHC
 DC_BODY_OBJ := $(BODY_C:%.c=build/dc/%.o)
+# CI can compile these sources against the matching build's placeholder
+# initializers too. Only dc-stubs uses these paths. Each command
+# records the include path, so the next disc build recompiles the source
+# against build/gen even when the disc files are older than its stub.
+ifneq ($(filter dc-stubs,$(DC_GOALS)),)
+# The port appends elements to two arrays. Their includes must end
+# with a complete element and a comma. Keep the matching stubs intact.
+DC_APPEND := build/dc/check/events
+$(call record,$(DC_APPEND)/ev0003/script/ev0003_flight.inc,{0}$(comma))
+$(call record,$(DC_APPEND)/shared/orbs/event_orbs_glow_normals.inc,{0}$(comma))
+$(DC_BODY_OBJ): private GAME_INC := $(DC_APPEND),$(STUB_INC)
+$(DC_BODY_OBJ): private SDK_INC := $(SDK_STUB_INC)
+$(DC_BODY_OBJ): private GD_INC := $(GD_STUB_INC)
+DC_SDK_SPLIT := $(filter $(MOVIE_SDK) $(SDK_ASMCODE_C),$(ASMCODE))
+$(filter $(DC_BODY_OBJ),$(DC_SDK_SPLIT:%.c=build/dc/%.o)): private ASMCODE_INC := $(SDK_STUB_INC)
+$(DC_BODY_OBJ): | stub-includes
+DC_STUB_OBJ := $(DC_BODY_OBJ)
+$(shell mkdir -p build/dc/check $(sort $(dir $(DC_STUB_OBJ))))
+dc-stubs: dc-check $(DC_STUB_OBJ)
+else
 $(DC_BODY_OBJ): build/dc/%.o: build/gen/%/bodies.txt
+endif
 
 # make dc-check builds make dc's objects that need no disc, so a host with
 # none builds them, and sums them, so two hosts can compare what they built.
@@ -826,11 +854,11 @@ $(DC_BODY_OBJ): build/dc/%.o: build/gen/%/bodies.txt
 DC_CHECKED := $(filter-out $(DC_BODY_OBJ) $(DC_CONTENT_OBJ),$(DC_OBJ))
 # DC_UNCHECKED is what make dc builds and make dc-check doesn't: the objects
 # of the body sources and of the contents, the census and the link.
-# DC_LINKING is this run's goals but dc-check: with none, the run is make
-# dc-check's alone. make makes the directory of each target whose record the
-# run keeps
-DC_UNCHECKED := $(filter-out $(DC_CHECKED),$(DC_OBJ)) build/dc/census.ok build/dc/manifest.txt
-DC_LINKING := $(filter-out dc-check,$(DC_GOALS))
+# DC_LINKING leaves out the two disc-free checks. Make needs a directory
+# for each target whose command it records, including the extra objects
+# for dc-stubs. Only DC_CHECKED goes into the sums.
+DC_UNCHECKED := $(filter-out $(DC_CHECKED) $(DC_STUB_OBJ),$(DC_OBJ)) build/dc/census.ok build/dc/manifest.txt
+DC_LINKING := $(filter-out dc-check dc-stubs,$(DC_GOALS))
 ifneq ($(DC_GOALS),)
 $(shell mkdir -p $(sort $(dir $(if $(DC_LINKING),$(DC_OBJ),$(DC_CHECKED)) $(DC_AICAFLOW_DRIVER))) build/dc/check)
 endif
@@ -918,13 +946,15 @@ SH_ELF_PREFIX := $(call quoted,$(CURDIR)/tools/sh-elf.part)
 # sh_elf_map's path must open it, where a symlink led to the checkout too. No
 # make that COMMAND runs inherits this make's flags, its jobserver among them,
 # and no configure a CFLAGS_FOR_TARGET, which would compile libgcc.a under
-# flags the receipt doesn't name.
+# flags the receipt doesn't name. Binutils takes REGION for a linker
+# script's memory region. A game region there leaves a bare jp, us or eu
+# after output sections, which ld rejects even for a link with no inputs.
 # SH_ELF_MAKE and SH_ELF_INSTALL run this make's own executable, $(MAKE). The
 # first builds a package with this make's -j, if it has one, and the second
 # installs it with one job. MAKEINFO=true keeps each from writing a manual,
 # which would need makeinfo
 sh_elf = (mkdir -p build/toolchain/$1.build && cd -P build/toolchain/$1.build && \
-	unset MAKEFLAGS MFLAGS MAKELEVEL CFLAGS_FOR_TARGET && $2) >> build/toolchain/$1.log 2>&1 || \
+	unset MAKEFLAGS MFLAGS MAKELEVEL REGION CFLAGS_FOR_TARGET && $2) >> build/toolchain/$1.log 2>&1 || \
 	(echo 'build/toolchain/$1.log: $1 failed'; false)
 SH_ELF_MAKE = $(MAKE) $(filter -j%,$(MAKEFLAGS))
 SH_ELF_INSTALL = $(MAKE)

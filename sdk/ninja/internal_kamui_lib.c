@@ -9,6 +9,10 @@
 #define BANK0_LIMIT 0x7d0000
 
 #if REGION <= REGION_JAPAN
+#ifdef NONMATCHING
+/* Call the driver through its declared prototype on every region. */
+#define kmi_profile_unsigned_fallback kmiGetProfileInt
+#else
 /* @hack type: kmiGetProfileInt under a second name, declared with a KMDWORD
  * fallback. 1ST_READ's symbols.txt gives both names one address. called
  * through this name, SHC loads kmiInitializeDriver's local zero straight into
@@ -19,6 +23,7 @@
  * of 289 words differ */
 extern KMINT32 kmi_profile_unsigned_fallback(const char *section,
                                              const char *key, KMDWORD fallback);
+#endif
 
 #endif
 static char driver_notice[621] = {

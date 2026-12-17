@@ -37,7 +37,8 @@
 
 /* set every port's channels as MIDI's reset leaves them, once AICAflow has
  * started */
-void afx_sfx_init(void);
+uint32_t afx_sfx_work_size(void);
+void afx_sfx_init(void *work);
 /* program bank number, below SFX_BANKS, with none attached: size bytes at data,
  * which asset holds in sound memory. asset must stay until the bank is
  * detached. it returns 0, or -1 for a bank whose tables don't lie within

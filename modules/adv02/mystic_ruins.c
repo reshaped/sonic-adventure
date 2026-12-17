@@ -590,7 +590,11 @@ static void scroll_destroy(struct task *task)
              * backward model, end twice the offset from where they started.
              * ADD R13,R0 at 0x0c903046 adds the negated offset, from NEG
              * R0,R13 at 0x0c903032, to every UV, with no test of backward */
+#ifdef NONMATCHING
+            uv->tex.v += scroll->backward ? -back : back;
+#else
             uv->tex.v += back;
+#endif
         }
     }
 }
@@ -612,22 +616,22 @@ static void scroll_step(struct task *task)
         task->destructor = scroll_destroy;
     }
 #ifdef NONMATCHING
-    /* the land draws these models on a frame's first step, ahead of this
-     * task's step, so it shows the UVs as the step ahead of that one left
-     * them. a split frame is a frame of play shown as two pictures. its
-     * second follows the frame's last step, and would show the scroll the
-     * next first picture shows. present_found has it draw the UVs as this
-     * step finds them, so each picture shows the UVs a step on: a unit on,
-     * or a whole texture back on the step the offset starts over */
+    /* The land draws before this step scrolls the river. Give the
+     * second picture the same view of the last step. Each count covers
+     * one whole mesh, including the fifth that scrolls backwards. */
     if (frame_split && frame_step != 0) {
         present_untimed(TRUE);
         for (i = 0, scroll = uv_scrolls; i < SCROLLS; i++, scroll++) {
-            present_found(scroll->model->meshsets->vertuv,
-                          scroll->count * sizeof(NJS_COLOR));
+            present_found_uv(scroll->model->meshsets, scroll->count);
         }
         present_untimed(FALSE);
     }
 #endif
+#ifdef NONMATCHING
+    step = SCROLL(work);
+    SCROLL(work) = (step + 1) & 255;
+    step = SCROLL(work) - step;
+#else
     SCROLL(work)++;
     if (SCROLL(work) == 256) {
         SCROLL(work) = 0;
@@ -635,6 +639,7 @@ static void scroll_step(struct task *task)
     } else {
         step = 1;
     }
+#endif
     scroll = uv_scrolls;
     for (i = 0; i < SCROLLS; i++, scroll++) {
         uv = scroll->model->meshsets->vertuv;

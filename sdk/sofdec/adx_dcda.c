@@ -267,21 +267,21 @@ Sint32 adx_decode_ste_aicaflow(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
     Float sums[6];
 
     for (i = 0; i < 2 * pairs; i++) {
-        if (BIG_HALF(*(const Sint16 *)(ibuf + i * BLOCK_BYTES)) & SCALE_END) {
+        if (adx_read_scale((const Uint8 *)ibuf + i * BLOCK_BYTES) & SCALE_END) {
             break;
         }
     }
-    if (i < 2 * pairs ||
+    if (i < 2 * pairs || ((Uint32)ibuf & 1) ||
         (((Uint32)obufl | (Uint32)obufr) & (CACHE_LINE - 1)) != 0) {
         return ADX_DecodeSteFloat(ibuf, nblk, obufl, delayl, obufr, delayr, k0,
                                   k1);
     }
-    sums[0] = (Float)(delayl[0] << 16);
-    sums[1] = (Float)(delayl[1] << 16);
-    sums[2] = (Float)(delayr[0] << 16);
-    sums[3] = (Float)(delayr[1] << 16);
-    sums[4] = (Float)(k0 << 4) / 65536.0F;
-    sums[5] = (Float)(k1 << 4) / 65536.0F;
+    sums[0] = (Float)delayl[0] * 65536.0F;
+    sums[1] = (Float)delayl[1] * 65536.0F;
+    sums[2] = (Float)delayr[0] * 65536.0F;
+    sums[3] = (Float)delayr[1] * 65536.0F;
+    sums[4] = (Float)k0 * (1.0F / 4096.0F);
+    sums[5] = (Float)k1 * (1.0F / 4096.0F);
     afx_adx_sh4_stereo(ibuf, pairs, obufl, obufr, sums);
     delayl[0] = (int)sums[0] >> 16;
     delayl[1] = (int)sums[1] >> 16;

@@ -2323,6 +2323,10 @@ static void chaos6_choose_attack(struct task_work *work, struct chaos *record)
         }
     }
     if (chaos6_step_attack_timer(work, record)) {
+#ifdef NONMATCHING
+        /* Keep the current mode if no attack applies at this health. */
+        next = work->mode;
+#endif
         random = rand() * RAND_SCALE;
         distance = njDistanceP2P(&player->pos, &work->pos);
         if (distance < BAND_NEAR) {

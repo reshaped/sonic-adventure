@@ -876,11 +876,9 @@ static void camera_demo_edit(void)
         camera_demo_keys[act][camera_demo_key].target.y += move.y;
         camera_demo_keys[act][camera_demo_key].target.z += move.z;
 #ifdef NONMATCHING
-        /* repairs the reads and writes the tags name, here and in
-         * camera_demo_draw. this side's B stops the key at the act's last,
-         * DEMO_KEYS - 1. so camera_demo_make writes at most
-         * (DEMO_KEYS - 1) * DEMO_SPAN records. the draw's last line then ends
-         * inside camera_demo_path */
+        /* Stop B at the last key. The path then holds at most
+         * (DEMO_KEYS - 1) * DEMO_SPAN records, and camera_demo_draw
+         * stops at the last record written. */
         if ((pad_records[1].press & PDD_DGT_TB) &&
             camera_demo_key < DEMO_KEYS - 1) {
 #else
@@ -975,8 +973,29 @@ static void camera_demo_turn(struct angles *ang, NJS_VECTOR *vector)
  * 104 words differ */
 #define TARGET_IN_ARRAY(key) (*(NJS_POINT3(*)[1])(&(key)->target))[0]
 
-/* draw a line from each of the path's first count records to the next. the
- * line between positions is red, and the one between targets yellow */
+/* Join positions in red and targets in yellow. */
+#ifdef NONMATCHING
+/* A path of count records has count - 1 segments. Take both endpoints
+ * before the call so each coordinate comes from the same record. */
+static void camera_demo_draw(int count)
+{
+    int i;
+    NJS_COLOR red;
+    NJS_COLOR yellow;
+
+    red.color = 0xffff0000;
+    yellow.color = 0xffffff00;
+    for (i = 1; i < count; ++i) {
+        const struct camera_key *a = &camera_demo_path[i - 1];
+        const struct camera_key *b = &camera_demo_path[i];
+
+        draw_line_colored(a->pos.x, a->pos.y, a->pos.z, &red, b->pos.x,
+                          b->pos.y, b->pos.z, &red);
+        draw_line_colored(a->target.x, a->target.y, a->target.z, &yellow,
+                          b->target.x, b->target.y, b->target.z, &yellow);
+    }
+}
+#else
 #if REGION <= REGION_JAPAN
 static void camera_demo_draw(int count)
 {
@@ -1092,6 +1111,7 @@ static void camera_demo_draw(int count)
         }
     }
 }
+#endif
 #endif
 
 /* @hack spelling: defined after camera_demo_draw, which places it among the

@@ -80,6 +80,25 @@ def built(origin, length, end):
 
 
 class Plan(unittest.TestCase):
+    def test_retries_in_order_until_no_move_frees_more_space(self):
+        text = MEETING.replace('A.BIN', 'Z.BIN')
+        sizes = {'SONICADV/Z.BIN': 5 * 2048, 'SONICADV/B.BIN': 7 * 2048}
+        self.assertEqual(disc.plan(disc.regions(text, 'map'), sizes),
+                         {'SONICADV/Z.BIN': 45028, 'SONICADV/B.BIN': 45019})
+        # B can move only after Z. That frees B's two sectors alongside six more for A.
+        text = text[:text.index('  45019')] + """
+  45019       6             unreferenced
+  45025       1       2048  SONICADV/A.BIN
+  45026       4       8192  SONICADV/Z.BIN
+  45030       3             unreferenced
+  45033       2       4096  SONICADV/B.BIN
+  45035       6             unreferenced
+  45041      30      61440  1ST_READ.BIN (boot)
+""".lstrip('\n')
+        sizes['SONICADV/A.BIN'] = 8 * 2048
+        self.assertEqual(disc.plan(disc.regions(text, 'map'), sizes),
+                         {'SONICADV/Z.BIN': 45019, 'SONICADV/B.BIN': 45026, 'SONICADV/A.BIN': 45033})
+
     def test_moves_each_file_that_grows_in_path_order_to_the_lowest_free_run_that_holds_it(self):
         # A.BIN, given after B.PRS, moves first and takes the first 12 of the 30 unreferenced sectors. The free runs are
         # then the 10 sectors A.BIN left and the 18 after its new ones. B.PRS takes the start of the first run where it
@@ -89,6 +108,13 @@ class Plan(unittest.TestCase):
             with self.subTest(need=need):
                 placed = disc.plan(mapped, {'SONICADV/B.PRS': need * 2048 - 1, 'SONICADV/A.BIN': 12 * 2048})
                 self.assertEqual(placed, {'SONICADV/A.BIN': 45039, 'SONICADV/B.PRS': start})
+
+    def test_retries_from_the_original_map_when_only_one_run_holds_the_larger_file(self):
+        # A needs 12 sectors and B needs 22. Taking the first 12 of the 30 for A leaves no room for B.
+        mapped = disc.regions(MAP + '  45099      12             unreferenced\n', 'map')
+        sizes = {'SONICADV/A.BIN': 12 * 2048, 'SONICADV/B.PRS': 22 * 2048, '1ST_READ.BIN': 28 * 2048}
+        self.assertEqual(disc.plan(mapped, sizes), {'SONICADV/B.PRS': 45039, 'SONICADV/A.BIN': 45099,
+                                                   '1ST_READ.BIN': 45071})
 
     def test_joins_the_extent_a_file_leaves_to_the_free_sectors_it_meets(self):
         # A.BIN moves to the second unreferenced run, and its 4 sectors and the 3 unreferenced after them hold B.BIN's
@@ -257,6 +283,19 @@ REBUILDING = GDI.replace('esac\n', 'rebuild) image=$2 out=$3; shift 3; mkdir -p 
                                    '{ cp "$3" "$out/$(basename "$image").files/$2" || exit 1; }; shift 3; done ;;\nesac\n')
 
 
+# Reflect --place in the rebuilt map too, using the size of the file that
+# --replace actually copied. Keep the real read-back and placement checks.
+PLACING = REBUILDING.replace('shift 3; done', """if [ "$1" = --place ]; then
+        map="$out/$(basename "$image").map"
+        file="$out/$(basename "$image").files/$2"
+        awk -v path="$2" -v at="$3" -v bytes="$(wc -c < "$file")" '
+            BEGIN { OFS = "  " }
+            $4 == path { $1 = at; $2 = int((bytes+2047)/2048); $3 = bytes+0 }
+            { print }
+        ' "$map" > "$map.tmp" && mv "$map.tmp" "$map" || exit 1
+    fi; shift 3; done""")
+
+
 def original(gdi=REBUILDING, files=None, written=None):
     """GAME_TREE with files over it, and build/gdi stood in by gdi. make dc's files are WHOLE's, with written over
     them, and their manifest.txt. The original's .gdi, sa1.gdi, has its map, PORT_MAP, beside it, and a file of
@@ -270,6 +309,96 @@ def original(gdi=REBUILDING, files=None, written=None):
 
 
 class Built(unittest.TestCase):
+    def test_packed_driver_hash_distinguishes_equal_size_replacements(self):
+        driver = 'SONICADV/MASARU.DRV'
+        mapped = PORT_MAP + f'  45777       1          6  {driver}\n'
+        with tree(original(files={'sa1.gdi.map': mapped})) as root, \
+                mock.patch.dict(os.environ, AICAFLOW='afx', AICAFLOW_REPORT='1', AICAFLOW_SFX_ONLY='0'):
+            (root / 'build/gdi').chmod(0o755)
+            for name in ('first', 'other'):
+                packed = Path('packed')
+                packed.write_bytes(name.encode())
+                disc.build(Path('sa1.gdi'), Path('manifest.txt'), Path(name), [(driver, packed)])
+                receipt = (root / name / 'disc.txt').read_text()
+                self.assertIn(hashlib.sha256(name.encode()).hexdigest(), receipt)
+                self.assertIn('audio aicaflow unknown report=1 sfx_only=0', receipt)
+
+    def test_sector_limits_apply_to_the_installed_files(self):
+        with tree(original()):
+            terms = memory.contract(images())
+            work = terms.areas['work']
+            for name, limit in [('MR_MES_S.BIN', 5 * 2048), ('MR_MES_E.BIN', 5 * 2048),
+                                ('AMY.PRS', 122 * 2048), ('EROBO.NB', 148 * 2048),
+                                ('MASARU.DRV', work.end - work.start)]:
+                path = 'SONICADV/' + name
+                with self.subTest(name):
+                    self.assertEqual(disc.check_payloads({path: limit}, terms), [])
+                    self.assertIn(path, disc.check_payloads({path: limit + 1}, terms)[0])
+
+    def test_relocated_archive_bank_and_driver_are_read_back_at_their_limits(self):
+        mapped = PORT_MAP + """  45777       1       2048  SONICADV/MASARU.DRV
+  45778    8192             unreferenced
+"""
+        with tree(original(PLACING, {'sa1.gdi.map': mapped})) as root:
+            (root / 'build/gdi').chmod(0o755)
+            work = memory.contract(images()).areas['work']
+            for name, size in [('MILES.PRS', 122 * 2048), ('EROBO.NB', 148 * 2048),
+                               ('MASARU.DRV', work.end - work.start)]:
+                with self.subTest(name):
+                    path = f'SONICADV/{name}'
+                    args = Path('sa1.gdi'), Path('manifest.txt'), Path(name), [(path, Path('file'))]
+                    Path('file').write_bytes(bytes(size + 1))
+                    with self.assertRaisesRegex(SystemExit, 'its loader has'):
+                        disc.build(*args)
+                    self.assertFalse(Path(name + '.partial').exists())
+                    Path('file').write_bytes(bytes(size))
+                    disc.build(*args)
+                    self.assertIn(f'file  {path}  {size}  {size // 2048}  45778  ',
+                                  (root / name / 'disc.txt').read_text())
+
+    def test_shorter_translation_and_a_replacement_that_exceeds_the_original_room(self):
+        message = 'SONICADV/MR_MES_S.BIN'
+        with tree(original(files={'translation': bytes(10241)})) as root:
+            (root / 'build/gdi').chmod(0o755)
+            args = Path('sa1.gdi'), Path('manifest.txt'), Path('disc'), [(message, Path('translation'))]
+            with mock.patch.object(disc, 'rebuild') as rebuild, self.assertRaisesRegex(SystemExit, '12288.*10240'):
+                disc.build(*args)
+            rebuild.assert_not_called()
+            self.assertFalse((root / 'disc.partial').exists())
+            Path('translation').write_bytes(bytes(9000))
+            disc.build(*args)
+            self.assertEqual((root / 'disc/sa1.gdi.files' / message).stat().st_size, 9000)
+
+    def test_rebuild_borrows_descriptors_only_up_to_the_hard_limit(self):
+        limit = disc.resource.RLIMIT_NOFILE
+        unlimited = disc.resource.RLIM_INFINITY
+        for soft, hard, wanted in ((256, unlimited, 461), (256, 300, 300), (512, unlimited, None),
+                                   (unlimited, unlimited, None), (256, 256, None)):
+            with self.subTest(soft=soft, hard=hard):
+                with mock.patch.object(disc.resource, 'getrlimit', return_value=(soft, hard)), \
+                        mock.patch.object(disc.resource, 'setrlimit') as change, \
+                        mock.patch.object(disc, 'gdi', side_effect=KeyboardInterrupt), \
+                        self.assertRaises(KeyboardInterrupt):
+                    disc.rebuild('game.gdi', 'disc.partial', [], 258)
+                expected = [] if wanted is None else [mock.call(limit, (wanted, hard)), mock.call(limit, (soft, hard))]
+                self.assertEqual(change.call_args_list, expected)
+
+    def test_denied_descriptor_change_names_the_stage_and_keeps_the_rebuild_error(self):
+        with mock.patch.object(disc.resource, 'getrlimit', return_value=(256, 300)), \
+                mock.patch.object(disc.resource, 'setrlimit') as change, mock.patch.object(disc, 'gdi') as gdi:
+            change.side_effect = OSError('denied')
+            with self.assertRaisesRegex(SystemExit, r'raise.*300.*soft 256, hard 300.*denied'):
+                disc.rebuild('a', 'b', [], 258)
+            gdi.assert_not_called()
+            change.side_effect = [None, ValueError('denied')]
+            with self.assertRaisesRegex(SystemExit, r'restore.*256.*soft 300, hard 300.*denied'):
+                disc.rebuild('a', 'b', [], 258)
+            change.side_effect = [None, OSError('denied')]
+            gdi.side_effect = SystemExit('bad image')
+            with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaisesRegex(SystemExit, 'bad image'):
+                disc.rebuild('a', 'b', [], 258)
+            self.assertIn('restore', errors.getvalue())
+
     def test_writes_the_disc_with_the_manifest_s_hash_in_disc_txt(self):
         files = original()
         with tree(files) as root:
@@ -394,12 +523,9 @@ class Built(unittest.TestCase):
             self.assertFalse((root / 'disc').exists() or (root / 'disc.partial').exists())
 
     def test_places_a_file_that_grows_where_the_plan_puts_it(self):
-        # STGB.PRS takes 2 sectors, where it held 1, so it moves to the unreferenced run's first. The rebuild stood in
-        # records its arguments and leaves the map as it was, which check_rebuilt() refuses, so the test leaves
-        # check_rebuilt() to Rebuilt and reads the --place and disc.txt
-        keeping = REBUILDING.replace('rebuild) image=$2', 'rebuild) printf "%s\\n" "$@" > rebuild.txt; image=$2')
-        with tree(original(keeping, written={'build/dc/SONICADV/STGB.PRS': bytes(2049)})) as root, \
-                mock.patch.object(disc, 'check_rebuilt', lambda *args: []):
+        # STGB.PRS takes the first two sectors of the unreferenced run.
+        keeping = PLACING.replace('rebuild) image=$2', 'rebuild) printf "%s\n" "$@" > rebuild.txt; image=$2')
+        with tree(original(keeping, written={'build/dc/SONICADV/STGB.PRS': bytes(2049)})) as root:
             (root / 'build/gdi').chmod(0o755)
             disc.build(Path('sa1.gdi'), Path('manifest.txt'), Path('disc'))
             argv = (root / 'rebuild.txt').read_text().splitlines()
@@ -420,6 +546,24 @@ class Built(unittest.TestCase):
                                                                     "didn't write" for each in held) + '$'):
                     disc.build(Path('sa1.gdi'), Path('manifest.txt'), Path(out))
                 self.assertEqual({path: path.read_bytes() for path in root.rglob('*') if path.is_file()}, files)
+
+    def test_both_localized_discs_bound_every_language_by_the_largest_file_in_its_field(self):
+        messages = """\
+  46000      18      36296  SONICADV/SS_MES_S_G.BIN
+  46018       8      14696  SONICADV/MR_MES_S_G.BIN
+  46026       2       3384  SONICADV/PAST_MES_E_J.BIN
+  46028       8      14524  SONICADV/MR_MES_M_G.BIN
+"""
+        for region, directory in (('us', 'SONICADV'), ('eu', 'SONICAD')):
+            with self.subTest(region=region), mock.patch.dict(os.environ, REGION=region), \
+                    mock.patch.object(disc, 'DISC_DIR', directory):
+                mapped = ('\n'.join(SIZED.splitlines()[3:]) + '\n' + messages).replace('SONICADV', directory)
+                runs = disc.file_runs(disc.regions(mapped, 'map'))
+                self.assertEqual(disc.check_sized_files(runs), [])
+                path = f'{directory}/MR_MES_M_G.BIN'
+                runs[path] = runs[path]._replace(size=14697)
+                self.assertEqual(disc.check_sized_files(runs),
+                                 [f'{path}: holds 14697 bytes, longer than MR_MES_S_G.BIN at 14696'])
 
     def test_fails_on_a_file_the_memory_contract_sizes_otherwise_and_leaves_no_disc(self):
         # the original disc's SS_MES_S.BIN holds a byte more than MESSAGES gives, and it holds no E101R.NB

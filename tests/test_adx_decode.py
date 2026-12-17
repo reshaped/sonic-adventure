@@ -80,21 +80,42 @@ def blocks(rolled, count):
     return bytes(data), ended
 
 
+def decoder_source(checkout):
+    if not checkout:
+        raise unittest.SkipTest('set AICAFLOW to run the assembly comparison')
+    assembly = Path(checkout).resolve() / ASSEMBLY
+    if not assembly.is_file():
+        raise FileNotFoundError(assembly)
+    return assembly
+
+
+class Checkout(unittest.TestCase):
+    def test_assembly_path_survives_changing_directory(self):
+        with tree({f'AICAflow/{ASSEMBLY}': '', f'with spaces/{ASSEMBLY}': '', 'game/test': ''}) as root:
+            os.chdir(root / 'game')
+            for path in (root / 'AICAflow', '../AICAflow', '../with spaces'):
+                assembly = decoder_source(path)
+                with tree({}):
+                    self.assertTrue(assembly.is_file())
+            with self.assertRaises(unittest.SkipTest):
+                decoder_source(None)
+            with self.assertRaises(FileNotFoundError):
+                decoder_source('../missing')
+
+
 class Decode(unittest.TestCase):
     """adx_dcda.c at each level, linked with adx_qtbl.c and AICAflow's assembly, run in tests/sh4.py."""
 
     @classmethod
     def setUpClass(cls):
+        assembly = decoder_source(os.environ.get('AICAFLOW'))
         test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-as', 'bin/sh-elf-objdump'))
-        checkout = os.environ.get('AICAFLOW')
-        if not checkout or not (Path(checkout).resolve() / ASSEMBLY).is_file():
-            raise unittest.SkipTest(f'no AICAflow checkout that holds {ASSEMBLY} at AICAFLOW')
         work = tree({})
         root = work.__enter__()
         cls.addClassCleanup(work.__exit__, None, None, None)
         # the assembly's object, as dc.mk builds it
         test_ld.run('bin/sh-elf-as', *test_ld.flags('GAS_CHECKS'), '--little', '-o', str(root / 'adx_sh4.o'),
-                    str(Path(checkout).resolve() / ASSEMBLY), root=ROOT)
+                    str(assembly), root=ROOT)
         cls.linked = []
         for level in LEVELS:
             name = ''.join(level) or 'flags'
@@ -119,20 +140,20 @@ class Decode(unittest.TestCase):
         """The size bytes a run left at address: a byte of each that a store wrote, and None of each other."""
         return [run.memory.get(at) for at in range(address, address + size)]
 
-    def decoded(self, image, decoder, data, count, out, delays, k0, k1):
+    def decoded(self, image, decoder, data, count, out, delays, k0, k1, ibuf=IBUF, right=RIGHT):
         """One call of decoder on count blocks of data, its left output at out: the count it returns, each
         output's bytes, each history after it, and the machine."""
         run = self.machine(image)
         for i, byte in enumerate(data):
-            run.store(IBUF + i, byte, 1)
+            run.store(ibuf + i, byte, 1)
         for i, sample in enumerate(delays):
             run.store(DELAY + 2 * i, sample, 2)
         # ibuf, nblk, obufl and delayl in registers, and obufr, delayr, k0 and k1 on the stack
-        run.put(STACK, [out + RIGHT, DELAY + 4, k0, k1])
+        run.put(STACK, [out + right, DELAY + 4, k0, k1])
         run.written.clear()
-        returned = run.call(image.symbols[decoder], IBUF, count, out, DELAY)
+        returned = run.call(image.symbols[decoder], ibuf, count, out, DELAY)
         size = count // 2 * SAMPLES * 2
-        return (returned, [self.stored(run, at, size) for at in (out, out + RIGHT)],
+        return (returned, [self.stored(run, at, size) for at in (out, out + right)],
                 [run.load(DELAY + 2 * i, 2) for i in range(4)], run)
 
     def test_the_assembly_gives_the_c_s_samples_and_histories(self):
@@ -182,6 +203,22 @@ class Decode(unittest.TestCase):
                     found.append(f'{said}: the assembly leaves bytes of a cache line it claimed unwritten, from '
                                  f'{min(fast[3].claimed):#x}')
         self.assertEqual(found[:5], [])
+
+    def test_each_buffer_alignment(self):
+        for name, image in self.linked:
+            for end in (0, 1, 3):
+                data = bytearray(3 * BLOCK)
+                if end < 3:
+                    data[end * BLOCK] = 128
+                for offset in (0, 1):
+                    for left in (0, 2):
+                        for right in (0, 2):
+                            args = (data, 3, OBUF + left, [-32768, 32767] * 2, 4096, -2048,
+                                    IBUF + offset, RIGHT + right - left)
+                            fast = self.decoded(image, 'adx_decode_ste_aicaflow', *args)
+                            plain = self.decoded(image, 'ADX_DecodeSteFloat', *args)
+                            self.assertEqual(fast[:3], plain[:3], name)
+                            self.assertEqual(bool(fast[3].entered), end == 3 and not (offset or left or right))
 
     def alone(self, count, seed):
         """Call the stereo routine alone on count pairs of blocks. Returns what the call breaks."""
