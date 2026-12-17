@@ -276,7 +276,24 @@ static void tikal_wait(struct task *task)
         work->alpha = FULL_ALPHA;
         tikal_light_set(work->light, work->scale, work->alpha);
         player_clear_speed(player_get_task(0)->motion, player_get(0));
+        /* @bug logic: the look is set with no offset (MOV #0,R6 at
+         * 0x8c063b76, JSR at 0x8c063b78), so event->look_pos keeps what the
+         * last look left there, and sonic_look_step turns it by task_work's
+         * ang. here ang holds hint: the pages' address, the voice and the
+         * flag, so the player looks off by an amount that moves with where
+         * the pages lie in memory */
+#ifdef NONMATCHING
+        /* repairs the call the tag names: a zero offset turns to nothing,
+         * so the player looks at the hint's own pos, whatever the build's
+         * addresses */
+        {
+            NJS_POINT3 at_pos = {0.0F, 0.0F, 0.0F};
+
+            player_set_look_task(0, task, &at_pos);
+        }
+#else
         player_set_look_task(0, task, NULL);
+#endif
         sound_play(SE_SPEAK, 0, 0, 0);
         message_set_shown(&work->shown);
         script_show(&work->hint);

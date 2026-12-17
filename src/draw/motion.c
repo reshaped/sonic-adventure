@@ -561,9 +561,19 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
                  * they overwrite the old action's angles in the first key,
                  * and the second key's angles keep what heap_alloc left
                  * there, which SHORT_ANGLE and angle_unwrap then read */
+#ifdef NONMATCHING
+                /* repairs the stores the tag names: this side's second key
+                 * takes the node's angles, so the blend turns from the old
+                 * action's pose to the node's own. the heap's words differ
+                 * from build to build, and the shipped blend turned by them */
+                key[1].key[0] = node->ang[0];
+                key[1].key[1] = node->ang[1];
+                key[1].key[2] = node->ang[2];
+#else
                 key->key[0] = node->ang[0];
                 key->key[1] = node->ang[1];
                 key->key[2] = node->ang[2];
+#endif
             }
             /* narrow both keys' angles to a half turn either way. angle_unwrap
              * then moves each of the second key's by whole turns, so the
