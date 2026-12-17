@@ -494,17 +494,10 @@ have_other:
     for (i = placement_count - 1; i >= 0; placement++, i--) {
 #ifdef NONMATCHING
         reach--;
-#endif
-        flags = placement->flags;
-        /* @hack spelling: PLACEMENT_ACTIVE tested as flags' sign bit, which SHC
-         * tests with CMP/PZ (0x8c096364); as flags & PLACEMENT_ACTIVE, SHC
-         * loads 0x8000 from the pool and 51 of 227 words differ */
-        if (flags >= 0 || (flags & PLACEMENT_LIVE)) {
-            continue;
-        }
-#ifdef NONMATCHING
-        /* faster: compare finite negative sentinel REACH_MARK directly in FP
-         * registers before testing range against reach->pos */
+        /* faster: test the reach before the flags, so that a placement whose
+         * reach fails, most of them, is skipped without reading placements[].
+         * compare finite negative sentinel REACH_MARK directly in FP registers
+         * before testing range against reach->pos */
         {
             Float r = reach->range;
 
@@ -514,6 +507,13 @@ have_other:
             }
         }
 #endif
+        flags = placement->flags;
+        /* @hack spelling: PLACEMENT_ACTIVE tested as flags' sign bit, which SHC
+         * tests with CMP/PZ (0x8c096364); as flags & PLACEMENT_ACTIVE, SHC
+         * loads 0x8000 from the pool and 51 of 227 words differ */
+        if (flags >= 0 || (flags & PLACEMENT_LIVE)) {
+            continue;
+        }
         entry = placement->entry;
         kind = &placement_list->kinds[entry->id & SET_KIND];
         saved = flags & PLACEMENT_SAVED;
@@ -647,17 +647,9 @@ static void place_near_one(void)
     for (i = placement_count - 1; i >= 0; placement++, i--) {
 #ifdef NONMATCHING
         reach--;
-#endif
-        flags = placement->flags;
-        /* @hack spelling: PLACEMENT_ACTIVE tested as the sign bit, as in
-         * place_near_two (CMP/PZ at 0x8c0965e4); as flags & PLACEMENT_ACTIVE,
-         * 51 of 237 words differ */
-        if (flags >= 0 || (flags & PLACEMENT_LIVE)) {
-            continue;
-        }
-#ifdef NONMATCHING
-        /* faster: compare finite negative sentinel REACH_MARK directly in FP
-         * registers and reject axis-by-axis against reach->pos */
+        /* faster: test the reach before the flags, as in place_near_two.
+         * compare finite negative sentinel REACH_MARK directly in FP registers
+         * and reject axis-by-axis against reach->pos */
         {
             Float r = reach->range;
 
@@ -681,6 +673,13 @@ static void place_near_one(void)
             }
         }
 #endif
+        flags = placement->flags;
+        /* @hack spelling: PLACEMENT_ACTIVE tested as the sign bit, as in
+         * place_near_two (CMP/PZ at 0x8c0965e4); as flags & PLACEMENT_ACTIVE,
+         * 51 of 237 words differ */
+        if (flags >= 0 || (flags & PLACEMENT_LIVE)) {
+            continue;
+        }
         entry = placement->entry;
         kind = &placement_list->kinds[entry->id & SET_KIND];
         saved = flags & PLACEMENT_SAVED;
