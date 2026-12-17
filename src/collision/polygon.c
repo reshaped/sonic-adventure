@@ -6294,6 +6294,80 @@ Bool polygon_find_model_sides(struct sides_query *query, NJS_OBJECT *object,
     return any;
 }
 
+#ifdef NONMATCHING
+/* whether the strip's corners lie on both sides of pos, or on it, in x and
+ * in z */
+static Bool strip_spans_xz(const struct strip *strip, const NJS_POINT3 *pos)
+{
+    const NJS_POINT3 *point;
+    Float x;
+    Float z;
+    int low_x;
+    int high_x;
+    int low_z;
+    int high_z;
+    int i;
+
+    x = pos->x;
+    z = pos->z;
+    low_x = high_x = low_z = high_z = 0;
+    for (i = strip->count, point = strip->points; i > 0; i--, point++) {
+        low_x |= point->x <= x;
+        high_x |= point->x >= x;
+        low_z |= point->z <= z;
+        high_z |= point->z >= z;
+    }
+    return low_x & high_x & low_z & high_z;
+}
+
+/* whether the corners of object's model, as strip_next_plain and
+ * strip_next_moved place them, lie on both sides of pos, or on it, in x and
+ * in z. the object is neither turned nor scaled. a sum rounds the same way
+ * for each corner, so the model's least and most x and z, moved, are those of
+ * its corners moved */
+static Bool model_spans_xz(const NJS_OBJECT *object, const NJS_POINT3 *pos)
+{
+    const NJS_MODEL *model;
+    const NJS_POINT3 *point;
+    Float low_x;
+    Float high_x;
+    Float low_z;
+    Float high_z;
+    int i;
+
+    model = object->model;
+    if (model->nbPoint <= 0) {
+        return TRUE;
+    }
+    point = model->points;
+    low_x = high_x = point->x;
+    low_z = high_z = point->z;
+    for (i = model->nbPoint - 1; i > 0; i--) {
+        point++;
+        if (point->x < low_x) {
+            low_x = point->x;
+        }
+        if (point->x > high_x) {
+            high_x = point->x;
+        }
+        if (point->z < low_z) {
+            low_z = point->z;
+        }
+        if (point->z > high_z) {
+            high_z = point->z;
+        }
+    }
+    if ((object->evalflags & EVAL_UNIT) != EVAL_UNIT) {
+        low_x += object->pos[0];
+        high_x += object->pos[0];
+        low_z += object->pos[2];
+        high_z += object->pos[2];
+    }
+    return low_x <= pos->x && pos->x <= high_x && low_z <= pos->z &&
+           pos->z <= high_z;
+}
+#endif
+
 Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
 {
     NJS_POINT3 *v0;
@@ -6320,6 +6394,14 @@ Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
     any = FALSE;
     query->below.found = FALSE;
     query->above.found = FALSE;
+#ifdef NONMATCHING
+    /* faster: a model wholly to one side of the point in x or in z holds no
+     * triangle the point stands over */
+    if ((object->evalflags & EVAL_UNTURNED) == EVAL_UNTURNED &&
+        !model_spans_xz(object, &query->pos)) {
+        return FALSE;
+    }
+#endif
     source = object->model;
     model = *source;
     strip.model = &model;
@@ -6361,6 +6443,15 @@ Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
             } else {
                 reversed = strip_next(&strip);
             }
+#ifdef NONMATCHING
+            /* faster: a strip whose corners all lie on one side of the point
+             * in x or in z holds no triangle the point stands over, so its
+             * edge tests are skipped */
+            if (!strip_spans_xz(&strip, &query->pos)) {
+                strips--;
+                continue;
+            }
+#endif
             for (i = 0, v0 = &strip.points[0], v1 = &strip.points[1],
                 v2 = &strip.points[2];
                  i < strip.count - 2; i++, v0 = v1, v1 = v2, v2++) {
