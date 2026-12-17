@@ -34,7 +34,7 @@ Call out changes to recorded hashes, code accounting, splice rules or other veri
 | `make pc` | Builds the PC game, `play`, from the disc; it doesn't run it ([Native game](ENGINE.md#native-game)). |
 | `make native` | Runs `play` headless for 600 vsyncs with Emerald Coast's first act as the target, and checks that missing startup symbols are rejected ([Starting the game](ENGINE.md#starting-the-game)). |
 | `make engine-test` | Compiles and runs C17 and C++17 code against the engine's C ABI, and runs the engine tests ([Build goals](ENGINE.md#build-goals)). |
-| `make accept` | On a tree matching `HEAD`, runs `lint`, `all`, `check` and `test` for the selected region. For `REGION=jp` it also runs the Dreamcast and PC port gates. It records the commit, region, gate results, manifest and output hashes, and verified counts in `build/accept.txt`. Does not run `relink` or `shift`. |
+| `make accept` | On a tree matching `HEAD`, runs `lint`, `all`, `check`, `dc-disc` and `test` for the selected region with stock audio. It clears AICAflow environment settings and rejects explicit variant requests. Use `make dc-disc` to build those separately. Japan adds `dc-check`, `dc`, `pc`, `native` and `engine-test`. It records the commit, region, gate results, manifest and output hashes, and verified counts in `build/accept.txt`. Does not run `relink` or `shift`. |
 
 **Host and disc requirements:**
 

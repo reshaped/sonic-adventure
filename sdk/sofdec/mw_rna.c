@@ -1554,6 +1554,13 @@ void mwRnaAdjustBuf(MWRNA rna)
                                    &rna->flshpos);
             }
             mwSndAdjustPos(rna->snd, &rna->wrpos, &rna->rdpos, &rna->ndata);
+#ifdef AICAFLOW_SOUND
+            /* The rounded prefix may also have consumed flushed silence. */
+            if (rna->swsave == MWRNA_SW_PLAY && rna->nflsh > 0) {
+                rna->nflsh =
+                    (rna->flshpos - rna->wrpos + rna->bufsize) % rna->bufsize;
+            }
+#endif
         }
         mwlRnaUnlockCs(&imask);
     }

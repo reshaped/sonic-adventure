@@ -5107,7 +5107,7 @@ static void river_step(struct task *task)
     present_untimed(FALSE);
     HOLD(timer_register == TIMER_RUNS);
     phase = (phase + 1) & 255;
-    delta = phase ? 1 : -256;
+    delta = phase ? 1 : -255;
     for (i = 0; i < BANKS; i++) {
         HOLD(banks[i].vertuv == river + at);
         for (j = 0; j < pairs[i]; j++) {

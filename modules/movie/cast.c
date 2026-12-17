@@ -391,6 +391,11 @@ static struct cast_state *cast_alloc_states(int count)
     int remaining;
 
     states = heap_alloc(count * sizeof(struct cast_state));
+#ifdef NONMATCHING
+    if (!states) {
+        return NULL;
+    }
+#endif
     state = states;
     for (remaining = count; remaining != 0; remaining--) {
         state->active = FALSE;
@@ -535,6 +540,12 @@ static void cast_bind(struct cast *cast)
     cast_members = cast->members;
     cast_count = cast->count;
     cast_states = cast_alloc_states(cast->count);
+#ifdef NONMATCHING
+    if (!cast_states) {
+        cast_count = 0;
+        njReleaseTextureAll();
+    }
+#endif
 }
 
 void cast_load(void)
@@ -546,17 +557,38 @@ void cast_load(void)
     njTranslateViewAbsolute(&view, VIEW_X, VIEW_Y, VIEW_Z);
     njSetView(&view);
     character = get_character();
+#ifdef NONMATCHING
+    cast_count = 0;
+    cast_states = NULL;
+#define CAST_LOAD(call)                                                        \
+    do {                                                                       \
+        if ((call) <= 0) {                                                     \
+            goto failed;                                                       \
+        }                                                                      \
+    } while (0)
+#else
+#define CAST_LOAD(call) call
+#endif
     if (character == CHARACTER_KNUCKLES) {
-        texture_load_prs_file("KNUCKLES.PRS", &knuckles_texlist);
+        CAST_LOAD(texture_load_prs_file("KNUCKLES.PRS", &knuckles_texlist));
         cast_bind(&cast_knuckles);
     } else if (character == CHARACTER_BIG) {
-        texture_load_prs_file("EV_TR2_BIG.PRS", &cast_big_texlist);
+        CAST_LOAD(texture_load_prs_file("EV_TR2_BIG.PRS", &cast_big_texlist));
         cast_bind(&cast_big);
     } else {
-        texture_load_prs_file("AMY.PRS", &amy_texlist);
-        texture_load_prs_file("MILES.PRS", &tails_texlist);
+        CAST_LOAD(texture_load_prs_file("AMY.PRS", &amy_texlist));
+        CAST_LOAD(texture_load_prs_file("MILES.PRS", &tails_texlist));
         cast_bind(&cast_amy_tails);
     }
+#undef CAST_LOAD
+#ifdef NONMATCHING
+    return;
+failed:
+    /* The game released its textures before cast_load and Sofdec has
+     * yet to start. Drop the whole cast, including partial archives whose
+     * scratch names may still hold global indices instead of handles. */
+    njReleaseTextureAll();
+#endif
 }
 
 void cast_free(void)
@@ -564,7 +596,15 @@ void cast_free(void)
     /* @hack redundant: a loop of one pass round the call, which keeps it a
      * JSR (0x8ceb0b66) ahead of the function's own return; as a plain call,
      * SHC makes it a tail jump and 8 of 8 words differ */
+#ifdef NONMATCHING
+    if (cast_states) {
+        heap_free(cast_states);
+        cast_states = NULL;
+    }
+    cast_count = 0;
+#else
     do {
         heap_free(cast_states);
     } while (0);
+#endif
 }

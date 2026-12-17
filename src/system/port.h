@@ -140,6 +140,8 @@ extern int frame_later_draws;
 /* TRUE on a step whose draws reach a picture */
 #define FRAME_DRAWS()                                                          \
     (frame_step == 0 || (frame_later_draws && frame_step == 1))
+/* draw_model and draw_tree skip the transforms on a hidden event too. */
+#define FRAME_DRAWS_MODELS() (FRAME_DRAWS() && !event_skipping)
 /* the stage loops' call after each step. after step 0 of a split frame it
  * shows the first picture at the frame's middle vsync. that picture replays
  * the last frame's 2D and sprites from after its step 0 */

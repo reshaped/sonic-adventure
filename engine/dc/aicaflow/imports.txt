@@ -1,0 +1,27 @@
+# The names dc.mk's AICAFLOW builds bind between the main executable and
+# ADVERTISE.PRS, as rows of config/imports.txt's form, which tools/spec.py
+# takes by --imports: AICAflow's splash (splash.h) and SH4ZAM's
+# (engine/dc/sh4zam_splash.h), which the logos call in ADVERTISE once they
+# have loaded it, what AICAflow's splash's sound calls of the main
+# executable's AICAflow, and AICAflow's part of a frame, which the movie
+# player's loop runs. Without AICAFLOW no image takes them, and
+# config/imports.txt may hold no row that binds nothing.
+#
+# image    name                               provider    symbol                         view  reason
+advertise  afx_asset_release                  1st_read    afx_asset_release              0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_bank_flow_upload               1st_read    afx_bank_flow_upload           0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_bank_load_memory               1st_read    afx_bank_load_memory           0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_dsp_scene_disable              1st_read    afx_dsp_scene_disable          0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_dsp_scene_program              1st_read    afx_dsp_scene_program          0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_instance_activate              1st_read    afx_instance_activate          0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_instance_gain                  1st_read    afx_instance_gain              0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_instance_status                1st_read    afx_instance_status            0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  afx_instance_stop                  1st_read    afx_instance_stop              0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+1st_read   aicaflow_splash_begin              advertise   aicaflow_splash_begin          0x8c  only engine/dc/aicaflow/splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
+1st_read   aicaflow_splash_update             advertise   aicaflow_splash_update         0x8c  only engine/dc/aicaflow/splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
+1st_read   aicaflow_splash_draw               advertise   aicaflow_splash_draw           0x8c  only engine/dc/aicaflow/splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
+1st_read   aicaflow_splash_end                advertise   aicaflow_splash_end            0x8c  only engine/dc/aicaflow/splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
+1st_read   sh4zam_splash_load                 advertise   sh4zam_splash_load             0x8c  only engine/dc/aicaflow/sh4zam_splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
+1st_read   sh4zam_splash_draw                 advertise   sh4zam_splash_draw             0x8c  only engine/dc/aicaflow/sh4zam_splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
+1st_read   sh4zam_splash_release              advertise   sh4zam_splash_release          0x8c  only engine/dc/aicaflow/sh4zam_splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
+movie      aicaflow_sound_frame               1st_read    aicaflow_sound_frame           0x8c  only engine/dc/aicaflow/aicaflow_sound.c defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address

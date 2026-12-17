@@ -8284,6 +8284,47 @@ static Uint32 player_collide_pinball(struct task_work *work,
 }
 #endif
 
+#ifdef NONMATCHING
+/* A repeated point has no heading. Look through it to the next distinct
+ * point, or back along the incoming segment at a stopped end. Only the
+ * yaw matters here, so the replacement tangent needs no normalization. */
+static Bool player_path_sample(struct path *path, struct path_sample *sample)
+{
+    struct path_mark mark = {0, 0, -1};
+    int i;
+    int j;
+
+    if (!path_sample_from(path, sample, &mark)) {
+        return FALSE;
+    }
+    if (sample->ahead.x != 0 || sample->ahead.z != 0) {
+        return TRUE;
+    }
+    j = mark.index;
+    for (i = 1; i < path->count; i++) {
+        if (++j == path->count) {
+            if (path->ends == PATH_STOP) {
+                break;
+            }
+            j = 0;
+        }
+        sample->ahead.x = path->points[j].pos.x - sample->pos.x;
+        sample->ahead.z = path->points[j].pos.z - sample->pos.z;
+        if (sample->ahead.x != 0 || sample->ahead.z != 0) {
+            return TRUE;
+        }
+    }
+    for (j = mark.index - 1; j >= 0; j--) {
+        sample->ahead.x = sample->pos.x - path->points[j].pos.x;
+        sample->ahead.z = sample->pos.z - path->points[j].pos.z;
+        if (sample->ahead.x != 0 || sample->ahead.z != 0) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+#endif
+
 void player_move_on_path(struct task_work *work, struct task_motion *motion,
                          struct player *record)
 {
@@ -8294,7 +8335,11 @@ void player_move_on_path(struct task_work *work, struct task_motion *motion,
 
     work->flags &= ~(PLAYER_ON_PATH | PLAYER_ON_GROUND);
     sample.distance = record->path_distance;
+#ifdef NONMATCHING
+    if (player_path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#else
     if (path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#endif
         if (angle_distance(motion->aim.y,
                            (Angle)(atan2f(sample.ahead.z, sample.ahead.x) *
                                    ANGLE_PER_RADIAN)) > 0x4000) {
@@ -8309,7 +8354,11 @@ void player_move_on_path(struct task_work *work, struct task_motion *motion,
         return;
     }
     sample.distance = record->path_distance;
+#ifdef NONMATCHING
+    if (player_path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#else
     if (path_sample(PLAYER_VARS(work)->arg.path, &sample)) {
+#endif
         heading =
             (Angle)(atan2f(sample.ahead.z, sample.ahead.x) * ANGLE_PER_RADIAN);
         up.x = up.z = 0.0F;
@@ -9749,104 +9798,51 @@ static struct {
     Uint32 revision;
 } player_weld_bindings[PLAYER_COUNT];
 
-/* The pose keeps at most 128 nodes. Use one byte per hash slot to
- * refer to a node in walk order. A binding pass neither yields nor
- * calls the player, so the scratch can stay off the event stack. */
-#define WELD_NODES 128
-static NJS_OBJECT *weld_nodes[WELD_NODES];
-static Uint8 weld_slots[WELD_NODES];
+/* Slots sharing a table also share its meshes. Only the first takes
+ * the original vertices and only the last puts them back. Binding a
+ * topology for an event alone does not acquire the backups. */
+static struct weld *weld_owners[PLAYER_COUNT];
 
-static Uint32 weld_slot(NJS_OBJECT *object)
+static Bool weld_owned(struct weld *table)
 {
-    size_t word = (size_t)object >> 2;
-    Uint32 slot = (word ^ (word >> 7)) & (WELD_NODES - 1);
-
-    while (weld_slots[slot] != 0xff && weld_nodes[weld_slots[slot]] != object) {
-        slot = (slot + 1) & (WELD_NODES - 1);
-    }
-    return slot;
-}
-
-/* Walk in tree_node_index order. Nodes fill the front of the array,
- * pending siblings the back. Keep the first index of a shared child
- * and leave one hash slot free so an absent shoe ends the search. */
-static Bool weld_index_tree(NJS_OBJECT *node)
-{
-    int count = 0;
-    int held = WELD_NODES;
     int i;
 
-    for (i = 0; i < WELD_NODES; i++) {
-        weld_slots[i] = 0xff;
-    }
-    while (node != NULL) {
-        Uint32 slot;
-
-        if (count == held || count == WELD_NODES - 1) {
-            return FALSE;
-        }
-        slot = weld_slot(node);
-        if (weld_slots[slot] == 0xff) {
-            weld_slots[slot] = count;
-        }
-        weld_nodes[count++] = node;
-        if (node->child != NULL) {
-            if (node->sibling != NULL) {
-                if (count == held) {
-                    return FALSE;
-                }
-                weld_nodes[--held] = node->sibling;
-            }
-            node = node->child;
-        } else if (node->sibling != NULL) {
-            node = node->sibling;
-        } else {
-            node = held == WELD_NODES ? NULL : weld_nodes[held++];
+    for (i = 0; i < PLAYER_COUNT; i++) {
+        if (weld_owners[i] == table) {
+            return TRUE;
         }
     }
-    return TRUE;
+    return FALSE;
 }
 
-static Uint8 weld_node(Bool indexed, NJS_OBJECT *base, NJS_OBJECT *object)
+static Uint8 weld_node(NJS_OBJECT *base, NJS_OBJECT *object)
 {
-    return indexed ? weld_slots[weld_slot(object)]
-                   : tree_node_index(base, object);
+    int index = tree_node_index(base, object);
+
+    return index < 0 || index >= 0xff ? 0xff : (Uint8)index;
 }
 
-/* Keep the tree walk and its saved registers out of an unchanged pose. */
-static __attribute__((noinline)) void player_rebind_welds(Uint8 slot,
-                                                          struct weld *table)
+void player_bind_welds(Uint8 slot, struct weld *table)
 {
     struct weld *weld;
-    NJS_OBJECT *base = NULL;
-    Bool indexed = FALSE;
 
+    if (slot < PLAYER_COUNT && player_weld_bindings[slot].table == table &&
+        player_weld_bindings[slot].revision == player_weld_topology_rev) {
+        return;
+    }
     for (weld = table; weld->base != NULL; weld++) {
         if (weld->kind == WELD_OFF) {
             continue;
         }
-        if (base != weld->base) {
-            base = weld->base;
-            indexed = weld_index_tree(base);
-        }
-        weld->node_a = weld_node(indexed, base, weld->object_a);
+        weld->node_a = weld_node(weld->base, weld->object_a);
         if (weld->object_b != NULL && weld->kind < WELD_MARK) {
-            weld->node_b = weld_node(indexed, base, weld->object_b);
+            weld->node_b = weld_node(weld->base, weld->object_b);
         }
     }
     if (slot < PLAYER_COUNT) {
         player_weld_bindings[slot].table = table;
         player_weld_bindings[slot].revision = player_weld_topology_rev;
     }
-}
-
-void player_bind_welds(Uint8 slot, struct weld *table)
-{
-    if (slot < PLAYER_COUNT && player_weld_bindings[slot].table == table &&
-        player_weld_bindings[slot].revision == player_weld_topology_rev) {
-        return;
-    }
-    player_rebind_welds(slot, table);
 }
 
 #ifdef DREAMCAST
@@ -9910,6 +9906,14 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
 #endif
     switch (anim->weld_mode) {
     case PLAYER_WELD_MAKE:
+#ifdef NONMATCHING
+        if (weld_owned(weld)) {
+            weld_owners[PLAYER_VARS(work)->player] = weld;
+            anim->weld_mode = PLAYER_WELDING;
+            player_bind_welds(PLAYER_VARS(work)->player, weld);
+            break;
+        }
+#endif
         for (; weld->base != NULL; weld++) {
             switch (weld->kind) {
             case WELD_MARK:
@@ -9929,6 +9933,19 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
             default:
                 weld->vertices =
                     heap_alloc(weld->count * (4 * sizeof(NJS_POINT3)));
+#ifdef NONMATCHING
+                if (!weld->vertices) {
+                    while (weld != anim->welds) {
+                        weld--;
+                        if (weld->vertices) {
+                            heap_free(weld->vertices);
+                            weld->vertices = NULL;
+                        }
+                    }
+                    anim->weld_mode = PLAYER_WELD_FREE;
+                    return;
+                }
+#endif
                 model_a = weld->object_a->model;
                 model_b = weld->object_b->model;
                 for (i = 0; i < weld->count; i++) {
@@ -9942,7 +9959,6 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
                         model_b->normals[weld->indices[(i * 2) + 1]];
                 }
 #ifdef NONMATCHING
-                /* Both ends use the same walk of this base. */
                 break;
 #else
                 weld->node_a = tree_node_index(weld->base, weld->object_a);
@@ -9955,12 +9971,25 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
         }
         anim->weld_mode = PLAYER_WELDING;
 #ifdef NONMATCHING
-        /* Bind the whole table once. Another player can share it. */
+        weld_owners[PLAYER_VARS(work)->player] = anim->welds;
         player_weld_topology_rev++;
-        player_rebind_welds((Uint8)PLAYER_VARS(work)->player, anim->welds);
+        player_bind_welds((Uint8)PLAYER_VARS(work)->player, anim->welds);
 #endif
         break;
     case PLAYER_WELDING:
+#ifdef NONMATCHING
+    {
+        struct player_action *current = &anim->actions[anim->action];
+
+        if (!current->nodes) {
+            return;
+        }
+        pose_action(&_unit_matrix_,
+                    anim->state == PLAYER_ANIM_BLENDING ? anim->blend
+                                                        : current->action,
+                    anim->frame, current->nodes - 1, NULL);
+    }
+#else
         if (anim->state == PLAYER_ANIM_BLENDING) {
             pose_action(&_unit_matrix_, anim->blend, anim->frame,
                         anim->actions[anim->action].nodes, NULL);
@@ -9968,6 +9997,7 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
             pose_action(&_unit_matrix_, anim->actions[anim->action].action,
                         anim->frame, anim->actions[anim->action].nodes, NULL);
         }
+#endif
 #ifdef NONMATCHING
         /* A new shoe can change both the toe and the indices after it. */
         player_bind_welds((Uint8)PLAYER_VARS(work)->player, anim->welds);
@@ -10362,6 +10392,15 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
         break;
     case PLAYER_WELD_FREE:
     default:
+#ifdef NONMATCHING
+        if (weld_owners[PLAYER_VARS(work)->player] != weld) {
+            break;
+        }
+        weld_owners[PLAYER_VARS(work)->player] = NULL;
+        if (weld_owned(weld)) {
+            break;
+        }
+#endif
         for (; weld->base != NULL; weld++) {
             if (weld->vertices != NULL) {
                 model_a = weld->object_a->model;
@@ -11290,18 +11329,43 @@ void player_spin_path(Uint8 player, struct path *path)
     PLAYER_VARS(work)->arg.path = path;
 }
 
+#ifdef NONMATCHING
+Bool player_join_path(Uint8 player, struct path *path)
+#else
 void player_join_path(Uint8 player, struct path *path)
+#endif
 {
     struct task_work *work = player_work[player];
+#ifdef NONMATCHING
+    struct path_sample sample;
 
+    if (!work || !path || path->count < 2 || path->length <= 0.0F) {
+        return FALSE;
+    }
+    /* A repeated point costs one travel unit. Reject a projection past
+     * the declared end before a loop can wrap it to a different point. */
+    sample.distance = -1.0F;
+    path_find_nearest(path, &work->pos, NULL, &sample.distance);
+    if (sample.distance < 0.0F ||
+        (path->ends == PATH_LOOP && sample.distance >= path->length) ||
+        !player_path_sample(path, &sample)) {
+        return FALSE;
+    }
+#else
     if (work == NULL) {
         return;
     }
+#endif
     work->flags |= PLAYER_REQUEST;
     work->submode = PLAYER_MODE_JOIN_PATH;
     PLAYER_VARS(work)->arg.path = path;
+#ifdef NONMATCHING
+    player_records[player]->path_distance = sample.distance;
+    return TRUE;
+#else
     path_find_nearest(path, &work->pos, NULL,
                       &player_records[player]->path_distance);
+#endif
 }
 
 void player_hang_path(Uint8 player, struct path *path, int point)

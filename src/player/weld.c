@@ -80,7 +80,23 @@ void player_weld(int player, NJS_OBJECT *object, NJS_MOTION *motion,
 #endif
     switch (anim->weld_mode) {
     case PLAYER_WELDING:
+#ifdef NONMATCHING
+    {
+        /* NJS_MOTION has no track count. Use the action for this rig,
+         * including the standing rig during an event override. */
+        struct player_action *rig = &anim->actions[anim->action];
+
+        if (rig->action->object != object) {
+            rig = anim->actions;
+        }
+        if (!rig->nodes || rig->action->object != object || !motion) {
+            return;
+        }
+        pose_action(&_unit_matrix_, &action, frame, rig->nodes - 1, NULL);
+    }
+#else
         pose_action(&_unit_matrix_, &action, frame, anim->actions->nodes, NULL);
+#endif
 #ifdef NONMATCHING
         /* An event can pose the player before the next gameplay step. */
         player_bind_welds((Uint8)player, weld);

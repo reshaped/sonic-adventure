@@ -16,7 +16,7 @@ void player_bind_welds(Uint8 slot, struct weld *table);
 #endif
 
 /* pose object, the player's model, as motion has it at frame. the pose takes as
- * many nodes as the player's first action has. then apply the player's welds
+ * many tracks as the action for this rig has. then apply the player's welds
  * whose base is object. the player's weld_mode must be PLAYER_WELDING, which
  * player_update_welds sets once it has made the welds. with any other mode,
  * the original loops forever and the port skips the pose */

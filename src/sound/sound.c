@@ -2,6 +2,9 @@
 #include <ninja.h>
 #include <sg_xpt.h>
 #include <shinobi.h>
+#ifdef AICAFLOW_SOUND
+#include <engine/dc/aicaflow/aicaflow_sound.h>
+#endif
 
 #include "camera/camera.h"
 #include "collision/collision.h"
@@ -275,6 +278,12 @@ void sound_system_init(void)
 
     sound_muted = 0;
     sound_init_driver();
+#ifdef AICAFLOW_SOUND
+    if (!aicaflow_sound_ready()) {
+        sound_muted = -1;
+        return;
+    }
+#endif
     midi_open_ports();
     sound_set_space();
     sound_reset();

@@ -590,7 +590,11 @@ static void scroll_destroy(struct task *task)
              * backward model, end twice the offset from where they started.
              * ADD R13,R0 at 0x0c903046 adds the negated offset, from NEG
              * R0,R13 at 0x0c903032, to every UV, with no test of backward */
+#ifdef NONMATCHING
+            uv->tex.v += scroll->backward ? -back : back;
+#else
             uv->tex.v += back;
+#endif
         }
     }
 }
@@ -623,6 +627,11 @@ static void scroll_step(struct task *task)
         present_untimed(FALSE);
     }
 #endif
+#ifdef NONMATCHING
+    step = SCROLL(work);
+    SCROLL(work) = (step + 1) & 255;
+    step = SCROLL(work) - step;
+#else
     SCROLL(work)++;
     if (SCROLL(work) == 256) {
         SCROLL(work) = 0;
@@ -630,6 +639,7 @@ static void scroll_step(struct task *task)
     } else {
         step = 1;
     }
+#endif
     scroll = uv_scrolls;
     for (i = 0; i < SCROLLS; i++, scroll++) {
         uv = scroll->model->meshsets->vertuv;

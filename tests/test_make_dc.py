@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import shutil
+import sys
 import tempfile
 import unittest
 import unittest.mock
@@ -16,6 +17,7 @@ import memory
 import support
 import test_ld
 from support import (A_TABLE, BODIES, BSDTAR, BUILT, CC, COMMANDS, COMPILERS, CURL, FOUND, GNU_TAR, HASH, HASHED, HOLD,
+                     LATER_REGION,
                      LIBLZMA, LINUX, MACS, MAKE, MEASURE, MOD_DATA, MODULE, MOTION, NO_ROWS, ORIGINALS, PINNED, RAN,
                      SEARCHED, STUB_SHC, WIBO, ZLIB, depends, host, listing, make, path_with_bin, placing,
                      settle, tabled)
@@ -858,6 +860,35 @@ class Downloads(unittest.TestCase):
         self.assertNotEqual(status, 0, output)
         self.assertIn('tools/sh4zam/a.hpp.part: FAILED\n', output)
 
+    def test_checks_the_old_linker_and_keeps_the_new_receipt_region_independent(self):
+        for args, env in [(('REGION=jp',), {}), ((), {'REGION': 'jp'})]:
+            with self.subTest(args), self.toolchain() as (root, path):
+                target = 'tools/sh-elf/bin/sh-elf-gcc'
+                with open(root / 'bin/configure', 'a') as script:
+                    script.write('test -z "${REGION+x}" || exit 1\n')
+                expected = receipt(root)
+                self.assertTrue(expected.startswith('clean-region-v1 '))
+                status, output = make(root, target, *args, path=path, env=env)
+                self.assertEqual(status, 0, output)
+                request = root / 'tools/sh-elf/request.txt'
+                self.assertEqual(request.read_text(), expected)
+                for name, data in LATER_REGION.items():
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(data)
+                (root / 'build').rename(root / 'jp-build')
+                status, output = make(root, target, 'REGION=xx', path=path)
+                self.assertEqual(status, 0, output)
+                (root / 'build').rename(root / 'xx-build')
+                request.write_text(expected.split(' ', 1)[1])
+                linker = root / 'tools/sh-elf/bin/sh-elf-ld'
+                linker.write_text('#!/bin/sh\nexit 1\n')
+                linker.chmod(0o755)
+                status, output = make(root, target, path=path)
+                self.assertNotEqual(status, 0, output)
+                self.assertIn('failed a test link; remove tools/sh-elf', output)
+                linker.write_text('#!/bin/sh\ntest "$*" = "-EL -e 0 -o /dev/null -b binary tools/sh-elf/request.txt"\n')
+                self.assertEqual(make(root, target, path=path)[0], 0)
+
     def test_refuses_a_toolchain_built_from_another_request_and_leaves_it_in_place(self):
         # the build writes its receipt last: the sources, their lines of tools/SHA256SUMS, the host and the
         # configures' flags. It names the checkout by the word CURDIR where GCC's configure took its path, and holds
@@ -964,6 +995,127 @@ def receipt(root):
 
 
 class Gcc(unittest.TestCase):
+    def test_python_and_switches_across_stub_picture_and_audio_builds(self):
+        chosen = "Python's bin/python3"
+        script = '#!/bin/sh\necho "$0 $*" >> calls\nexec "' + sys.executable + '" "$@"\n'
+        switches = (ROOT / 'config/gcc.mk').read_text()
+        pictures = switches[switches.index('ifneq ($(filter dc-pictures,'):].split('endif', 1)[0] + 'endif\n'
+        files = {**CHECK_NEEDS, 'modules/mod/a.c': support.A_C, 'modules/mod/a.h': '', A_TABLE: NO_ROWS,
+                 'config/gcc.mk': GCC_MK + pictures, 'engine/dc/owner.c': 'owner\n',
+                 'config/dreamcast.mk': ('DC_ADDED := 1st_read:engine/dc/owner.c\nifneq ($(AICAFLOW),)\n'
+                                         'DC_ADDED += 1st_read:engine/dc/aicaflow/fx.c\nendif\n'),
+                 'engine/dc/aicaflow/fx.c': 'effects\n', 'engine/dc/aicaflow/imports.txt': '',
+                 'afx/driver/sh4/src/adx_sh4.s': DIVIDE, 'afx/firmware/aicaflow.drv': 'fw',
+                 'orig/disc.gdi': '', 'build/gdi': '#!/bin/sh\nmkdir -p "$3/SONICADV" && touch "$3/$4"\n',
+                 'tools/qsound.py': 'import sys, pathlib\npathlib.Path(sys.argv[3]).touch()\n',
+                 'tools/disc.py': 'import subprocess\nsubprocess.run(["helper"], check=True)\n',
+                 'bin/python3': '#!/bin/sh\nexit 91\n', chosen: script,
+                 'bin/helper': '#!/bin/sh\necho from-path\n', "Python's bin/helper": '#!/bin/sh\nexit 92\n',
+                 'build/verified/SONICADV/MOD.PRS.ok': '', 'build/gen/img/MOD.BIN': '',
+                 'tools/data.py': ("'stand in for the disc data'\nimport sys, pathlib\nif sys.argv[1:2] == ['--bodies']:\n"
+                                   "    pathlib.Path(sys.argv[-2]).mkdir(exist_ok=True, parents=True)\n"
+                                   "    pathlib.Path(sys.argv[-2], 'bodies.txt').touch()\n    sys.exit()\n" +
+                                   (ROOT / 'tools/data.py').read_text())}
+        with stood_in(files) as root:
+            def run(goal, *settings):
+                status, output = make(root, goal, 'SH_ELF=sh-elf', 'CC=bin/cc', f'PYTHON={root / chosen}',
+                                      *settings, path=path_with_bin(root))
+                self.assertEqual(status, 0, output)
+                if goal != 'dc-stubs':
+                    self.assertIn('from-path', output)
+                return output
+
+            body = root / 'build/dc/modules/mod/a.o.cmd'
+            owner = root / 'build/dc/engine/dc/owner.o.cmd'
+            effects = root / 'build/dc/engine/dc/aicaflow/fx.o.cmd'
+            run('dc-stubs')
+            self.assertIn('-Ibuild/stub/modules', body.read_text())
+            self.assertIn('gcc    modules/mod/a.c', run('dc-disc'))
+            self.assertIn('-Ibuild/gen/modules', body.read_text())
+            plain = owner.read_text()
+            self.assertIn('gcc    engine/dc/owner.c', run('dc-pictures'))
+            self.assertIn('-DOWNER_PICTURES', owner.read_text())
+            self.assertIn('gcc    engine/dc/owner.c', run('dc-disc'))
+            self.assertEqual(owner.read_text(), plain)
+            for flag in ('', 'AICAFLOW_REPORT', 'AICAFLOW_SFX_ONLY', ''):
+                output = run('dc-disc', 'AICAFLOW=afx', *([flag + '=1'] if flag else []))
+                self.assertIn('gcc    engine/dc/aicaflow/fx.c', output)
+                for option in ('AICAFLOW_REPORT', 'AICAFLOW_SFX_ONLY'):
+                    self.assertEqual('-D' + option in effects.read_text(), option == flag)
+            archive = root / 'build/dc/engine/dc/libdivide.a.cmd'
+            self.assertIn('adx_sh4.o', archive.read_text())
+            run('dc-disc')
+            self.assertNotIn('adx_sh4.o', archive.read_text())
+            calls = (root / 'calls').read_text()
+            for tool in ('regions.py --defines', 'data.py --texts', 'disc.py', 'qsound.py'):
+                self.assertIn(f'{root / chosen} tools/{tool}', calls)
+
+    def test_driver_tracks_the_current_image_and_its_tracks(self):
+        driver = 'build/dc/SONICADV/MASARU.DRV'
+        extract = ('#!/bin/sh\nmkdir -p "$3/SONICADV" && cp "$(cat "$2")" "$3/$4"\n')
+        pack = ("import sys\nfrom pathlib import Path\n"
+                "Path(sys.argv[3]).write_bytes(Path(sys.argv[1]).read_bytes() + Path(sys.argv[2]).read_bytes())\n")
+        with stood_in({'build/gdi': extract, 'orig/a.gdi': 'a', 'a': 'one', 'b': 'two',
+                       'afx/firmware/aicaflow.drv': 'fw', 'tools/qsound.py': pack}) as root:
+            (root / 'build/gdi').chmod(0o755)
+
+            def build(expected, repacked=True):
+                status, output = make(root, driver, 'AICAFLOW=afx', 'SH_ELF=sh-elf', 'CC=true')
+                self.assertEqual(status, 0, output)
+                self.assertEqual('  qsound ' in output, repacked, output)
+                self.assertEqual((root / driver).read_text(), 'fw' + expected)
+
+            build('one')
+            build('one', False)
+            (root / 'orig/a.gdi').unlink()
+            (root / 'orig/b.gdi').write_text('b')
+            build('two')
+            (root / 'b').write_text('new')
+            build('new')
+            build('new', False)
+
+    def test_aicaflow_assembles_its_adx_decoder_into_the_wrappers_archive_and_changes_nothing_without_it(self):
+        # the decoder's object comes from the checkout AICAFLOW names, and the archive holds it after the wrappers'.
+        # Without AICAFLOW make names neither, and the archive's command is as it was. The link takes the imports
+        # of what only an AICAFLOW build links from the tree's engine/dc/aicaflow/imports.txt
+        kernel = 'aicaflow/driver/sh4/src/adx_sh4.s'
+        with stood_in({kernel: DIVIDE, 'engine/dc/aicaflow/imports.txt': ''}) as root:
+            status, plain = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
+            self.assertEqual(status, 0, plain)
+            status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', 'AICAFLOW=aicaflow')
+            self.assertEqual(status, 0, output)
+        archive = 'sh-elf/bin/sh-elf-ar rcsD build/dc/engine/dc/libdivide.a build/dc/engine/dc/divide.o'
+        self.assertIn(f'{archive}\n', plain)
+        self.assertNotIn('adx_sh4', plain)
+        self.assertIn(f'--little -o build/dc/aicaflow/adx_sh4.o {kernel}\n', output)
+        self.assertIn(f'{archive} build/dc/aicaflow/adx_sh4.o\n', output)
+        # the decoder's C and its caller's alone see AICAFLOW_ADX: no source of this tree is either
+        self.assertNotIn('-DAICAFLOW_ADX', output)
+        self.assertIn('build/dc/sdk/sofdec/adx_dcda.o build/dc/sdk/sofdec/adx_xpnd.o: private GCCFLAGS += '
+                      '-DAICAFLOW_ADX\n',
+                      (ROOT / 'dc.mk').read_text())
+
+    def test_aicaflow_builds_a_later_region_too(self):
+        # a later region's Sofdec rotates its rings by mwSndAdjustBuf, which engine/dc/aicaflow/mw_afx.c has too
+        with stood_in({**LATER_REGION, 'aicaflow/driver/sh4/src/adx_sh4.s': DIVIDE,
+                       'engine/dc/aicaflow/imports.txt': ''}) as root:
+            status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', 'AICAFLOW=aicaflow', 'REGION=xx')
+        self.assertEqual(status, 0, output)
+        self.assertIn('build/dc/aicaflow/adx_sh4.o', output)
+
+    def test_python_changes_no_command_s_record(self):
+        # a record holds python3 whatever PYTHON names, so a build that sets PYTHON builds nothing again
+        with stood_in() as root:
+            records = []
+            for settings in ((), (f'PYTHON={sys.executable}',)):
+                status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf', *settings)
+                self.assertEqual(status, 0, output)
+                records.append({path.relative_to(root): path.read_text() for path in root.rglob('*.cmd')})
+        self.assertTrue(any('python3 tools/' in text for text in records[0].values()))
+        self.assertEqual(records[0], records[1])
+        self.assertIn(f"'{sys.executable}' tools/", output)
+        self.assertNotIn('python3 tools/', output)
+
     def test_compiles_each_c_source_and_assembles_each_src_file(self):
         with stood_in() as root:
             status, output = make(root, 'dc', 'SH_ELF=sh-elf', 'CC=true')
@@ -1095,7 +1247,7 @@ class Gcc(unittest.TestCase):
                 status, output = make(root, '-n', 'dc', 'SH_ELF=sh-elf')
                 self.assertNotEqual(status, 0, output)
                 self.assertIn(f'{entry}: an entry of DC_REPLACED, and not P.src:C or P.c:C, P.src a .src file an image '
-                              "places, P.c one of ASMCODE's and C a C source.  Stop.", output)
+                              "places, P.c one of ASMCODE's or DC_ABSENT's and C a C source.  Stop.", output)
                 # only make dc's goals check it
                 status, output = make(root, '-n', 'check')
                 self.assertEqual(status, 0, output)
@@ -1327,11 +1479,11 @@ class Gcc(unittest.TestCase):
         named = [line for line in (ROOT / 'dc.mk').read_text().splitlines()
                  if 'GCC_LTO' in line and not line.startswith('#')]
         self.assertEqual(named[0], '$(DC_LTO_OBJ): private GCCFLAGS += $(GCC_LTO)')
-        self.assertIn("$(Q)SH_ELF=$(SH_ELF) python3 tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt "
+        self.assertIn("$(Q)SH_ELF=$(SH_ELF) $(python_cmd) tools/ld.py --lto='$(GCC_LTO_LINK)' build/dc/link/spec.txt "
                       'build/dc/link', named[1:])
         for line in named[1:]:
             with self.subTest(line=line):
-                self.assertRegex(line, r"^\t?\$\(Q\)SH_ELF=\$\(SH_ELF\) python3 tools/\w+\.py --lto='\$\(GCC_LTO_LINK\)' "
+                self.assertRegex(line, r"^\t?\$\(Q\)SH_ELF=\$\(SH_ELF\) \$\(python_cmd\) tools/\w+\.py --lto='\$\(GCC_LTO_LINK\)' "
                                        r'[^$]*$')
         named = [line.split()[0] for line in (ROOT / 'config/gcc.mk').read_text().splitlines()
                  if re.search(whole, line) and not line.startswith('#')]

@@ -587,7 +587,10 @@ class Config:
         for name in pinned:
             if self.name == FIRST or name not in inherited:
                 fail(f'{disc}: {name} is not an inherited name')
-        return [(pinned.get(name, address), name) for address, name in names]
+        # Extraction uses the first name at an address. A historical import
+        # can coincide with an unrelated symbol in the live resident image.
+        return ([(address, name) for name, address in pinned.items()] +
+                [(address, name) for address, name in names if name not in pinned])
 
 
 def configs():

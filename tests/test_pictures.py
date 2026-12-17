@@ -43,6 +43,7 @@ class Pictures(unittest.TestCase):
                             '-Iengine/tests/host', '-Isdk/include', '-c', 'engine/dc/owner.c', '-o', root / 'owner.o'],
                            cwd=ROOT, check=True)
             subprocess.run([*cc, root / 'slots.o', root / 'owner.o', '-o', root / 'slots'], check=True)
+            subprocess.run([root / 'slots'], timeout=10, check=True)
             subprocess.run([root / 'slots', root / 'capture', root / 'start', root / 'end', root / 'gates', root / 'queued'],
                            timeout=10, check=True)
             cls.gates = (root / 'gates').read_bytes()
@@ -100,7 +101,7 @@ class Pictures(unittest.TestCase):
 
     def test_a_request_before_restart_can_reach_the_display_after_it(self):
         generation, counts = pictures.totals(self.start)
-        self.assertEqual(generation, 1)
+        self.assertEqual(generation, 3)
         self.assertEqual((counts['step'], counts['request'], counts['select']), (1, 0, 1))
         events = pictures.decode(self.start)[3]
         self.assertEqual((events[2].name, events[2].serial), ('select', 33))
@@ -109,30 +110,30 @@ class Pictures(unittest.TestCase):
     def test_deltas_exclude_the_previous_holds_and_keep_the_peak_separate(self):
         status, out, err = run('pictures', '--since', 'a', 'b', files={'a': self.start, 'b': self.end})
         self.assertEqual((status, err), (0, ''))
-        self.assertIn('recording 1  changes since earlier dump', out)
+        self.assertIn('recording 3  changes since earlier dump', out)
         self.assertIn('steps 3  extra 1  requests 2  flips 2  first of pair 1', out)
         self.assertIn('eligible frames 1  pairs 1  late pairs 1  ineligible 0', out)
-        self.assertIn('display checks 4  completed selections 0  overflows 1  unfinished 2', out)
-        self.assertIn('holds 1  in 60 fps mode 1', out)
+        self.assertIn('display checks 4  completed selections 0  overflows 1  unfinished 1', out)
+        self.assertIn('holds 2  in 60 fps mode 2', out)
         self.assertIn('longest hold run in the whole recording 4', out)
         self.assertNotIn('recent history', out)
         history = list(pictures.report(self.end))
-        self.assertIn('picture 35  slot 2  unfinished', history[-2])
-        self.assertIn('1 selection from 9 display checks, 1 overflow, 2 unfinished, 5 holds', history[-1])
+        self.assertIn('picture 35  slot 2  unfinished', '\n'.join(history))
+        self.assertIn('1 selection from 9 display checks, 1 overflow, 1 unfinished, 6 holds', history[-1])
 
     def test_a_render_end_after_a_timeout_cannot_complete_the_picture(self):
         events = pictures.decode(self.end)[3]
         last = events[-1].serial
         decisions = [(e.name, e.detail) for e in events if e.serial == last and e.name in ('select', 'finish')]
-        self.assertEqual(decisions, [('select', 2), ('select', 2)])
+        self.assertEqual(decisions, [('select', 2)])
 
     def test_only_one_selection_per_end_and_no_credit_for_the_next_render(self):
         events = pictures.decode(self.queued)[3]
         first, second, third = [e.serial for e in events if e.name == 'start']
         self.assertEqual([e.serial for e in events if e.name == 'finish'], [first, second, third])
         self.assertEqual([(e.serial, e.detail) for e in events if e.name == 'select'],
-                         [(first, 0), (first, 2), (second, 0), (third, 0)])
-        self.assertIn('completed selections 3  overflows 0  unfinished 1', list(pictures.summary(self.queued))[5])
+                         [(first, 0), (second, 0), (third, 0)])
+        self.assertIn('completed selections 3  overflows 0  unfinished 0', list(pictures.summary(self.queued))[5])
 
     def test_endpoints_must_be_ordered_and_in_the_same_recording(self):
         with self.assertRaisesRegex(SystemExit, 'restart'):
@@ -163,7 +164,7 @@ class Pictures(unittest.TestCase):
                 struct.pack_into('<I', data, offset, struct.unpack_from('<I', data, offset)[0] + 1)
                 lines = list(pictures.report(data))
                 self.assertIn(f'route totals unavailable, {writer} update in progress', lines[0])
-                self.assertIn('picture 35  slot 2  unfinished', lines[-2])
+                self.assertIn('picture 35  slot 2  unfinished', '\n'.join(lines))
                 status, out, err = run('pictures', '--since', 'a', 'b', files={'a': self.start, 'b': bytes(data)})
                 self.assertEqual((status, out), (1, ''))
                 self.assertIn(f'{writer} update in progress', err)

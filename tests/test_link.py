@@ -95,6 +95,15 @@ class Names(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, f'{disc}: {name} is not an inherited name'):
                     link.symbols(config)
 
+    def test_disc_import_wins_either_order_of_a_resident_alias(self):
+        resident = 'config/jp/1st_read/symbols.txt'
+        alias = '0x8c010180  independent\n'
+        for rows in (alias + MODULE[resident], MODULE[resident] + alias):
+            with tree({**MODULE, resident: rows, 'config/jp/mod/disc.txt': '0x8c010180  main\n'}):
+                self.assertEqual(data.Config('mod').names[0x8c010180], 'main')
+                self.assertIn((0x8c010180, 'main'), link.symbols(Config('mod')))
+                self.assertIn((0x8c0101a0, 'main'), Config('mod').symbols())
+
     def test_adds_the_new_names_of_a_syms_file(self):
         with tree(dict(MODULE, **{'x.syms': '0x0c900050  dat_0c900050\n0x0c900000  a_init\n'})):
             names = link.symbols(Config('mod'), Path('x.syms'))

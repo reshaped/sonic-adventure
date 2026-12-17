@@ -227,6 +227,7 @@ volatile struct picture_history owner_pictures
 static KMDWORD simulation, requested;
 static volatile KMDWORD pictures[SLOTS];
 static KMDWORD selected, blank_status;
+static volatile int paused;
 static KMDWORD finished[SLOTS];
 
 /* The totals outlive both rings. Increment the event count before
@@ -297,7 +298,7 @@ static void note(volatile struct picture_record *records,
     KMDWORD index = *count;
     volatile struct picture_record *record = &records[index & mask];
 
-    if (owner_pictures.control & (FROZEN | RESTART)) {
+    if (paused || (owner_pictures.control & (FROZEN | RESTART))) {
         return;
     }
     record->sequence = index;
@@ -342,19 +343,23 @@ void owner_note_step(KMDWORD step)
     /* Only the foreground resets the recording. RESTART keeps the
      * handler from publishing until the last store. Keep the picture
      * numbers since older slots can still reach the display. */
-    if (step == 0 && (owner_pictures.control & RESTART)) {
+    if (step == 0 && ((owner_pictures.control & RESTART) ||
+                      (paused && !(owner_pictures.control & FROZEN)))) {
+        owner_pictures.control |= RESTART;
         owner_pictures.main_count = owner_pictures.irq_count = 0;
         owner_pictures.totals = (struct picture_totals){0};
         owner_pictures.generation++;
+        paused = 0;
         owner_pictures.control &= STOP_ON_REFUSAL | STOP_ON_HOLD;
     }
     NOTE_MAIN(STEP, ++simulation, step);
 }
 
-/* A resumed recording starts a new run of holds. Stop both writers
- * before clearing the running length from the foreground. */
+/* Keep both writers stopped until step zero can reset both histories,
+ * even if the debugger clears FROZEN between interrupts. */
 static void freeze_pictures(void)
 {
+    paused = 1;
     owner_pictures.control = FROZEN;
     owner_pictures.totals.streak = 0;
 }
@@ -362,8 +367,9 @@ static void freeze_pictures(void)
 void owner_note_result(KMDWORD result, int refused)
 {
     NOTE_MAIN(RESULT, requested, result);
-    if (refused && (owner_pictures.control & (RESTART | STOP_ON_REFUSAL)) ==
-                       STOP_ON_REFUSAL) {
+    if (refused && !paused &&
+        (owner_pictures.control & (RESTART | STOP_ON_REFUSAL)) ==
+            STOP_ON_REFUSAL) {
         freeze_pictures();
     }
 }
@@ -692,7 +698,7 @@ static void show_rendered(void)
     }
 #ifdef OWNER_PICTURES
     note_hold(sixty ? FAST : 0);
-    if (sixty &&
+    if (sixty && !paused &&
         (owner_pictures.control & (RESTART | STOP_ON_HOLD)) == STOP_ON_HOLD) {
         freeze_pictures();
     }
@@ -1061,19 +1067,22 @@ static KMINT32 handle_interrupt(void)
     int overflowed = DEVICE.slot_state[DEVICE.write_slot] == SLOT_OVERFLOW;
     KMDWORD list;
     int i;
-#ifdef OWNER_PICTURES
-    /* A blank can stop the pending render, show it and start another
-     * before the handler takes the end. Remember which picture was
-     * rendering when the interrupt arrived. */
+    /* A blank can retire this slot and start a different one. Only the
+     * foreground can submit another picture to the same slot. Drain the
+     * old end before the blank can kick off a fresh render. */
     KMDWORD slot = DEVICE.render_slot;
-    KMDWORD ending = 0;
+    int ending = (status & INT_RENDER_END_TSP) && slot < SLOTS &&
+                 DEVICE.slot_state[slot] == SLOT_RENDERING;
 
-    if ((status & INT_RENDER_END_TSP) && slot < SLOTS &&
-        DEVICE.slot_state[slot] == SLOT_RENDERING) {
-        ending = pictures[slot];
+    /* Keep Kamui's register order at 30 fps for a normal completion.
+     * A stale end or a timeout can let the blank reuse the renderer. */
+    int drain =
+        (status & INT_RENDER_END_TSP) && vblank &&
+        (!ending || STATS.render_wait >= (KMDWORD)DEVICE.render_timeout);
+
+    if (drain) {
+        INT_STATUS = INT_RENDER_END;
     }
-#endif
-
     if (vblank) {
 #ifdef OWNER_PICTURES
         blank_status = status;
@@ -1085,20 +1094,19 @@ static KMINT32 handle_interrupt(void)
         INT_STATUS = INT_HBLANK_IN;
         DEVICE.callback_pending |= RUN(HSYNC_CALLBACK);
     }
-    if (status & INT_RENDER_END_TSP) {
+    if ((status & INT_RENDER_END_TSP) && !drain) {
         INT_STATUS = INT_RENDER_END;
+    }
+    if (ending && slot == (KMDWORD)DEVICE.render_slot &&
+        DEVICE.slot_state[slot] == SLOT_RENDERING) {
         DEVICE.render_busy = 0;
         STATS.render_wait = 0;
         STATS.render_time = STATS.render_start - TCNT0;
 #ifdef OWNER_PICTURES
-        if (ending && slot == (KMDWORD)DEVICE.render_slot &&
-            DEVICE.slot_state[slot] == SLOT_RENDERING &&
-            pictures[slot] == ending) {
-            finished[slot] = ending;
-            NOTE_IRQ(SLOT_MARK(FINISHED, slot), ending, STATS.render_time);
-        }
+        finished[slot] = pictures[slot];
+        NOTE_IRQ(SLOT_MARK(FINISHED, slot), pictures[slot], STATS.render_time);
 #endif
-        DEVICE.slot_state[DEVICE.render_slot] = SLOT_RENDERED;
+        DEVICE.slot_state[slot] = SLOT_RENDERED;
         DEVICE.callback_pending |= RUN(END_RENDER_CALLBACK);
     }
     if (status & INT_DMA2_END) {

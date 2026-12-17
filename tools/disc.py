@@ -1,11 +1,15 @@
 """Build a disc from the original's .gdi and its tracks, with the files make
 dc's link wrote in their originals' places, and check it.
 
-    python3 tools/disc.py GDI MANIFEST DIR
+    python3 tools/disc.py [--file PATH FILE]... GDI MANIFEST DIR
 
 GDI is the original's .gdi, its tracks beside it, MANIFEST the manifest
 tools/publish.py writes once the checks it names pass, and DIR the
-directory the disc is written to.
+directory the disc is written to. Each --file gives a file of the disc
+that is no image's, by its PATH there, the bytes of FILE: dc.mk gives the
+sound driver AICAflow's firmware so. Such a file is replaced, placed and
+checked as an image's is, by the hash disc.py takes of FILE as it starts,
+and a PATH that is an image's file, or that two --file name, fails.
 
 Each image's file takes its original's place on the disc: its .PRS file,
 which publish compressed from its image, or its .BIN, as the original is
@@ -54,6 +58,9 @@ group that finds one.
 - a file the memory contract gives a size by hand, as SHA256SUMS holds no
   line for it, that the original disc doesn't hold under SONICADV/ at that
   size;
+
+- a replacement message, cast archive, bank or driver whose whole sectors
+  exceed its loader's room;
 
 - a file to replace that the original disc doesn't hold;
 - a boot file that grows;
@@ -217,7 +224,8 @@ def plan(mapped, sizes):
     its old extent then joins the free runs. The free runs start as those
     the map calls unreferenced, and each is joined to the runs it meets. The
     boot file keeps its last sector and starts later where it needs fewer
-    sectors. If path order fails, retry in descending order of sectors
+    sectors. After each pass that frees space, try the remaining files
+    again in order. If path order stalls, retry in descending order of sectors
     needed, breaking ties by path. Europe has one run long enough for
     MOVIE.BIN. A small event can take part of it first.
 
@@ -244,18 +252,24 @@ def plan(mapped, sizes):
 
     def fit(order):
         free = joined([region.start, region.count] for region in mapped if region.kind == FREE)
-        moved, missing = {}, []
-        for path in order:
-            old, need = on_disc[path], growing[path]
-            run = next((run for run in free if run[1] >= need), None)
-            if run is None:
-                missing.append(f'{path}: needs {need} sectors, {need - old.count} more than it holds, and no run of '
-                               "the disc's free sectors holds them")
-                continue
-            moved[path] = run[0]
-            run[0] += need
-            run[1] -= need
-            free = joined(free + [[old.start, old.count]])
+        moved = {}
+        while order:
+            deferred = []
+            for path in order:
+                old, need = on_disc[path], growing[path]
+                run = next((run for run in free if run[1] >= need), None)
+                if run is None:
+                    deferred.append(path)
+                    continue
+                moved[path] = run[0]
+                run[0] += need
+                run[1] -= need
+                free = joined(free + [[old.start, old.count]])
+            if len(deferred) == len(order):
+                break
+            order = deferred
+        missing = [f'{path}: needs {growing[path]} sectors, {growing[path] - on_disc[path].count} more than it '
+                   "holds, and no run of the disc's free sectors holds them" for path in order]
         return moved, missing
 
     moved, missing = fit(growing)
@@ -325,6 +339,30 @@ def check_sized_files(on_disc):
     return problems
 
 
+def check_payloads(sizes, terms):
+    """Check the installed bytes against each loader's sector-rounded read."""
+    def room(area):
+        owner = terms.areas[area]
+        return owner.end - owner.start
+
+    capacity = {f'{DISC_DIR}/MASARU.DRV': room('work')}
+    capacity.update({f'{DISC_DIR}/{name}': room('cast room') for name in memory.CAST})
+    for pair in memory.BANKS.values():
+        largest = aligned(max(size for _, size in pair), terms.sector)
+        capacity.update({f'{DISC_DIR}/{name}': largest for name, _ in pair})
+    for name, size in memory.message_files().values():
+        prefix = f'{DISC_DIR}/{name.split("_MES_")[0]}_MES_'
+        for path in sizes:
+            if path.startswith(prefix) and path.endswith('.BIN'):
+                capacity[path] = aligned(size, terms.sector)
+    problems = []
+    for path, size in sizes.items():
+        read = aligned(size, terms.sector)
+        if path in capacity and read > capacity[path]:
+            problems.append(f'{path}: takes {read} bytes in whole sectors, and its loader has {capacity[path]}')
+    return problems
+
+
 def gdi(*argv):
     """What build/gdi run with argv prints, on stdout and stderr together,
     each byte that isn't UTF-8 replaced. A build/gdi that can't run fails,
@@ -349,13 +387,26 @@ def rebuild(original, partial, edits, count):
     if hard != resource.RLIM_INFINITY:
         wanted = min(wanted, hard)
     raise_limit = soft != resource.RLIM_INFINITY and soft < wanted
+
+    def change(stage, requested, current, interrupted=False):
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (requested, hard))
+        except (OSError, ValueError) as error:
+            problem = (f'gdi rebuild: cannot {stage} open file limit to {requested} '
+                       f'(soft {current}, hard {hard}): {error}')
+            if not interrupted:
+                fail(problem)
+            print(problem, file=sys.stderr)
+
     if raise_limit:
-        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+        change('raise', wanted, soft)
+    rebuilt = False
     try:
         gdi('rebuild', original, partial, *edits)
+        rebuilt = True
     finally:
         if raise_limit:
-            resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))
+            change('restore', soft, wanted, interrupted=not rebuilt)
 
 
 def removed(path):
@@ -439,10 +490,33 @@ def check_original_boot(original):
         fail(*problems)
 
 
-def build(original, manifest, out):
+def driver_variant():
+    """Identify the backend alongside the digest of the packed firmware and table."""
+    checkout = os.environ.get('AICAFLOW')
+    if not checkout:
+        return 'custom'
+    revision = 'unknown'
+    # A source archive may have no .git of its own. Never record the
+    # enclosing game's HEAD as the revision of a nested checkout.
+    if (Path(checkout) / '.git').exists() and shutil.which('git'):
+        def git(*args):
+            return run_child(['git', '-C', checkout, *args], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True)
+        head = git('rev-parse', '--verify', 'HEAD')
+        if not head.returncode:
+            revision = head.stdout.strip()
+            if git('diff', '--quiet', 'HEAD').returncode:
+                revision += '-dirty'
+    report = int(os.environ.get('AICAFLOW_REPORT', '') not in ('', '0'))
+    effects = int(os.environ.get('AICAFLOW_SFX_ONLY', '') not in ('', '0'))
+    return f'aicaflow {revision} report={report} sfx_only={effects}'
+
+
+def build(original, manifest, out, others=()):
     """Build the disc at out, from the original's .gdi, original, and the files
     the manifest at manifest names, and check it, as the module docstring
-    gives. The disc is built at out.partial, which takes out's name once
+    gives. others gives each --file, as (disc path, source's path). The disc
+    is built at out.partial, which takes out's name once
     every check passes. out and out.partial must not exist, and a failure or
     an interrupt removes out.partial, check and all, as removed() does.
     Where removed() fails then, build() writes its problem to stderr, and
@@ -458,8 +532,17 @@ def build(original, manifest, out):
     found = read(listed, manifest, known)
     sources = replacements(found.images)
     problems, usage = limits(found.images, terms)
+    hashes, given = dict(found.hashes), {}
+    for path, source in others:
+        if path in sources:
+            problems.append(f"{path}: an image's file, which --file can't give")
+        elif path in given:
+            problems.append(f'{path}: two --file name it')
+        else:
+            given[path], hashes[str(source)] = source, digest(source)
     if problems:
         fail(*problems)
+    sources = dict(sorted({**sources, **given}.items()))
     mapped = regions(gdi('map', original), original)
     on_disc = file_runs(mapped)
     problems = check_sized_files(on_disc)
@@ -467,21 +550,32 @@ def build(original, manifest, out):
         fail(*problems)
     check_original_boot(original)
     sizes = {path: len(content(source)) for path, source in sources.items()}
+    installed = {path: run.size for path, run in on_disc.items()}
+    installed.update(sizes)
+    problems = check_payloads(installed, terms)
+    if problems:
+        fail(*problems)
     placed = plan(mapped, sizes)
     edits = [field for path, source in sources.items() for field in ('--replace', path, source)]
     edits += [field for path, start in placed.items() for field in ('--place', path, start)]
     try:
         rebuild(original, partial, edits, len(sources))
         disc = partial / Path(original).name
-        problems = check_rebuilt(disc, partial / 'check', on_disc, sources, placed, found.hashes)
+        problems = check_rebuilt(disc, partial / 'check', on_disc, sources, placed, hashes)
         if problems:
             fail(*problems)
         lines = [f"# the disc tools/disc.py builds from {manifest}: the manifest's hash, then each file it replaced, "
                  'its bytes, sectors and first sector, and what holds it against its limit',
                  f'manifest  {hashlib.sha256(listed).hexdigest()}  {manifest}']
         for path, source in sources.items():
+            if path in given:
+                held = f"--file sha256 {hashes[str(source)]}, original {on_disc[path].size} bytes"
+                if path == f'{DISC_DIR}/MASARU.DRV':
+                    held += f', audio {driver_variant()}'
+            else:
+                held = usage[str(source.relative_to(OUT))]
             lines.append(f'file  {path}  {sizes[path]}  {sectors(sizes[path])}  '
-                         f'{placed.get(path, on_disc[path].start)}  {usage[str(source.relative_to(OUT))]}')
+                         f'{placed.get(path, on_disc[path].start)}  {held}')
         save(partial / 'disc.txt', ''.join(f'{line}\n' for line in lines).encode())
         try:
             os.replace(partial, out)
@@ -500,8 +594,10 @@ def main(argv):
     parser.add_argument('original', metavar='GDI', type=Path, help="the original disc's .gdi, its tracks beside it")
     parser.add_argument('manifest', metavar='MANIFEST', type=Path, help="make dc's manifest")
     parser.add_argument('out', metavar='DIR', type=Path, help='where to write the disc')
+    parser.add_argument('--file', metavar=('PATH', 'FILE'), nargs=2, action='append', default=[],
+                        help="a file of the disc that is no image's, and the file whose bytes it takes")
     args = parser.parse_args(argv)
-    build(args.original, args.manifest, args.out)
+    build(args.original, args.manifest, args.out, [(path, Path(source)) for path, source in args.file])
 
 
 if __name__ == '__main__':

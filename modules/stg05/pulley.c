@@ -286,8 +286,17 @@ static void pulley_ride(struct task *task)
      * it falls short of the source's row, which the link refuses; without it,
      * count unmeasured */
     next = (first = (int)(first - 1) < 0 ? 0 : first) + 1;
+#ifdef NONMATCHING
+    if (next >= VARS(work)->path->count ||
+        !path_get_distance(VARS(work)->path, first, &from_distance) ||
+        !path_get_distance(VARS(work)->path, next, &to_distance) ||
+        to_distance <= from_distance) {
+        return;
+    }
+#else
     path_get_distance(VARS(work)->path, first, &from_distance);
     path_get_distance(VARS(work)->path, next, &to_distance);
+#endif
     sample.distance = from_distance;
     if (path_sample(VARS(work)->path, &sample)) {
         from.x = sample.pos.x;
@@ -296,6 +305,11 @@ static void pulley_ride(struct task *task)
         from_ang.x = sample.smooth_x;
         from_ang.z = sample.smooth_z;
     }
+#ifdef NONMATCHING
+    else {
+        return;
+    }
+#endif
     sample.distance = to_distance;
     if (path_sample(VARS(work)->path, &sample)) {
         to.x = sample.pos.x;
@@ -304,6 +318,11 @@ static void pulley_ride(struct task *task)
         to_ang.x = sample.smooth_x;
         to_ang.z = sample.smooth_z;
     }
+#ifdef NONMATCHING
+    else {
+        return;
+    }
+#endif
     sample.distance = VARS(work)->distance - PULLEY_SPEED;
     if (sample.distance < 0.0F) {
         sample.distance = 0.0F;
@@ -321,10 +340,20 @@ static void pulley_ride(struct task *task)
         work->ang.y = (Angle)(atan2f(ahead.x, ahead.z) * ANGLE_PER_RADIAN);
         njPopMatrix(1);
     }
+#ifdef NONMATCHING
+    else {
+        return;
+    }
+#endif
     along = (distance = njDistanceP2P)(&from, &pos);
     /* this call's result, the distance from to to pos, goes unread */
     distance(&to, &pos);
     span = distance(&from, &to);
+#ifdef NONMATCHING
+    if (span <= 0.0F) {
+        return;
+    }
+#endif
     sag = span * PULLEY_SAG;
     SAG(work) = sag;
     drop = sag * njSin((Angle)(along * 180.0F / span * ANGLE_PER_DEGREE));
@@ -411,8 +440,17 @@ static void pulley_draw_span(struct task *task, Uint32 index, Uint8 parked)
      * at 0x0c9089ca; without it, count unmeasured */
     first = (int)(first - 1) < 0 ? 0 : first;
     next = first + 1;
+#ifdef NONMATCHING
+    if (next >= VARS(work)->path->count ||
+        !path_get_distance(VARS(work)->path, first, &from_distance) ||
+        !path_get_distance(VARS(work)->path, next, &to_distance) ||
+        to_distance <= from_distance) {
+        return;
+    }
+#else
     path_get_distance(VARS(work)->path, first, &from_distance);
     path_get_distance(VARS(work)->path, next, &to_distance);
+#endif
     /* @hack redundant: pulley_origin copied to origin, which is never read;
      * without it, the function is 18 bytes shorter and 192 of 254 words
      * differ */
@@ -424,12 +462,22 @@ static void pulley_draw_span(struct task *task, Uint32 index, Uint8 parked)
         from.y = sample.pos.y;
         from.z = sample.pos.z;
     }
+#ifdef NONMATCHING
+    else {
+        return;
+    }
+#endif
     sample.distance = to_distance;
     if (path_sample(VARS(work)->path, &sample)) {
         to.x = sample.pos.x;
         to.y = sample.pos.y;
         to.z = sample.pos.z;
     }
+#ifdef NONMATCHING
+    else {
+        return;
+    }
+#endif
     if (parked == 1) {
         njSetTexture(&obj_mountain_texlist);
         njPushMatrix(NULL);

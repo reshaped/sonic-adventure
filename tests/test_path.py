@@ -4,9 +4,7 @@ import shlex
 import struct
 import subprocess
 import sys
-import tempfile
 import unittest
-from pathlib import Path
 
 import sh4
 import test_ld
@@ -20,14 +18,19 @@ def word(x):
 
 class Paths(unittest.TestCase):
     def test_native_search_and_sample(self):
-        with tempfile.TemporaryDirectory() as directory:
-            program = Path(directory) / 'paths'
+        files = {f'path/steps/path_draw_{name}.inc': '' for name in ('lines', 'colors')}
+        files.update({f'player/player/{name}.inc': '' for name in ('idle_voices', 'idle_voice_lists')})
+        with tree(files) as directory:
+            program = directory / 'paths'
             cc = shlex.split(os.environ.get('CC', 'cc'))
-            subprocess.run([*cc, '-std=gnu17', '-O2', '-DNONMATCHING', *REGION_CPP, '-UNDEBUG', '-Isrc',
-                            '-idirafter', 'sdk/include', '-ffunction-sections', '-fdata-sections',
-                            '-Wl,-dead_strip' if sys.platform == 'darwin' else '-Wl,--gc-sections',
-                            'tests/path/nearest.c', 'src/path/path.c', 'sdk/ninja/njDistanceP2P.c',
-                            '-lm', '-o', program], cwd=ROOT, check=True)
+            flags = [*cc, '-std=gnu17', '-O2', '-DNONMATCHING', *REGION_CPP, '-UNDEBUG',
+                     '-Isrc', '-Imodules', '-I' + str(directory), '-idirafter', 'sdk/include',
+                     '-ffunction-sections', '-fdata-sections',
+                     '-Wl,-dead_strip' if sys.platform == 'darwin' else '-Wl,--gc-sections']
+            build = subprocess.run([*flags, 'tests/path/nearest.c', 'src/path/path.c', 'src/path/steps.c',
+                                    'modules/stg06/path.c', 'src/player/player.c', '-lm', '-o', program],
+                                   cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertEqual(build.returncode, 0, build.stdout[-2000:])
             subprocess.run([program], check=True)
 
     def test_sh4_search(self):
@@ -40,6 +43,8 @@ class Paths(unittest.TestCase):
                             '-ffunction-sections', '-fdata-sections', '-nostdlib', '-Wl,--gc-sections,-e,_path_find_nearest',
                             '-o', str(path), 'src/path/path.c', root=ROOT)
                 image = sh4.Image.linked(test_ld.TOOLCHAIN / 'bin/sh-elf-objdump', path)
+                # An empty path must leave both outputs untouched, even with -ffast-math.
+                self.search(image, [], (0, 0, 0), float('inf'), (-1, -1, -1), -1)
                 # At 2^-12 the first square is one float above 1. Its root still rounds to 1.
                 for d in (0, 2 ** -12, 2 ** -11):
                     first = d < 2 ** -11
@@ -57,6 +62,8 @@ class Paths(unittest.TestCase):
         for i, point in enumerate(points):
             run.put(base + 20 * i, [0, *map(word, point)])
         run.put(pos, map(word, query))
+        run.put(result, [word(-1)] * 3)
+        run.put(travel, [word(-1)])
         run.call(image.symbols['path_find_nearest'], path, pos, result, travel)
         self.assertEqual(run.banks[0][0], word(distance))
         self.assertEqual([run.load(result + 4 * i, 4) for i in range(3)], list(map(word, nearest)))

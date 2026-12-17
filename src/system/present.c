@@ -2980,21 +2980,6 @@ static struct found *found_take(void *block, Uint32 bytes, Uint32 pairs)
     return found;
 }
 
-/* Most blocks are now a texture ID or a UV pointer. An aligned word
- * needs one load and one store. A step can still name any byte range. */
-static inline __attribute__((always_inline)) void
-found_copy(void *to, const void *from, Uint32 bytes)
-{
-#ifdef DREAMCAST
-    if (bytes == sizeof(Uint32) && !(((uintptr_t)to | (uintptr_t)from) & 3)) {
-        __builtin_memcpy(__builtin_assume_aligned(to, 4),
-                         __builtin_assume_aligned(from, 4), sizeof(Uint32));
-        return;
-    }
-#endif
-    memcpy(to, from, bytes);
-}
-
 LINKED_LAST(present_found)
 void present_found(void *block, Uint32 bytes)
 {
@@ -3008,7 +2993,7 @@ void present_found(void *block, Uint32 bytes)
     run = timer_stop();
     found = found_take(block, bytes, 0);
     if (found != NULL) {
-        found_copy(FOUND_BYTES(found, FALSE), block, bytes);
+        memcpy(FOUND_BYTES(found, FALSE), block, bytes);
     }
     TSTR = run;
 }
@@ -3028,7 +3013,7 @@ void present_found_uv(NJS_MESHSET *mesh, Uint32 pairs)
     if (found != NULL) {
         copy = (NJS_COLOR *)(FOUND_BYTES(found, TRUE) + sizeof(copy));
         memcpy(copy, mesh->vertuv, pairs * sizeof(*copy));
-        found_copy(FOUND_BYTES(found, FALSE), &copy, sizeof(copy));
+        memcpy(FOUND_BYTES(found, FALSE), &copy, sizeof(copy));
     }
     TSTR = run;
 }
@@ -3050,13 +3035,13 @@ static void founds_put(int found)
     if (found) {
         for (each = founds; each != NULL; each = each->next) {
             if (each->block != NULL) {
-                found_copy(FOUND_BYTES(each, TRUE), each->block, each->bytes);
+                memcpy(FOUND_BYTES(each, TRUE), each->block, each->bytes);
             }
         }
     }
     for (each = founds; each != NULL; each = each->next) {
         if (each->block != NULL) {
-            found_copy(each->block, FOUND_BYTES(each, !found), each->bytes);
+            memcpy(each->block, FOUND_BYTES(each, !found), each->bytes);
         }
     }
 }

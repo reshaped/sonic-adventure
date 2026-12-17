@@ -171,7 +171,7 @@ static void draw_framed_tracked(NJS_MODEL *model, Uint32 how)
 /* draw_model's and draw_model_nested's draw, as how says */
 ALWAYS_INLINE void draw_framed(NJS_MODEL *model, Uint32 how)
 {
-    if (!FRAME_DRAWS() || event_skipping) {
+    if (!FRAME_DRAWS_MODELS()) {
         return;
     }
 #ifdef DREAMCAST

@@ -346,10 +346,14 @@ void kmiFatalErrorEntry(KMDWORD code)
     fail("the owner stops on fatal error %u", code);
 }
 
+static int completions;
+
 void kmiExCallBackFunc(PKMCALLBACKFUNC function, void *argument)
 {
     (void)function;
-    (void)argument;
+    if (argument == &completions) {
+        completions++;
+    }
 }
 
 /* a render starts. the renderer takes the lists at PARAM_BASE and the plane's
@@ -601,6 +605,8 @@ static void set_up(const char *name, int sixty)
     for (list = 0; list < LISTS; list++) {
         d->list_limit[list] = LIST_WORDS * 4 - 64;
     }
+    completions = 0;
+    d->callback[END_RENDER_CALLBACK].argument = &completions;
     d->callback[WAIT_VSYNC_CALLBACK].function = wait_callback;
     for (i = 0; i < SLOTS; i++) {
         d->slot_state[i] = SLOT_FREE;
@@ -736,6 +742,38 @@ static void end_at_timeout(void)
         fail("the queued render missed its own blank");
     }
     event('r');
+    event('v');
+    expect("0 1");
+}
+
+static void late_end(int fast)
+{
+    set_up("late end after timeout", fast);
+    DEVICE.render_timeout = fast ? 8 : 0;
+    flip(0, "lv");
+    if (fast) {
+        for (int i = 0; i < 9; ++i) {
+            event('v');
+        }
+    }
+    kmiIntStatisticData.render_time = 123;
+    flip(0, "l(vr)");
+    if (!rendering || !DEVICE.render_busy || DEVICE.render_slot != 1 ||
+        DEVICE.slot_state[1] != SLOT_RENDERING || completions ||
+        kmiIntStatisticData.render_time != 123) {
+        fail("the retired render ended its replacement");
+    }
+    DEVICE.render_timeout = 8;
+    event('v');
+    if (DEVICE.slot_state[1] != SLOT_RENDERING || completions) {
+        fail("the replacement was shown before it ended");
+    }
+    event('r');
+    event('r');
+    if (completions != 1 || DEVICE.render_busy ||
+        DEVICE.slot_state[1] != SLOT_RENDERED) {
+        fail("the replacement must finish once");
+    }
     event('v');
     expect("0 1");
 }
@@ -1041,11 +1079,25 @@ static int capture(const char *path)
     }
     owner_pictures.control = STOP_ON_HOLD;
     event('v');
+    owner_note_step(0);
+    event('v');
+    if (owner_pictures.generation != 1 || owner_pictures.totals.longest != 1) {
+        fail("a hold crossed the refusal");
+    }
     if (owner_pictures.control != FROZEN) {
         fail("an empty display check left the recorder running");
     }
     if (owner_pictures.totals.streak != 0) {
         fail("the next hold would count across a stop");
+    }
+    event('v');
+    owner_pictures.control = 0;
+    event('v');
+    owner_note_step(0);
+    event('v');
+    if (owner_pictures.generation != 2 || owner_pictures.irq_count != 2 ||
+        owner_pictures.totals.longest != 1) {
+        fail("resuming crossed a frozen interval");
     }
     return failures != 0;
 }
@@ -1115,7 +1167,7 @@ static int gates(const char *path)
     return save_capture(path) || failures != 0;
 }
 
-/* A repeated end after selection can offer the same picture again.
+/* A repeated end after selection must not offer the same picture again.
  * A genuine end on the timeout blank still belongs to its picture.
  * The next render must wait for its own start and end. */
 static int queued(const char *path)
@@ -1162,6 +1214,8 @@ int main(int argc, char **argv)
     one_a_frame("one picture a frame at 60 fps", 1);
     two_finished();
     end_at_timeout();
+    late_end(0);
+    late_end(1);
     late_second();
     reset();
     overflow();

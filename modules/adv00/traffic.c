@@ -196,7 +196,11 @@ enum light { LIGHT_FIRST, LIGHT_SECOND, LIGHT_CLEAR_FIRST, LIGHT_CLEAR_SECOND };
 static void traffic_init(struct task *task);
 static void traffic_step(struct task *task);
 static void traffic_destroy(struct task *task);
+#ifdef NONMATCHING
+static Bool traffic_create_cars(struct task *task);
+#else
 static void traffic_create_cars(struct task *task);
+#endif
 static void car_init(struct task *task);
 static void car_draw(struct task *task);
 static void car_step(struct task *task);
@@ -313,7 +317,17 @@ static void traffic_init(struct task *task)
     struct task_work *work = task->work;
 
     if (!placement_editing(task)) {
+#ifdef NONMATCHING
+        if (!traffic_create_cars(task)) {
+            task_destroy_children(task);
+            TRAFFIC(work)->car = NULL;
+            event_flags[FLAG_TRAFFIC] = FALSE;
+            task_kill(task);
+            return;
+        }
+#else
         traffic_create_cars(task);
+#endif
     }
     TRAFFIC(work)->act = stage_get_stage_act();
     TRAFFIC_ROAD(work) = traffic_groups[work->mode].road;
@@ -335,6 +349,9 @@ static void traffic_step(struct task *task)
     struct task_work *work = task->work;
     int count;
     struct task *car;
+#ifdef NONMATCHING
+    Float x, y, z, distance;
+#else
     char *car_pos;
     char *camera_pos;
     Float x;
@@ -344,6 +361,7 @@ static void traffic_step(struct task *task)
     Float camera_x;
     Float camera_y;
     Float camera_z;
+#endif
 
     if (stage_get_stage_act() != TRAFFIC(work)->act) {
         task_kill(task);
@@ -385,9 +403,19 @@ static void traffic_step(struct task *task)
     }
     count = traffic_groups[work->mode].count;
     car = TRAFFIC(work)->car;
+#ifdef NONMATCHING
+    if (!car) {
+        return;
+    }
+#endif
     /* @hack type: the car's and the camera's pos read a Float at a time
      * through byte cursors, each stepped as a Uint32; stepped with +=, 4 of
      * 177 words differ, and read through the members, 55 */
+#ifdef NONMATCHING
+    x = car->work->pos.x - camera_work->pos.x;
+    y = car->work->pos.y - camera_work->pos.y;
+    z = car->work->pos.z - camera_work->pos.z;
+#else
     car_pos = (char *)&car->work->pos;
     camera_pos = (char *)&camera_work->pos;
     camera_x = *(Float *)camera_pos;
@@ -403,6 +431,7 @@ static void traffic_step(struct task *task)
     y -= camera_y;
     z = *(Float *)car_pos;
     z -= camera_z;
+#endif
     distance = (x * x) + (y * y) + (z * z);
     if (distance < EARSHOT * EARSHOT) {
         work->flags |= TRAFFIC_NEAR;
@@ -438,6 +467,10 @@ static void traffic_destroy(struct task *task)
 
     if (!placement_editing(self)) {
         task_destroy_children(self);
+#ifdef NONMATCHING
+        TRAFFIC(self->work)->car = NULL;
+        event_flags[FLAG_TRAFFIC] = FALSE;
+#endif
     }
     sound_stop(SE_TRAFFIC);
 }
@@ -446,9 +479,14 @@ static void traffic_destroy(struct task *task)
  * the children run in table order. each car's ahead is the next car in the
  * table, and the last car's is the first */
 #ifdef NONMATCHING
-/* Count down to zero without forming a pointer before the first spec.
- * Close the ring through the children that were actually allocated. */
-static void traffic_create_cars(struct task *task)
+/* A car owns its reservation until car_init registers it in the world. */
+static void car_release(struct task *task)
+{
+    world_object_free(CAR(task->work)->solid);
+}
+
+/* The sound scan and the braking ring both need the entire group. */
+static Bool traffic_create_cars(struct task *task)
 {
     int mode = task->work->mode;
     int left = traffic_groups[mode].count;
@@ -461,9 +499,14 @@ static void traffic_create_cars(struct task *task)
         struct task_work *work;
 
         if (!car) {
-            continue;
+            return FALSE;
         }
         work = car->work;
+        CAR(work)->solid = world_object_alloc();
+        if (!CAR(work)->solid) {
+            return FALSE;
+        }
+        car->destructor = car_release;
         work->mode = CAR_DRIVE;
         CAR_COLOR(work) = spec->color;
         CAR_KIND(work) = spec->kind;
@@ -476,9 +519,11 @@ static void traffic_create_cars(struct task *task)
             last = work;
         }
     }
-    if (last) {
-        CAR(last)->ahead = task->child->work;
+    if (!last) {
+        return FALSE;
     }
+    CAR(last)->ahead = task->child->work;
+    return TRUE;
 }
 #else
 #if REGION <= REGION_JAPAN
@@ -569,7 +614,11 @@ static void car_init(struct task *task)
     NJS_OBJECT *solid;
     Float distance;
 
+#ifdef NONMATCHING
+    solid = CAR(work)->solid;
+#else
     CAR(work)->solid = solid = world_object_alloc();
+#endif
     solid->evalflags = NJD_EVAL_BREAK;
     solid->scl[0] = 1.0F;
     solid->scl[1] = 1.0F;

@@ -433,7 +433,7 @@ static void beach_bridge_draw(struct task *task)
 #ifdef NONMATCHING
     /* The editor draws all 25 planks and their joints here. Keep the
      * stage texture even when draw_tree would skip every part. */
-    if (!FRAME_DRAWS() || event_skipping) {
+    if (!FRAME_DRAWS_MODELS()) {
         return;
     }
 #endif
@@ -521,7 +521,7 @@ static void beach_bridge_end_draw(struct task *task)
     texture_set_stage();
 #ifdef NONMATCHING
     /* Even a hidden end binds the texture before testing its mode. */
-    if (!FRAME_DRAWS() || event_skipping) {
+    if (!FRAME_DRAWS_MODELS()) {
         return;
     }
 #endif
@@ -610,7 +610,7 @@ static void beach_bridge_plank_draw(struct task *task)
         texture_set_stage();
 #ifdef NONMATCHING
         /* A hidden plank never binds the texture. A held step still does. */
-        if (!FRAME_DRAWS() || event_skipping) {
+        if (!FRAME_DRAWS_MODELS()) {
             return;
         }
 #endif

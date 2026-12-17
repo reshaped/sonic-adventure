@@ -729,8 +729,15 @@ static struct task_work *sonic_restart_attack(struct task_work *work,
 static Bool sonic_light_attack(struct task_work *work,
                                struct task_motion *motion,
                                struct player *record);
+#ifdef NONMATCHING
+/* Keep the light dash checks out of sonic_step's fixed space in the
+ * Japanese kernel layout. */
+static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
+                             struct player *record) __attribute__((noinline));
+#else
 static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
                              struct player *record);
+#endif
 static Bool sonic_try_hurt(struct task_work *work, struct task_motion *motion,
                            struct player *record);
 static Bool sonic_try_jump(struct task_work *work, struct task_motion *motion,
@@ -5590,6 +5597,12 @@ static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
         to = ring->pos;
         njAddVector(&to, &shape->center);
         njSubVector(&to, &work->pos);
+#ifdef NONMATCHING
+        /* An overlapping ring has no direction. Leave it to collision. */
+        if (!(njScalor2(&to) > 0.0F)) {
+            continue;
+        }
+#endif
         njUnitVector(&to);
 #ifdef NONMATCHING
         /* A nearer ring at the edge of the turn still wins. */
@@ -5627,7 +5640,8 @@ static void sonic_light_dash(struct task_work *work, struct task_motion *motion,
     }
 #ifdef NONMATCHING
     /* faster: compare squared length against 1.0F without taking a sqrt */
-    if (!(njScalor2(&to) > 1.0F)) {
+    /* At rest keep the nonzero direction to the nearby ring. */
+    if (!(njScalor2(&to) > 1.0F) && njScalor2(&motion->speed) > 0.0F) {
 #else
     if (!(njScalor(&to) > 1.0F)) {
 #endif

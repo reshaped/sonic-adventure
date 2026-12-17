@@ -454,7 +454,7 @@ static void beach_pier_draw(struct task *task)
 #ifdef NONMATCHING
     /* draw_tree would skip the whole section. Keep the stage texture
      * for the next draw. */
-    if (!FRAME_DRAWS() || event_skipping) {
+    if (!FRAME_DRAWS_MODELS()) {
         return;
     }
 #endif
@@ -633,7 +633,7 @@ static void beach_pier_piece_draw(struct task *task)
 #ifdef NONMATCHING
     /* A piece still spins and falls on a held step. Only its model
      * needs the transform. */
-    if (!FRAME_DRAWS() || event_skipping) {
+    if (!FRAME_DRAWS_MODELS()) {
         return;
     }
 #endif

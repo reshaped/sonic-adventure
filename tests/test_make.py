@@ -865,17 +865,18 @@ class Freshness(unittest.TestCase):
     # reruns, the step's own among them
     RECORDED = [
         ('build/gen/modules/mod/a/bodies.txt.cmd', FULL,
-         ('write_bodies = python3 tools/data.py', 'write_bodies = python3 -B tools/data.py'),
+         ('write_bodies = $(python_cmd) tools/data.py', 'write_bodies = $(python_cmd) -B tools/data.py'),
          [BODIES, SHC, 'tools/link.py']),
         ('build/gen/img/MOD.BIN.cmd', FULL,
          ('$(Q)build/prskit decompress $< $@\n', '$(Q)build/prskit decompress $< $@ && true\n'),
          [DECODE, BODIES, SHC, 'tools/link.py']),
         ('build/gen/mod/d_0c900180.c.cmd', GEN,
-         ('write_range = python3 tools/data.py $< $(@:build/%=%) $@\n',
-          'write_range = python3 tools/data.py $< $(@:build/%=%) $@ --another\n'),
+         ('write_range = $(python_cmd) tools/data.py $< $(@:build/%=%) $@\n',
+          'write_range = $(python_cmd) tools/data.py $< $(@:build/%=%) $@ --another\n'),
          [GENERATE, GEN_SHC, 'tools/link.py']),
         ('build/gen/mod/content.c.cmd', CONTENT,
-         ('write_content = python3 tools/content.py $< $@\n', 'write_content = python3 tools/content.py $< $@ --another\n'),
+         ('write_content = $(python_cmd) tools/content.py $< $@\n',
+          'write_content = $(python_cmd) tools/content.py $< $@ --another\n'),
          [WRITE_CONTENT]),
     ]
 
@@ -1365,6 +1366,27 @@ class Host(unittest.TestCase):
                 self.assertEqual(status != 0, needed, output)
                 self.assertEqual('the build needs Python 3.8 or later, as python3' in output, needed, output)
 
+    def test_runs_the_interpreter_python_names_and_leaves_path_to_every_other_tool(self):
+        # each python3 here says which it is and runs this Python. bin/python3, first in PATH, stands for pyenv's
+        # shim. With PYTHON, make starts the other for its own checks and for a goal's tool, and that tool still
+        # finds helper through PATH, not beside the interpreter
+        says = '#!/bin/sh\necho {} >> "$CALLS"\nexec "{}" "$@"\n'
+        files = {'tools/tags.py': 'import subprocess\nsubprocess.run(["helper"], check=True)\n',
+                 'bin/python3': says.format('shim', sys.executable), 'bin/helper': '#!/bin/sh\necho from PATH\n',
+                 "Python's bin/python3": says.format('chosen', sys.executable),
+                 "Python's bin/helper": '#!/bin/sh\necho beside the interpreter\n'}
+        with scripted(files) as root, mock.patch.dict(os.environ, {'CALLS': str(root / 'calls')}):
+            chosen = root / "Python's bin/python3"
+            for settings, expected in (((), 'shim'), ((f'PYTHON={chosen}',), 'chosen')):
+                with self.subTest(expected=expected):
+                    (root / 'calls').write_text('')
+                    status, output = make(root, 'review', *settings, path=path_with_bin(root))
+                    self.assertEqual(status, 0, output)
+                    self.assertIn('from PATH', output)
+                    calls = (root / 'calls').read_text().splitlines()
+                    self.assertGreaterEqual(len(calls), 2)
+                    self.assertEqual(set(calls), {expected})
+
     def test_the_engine_s_goals_name_a_python_before_3_9_and_take_3_9(self):
         # the engine's scripts use what 3.9 added, so a goal that reads the engine's rules stops on 3.8, which make
         # test takes. build/engine/cc.txt, the record of CC, is such a goal, and one this checkout plans in full,
@@ -1386,7 +1408,8 @@ class Host(unittest.TestCase):
 GOALS = {'all', 'relink', 'shift', 'check', 'offsets', 'dc', 'dc-disc', 'dc-pictures', 'dc-check', 'dc-stubs', 'dc-order',
          'native', 'pc', 'play', 'engine-test', 'accept', 'test', 'lint',
          'review', 'format', 'progress', 'clean', 'help', 'stub-includes'}
-VARIABLES = {'V', 'SEARCH', 'PACK', 'CC', 'WIBO', 'R10', 'R26', 'R32', 'V51R03', 'REGION', 'SH_ELF'}
+VARIABLES = {'V', 'SEARCH', 'PACK', 'CC', 'PYTHON', 'WIBO', 'R10', 'R26', 'R32', 'V51R03', 'REGION', 'SH_ELF',
+             'AICAFLOW', 'AICAFLOW_REPORT', 'AICAFLOW_SFX_ONLY'}
 
 
 def written(root):
@@ -1627,9 +1650,10 @@ class Help(unittest.TestCase):
                     self.assertRegex(output, r'\AMakefile:\d+: \*\*\* GCCFLAGS: make takes no such setting; make help '
                                              r'lists those it takes\.  Stop\.\n\Z')
             self.assertEqual(written(root), set())
-            # REGION names a region of config/regions.txt's, under make help too
-            status, output = make(root, 'help', 'REGION=jp',
-                                  *(f'{name}=x' for name in (*VARIABLES - {'REGION'}, 'MAKE', 'HUNG', 'GRACE')))
+            # REGION names a region of config/regions.txt's, under make help too, and PYTHON an interpreter make
+            # runs as it starts, so each takes a real one
+            status, output = make(root, 'help', 'REGION=jp', f'PYTHON={sys.executable}',
+                                  *(f'{name}=x' for name in (*VARIABLES - {'REGION', 'PYTHON'}, 'MAKE', 'HUNG', 'GRACE')))
         self.assertEqual(status, 0, output)
 
 
@@ -2495,11 +2519,13 @@ class Clean(unittest.TestCase):
 # the variables engine/mk/native.mk's rules take from it, and NATIVE_X, which no rule reads: accept unsets a variable
 # for its name, NATIVE or NATIVE_ and more, and keeps no list of them. Given a gate, the stand-in adds a line to
 # bin/gates.txt: its arguments, then the name of each of MAKEFLAGS, MAKELEVEL, SH_ELF, NATIVE, NATIVE_OPT, NATIVE_X
-# and V that its environment sets. It fails, as make does, where its arguments are bin/fails.txt's text
+# and V that its environment sets, and PYTHON with its value. It fails, as make does, where its arguments are bin/fails.txt's text
 GATE_MAKE = ('#!/bin/sh\ncase " $* " in *" accept "*)\n'
              '    exec env SH_ELF=gcc NATIVE=out NATIVE_OPT=-O0 NATIVE_X=1 {make} MAKE={bin}/make "$@";; esac\n'
              'echo "$*${{MAKEFLAGS+ MAKEFLAGS}}${{MAKELEVEL+ MAKELEVEL}}${{SH_ELF+ SH_ELF}}${{NATIVE+ NATIVE}}'
-             '${{NATIVE_OPT+ NATIVE_OPT}}${{NATIVE_X+ NATIVE_X}}${{V+ V}}" >> {bin}/gates.txt\n'
+             '${{AICAFLOW+ AICAFLOW}}${{AICAFLOW_REPORT+ REPORT}}${{AICAFLOW_SFX_ONLY+ SFX_ONLY}}'
+             '${{NATIVE_OPT+ NATIVE_OPT}}${{NATIVE_X+ NATIVE_X}}${{V+ V}}${{PYTHON+ PYTHON=$PYTHON}}" '
+             '>> {bin}/gates.txt\n'
              '[ "$*" != "$(cat {bin}/fails.txt 2> /dev/null)" ] || exit 2\n').format
 # the environment of a candidate's git and its make accept. It holds none of the host's GIT_ variables, as a hook's
 # GIT_DIR, and none of the host's git configuration. It names an author and committer of its own
@@ -2523,11 +2549,11 @@ class Accept(unittest.TestCase):
              'engine-test SH_ELF=gcc', 'test SH_ELF=gcc')
 
     @contextlib.contextmanager
-    def candidate(self):
+    def candidate(self, files=None):
         """A checkout committed to git, which ignores build/, with GATED's files and os.environ set to GIT_ENV. Until
         the caller is done, make() runs GATE_MAKE's make in MAKE's place, and that make runs MAKE for accept. Yields
         the checkout's root, its commit, a PATH that searches that make's directory first, and the directory."""
-        with checkout({**SEARCHED, **GATED, '.gitignore': '/build/\n'}) as root, tempfile.TemporaryDirectory() as bin, \
+        with checkout({**SEARCHED, **GATED, **(files or {}), '.gitignore': '/build/\n'}) as root, tempfile.TemporaryDirectory() as bin, \
                 mock.patch.dict(os.environ, GIT_ENV, clear=True):
             stand_in = Path(bin, 'make')
             stand_in.write_text(GATE_MAKE(make=MAKE, bin=bin))
@@ -2552,7 +2578,7 @@ class Accept(unittest.TestCase):
             gates = (bin / 'gates.txt').read_text().splitlines()
             record = (root / 'build/accept.txt').read_text().splitlines()
         self.assertEqual(gates, [f'-j1 {command}' for command in self.GATES])
-        self.assertEqual(record, [f'commit   {commit}', 'region   jp',
+        self.assertEqual(record, [f'commit   {commit}', 'region   jp', 'audio    stock',
                                   *(f'gate     0  {bin}/make -j1 {command}' for command in self.GATES), *GATED_SUMS,
                                   'accepted'])
         self.assertTrue(output.endswith('\n'.join([*record, ''])), output)
@@ -2565,25 +2591,22 @@ class Accept(unittest.TestCase):
             gates = (bin / 'gates.txt').read_text().splitlines()
             record = (root / 'build/accept.txt').read_text().splitlines()
         self.assertEqual(gates, [f'-j1 REGION=jp {command}' for command in self.GATES])
-        self.assertEqual(record[2:2 + len(gates)], [f'gate     0  {bin}/make -j1 REGION=jp {command}'
+        self.assertEqual(record[3:3 + len(gates)], [f'gate     0  {bin}/make -j1 REGION=jp {command}'
                                                     for command in self.GATES])
 
-    def test_runs_only_non_port_gates_for_non_japan_regions(self):
-        # Non-Japan regions run lint, all, check and test alone; test omits SH_ELF unless the caller explicitly
-        # sets it, REGION works from both CLI and environment, and the receipt records region, manifest digest,
-        # build/sums.txt, build/checked.txt, and verified file count.
+    def test_checks_the_disc_and_matching_files_for_later_regions(self):
         non_jp_artifacts = {'build/sums.txt': f'{HASH}  build/1ST_READ.BIN\n',
                             'build/checked.txt': 'build/1st_read/src/main.bin\n'}
         clean_make = ('#!/bin/sh\ncase " $* " in *" accept "*)\n'
                       '    exec {make} MAKE={bin}/make "$@";; esac\n'
                       'echo "$*${{REGION+ REGION}}" >> {bin}/gates.txt\n').format
         for label, args, env, gate_script, expected_test in (
-            ('cli clean (no SH_ELF)', ('REGION=xx',), None, clean_make, 'test'),
-            ('env clean (no SH_ELF)', (), {'REGION': 'xx'}, clean_make, 'test'),
+            ('cli clean (no SH_ELF)', ('REGION=xx',), None, clean_make, 'test SH_ELF=tools/sh-elf'),
+            ('env clean (no SH_ELF)', (), {'REGION': 'xx'}, clean_make, 'test SH_ELF=tools/sh-elf'),
             ('cli explicit SH_ELF', ('REGION=xx',), None, GATE_MAKE, 'test SH_ELF=gcc'),
         ):
             with self.subTest(label), \
-                    checkout({**SEARCHED, **non_jp_artifacts, **LATER_REGION, '.gitignore': '/build/\n'}) as root, \
+                    checkout({**SEARCHED, **GATED, **non_jp_artifacts, **LATER_REGION, '.gitignore': '/build/\n'}) as root, \
                     tempfile.TemporaryDirectory() as bin, mock.patch.dict(os.environ, GIT_ENV, clear=True):
                 stand_in = Path(bin, 'make')
                 stand_in.write_text(gate_script(make=MAKE, bin=bin))
@@ -2596,13 +2619,51 @@ class Accept(unittest.TestCase):
                 self.assertEqual(status, 0, output)
                 gates = (Path(bin) / 'gates.txt').read_text().splitlines()
                 record = (root / 'build/accept.txt').read_text().splitlines()
-                self.assertEqual(gates, [f'-j1 REGION=xx {g}' for g in ('lint', 'all', 'check', expected_test)])
+                self.assertEqual(gates, [f'-j1 REGION=xx {g}' for g in ('lint', 'all', 'check',
+                                                expected_test.replace('test ', 'dc-disc '), expected_test)])
                 self.assertEqual(record[1], 'region   xx')
                 self.assertTrue(any(line.endswith('  config/xx/SHA256SUMS') for line in record), record)
                 self.assertTrue(any(line.endswith('  build/sums.txt') for line in record), record)
                 self.assertTrue(any(line.endswith('  build/checked.txt') for line in record), record)
                 self.assertIn('verified 1  build/sums.txt', record)
                 self.assertEqual(record[-1], 'accepted')
+
+    def test_stock_audio_in_every_region_with_a_quoted_python(self):
+        files = {'config/regions.txt': (ROOT / 'config/regions.txt').read_text(),
+                 'build/sums.txt': '', 'build/checked.txt': ''}
+        for region in ('us', 'eu'):
+            files.update({key.replace('/xx/', f'/{region}/'): text for key, text in LATER_REGION.items()
+                          if '/xx/' in key})
+        with self.candidate(files) as (root, commit, path, bin):
+            chosen = bin / "Python's bin" / 'python3'
+            chosen.parent.mkdir()
+            chosen.symlink_to(sys.executable)
+            audio = {'AICAFLOW': 'afx', 'AICAFLOW_REPORT': '1', 'AICAFLOW_SFX_ONLY': '1'}
+            gates = bin / 'gates.txt'
+            for region in ('jp', 'us', 'eu'):
+                args = ['accept', f'REGION={region}', f'PYTHON={chosen}']
+                with self.subTest(region):
+                    status, output = make(root, *args, path=path, env=audio)
+                    self.assertEqual(status, 0, output)
+                    record = (root / 'build/accept.txt').read_text().splitlines()
+                    self.assertIn('audio    stock', record)
+                    self.assertTrue(any(line.endswith('  build/dc/disc/disc.gdi') for line in record))
+                    self.assertIn(f'-j1 REGION={region} dc-disc SH_ELF=gcc PYTHON={chosen}',
+                                  gates.read_text().splitlines())
+                    gates.unlink()
+                    for key, value in audio.items():
+                        status, output = make(root, *args, f'{key}={value}', path=path)
+                        self.assertNotEqual(status, 0, output)
+                        self.assertIn('make accept checks stock audio', output)
+                        self.assertFalse(gates.exists())
+
+    def test_hands_each_gate_the_interpreter_python_names(self):
+        # accept gives a gate none of its own command line's settings, but PYTHON, which changes no output
+        with self.candidate() as (root, commit, path, bin):
+            status, output = make(root, 'accept', f'PYTHON={sys.executable}', path=path)
+            self.assertEqual(status, 0, output)
+            self.assertEqual((bin / 'gates.txt').read_text().splitlines(),
+                             [f'-j1 {command} PYTHON={sys.executable}' for command in self.GATES])
 
     def test_sums_what_the_gates_built_and_fails_without_accepted_where_one_is_gone(self):
         # sha256sum -c on the sum lines holds the files to the run that passed. With the disc gone, the gates pass but
@@ -2618,8 +2679,8 @@ class Accept(unittest.TestCase):
             status, output = make(root, 'accept', path=path)
             self.assertNotEqual(status, 0, output)
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(len(record), 2 + len(self.GATES))
-        self.assertFalse([line for line in record if not line.startswith(('commit ', 'region ', 'gate     0  '))],
+        self.assertEqual(len(record), 3 + len(self.GATES))
+        self.assertFalse([line for line in record if not line.startswith(('commit ', 'region ', 'audio ', 'gate     0  '))],
                          record)
 
     def test_a_gate_that_fails_stops_the_run_and_its_record_says_so_and_not_accepted(self):
@@ -2634,7 +2695,7 @@ class Accept(unittest.TestCase):
             self.assertNotEqual(status, 0, output)
             self.assertEqual((bin / 'gates.txt').read_text().splitlines(), ['-j1 lint', '-j1 all'])
             self.assertEqual((root / 'build/accept.txt').read_text().splitlines(),
-                             [f'commit   {commit}', 'region   jp', f'gate     0  {bin}/make -j1 lint',
+                             [f'commit   {commit}', 'region   jp', 'audio    stock', f'gate     0  {bin}/make -j1 lint',
                               f'gate     2  {bin}/make -j1 all'])
             (bin / 'gates.txt').unlink()
             (root / 'config/jp/kept.txt').write_text('# a change\n')
@@ -2643,7 +2704,7 @@ class Accept(unittest.TestCase):
             self.assertIn(f'changed   M config/jp/kept.txt\nbuild/accept.txt: the tree differs from {commit}\n', output)
             self.assertFalse((bin / 'gates.txt').exists())
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(record, [f'commit   {commit}', 'region   jp', 'changed   M config/jp/kept.txt'])
+        self.assertEqual(record, [f'commit   {commit}', 'region   jp', 'audio    stock', 'changed   M config/jp/kept.txt'])
 
     def test_refuses_another_goal(self):
         # make -j runs the goals at once, so accept's gates would race the other goal's writes
@@ -2666,7 +2727,7 @@ class Accept(unittest.TestCase):
             status, output = make(root, 'accept', path=path)
             self.assertNotEqual(status, 0, output)
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(len(record), 2 + len(self.GATES))
+        self.assertEqual(len(record), 3 + len(self.GATES))
         self.assertNotIn('accepted', record)
 
     def test_runs_no_gate_on_an_untracked_file_git_s_configuration_leaves_out(self):
@@ -2678,7 +2739,7 @@ class Accept(unittest.TestCase):
             self.assertNotEqual(status, 0, output)
             self.assertFalse((bin / 'gates.txt').exists())
             record = (root / 'build/accept.txt').read_text().splitlines()
-        self.assertEqual(record, [f'commit   {commit}', 'region   jp', 'changed  ?? src/a.h'])
+        self.assertEqual(record, [f'commit   {commit}', 'region   jp', 'audio    stock', 'changed  ?? src/a.h'])
 
 
 class Roots(unittest.TestCase):
@@ -3359,20 +3420,25 @@ def shells(text):
 class Bytecode(unittest.TestCase):
     def test_puts_the_bytecode_of_python_a_shell_runs_under_build(self):
         # make before 4.4 passes no exported variable to $(shell), so each that runs Python names the prefix
-        # itself (or via TOOL_ENV), and each that invokes a project tool passes TOOL_ENV so REGION reaches it too
+        # itself (by python, or via TOOL_ENV), and each that invokes a project tool passes TOOL_ENV so REGION reaches
+        # it too. Each runs the interpreter python_cmd names, and none python3 itself
         makefile = (ROOT / 'Makefile').read_text()
         self.assertIn('\nTOOL_ENV := PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) REGION=$(call quoted,$(REGION))\n',
                       makefile)
-        calls = [call for path in ('Makefile',
-                                   *(p.relative_to(ROOT).as_posix() for p in sorted(ROOT.glob('config/*/compilers.mk'))),
-                                   'dc.mk', 'config/gcc.mk')
+        self.assertIn('\npython = PYTHONPYCACHEPREFIX=$(PYTHONPYCACHEPREFIX) $(python_cmd)\n', makefile)
+        compilers = [p.relative_to(ROOT).as_posix() for p in sorted(ROOT.glob('config/*/compilers.mk'))]
+        calls = [call for path in ('Makefile', *compilers, 'dc.mk', 'config/gcc.mk', 'engine/engine.mk')
                  for call in shells((ROOT / path).read_text())
-                 if 'python3' in call]
-        self.assertTrue(calls)
+                 if 'python' in call.replace('python3-venv', '')]
+        self.assertGreaterEqual(len(calls), 4)
         for call in calls:
-            self.assertRegex(call, r'(PYTHONPYCACHEPREFIX=\$\(PYTHONPYCACHEPREFIX\)|\$\(TOOL_ENV\)) python3 ')
+            self.assertRegex(call, r'(\$\(python\)|\$\(TOOL_ENV\) \$\(python_cmd\)) ')
+            self.assertNotRegex(call, r'python3 ')
             if 'tools/' in call or '["tools"]' in call:
-                self.assertIn('$(TOOL_ENV) python3 ', call)
+                self.assertIn('$(TOOL_ENV) $(python_cmd) ', call)
+        # a makefile that reads a compilers.mk without the Makefile, as tests/test_align.py's does, gets python3
+        for path in compilers:
+            self.assertIn('\npython_cmd ?= python3\n', (ROOT / path).read_text())
 
 
 class Quiet(unittest.TestCase):

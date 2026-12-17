@@ -595,13 +595,18 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
     int last = 1 - path->ends;
     Float best_sq = INFINITY;
     Float best = INFINITY;
-    Float best_start = 0.0F;
+    Float best_along = 0.0F;
     Float start = 0.0F;
     NJS_POINT3 best_on = {0.0F, 0.0F, 0.0F};
-    NJS_POINT3 *best_from = NULL;
     int i;
+
+    if (path->count <= last) {
+        return INFINITY;
+    }
     for (i = path->count; i > last; i--, point++) {
-        Float length = point->length;
+        /* Use the same travel units as path_sample, including at repeats. */
+        Float length = point->length != 0.0F ? point->length : 1.0F;
+        Float t;
         NJS_POINT3 *from = &point->pos;
         NJS_POINT3 *to = i != 1 ? &point[1].pos : &path->points[0].pos;
         NJS_POINT3 on;
@@ -635,18 +640,20 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
         /* Behind the start, the projection needs no segment length. */
         if (t_num <= 0.0F ||
             (ab_len2 = path_length_sq(abx, aby, abz)) <= 0.0F) {
+            t = 0.0F;
             on = *from;
             dx = apx;
             dy = apy;
             dz = apz;
         } else {
             if (t_num >= ab_len2) {
+                t = 1.0F;
                 on = *to;
             } else {
 #ifdef DREAMCAST
-                Float t = shz_divf_fsrra(t_num, ab_len2);
+                t = shz_divf_fsrra(t_num, ab_len2);
 #else
-                Float t = t_num / ab_len2;
+                t = t_num / ab_len2;
 #endif
                 on.x = from->x + (abx * t);
                 on.y = from->y + (aby * t);
@@ -657,28 +664,23 @@ Float path_find_nearest(struct path *path, NJS_POINT3 *pos, NJS_POINT3 *nearest,
             dz = pos->z - on.z;
         }
         dist_sq = path_length_sq(dx, dy, dz);
-        if (best_from == NULL || dist_sq < best_sq) {
+        if (dist_sq < best_sq) {
             Float away = sqrtf(dist_sq);
 
             best_sq = dist_sq;
-            if (best_from == NULL || away < best) {
+            if (away < best) {
                 best = away;
                 best_on = on;
-                best_from = from;
-                best_start = start;
+                best_along = start + t * length;
                 if (away == 0.0F) {
                     break;
                 }
             }
         }
-        /* path_sample gives a zero-length segment one unit of travel. */
-        start += length != 0.0F ? length : 1.0F;
-    }
-    if (best_from == NULL) {
-        return best;
+        start += length;
     }
     if (along != NULL) {
-        *along = best_start + njDistanceP2P(best_from, &best_on);
+        *along = best_along;
     }
     if (nearest != NULL) {
         *nearest = best_on;
