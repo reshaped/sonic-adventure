@@ -211,7 +211,35 @@ struct world_object world_objects[WORLD_OBJECTS];
 /* the tasks' objects and the land entries the last collect kept, which the
  * lists choose from */
 static struct world_object world_near_added[NEAR_ADDED];
+#ifdef NONMATCHING
+/* faster: the land entries the last collect kept, as the lists read them:
+ * each one's center and radius, by the same words, two to a cache line, which
+ * the lists test, and apart its flags and object, which they read of the
+ * entries those tests keep. 24 bytes an entry, where a copy of the entry is
+ * 40 */
+struct near_sphere {
+    NJS_POINT3 center;
+    Float radius;
+};
+struct near_kind {
+    Sint32 flags;
+    NJS_OBJECT *object;
+};
+static struct near_sphere world_near_spheres[NEAR_LAND]
+    __attribute__((aligned(32)));
+static struct near_kind world_near_kinds[NEAR_LAND];
+
+/* keep entry as the near land's at */
+static inline void near_land_keep(int at, const struct land_entry *entry)
+{
+    world_near_spheres[at].center = entry->center;
+    world_near_spheres[at].radius = entry->radius;
+    world_near_kinds[at].flags = entry->flags;
+    world_near_kinds[at].object = entry->object;
+}
+#else
 static struct land_entry world_near_land[NEAR_LAND];
+#endif
 /* the land the task loaded, or null */
 static struct land_table *world_land;
 /* the land task's work, while the task runs */
@@ -1040,13 +1068,14 @@ void world_set_land_material(Float gray)
 void world_list_near(Float x, Float y, Float z, Float radius)
 {
 #ifdef NONMATCHING
-    /* faster: test pure squared distances without FSQRT, prefetch land
-     * entries, and on Dreamcast rotate turned model centers in registers
-     * without XMTRX push/pop */
+    /* faster: test pure squared distances without FSQRT, read the land
+     * entries' spheres from world_near_spheres, and on Dreamcast rotate turned
+     * model centers in registers without XMTRX push/pop */
     struct world_object *out = world_objects;
     struct world_object *added;
     NJS_OBJECT *object;
-    struct land_entry *entry;
+    const struct near_sphere *sphere;
+    const struct near_kind *kind;
     Sint16 count;
 #ifdef DREAMCAST
     shz_vec3_t target = shz_vec3_init(x, y, z);
@@ -1082,23 +1111,23 @@ void world_list_near(Float x, Float y, Float z, Float radius)
         }
     }
     if (world_land_enabled == TRUE && world_land != NULL) {
-        for (entry = world_near_land, count = world_near_land_count; count > 0;
-             entry++, count--) {
+        /* every collect keeps only solid and liquid entries, so no flags
+         * test stands here */
+        for (sphere = world_near_spheres, kind = world_near_kinds,
+            count = world_near_land_count;
+             count > 0; sphere++, kind++, count--) {
             Float reach;
 
-            if (count > 2) {
-                SHZ_PREFETCH(entry + 2);
-            }
-            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
-                continue;
-            }
-            reach = radius + entry->radius;
+            /* past the last sphere, this reads only the array's own room
+             * or the .bss past it, and a prefetch faults on neither */
+            SHZ_PREFETCH(sphere + 4);
+            reach = radius + sphere->radius;
             if (reach > 0.0F &&
-                shz_vec3_distance_sqr(target, zam_load_vec3(&entry->center)) <
+                shz_vec3_distance_sqr(target, zam_load_vec3(&sphere->center)) <
                     reach * reach) {
-                out->flags = entry->flags;
+                out->flags = kind->flags;
                 out->owner = NULL;
-                out->object = entry->object;
+                out->object = kind->object;
                 world_count += 1;
                 out++;
                 if (world_count >= WORLD_OBJECTS) {
@@ -1147,25 +1176,23 @@ void world_list_near(Float x, Float y, Float z, Float radius)
     }
     njPopMatrix(1);
     if (world_land_enabled == TRUE && world_land != NULL) {
-        for (entry = world_near_land, count = world_near_land_count; count > 0;
-             entry++, count--) {
+        for (sphere = world_near_spheres, kind = world_near_kinds,
+            count = world_near_land_count;
+             count > 0; sphere++, kind++, count--) {
             Float dx;
             Float dy;
             Float dz;
             Float reach;
 
-            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
-                continue;
-            }
-            dx = entry->center.x - x;
-            dy = entry->center.y - y;
-            dz = entry->center.z - z;
-            reach = radius + entry->radius;
+            dx = sphere->center.x - x;
+            dy = sphere->center.y - y;
+            dz = sphere->center.z - z;
+            reach = radius + sphere->radius;
             if (reach > 0.0F &&
                 (dx * dx) + (dy * dy) + (dz * dz) < reach * reach) {
-                out->flags = entry->flags;
+                out->flags = kind->flags;
                 out->owner = NULL;
-                out->object = entry->object;
+                out->object = kind->object;
                 world_count += 1;
                 out++;
                 if (world_count >= WORLD_OBJECTS) {
@@ -1272,7 +1299,6 @@ void world_collect_near_players(void)
     struct world_object *near_added;
     NJS_OBJECT *object;
     struct land_entry *entry;
-    struct land_entry *near_land;
     NJS_POINT3 positions[2];
     NJS_POINT3 *pos;
     struct task_work **players;
@@ -1344,7 +1370,6 @@ void world_collect_near_players(void)
     }
 added_done:
     world_near_land_count = 0;
-    near_land = world_near_land;
     if (world_land_enabled == TRUE && world_land != NULL) {
         Float near_r = world_near_radius;
         shz_vec3_t p0 = zam_load_vec3(&positions[0]);
@@ -1374,7 +1399,7 @@ added_done:
                 hit = r1 > 0.0F && shz_vec3_distance_sqr(center, p1) < r1 * r1;
             }
             if (hit) {
-                *near_land++ = *entry;
+                near_land_keep(near_land_count, entry);
                 near_land_count += 1;
                 out->flags = entry->flags;
                 out->owner = NULL;
@@ -1446,7 +1471,6 @@ added_done:
 added_done:
     njPopMatrix(1);
     world_near_land_count = 0;
-    near_land = world_near_land;
     if (world_land_enabled == TRUE && world_land != NULL) {
         for (entry = world_land->entries, count = world_land->count; count > 0;
              entry++, count--) {
@@ -1463,7 +1487,7 @@ added_done:
 
                 if (reach > 0.0F &&
                     (dx * dx) + (dy * dy) + (dz * dz) < reach * reach) {
-                    *near_land++ = *entry;
+                    near_land_keep(world_near_land_count, entry);
                     world_near_land_count += 1;
                     out->flags = entry->flags;
                     out->owner = NULL;
@@ -1933,7 +1957,11 @@ void world_list_all(void)
     struct world_object *out = world_objects;
     struct world_object *added;
     NJS_OBJECT *object;
+#ifdef NONMATCHING
+    const struct near_kind *kind;
+#else
     struct land_entry *entry;
+#endif
     Sint16 count;
 
     world_count = 0;
@@ -1950,6 +1978,21 @@ void world_list_all(void)
         }
     }
     if (world_land_enabled == TRUE && world_land != NULL) {
+#ifdef NONMATCHING
+        /* faster: every collect keeps only solid and liquid entries, whose
+         * flags and objects world_near_kinds holds */
+        for (kind = world_near_kinds, count = world_near_land_count; count > 0;
+             kind++, count--) {
+            out->flags = kind->flags;
+            out->owner = NULL;
+            out->object = kind->object;
+            world_count += 1;
+            out++;
+            if (world_count >= WORLD_OBJECTS) {
+                break;
+            }
+        }
+#else
         for (entry = world_near_land, count = world_near_land_count; count > 0;
              entry++, count--) {
             if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
@@ -1964,6 +2007,7 @@ void world_list_all(void)
                 break;
             }
         }
+#endif
     }
 }
 
@@ -1974,7 +2018,11 @@ void world_collect_all(void)
     struct world_object *near_added;
     NJS_OBJECT *object;
     struct land_entry *entry;
+#ifdef NONMATCHING
+    /* faster: no copy of the entries, so no cursor in it */
+#else
     struct land_entry *near_land;
+#endif
     Sint16 count;
 
     world_count = 0;
@@ -1999,6 +2047,31 @@ void world_collect_all(void)
         }
     }
     world_near_land_count = 0;
+#ifdef NONMATCHING
+    /* faster: keep each entry as world_near_spheres and world_near_kinds
+     * give it */
+    if (world_land_enabled == TRUE && world_land != NULL) {
+        for (entry = world_land->entries, count = world_land->count; count > 0;
+             entry++, count--) {
+            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
+                continue;
+            }
+            near_land_keep(world_near_land_count, entry);
+            world_near_land_count += 1;
+            out->flags = entry->flags;
+            out->owner = NULL;
+            out->object = entry->object;
+            world_count += 1;
+            out++;
+            if (world_near_land_count >= NEAR_LAND) {
+                break;
+            }
+            if (world_count >= WORLD_OBJECTS) {
+                break;
+            }
+        }
+    }
+#else
     near_land = world_near_land;
     if (world_land_enabled == TRUE && world_land != NULL) {
         for (entry = world_land->entries, count = world_land->count; count > 0;
@@ -2034,6 +2107,7 @@ void world_collect_all(void)
             }
         }
     }
+#endif
 }
 
 void world_set_near_radius(Float radius)
