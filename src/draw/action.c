@@ -1042,12 +1042,28 @@ static void action_shape_node_2(NJS_OBJECT *object)
     info->mdata = record + 1;
 }
 
+#ifdef NONMATCHING
+/* faster: the last sibling of a nested chain pushes and pops no matrix. the
+ * pop that ends its parent puts back the matrix before the parent, and no
+ * node reads the one between. root is TRUE for the tree's own chain, whose
+ * caller reads the matrix it left */
+static void action_draw_motion_tree(NJS_OBJECT *object, Bool root)
+#else
 static void action_draw_motion_tree(NJS_OBJECT *object)
+#endif
 {
     do {
         Uint32 flags = object->evalflags;
+#ifdef NONMATCHING
+        Bool keep = root || object->sibling != NULL;
+
+        if (keep) {
+            njPushMatrix(NULL);
+        }
+#else
 
         njPushMatrix(NULL);
+#endif
         if (!(flags & NJD_EVAL_SKIP)) {
             _nj_motion_data_func_(object);
         } else {
@@ -1098,20 +1114,43 @@ static void action_draw_motion_tree(NJS_OBJECT *object)
         if (object->model && !(flags & NJD_EVAL_HIDE)) {
             draw_model_nested(object->model);
         }
+#ifdef NONMATCHING
+        if (object->child) {
+            action_draw_motion_tree(object->child, FALSE);
+        }
+        if (keep) {
+            njPopMatrix(1);
+        }
+#else
         if (object->child) {
             action_draw_motion_tree(object->child);
         }
         njPopMatrix(1);
+#endif
         object = object->sibling;
     } while (object);
 }
 
+#ifdef NONMATCHING
+/* faster: as action_draw_motion_tree, the last sibling of a nested chain
+ * pushes and pops no matrix */
+static void action_draw_shape_tree(NJS_OBJECT *object, Bool root)
+#else
 static void action_draw_shape_tree(NJS_OBJECT *object)
+#endif
 {
     do {
         Uint32 flags = object->evalflags;
+#ifdef NONMATCHING
+        Bool keep = root || object->sibling != NULL;
+
+        if (keep) {
+            njPushMatrix(NULL);
+        }
+#else
 
         njPushMatrix(NULL);
+#endif
         if (!(flags & NJD_EVAL_SKIP)) {
             _nj_motion_data_func_(object);
         } else {
@@ -1154,10 +1193,19 @@ static void action_draw_shape_tree(NJS_OBJECT *object)
         } else if (object->model && !(flags & NJD_EVAL_HIDE)) {
             draw_model_nested(object->model);
         }
+#ifdef NONMATCHING
+        if (object->child) {
+            action_draw_shape_tree(object->child, FALSE);
+        }
+        if (keep) {
+            njPopMatrix(1);
+        }
+#else
         if (object->child) {
             action_draw_shape_tree(object->child);
         }
         njPopMatrix(1);
+#endif
         object = object->sibling;
     } while (object);
 }
@@ -1170,7 +1218,11 @@ void draw_action(NJS_ACTION *action, Float frame)
     if (action_start_motion(motion, frame) == 0) {
         action_select_steps(object);
         njGetkmPointer();
+#ifdef NONMATCHING
+        action_draw_motion_tree(object, TRUE);
+#else
         action_draw_motion_tree(object);
+#endif
         njSetkmPointer();
     }
 }
@@ -1180,7 +1232,11 @@ void draw_motion(NJS_OBJECT *object, NJS_MOTION *motion, Float frame)
     if (action_start_motion(motion, frame) == 0) {
         action_select_steps(object);
         njGetkmPointer();
+#ifdef NONMATCHING
+        action_draw_motion_tree(object, TRUE);
+#else
         action_draw_motion_tree(object);
+#endif
         njSetkmPointer();
     }
 }
@@ -1192,7 +1248,11 @@ void draw_shape_motion(NJS_OBJECT *object, NJS_MOTION *motion,
         action_start_shape(shape, frame) == 0) {
         action_select_steps(object);
         njGetkmPointer();
+#ifdef NONMATCHING
+        action_draw_shape_tree(object, TRUE);
+#else
         action_draw_shape_tree(object);
+#endif
         njSetkmPointer();
     }
 }
