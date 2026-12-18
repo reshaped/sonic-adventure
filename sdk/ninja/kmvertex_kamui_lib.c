@@ -691,6 +691,12 @@ KMSTATUS kmProcessVertexRenderState(PKMVERTEXCONTEXT pVertexContext)
 {
     KMDWORD changes = pVertexContext->RenderState;
 
+    /* a lamp, a glare or a particle draw switches the fog off and on again,
+     * as each lamp of Speed Highway does. Ninja's contexts hold no texture
+     * surface, so the compiler drops every other field's code here */
+    if (changes == KM_FOGMODE && pVertexContext->pTextureSurfaceDesc == NULL) {
+        return process_render_state(pVertexContext, KM_FOGMODE);
+    }
     if (!(changes & ~(KM_SRCBLENDINGMODE | KM_DSTBLENDINGMODE))) {
         return process_blends(pVertexContext, changes);
     }
