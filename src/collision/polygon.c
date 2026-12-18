@@ -6298,36 +6298,67 @@ Bool polygon_find_model_sides(struct sides_query *query, NJS_OBJECT *object,
 }
 
 #ifdef NONMATCHING
-/* whether the strip's corners lie on both sides of pos, or on it, in x and
- * in z */
+/* the room past a span of corners' x and z that the spans tests leave the
+ * point: EDGE_SIDE's products round, so a point just past a triangle's
+ * corners could still give its three edges one sign. a sign that a rounding
+ * turns stands within a few of the floats' 2^-24 steps of the sums it
+ * subtracts, which the spans' widths and the point's own size bound, and the
+ * room is 256 times that */
+#define SPAN_ROOM(width_x, width_z, pos)                                       \
+    (((width_x) + (width_z) + shz_fabsf((pos)->x) + shz_fabsf((pos)->z)) *     \
+     (1.0F / 65536.0F))
+
+/* whether the bounds low and high, in x and z, hold pos, give or take
+ * SPAN_ROOM */
+static Bool span_holds(Float low_x, Float high_x, Float low_z, Float high_z,
+                       const NJS_POINT3 *pos)
+{
+    Float room = SPAN_ROOM(high_x - low_x, high_z - low_z, pos);
+
+    return low_x - room <= pos->x && pos->x <= high_x + room &&
+           low_z - room <= pos->z && pos->z <= high_z + room;
+}
+
+/* whether the strip's corners, give or take SPAN_ROOM, lie on both sides of
+ * pos, or on it, in x and in z */
 static Bool strip_spans_xz(const struct strip *strip, const NJS_POINT3 *pos)
 {
     const NJS_POINT3 *point;
-    Float x;
-    Float z;
-    int low_x;
-    int high_x;
-    int low_z;
-    int high_z;
+    Float low_x;
+    Float high_x;
+    Float low_z;
+    Float high_z;
     int i;
 
-    x = pos->x;
-    z = pos->z;
-    low_x = high_x = low_z = high_z = 0;
-    for (i = strip->count, point = strip->points; i > 0; i--, point++) {
-        low_x |= point->x <= x;
-        high_x |= point->x >= x;
-        low_z |= point->z <= z;
-        high_z |= point->z >= z;
+    if (strip->count <= 0) {
+        return TRUE;
     }
-    return low_x & high_x & low_z & high_z;
+    point = strip->points;
+    low_x = high_x = point->x;
+    low_z = high_z = point->z;
+    for (i = strip->count - 1; i > 0; i--) {
+        point++;
+        if (point->x < low_x) {
+            low_x = point->x;
+        }
+        if (point->x > high_x) {
+            high_x = point->x;
+        }
+        if (point->z < low_z) {
+            low_z = point->z;
+        }
+        if (point->z > high_z) {
+            high_z = point->z;
+        }
+    }
+    return span_holds(low_x, high_x, low_z, high_z, pos);
 }
 
 /* whether the corners of object's model, as strip_next_plain and
  * strip_next_moved place them, lie on both sides of pos, or on it, in x and
- * in z. the object is neither turned nor scaled. a sum rounds the same way
- * for each corner, so the model's least and most x and z, moved, are those of
- * its corners moved */
+ * in z, give or take SPAN_ROOM. the object is neither turned nor scaled. a
+ * sum rounds the same way for each corner, so the model's least and most x
+ * and z, moved, are those of its corners moved */
 static Bool model_spans_xz(const NJS_OBJECT *object, const NJS_POINT3 *pos)
 {
     const NJS_MODEL *model;
@@ -6366,8 +6397,7 @@ static Bool model_spans_xz(const NJS_OBJECT *object, const NJS_POINT3 *pos)
         low_z += object->pos[2];
         high_z += object->pos[2];
     }
-    return low_x <= pos->x && pos->x <= high_x && low_z <= pos->z &&
-           pos->z <= high_z;
+    return span_holds(low_x, high_x, low_z, high_z, pos);
 }
 #endif
 
