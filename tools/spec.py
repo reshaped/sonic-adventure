@@ -227,7 +227,7 @@ import memory
 from config import HANDOFF, Config, gcc_object, handoffs, imports, order
 from images import home, images
 from tables import ADDRESS, hexa, named, rows
-from tool import content, fail, save
+from tool import content, fail, save, stoppable
 
 IMPORTS = Path('config/imports.txt')
 # the tables the --imports options name, whose rows follow IMPORTS's
@@ -959,4 +959,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    stoppable()
     main(sys.argv[1:])

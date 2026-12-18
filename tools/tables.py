@@ -128,13 +128,14 @@ def spell(declaration):
 
 def named(path):
     """A symbols.txt's (address, name) rows. Two names can share an address; a
-    name has one row. A run reads a file once while its time and size hold:
-    most images' names take 1ST_READ.BIN's too."""
+    name has one row. A run reads a file once while its time, size and inode
+    hold: most images' names take 1ST_READ.BIN's too."""
     try:
         status = os.stat(path)
     except OSError as error:
         fail(f'{path}: {error.strerror}')
-    return list(named_once(str(path), os.getcwd(), status.st_mtime_ns, status.st_size))
+    return list(named_once(str(path), os.getcwd(), status.st_mtime_ns, status.st_size, status.st_ino,
+                           status.st_dev))
 
 
 @lru_cache(maxsize=None)

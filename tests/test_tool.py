@@ -14,19 +14,17 @@ from tool import publish, reused, run_child, spread
 
 class Publish(unittest.TestCase):
     def test_a_link_at_a_temporary_files_name_writes_nothing_through_it(self):
-        # two links to keep.txt: out.c.tmp, a name publish() doesn't use, and
-        # this process's temporary name, which publish() refuses
-        temporary = f'out.c.{os.getpid()}.tmp'
+        # links to keep.txt at the names a temporary file once took, which publish() leaves: its own is a name no
+        # other file has, even in a directory that trees on other hosts share
+        names = ['out.c.tmp', f'out.c.{os.getpid()}.tmp']
         with tree({'out.c': 'old', 'keep.txt': 'kept'}):
-            os.symlink('keep.txt', 'out.c.tmp')
+            for name in names:
+                os.symlink('keep.txt', name)
             publish(Path('out.c'), 'new')
-            self.assertEqual((Path('out.c').read_text(), Path('keep.txt').read_text()), ('new', 'kept'))
-            os.symlink('keep.txt', temporary)
-            with self.assertRaisesRegex(SystemExit, rf': {re.escape(temporary)}: File exists$'):
-                publish(Path('out.c'), 'newer')
-            self.assertEqual((Path('out.c').read_text(), Path('keep.txt').read_text()), ('new', 'kept'))
-            self.assertTrue(Path(temporary).is_symlink())
-            self.assertTrue(Path('out.c.tmp').is_symlink())
+            publish(Path('out.c'), 'newer')
+            self.assertEqual((Path('out.c').read_text(), Path('keep.txt').read_text()), ('newer', 'kept'))
+            self.assertTrue(all(Path(name).is_symlink() for name in names))
+            self.assertEqual(sorted(path.name for path in Path().iterdir()), sorted(['keep.txt', 'out.c', *names]))
 
     def test_a_path_it_cant_write_fails_naming_it(self):
         with tree({'out/a': ''}):
@@ -79,6 +77,21 @@ class RunChild(unittest.TestCase):
             self.assertTrue(Path('interrupted').exists())
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(Path('child').read_text()), 0)
+
+    def test_a_stop_kills_what_the_child_started_too(self):
+        # a child that starts a grandchild, as sh-elf-gcc starts lto1, and a TERM once both run
+        grand = ('import os, signal, subprocess, time\n'
+                 'from pathlib import Path\n'
+                 'import tool\n'
+                 'tool.stoppable()\n'
+                 'signal.signal(signal.SIGALRM, lambda *_: os.kill(os.getpid(), signal.SIGTERM))\n'
+                 'signal.setitimer(signal.ITIMER_REAL, 1.0)\n'
+                 "tool.run_child(['sh', '-c', 'sleep 30 & echo $! > grandchild; wait'])\n")
+        with tree({}):
+            stopped = subprocess.run([sys.executable, '-c', grand], env=dict(os.environ, PYTHONPATH=str(ROOT / 'tools')))
+            self.assertEqual(stopped.returncode, 143)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(Path('grandchild').read_text()), 0)
 
     def test_the_child_starts_with_no_stop_blocked(self):
         # a child that sends itself TERM, which kills it only where TERM isn't blocked
@@ -140,6 +153,19 @@ class Reused(unittest.TestCase):
             self.assertEqual((run((1, ['a']), (2, ['c'])), ran), ({1: 2, 2: 4}, [2]))
             self.assertEqual((run((1, ['a']), (2, ['c']), stands=lambda item, found: item != 1), ran),
                              ({1: 2, 2: 4}, [1]))
+
+    def test_a_record_cut_short_is_worked_out_again(self):
+        # a record whose pickle ends early, as a host that stopped mid-write can leave one, or that stands() can't take
+        def run():
+            return reused({1: (Path('kept/1'), ['a'])}, lambda item: item * 2,
+                          lambda item, found: found // 1 == found)
+
+        with tree({}), mock.patch.object(tool, 'jobs', return_value=1):
+            self.assertEqual(run(), {1: 2})
+            record = Path('kept/1').read_bytes()
+            Path('kept/1').write_bytes(record[:-3])
+            self.assertEqual(run(), {1: 2})
+            self.assertEqual(Path('kept/1').read_bytes(), record)
 
 
 if __name__ == '__main__':

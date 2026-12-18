@@ -17,6 +17,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 from functools import lru_cache
 from multiprocessing import get_context
 from pathlib import Path
@@ -80,14 +81,17 @@ def run_child(argv, input=None, **options):
     leaves it running. run_child() holds such a stop in stop() until Popen
     returns, then raises it, and ^C too where ^C raises KeyboardInterrupt, as
     Python sets it. It blocks no signal to hold one, as the child would keep
-    the signal blocked through exec."""
+    the signal blocked through exec. The child leads a process group of its
+    own, which the kill ends whole, so that what it started ends with it, as
+    sh-elf-gcc's lto1 and ld do."""
     global held
     interrupt = signal.getsignal(signal.SIGINT) is signal.default_int_handler
     held = []
     try:
         if interrupt:
             signal.signal(signal.SIGINT, stop)
-        child = subprocess.Popen(argv, stdin=None if input is None else subprocess.PIPE, **options)
+        child = subprocess.Popen(argv, stdin=None if input is None else subprocess.PIPE, start_new_session=True,
+                                 **options)
     except BaseException:
         if interrupt:
             signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -102,7 +106,8 @@ def run_child(argv, input=None, **options):
             raise_held()
             output, errors = child.communicate(input)
         except BaseException:
-            child.kill()
+            with contextlib.suppress(OSError):
+                os.killpg(child.pid, signal.SIGKILL)
             raise
     return subprocess.CompletedProcess(argv, child.returncode, output, errors)
 
@@ -129,19 +134,20 @@ def publish(path, data):
     """Replace the file at path with data, bytes or a string it writes as
     UTF-8. It writes data to a temporary file beside path and renames that
     to path, so that a reader finds the old contents or the new. The
-    temporary file's name holds the process's ID, and publish() fails where
-    a file of that name exists, so it writes through no other file and
+    temporary file's name is one no other file has, even where trees on
+    other hosts share the directory, so it writes through no other file and
     removes no other. Missing directories are made. A file it can't write
     fails, naming it, and is left as it was."""
     path = Path(path)
     if isinstance(data, str):
         data = data.encode()
-    temporary = path.with_name(f'{path.name}.{os.getpid()}.tmp')
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        file = open(temporary, 'xb')
+        handle, temporary = tempfile.mkstemp(prefix=f'{path.name}.', suffix='.tmp', dir=path.parent)
+        temporary = Path(temporary)
+        file = os.fdopen(handle, 'wb')
     except OSError as error:
-        fail(f'{error.filename}: {error.strerror}')
+        fail(f'{error.filename or path}: {error.strerror}')
     try:
         with file:
             file.write(data)
@@ -194,14 +200,19 @@ def spread(work, items):
         # unblocks them once its own handlers are set. This process's
         # handlers would raise there, and what they raise could leave the
         # fork and run on as this process
+        # This process keeps them blocked until the with block holds the
+        # pool, so that no stop lands between the two and leaves the
+        # processes running
         blocked = signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
         try:
             pool = get_context('fork').Pool(count, spread_start, (blocked,))
-        finally:
+        except BaseException:
             signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
+            raise
         # the with block's end sends each process TERM, on which its
         # run_child() kills its child
         with pool:
+            signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
             for raised, result in pool.imap(spread_one, range(len(items)), max(1, len(items) // (count * 16))):
                 if raised:
                     raise result
@@ -214,7 +225,9 @@ def spread(work, items):
 def spread_start(blocked):
     """Have a process spread() forked stop on TERM alone, which spread()
     sends it once a stop or ^C lands in its own. blocked is the signals to
-    leave blocked."""
+    leave blocked. It forgets the digests its parent read, as its work may
+    write those files again within a tick of their times."""
+    digested.cache_clear()
     for number in STOPS:
         if signal.getsignal(number) != signal.SIG_IGN:
             signal.signal(number, spread_stop if number == signal.SIGTERM else lambda *_: None)
@@ -253,12 +266,14 @@ def spread_one(at):
 
 def digest(path):
     """The SHA-256 of the file at path, in hex. A run reads a file once while
-    its time and size hold. It fails as content() does."""
+    its time, size and inode hold; forget() has it read each again, as one
+    written in place within a tick of its time keeps all three. It fails as
+    content() does."""
     try:
         status = os.stat(path)
     except OSError as error:
         fail(f'{path}: {error.strerror}')
-    return digested(os.path.abspath(path), status.st_mtime_ns, status.st_size, status.st_ino)
+    return digested(os.path.abspath(path), status.st_mtime_ns, status.st_size, status.st_ino, status.st_dev)
 
 
 @lru_cache(maxsize=None)
@@ -267,15 +282,19 @@ def digested(path, *_):
     return hashlib.sha256(content(path)).hexdigest()
 
 
+def forget():
+    """Have digest() read each file again."""
+    digested.cache_clear()
+
+
 @lru_cache(maxsize=None)
 def tools_digest():
-    """The hash of the tools this run has loaded, so that what one of them
-    worked out isn't reused once any of them changes."""
+    """The hash of every tool under tools/, so that what one of them worked
+    out isn't reused once any of them changes, whichever a run has loaded
+    by then."""
     here = Path(__file__).resolve().parent
-    loaded = {Path(module.__file__).resolve() for module in list(sys.modules.values())
-              if getattr(module, '__file__', None)}
-    return hashlib.sha256(''.join(sorted(f'{path.name} {digest(path)}\n' for path in loaded
-                                         if path.parent == here)).encode()).hexdigest()
+    return hashlib.sha256(''.join(sorted(f'{path.name} {digest(path)}\n' for path in here.glob('*.py')))
+                          .encode()).hexdigest()
 
 
 def reused(records, work, stands=lambda item, found: True):
@@ -286,16 +305,19 @@ def reused(records, work, stands=lambda item, found: True):
     digest(). The tools' own code counts among it. stands(item, found) says
     whether a record's result still holds. The items whose result is worked
     out anew share spread(), and the rest start no process. A record holds
-    reads' hash and the pickled result."""
+    reads' hash and the pickled result. One that can't be read or
+    unpickled, or whose result stands() can't take, is worked out anew."""
     keys, found = {}, {}
     for item, (path, reads) in records.items():
         key = keys[item] = hashlib.sha256('\0'.join([tools_digest(), *map(repr, reads)]).encode()).digest()
-        with contextlib.suppress(OSError):
+        try:
             held_before = Path(path).read_bytes()
             if held_before[:len(key)] == key:
                 result = pickle.loads(held_before[len(key):])
                 if stands(item, result):
                     found[item] = result
+        except Exception:  # a record no longer whole, which work writes again
+            pass
 
     def anew(item):
         result = work(item)

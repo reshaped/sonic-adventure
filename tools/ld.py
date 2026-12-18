@@ -395,7 +395,7 @@ import elf
 import gcclink
 from images import home
 from tables import hexa
-from tool import content, digest, fail, remove, reused, run_child, save, spread, stoppable, tools_digest
+from tool import content, digest, fail, forget, remove, reused, run_child, save, spread, stoppable, tools_digest
 
 # the SH-4's instruction cache: its lines, and the bytes of each. It holds
 # one line a set, and takes an address's set from its bits 5 to 12, so 256
@@ -1962,26 +1962,40 @@ def relinked(images, roots, values, out, stage, reads, work):
     pass and work would read what they read the last time, and the pass's
     ELF and map lie as it left them, it is what work gave then: neither
     runs, and the two files stay. reads[name] says what else they read, as
-    reused() takes it. It fails as link() and work do."""
+    reused() takes it. A final pass's ELF that clear() set aside counts as
+    its own, and goes back once every pass that must has linked again, so
+    that one that fails leaves the others' aside for the next run. It fails
+    as link() and work do."""
     def written(name):
         return [gcclink.pass_file(out, name, stage, suffix) for suffix in ('.elf', '.map')]
 
+    def aside(name):
+        return out / name / ASIDE if stage == 'final' else None
+
+    def held(name):
+        elf_path, map_path = written(name)
+        return [aside(name) if aside(name) and aside(name).is_file() else elf_path, map_path]
+
     def anew(name):
+        if aside(name):
+            aside(name).unlink(missing_ok=True)
         found = work(name, link(images[name], roots[name], values[name], out, stage))
+        # the linker writes the files in place, maybe within a tick of their
+        # last times, so digest() reads them again
+        forget()
         return [digest(path) for path in written(name)], found
 
     def stands(name, last):
-        return all(path.is_file() for path in written(name)) and last[0] == [digest(path) for path in written(name)]
+        return all(path.is_file() for path in held(name)) and last[0] == [digest(path) for path in held(name)]
 
-    if stage == 'final':
-        for name in images:
-            aside = out / name / ASIDE
-            if aside.is_file():
-                os.replace(aside, written(name)[0])
     records = {name: (out / name / KEPT.format(stage), [image, roots[name], values[name], reads[name],
                                                         [digest(path) for path in image.inputs]])
                for name, image in images.items()}
-    return {name: found for name, (_, found) in reused(records, anew, stands).items()}
+    results = reused(records, anew, stands)
+    for name in images:
+        if aside(name) and aside(name).is_file():
+            os.replace(aside(name), written(name)[0])
+    return {name: found for name, (_, found) in results.items()}
 
 
 def coordinate(images, out, flags=None, read=True):
