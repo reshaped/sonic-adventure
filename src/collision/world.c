@@ -240,6 +240,27 @@ static inline void near_land_keep(int at, const struct land_entry *entry)
 #else
 static struct land_entry world_near_land[NEAR_LAND];
 #endif
+#ifdef NONMATCHING
+/* faster: the loaded land's entries' centers and radii, by the same words,
+ * two to a cache line, and a byte of each one's flags, on the heap from
+ * world_load_act to world_release_act. the walks through all of the land test
+ * these, and read an entry only where it is kept. world_compute_bounds, which
+ * sets the entries' centers and radii, leaves them invalid, and the next walk
+ * copies them again. world_land_entry_changed takes an entry's new flags */
+struct land_sphere {
+    NJS_POINT3 center;
+    Float radius;
+};
+static struct land_sphere *world_land_spheres;
+/* after the spheres, a byte for each entry: the KIND_ bits of its flags */
+static Uint8 *world_land_kinds;
+#define KIND_KEPT 0x01 /* WORLD_SOLID or WORLD_LIQUID */
+#define KIND_DRAWN 0x02 /* LAND_DRAWN */
+#define KIND_FAR 0x04 /* LAND_FAR */
+#define KIND_BLOCKS 0x08 /* blocks other than 0 */
+static struct land_table *world_land_spheres_of;
+static Bool world_land_spheres_valid;
+#endif
 /* the land the task loaded, or null */
 static struct land_table *world_land;
 /* the land task's work, while the task runs */
@@ -332,6 +353,109 @@ static __attribute__((noinline, noclone)) void world_load_forget(void)
 #endif
 #endif
 
+#ifdef NONMATCHING
+/* entry's KIND_ bits */
+LINKED_LAST(land_kind)
+static __attribute__((noinline)) Uint8 land_kind(const struct land_entry *entry)
+{
+    return ((entry->flags & (WORLD_SOLID | WORLD_LIQUID)) ? KIND_KEPT : 0) |
+           ((entry->flags & LAND_DRAWN) ? KIND_DRAWN : 0) |
+           ((entry->flags & LAND_FAR) ? KIND_FAR : 0) |
+           (entry->blocks ? KIND_BLOCKS : 0);
+}
+
+/* give back the spheres of the land loaded last */
+LINKED_LAST(land_spheres_free)
+static __attribute__((noinline)) void land_spheres_free(void)
+{
+    if (world_land_spheres != NULL) {
+        syFree(world_land_spheres);
+        world_land_spheres = NULL;
+        world_land_kinds = NULL;
+    }
+    world_land_spheres_of = NULL;
+}
+
+/* take room for land's spheres, to copy at the first walk */
+LINKED_LAST(land_spheres_take)
+static __attribute__((noinline)) void land_spheres_take(struct land_table *land)
+{
+    land_spheres_free();
+    if (land->count > 0) {
+        world_land_spheres = (struct land_sphere *)syMalloc(
+            (Uint32)land->count * (sizeof(struct land_sphere) + 1));
+        if (world_land_spheres != NULL) {
+            world_land_kinds = (Uint8 *)(world_land_spheres + land->count);
+        }
+        world_land_spheres_of = land;
+        world_land_spheres_valid = FALSE;
+    }
+}
+
+/* world_land's spheres, copied again where they are invalid, or null where
+ * another land is loaded or the heap had no room for them */
+LINKED_LAST(land_spheres)
+static __attribute__((noinline)) const struct land_sphere *land_spheres(void)
+{
+    struct land_sphere *sphere = world_land_spheres;
+    Uint8 *kind = world_land_kinds;
+    const struct land_entry *entry;
+    Sint16 count;
+
+    if (sphere == NULL || world_land_spheres_of != world_land) {
+        return NULL;
+    }
+    if (!world_land_spheres_valid) {
+        for (entry = world_land->entries, count = world_land->count; count > 0;
+             entry++, sphere++, kind++, count--) {
+            sphere->center = entry->center;
+            sphere->radius = entry->radius;
+            *kind = land_kind(entry);
+        }
+        world_land_spheres_valid = TRUE;
+    }
+    return world_land_spheres;
+}
+
+/* a sphere, as the land's spheres or its entries hold it: both begin with
+ * the center and the radius */
+_Static_assert(__builtin_offsetof(struct land_entry, center) == 0 &&
+                   __builtin_offsetof(struct land_entry, radius) ==
+                       __builtin_offsetof(struct land_sphere, radius),
+               "a land entry begins as a land sphere");
+#define SPHERE_CENTER(at) ((const NJS_POINT3 *)(at))
+#define SPHERE_RADIUS(at)                                                      \
+    (*(const Float *)((at) + __builtin_offsetof(struct land_sphere, radius)))
+
+/* the first sphere of a walk through all of world_land, and the bytes from
+ * one to the next: its spheres and their kinds, or where the heap had no room,
+ * its entries, and no kinds */
+static inline const char *land_walk(Sint32 *stride, const Uint8 **kinds)
+{
+    const struct land_sphere *spheres = land_spheres();
+
+    if (spheres != NULL) {
+        *stride = sizeof(struct land_sphere);
+        *kinds = world_land_kinds;
+        return (const char *)spheres;
+    }
+    *stride = sizeof(struct land_entry);
+    *kinds = NULL;
+    return (const char *)world_land->entries;
+}
+
+LINKED_LAST(world_land_entry_changed)
+void world_land_entry_changed(const struct land_entry *entry)
+{
+    const struct land_table *land = world_land_spheres_of;
+
+    if (world_land_kinds != NULL && entry >= land->entries &&
+        entry < land->entries + land->count) {
+        world_land_kinds[entry - land->entries] = land_kind(entry);
+    }
+}
+#endif
+
 void world_load_act(int stage, int act)
 {
     struct land_table *land = world_lands[stage][act];
@@ -345,6 +469,9 @@ void world_load_act(int stage, int act)
 #ifdef NONMATCHING
     world_load_forget();
 #endif
+#endif
+#ifdef NONMATCHING
+    land_spheres_free();
 #endif
     if (land == NULL) {
         return;
@@ -405,6 +532,10 @@ void world_load_act(int stage, int act)
             }
         }
     }
+#ifdef NONMATCHING
+    /* after the land's file, so the file lies where it did */
+    land_spheres_take(land);
+#endif
 }
 
 void world_release_act(int stage, int act)
@@ -414,6 +545,11 @@ void world_release_act(int stage, int act)
     int count;
     int i;
 
+#ifdef NONMATCHING
+    if (land != NULL && land == world_land_spheres_of) {
+        land_spheres_free();
+    }
+#endif
     if (land != NULL) {
         count = land->count;
         if (land->flags & LAND_FILE) {
@@ -800,27 +936,33 @@ static void world_land_list_visible(void)
                           camera_work->pos.y + (clip * sx.sin),
                           camera_work->pos.z + (horiz * sy.cos));
 
-        for (i = world_land->count - 1; i >= 0; entry++, i--) {
-            if (entry->blocks && !(entry->blocks & world_land_blocks)) {
-                continue;
-            }
-            if (!(entry->flags & LAND_DRAWN)) {
-                continue;
-            }
-            {
-                shz_vec3_t center = zam_load_vec3(&entry->center);
-                Float radius = entry->radius;
-                Float reach =
-                    ((entry->flags & LAND_FAR) ? _nj_far_clip_ : clip) + radius;
+        Sint32 stride;
+        const Uint8 *kinds;
+        const char *sphere = land_walk(&stride, &kinds);
 
-                if (shz_vec3_distance_sqr(cam_center, center) > reach * reach) {
-                    continue;
-                }
-                world_drawn[count++] = entry;
-                if (count >= DRAWN) {
-                    world_drawn_count = count;
-                    return;
-                }
+        /* the kinds and spheres: an entry is read only where it has blocks */
+        for (i = world_land->count - 1; i >= 0;
+             entry++, sphere += stride, i--) {
+            Uint8 kind = kinds != NULL ? *kinds++ : land_kind(entry);
+            Float reach;
+
+            if ((kind & KIND_BLOCKS) && !(entry->blocks & world_land_blocks)) {
+                continue;
+            }
+            if (!(kind & KIND_DRAWN)) {
+                continue;
+            }
+            reach = ((kind & KIND_FAR) ? _nj_far_clip_ : clip) +
+                    SPHERE_RADIUS(sphere);
+            if (shz_vec3_distance_sqr(cam_center,
+                                      zam_load_vec3(SPHERE_CENTER(sphere))) >
+                reach * reach) {
+                continue;
+            }
+            world_drawn[count++] = entry;
+            if (count >= DRAWN) {
+                world_drawn_count = count;
+                return;
             }
         }
     }
@@ -830,6 +972,9 @@ static void world_land_list_visible(void)
         Float x;
         Float y;
         Float z;
+        Sint32 stride;
+        const Uint8 *kinds;
+        const char *sphere;
 
         offset.x = offset.y = 0.0F;
         offset.z = -clip;
@@ -841,23 +986,28 @@ static void world_land_list_visible(void)
         x = camera_work->pos.x + offset.x;
         y = camera_work->pos.y + offset.y;
         z = camera_work->pos.z + offset.z;
-        for (i = world_land->count - 1; i >= 0; entry++, i--) {
+        sphere = land_walk(&stride, &kinds);
+
+        /* the kinds and spheres: an entry is read only where it has blocks */
+        for (i = world_land->count - 1; i >= 0;
+             entry++, sphere += stride, i--) {
+            Uint8 kind = kinds != NULL ? *kinds++ : land_kind(entry);
             Float dx;
             Float dy;
             Float dz;
             Float reach;
 
-            if (entry->blocks && !(entry->blocks & world_land_blocks)) {
+            if ((kind & KIND_BLOCKS) && !(entry->blocks & world_land_blocks)) {
                 continue;
             }
-            if (!(entry->flags & LAND_DRAWN)) {
+            if (!(kind & KIND_DRAWN)) {
                 continue;
             }
-            reach = ((entry->flags & LAND_FAR) ? _nj_far_clip_ : clip) +
-                    entry->radius;
-            dx = x - entry->center.x;
-            dy = y - entry->center.y;
-            dz = z - entry->center.z;
+            reach = ((kind & KIND_FAR) ? _nj_far_clip_ : clip) +
+                    SPHERE_RADIUS(sphere);
+            dx = x - SPHERE_CENTER(sphere)->x;
+            dy = y - SPHERE_CENTER(sphere)->y;
+            dz = z - SPHERE_CENTER(sphere)->z;
             if ((dx * dx) + (dy * dy) + (dz * dz) > reach * reach) {
                 continue;
             }
@@ -1377,24 +1527,27 @@ added_done:
         Bool has_p1 = player_count > 1;
         Sint16 near_land_count = 0;
         Sint16 total_count = world_count;
+        Sint32 stride;
+        const Uint8 *kinds;
+        const char *sphere = land_walk(&stride, &kinds);
 
+        /* the kinds and spheres: an entry is read only where it is kept */
         for (entry = world_land->entries, count = world_land->count; count > 0;
-             entry++, count--) {
+             entry++, sphere += stride, count--) {
             shz_vec3_t center;
             Float r0;
             Bool hit;
 
-            if (count > 2) {
-                SHZ_PREFETCH(entry + 2);
-            }
-            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
+            if (!(kinds != NULL
+                      ? *kinds++ & KIND_KEPT
+                      : entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }
-            center = zam_load_vec3(&entry->center);
-            r0 = near_r + entry->radius;
+            center = zam_load_vec3(SPHERE_CENTER(sphere));
+            r0 = near_r + SPHERE_RADIUS(sphere);
             hit = r0 > 0.0F && shz_vec3_distance_sqr(center, p0) < r0 * r0;
             if (!hit && has_p1) {
-                Float r1 = SECOND_RADIUS + entry->radius;
+                Float r1 = SECOND_RADIUS + SPHERE_RADIUS(sphere);
 
                 hit = r1 > 0.0F && shz_vec3_distance_sqr(center, p1) < r1 * r1;
             }
@@ -1472,18 +1625,25 @@ added_done:
     njPopMatrix(1);
     world_near_land_count = 0;
     if (world_land_enabled == TRUE && world_land != NULL) {
+        Sint32 stride;
+        const Uint8 *kinds;
+        const char *sphere = land_walk(&stride, &kinds);
+
+        /* the kinds and spheres: an entry is read only where it is kept */
         for (entry = world_land->entries, count = world_land->count; count > 0;
-             entry++, count--) {
-            if (!(entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
+             entry++, sphere += stride, count--) {
+            if (!(kinds != NULL
+                      ? *kinds++ & KIND_KEPT
+                      : entry->flags & (WORLD_SOLID | WORLD_LIQUID))) {
                 continue;
             }
             radius = world_near_radius;
             for (i = player_count, pos = positions; i > 0;
                  radius = SECOND_RADIUS, i--, pos++) {
-                Float dx = entry->center.x - pos->x;
-                Float dy = entry->center.y - pos->y;
-                Float dz = entry->center.z - pos->z;
-                Float reach = radius + entry->radius;
+                Float dx = SPHERE_CENTER(sphere)->x - pos->x;
+                Float dy = SPHERE_CENTER(sphere)->y - pos->y;
+                Float dz = SPHERE_CENTER(sphere)->z - pos->z;
+                Float reach = radius + SPHERE_RADIUS(sphere);
 
                 if (reach > 0.0F &&
                     (dx * dx) + (dy * dy) + (dz * dz) < reach * reach) {
@@ -1909,6 +2069,9 @@ void world_compute_bounds(void)
 
     stage = stage_get_stage_act();
     stage = STAGE_OF(stage);
+#ifdef NONMATCHING
+    world_land_spheres_valid = FALSE;
+#endif
     for (act = 0; act < STAGE_ACTS; act++) {
         world_land = world_lands[stage][act];
         if (world_land != NULL) {

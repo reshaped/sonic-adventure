@@ -294,8 +294,14 @@ static void icecap_land_set_solid(Sint32 blocks)
         if (flags & WORLD_SIZE) {
             if (entry->blocks & blocks) {
                 entry->flags = flags | WORLD_SOLID;
+#ifdef NONMATCHING
+                world_land_entry_changed(entry);
+#endif
             } else {
                 entry->flags = flags & ~WORLD_SOLID;
+#ifdef NONMATCHING
+                world_land_entry_changed(entry);
+#endif
             }
         }
     }
