@@ -28,6 +28,12 @@ static inline int float_bits_isinf_d(double x)
 #define isinf(x)                                                               \
     (sizeof(x) == sizeof(float) ? float_is_inf((float)(x))                     \
                                 : float_bits_isinf_d((double)(x)))
+/* C99 fpclassify() values, matching newlib for SH4ZAM */
+#define FP_NAN 0
+#define FP_INFINITE 1
+#define FP_ZERO 2
+#define FP_SUBNORMAL 3
+#define FP_NORMAL 4
 #endif
 #define sqrt _builtin_sqrtf
 
