@@ -33,7 +33,9 @@ at one of LOWERED's in a form it can't lower where its base or --check has it
 lower that one, past base 0 at a constant that makes a reference a host
 pointer or a number of the host's width, or a number of the game's of another
 width a host pointer, and at a function that takes a reference and then any
-arguments, as a call of one reads as a call with no prototype does, under
+arguments, as a call of one reads as a call with no prototype does, on
+AArch64 past base 0 at a reference a call through a local value passes, as
+there that call reads the same with no prototype, under
 --check at a native_narrow the module gives another type than the pass calls
 it by, at an intrinsic on a reference that is none of the three it gives host
 pointers, and at a pointer of another address space. So a form the compiler
@@ -88,6 +90,12 @@ UNPROTOTYPED = re.compile(r'\((?:[^()]|\([^()]*\))*\.\.\.\) (?:@[\w.$]+|%[\w.]+)
 # call of one as its arguments alone, as it writes any other's
 LOOSE = re.compile(r'^declare [^@]*@([\w.$]+)\(\.\.\.\)', re.M)
 DIRECT = re.compile(r'\bcall [^@(]*(?:\([^()]*\) )?@([\w.$]+)\(')
+# a call through a local value, up to its arguments. AArch64's clang writes
+# one with no prototype as it writes one with a prototype, by its arguments
+# alone, so nothing there says which a reference it passes is
+INDIRECT = re.compile(r'\bcall [^@%(]*(?:\([^()]*\) )?%[\w.]+\(')
+# AArch64's target, by the module's triple
+AARCH64 = re.compile(r'^target triple = "(?:aarch64|arm64)', re.M)
 ARGUMENT_REF = re.compile(r'ptr addrspace\(271\)((?: (?:noalias|nocapture|writeonly|readonly|noundef|nonnull|align \d+))*) '
                           r'(%[\w.]+|null)')
 # a function that takes a reference and then any arguments, by its declaration
@@ -156,6 +164,7 @@ class Pass:
         self.serial = 0
         self.blocks = set()
         self.loose = set()
+        self.aarch64 = False
 
     def name(self):
         self.serial += 1
@@ -340,6 +349,8 @@ class Pass:
             return f'a {opcode} through a reference that no local value names'
         if opcode == 'call' and (m := self.unprototyped(line)) and REF in line[m.end():]:
             return 'a reference that no local value names, which a call with no prototype passes'
+        if opcode == 'call' and self.aarch64 and (m := INDIRECT.search(line)) and REF in line[m.end():]:
+            return "a reference a call through a local value passes, which on AArch64 reads the same with no prototype"
         if opcode == 'ptrtoint' and line.split(',')[0].endswith(' to i64') and REF in line:
             return "a reference that no local value names, as a host's number"
         if opcode == 'inttoptr' and not self.host and line.split(',')[0].endswith(' to ptr'):
@@ -359,6 +370,7 @@ class Pass:
         at a line it has no rule for"""
         out = []
         self.loose = set(LOOSE.findall(text))
+        self.aarch64 = bool(AARCH64.search(text))
         for number, line in enumerate(text.split('\n'), 1):
             kept = self.line(line, out)
             if kept is None or line.startswith('declare') and BLOCK.search(line):

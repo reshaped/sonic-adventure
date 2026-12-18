@@ -32,6 +32,8 @@ typedef struct {
     uint64_t st_value, st_size;
 } Elf64_Sym;
 
+#define EI_CLASS 4
+#define ELFCLASS64 2
 #define PT_LOAD 1
 #define PF_X 1
 #define PF_W 2

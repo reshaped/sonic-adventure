@@ -1525,6 +1525,25 @@ class Refs(unittest.TestCase):
             with self.subTest(declared=declared, base=base):
                 self.assertEqual(refs.Pass(base).run(f'{call}\n{declared}'), f'{call}\n{declared}')
 
+    def test_aarch64_s_call_through_a_local_value_that_passes_a_reference_ends_the_pass_past_0(self):
+        # AArch64's clang writes it as its arguments alone, with a prototype or none, so nothing tells whether the
+        # callee takes the reference or a host pointer
+        triple = 'target triple = "arm64-apple-macosx14.0.0-elf"'
+        for call in ('  %3 = call i32 %2(ptr addrspace(271) noundef %1)',
+                     '  %3 = call ptr addrspace(271) %2(i32 noundef 1, ptr addrspace(271) noundef %1)'):
+            with self.subTest(call=call):
+                with self.assertRaises(SystemExit) as failed:
+                    refs.Pass(DOMAIN).run(f'{triple}\n{call}', 'a.ll')
+                self.assertRegex(str(failed.exception), r'^a\.ll:2: .*: ' + re.escape(call.strip()) + '$')
+                # at 0 a reference is its address, and on x86-64 such a call says it has no prototype
+                self.assertEqual(refs.Pass(0).run(f'{triple}\n{call}'), f'{triple}\n{call}')
+                self.assertEqual(refs.Pass(DOMAIN).run(call), call)
+        # one that passes no reference, and a direct call, which its declaration tells
+        for call in ('  %3 = call i32 %2(ptr noundef %1, i32 noundef 4)',
+                     '  %3 = call i32 @peek(ptr addrspace(271) noundef %2)'):
+            with self.subTest(call=call):
+                self.assertEqual(refs.Pass(DOMAIN).run(f'{triple}\n{call}'), f'{triple}\n{call}')
+
     def test_a_function_that_takes_a_reference_and_then_any_arguments_ends_the_pass_past_0(self):
         # x86-64's clang writes a call with no prototype as its arguments' types and then ..., and the pass hands the
         # callee each reference as a host pointer. a call of a function whose own parameters hold a reference reads

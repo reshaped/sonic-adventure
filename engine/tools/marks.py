@@ -105,26 +105,18 @@ SITES = {
     'src/player/e102_shot.c': [
         ('shot->player != NULL ? shot->player :', 'shot->player != NULL ? (struct task_work *)shot->player :'),
     ],
-    # an object's links are 32-bit words, which no NJS_OBJECT ** points at, so
-    # the store is written at the link itself
-    'src/player/player.h': [
-        ('static inline void player_rig_set_link(NJS_OBJECT **slot, NJS_OBJECT *target)\n'
-         '{\n'
-         '    if (*slot != target) {\n'
-         '        *slot = target;\n'
-         '        player_weld_topology_rev++;\n'
-         '    }\n'
-         '}\n',
-         '#define player_rig_set_link(slot, target) \\\n'
-         '    do { \\\n'
-         '        if (*(slot) != (target)) { \\\n'
-         '            *(slot) = (target); \\\n'
-         '            player_weld_topology_rev++; \\\n'
-         '        } \\\n'
-         '    } while (0)\n'),
-    ],
     # a repair's INFINITY, which make dc's finds through mathf.h's SH4ZAM
     'src/path/path.c': [('best = INFINITY;', 'best = __builtin_inff();')],
+    # clang has no alias on a Mac, so there the assembler gives the name
+    'src/draw/model.c': [
+        ('    __attribute__((alias("draw_colors")));\n',
+         '#ifdef __APPLE__\n'
+         '    ;\n'
+         '__asm__(".globl sa1_live_colors\\n.set sa1_live_colors, draw_colors");\n'
+         '#else\n'
+         '    __attribute__((alias("draw_colors")));\n'
+         '#endif\n'),
+    ],
     # the vsync is the host's call: each wait runs one until it's over
     'src/system/frame.c': [
         ('    while (frame_countdown > 0) {\n    }\n',

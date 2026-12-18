@@ -5,7 +5,7 @@
 #if defined(__SSE__)
 #include <xmmintrin.h>
 #elif defined(__aarch64__)
-#include <arm_acle.h>
+#include <cfenv>
 #endif
 
 #include <algorithm>
@@ -196,9 +196,6 @@ constexpr int FRAME_BYTES = 2 * sizeof(int16_t);
 #if defined(__SSE__)
 /* the host's own rounding: every exception masked, to nearest, no flush */
 constexpr unsigned int DEFAULT_MXCSR = 0x1f80U;
-#elif defined(__aarch64__)
-/* the same of AArch64's FPCR */
-constexpr uint64_t DEFAULT_FPCR = 0;
 #endif
 
 /* render what the device's thread asks for, a piece at a time. render under
@@ -212,9 +209,13 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int wanted, int)
 
     _mm_setcsr(DEFAULT_MXCSR);
 #elif defined(__aarch64__)
-    uint64_t mode = __arm_rsr64("fpcr");
+    /* the default environment's FPCR is the same: every exception masked,
+     * to nearest, no flush. fenv.h reaches it with every compiler, where
+     * GCC before 14 has no __arm_rsr64 */
+    std::fenv_t mode;
 
-    __arm_wsr64("fpcr", DEFAULT_FPCR);
+    std::fegetenv(&mode);
+    std::fesetenv(FE_DFL_ENV);
 #endif
     while (wanted > 0) {
         /* a part of a frame asked for renders whole. bytes holds to a piece
@@ -229,7 +230,7 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int wanted, int)
 #if defined(__SSE__)
     _mm_setcsr(mode);
 #elif defined(__aarch64__)
-    __arm_wsr64("fpcr", mode);
+    std::fesetenv(&mode);
 #endif
 }
 

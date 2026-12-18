@@ -20,10 +20,10 @@ struct task;
  * cold row names. it moves no code ahead of it, but moves with any that
  * changes size outside the kernels' windows. GCC's clones of the function
  * go there too */
-#ifndef __APPLE__
+#ifdef DREAMCAST
 #define LINKED_LAST(name) __attribute__((section(".text_last." #name)))
 #else
-/* a Mac's clang takes no section of an ELF object's, and no ld.py links it */
+/* no ld.py links a host's build, and a Mac's clang takes no such section */
 #define LINKED_LAST(name)
 #endif
 /* put name, a datum a change adds, in a section of its own. tools/ld.py
@@ -32,7 +32,7 @@ struct task;
  * operand cache's sets of a kernel's literal pool that points into it. the
  * pools of the kernels that kernel runs with stay off its sets too. ld.py
  * moves the last data on by whole lines to do so */
-#ifndef __APPLE__
+#ifdef DREAMCAST
 #define LINKED_LAST_DATA(name) __attribute__((section(".data_last." #name)))
 #else
 #define LINKED_LAST_DATA(name)

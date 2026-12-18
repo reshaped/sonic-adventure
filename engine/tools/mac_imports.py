@@ -15,8 +15,10 @@ from pathlib import Path
 
 from stubs import LINKER, exports, spelled
 
-# the C library's data the host's C reads, and its bytes
-DATA = {'__stdinp': 8, '__stdoutp': 8, '__stderrp': 8, 'environ': 8, '__stack_chk_guard': 8}
+# the C library's data the host's C reads, and its bytes, which the loader
+# copies once: so only words that keep their value. Any other name is taken
+# as a function, and the loader stops where the library's is no code
+DATA = {'__stdinp': 8, '__stdoutp': 8, '__stderrp': 8, '__stack_chk_guard': 8}
 # what the linker gives: a section's bounds, and --wrap's names
 GIVEN = re.compile(r'__(?:start|stop|real|wrap)_\w+')
 

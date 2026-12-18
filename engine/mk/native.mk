@@ -19,13 +19,14 @@
 # displacement. lld links no partial object, so a program's partial link and
 # its copy are coff.py's
 #
-# NATIVE_HOST=macos, which a Mac takes by itself, builds the slice for Apple's
-# processors. Mach-O keeps no address in 32 bits and no program below 4 GB, so
-# the game there is an ELF image past 0, at MAC_DOMAIN, of objects Homebrew's
-# clang compiles with Apple's calling convention and headers, linked by GNU
-# ld. play is engine/mac/loader.c's, a program of the Mac's own with the
-# backend in it, which holds the image and maps it
-NATIVE_HOST ?= $(if $(MACOS),macos,linux)
+# NATIVE_HOST=macos, which an Apple-silicon Mac takes by itself, builds the
+# slice for Apple's processors. Mach-O keeps no address in 32 bits and no
+# program below 4 GB, so the game there is an ELF image past 0, at
+# MAC_DOMAIN, of objects Homebrew's clang compiles with Apple's calling
+# convention and headers, linked by GNU ld. play is engine/mac/loader.c's, a
+# program of the Mac's own with the backend in it, which holds the image and
+# maps it
+NATIVE_HOST ?= $(if $(and $(MACOS),$(filter arm64,$(lastword $(HOST)))),macos,linux)
 NATIVE_WINDOWS := $(filter windows,$(NATIVE_HOST))
 NATIVE_MACOS := $(filter macos,$(NATIVE_HOST))
 NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)
@@ -553,7 +554,7 @@ $(NATIVE)/imports.o: $(NATIVE)/imports.S
 	$(Q)$(NATIVE_CC) $(NATIVE_ARCH) -Wno-unused-command-line-argument -c -o $@ $<
 $(NATIVE)/play.elf: $(MAC_IMAGE_OBJ) $(NATIVE)/imports.o $(NATIVE_LINKED)
 	@$(call status,link,$@)
-	$(Q)$(MAC_BINUTILS)ld -static -z max-page-size=0x4000 -z noexecstack -e mac_image \
+	$(Q)$(MAC_BINUTILS)ld -static -z max-page-size=0x4000 -z common-page-size=0x4000 -z noexecstack -e mac_image \
 		-Ttext-segment=$(call native_at,0x400000) --defsym syCacheICI_P2_=$(call native_at,0xb0000000) \
 		$(NATIVE_WRAPS:%=--wrap=%) $$(awk '{ printf " --defsym %s=%s", $$1, $$2 }' $(NATIVE)/aliases.txt) \
 		-o $@ $(filter %.o,$^)
