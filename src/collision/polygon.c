@@ -2784,9 +2784,12 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
 #define ARENA_BYTES_FEWEST 4096
 /* past ARENA_BYTES_SURE, the arena leaves ARENA_SPARE of the largest free
  * block. AICAflow's streams take 16 KB a channel from the heap whenever the
- * stream task is made again, as after a boss */
+ * stream task is made again, as after a boss. a movie's stereo rings come
+ * while the old music and voice rings wait for stream_destroy's late
+ * syFree, some 82 KB in all, and the arena is released only when an act
+ * loads */
 #define ARENA_BYTES_SURE 32768
-#define ARENA_SPARE (64 * 1024)
+#define ARENA_SPARE (96 * 1024)
 /* the sets of the table of meshes found, each of MESHES_SEEN_WAYS slots.
  * Emerald Coast's demo looks up about 175 objects a frame. one slot a set
  * sends one lookup in eight or more to the walk of collision_mesh_list, as two
