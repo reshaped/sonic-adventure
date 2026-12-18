@@ -54,11 +54,18 @@ reads L after each call R makes, where the addition leaves that read
 unsequenced with R, so a call in R that writes the object L names can write
 it after the addition reads it.
 
+The tool keeps what it wrote beside C, as C's name with .floats for its
+suffix, and a run that would read the same writes that again.
+
 PORTS.md#floats gives what make dc does with C and TEXT.
 """
 
 import argparse
+import hashlib
+import os
 import sys
+import zlib
+from pathlib import Path
 
 from float_asm import assembled
 from float_edits import Plan
@@ -69,7 +76,7 @@ from float_tokens import marked
 from float_value import Route, floating, respelled
 from layout import Types
 from regions import viewed
-from tool import content, fail, save
+from tool import content, fail, reused, save, tools_digest
 
 
 def translate(text, path, route, system=()):
@@ -137,11 +144,30 @@ def main(argv):
         return
     route = Route(args.shc, bool(args.fpu or args.double), bool(args.aggressive))
     text = viewed(args.c, 'latin-1')
-    written, problems = translate(text, args.c, route, args.system)
-    if problems:
-        fail(*problems)
-    if written != text:
-        save(args.c, written.encode('latin-1'))
+    given = [hashlib.sha256(text.encode('latin-1')).hexdigest(), args.shc, args.fpu, args.double, args.aggressive,
+             args.system]
+    # FLOATS_KEPT, where the environment sets it, names a directory that trees share. A file there is named by
+    # the tools too, so trees at other tools keep files of their own
+    shared = os.environ.get('FLOATS_KEPT')
+    kept = (Path(shared) / hashlib.sha256(repr([tools_digest(), *given]).encode()).hexdigest() if shared
+            else Path(args.c).with_suffix('.floats'))
+
+    def work(_):
+        written, problems = translate(text, args.c, route, args.system)
+        if problems:
+            fail(*problems)
+        return zlib.compress(written.encode('latin-1'), 1)
+
+    def stands(_, found):
+        try:
+            zlib.decompress(found)
+        except (zlib.error, TypeError):
+            return False
+        return True
+
+    written = zlib.decompress(reused({args.c: (kept, given)}, work, stands)[args.c])
+    if written != text.encode('latin-1'):
+        save(args.c, written)
 
 
 if __name__ == '__main__':

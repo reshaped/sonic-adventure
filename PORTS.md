@@ -68,6 +68,8 @@ From source to disc:
 5. [`tools/publish.py`](tools/publish.py) writes images under `build/dc/`, validates RAM bounds via [`tools/memory.py`](tools/memory.py) ([Memory contract and disc](#memory-contract-and-disc)), and writes `build/dc/manifest.txt` ([`tools/manifest.py`](tools/manifest.py)) with SHA-256 hashes of toolchain binaries, `build/prskit`, spec, inputs, link objects and outputs.
 6. `make dc-disc` runs [`tools/disc.py`](tools/disc.py) to patch binaries from the manifest onto the original `.gdi` tracks under `build/dc/disc/`.
 
+`QUICK=1` has `make dc` and `make dc-disc` skip steps 3's and 4's checks (`census.py`, `imports.py` and `verify.py`), for trying a change. The next run without it links and checks again.
+
 **Command-keyed rebuilds and receipts.** Objects, checks, links, `build/reads/` logs, `build/gen/` generators and vendored tools (`build/tools/host.cmd`) record their build commands in `.cmd` files, rebuilding on flag changes without rebuilding on makefile comment edits. Stub includes (`build/stub/`) and `orig/` `config/jp/SHA256SUMS` checks keep no `.cmd` record and require removing outputs to re-run command edits.
 
 Linking deletes any previous manifest and disc at the start, so an earlier failure may leave stale outputs; check `make dc`'s exit status rather than file presence. `make accept` ties built files to a verified commit, checked with `sed -n 's/^sum *//p' build/accept.txt | sha256sum -c -` ([Checks](CONTRIBUTING.md#checks)).
@@ -206,7 +208,7 @@ Each image links at its table base in relink object order. Fixed-offset records 
 
 **Symbol binding and two-pass link.** Undefined symbols bind to the first applicable provider: an imports-table row ([`config/imports.txt`](config/imports.txt) for non-derived providers like `skip_owed` in [`skip.c`](src/event/skip.c)), a memory-contract anchor, or a concurrently live image defining the name in its span (except during a [hand-off](TOOLCHAIN.md#image-tables)). If any names remain unbound, the link fails and lists them in `build/dc/link/unbound.txt`.
 
-[`tools/ld.py`](tools/ld.py) links every image twice—first to establish layout and exported addresses, then to reproduce that exact layout (`STARTOF`/`SIZEOF` included). [`tools/verify.py`](tools/verify.py) checks bindings, anchors, archive members and DWARF types/alignments against definitions ([`config/declarations.txt`](config/declarations.txt) lists exceptions; guards repair mismatched retail declarations like `ground_below_int`).
+[`tools/ld.py`](tools/ld.py) links every image twice—first to establish layout and exported addresses, then to reproduce that exact layout (`STARTOF`/`SIZEOF` included). An image whose objects, script and tools are as its last link read them isn't linked again. [`tools/verify.py`](tools/verify.py) checks bindings, anchors, archive members and DWARF types/alignments against definitions ([`config/declarations.txt`](config/declarations.txt) lists exceptions; guards repair mismatched retail declarations like `ground_below_int`).
 
 ## Memory contract and disc
 

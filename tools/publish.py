@@ -122,12 +122,20 @@ COPIES = (('_D_BGN', '_D_END'), ('_DSG_BGN', '_DSG_END'))
 # mpvasec.src's within to take them as near: 0 to 3 or 8 to 11 bytes apart
 SEQUENCE = ('PSGSFD00', 'PSGSFD01', 'PSGSFD02', 'PSGSFD03')
 NEAR_MASK = 11
+# the symbols of the ELF defined() was last asked of, and those it defines, by name
+named = None, {}
 
 
 def defined(found, name):
     """The symbol an ELF, found, defines for the C name name, or None where
     it defines none. One it defines more than once fails, naming found."""
-    symbols = [symbol for symbol in found.symbols if symbol.name == f'_{name}' and symbol.section != elf.UNDEFINED]
+    global named
+    if named[0] is not found.symbols:
+        named = found.symbols, {}
+        for symbol in found.symbols:
+            if symbol.section != elf.UNDEFINED:
+                named[1].setdefault(symbol.name, []).append(symbol)
+    symbols = named[1].get(f'_{name}', [])
     if len(symbols) > 1:
         fail(f'{found.where}: defines _{name} {len(symbols)} times')
     return symbols[0] if symbols else None

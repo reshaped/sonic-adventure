@@ -227,7 +227,7 @@ import memory
 from config import HANDOFF, Config, gcc_object, handoffs, imports, order
 from images import home, images
 from tables import ADDRESS, hexa, named, rows
-from tool import content, fail, save
+from tool import content, fail, save, stoppable
 
 IMPORTS = Path('config/imports.txt')
 # the tables the --imports options name, whose rows follow IMPORTS's
@@ -450,7 +450,7 @@ def bind(known, contract, archives, added, first=()):
     if missing:
         fail(*missing)
     paths = sorted({path for image in known for path in objects[image]})
-    read = {path: unit(elf.read(content(path), path)) for path in paths}
+    read = dict(zip(paths, gcclink.survey(paths, unit)))
     units = {image: [read[path] for path in objects[image]] for image in known}
     defined = {image: set().union(*(each.defined for each in units[image])) for image in known}
     spans = {image: tuple(map(memory.physical, config.span())) for image, config in configs.items()}
@@ -959,4 +959,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    stoppable()
     main(sys.argv[1:])
