@@ -169,7 +169,6 @@ searched  build/dc/src/collision/collision.o          .text.collide_object      
 searched  build/dc/src/effect/lens.o                  .text.lens_draw                          0x16640  0x2d0
 searched  build/dc/sdk/ninja/njCalcVector.o           .text.transform_by                       0x16940  0x88
 searched  build/dc/src/player/tails.o                 .text.tails_bend_points                  0x16a00  0x1d8
-searched  build/dc/src/collision/polygon.o            .text.polygon_find_model_heights         0x16d20  0x57c
 searched  build/dc/src/object/common.o                .text.model_draw                         0x17320  0xa0
 searched  build/dc/src/player/sonic.o                 .text.sonic_step                         0x173e0  0x2668
 searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ce0  0x208
@@ -214,3 +213,4 @@ searched  build/dc/src/player/npc.o                   .text.npc_step            
 searched  build/dc/sdk/ninja/kmvertex_kamui_lib.o     .text.kmProcessVertexRenderState         0x227a0  0x79c
 searched  build/dc/src/collision/polygon.o            .text_last.polygon_find_heights_indexed  0x22f60  0x41c
 searched  build/dc/src/collision/world.o              .text.world_collect_near_players         0x233a0  0x418
+searched  build/dc/src/collision/polygon.o            .text.polygon_find_model_heights         0x237e0  0x714
