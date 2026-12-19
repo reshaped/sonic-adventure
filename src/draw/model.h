@@ -121,6 +121,11 @@ Bool draw_in_view(Float x, Float y, Float z, Float radius);
 /* draw_in_view's test on any step, for what step 1 draws for a frame's
  * second picture */
 Bool draw_in_view_any_step(Float x, Float y, Float z, Float radius);
+/* the farthest the models of object's hierarchy reach from its root's
+ * origin: each node's distance from its parent's origin, summed down the
+ * hierarchy, plus its model's center's distance and radius. scales are taken
+ * as 1. so a motion that only turns the nodes stays within it */
+Float draw_reach(NJS_OBJECT *object);
 /* forget the land's shading, which the draws bake and keep across pictures,
  * for a land about to load. draw_model_unculled bakes a model by its
  * address. so a model it draws keeps its address, its point count and its
