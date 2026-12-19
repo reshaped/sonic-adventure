@@ -30,14 +30,16 @@ OBJECT = 0x8CE70000
 MESHES, SPARE = 192, 2
 # a mesh's words, and a height query's and a sides query's
 MESH_WORDS, HEIGHT_WORDS, SIDES_WORDS = 16, 19, 51
-# a collision_mesh's object and span, and a polygon's center, by word
-OBJECT_WORD, SPAN_WORD, CENTER_WORD = 2, 10, 2
+# a collision_mesh's object, polygons and span, and a polygon's center and center z, by word
+OBJECT_WORD, POLYGONS_WORD, SPAN_WORD, CENTER_WORD, CENTER_Z_WORD = 2, 4, 10, 2, 4
 # a box_arena's states, past its boxes' pointers, and its making's boxes, past its table of meshes found, 64 sets of
-# two, and a mesh_boxes' count, by byte. a polygon_box's unbounded, by byte, which its looks follow, and its size
-STATES, MAKING_BOXES, COUNT = 4 * MESHES, 4 * MESHES + MESHES + 8 * 64 * 2 + 4, 4
+# two, and a mesh_boxes' count, first_z and last_z, by byte. a polygon_box's unbounded, by byte, which its looks
+# follow, and its size
+STATES, MAKING_BOXES = 4 * MESHES, 4 * MESHES + MESHES + 8 * 64 * 2 + 4
+COUNT, FIRST_Z, LAST_Z = 4, 8, 12
 UNBOUNDED, BOX = 14, 16
-# enum boxes_state's BOXES_MAKING and BOXES_MADE, and GROUP_BOXES
-MAKING, MADE, GROUP = 3, 4, 8
+# enum boxes_state's BOXES_MAKING, BOXES_MADE and BOXES_REFUSED, GROUP_BOXES, and sizeof(struct polygon)
+MAKING, MADE, BOXES_REFUSED, GROUP, POLYGON_BYTES = 3, 4, 5, 8, 64
 # a query's words that no search writes before the run
 STALE = 0xA5A5A5A5
 # a surface's found by word in a height query: below's and above's
@@ -199,7 +201,7 @@ class Index(unittest.TestCase):
         their words taken."""
         callback, argument = self.run.callbacks[-1]
         for _ in range(2 * len(TRIANGLES) + 8):
-            if self.state(mesh) == until and (until == MADE or self.run.load(BLOCK + MAKING_BOXES, 4)):
+            if self.state(mesh) == until and (until != MAKING or self.run.load(BLOCK + MAKING_BOXES, 4)):
                 return
             self.run.call(callback, argument)
         self.fail(f'the boxes are {self.state(mesh)}, not {until}')
@@ -341,6 +343,238 @@ class Index(unittest.TestCase):
         self.assertTrue(found and words[BELOW_FOUND])
         found, words = self.search(*SEARCHES[0], point)
         self.assertFalse(found or words[BELOW_FOUND] or words[ABOVE_FOUND])
+
+    def test_heights_window_edges_units_and_extremes(self):
+        # Across three groups of boxes, polygon_find_heights_indexed matches the shipped search around every window end
+        # and unit edge, and leaves off-point polygons unread unless the tested end falls inside their unit of z.
+        def float_ulps(val):
+            word = bits(val)
+            if (word & 0x7FFFFFFF) == 0:
+                return (word_float(0x80800001), word_float(0x80800000), word_float(0x80000001), -0.0, 0.0,
+                        word_float(0x00000001), word_float(0x00800000), word_float(0x00800001))
+            step = -1 if word & 0x80000000 else 1
+            return tuple(word_float(word + k * step) for k in range(-2, 3))
+
+        def flat_hit(y, z0, z2):
+            return ((-8.0, y, z0), (8.0, y, z0), (0.0, y + 0.5, z2))
+
+        def flat_off(y, z0, z2):
+            return ((32.0, y, z0), (48.0, y, z0), (40.0, y + 0.5, z2))
+
+        tris = [
+            flat_hit(14.0, -18.0, -15.75),
+            flat_off(0.75, -20.5, -17.5),
+            flat_hit(0.5, -23.0, -20.75),
+            flat_hit(1.5, -2.0, word_float(0x3F7FEC53)),      # exact center.z == -1.0
+            flat_off(1.75, -5.0, -2.75),                      # fractional in (-5, -4)
+            flat_hit(1.0, -6.0, word_float(0xC0401898)),      # exact center.z == -5.0
+            flat_off(1.25, -13.5, -11.25),                    # shares whole -16..-1's bucket with -8.25, after it
+            flat_off(13.0, -9.0, -6.75),
+            flat_off(12.5, 12.0, 14.25),                      # fractional in (12, 13)
+            flat_hit(12.0, 11.0, word_float(0x41600EC0)),     # exact center.z == 12.0
+            flat_off(11.0, 8.0, 10.25),
+            flat_hit(3.5, 3.5, 5.75),
+            flat_hit(3.0, 0.0, word_float(0x404004EB)),       # exact center.z == 1.0
+            flat_off(2.75, -0.5, 2.125),                      # fractional in (0, 1)
+            ((-8.0, 2.0, -1.75), (8.0, 3.0, -1.75), (0.0, 2.5, 3.5)),    # exact center.z == +0.0, crosses tris[15]
+            ((-8.0, 3.0, -1.75), (8.0, 2.0, -1.75), (0.0, 2.5, 3.5)),    # center.z set to -0.0 below
+            ((-4.0, -2.0, -0.0), (4.0, -2.0, -0.0), (-4.0, 8.0, -0.0)),  # vertical wall, center.z set to -0.0 below
+            flat_off(2.25, -1.0, 1.25),                       # fractional in (-1, 0)
+            flat_hit(15.0, 26.0, 28.25),
+            flat_hit(4.0, 20.5, 22.75),
+            flat_off(3.75, 16.5, 19.5),
+        ]
+        self.start(polygons=len(tris) + SPARE)
+        run = self.run
+        mesh = self.make(tris)
+        pool = self.symbols['polygon_pool']
+
+        # Put -0.0F in center.z on tris[15] and tris[16] before boxes are made, keeping +0.0F on tris[14].
+        for slot in (15, 16):
+            run.put(pool + slot * POLYGON_BYTES + 4 * CENTER_Z_WORD, [bits(-0.0)])
+        poly = run.load(mesh + 4 * POLYGONS_WORD, 4)
+        ordered = []
+        while poly:
+            cz_word = run.load(poly + 4 * CENTER_Z_WORD, 4)
+            ordered.append(((poly - pool) // POLYGON_BYTES, cz_word, word_float(cz_word)))
+            poly = run.load(poly, 4)
+        self.assertEqual(len(ordered), 21)
+        center_words = {w for _, w, _ in ordered}
+        for exact in (-5.0, -1.0, -0.0, 0.0, 1.0, 12.0):
+            self.assertIn(bits(exact), center_words)
+
+        self.search(*SEARCHES[0], (0.0, 5.0, 0.0))
+        self.wait(mesh)
+        self.assertEqual(self.state(mesh), MADE)
+
+        head = run.load(BLOCK + 4 * self.place(mesh), 4)
+        self.assertEqual(run.load(head + FIRST_Z, 4), ordered[0][1])
+        self.assertEqual(run.load(head + LAST_Z, 4), ordered[-1][1])
+        natural_span = word_float(run.load(mesh + 4 * SPAN_WORD, 4))
+        first_z, last_z = ordered[0][2], ordered[-1][2]
+
+        def check_heights(points):
+            seen = set()
+            for x, y, z in points:
+                key = (bits(x), bits(y), bits(z))
+                if key in seen:
+                    continue
+                seen.add(key)
+                point = (x, y, z)
+                with self.subTest(point=point, span=word_float(run.load(mesh + 4 * SPAN_WORD, 4))):
+                    self.assertEqual(self.search(*SEARCHES[0], point),
+                                     self.search(*SEARCHES[0], point, refused=True))
+
+        def search_reading_polygons(point):
+            read_slots = set()
+            base_load = run.load
+
+            def tracking_load(address, size, claims=True):
+                if claims and pool <= address < pool + POLYGON_BYTES * (len(tris) + SPARE):
+                    read_slots.add((address - pool) // POLYGON_BYTES)
+                return base_load(address, size, claims)
+
+            run.load = tracking_load
+            try:
+                got = self.search(*SEARCHES[0], point)
+            finally:
+                run.load = base_load
+            self.assertEqual(got, self.search(*SEARCHES[0], point, refused=True))
+            return got, read_slots
+
+        # Queries past first_z and last_z read no polygon from polygon_pool: mesh_boxes holds both ends, and
+        # center_under stops on units[0] or units[count - 1] + 1 without dereferencing polygon.
+        _, slots = search_reading_polygons((0.0, 5.0, single(math.floor(first_z) - natural_span)))
+        self.assertEqual(slots, set())
+        _, slots = search_reading_polygons((0.0, 5.0, single(math.floor(last_z) + 1.0 + natural_span)))
+        self.assertEqual(slots, set())
+
+        key_indices = (0, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
+        targets = []
+        narrow_targets = []
+        for idx in key_indices:
+            cz = ordered[idx][2]
+            u = math.floor(cz)
+            targets.extend((float(u), cz, float(u + 1)))
+            narrow_targets.extend((float(u), single(u + 0.125), cz, float(u + 1)))
+
+        nat_z = []
+        for t in (first_z, last_z, *targets):
+            nat_z.extend(float_ulps(single(t + natural_span)))
+            nat_z.extend(float_ulps(single(t - natural_span)))
+        check_heights([(x, 5.0, z) for z in nat_z for x in (0.0, 40.0)])
+
+        # A span narrower than z2 - center.z keeps pos.z over each hitting triangle while low crosses its unit.
+        narrow_span = 1.0
+        run.put(mesh + 4 * SPAN_WORD, [bits(narrow_span)])
+        narrow_z = []
+        for t in (first_z, last_z, *narrow_targets):
+            narrow_z.extend(float_ulps(single(t + narrow_span)))
+            narrow_z.extend(float_ulps(single(t - narrow_span)))
+        check_heights([(x, 5.0, z) for z in narrow_z for x in (0.0, 40.0)])
+
+        # Skip and forward walk to high == 20.0 in Group 2 leaves off-point [17..18] and unreached [19..20] unread.
+        run.put(mesh + 4 * SPAN_WORD, [bits(7.5)])
+        (found, _), skip_fwd_slots = search_reading_polygons((0.0, 5.0, 12.5))
+        self.assertTrue(found)
+        self.assertIn(ordered[16][0], skip_fwd_slots)
+        for unread_idx in (0, 17, 18, 19, 20):
+            self.assertNotIn(ordered[unread_idx][0], skip_fwd_slots)
+        # Forward walk to high == 18.0 == unit + 1 of [18] (unit 17) leaves [18] unread.
+        run.put(mesh + 4 * SPAN_WORD, [bits(5.5)])
+        (found, _), fwd_unit_end_slots = search_reading_polygons((0.0, 5.0, 12.5))
+        self.assertTrue(found)
+        self.assertIn(ordered[16][0], fwd_unit_end_slots)
+        for unread_idx in (0, 17, 18, 19, 20):
+            self.assertNotIn(ordered[unread_idx][0], fwd_unit_end_slots)
+        # Skip loop at low == 18.0 == unit + 1 of [18] (unit 17), at low == 17.0 == unit of [18], and at low == 0.0 ==
+        # unit + 1 of Group 1's first polygon [8] (unit -1) leaves those off-point boxes unread.
+        for skip_span, pz, hit_idx, unread in ((4.0, 22.0, 19, (0, 16, 17, 18, 20)),
+                                               (4.5, 21.5, 19, (0, 16, 17, 18, 20)),
+                                               (2.0, 2.0, 13, (*range(9), 12))):
+            run.put(mesh + 4 * SPAN_WORD, [bits(skip_span)])
+            (found, _), skip_slots = search_reading_polygons((0.0, 5.0, pz))
+            self.assertTrue(found)
+            self.assertIn(ordered[hit_idx][0], skip_slots)
+            for unread_idx in unread:
+                self.assertNotIn(ordered[unread_idx][0], skip_slots)
+        # Forward walk from at == 0 to high == 20.0 in Group 2 leaves Group 2's unread polygons untouched.
+        run.put(mesh + 4 * SPAN_WORD, [bits(21.25)])
+        (found, _), fwd_slots = search_reading_polygons((0.0, 5.0, -1.25))
+        self.assertTrue(found)
+        self.assertIn(ordered[7][0], fwd_slots)
+        for unread_idx in (0, 16, 17, 18, 19, 20):
+            self.assertNotIn(ordered[unread_idx][0], fwd_slots)
+        # Backward walk to low == 17.0 in Group 2 leaves off-point [18] (unit 17) and unreached [16..17] unread.
+        run.put(mesh + 4 * SPAN_WORD, [bits(5.0)])
+        (found, _), bwd_edge_slots = search_reading_polygons((0.0, 5.0, 22.0))
+        self.assertTrue(found)
+        self.assertIn(ordered[19][0], bwd_edge_slots)
+        for unread_idx in (0, 16, 17, 18):
+            self.assertNotIn(ordered[unread_idx][0], bwd_edge_slots)
+        # Backward walk from at == 20 to low == -6.0 in Group 0 leaves Group 0's off-point and unreached boxes unread.
+        run.put(mesh + 4 * SPAN_WORD, [bits(27.25)])
+        (found, _), bwd_multi_slots = search_reading_polygons((0.0, 5.0, 21.25))
+        self.assertTrue(found)
+        self.assertIn(ordered[19][0], bwd_multi_slots)
+        for unread_idx in range(8):
+            self.assertNotIn(ordered[unread_idx][0], bwd_multi_slots)
+        # When high == 12.5 lies inside (12, 13) of [17], center_under reads [17] to stop.
+        wide_span = 28.0
+        run.put(mesh + 4 * SPAN_WORD, [bits(wide_span)])
+        _, straddle_slots = search_reading_polygons((0.0, 5.0, single(12.5 - wide_span)))
+        self.assertIn(ordered[17][0], straddle_slots)
+
+        wide_z = []
+        for t in (first_z, last_z, *targets):
+            wide_z.extend(float_ulps(single(t + wide_span)))
+            wide_z.extend(float_ulps(single(t - wide_span)))
+        check_heights([(x, 5.0, z) for z in wide_z for x in (0.0, 40.0)])
+
+        # At low == first_z with high > last_z (span 25.0) and at high == last_z with low > first_z (span 24.0),
+        # (0.0, 2.75, pos.z) has the crossing +-0.0 pair at y == 2.5 as its highest floor, so walk direction picks
+        # opposite winning normals.
+        for tie_span, edge_z in ((25.0, single(first_z + 25.0)), (24.0, single(last_z - 24.0))):
+            run.put(mesh + 4 * SPAN_WORD, [bits(tie_span)])
+            check_heights([(0.0, 2.75, z) for z in float_ulps(edge_z)])
+
+        # With span 0, low and high equal pos.z without rounding against span.
+        run.put(mesh + 4 * SPAN_WORD, [bits(0.0)])
+        zero_z = [z for t in (first_z, last_z, -5.0, -4.0, -1.0, -0.0, 0.0, 1.0, 2.0, 12.0, 13.0,
+                              ordered[6][2], ordered[8][2], ordered[12][2], ordered[17][2])
+                  for z in float_ulps(t)]
+        check_heights([(x, 5.0, z) for z in zero_z for x in (0.0, 40.0)])
+
+        run.put(mesh + 4 * SPAN_WORD, [bits(natural_span)])
+        extreme_z = [z for base in (-40000.0, -32768.0, -32000.0, 32000.0, 32767.0, 40000.0)
+                     for z in float_ulps(base)]
+        check_heights([(0.0, 5.0, z) for z in extreme_z])
+
+        # A mesh with polygons at z == -40000.0 and z == 40000.0 refuses boxes and falls back to mesh_find_heights.
+        far_tris = [flat_hit(2.0, -40005.0, -39995.0), flat_hit(3.0, 39995.0, 40005.0), *tris[:16]]
+        self.start(polygons=len(far_tris) + SPARE)
+        run = self.run
+        far_mesh = self.make(far_tris)
+        self.search(*SEARCHES[0], (0.0, 5.0, 0.0))
+        self.wait(far_mesh, BOXES_REFUSED)
+        for z in (-40000.0, 0.0, 40000.0):
+            got = self.search(*SEARCHES[0], (0.0, 5.0, z))
+            self.assertEqual(got, self.search(*SEARCHES[0], (0.0, 5.0, z), refused=True))
+            if abs(z) == 40000.0:
+                self.assertTrue(got[0] and got[1][BELOW_FOUND])
+
+        # A BOXES_MADE mesh whose span (50000.0) pushes low < -40000.0 and high > 40000.0 inside the indexed walk.
+        span_tris = [((-8.0, 1.0, -25000.0), (8.0, 1.0, -25000.0), (0.0, 1.5, 25000.0)), *tris[:17]]
+        self.start(polygons=len(span_tris) + SPARE)
+        run = self.run
+        span_mesh = self.make(span_tris)
+        self.search(*SEARCHES[0], (0.0, 5.0, 0.0))
+        self.wait(span_mesh)
+        self.assertEqual(self.state(span_mesh), MADE)
+        for z in (-20000.0, -15000.0, 0.0, 15000.0, 20000.0):
+            with self.subTest(wide_box_z=z):
+                self.assertEqual(self.search(*SEARCHES[0], (0.0, 5.0, z)),
+                                 self.search(*SEARCHES[0], (0.0, 5.0, z), refused=True))
 
     def test_the_searches_give_the_shipped_answers_as_the_boxes_are_made(self):
         self.start()
