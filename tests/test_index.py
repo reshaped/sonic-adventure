@@ -32,9 +32,9 @@ MESHES, SPARE = 192, 2
 MESH_WORDS, HEIGHT_WORDS, SIDES_WORDS = 16, 19, 51
 # a collision_mesh's object and span, and a polygon's center, by word
 OBJECT_WORD, SPAN_WORD, CENTER_WORD = 2, 10, 2
-# a box_arena's states, past its boxes' pointers, and its making's boxes, past its table of 64 meshes found, and a
-# mesh_boxes' count, by byte. a polygon_box's unbounded, by byte, which its looks follow, and its size
-STATES, MAKING_BOXES, COUNT = 4 * MESHES, 4 * MESHES + MESHES + 8 * 64 + 4, 4
+# a box_arena's states, past its boxes' pointers, and its making's boxes, past its table of meshes found, 64 sets of
+# two, and a mesh_boxes' count, by byte. a polygon_box's unbounded, by byte, which its looks follow, and its size
+STATES, MAKING_BOXES, COUNT = 4 * MESHES, 4 * MESHES + MESHES + 8 * 64 * 2 + 4, 4
 UNBOUNDED, BOX = 14, 16
 # enum boxes_state's BOXES_MAKING and BOXES_MADE, and GROUP_BOXES
 MAKING, MADE, GROUP = 3, 4, 8

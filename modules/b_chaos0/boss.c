@@ -2322,12 +2322,18 @@ static void land_show_low(int shown)
         for (i = count - 1; i >= 0; entry++, i--) {
             if (entry->flags & LAND_LOW) {
                 entry->flags |= LAND_DRAWN;
+#ifdef NONMATCHING
+                world_land_entry_changed(entry);
+#endif
             }
         }
     } else {
         for (i = count - 1; i >= 0; entry++, i--) {
             if (entry->flags & LAND_LOW) {
                 entry->flags &= ~LAND_DRAWN;
+#ifdef NONMATCHING
+                world_land_entry_changed(entry);
+#endif
             }
         }
     }
