@@ -357,6 +357,7 @@ warm     src/collision/collision.c collide_object
 warm     src/effect/lens.c         lens_draw
 warm     sdk/ninja/njCalcVector.c  transform_by
 warm     src/player/tails.c        tails_bend_points
+warm     src/collision/polygon.c   polygon_find_heights_indexed
 warm     src/object/common.c       model_draw
 warm     src/player/sonic.c        sonic_step
 warm     sdk/sofdec/adx_dcda.c     ADX_DecodeSteFloat
@@ -399,7 +400,6 @@ warm     src/draw/action_link.c    action_link_transform
 warm     src/camera/camera.c       camera_push_out
 warm     src/player/npc.c          npc_step
 warm     sdk/ninja/kmvertex_kamui_lib.c kmProcessVertexRenderState
-warm     src/collision/polygon.c   polygon_find_heights_indexed
 warm     src/collision/world.c     world_collect_near_players
 warm     src/collision/polygon.c   polygon_find_model_heights
 
