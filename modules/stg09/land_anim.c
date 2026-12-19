@@ -480,6 +480,9 @@ static void land_anim_find_solid(struct task_work *work)
         if ((entry->flags & WORLD_SIZE) &&
             land_anim_find(entry->object, land_anim_solid_objects)) {
             entry->flags |= WORLD_SOLID;
+#ifdef NONMATCHING
+            world_land_entry_changed(entry);
+#endif
             *out++ = entry;
         }
         entry++;
@@ -509,12 +512,18 @@ static void land_anim_set_solid(struct task_work *work)
             next = land_anim_solid_entries;
             while ((entry = *next++) != NULL) {
                 entry->flags &= ~WORLD_SOLID;
+#ifdef NONMATCHING
+                world_land_entry_changed(entry);
+#endif
             }
         } else if (player_work[0]->pos.y < SOLID_FLOOR) {
             land_anim_solid = FALSE;
             next = land_anim_solid_entries;
             while ((entry = *next++) != NULL) {
                 entry->flags &= ~WORLD_SOLID;
+#ifdef NONMATCHING
+                world_land_entry_changed(entry);
+#endif
             }
         } else {
             x = player_work[0]->pos.x - SOLID_SPOT_X;
@@ -526,6 +535,9 @@ static void land_anim_set_solid(struct task_work *work)
                 next = land_anim_solid_entries;
                 while ((entry = *next++) != NULL) {
                     entry->flags &= ~WORLD_SOLID;
+#ifdef NONMATCHING
+                    world_land_entry_changed(entry);
+#endif
                 }
             }
         }
@@ -541,6 +553,9 @@ static void land_anim_set_solid(struct task_work *work)
                     next = land_anim_solid_entries;
                     while ((entry = *next++) != NULL) {
                         entry->flags |= WORLD_SOLID;
+#ifdef NONMATCHING
+                        world_land_entry_changed(entry);
+#endif
                     }
                 }
             }
