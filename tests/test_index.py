@@ -447,6 +447,231 @@ class Index(unittest.TestCase):
                 if want_ny is not None:
                     self.assertAlmostEqual(word_float(self.run.load(QUERY + 0x4C, 4)), want_ny, delta=1e-5)
 
+    def test_moved_unturned_model_heights_match_pretranslated_unit_model(self):
+        # An EVAL_UNIT model whose corners are moved with sh4.fadd has the corners strip_next_moved writes, and runs
+        # strip_next_plain and strip_spans_xz where an EVAL_UNTURNED model runs strip_next_moved_spanning.
+        self.start(polygons=4)
+        run = self.run
+        prints = []
+
+        def record_print():
+            text, at = bytearray(), run.r[5]
+            while True:
+                byte = run.load(at, 1)
+                if not byte:
+                    break
+                text.append(byte)
+                at += 1
+            prints.append((run.r[4], text.decode('ascii')))
+
+        run.doubles[self.symbols['njPrintC']] = record_print
+        run.store(self.symbols['debug_hidden'], 0xFF, 1)
+        matrix_stack = 0x8CE10000
+        self.call('njInitMatrix', matrix_stack, 8, 0)
+
+        tx, ty, tz = 137.35, -24.75, -412.625
+        offset_bits = (bits(tx), bits(ty), bits(tz))
+        vertices = []
+
+        def add_points(*coords):
+            start = len(vertices)
+            vertices.extend(coords)
+            return list(range(start, start + len(coords)))
+
+        # NJD_MESHSET_3 (0x0000): 3 corners per triangle
+        tri_far = add_points((-30.0, 2.0, -30.0), (-22.0, 3.5, -30.0), (-30.0, 2.5, -22.0))
+        tri_mid = add_points((-4.0, 1.0, -4.0), (-4.0, 2.0, 4.0), (4.0, 3.0, -4.0))
+        tri_hi = add_points((20.0, 18.0, -4.0), (28.0, 18.0, -4.0), (20.0, 18.0, 4.0))
+        mesh3 = tri_far + tri_mid + tri_hi
+
+        # NJD_MESHSET_4 (0x4000): 4 corners per strip
+        quad_far = add_points((-30.0, 22.0, 10.0), (-30.0, 22.0, 18.0), (-22.0, 22.0, 10.0), (-22.0, 22.0, 18.0))
+        quad_mid = add_points((-4.0, 14.0, -4.0), (-4.0, 15.0, 4.0), (4.0, 16.0, -4.0), (4.0, 17.0, 4.0))
+        mesh4 = quad_far + quad_mid
+
+        # NJD_MESHSET_N (0x8000): strips of 0, 2, 4, and 5 corners
+        deg2 = add_points((0.0, 0.0, 0.0), (1.0, 0.0, 1.0))
+        strip_n_a = add_points((10.0, 3.0, 10.0), (10.0, 3.5, 18.0), (18.0, 4.0, 10.0), (18.0, 4.5, 18.0))
+        strip_n_b = add_points((-4.0, 6.0, 8.0), (-4.0, 6.5, 16.0), (2.0, 7.0, 8.0), (2.0, 7.5, 16.0),
+                               (8.0, 8.0, 8.0))
+        meshn = [0, 2, *deg2, 4, *strip_n_a, 5, *strip_n_b]
+
+        # NJD_MESHSET_TRIMESH (0xC000): 0x8000 (NJD_TRIMESH_END) marks a reversed strip
+        tri_rev_a = add_points((-18.0, 4.0, 8.0), (-10.0, 5.0, 8.0), (-18.0, 4.5, 16.0), (-10.0, 5.5, 16.0))
+        tri_plain = add_points((-16.0, 0.0, -6.0), (-16.0, 0.5, 2.0), (-8.0, 1.5, -6.0), (-8.0, 2.0, 2.0))
+        tri_rev_b = add_points((6.0, -2.0, -16.0), (12.0, -1.0, -16.0), (6.0, -1.5, -8.0), (12.0, -0.5, -8.0),
+                               (18.0, 0.5, -16.0))
+        deg1 = add_points((0.0, 0.0, 0.0))
+        rev_end = [0x8000 | 1, *deg1]
+        trimesh = [0x8000 | 4, *tri_rev_a, 4, *tri_plain, 0x8000 | 5, *tri_rev_b, *rev_end]
+
+        # Each unreversed meshset follows 0x8000 | 1 (reversed = TRUE), so every kind must clear *reversed.
+        meshset_specs = (
+            (0xC000, 4, trimesh),
+            (0x0000, 3, mesh3),
+            (0xC000, 1, rev_end),
+            (0x4000, 2, mesh4),
+            (0xC000, 1, rev_end),
+            (0x8000, 4, meshn),
+        )
+
+        def write_objects(base, pts, specs):
+            cursor = base
+            meshsets_addr = cursor
+            cursor += 24 * len(specs)
+            for idx, (kind, nb_mesh, indices) in enumerate(specs):
+                meshes_addr = cursor
+                for k, half in enumerate(indices):
+                    run.store(meshes_addr + 2 * k, half & 0xFFFF, 2)
+                cursor += (2 * len(indices) + 3) & ~3
+                run.put(meshsets_addr + 24 * idx, [(nb_mesh << 16) | kind, meshes_addr, 0, 0, 0, 0])
+
+            moved_pts = cursor
+            run.put(moved_pts, [bits(c) for pt in pts for c in pt])
+            cursor += 12 * len(pts)
+
+            unit_pts = cursor
+            run.put(unit_pts, [sh4.fadd(bits(c), ob) for pt in pts for c, ob in zip(pt, offset_bits)])
+            cursor += 12 * len(pts)
+
+            moved_model, unit_model = cursor, cursor + 40
+            moved_obj, unit_obj = cursor + 80, cursor + 132
+            run.put(moved_model, [moved_pts, 0, len(pts), meshsets_addr, 0, len(specs), 0, 0, 0, 0])
+            run.put(unit_model, [unit_pts, 0, len(pts), meshsets_addr, 0, len(specs), 0, 0, 0, 0])
+            one = bits(1.0)
+            run.put(moved_obj, [0x6, moved_model, *offset_bits, 0, 0, 0, one, one, one, 0, 0])
+            run.put(unit_obj, [0x7, unit_model, 0, 0, 0, 0, 0, 0, one, one, one, 0, 0])
+            return moved_obj, unit_obj
+
+        def query_model(obj, point):
+            run.put(QUERY, [bits(v) for v in point] + [STALE] * (HEIGHT_WORDS - 3))
+            found = self.call('polygon_find_model_heights', QUERY, obj)
+            return found, run.words(QUERY, HEIGHT_WORDS)
+
+        moved_obj, unit_obj = write_objects(0x8CE20000, vertices, meshset_specs)
+
+        # World-space bounds of the central [-4, 4] x [-4, 4] strips, and SPAN_ROOM around each edge
+        low_x = word_float(sh4.fadd(bits(-4.0), offset_bits[0]))
+        high_x = word_float(sh4.fadd(bits(4.0), offset_bits[0]))
+        low_z = word_float(sh4.fadd(bits(-4.0), offset_bits[2]))
+        high_z = word_float(sh4.fadd(bits(4.0), offset_bits[2]))
+        width_sum = (high_x - low_x) + (high_z - low_z)
+
+        def ulps(val):
+            word = bits(val)
+            rank = -(word & 0x7FFFFFFF) if word & 0x80000000 else word
+            return tuple(word_float((0x80000000 | -r) if r < 0 else r) for r in range(rank - 2, rank + 3))
+
+        room_hx = single((width_sum + abs(high_x) + abs(tz)) / 65536.0)
+        room_lx = single((width_sum + abs(low_x) + abs(tz)) / 65536.0)
+        room_hz = single((width_sum + abs(tx) + abs(high_z)) / 65536.0)
+        room_lz = single((width_sum + abs(tx) + abs(low_z)) / 65536.0)
+
+        local_hits = (
+            ((-28.0, 10.0, -28.0), True, False),  # NJD_MESHSET_3 tri_far
+            ((-1.0, 5.0, -1.0), True, True),      # NJD_MESHSET_3 tri_mid (below) + NJD_MESHSET_4 quad_mid (above)
+            ((2.0, 5.0, 2.0), False, True),       # NJD_MESHSET_4 quad_mid second triangle
+            ((22.0, 5.0, -2.0), False, True),     # NJD_MESHSET_3 tri_hi
+            ((-26.0, 5.0, 14.0), False, True),    # NJD_MESHSET_4 quad_far
+            ((14.0, 10.0, 14.0), True, False),    # NJD_MESHSET_N strip_n_a
+            ((1.0, 10.0, 11.0), True, False),     # NJD_MESHSET_N strip_n_b
+            ((-14.0, 10.0, 12.0), True, False),   # NJD_MESHSET_TRIMESH tri_rev_a
+            ((-12.0, 10.0, -2.0), True, False),   # NJD_MESHSET_TRIMESH tri_plain after NJD_TRIMESH_END
+            ((11.0, 10.0, -12.0), True, False),   # NJD_MESHSET_TRIMESH tri_rev_b
+        )
+        for (lx, ly, lz), want_below, want_above in local_hits:
+            point = (single(tx + lx), single(ty + ly), single(tz + lz))
+            with self.subTest(hit=point):
+                got_moved = query_model(moved_obj, point)
+                got_unit = query_model(unit_obj, point)
+                self.assertEqual(got_moved, got_unit)
+                found, words = got_moved
+                self.assertEqual(found, 1)
+                self.assertEqual(bool(words[BELOW_FOUND]), want_below)
+                self.assertEqual(bool(words[ABOVE_FOUND]), want_above)
+
+        margin_queries = (
+            [(x, single(ty + 5.0), single(tz)) for x in (*ulps(high_x), *ulps(single(high_x + room_hx)),
+                                                         *ulps(low_x), *ulps(single(low_x - room_lx)))]
+            + [(single(tx), single(ty + 5.0), z) for z in (*ulps(high_z), *ulps(single(high_z + room_hz)),
+                                                           *ulps(low_z), *ulps(single(low_z - room_lz)))]
+            + [
+                (single(tx - 60.0), single(ty + 5.0), single(tz)),        # outside model_spans_xz in x
+                (single(tx), single(ty + 5.0), single(tz + 60.0)),        # outside model_spans_xz in z
+                (single(tx + 8.0), single(ty + 5.0), single(tz + 2.0)),   # inside model bounds, misses all strips
+                (-0.0, single(ty + 5.0), single(tz)),
+                (math.nan, single(ty + 5.0), single(tz)),
+                (single(tx), single(ty + 5.0), math.inf),
+            ]
+        )
+        for point in margin_queries:
+            with self.subTest(margin=point):
+                self.assertEqual(query_model(moved_obj, point), query_model(unit_obj, point))
+
+        # Slanted edges where EDGE_SIDE rounds to a hit 1 Float ULP past high_x, requiring SPAN_ROOM > 0: one around
+        # world (tx, tz) and one whose local corners cancel (tx, tz) to near world (0, 0), where |pos.x| + |pos.z| in
+        # SPAN_ROOM is near 0 rather than |tx| + |tz|.
+        slant_pts = [(4.0, 2.0, -4.13), (-1000.0, 2.0, 1000.0), (-1000.0, 2.0, -1007.9)]
+        slant_moved, slant_unit = write_objects(0x8CE24000, slant_pts, ((0x0000, 1, [0, 1, 2]),))
+        slant_hit = (word_float(sh4.fadd(bits(4.0), offset_bits[0]) + 1), single(ty + 5.0),
+                     word_float(sh4.fadd(bits(-4.13), offset_bits[2]) + 1))
+
+        zero_pts = [(-137.23, 2.0, 412.615), (-137.6, 2.0, 412.465), (-137.6, 2.0, 412.8461)]
+        zero_moved, zero_unit = write_objects(0x8CE28000, zero_pts, ((0x0000, 1, [0, 1, 2]),))
+        zero_hx = word_float(sh4.fadd(bits(-137.23), offset_bits[0]))
+        zero_lx = word_float(sh4.fadd(bits(-137.6), offset_bits[0]))
+        zero_lz = word_float(sh4.fadd(bits(412.465), offset_bits[2]))
+        zero_hz = word_float(sh4.fadd(bits(412.8461), offset_bits[2]))
+        zero_hit = (word_float(bits(zero_hx) + 1), single(ty + 5.0),
+                    word_float(sh4.fadd(bits(412.615), offset_bits[2]) - 5))
+
+        for (m_obj, u_obj), point in (((slant_moved, slant_unit), slant_hit),
+                                      ((zero_moved, zero_unit), zero_hit),
+                                      ((zero_moved, zero_unit), (0.0, single(ty + 5.0), 0.0))):
+            with self.subTest(span_room_hit=point):
+                got_moved = query_model(m_obj, point)
+                got_unit = query_model(u_obj, point)
+                self.assertEqual(got_moved, got_unit)
+                self.assertEqual(got_moved[0], 1)
+                self.assertTrue(got_moved[1][BELOW_FOUND])
+
+        zero_wsum = (zero_hx - zero_lx) + (zero_hz - zero_lz)
+        z_room_hx = single((zero_wsum + abs(zero_hx)) / 65536.0)
+        z_room_lx = single((zero_wsum + abs(zero_lx)) / 65536.0)
+        z_room_hz = single((zero_wsum + abs(zero_hz)) / 65536.0)
+        z_room_lz = single((zero_wsum + abs(zero_lz)) / 65536.0)
+        zero_margins = (
+            [(x, single(ty + 5.0), 0.0) for x in (*ulps(zero_hx), *ulps(single(zero_hx + z_room_hx)),
+                                                  *ulps(zero_lx), *ulps(single(zero_lx - z_room_lx)))]
+            + [(0.0, single(ty + 5.0), z) for z in (*ulps(zero_hz), *ulps(single(zero_hz + z_room_hz)),
+                                                    *ulps(zero_lz), *ulps(single(zero_lz - z_room_lz)))]
+        )
+        for point in zero_margins:
+            with self.subTest(zero_margin=point):
+                self.assertEqual(query_model(zero_moved, point), query_model(zero_unit, point))
+
+        # A strip count over STRIP_POINTS (1024) prints one warning when debug_hidden >= 0, clamps the strip to 1024
+        # corners (so index 1025, the next strip's count 3, is not read as full_pts[3] covering (2, 2)), and advances
+        # strip.indices by 1 + STRIP_POINTS to the second strip.
+        full_pts = [(-4.0, 2.0, -4.0), (-4.0, 2.0, 4.0), (4.0, 2.0, -4.0), (4.0, 9.0, 4.0),
+                    (20.0, 6.0, 20.0), (20.0, 6.0, 26.0), (26.0, 6.0, 20.0)]
+        overflow_indices = [1025, 0, 1, 2, *([0] * 1019), 1, 2, 3, 4, 5, 6]
+        over_moved, over_unit = write_objects(0x8CE30000, full_pts, ((0xC000, 2, overflow_indices),))
+        run.store(self.symbols['debug_hidden'], 0, 1)
+        for (lx, lz), want_hit in (((0.0, 0.0), 1), ((22.0, 22.0), 1), ((2.0, 2.0), 0)):
+            point = (single(tx + lx), single(ty + 10.0), single(tz + lz))
+            with self.subTest(overflow=point):
+                prints.clear()
+                got_moved = query_model(over_moved, point)
+                self.assertEqual(prints, [(0x00020012, 'WARNING: STRIP buf is FULL')])
+                prints.clear()
+                got_unit = query_model(over_unit, point)
+                self.assertEqual(prints, [(0x00020012, 'WARNING: STRIP buf is FULL')])
+                self.assertEqual(got_moved, got_unit)
+                self.assertEqual(got_moved[0], want_hit)
+                self.assertEqual(bool(got_moved[1][BELOW_FOUND]), bool(want_hit))
+                self.assertFalse(got_moved[1][ABOVE_FOUND])
+
 
 if __name__ == '__main__':
     unittest.main()
