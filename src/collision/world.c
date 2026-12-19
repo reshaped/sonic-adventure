@@ -946,6 +946,10 @@ static void world_land_list_visible(void)
             Uint8 kind = kinds != NULL ? *kinds++ : land_kind(entry);
             Float reach;
 
+            /* every sphere is read, and the land is cold: 15% faster on the
+             * console, 6% slower when warm. no end test: that cost more than
+             * the PREF, and one past the end only reads RAM */
+            SHZ_PREFETCH(sphere + 64);
             if ((kind & KIND_BLOCKS) && !(entry->blocks & world_land_blocks)) {
                 continue;
             }
