@@ -131,7 +131,7 @@ make play         # play the PC game in a window, from Emerald Coast's start (Ja
 
 `make dc-check` doesn't need the disc or SHC. It builds the port's disc-independent objects and writes `build/dc/check.txt`: hashes of those objects, `libsh4zam.a`, `libdivide.a`, the toolchain's `libgcc.a` and two compression results. Use the same commit, checkout path and `SH_ELF` setting when comparing the file across hosts ([Checks](CONTRIBUTING.md#checks)). Its first run builds the toolchain and fetches SH4ZAM, as `make dc` does.
 
-`make pc` builds the game from your disc, and `make play` runs it in a window. The engine's build goals need Python 3.9 or later; a window needs SDL3 and Vulkan. [Checks](CONTRIBUTING.md#checks) lists the other host requirements, and [Build goals](ENGINE.md#build-goals) lists the engine's commands.
+`make pc` builds the game from your disc, and `make play` runs it in a window. The engine's build goals need Python 3.9 or later; a window needs SDL3 and Vulkan. On an Apple-silicon Mac, first run `brew install llvm aarch64-elf-binutils glslang pkgconf sdl3 molten-vk` ([On a Mac](ENGINE.md#on-a-mac)). [Checks](CONTRIBUTING.md#checks) lists the other host requirements, and [Build goals](ENGINE.md#build-goals) lists the engine's commands.
 
 Run one `make` invocation at a time per checkout; `-j` within it is fine. SHC is a Windows program, and [wibo](https://github.com/decompals/wibo) runs it. SHC sometimes hangs under wibo, so `make` stops a tool after ten minutes. Run the same command again and it carries on. To use tools you already have, set `WIBO`, `R10`, `R26`, `R32`, `V51R03` and `SH_ELF`: [Running SHC](TOOLCHAIN.md#running-shc) and [Toolchain](PORTS.md#toolchain) say what each must hold.
 

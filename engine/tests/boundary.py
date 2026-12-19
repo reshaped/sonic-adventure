@@ -70,10 +70,10 @@ Anywhere in engine/, a quoted include names a file of the tree, a header the
 build writes, or a third party's that make fetches at the commit
 tools/SHA256SUMS sums, as the movies' decoder comes: none comes unpinned.
 
-The slice's C reaches the host's system, Linux's or Windows', in the runner's
-files alone: runner.c, threads.c, gdfs.c and symbols.c. The rest of
-engine/native/ and engine/sa1/ includes the C library's headers and the SDK's,
-so it builds for either host.
+The slice's C reaches the host's system, Linux's, Windows' or macOS's, in the
+runner's files alone: runner.c, threads.c, gdfs.c and symbols.c, and a Mac's
+loader.c. The rest of engine/native/ and engine/sa1/ includes the C library's
+headers and the SDK's, so it builds for each host.
 
 config/parts.txt gives the directories of the PC's backend and the runtime,
 a backend whose bin is picture; of the contracts; of SA1's adapter, a
@@ -195,7 +195,7 @@ SLICE = sorted(p for d in (*HOST, *ADAPTER) for p in (ROOT / d).glob('*.c'))
 # each C source and header under the slice's directory, whatever its row
 # gives it, which names none of FEATURES
 HOST_FILES = sorted(p for d in HOST for p in (ROOT / d).rglob('*') if p.suffix in ('.c', '.h'))
-RUNNER = {'runner.c', 'threads.c', 'gdfs.c', 'symbols.c'}
+RUNNER = {'runner.c', 'threads.c', 'gdfs.c', 'symbols.c', 'loader.c'}
 HOST_SYSTEM = re.compile(r'windows\.h|sys/.*|ucontext\.h|signal\.h|unistd\.h|dirent\.h|elf\.h|link\.h|fcntl\.h|'
                          r'dlfcn\.h|pthread\.h')
 COMMENT = re.compile(r'/\*.*?\*/|//[^\n]*', re.S)

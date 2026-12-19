@@ -688,11 +688,11 @@ class Asm2c(unittest.TestCase):
         # with every function written, none is the host's
         self.assertNotIn('native_jsr((uint32_t)(uintptr_t)&e_', self.written(source.format(trap='')))
 
-    def test_a_jsr_to_the_game_s_c_is_called_by_x86_64_s_system_v_convention_alone(self):
-        # the call passes integers and floats in registers of their own, as those calls do: Windows' and another
-        # processor's pass them another way, and there the JSR ends the run by name
+    def test_a_jsr_to_the_game_s_c_is_called_where_integers_and_floats_take_registers_of_their_own(self):
+        # x86-64's System V calls and AArch64's pass them so: Windows' and another processor's pass them another
+        # way, and there the JSR ends the run by name
         text = self.written(SOURCE)
-        self.assertIn('\n#if defined(__x86_64__) && !defined(_WIN32)\n', text)
+        self.assertIn('\n#if (defined(__x86_64__) && !defined(_WIN32)) || defined(__aarch64__)\n', text)
         self.assertNotIn('__i386__', text)
 
     def test_a_register_an_instruction_may_have_written_names_no_function(self):
@@ -1515,6 +1515,35 @@ class Refs(unittest.TestCase):
                         refs.Pass(*mode).run(f'define void @f() {{\n{line}\n}}', 'a.ll')
                     self.assertRegex(str(failed.exception), r'^a\.ll:2: .*: ' + re.escape(line.strip()) + '$')
 
+    def test_aarch64_s_call_with_no_prototype_passes_a_host_pointer(self):
+        # AArch64's clang writes such a call as its arguments alone, so the function's declaration tells it
+        call = '  %3 = call i32 @peek(ptr addrspace(271) noundef %2)'
+        loose, typed = 'declare i32 @peek(...) #1', 'declare i32 @peek(ptr addrspace(271) noundef) #1'
+        self.assertEqual(refs.Pass(DOMAIN).run(f'{call}\n{loose}').split('\n')[-2:],
+                         ['  %3 = call i32 @peek(ptr noundef %ref.6)', loose])
+        for declared, base in ((typed, DOMAIN), (loose, 0)):
+            with self.subTest(declared=declared, base=base):
+                self.assertEqual(refs.Pass(base).run(f'{call}\n{declared}'), f'{call}\n{declared}')
+
+    def test_aarch64_s_call_through_a_local_value_that_passes_a_reference_ends_the_pass_past_0(self):
+        # AArch64's clang writes it as its arguments alone, with a prototype or none, so nothing tells whether the
+        # callee takes the reference or a host pointer
+        triple = 'target triple = "arm64-apple-macosx14.0.0-elf"'
+        for call in ('  %3 = call i32 %2(ptr addrspace(271) noundef %1)',
+                     '  %3 = call ptr addrspace(271) %2(i32 noundef 1, ptr addrspace(271) noundef %1)'):
+            with self.subTest(call=call):
+                with self.assertRaises(SystemExit) as failed:
+                    refs.Pass(DOMAIN).run(f'{triple}\n{call}', 'a.ll')
+                self.assertRegex(str(failed.exception), r'^a\.ll:2: .*: ' + re.escape(call.strip()) + '$')
+                # at 0 a reference is its address, and on x86-64 such a call says it has no prototype
+                self.assertEqual(refs.Pass(0).run(f'{triple}\n{call}'), f'{triple}\n{call}')
+                self.assertEqual(refs.Pass(DOMAIN).run(call), call)
+        # one that passes no reference, and a direct call, which its declaration tells
+        for call in ('  %3 = call i32 %2(ptr noundef %1, i32 noundef 4)',
+                     '  %3 = call i32 @peek(ptr addrspace(271) noundef %2)'):
+            with self.subTest(call=call):
+                self.assertEqual(refs.Pass(DOMAIN).run(f'{triple}\n{call}'), f'{triple}\n{call}')
+
     def test_a_function_that_takes_a_reference_and_then_any_arguments_ends_the_pass_past_0(self):
         # x86-64's clang writes a call with no prototype as its arguments' types and then ..., and the pass hands the
         # callee each reference as a host pointer. a call of a function whose own parameters hold a reference reads
@@ -1708,6 +1737,16 @@ class Stubs(unittest.TestCase):
             Path(d, 'a.o').write_bytes(b'MZ' if coff else b'\x7fELF')
             stubs.main(str(Path(d, 'stubs.c')), str(Path(d, 'a.o')), *options)
             return Path(d, 'stubs.c').read_text().splitlines()[4:], said.getvalue()
+
+    def test_a_mac_s_library_gives_the_names_its_sdk_lists(self):
+        # Mach-O spells a C name after an underscore, and a header may give a call's symbol so itself
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'libSystem.tbd').write_text("exports:\n  - targets: [ arm64e-macos ]\n    symbols: [ _fopen, "
+                                                "'_select$1050',\n      ___error, dyld_stub_binder ]\n")
+            given = stubs.exports(Path(d, 'libSystem.tbd'))
+        self.assertEqual(given, {'fopen', 'select$1050', '__error'})
+        self.assertEqual([stubs.spelled(name, given) for name in ('fopen', '_fopen', '__error', '_errno')],
+                         ['fopen', 'fopen', '__error', '_errno'])
 
     def test_each_needed_name_takes_what_its_row_gives(self):
         # by the tree's own tables and memory contract

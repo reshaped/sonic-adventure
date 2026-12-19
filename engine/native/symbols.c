@@ -14,6 +14,13 @@
 /* a symbol's type sits in the same bits in either class */
 #define ST_TYPE(info) ((info) & 0xf)
 
+#ifdef NATIVE_MAC
+/* a Mac's program is no ELF file. its loader holds the game's image, which
+ * is one, and gives its bytes here (engine/mac/) */
+const uint8_t *native_image_file;
+size_t native_image_bytes;
+#endif
+
 /* whether bytes from offset on lie in a file of size bytes */
 static int within(uint64_t offset, uint64_t bytes, uint64_t size)
 {
@@ -49,15 +56,23 @@ static const ElfW(Shdr) * symbol_table(const uint8_t *image, size_t size, int i)
  * objects that follow task.c's STT_FILE, and the second the rest */
 static int read_file(const char *path)
 {
+#ifdef NATIVE_MAC
+    size_t size = native_image_bytes;
+    const uint8_t *image = native_image_file;
+#else
     int fd = open(path, O_RDONLY);
     struct stat st;
     int sized = fd >= 0 && fstat(fd, &st) == 0;
     size_t size = sized ? (size_t)st.st_size : 0;
     const uint8_t *image = MAP_FAILED;
+#endif
     const ElfW(Ehdr) * elf;
     const ElfW(Shdr) * sections;
     int tables = 0;
 
+#ifdef NATIVE_MAC
+    (void)path;
+#else
     /* mmap refuses a length of 0. an empty file reads as one with no table */
     if (size) {
         image = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
@@ -68,6 +83,7 @@ static int read_file(const char *path)
     if (!sized || (size && image == MAP_FAILED)) {
         return -1;
     }
+#endif
     elf = (const ElfW(Ehdr) *)image;
     if (size >= sizeof *elf &&
         within(elf->e_shoff, (uint64_t)elf->e_shnum * sizeof *sections, size)) {
@@ -76,9 +92,11 @@ static int read_file(const char *path)
         }
     }
     if (!tables) {
+#ifndef NATIVE_MAC
         if (size) {
             munmap((void *)image, size);
         }
+#endif
         return 1;
     }
     /* each name stays in the image, which stays mapped */

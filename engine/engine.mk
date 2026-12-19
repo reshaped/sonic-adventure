@@ -152,7 +152,10 @@ NATIVE_PRELUDE := engine/native/prelude.h engine/native/intrinsics.h engine/nati
 # command and the version it gives, as ENGINE_CC's holds CC's. What a test
 # builds with it depends on that record, or on the slice's request, which
 # holds the version too, where native.mk builds the test as the slice
-NATIVE_CC := clang
+# On a Mac it is Homebrew's LLVM, as Apple's own clang writes no ELF object,
+# which the slice's image there is made of
+MAC_BREW := $(or $(HOMEBREW_PREFIX),/opt/homebrew)
+NATIVE_CC := $(if $(MACOS),$(firstword $(wildcard $(MAC_BREW)/opt/llvm/bin/clang) clang),clang)
 ENGINE_CLANG := build/engine/clang.txt
 $(call record,$(ENGINE_CLANG),$(NATIVE_CC) $(shell $(NATIVE_CC) --version 2> /dev/null))
 
