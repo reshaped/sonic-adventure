@@ -6399,6 +6399,72 @@ static Bool model_spans_xz(const NJS_OBJECT *object, const NJS_POINT3 *pos)
     }
     return span_holds(low_x, high_x, low_z, high_z, pos);
 }
+
+/* strip_next_moved, for a strip whose corners, moved, span pos as
+ * strip_spans_xz tests them. it moves each corner's x and z as
+ * strip_next_moved does, so its bounds are the copy's, and copies the corners
+ * only where they hold pos. elsewhere it steps past the strip's indices and
+ * returns FALSE */
+static Bool strip_next_moved_spanning(struct strip *strip, NJS_OBJECT *object,
+                                      const NJS_POINT3 *pos, Bool *reversed)
+{
+    const NJS_POINT3 *points = strip->model->points;
+    const Sint16 *indices;
+    Float x = object->pos[0];
+    Float z = object->pos[2];
+    Float low_x;
+    Float high_x;
+    Float low_z;
+    Float high_z;
+    Float at;
+    int count;
+    int i;
+
+    *reversed = FALSE;
+    indices = strip->indices;
+    if (strip->kind == NJD_MESHSET_N || strip->kind == NJD_MESHSET_TRIMESH) {
+        count = *indices & STRIP_COUNT;
+        if (*indices & NJD_TRIMESH_END) {
+            *reversed = TRUE;
+        }
+        if (count > STRIP_POINTS) {
+            count = STRIP_POINTS;
+            if (debug_hidden >= 0) {
+                njPrintC(NJM_LOCATION(2, 18), "WARNING: STRIP buf is FULL");
+            }
+        }
+        indices++;
+        strip->count = count;
+    } else {
+        count = strip->count;
+    }
+    if (count > 0) {
+        low_x = high_x = points[*indices].x + x;
+        low_z = high_z = points[*indices].z + z;
+        for (i = 1; i < count; i++) {
+            at = points[indices[i]].x + x;
+            if (at < low_x) {
+                low_x = at;
+            }
+            if (at > high_x) {
+                high_x = at;
+            }
+            at = points[indices[i]].z + z;
+            if (at < low_z) {
+                low_z = at;
+            }
+            if (at > high_z) {
+                high_z = at;
+            }
+        }
+        if (!span_holds(low_x, high_x, low_z, high_z, pos)) {
+            strip->indices = (Sint16 *)indices + count;
+            return FALSE;
+        }
+    }
+    (void)strip_next_moved(strip, object);
+    return TRUE;
+}
 #endif
 
 Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
@@ -6472,7 +6538,17 @@ Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
             if ((object->evalflags & EVAL_UNIT) == EVAL_UNIT) {
                 reversed = strip_next_plain(&strip);
             } else if ((object->evalflags & EVAL_UNTURNED) == EVAL_UNTURNED) {
+#ifdef NONMATCHING
+                /* faster: a strip that holds no triangle the point stands
+                 * over takes no copy of its corners */
+                if (!strip_next_moved_spanning(&strip, object, &query->pos,
+                                               &reversed)) {
+                    strips--;
+                    continue;
+                }
+#else
                 reversed = strip_next_moved(&strip, object);
+#endif
             } else {
                 reversed = strip_next(&strip);
             }
