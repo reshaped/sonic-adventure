@@ -624,6 +624,174 @@ static void bridge_draw_ropes(struct task_work *work, int index)
     njPopMatrix(1);
 }
 
+#ifdef NONMATCHING
+/* the most planks whose segments bridge_draw_whole tests one by one: Ice
+ * Cap's long bridge has 118. a segment past it is drawn untested */
+#define SEEN_MAX 128
+
+/* how far a model's points reach from its origin, unscaled */
+static Float model_reach(const NJS_MODEL *model)
+{
+    NJS_VECTOR center;
+
+    center.x = model->center.x;
+    center.y = model->center.y;
+    center.z = model->center.z;
+    return njScalor(&center) + model->r;
+}
+
+static Float distance_sq(const NJS_POINT3 *a, Float x, Float y, Float z)
+{
+    Float dx = a->x - x;
+    Float dy = a->y - y;
+    Float dz = a->z - z;
+
+    return (dx * dx) + (dy * dy) + (dz * dz);
+}
+
+/* whether segment index's parts may lie in view: plank index with its two
+ * posts, and the ropes from it to the next plank. the current matrix is the
+ * bridge's frame. each part reaches from its anchor, a corner of the two
+ * planks or plank index's middle, as far as its model's reach at its scale.
+ * so a sphere about the middle holds them all when its radius adds the
+ * farthest anchor's distance to the longest such reach */
+static Bool bridge_segment_seen(struct task_work *work, int index,
+                                Float plank_reach, Float post_reach,
+                                Float rope_reach)
+{
+    NJS_POINT3 *points = VARS(work)->object->model->points;
+    struct bridge_plank *plank = &VARS(work)->planks[index];
+    NJS_POINT3 *top_plus = &points[plank->corner[CORNER_TOP_PLUS_Z]];
+    NJS_POINT3 *top_minus = &points[plank->corner[CORNER_TOP_MINUS_Z]];
+    NJS_POINT3 *next_plus = &points[plank[1].corner[CORNER_TOP_PLUS_Z]];
+    NJS_POINT3 *next_minus = &points[plank[1].corner[CORNER_TOP_MINUS_Z]];
+    Float x = points[plank->corner[CORNER_FOOT_PLUS_Z]].x;
+    Float y = plank->height;
+    Float far = 0.0F;
+    Float span;
+    Float reach;
+    Float d;
+    int k;
+
+    for (k = 0; k < 4; k++) {
+        d = distance_sq(&points[plank->corner[k]], x, y, 0.0F);
+        far = d > far ? d : far;
+    }
+    d = distance_sq(next_plus, x, y, 0.0F);
+    far = d > far ? d : far;
+    d = distance_sq(next_minus, x, y, 0.0F);
+    far = d > far ? d : far;
+    span = distance_sq(next_plus, top_plus->x, top_plus->y, top_plus->z);
+    d = distance_sq(next_minus, top_minus->x, top_minus->y, top_minus->z);
+    span = njSqrt(d > span ? d : span);
+    reach = rope_reach * (span > 1.0F ? span : 1.0F);
+    d = _builtin_fabsf(plank->post);
+    d = post_reach * (d > 1.0F ? d : 1.0F);
+    reach = d > reach ? d : reach;
+    reach = plank_reach > reach ? plank_reach : reach;
+    return draw_in_view_any_step(x, y, 0.0F, njSqrt(far) + reach + 2.0F);
+}
+
+/* the rope from a to b, turned about z toward their span's x and y and
+ * stretched along x by its length, as bridge_draw_ropes draws it. its turn
+ * comes from the span's direction, not from atan2f's angle */
+static void bridge_draw_rope(NJS_MODEL *rope, const NJS_POINT3 *a,
+                             const NJS_POINT3 *b)
+{
+    NJS_VECTOR span;
+    Float length;
+#ifdef DREAMCAST
+    Float flat;
+    Float inv;
+#endif
+
+    span.x = b->x - a->x;
+    span.y = b->y - a->y;
+    span.z = b->z - a->z;
+    length = njScalor(&span);
+    njPushMatrix(NULL);
+    njTranslate(NULL, a->x, a->y, a->z);
+#ifdef DREAMCAST
+    flat = (span.x * span.x) + (span.y * span.y);
+    if (flat > 0.0F) {
+        inv = shz_inv_sqrtf_fsrra(flat);
+        shz_xmtrx_rotate_z_xy(span.x * inv, span.y * inv);
+    }
+#else
+    TURN(njRotateZ, (Angle)(atan2f(span.y, span.x) * ANGLE_PER_RADIAN));
+#endif
+    njScale(NULL, length, 1.0F, 1.0F);
+    draw_model_nested(rope);
+    njPopMatrix(1);
+}
+
+/* faster: test each segment's sphere once, skip the segments out of view,
+ * and draw the rest within one pair of njGetkmPointer and njSetkmPointer
+ * calls, as draw_tree does, in the order Sega's draws them: the planks with
+ * their posts, then the ropes */
+static void bridge_draw_whole(struct task_work *work)
+{
+    struct bridge_parts *parts = VARS(work)->parts;
+    NJS_POINT3 *points = VARS(work)->object->model->points;
+    struct bridge_plank *planks = VARS(work)->planks;
+    Float scale = parts->scale;
+    Float plank_reach = model_reach(parts->plank) * scale;
+    Float post_reach = model_reach(parts->post);
+    Float rope_reach = model_reach(parts->rope);
+    Uint8 seen[SEEN_MAX];
+    NJS_POINT3 *foot;
+    Float post;
+    int count = COUNT(work);
+    int i;
+
+    njSetTexture(parts->texlist);
+    njPushMatrix(NULL);
+    njTranslateV(NULL, &work->pos);
+    TURN(njRotateY, work->ang.y);
+    for (i = 0; i < count - 1 && i < SEEN_MAX; i++) {
+        seen[i] = (Uint8)bridge_segment_seen(work, i, plank_reach, post_reach,
+                                             rope_reach);
+    }
+    njGetkmPointer();
+    for (i = 1; i < count - 1; i++) {
+        if (i < SEEN_MAX && !seen[i]) {
+            continue;
+        }
+        post = planks[i].post;
+        foot = &points[planks[i].corner[CORNER_FOOT_PLUS_Z]];
+        njPushMatrix(NULL);
+        njTranslate(NULL, foot->x, planks[i].height - 1.5F, 0.0F);
+        TURN(njRotateX, (Angle)(planks[i].tilt * ANGLE_PER_DEGREE));
+        njScale(NULL, scale, scale, scale);
+        draw_model_nested(parts->plank);
+        njPopMatrix(1);
+        njPushMatrix(NULL);
+        njTranslate(NULL, foot->x, foot->y, foot->z);
+        njScale(NULL, 1.0F, post, -1.0F);
+        draw_model_nested(parts->post);
+        njPopMatrix(1);
+        foot = &points[planks[i].corner[CORNER_FOOT_MINUS_Z]];
+        njPushMatrix(NULL);
+        njTranslate(NULL, foot->x, foot->y, foot->z);
+        njScale(NULL, 1.0F, post, -1.0F);
+        draw_model_nested(parts->post);
+        njPopMatrix(1);
+    }
+    for (i = 0; i < count - 1; i++) {
+        if (i < SEEN_MAX && !seen[i]) {
+            continue;
+        }
+        bridge_draw_rope(parts->rope,
+                         &points[planks[i].corner[CORNER_TOP_PLUS_Z]],
+                         &points[planks[i + 1].corner[CORNER_TOP_PLUS_Z]]);
+        bridge_draw_rope(parts->rope,
+                         &points[planks[i].corner[CORNER_TOP_MINUS_Z]],
+                         &points[planks[i + 1].corner[CORNER_TOP_MINUS_Z]]);
+    }
+    njSetkmPointer();
+    njPopMatrix(1);
+}
+#else
 /* draw the planks, their posts and the ropes */
 static void bridge_draw_whole(struct task_work *work)
 {
@@ -670,6 +838,7 @@ static void bridge_draw_whole(struct task_work *work)
     }
     njPopMatrix(1);
 }
+#endif
 
 /* draw the posts and the ropes, once the planks have fallen */
 static void bridge_draw_broken(struct task_work *work)
