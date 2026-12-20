@@ -349,6 +349,11 @@ void icecap_step(struct task *task)
         if (VARS(work)->look_steps++ >= OPENING_STEPS) {
             VARS(work)->look_steps = 0;
             work->mode = ICECAP_BOARD_GO;
+#ifdef NONMATCHING
+            /* start both runs from rest. on the ice, backward speed from
+             * the pan can make player_apply_accel stop every step at zero */
+            player_clear_speed(player_motion[0], player_get(0));
+#endif
             player_event_run(0, 15.75F, -79.57F);
             camera_restore();
             camera_override_view.target.x = 15.0F;

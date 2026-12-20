@@ -147,10 +147,8 @@ void event_pads_off(void);
  * that event */
 void event_take_control(void);
 void event_release_control(void);
-/* whether a field may start its music: TRUE while no event plays, and
- * otherwise FALSE. the walk of music_events stops only at a match, the @bug
- * in play.c. for an event the list doesn't hold, it reads past the list
- * until a word equals the event's number */
+/* a field may start its music while the current event number is negative.
+ * the original walks past music_events for an event missing from the list */
 Bool event_check_music(void);
 /* load event number's module and its textures, and call its entry with
  * EVENT_LOAD. a number below 0 takes the module already in memory. the

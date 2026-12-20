@@ -1204,7 +1204,7 @@
 0x8c055878  bitmap_show_pages
 0x8c055888  pages_run_wait
 0x8c055a2e  bitmap_show_pages_until_b
-0x8c049a4e  bitmap_pages_active
+0x8c055a60  bitmap_pages_active
 0x8c055a66  bitmap_init
 0x8c055b08  bitmap_release
 0x8c055b2a  bitmap_clear_queue

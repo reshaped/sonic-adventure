@@ -110,6 +110,8 @@ static int event_current = -1;
 int event_current = -1;
 #endif
 
+#ifdef NONMATCHING
+#else
 /* the events under which a field doesn't start its music. -1 ends the
  * list, though event_check_music reads past it */
 static int music_events[] = {
@@ -119,6 +121,7 @@ static int music_events[] = {
     0x0177, 0x0178, 0x0179, 0x017a, 0x017b, 0x017c, 0x0008, 0x0012, 0x0034,
     0x0067, 0x0026, 0x003e, 0x0052, 0x00e2, 0x00f2, 0x00f3, -1,
 };
+#endif
 
 /* after one of these, the field's music doesn't start again */
 static int music_kept_events[] = {
@@ -323,6 +326,11 @@ static void event_start_step(struct task *task)
 
 Bool event_check_music(void)
 {
+#ifdef NONMATCHING
+    /* preserve the original's result without reading past music_events.
+     * a delayed field request must leave the event's track playing */
+    return event_current < 0;
+#else
     Bool play = TRUE;
     int *event;
 
@@ -333,19 +341,14 @@ Bool event_check_music(void)
      * list doesn't hold, the walk passes the -1 that ends it (TST R5,R5 and
      * BF at 0x8c04c3ac) and reads on past the list (0x8c04c39a) until a word
      * equals event_current */
-#ifdef NONMATCHING
-    /* repairs the walk the tag names: it stops at the -1 that ends the list,
-     * so under an event the list lacks, the field's music starts */
-    for (event = music_events; *event >= 0; event++) {
-#else
     for (event = music_events; *event >= 0 || play; event++) {
-#endif
         if (event_current == *event) {
             play = FALSE;
             break;
         }
     }
     return play;
+#endif
 }
 
 /* as an event ends, stop the streams, load the character's voices and

@@ -20,7 +20,9 @@
 #include "sound/sound.h"
 #include "sound/stream.h"
 #include "stage/stage.h"
+#if REGION <= REGION_JAPAN
 #include "system/bitmap.h"
+#endif
 #include "system/pad.h"
 #include "system/task.h"
 #include "system/timer.h"
@@ -582,14 +584,14 @@ void story_step(void)
     if (playable_notice_active()) {
         return;
     }
+#if REGION <= REGION_JAPAN
     if (bitmap_pages_active()) {
         return;
     }
-#if REGION <= REGION_JAPAN
+#endif
     if (event_in_control()) {
         return;
     }
-#endif
     /* @hack redundant: the store of STORY_NO_WAIT in an else, which puts it
      * through R3 (0x8c095442, 0x8c095444); without it, the store goes through
      * R2 and 2 of 181 words differ */

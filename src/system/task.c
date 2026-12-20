@@ -214,7 +214,13 @@ struct task *task_alloc(int level, void (*step)(struct task *task))
     return task;
 }
 
+#ifdef NONMATCHING
+/* A destructor can remove the next task and reuse its slot on another
+ * level. Continue the level walk from the link that survives cleanup. */
+static struct task *task_destroy_next(struct task *task)
+#else
 void task_destroy(struct task *task)
+#endif
 {
     struct task *next;
     struct task *prev;
@@ -233,6 +239,11 @@ void task_destroy(struct task *task)
     prev = task->prev;
     if (task->child != NULL) {
         task_destroy_children(task);
+#ifdef NONMATCHING
+        /* A child's destructor can also change the parent's links. */
+        next = task->next;
+        prev = task->prev;
+#endif
     }
     if (next != NULL && prev != NULL) {
         next->prev = prev;
@@ -282,6 +293,9 @@ void task_destroy(struct task *task)
         task->placement->flags &= ~PLACEMENT_LIVE;
         task->placement = NULL;
     }
+#ifdef NONMATCHING
+    struct task *sibling = next;
+#endif
     next = task_free_list;
     if (task_free_list == NULL) {
         task_free_list = task;
@@ -295,7 +309,17 @@ void task_destroy(struct task *task)
     }
     task->child = NULL;
     task->parent = NULL;
+#ifdef NONMATCHING
+    return sibling;
+#endif
 }
+
+#ifdef NONMATCHING
+void task_destroy(struct task *task)
+{
+    task_destroy_next(task);
+}
+#endif
 
 void task_kill(struct task *task)
 {
@@ -428,10 +452,20 @@ void task_destroy_level(int level)
     if (task != NULL) {
         do {
             step = task->step;
+#ifdef NONMATCHING
+            /* The train clears the player's step. Its destructor must
+             * still release the saved vertices before the heap resets. */
+            if (step != NULL || task->destructor != NULL) {
+                next = task_destroy_next(task);
+            } else {
+                next = task->next;
+            }
+#else
             next = task->next;
             if (step != NULL) {
                 task_destroy(task);
             }
+#endif
             task = next;
         } while (task != NULL);
     }

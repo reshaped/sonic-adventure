@@ -96,6 +96,20 @@ void njCalcVector(NJS_MATRIX *m, NJS_VECTOR *v, NJS_VECTOR *out)
     *out = *v;
 }
 
+#ifdef REAL_TASKS
+void present_forget(struct task *task) {}
+void present_run(struct task *task, void (*step)(struct task *)) { abort(); }
+void collision_free(struct task_work *work) { abort(); }
+void event_free(struct task_work *work) { abort(); }
+Angle angle_difference(Angle from, Angle to) { abort(); }
+Angle angle_unwrap(Angle from, Angle to) { abort(); }
+int tree_list_nodes(NJS_OBJECT *base, NJS_OBJECT **nodes) { abort(); }
+
+static void destroy_player(struct task *task)
+{
+    player_free(PLAYER_VARS(task->work)->player);
+}
+#else
 static int allocated, limit;
 void *heap_alloc(int size)
 {
@@ -110,6 +124,7 @@ void heap_free(void *mem)
     allocated--;
     free(mem);
 }
+#endif
 void njSetMatrix(NJS_MATRIX *a, NJS_MATRIX *b)
 {
 }
@@ -259,6 +274,102 @@ static void pending_siblings(void)
     }
 }
 
+#ifdef REAL_TASKS
+static void suspend_player(int slot, int level, struct weld *table)
+{
+    struct task *task = task_create(TASK_WORK | TASK_MOTION, level, task_idle);
+    struct player *record = heap_calloc(1, sizeof(*record));
+
+    assert(task && record);
+    player_tasks[slot] = task;
+    player_work[slot] = task->work;
+    player_motion[slot] = task->motion;
+    player_records[slot] = record;
+    PLAYER_VARS(task->work)->player = slot;
+    task->motion->record = record;
+    task->destructor = destroy_player;
+    task->draw = task_idle;
+    record->anim.welds = table;
+    player_update_welds(task->work, task->motion, record);
+    player_suspend(slot);
+    assert(!task->step && !task->draw);
+}
+
+/* The train suspends the player before the field unloads. Only the last
+ * owner restores the model, even when an act stop leaves level 7 alive. */
+static void change_field(void)
+{
+    NJS_POINT3 points[2] = {{1}, {2}}, normals[2] = {{3}, {4}};
+    NJS_MODEL models[2] = {{.points = points, .normals = normals},
+                           {.points = points + 1, .normals = normals + 1}};
+    NJS_OBJECT objects[2] = {{.model = models}, {.model = models + 1}};
+    Uint16 indices[2] = {0};
+    struct weld table[2] = {{objects, objects, objects + 1, 1, WELD_TO_A,
+                             0, 0, NULL, indices}};
+    NJS_POINT3 *saved;
+
+    heap_init();
+    task_init();
+    suspend_player(0, 1, table);
+    assert(table[0].vertices && table[0].vertices[2].x == 2);
+    points[1].x = 9;
+    task_destroy_all();
+    assert(!player_tasks[0] && !table[0].vertices && points[1].x == 2);
+
+    heap_init();
+    task_init();
+    suspend_player(0, 1, table);
+    saved = table[0].vertices;
+    assert(saved && saved[2].x == 2);
+    points[1].x = 9;
+    suspend_player(1, TASK_LEVEL_FIRST, table);
+    task_destroy_levels_0_to_6();
+    assert(!player_tasks[0] && player_tasks[1] && !player_tasks[1]->step);
+    assert(table[0].vertices == saved && points[1].x == 9);
+    player_resume(1);
+    assert(player_tasks[1]->step == task_idle &&
+           player_tasks[1]->draw == task_idle);
+    task_destroy_all();
+    assert(!player_tasks[1] && !table[0].vertices && points[1].x == 2);
+}
+
+static int tail_freed, replacement_freed;
+
+static void free_tail(struct task *task) { tail_freed++; }
+static void free_replacement(struct task *task) { replacement_freed++; }
+
+static void replace_next(struct task *task)
+{
+    struct task *next = task->next;
+    struct task *replacement;
+
+    task_destroy(next);
+    replacement = task_create(0, TASK_LEVEL_FIRST, task_idle);
+    assert(replacement == next);
+    replacement->destructor = free_replacement;
+}
+
+/* Reusing the next slot must neither skip the tail nor destroy the
+ * replacement on a level that survives the act stop. */
+static void reuse_during_stop(void)
+{
+    struct task *head, *middle, *tail;
+
+    heap_init();
+    task_init();
+    tail = task_create(0, 1, task_idle);
+    middle = task_create(0, 1, task_idle);
+    head = task_create(0, 1, task_idle);
+    assert(head && middle && tail);
+    tail->destructor = free_tail;
+    head->step = NULL;
+    head->destructor = replace_next;
+    task_destroy_levels_0_to_6();
+    assert(tail_freed == 1 && replacement_freed == 0);
+    task_destroy_all();
+    assert(tail_freed == 1 && replacement_freed == 1);
+}
+#else
 static void sharing(int first)
 {
     NJS_POINT3 points[2] = {{1}, {2}}, normals[2] = {{3}, {4}};
@@ -297,6 +408,7 @@ static void sharing(int first)
     }
     assert(!allocated && points[1].x == 2 && normals[0].x == 3);
 }
+#endif
 
 int main(void)
 {
@@ -330,6 +442,9 @@ int main(void)
     step();
     event();
     assert(tracks == 12);
+#elif defined(REAL_TASKS)
+    change_field();
+    reuse_during_stop();
 #else
     equipment();
     full_tree();
