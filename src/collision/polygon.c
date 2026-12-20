@@ -375,6 +375,20 @@ ALWAYS_INLINE void mesh_store_center(Float *word, Float radius, Float x,
 void collision_mesh_pool_init_indexed(struct collision_mesh *meshes, int count);
 void collision_mesh_take_buckets_indexed(struct collision_mesh *mesh);
 void collision_mesh_free_indexed(struct collision_mesh *mesh);
+/* the keeping of moving meshes, which collision_mesh_update runs in place
+ * of making a mesh again where its making would give the same mesh. a kept
+ * mesh moves first in collision_mesh_list, as a made one goes */
+static void mesh_keep_begin(void);
+static Bool mesh_keep(struct collision_mesh *mesh,
+                      const struct world_object *entry);
+static struct collision_mesh *mesh_kept_take(NJS_OBJECT *object);
+static void mesh_kept_free(void);
+static void mesh_keep_inputs(struct collision_mesh *mesh);
+static void mesh_keep_forget(void);
+static void mesh_kept_place(struct collision_mesh *mesh, Sint32 flags);
+static Bool made_again(int made);
+/* TRUE once a making in this update ran out of polygons */
+static Bool mesh_polygons_out;
 /* v made a unit vector, or (0, y, 0) where it has no length: UNIT_NORMAL's
  * and UNIT_VECTOR's work, with the squared length taken once. the shipped
  * macros test njScalor, FSQRT of FIPR's sum of squares, against 0, and
@@ -1645,6 +1659,7 @@ static Bool mesh_add_model(NJS_OBJECT *object, Sint32 flags,
                 third = 0.3333F;
                 cz = (corner[0].z + corner[1].z + corner[2].z) * third;
                 if ((polygon = polygon_alloc(cz - mesh_center_z)) == NULL) {
+                    mesh_polygons_out = TRUE;
                     return FALSE;
                 }
                 mesh_load_corners(corner, &a, &b, &c);
@@ -2200,6 +2215,9 @@ Bool collision_mesh_update(void)
     int most;
     int total;
     int used;
+#ifdef NONMATCHING
+    int made; /* the meshes this pass made or kept, first in the list */
+#endif
 
     if (!mesh_collect_all) {
         world_collect_near_players();
@@ -2210,6 +2228,7 @@ Bool collision_mesh_update(void)
 #ifdef DREAMCAST
 #ifdef NONMATCHING
     mesh_finds_fill();
+    mesh_keep_begin();
 #endif
 #endif
     /* @hack spelling: the block as a loop of one pass, which a break leaves
@@ -2294,7 +2313,9 @@ Bool collision_mesh_update(void)
             next = mesh->next;
             if (!found) {
 #ifdef NONMATCHING
-                collision_mesh_free_indexed(mesh);
+                if (entry == NULL || !mesh_keep(mesh, entry)) {
+                    collision_mesh_free_indexed(mesh);
+                }
 #else
                 collision_mesh_free(mesh);
 #endif
@@ -2302,6 +2323,11 @@ Bool collision_mesh_update(void)
         }
     } while (0);
     njPushMatrix(&_unit_matrix_);
+#ifdef NONMATCHING
+again:
+    mesh_polygons_out = FALSE;
+    made = 0;
+#endif
     flag = flags;
     object = objects;
     /* @hack spelling: the loop as a do inside an if, which tests i, read back
@@ -2320,11 +2346,24 @@ Bool collision_mesh_update(void)
              * pool lends 191, since collision_mesh_alloc returns null rather
              * than take the free list's last record. the counts above stop at
              * MESHES, 192, one more */
+#ifdef NONMATCHING
+            if ((mesh = mesh_kept_take(*object)) != NULL) {
+                mesh_kept_place(mesh, *flag);
+                made++;
+                object++;
+                flag++;
+                continue;
+            }
+#endif
             mesh = collision_mesh_alloc();
 #ifdef NONMATCHING
             if (mesh == NULL) {
+                if (made_again(made)) {
+                    goto again;
+                }
                 break;
             }
+            made++;
 #endif
             collision_mesh_clear_buckets();
             njPushMatrix(matrix);
@@ -2358,9 +2397,21 @@ Bool collision_mesh_update(void)
 #endif
             mesh->span = mesh_span;
             mesh->unk_2c = dat_8c74872c;
+#ifdef NONMATCHING
+            if (mesh_polygons_out && made_again(made)) {
+                goto again;
+            }
+            mesh_keep_inputs(mesh);
+#endif
             flag++;
         } while (--i > 0);
     }
+#ifdef NONMATCHING
+    mesh_kept_free();
+    if (mesh_polygons_out) {
+        mesh_keep_forget();
+    }
+#endif
     njPopMatrix(1);
     if (debug_hidden >= 0) {
         njPrintC(NJM_LOCATION(2, 27), "colbuf:");
@@ -2894,6 +2945,10 @@ struct box_arena {
     int wanted; /* the meshes BOXES_WANTED */
     int used; /* the words the boxes take, from the start */
     int room; /* the words for boxes */
+    union {
+        struct mesh_keys *keys; /* past room, or null in a small arena */
+        Uint32 keys_line[4]; /* keeps words at a cache line's start */
+    };
     Uint32 words[];
 };
 _Static_assert(sizeof(struct polygon_box) == 16 &&
@@ -2904,6 +2959,38 @@ _Static_assert(sizeof(struct polygon_box) == 16 &&
 _Static_assert(MESHES <= BOXES_FREE && MESH_POLYGONS < 0x10000 &&
                    ARENA_BYTES / 4 <= 0xffff,
                "a place or a count outgrows its field");
+/* the inputs of the moving meshes' makings, each after a word of its
+ * place and its count of words. a mesh's inputs stay where its making wrote
+ * them while the updates keep it. an update holds those it writes or keeps,
+ * and the inputs of an update before it go unread. inputs that don't fit,
+ * once the held ones move down over the rest, go unwritten, and their mesh
+ * is made again. an arena over KEYS_ARENA_LEAST bytes takes the keys from
+ * its end */
+#define KEY_WORDS 4096
+#define KEYS_ARENA_LEAST (64 * 1024)
+/* an object whose inputs differ from its last making's writes none for its
+ * next KEY_MISS_SKIPS makings, as a model whose points move each update
+ * would have them read and written for nothing */
+#define KEY_MISSES 32
+#define KEY_MISS_SKIPS 8
+struct key_miss {
+    const NJS_OBJECT *object; /* or null */
+    int skips; /* its makings left that write no inputs */
+};
+struct mesh_keys {
+    Uint32 update; /* the updates so far, from 2 */
+    int used; /* the words written, from the start */
+    int kept_count; /* this update's kept meshes not yet placed */
+    Uint32 made[MESHES]; /* the update that wrote or kept each place's */
+    Uint16 at[MESHES]; /* and where its place's word lies */
+    Uint16 count[MESHES]; /* and the words after it */
+    struct collision_mesh *kept[MESHES];
+    struct key_miss misses[KEY_MISSES];
+    Uint32 words[KEY_WORDS];
+};
+_Static_assert(KEY_WORDS <= 0xffff && MESHES <= 0xffff,
+               "a key's place outgrows its field");
+
 /* the arena, null until the update's first mesh takes it after a read of
  * land. it is ARENA_REFUSED where the heap had too few words. .bss's common
  * block puts it in the room ALIGN(32) leaves before B32, so nothing past it
@@ -3261,6 +3348,11 @@ LINKED_LAST(arena_clear) static void arena_clear(struct box_arena *arena)
     arena->making.place = -1;
     arena->wanted = 0;
     arena->used = 0;
+    if (arena->keys != NULL) {
+        arena->keys->update += 2;
+        arena->keys->used = 0;
+        arena->keys->kept_count = 0;
+    }
 }
 
 /* the arena, or null where the heap has too few words. the first call after
@@ -3273,6 +3365,7 @@ LINKED_LAST(arena_take) static struct box_arena *arena_take(void)
     struct box_arena *arena = collision_box_arena;
     Uint32 free_bytes;
     Uint32 bytes;
+    int i;
 
     if (arena != NULL) {
         return arena_held();
@@ -3290,8 +3383,22 @@ LINKED_LAST(arena_take) static struct box_arena *arena_take(void)
         collision_box_arena = ARENA_REFUSED;
         return NULL;
     }
+    arena->keys = NULL;
     arena_clear(arena);
     arena->room = (int)(bytes - sizeof(struct box_arena)) / 4;
+    if (bytes >= KEYS_ARENA_LEAST) {
+        arena->room = (arena->room - (int)sizeof(struct mesh_keys) / 4) & ~3;
+        arena->keys = (struct mesh_keys *)(arena->words + arena->room);
+        for (i = 0; i < MESHES; i++) {
+            arena->keys->made[i] = 0;
+        }
+        for (i = 0; i < KEY_MISSES; i++) {
+            arena->keys->misses[i].object = NULL;
+        }
+        arena->keys->update = 2;
+        arena->keys->used = 0;
+        arena->keys->kept_count = 0;
+    }
     collision_box_arena = arena;
     kmSetWaitVsyncCallback(index_idle, NULL);
     return arena;
@@ -3350,6 +3457,9 @@ collision_mesh_pool_init_indexed(struct collision_mesh *meshes, int count)
     }
 }
 
+static void mesh_index_take(struct box_arena *arena,
+                            struct collision_mesh *mesh);
+
 /* take the buckets as the update makes a mesh. the mesh's place forgets the
  * boxes of a mesh made there before. collision_mesh_alloc puts each mesh first
  * in collision_mesh_list, so a walk finds it for its object. the mesh takes
@@ -3361,13 +3471,22 @@ __attribute__((noinline, noclone)) void
 collision_mesh_take_buckets_indexed(struct collision_mesh *mesh)
 {
     struct box_arena *arena;
-    struct mesh_seen *seen;
-    int place;
 
     collision_mesh_take_buckets(mesh);
     if (mesh == NULL || (arena = arena_take()) == NULL) {
         return;
     }
+    mesh_index_take(arena, mesh);
+}
+
+/* what take_buckets_indexed does for the index, for a mesh made or kept */
+LINKED_LAST(mesh_index_take)
+static __attribute__((noinline, noclone)) void
+mesh_index_take(struct box_arena *arena, struct collision_mesh *mesh)
+{
+    struct mesh_seen *seen;
+    int place;
+
     place = mesh - mesh_pool;
     boxes_forget(arena, place);
     seen = mesh_seen_slot(arena, mesh->object);
@@ -3393,6 +3512,403 @@ collision_mesh_free_indexed(struct collision_mesh *mesh)
         boxes_forget(arena, mesh - mesh_pool);
     }
     collision_mesh_free(mesh);
+}
+
+/* the keeping of moving meshes. collision_mesh_update makes a moving
+ * object's mesh again each update. its making reads the tree's nodes, the
+ * models' points, meshsets, strips and materials' attrflags, and nothing
+ * else. where every word of those equals that of the mesh's last making, the
+ * making would give the same polygons, span and center, and the mesh is
+ * kept. the update moves it first in collision_mesh_list where it would have
+ * made it, so the list's order is the made one's. where a pool runs out with
+ * a mesh kept, the update frees what it made and kept, and makes every mesh
+ * again: as the shipped update frees the moving meshes before it makes any,
+ * a pool runs out only where it runs out there */
+static Bool mesh_keeping; /* this update may keep meshes */
+
+/* the walk of a tree's inputs. with old, it compares each word with the
+ * word at old, of the inputs of the mesh's last making. else it writes each
+ * at to */
+struct key_walk {
+    Uint32 *to;
+    Uint32 *end;
+    const Uint32 *old; /* or null */
+    const Uint32 *old_end;
+};
+
+/* compare or write n words from from. FALSE where one differs, or they
+ * don't fit */
+ALWAYS_INLINE Bool key_put(struct key_walk *walk, const Uint32 *from, int n)
+{
+    const Uint32 *old = walk->old;
+    Uint32 *to = walk->to;
+    int i;
+
+    if (old != NULL) {
+        if (walk->old_end - old < n) {
+            return FALSE;
+        }
+        for (i = 0; i < n; i++) {
+            if (old[i] != from[i]) {
+                return FALSE;
+            }
+        }
+        walk->old = old + n;
+        return TRUE;
+    }
+    if (walk->end - to < n) {
+        return FALSE;
+    }
+    for (i = 0; i < n; i++) {
+        to[i] = from[i];
+    }
+    walk->to = to + n;
+    return TRUE;
+}
+
+ALWAYS_INLINE Bool key_put_word(struct key_walk *walk, Uint32 word)
+{
+    return key_put(walk, &word, 1);
+}
+
+ALWAYS_INLINE Bool key_put_address(struct key_walk *walk, const void *address)
+{
+    union {
+        const void *address;
+        Uint32 words[sizeof(void *) / 4];
+    } value;
+
+    value.address = address;
+    return key_put(walk, value.words, sizeof(void *) / 4);
+}
+
+/* a strip's indices, two a word */
+struct key_pair {
+    Uint32 word;
+    int halves;
+};
+
+ALWAYS_INLINE Bool key_put_half(struct key_walk *walk, struct key_pair *pair,
+                                Sint16 half)
+{
+    if (pair->halves == 0) {
+        pair->word = (Uint16)half;
+        pair->halves = 1;
+        return TRUE;
+    }
+    pair->halves = 0;
+    return key_put_word(walk, pair->word | (Uint32)(Uint16)half << 16);
+}
+
+/* the words mesh_add_model reads of model, its points first, as a model
+ * whose points move differs there. FALSE where one differs or they don't
+ * fit, or a strip names a point past the model's */
+LINKED_LAST(key_model)
+static __attribute__((noinline, noclone)) Bool key_model(struct key_walk *walk,
+                                                         const NJS_MODEL *model)
+{
+    const NJS_MESHSET *meshset;
+    const Sint16 *index;
+    struct key_pair pair;
+    int meshsets;
+    int strips;
+    int count;
+    int n;
+
+    if (!key_put_address(walk, model->points) ||
+        !key_put_address(walk, model->meshsets) ||
+        !key_put_address(walk, model->mats) ||
+        !key_put_word(walk, (Uint32)model->nbPoint) ||
+        !key_put_word(walk, model->nbMeshset) ||
+        !key_put(walk, (const Uint32 *)&model->center, 3) ||
+        !key_put(walk, (const Uint32 *)model->points, 3 * model->nbPoint)) {
+        return FALSE;
+    }
+    for (meshsets = model->nbMeshset, meshset = model->meshsets; meshsets > 0;
+         meshsets--, meshset++) {
+        if (!key_put_word(walk, meshset->type_matId | (Uint32)meshset->nbMesh
+                                                          << 16) ||
+            !key_put_address(walk, meshset->meshes)) {
+            return FALSE;
+        }
+        switch (meshset->type_matId & NJD_MESHSET_MASK) {
+        case NJD_MESHSET_3:
+            count = 3;
+            break;
+        case NJD_MESHSET_4:
+            count = 4;
+            break;
+        default:
+            count = 0;
+            break;
+        }
+        if (meshset->nbMesh > 0 && model->mats != NULL &&
+            !key_put_word(walk,
+                          model->mats[meshset->type_matId & ~NJD_MESHSET_MASK]
+                              .attrflags)) {
+            return FALSE;
+        }
+        index = meshset->meshes;
+        pair.halves = 0;
+        for (strips = meshset->nbMesh; strips > 0; strips--) {
+            n = count;
+            if (n == 0) {
+                if (!key_put_half(walk, &pair, *index)) {
+                    return FALSE;
+                }
+                n = *index++ & STRIP_COUNT;
+                if (n > STRIP_POINTS) {
+                    n = STRIP_POINTS;
+                }
+            }
+            for (; n > 0; n--, index++) {
+                if ((Uint32)(Sint32)*index >= (Uint32)model->nbPoint ||
+                    !key_put_half(walk, &pair, *index)) {
+                    return FALSE;
+                }
+            }
+        }
+        if (pair.halves != 0 && !key_put_word(walk, pair.word)) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/* the words mesh_add_tree reads of object's tree */
+LINKED_LAST(key_tree)
+static __attribute__((noinline, noclone)) Bool
+key_tree(struct key_walk *walk, const NJS_OBJECT *object)
+{
+    const NJS_OBJECT *child;
+
+    if (object->model == NULL || !key_put_address(walk, object->model) ||
+        !key_put(walk, (const Uint32 *)object->pos, 9) ||
+        !key_put_address(walk, object->child)) {
+        return FALSE;
+    }
+    for (child = object->child; child != NULL; child = child->sibling) {
+        if (!key_tree(walk, child) || !key_put_address(walk, child->sibling)) {
+            return FALSE;
+        }
+    }
+    return key_model(walk, object->model);
+}
+
+ALWAYS_INLINE struct mesh_keys *mesh_keys_held(void)
+{
+    struct box_arena *arena = arena_held();
+
+    return arena != NULL ? arena->keys : NULL;
+}
+
+/* start an update */
+LINKED_LAST(mesh_keep_begin)
+static __attribute__((noinline, noclone)) void mesh_keep_begin(void)
+{
+    struct mesh_keys *keys = mesh_keys_held();
+
+    mesh_keeping = keys != NULL;
+    if (keys != NULL) {
+        keys->update++;
+        keys->kept_count = 0;
+    }
+}
+
+/* object's slot in the misses */
+ALWAYS_INLINE struct key_miss *key_miss_slot(struct mesh_keys *keys,
+                                             const NJS_OBJECT *object)
+{
+    return &keys->misses[((Uint32)object / sizeof(NJS_OBJECT)) % KEY_MISSES];
+}
+
+/* TRUE where the update keeps the mesh of entry's object: its object moves,
+ * and its inputs equal those the update before wrote or kept */
+LINKED_LAST(mesh_keep)
+static __attribute__((noinline, noclone)) Bool
+mesh_keep(struct collision_mesh *mesh, const struct world_object *entry)
+{
+    struct mesh_keys *keys = mesh_keys_held();
+    struct key_miss *miss;
+    struct key_walk walk;
+    int place;
+
+    if (!mesh_keeping || !(entry->flags & WORLD_MOVES) ||
+        !(mesh->flags & WORLD_MOVES) || mesh_stale_object == entry->object) {
+        return FALSE;
+    }
+    place = mesh - mesh_pool;
+    if (keys->made[place] != keys->update - 1) {
+        return FALSE;
+    }
+    walk.old = keys->words + keys->at[place] + 1;
+    walk.old_end = walk.old + keys->count[place];
+    if (!key_tree(&walk, mesh->object) || walk.old != walk.old_end) {
+        miss = key_miss_slot(keys, mesh->object);
+        miss->object = mesh->object;
+        miss->skips = KEY_MISS_SKIPS;
+        return FALSE;
+    }
+    keys->made[place] = keys->update;
+    keys->kept[keys->kept_count++] = mesh;
+    return TRUE;
+}
+
+/* a kept mesh of object not yet placed, taken from the kept, or null */
+LINKED_LAST(mesh_kept_take)
+static __attribute__((noinline, noclone)) struct collision_mesh *
+mesh_kept_take(NJS_OBJECT *object)
+{
+    struct mesh_keys *keys;
+    struct collision_mesh *mesh;
+    int i;
+
+    if (!mesh_keeping) {
+        return NULL;
+    }
+    keys = mesh_keys_held();
+    for (i = 0; i < keys->kept_count; i++) {
+        if ((mesh = keys->kept[i])->object == object) {
+            keys->kept[i] = keys->kept[--keys->kept_count];
+            return mesh;
+        }
+    }
+    return NULL;
+}
+
+/* put a kept mesh first in collision_mesh_list, and set what a making
+ * sets other than its polygons, span and center */
+LINKED_LAST(mesh_kept_place)
+static __attribute__((noinline, noclone)) void
+mesh_kept_place(struct collision_mesh *mesh, Sint32 flags)
+{
+    struct collision_mesh *mark =
+        (struct collision_mesh *)-(__INTPTR_TYPE__)&collision_mesh_list;
+
+    if (mesh->prev != mark) {
+        mesh->prev->next = mesh->next;
+        if (mesh->next != NULL) {
+            mesh->next->prev = mesh->prev;
+        }
+        mesh->next = collision_mesh_list;
+        collision_mesh_list->prev = mesh;
+        collision_mesh_list = mesh;
+        mesh->prev = mark;
+    }
+    mesh->flags = flags;
+    mesh->unk_18 = 0;
+    mesh->near = NULL;
+    mesh->near_count = 0;
+    mesh_index_take(collision_box_arena, mesh);
+}
+
+/* free the kept meshes not placed, as the shipped update frees them */
+LINKED_LAST(mesh_kept_free)
+static __attribute__((noinline, noclone)) void mesh_kept_free(void)
+{
+    struct mesh_keys *keys = mesh_keys_held();
+
+    if (keys != NULL) {
+        while (keys->kept_count > 0) {
+            collision_mesh_free_indexed(keys->kept[--keys->kept_count]);
+        }
+    }
+}
+
+/* where the update keeps meshes, free the made meshes, first in the list,
+ * and the kept, to make them all again. returns TRUE where it does */
+LINKED_LAST(made_again)
+static __attribute__((noinline, noclone)) Bool made_again(int made)
+{
+    struct mesh_keys *keys = mesh_keys_held();
+
+    if (!mesh_keeping) {
+        return FALSE;
+    }
+    mesh_keeping = FALSE;
+    while (made-- > 0) {
+        collision_mesh_free_indexed(collision_mesh_list);
+    }
+    mesh_kept_free();
+    keys->update++;
+    return TRUE;
+}
+
+/* move the inputs this update holds down over the rest */
+LINKED_LAST(keys_pack)
+static __attribute__((noinline, noclone)) void keys_pack(struct mesh_keys *keys)
+{
+    int from;
+    int to = 0;
+    int size;
+    int place;
+    int i;
+
+    for (from = 0; from < keys->used; from += size) {
+        place = keys->words[from] & 0xffff;
+        size = (int)(keys->words[from] >> 16) + 1;
+        if (keys->made[place] != keys->update || keys->at[place] != from) {
+            continue;
+        }
+        for (i = 0; i < size; i++) {
+            keys->words[to + i] = keys->words[from + i];
+        }
+        keys->at[place] = to;
+        to += size;
+    }
+    keys->used = to;
+}
+
+/* write the inputs of a moving mesh's making, past the rest */
+LINKED_LAST(mesh_keep_inputs)
+static __attribute__((noinline, noclone)) void
+mesh_keep_inputs(struct collision_mesh *mesh)
+{
+    struct mesh_keys *keys = mesh_keys_held();
+    struct key_miss *miss;
+    struct key_walk walk;
+    int place;
+    int packed;
+
+    if (keys == NULL || !(mesh->flags & WORLD_MOVES) || mesh_polygons_out) {
+        return;
+    }
+    miss = key_miss_slot(keys, mesh->object);
+    if (miss->object == mesh->object && miss->skips > 0) {
+        miss->skips--;
+        return;
+    }
+    place = mesh - mesh_pool;
+    walk.old = NULL;
+    walk.end = keys->words + KEY_WORDS;
+    for (packed = 0;; packed++) {
+        walk.to = keys->words + keys->used + 1;
+        if (keys->used < KEY_WORDS && key_tree(&walk, mesh->object)) {
+            break;
+        }
+        if (packed) {
+            return;
+        }
+        keys_pack(keys);
+    }
+    keys->words[keys->used] =
+        place | (Uint32)(walk.to - (keys->words + keys->used + 1)) << 16;
+    keys->at[place] = keys->used;
+    keys->count[place] = walk.to - (keys->words + keys->used + 1);
+    keys->used = walk.to - keys->words;
+    keys->made[place] = keys->update;
+}
+
+/* where a making ran out of polygons, no mesh of this update is kept in
+ * the next */
+LINKED_LAST(mesh_keep_forget)
+static __attribute__((noinline, noclone)) void mesh_keep_forget(void)
+{
+    struct mesh_keys *keys = mesh_keys_held();
+
+    if (keys != NULL) {
+        keys->update++;
+    }
 }
 
 /* the looks that may run at a point within a polygon's bounds on both of
