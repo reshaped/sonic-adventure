@@ -2777,11 +2777,25 @@ Bool polygon_find_sides(struct sides_query *query, NJS_OBJECT *object,
 /* the boxes a group holds, and the last group may hold fewer */
 #define GROUP_BOXES 8
 /* the most of the heap the boxes take, and the least they take past the
- * arena's head */
-#define ARENA_BYTES 32768
+ * arena's head. the heaviest acts of Emerald Coast, Windy Valley, Hot
+ * Shelter, Sky Deck and Ice Cap fill 32 KB. their searches then read every
+ * polygon of each mesh refused its boxes */
+#define ARENA_BYTES (128 * 1024)
 #define ARENA_BYTES_FEWEST 4096
-/* the slots of the table of meshes found */
+/* past ARENA_BYTES_SURE, the arena leaves ARENA_SPARE of the largest free
+ * block. AICAflow's streams take 16 KB a channel from the heap whenever the
+ * stream task is made again, as after a boss. a movie's stereo rings come
+ * while the old music and voice rings wait for stream_destroy's late
+ * syFree, some 82 KB in all, and the arena is released only when an act
+ * loads */
+#define ARENA_BYTES_SURE 32768
+#define ARENA_SPARE (96 * 1024)
+/* the sets of the table of meshes found, each of MESHES_SEEN_WAYS slots.
+ * Emerald Coast's demo looks up about 175 objects a frame. one slot a set
+ * sends one lookup in eight or more to the walk of collision_mesh_list, as two
+ * objects take turns at a slot. two slots send about one in forty */
 #define MESHES_SEEN 64
+#define MESHES_SEEN_WAYS 2
 /* mesh_boxes.mesh where its mesh is gone */
 #define BOXES_FREE 0xff
 /* what polygon_find_heights adds to a polygon's squared radius for its
@@ -2833,15 +2847,18 @@ struct polygon_box {
 
 /* a mesh's boxes: this head, then a struct polygon_box for each polygon and
  * one for each group. a group's box leaves its polygon unread. a struct
- * group_centers for each group follows, to a multiple of a box. the head
- * takes a box's 16 bytes. the arena's words start a multiple of 16 bytes
- * into syMalloc's block, which starts on 32. so no box crosses a 32-byte
- * cache line */
+ * group_centers for each group follows, to a multiple of a box, then each
+ * box's center unit, to a multiple of a box. the head takes a box's 16
+ * bytes. the arena's words start a multiple of 16 bytes into syMalloc's
+ * block, which starts on 32. so no box crosses a 32-byte cache line */
 struct mesh_boxes {
-    Uint16 words; /* of the head, the boxes and the groups' centers */
+    Uint16 words; /* of the head, the boxes, the groups' centers and units */
     Uint8 mesh; /* its mesh's place in mesh_pool, or BOXES_FREE */
     Uint16 count; /* of boxes */
-    Uint8 pad[10]; /* to a box's size */
+    /* the center z of its mesh's polygons and last, set as the making ends,
+     * so the search reads neither polygon */
+    Float first_z;
+    Float last_z;
 };
 
 /* the whole units that hold a group's centers' z: from low up to, not
@@ -2872,7 +2889,7 @@ struct boxes_making {
 struct box_arena {
     struct mesh_boxes *boxes[MESHES]; /* each BOXES_MADE mesh's */
     Uint8 states[MESHES]; /* each mesh's enum boxes_state */
-    struct mesh_seen seen[MESHES_SEEN];
+    struct mesh_seen seen[MESHES_SEEN][MESHES_SEEN_WAYS];
     struct boxes_making making;
     int wanted; /* the meshes BOXES_WANTED */
     int used; /* the words the boxes take, from the start */
@@ -3075,14 +3092,29 @@ ALWAYS_INLINE int groups_of(int count)
 /* a box's words, which a mesh's head and each of its groups take too */
 #define BOX_WORDS ((int)(sizeof(struct polygon_box) / sizeof(Uint32)))
 
+/* the words of count boxes' groups' centers, at 1 each, to a multiple of
+ * BOX_WORDS */
+ALWAYS_INLINE int centers_words(int count)
+{
+    return (groups_of(count) + BOX_WORDS - 1) / BOX_WORDS * BOX_WORDS;
+}
+
 /* the words of a mesh's head, count boxes and their groups, at BOX_WORDS
- * each. the groups' centers take 1 each, to a multiple of BOX_WORDS */
+ * each, then the groups' centers and the boxes' center units, a half word
+ * each, each to a multiple of BOX_WORDS */
 ALWAYS_INLINE int boxes_words(int count)
 {
-    int groups = groups_of(count);
+    return BOX_WORDS + BOX_WORDS * (count + groups_of(count)) +
+           centers_words(count) +
+           (count + 2 * BOX_WORDS - 1) / (2 * BOX_WORDS) * BOX_WORDS;
+}
 
-    return BOX_WORDS + BOX_WORDS * (count + groups) +
-           (groups + BOX_WORDS - 1) / BOX_WORDS * BOX_WORDS;
+/* the boxes' center units, after the groups' centers, where the groups
+ * start at end */
+ALWAYS_INLINE Sint16 *box_units(struct polygon_box *end, int count)
+{
+    return (Sint16 *)((Uint32 *)(end + groups_of(count)) +
+                      centers_words(count));
 }
 
 /* widen group's bounds and looks over box's, and centers over a center at
@@ -3171,9 +3203,12 @@ LINKED_LAST(boxes_make) static void boxes_make(struct box_arena *arena)
                    making->at / GROUP_BOXES,
                first + making->at, polygon->center.z,
                making->at % GROUP_BOXES == 0);
+    box_units(groups, boxes->count)[making->at] = unit_floor(polygon->center.z);
     making->next = polygon->next;
     making->at++;
     if (making->next == NULL) {
+        boxes->first_z = mesh_pool[making->place].polygons->center.z;
+        boxes->last_z = mesh_pool[making->place].last->center.z;
         boxes_end(arena,
                   making->at == boxes->count ? BOXES_MADE : BOXES_REFUSED);
     }
@@ -3220,7 +3255,8 @@ LINKED_LAST(arena_clear) static void arena_clear(struct box_arena *arena)
         arena->states[i] = BOXES_OFF;
     }
     for (i = 0; i < MESHES_SEEN; i++) {
-        arena->seen[i].object = NULL;
+        arena->seen[i][0].object = NULL;
+        arena->seen[i][1].object = NULL;
     }
     arena->making.place = -1;
     arena->wanted = 0;
@@ -3242,6 +3278,10 @@ LINKED_LAST(arena_take) static struct box_arena *arena_take(void)
         return arena_held();
     }
     syMallocStat(&free_bytes, &bytes);
+    if (bytes > ARENA_BYTES_SURE) {
+        bytes = bytes - ARENA_BYTES_SURE > ARENA_SPARE ? bytes - ARENA_SPARE
+                                                       : ARENA_BYTES_SURE;
+    }
     if (bytes > ARENA_BYTES) {
         bytes = ARENA_BYTES;
     }
@@ -3289,11 +3329,11 @@ static void boxes_forget(struct box_arena *arena, int place)
     arena->states[place] = BOXES_OFF;
 }
 
-/* the slot of the table of meshes found for object */
+/* the first slot of object's set in the table of meshes found */
 ALWAYS_INLINE struct mesh_seen *mesh_seen_slot(struct box_arena *arena,
                                                NJS_OBJECT *object)
 {
-    return &arena->seen[((Uint32)object / sizeof(NJS_OBJECT)) % MESHES_SEEN];
+    return arena->seen[((Uint32)object / sizeof(NJS_OBJECT)) % MESHES_SEEN];
 }
 
 /* free the meshes as collision_mesh_pool_init does, and forget every
@@ -3313,9 +3353,9 @@ collision_mesh_pool_init_indexed(struct collision_mesh *meshes, int count)
 /* take the buckets as the update makes a mesh. the mesh's place forgets the
  * boxes of a mesh made there before. collision_mesh_alloc puts each mesh first
  * in collision_mesh_list, so a walk finds it for its object. the mesh takes
- * its object's slot in arena->seen, where the slot is empty or holds that
- * object. a mesh that doesn't move waits for a search to want its boxes.
- * a null mesh takes the shipped call alone */
+ * the slot of its object's set in arena->seen that holds that object, or
+ * else an empty one. a mesh that doesn't move waits for a search to want its
+ * boxes. a null mesh takes the shipped call alone */
 LINKED_LAST(collision_mesh_take_buckets_indexed)
 __attribute__((noinline, noclone)) void
 collision_mesh_take_buckets_indexed(struct collision_mesh *mesh)
@@ -3331,6 +3371,10 @@ collision_mesh_take_buckets_indexed(struct collision_mesh *mesh)
     place = mesh - mesh_pool;
     boxes_forget(arena, place);
     seen = mesh_seen_slot(arena, mesh->object);
+    if (seen[0].object != mesh->object &&
+        (seen[1].object == mesh->object || seen[0].object != NULL)) {
+        seen++;
+    }
     if (seen->object == NULL || seen->object == mesh->object) {
         seen->object = mesh->object;
         seen->mesh = mesh;
@@ -3576,17 +3620,27 @@ static __attribute__((noinline)) void finalize_sides(struct sides_query *query)
 }
 
 /* the mesh the shipped walk of collision_mesh_list finds for object. where
- * object's slot holds a mesh that still holds object, that mesh is the find.
- * else the walk runs, and the slot keeps its find */
+ * a slot of object's set holds a mesh that still holds object, that mesh is
+ * the find, and the slot moves first. else the walk runs, and the set's first
+ * slot keeps its find. the other slot keeps what the first held, unless the
+ * first held object */
 ALWAYS_INLINE struct collision_mesh *index_mesh(struct box_arena *arena,
                                                 NJS_OBJECT *object)
 {
     struct mesh_seen *seen = mesh_seen_slot(arena, object);
+    struct mesh_seen hit;
     struct collision_mesh *mesh;
 
-    if (object != NULL && seen->object == object &&
-        seen->mesh->object == object) {
-        return seen->mesh;
+    if (object != NULL) {
+        if (seen[0].object == object && seen[0].mesh->object == object) {
+            return seen[0].mesh;
+        }
+        if (seen[1].object == object && seen[1].mesh->object == object) {
+            hit = seen[1];
+            seen[1] = seen[0];
+            seen[0] = hit;
+            return hit.mesh;
+        }
     }
     for (mesh = collision_mesh_list; mesh != NULL; mesh = mesh->next) {
         if (mesh->object == object) {
@@ -3594,8 +3648,11 @@ ALWAYS_INLINE struct collision_mesh *index_mesh(struct box_arena *arena,
         }
     }
     if (mesh != NULL && object != NULL) {
-        seen->object = object;
-        seen->mesh = mesh;
+        if (seen[0].object != object) {
+            seen[1] = seen[0];
+        }
+        seen[0].object = object;
+        seen[0].mesh = mesh;
     }
     return mesh;
 }
@@ -3728,13 +3785,29 @@ ALWAYS_INLINE Bool box_heights(const struct box_walk *walk,
                                      (x <= box->span[0] && z <= box->span[2]));
 }
 
+/* TRUE where level > z, z the center's whose unit is unit. the unit holds
+ * z from unit up to, not including, unit + 1. so only a level within it
+ * reads the polygon */
+ALWAYS_INLINE Bool center_under(Float level, int unit,
+                                const struct polygon *polygon)
+{
+    if ((Float)(unit + 1) <= level) {
+        return TRUE;
+    }
+    if ((Float)unit >= level) {
+        return FALSE;
+    }
+    return level > polygon->center.z;
+}
+
 /* the search mesh.h gives the other sources' calls of polygon_find_heights.
  * it takes the shipped walk of the window in its order, to the polygon where
  * it stops. the window holds the polygons whose centers lie within the
  * mesh's span of the point on z. a polygon whose box gives no height goes
- * unread where its group's centers show none stops the walk. an object with
- * no mesh goes to the shipped search. a mesh without whole boxes goes to
- * mesh_find_heights, that search's walk of one mesh */
+ * unread where its group's centers, or its center's unit, show it doesn't
+ * stop the walk. an object with no mesh goes to the shipped search. a mesh
+ * without whole boxes goes to mesh_find_heights, that search's walk of one
+ * mesh */
 LINKED_LAST(polygon_find_heights_indexed)
 Bool polygon_find_heights_indexed(struct height_query *query,
                                   NJS_OBJECT *object, Uint32 flags)
@@ -3745,6 +3818,8 @@ Bool polygon_find_heights_indexed(struct height_query *query,
     struct polygon *polygon;
     struct polygon_box *boxes;
     struct group_centers *centers;
+    struct mesh_boxes *head;
+    Sint16 *units;
     Sint32 mesh_flags;
     Float low;
     Float high;
@@ -3772,11 +3847,13 @@ Bool polygon_find_heights_indexed(struct height_query *query,
     high = query->pos.z + mesh->span;
     mesh_flags = mesh->flags;
     boxes = walk.next;
+    head = (struct mesh_boxes *)boxes - 1;
     count = walk.end - boxes;
     centers = (struct group_centers *)(walk.end + groups_of(count));
+    units = box_units(walk.end, count);
     at = 0;
-    if (low > mesh->polygons->center.z) {
-        if (!(mesh->last->center.z > high)) {
+    if (low > head->first_z) {
+        if (!(head->last_z > high)) {
             for (at = count - 1; at >= 0;) {
                 g = at / GROUP_BOXES;
                 stop = g * GROUP_BOXES;
@@ -3792,15 +3869,31 @@ Bool polygon_find_heights_indexed(struct height_query *query,
                         continue;
                     }
                     polygon = &polygon_pool[boxes[at].polygon];
-                    if (low > polygon->center.z) {
+                    /* none of the group's centers lies under low */
+                    if (inside) {
+                        heights_visit(query, polygon, mesh_flags);
+                        continue;
+                    }
+                    /* a polygon whose box gives no height goes unread
+                     * where its unit shows it doesn't stop the walk */
+                    if (center_under(low, units[at], polygon)) {
                         goto done;
                     }
-                    heights_visit(query, polygon, mesh_flags);
+                    if ((Float)units[at] < low ||
+                        box_heights(&walk, &boxes[at])) {
+                        heights_visit(query, polygon, mesh_flags);
+                    }
                 }
             }
             goto done;
         }
-        while (low > polygon_pool[boxes[at].polygon].center.z) {
+        /* a group whose centers all lie under low holds no polygon the skip
+         * stops at, so the skip passes it unread. the last group's centers
+         * reach past high, so this stops at it or before */
+        for (g = 0; (Float)centers[g].high <= low; g++) {
+        }
+        at = g * GROUP_BOXES;
+        while (center_under(low, units[at], &polygon_pool[boxes[at].polygon])) {
             at++;
         }
     }
@@ -3821,10 +3914,19 @@ Bool polygon_find_heights_indexed(struct height_query *query,
                 continue;
             }
             polygon = &polygon_pool[boxes[at].polygon];
-            if (!(high > polygon->center.z)) {
+            /* none of the group's centers reaches high */
+            if (inside) {
+                heights_visit(query, polygon, mesh_flags);
+                continue;
+            }
+            /* as the walk back does */
+            if (!center_under(high, units[at], polygon)) {
                 goto done;
             }
-            heights_visit(query, polygon, mesh_flags);
+            if ((Float)(units[at] + 1) > high ||
+                box_heights(&walk, &boxes[at])) {
+                heights_visit(query, polygon, mesh_flags);
+            }
         }
     }
 done:
@@ -6255,6 +6357,176 @@ Bool polygon_find_model_sides(struct sides_query *query, NJS_OBJECT *object,
     return any;
 }
 
+#ifdef NONMATCHING
+/* the room past a span of corners' x and z that the spans tests leave the
+ * point: EDGE_SIDE's products round, so a point just past a triangle's
+ * corners could still give its three edges one sign. a sign that a rounding
+ * turns stands within a few of the floats' 2^-24 steps of the sums it
+ * subtracts, which the spans' widths and the point's own size bound, and the
+ * room is 256 times that */
+#define SPAN_ROOM(width_x, width_z, pos)                                       \
+    (((width_x) + (width_z) + shz_fabsf((pos)->x) + shz_fabsf((pos)->z)) *     \
+     (1.0F / 65536.0F))
+
+/* whether the bounds low and high, in x and z, hold pos, give or take
+ * SPAN_ROOM */
+static Bool span_holds(Float low_x, Float high_x, Float low_z, Float high_z,
+                       const NJS_POINT3 *pos)
+{
+    Float room = SPAN_ROOM(high_x - low_x, high_z - low_z, pos);
+
+    return low_x - room <= pos->x && pos->x <= high_x + room &&
+           low_z - room <= pos->z && pos->z <= high_z + room;
+}
+
+/* whether the strip's corners, give or take SPAN_ROOM, lie on both sides of
+ * pos, or on it, in x and in z */
+static Bool strip_spans_xz(const struct strip *strip, const NJS_POINT3 *pos)
+{
+    const NJS_POINT3 *point;
+    Float low_x;
+    Float high_x;
+    Float low_z;
+    Float high_z;
+    int i;
+
+    if (strip->count <= 0) {
+        return TRUE;
+    }
+    point = strip->points;
+    low_x = high_x = point->x;
+    low_z = high_z = point->z;
+    for (i = strip->count - 1; i > 0; i--) {
+        point++;
+        if (point->x < low_x) {
+            low_x = point->x;
+        }
+        if (point->x > high_x) {
+            high_x = point->x;
+        }
+        if (point->z < low_z) {
+            low_z = point->z;
+        }
+        if (point->z > high_z) {
+            high_z = point->z;
+        }
+    }
+    return span_holds(low_x, high_x, low_z, high_z, pos);
+}
+
+/* whether the corners of object's model, as strip_next_plain and
+ * strip_next_moved place them, lie on both sides of pos, or on it, in x and
+ * in z, give or take SPAN_ROOM. the object is neither turned nor scaled. a
+ * sum rounds the same way for each corner, so the model's least and most x
+ * and z, moved, are those of its corners moved */
+static Bool model_spans_xz(const NJS_OBJECT *object, const NJS_POINT3 *pos)
+{
+    const NJS_MODEL *model;
+    const NJS_POINT3 *point;
+    Float low_x;
+    Float high_x;
+    Float low_z;
+    Float high_z;
+    int i;
+
+    model = object->model;
+    if (model->nbPoint <= 0) {
+        return TRUE;
+    }
+    point = model->points;
+    low_x = high_x = point->x;
+    low_z = high_z = point->z;
+    for (i = model->nbPoint - 1; i > 0; i--) {
+        point++;
+        if (point->x < low_x) {
+            low_x = point->x;
+        }
+        if (point->x > high_x) {
+            high_x = point->x;
+        }
+        if (point->z < low_z) {
+            low_z = point->z;
+        }
+        if (point->z > high_z) {
+            high_z = point->z;
+        }
+    }
+    if ((object->evalflags & EVAL_UNIT) != EVAL_UNIT) {
+        low_x += object->pos[0];
+        high_x += object->pos[0];
+        low_z += object->pos[2];
+        high_z += object->pos[2];
+    }
+    return span_holds(low_x, high_x, low_z, high_z, pos);
+}
+
+/* strip_next_moved, for a strip whose corners, moved, span pos as
+ * strip_spans_xz tests them. it moves each corner's x and z as
+ * strip_next_moved does, so its bounds are the copy's, and copies the corners
+ * only where they hold pos. elsewhere it steps past the strip's indices and
+ * returns FALSE */
+static Bool strip_next_moved_spanning(struct strip *strip, NJS_OBJECT *object,
+                                      const NJS_POINT3 *pos, Bool *reversed)
+{
+    const NJS_POINT3 *points = strip->model->points;
+    const Sint16 *indices;
+    Float x = object->pos[0];
+    Float z = object->pos[2];
+    Float low_x;
+    Float high_x;
+    Float low_z;
+    Float high_z;
+    Float at;
+    int count;
+    int i;
+
+    *reversed = FALSE;
+    indices = strip->indices;
+    if (strip->kind == NJD_MESHSET_N || strip->kind == NJD_MESHSET_TRIMESH) {
+        count = *indices & STRIP_COUNT;
+        if (*indices & NJD_TRIMESH_END) {
+            *reversed = TRUE;
+        }
+        if (count > STRIP_POINTS) {
+            count = STRIP_POINTS;
+            if (debug_hidden >= 0) {
+                njPrintC(NJM_LOCATION(2, 18), "WARNING: STRIP buf is FULL");
+            }
+        }
+        indices++;
+        strip->count = count;
+    } else {
+        count = strip->count;
+    }
+    if (count > 0) {
+        low_x = high_x = points[*indices].x + x;
+        low_z = high_z = points[*indices].z + z;
+        for (i = 1; i < count; i++) {
+            at = points[indices[i]].x + x;
+            if (at < low_x) {
+                low_x = at;
+            }
+            if (at > high_x) {
+                high_x = at;
+            }
+            at = points[indices[i]].z + z;
+            if (at < low_z) {
+                low_z = at;
+            }
+            if (at > high_z) {
+                high_z = at;
+            }
+        }
+        if (!span_holds(low_x, high_x, low_z, high_z, pos)) {
+            strip->indices = (Sint16 *)indices + count;
+            return FALSE;
+        }
+    }
+    (void)strip_next_moved(strip, object);
+    return TRUE;
+}
+#endif
+
 Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
 {
     NJS_POINT3 *v0;
@@ -6281,6 +6553,14 @@ Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
     any = FALSE;
     query->below.found = FALSE;
     query->above.found = FALSE;
+#ifdef NONMATCHING
+    /* faster: a model wholly to one side of the point in x or in z holds no
+     * triangle the point stands over */
+    if ((object->evalflags & EVAL_UNTURNED) == EVAL_UNTURNED &&
+        !model_spans_xz(object, &query->pos)) {
+        return FALSE;
+    }
+#endif
     source = object->model;
     model = *source;
     strip.model = &model;
@@ -6318,10 +6598,29 @@ Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
             if ((object->evalflags & EVAL_UNIT) == EVAL_UNIT) {
                 reversed = strip_next_plain(&strip);
             } else if ((object->evalflags & EVAL_UNTURNED) == EVAL_UNTURNED) {
+#ifdef NONMATCHING
+                /* faster: a strip that holds no triangle the point stands
+                 * over takes no copy of its corners */
+                if (!strip_next_moved_spanning(&strip, object, &query->pos,
+                                               &reversed)) {
+                    strips--;
+                    continue;
+                }
+#else
                 reversed = strip_next_moved(&strip, object);
+#endif
             } else {
                 reversed = strip_next(&strip);
             }
+#ifdef NONMATCHING
+            /* faster: a strip whose corners all lie on one side of the point
+             * in x or in z holds no triangle the point stands over, so its
+             * edge tests are skipped */
+            if (!strip_spans_xz(&strip, &query->pos)) {
+                strips--;
+                continue;
+            }
+#endif
             for (i = 0, v0 = &strip.points[0], v1 = &strip.points[1],
                 v2 = &strip.points[2];
                  i < strip.count - 2; i++, v0 = v1, v1 = v2, v2++) {

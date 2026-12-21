@@ -96,6 +96,9 @@ void collapse_reset(void)
     for (i = 0; i < count; i++) {
         if (entry->blocks & FLOOR_BLOCK) {
             entry->flags |= WORLD_SOLID;
+#ifdef NONMATCHING
+            world_land_entry_changed(entry);
+#endif
         }
         entry++;
     }
@@ -175,6 +178,9 @@ static void collapse_start(struct task *task)
     for (i = 0; i < count; i++) {
         if (entry->blocks & FLOOR_BLOCK) {
             entry->flags &= ~WORLD_SOLID;
+#ifdef NONMATCHING
+            world_land_entry_changed(entry);
+#endif
         }
         entry++;
     }
