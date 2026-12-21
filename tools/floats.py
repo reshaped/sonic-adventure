@@ -54,7 +54,7 @@ reads L after each call R makes, where the addition leaves that read
 unsequenced with R, so a call in R that writes the object L names can write
 it after the addition reads it.
 
-PORTS.md#floats gives what make dc does with C and TEXT.
+GCC.md#floats gives what make dc does with C and TEXT.
 """
 
 import argparse

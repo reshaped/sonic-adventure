@@ -260,7 +260,7 @@ class Citations(unittest.TestCase):
 
     def test_a_link_into_sh4zam_names_the_commit_the_port_fetches(self):
         # a link to the repository alone names no commit, and dc.mk's own line names the commit it pins
-        files = {'PORTS.md': f'[SH4ZAM]({SH4ZAM}/tree/{PIN}), [its guide]({SH4ZAM}/blob/{PIN}/AGENTS.md) and '
+        files = {'GCC.md': f'[SH4ZAM]({SH4ZAM}/tree/{PIN}), [its guide]({SH4ZAM}/blob/{PIN}/AGENTS.md) and '
                              f'[its home]({SH4ZAM})\n',
                  PORT: f'# SH4ZAM, from {SH4ZAM}\n{PINNED}'}
         self.assertEqual(check(files), [])
@@ -268,8 +268,8 @@ class Citations(unittest.TestCase):
         # make reads the line indented as well
         for line in (PINNED.replace(PIN, other), '  ' + PINNED.replace(PIN, other)):
             self.assertEqual(check({**files, PORT: line}), [
-                f'PORTS.md:1: {SH4ZAM}/tree/{PIN}: dc.mk pins sh4zam at {other}',
-                f'PORTS.md:1: {SH4ZAM}/blob/{PIN}/AGENTS.md: dc.mk pins sh4zam at {other}'])
+                f'GCC.md:1: {SH4ZAM}/tree/{PIN}: dc.mk pins sh4zam at {other}',
+                f'GCC.md:1: {SH4ZAM}/blob/{PIN}/AGENTS.md: dc.mk pins sh4zam at {other}'])
         # a tree with no such line pins nothing, and a branch or a short hash is no pin
         self.assertEqual(check({**files, PORT: '# no pin\n'}), [])
         for ref in ('main', PIN[:7]):
@@ -279,9 +279,9 @@ class Citations(unittest.TestCase):
         forms = (f'{SH4ZAM}/commit/{{0}}', f'{raw}/{{0}}/AGENTS.md', f'{SH4ZAM}/raw/{{0}}/LICENSE',
                  'https://github.com/GyroVorbis/SH4ZAM/tree/{0}', f'{SH4ZAM}.git/blob/{{0}}/README.md')
         text = ''.join(f'[{number}]({form.format(PIN)})\n' for number, form in enumerate(forms))
-        self.assertEqual(check({'PORTS.md': text, PORT: PINNED}), [])
-        self.assertEqual(check({'PORTS.md': text, PORT: PINNED.replace(PIN, other)}), [
-            f'PORTS.md:{number}: {form.format(PIN)}: dc.mk pins sh4zam at {other}'
+        self.assertEqual(check({'GCC.md': text, PORT: PINNED}), [])
+        self.assertEqual(check({'GCC.md': text, PORT: PINNED.replace(PIN, other)}), [
+            f'GCC.md:{number}: {form.format(PIN)}: dc.mk pins sh4zam at {other}'
             for number, form in enumerate(forms, 1)])
 
 

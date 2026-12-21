@@ -82,13 +82,13 @@ R32_C := $(R32_KAMUI_C) $(R32_ASMCODE_C)
 # The game's C that no SHC compiles, each whole under #ifdef NONMATCHING:
 # no SHC route or splits.txt takes it. config/dreamcast.mk links each into
 # 1ST_READ.BIN, model.c in model.src's place
-# (PORTS.md#where-the-code-lives), and the native slice compiles each too
+# (GCC.md#where-the-code-lives), and the PC port compiles each too
 NONMATCHING_C := src/system/pace.c src/system/port.c src/system/present.c \
     src/event/skip.c src/draw/model.c
 
 # Compiler flags change object bytes; TOOLCHAIN.md#flags says how. SHC's
 # builds define DREAMCAST, one of the two switches a guard tests, and not
-# NONMATCHING (PORTS.md#switches), and REGION_DEFINES, the build's region
+# NONMATCHING (GCC.md#switches), and REGION_DEFINES, the build's region
 # and each region's macro (TOOLCHAIN.md#regions)
 SHCFLAGS := -cpu=sh4 -endian=little -define=DREAMCAST,$(REGION_DEFINES)
 # GAME is US 1.005's: Japan's, with -extra=a=1800 in place of -extra=a=800.

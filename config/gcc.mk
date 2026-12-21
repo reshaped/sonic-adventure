@@ -1,8 +1,6 @@
-# make dc's compiler: GCC's and GNU as's flags, the pragmas GCC may ignore
-# and the contracts of abi functions. make reads it through dc.mk, make
-# dc's rules, for DC_GOALS alone, and no SHC object depends on it. SHC's
-# flags for a source, which GCC reads too, are compilers.mk's, and
-# what the port links in place of what, config/dreamcast.mk's
+# GCC and GNU as flags, accepted pragmas and ABI contracts for make dc.
+# Only DC_GOALS include this file, through dc.mk. GCC also reads SHC's
+# flags in compilers.mk. config/dreamcast.mk selects replacement sources.
 
 # GAS_CHECKS, which GNU as takes wherever it assembles: the .src files,
 # SH4ZAM's assembly, and through GCC's -Wa, GCC's code and the inline
@@ -70,7 +68,7 @@ GCC_TARGET += -g
 # GCC's own headers, by SH_ELF's
 GCC_TARGET += $(call quoted,-fdebug-prefix-map=$(CURDIR)=.) -fno-working-directory
 # make dc builds the non-matching code for the Dreamcast: it defines both
-# switches a guard tests (PORTS.md#switches), and the build's region and
+# switches a guard tests (GCC.md#switches), and the build's region and
 # each region's macro, as SHC's builds do (TOOLCHAIN.md#regions)
 GCC_TARGET += -DNONMATCHING -DDREAMCAST $(REGION_CPP)
 # SH4ZAM's arctangent of seven terms, which the runtime's atan2f runs, lies
@@ -81,7 +79,7 @@ GCC_TARGET += -DSHZ_ATAN2F_TERMS=7
 # an uninitialized read fails src/collision/ground.c's compile, and past it
 # make dc-order moves two warm rows and 1ST_READ's .text takes 12,544 bytes
 # more, ending 2,192 bytes short of .rodata's page, and the .text of 27
-# overlays changes, 1,344 bytes more in all (PORTS.md#sh4zam-and-the-runtime)
+# overlays changes, 1,344 bytes more in all (GCC.md#sh4zam-and-the-runtime)
 GCC_TARGET += -DSHZ_SH4_DOT_FIPR
 # The shipping build defines NDEBUG, so assert checks nothing, as SH4ZAM's
 # documentation asks of a release build: its copies assert their arguments'
@@ -278,7 +276,7 @@ build/dc/sdk/ninja/njUnitMatrix.o: private GCCFLAGS += -DNINJA_ZAM_OUT_OF_LINE
 build/dc/modules/adv00/traffic.o: private GCCFLAGS += -fno-delayed-branch
 # CONTRACTS names each of an object's @asm abi functions, and each inline
 # body that tools/tags.py --abi finds may not be call-safe, with how its GCC
-# callers meet its contract beside it, as PORTS.md#inline-assembly says.
+# callers meet its contract beside it, as GCC.md#inline-assembly says.
 # No GCC code calls these: the hardware enters the two vector stubs, or
 # engine/dc/crash.c's entries jump to copies of them with each register as
 # the event left it. The stubs jump to the two masters, and the masters call

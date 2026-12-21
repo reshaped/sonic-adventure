@@ -15,7 +15,7 @@ read it. One in a body whose function's name the check can't read fails as
 another does, and no row answers it.
 
 The check reads a file as make dc's GCC compiles it, where a guard decides
-(PORTS.md#switches). make dc defines NONMATCHING and DREAMCAST, so the
+(GCC.md#switches). make dc defines NONMATCHING and DREAMCAST, so the
 check leaves out each group after the first of an #ifdef of either, and the
 first group of an #ifndef of either, a statement's part there and SHC's
 #pragma there with the rest. It resolves no other conditional. So it reads

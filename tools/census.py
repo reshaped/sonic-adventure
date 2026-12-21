@@ -92,7 +92,7 @@ command line fails on:
 With --disc, the census reads the motion files too
 (TOOLCHAIN.md#motion-files), each as make dc decodes it to build/gen/img/.
 make dc compiles a motion file's data from its content, C that
-tools/content.py writes (PORTS.md#content). The link binds each pointer the
+tools/content.py writes (GCC.md#content). The link binds each pointer the
 content places to its definition's new address, and leaves any other word
 as the disc holds it. So the census fails on each word of a motion file
 that holds an address in 1ST_READ.BIN's image where its content places no

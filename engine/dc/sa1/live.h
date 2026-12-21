@@ -12,7 +12,7 @@
  * sa1_live_close and the names of header.h and screen.h as Ninja's own
  * symbols. so the walk reads each word at its address, as model.src does.
  * the link keeps the words' lines off the cache sets of the kernels' literal
- * pools, as PORTS.md says. lent through a pointer each, the words would cost
+ * pools, as GCC.md says. lent through a pointer each, the words would cost
  * 91 to 393 cycles a draw in a model of the console. a console's own counts
  * still want comparison. the walk and the layer take Ninja's numbers and
  * model.src's from rules.h, which a host's adapter includes too */

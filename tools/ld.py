@@ -227,7 +227,7 @@ part it.
 
 Every run has bounds but a head or tail run whose name another run takes.
 SHC's assembly writes them as STARTOF X, (STARTOF X)+(SIZEOF X) and SIZEOF
-X (PORTS.md#coordinated-link). __startof_X and __endof_X lie in the
+X (GCC.md#coordinated-link). __startof_X and __endof_X lie in the
 run's output section. The script assigns __sizeof_X outside every output
 section, so it is an absolute value. image_start lies at the image's start,
 and image_end at its end. The runs' bounds, image_start and image_end are

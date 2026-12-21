@@ -40,9 +40,11 @@ For an `@bug` tag, see the `uninitialized` one in `src/object/spring.c`.
 
 An `@hack` tag marks a choice in the source kept only because SHC's output needs it, where plainer C would express the same behavior. An `@bug` tag marks an evidenced defect of the shipped game that the source keeps, whether the source makes it or SHC's code does. Ordinary code doesn't take either tag. A construct that the behavior needs isn't a hack, however unusual it looks. If C needs a cast for the call that the image makes, the cast doesn't take a tag.
 
-Data that the image holds and no code reads doesn't take a tag either: the source defines it because the bytes are there, not to steer SHC's code. An initializer that keeps a static datum in the image's data rather than its bss is data the image holds too, even if it's all zeros. An automatic local's initializer is code, and it takes a tag when nothing reads the value it stores.
+Data in the image needs a definition even if no code reads it. That includes a static initializer of all zeros that keeps an object in the image’s data section. Neither takes a tag.
 
-A tag records one finding. Tags stack only where their findings are separate, as a `volatile` stacks with the unset read it steers. No tag certifies the code around it. A tag outside a guard describes the matching side; [PORTS.md](PORTS.md#switches) describes the non-matching side.
+An automatic local’s initializer is code. If nothing reads the value it stores, tag the store when it serves only to steer SHC.
+
+A tag records one finding. Tags stack only where their findings are separate, as a `volatile` stacks with the unset read it steers. No tag certifies the code around it. A tag outside a guard describes the matching side; [GCC.md](GCC.md#switches) describes the non-matching side.
 
 ### Hacks
 
@@ -53,7 +55,7 @@ without it, N of M words differ
 as i++, N of M words differ
 ```
 
-`M` counts the reachable 2-byte instruction words of the original function from its entry; `N` counts how many differ at the same object offset when built in the plain form. Because a size change shifts following words until an alignment absorbs it ([Alignment](TOOLCHAIN.md#alignment)), shifted words count as differing even though they only moved.
+`M` counts the reachable 2-byte instruction words from the original function’s entry. `N` counts how many differ at the same object offset when built in the plain form. A size change can shift later words until [alignment](TOOLCHAIN.md#alignment) absorbs it. Even instructions that only moved can count as differences.
 
 For a hack in a macro, inline function, type, field or datum, sum `N` and `M` separately across all functions using it (for example, `drop_vars.steps` in `events/ev0024/wreckage_drop.c` counts 118 of 267 words across five functions). If the count cannot be measured, write the form followed by `count unmeasured` (e.g. `without it, count unmeasured`). Remove any SHC-steering construct if deleting it changes no bytes.
 
@@ -73,7 +75,7 @@ Each kind covers shapes such as these:
   - an operation spelled another way, as `x = x + 1` for `x++`, `x = x | b` for `x |= b` or `x += -y` for `x -= y`
   - an assignment inside a test
   - assignments chained in one statement
-  - a test and its statement joined by `&&`, or two expressions joined by a comma
+  - a test and the expression it guards joined by `&&`, or two expressions joined by a comma
   - a value held in a local where its use could compute it, such as a function called through one
   - a variable reused for a second value
   - `(&x)->m`
@@ -87,7 +89,7 @@ Each kind covers shapes such as these:
 
 Where a hack fits more than one kind, the first of `implicit`, `type`, `redundant` and `spelling` that fits decides. A tag's kind is the kind of the choice its text describes, not of every property of the statement under it. A local that only sizes the frame is `redundant`; a local holding a value its use could compute is `spelling`.
 
-The plain form must keep the behavior under the preconditions that the tag names. `b == TRUE` is `b` only while `b` is 0 or 1, so the tag says why `b` is limited to those values. A store to a local that nothing reads is `redundant`. The plain form keeps the right side's effects: the call in `x = f()` stays.
+The plain form must keep the behavior under the preconditions that the tag names. `b == TRUE` is `b` only while `b` is 0 or 1, so the tag says why `b` is limited to those values. A store to a local is `redundant` when nothing reads the value and the behavior doesn’t need the store itself. The plain form keeps the effects of the right side. The call in `x = f()` stays.
 
 A last case with no `break` doesn't take a tag, since no construct stands there to carry one. A comment at the case says what a `break` would change and gives its count, as the one in `modules/stg06/collapse.c` does.
 
@@ -107,9 +109,9 @@ A bug stays in matching code because fixing it would change the bytes. Its `@bug
 
 Where an invalid access is established, the bug is `memory`, whatever computed the address, and its text names the cause. A tag classifies the failure that its evidence shows, not a failure that might follow.
 
-`implicit` and `uninitialized` can mark the same C. A value is `implicit` if the reconstruction relies on it and SHC's code supplies it. A shipped read is `uninitialized` if its path never set the value, even where the machine's value is known. Its text names that value. A read takes one of the two.
+A read takes only one of `implicit` and `uninitialized`. Use `implicit` when the reconstruction relies on a value that SHC’s code supplies. Use `uninitialized` when the shipped game reads a value its path never set, even if you know what the register holds. Name that value in the tag.
 
-An allocator's contract says whether it can fail and what it then returns. A caller's routine assumption that it succeeds doesn't take a tag. A failure path that does more keeps its tag: a function that goes on after its allocation fails, leaks what it already allocated, or leaves its state inconsistent.
+An allocator’s contract says whether it can fail and what it returns on failure. A caller’s routine assumption that it succeeds doesn’t take a tag. Tag a separate defect on the failure path if the caller goes on as if the allocation succeeded, leaks what it already allocated or leaves its state inconsistent.
 
 ## Assembly
 
@@ -123,7 +125,7 @@ A **basis** is evidence that the original was written in assembly. It isn't proo
 | `operand` | The compiler emits the instruction, but not with its operands or registers, or not where it stands. |
 | `abi` | The entry, exit or machine-state contract is outside C's interface, as setting the stack other than by `#pragma interrupt` is. |
 | `epilogue` | SHC's trailer after an inline body: a dead `RTS` and `NOP` after its own return, or alignment and `RTS` after a body that ends in neither a return nor a tail jump. |
-| `name` | The shipped library names the member as assembly. |
+| `name` | The library member’s name contains `asm` and it meets the [other three requirements](#bases-no-tool-checks). |
 | `open` | None holds yet. |
 
 The first three require evidence of a compiler limitation under the release and flags used for that code. A compiled probe can support the case, but an unsuccessful C attempt doesn't establish it.
@@ -188,15 +190,14 @@ A `name` basis needs all four: the member's name contains `asm`; asmsh wrote it;
 
 ## What lint checks
 
-`make lint` runs `tools/tags.py` over every `.c`, `.h` and `.src` file under `src/`, `sdk/`, `modules/`, `events/` and `loader/`, and every `.c`, `.h` and `.cpp` file under `engine/`. It fails on:
+[`tools/tags.py`](tools/tags.py) checks the selected region’s C, headers and `.src` files under `src/`, `sdk/`, `modules/`, `events/` and `loader/`. `make lint` includes the C, headers and C++ under `engine/` too.
 
-- a malformed tag, a tag in a `/** */` comment, or a kind that its tag doesn't take;
-- a `#pragma inline_asm` spelled other than `#pragma inline_asm(NAME)` or `#pragma inline_asm(NAME(size=N))`, or with no braces below it;
-- an inline body, `#pragma asm` block holding more than comments or `.src` function with no `@asm` tag, or two;
-- an `@asm` tag out of place: in C, not directly above its pragma; in a `.src` file, not ending the comment above a label that starts a function;
-- an `@asm` tag other than `open` that doesn't open with a rule or evidence of its kind, or doesn't cite an address;
-- an address an `@asm` tag cites outside the ranges below, in the image of the first region that compiles the tag's line ([Regions](TOOLCHAIN.md#regions));
-- an `if`, or a `while` whose body opens with `{`, that has a literal `0` or `FALSE` condition and no `@hack redundant` tag. Any number of parentheses may surround the literal, and an `&&` chain that starts with either counts too. The tag goes directly above the statement or among the `@hack` tags stacked directly above it.
+Lint rejects malformed tags, tags in `/** */` comments and unknown kinds. It also checks these rules.
+
+- Spell the pragma `#pragma inline_asm(NAME)` or `#pragma inline_asm(NAME(size=N))` and put the body in braces below it.
+- Give each inline body, nonempty `#pragma asm` block and `.src` function [exactly one `@asm` tag](#where-the-tag-goes). Comments alone don’t count as a block.
+- Unless the kind is `open`, start the `@asm` text with the [rule or evidence](#what-the-text-says) for that kind and cite at least one address.
+- Keep all `@asm` citations within the ranges below. The [first region](TOOLCHAIN.md#regions) that compiles the tag’s line checks its addresses.
 
 | Tagged code | Its tag may cite |
 |---|---|
@@ -204,29 +205,27 @@ A `name` basis needs all four: the member's name contains `asm`; asmsh wrote it;
 | `#pragma asm` block | Its source's rows |
 | `.src` function | Its label's function, or a function of its source that the tag names; if the tables don't name any label in its run, the last named label above it |
 
-Lint doesn't check a tag's argument or an `@hack` tag's count. The `@hack redundant` rule above is its only check on where an `@hack` or `@bug` tag goes.
+Lint also looks for dead branches. An `if` with a literal `0` or `FALSE` condition needs `@hack redundant`. The same goes for a `while` whose body starts with `{`. Parentheses around the literal and an `&&` chain starting with it still count. Put the tag directly above the statement, on its own or in a stack of `@hack` tags. This is the only placement check for `@hack` or `@bug`.
 
 ## Reviewing a tag
 
-A reviewer checks what lint can't:
+Lint checks the form. Review the evidence.
 
-- an `@asm` tag's basis, at each address that it cites ([Checking a basis](#checking-a-basis));
-- an `@hack` tag's count, by building its functions in the plain form that its text names;
-- an `@bug` tag's failure, at the addresses that it cites.
-
-An `@asm` tag whose basis doesn't hold is `open` until one does. Where the evidence is incomplete, say so: that gives the next investigation an honest place to start.
+- For `@asm`, [check the basis](#checking-a-basis) at each cited address. If it doesn’t hold, use `open` and say what’s missing.
+- For `@hack`, build the affected functions in the plain form the tag names and check the count.
+- For `@bug`, confirm the failure at the cited addresses.
 
 ### Checking a basis
 
 For an `opcode`, `operand` or `abi` tag that opens with one of inspect's rules, confirm that inspect reports the rule at the cited witness, then review the rule's scope and evidence. An inspect result does not resolve limitations in the argument behind the rule. A contract, an epilogue or a name is checked by reading what its tag cites, against [Bases no tool checks](#bases-no-tool-checks).
 
-To reproduce an inspect finding, let `PATH` stand for the source path without its extension:
+To reproduce a finding, use the [matching build](README.md#matching-build) for the region the tag cites. In the commands below, `PATH` stands for the source path without its extension.
 
 1. **Build the text that asmsh assembled.** For an inline body or a block, `make build/PATH.obj` writes R10's text at `build/PATH.src`; on a patched or grafted route take `build/PATH_patched.src`, or `build/PATH_aligned.src` for a source with an `ALIGN` setting. For a `.src` function, use the file itself; `make build/PATH.obj` writes its listing.
 2. **Set the bounds.** `--entry` is the label of the function that holds the cited address, and `--end` the next function's; leave `--end` out for a section's last function. R10 prefixes an external function's name with `_`, and a static one may have only an `Ln` label: check the listing, `build/PATH.lis`.
 3. **Find the witness.** `--all` prints every witness with its line in the text. Find the source's `splits.txt` row for the cited address and subtract the row's start from that address. Look up the offset in the listing; the text's line number follows the object code.
 
-`thread_yield`'s tag in `src/system/thread.c` opens with `stack-written` and cites `0x8c09f27c`:
+For example, the tag on [`thread_yield`](src/system/thread.c) cites `stack-written` at `0x8c09f27c` in Japan 1.007.
 
 ```sh
 make build/shckit build/src/system/thread.obj

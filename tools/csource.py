@@ -108,7 +108,7 @@ KEYWORDS = {'auto', 'break', 'case', 'char', 'const', 'continue', 'default', 'do
 OPENING = ('if', 'ifdef', 'ifndef')
 LATER = ('elifdef', 'elifndef', 'elif', 'else')
 # whether make dc's GCC compile defines each macro compiled() reads an
-# #ifdef or #ifndef of, the two switches a guard tests (PORTS.md#switches):
+# #ifdef or #ifndef of, the two switches a guard tests (GCC.md#switches):
 # config/gcc.mk defines both
 DEFINED = {'NONMATCHING': True, 'DREAMCAST': True}
 # the one whose guards part the non-matching side from the matching side.

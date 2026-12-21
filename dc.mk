@@ -237,7 +237,7 @@ DC_SH4ZAM_LIB := build/dc/sh4zam/libsh4zam.a
 DC_DIVIDE_OBJ := build/dc/engine/dc/divide.o
 DC_DIVIDE_LIB := build/dc/engine/dc/libdivide.a
 # AICAFLOW, an AICAflow checkout, has ADX_DecodeSteFloat decode in AICAflow's
-# SH-4 assembly (sdk/sofdec/adx_dcda.c; PORTS.md#sh4zam-and-the-runtime).
+# SH-4 assembly (sdk/sofdec/adx_dcda.c; GCC.md#adx-decoding).
 # The decoder's C and its caller's see AICAFLOW_ADX, and the assembly's
 # object, DC_ADX_OBJ, joins the wrappers' in their archive, from which
 # 1ST_READ.BIN's link takes it. Without AICAFLOW no command changes, and the

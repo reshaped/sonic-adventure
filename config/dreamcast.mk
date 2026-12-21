@@ -1,9 +1,7 @@
-# make dc's composition of the Dreamcast port: the C its link takes in
-# place of a source, the C it adds to an image, and the output sections
-# of an image's data it starts on the operand cache's size. make reads it
-# through dc.mk for DC_GOALS alone, and no SHC object depends on it.
-# GCC compiles each source here under config/gcc.mk's flags, with no float
-# pass (PORTS.md#shcs-c-under-gcc)
+# Sources the GCC build adds or replaces and sections it aligns to the
+# operand cache size. Only DC_GOALS include this file, through dc.mk.
+# GCC compiles these sources with config/gcc.mk's flags and no float
+# pass (GCC.md#floats).
 
 # DC_REPLACED, the C that replaces a source at the link, each as P.src:C,
 # P.src a .src file, or P.c:C, P.c one of ASMCODE's or DC_ABSENT's. C

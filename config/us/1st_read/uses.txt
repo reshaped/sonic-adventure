@@ -1,7 +1,7 @@
 # The uses of 1ST_READ.BIN's imports that their stages don't hold, each with
 # the image it means and the evidence. tools/imports.py holds every other
 # use to the images loader_read_stage_files always reads for the stages its
-# source gives it (PORTS.md#imports-and-the-census). A row covers each use of
+# source gives it (GCC.md#imports-and-the-census). A row covers each use of
 # an import from its image in its place: a table, a function, or TABLE[N],
 # the row of index N. A use no stage holds and no row covers fails. So does
 # a row that covers none. A row for TABLE[N] fails where one for TABLE gives

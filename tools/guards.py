@@ -3,7 +3,7 @@
 A guard tests NONMATCHING or DREAMCAST, the two switches a build sets, by
 #ifdef alone. make dc, the build of the non-matching code, defines
 NONMATCHING, and both Dreamcast builds, SHC's and make dc, define DREAMCAST
-(PORTS.md#switches). A run fails, naming each problem, on:
+(GCC.md#switches). A run fails, naming each problem, on:
 
 - a test of NONMATCHING or DREAMCAST other than an #ifdef: an #ifndef, an
   #elifdef or #elifndef of one, or an #if or #elif that names one;

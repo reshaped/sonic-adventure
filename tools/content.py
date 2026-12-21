@@ -30,7 +30,7 @@ script, .ld; .bin, the bytes that link must give; and .d, make's rule for
 OUT from each file it reads. Content, the content's writer, extends
 cdata.py's Writer.
 
-PORTS.md#content gives the content's rules.
+GCC.md#content gives the content's rules.
 """
 
 import argparse
@@ -512,7 +512,7 @@ class Providers:
         holds value. Where no row does and value lies in bss, it is the one C
         source of image's that defines symbol, as a source's non-matching
         side defines the storage the tables place where no source holds it
-        (PORTS.md#switches). None where neither gives one. Two C sources
+        (GCC.md#switches). None where neither gives one. Two C sources
         that define symbol fail, naming both."""
         config = self.image(image)
         held = next((source for source, _, start, end in config.placements if start <= value < end), None)
@@ -596,7 +596,7 @@ class Providers:
     def declarations(self, source):
         """Each declaration of each datum a C source declares, by name, in
         the source's order, each as definitions() gives it. The two sides of
-        a guard can each declare a name (PORTS.md#switches). The source
+        a guard can each declare a name (GCC.md#switches). The source
         joins read."""
         self.definitions(source)
         return self.declared[source]

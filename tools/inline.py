@@ -66,7 +66,7 @@ It fails first, naming the path, where SOURCE, or TEXT with a .s suffix,
 holds other than letters, digits, _, ., / and -: OUT's #line names SOURCE,
 and its .include TEXT's translation, each unescaped.
 
-PORTS.md#inline-assembly says how make dc builds OUT and TEXT into the
+GCC.md#inline-assembly says how make dc builds OUT and TEXT into the
 source's object.
 """
 

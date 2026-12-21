@@ -2,7 +2,7 @@
 1ST_READ.BIN's imports that those stages don't hold.
 
 stages() reads the loader's source (TOOLCHAIN.md#stage-loading), and uses()
-config/1st_read/uses.txt (PORTS.md#imports-and-the-census). The import check,
+config/<region>/1st_read/uses.txt (GCC.md#imports-and-the-census). The import check,
 tools/imports.py, reads both, and tools/content.py reads stages() to name
 what 1ST_READ.BIN's path_lists point at.
 """
@@ -27,14 +27,14 @@ STAGE_READER = ['void', 'loader_read_stage_files', '(', 'void', ')']
 
 
 def uses():
-    """config/1st_read/uses.txt's rows, as a list of (source, place, row,
+    """config/<region>/1st_read/uses.txt's rows, as a list of (source, place, row,
     image, reason, where) in table order. source is a C source of
     1ST_READ.BIN's, and place names a table or a function in it. row is the
     index of one of the table's rows, or None for all of place. reason gives
     the evidence for the row, and where gives its path:line. A tree without
     the table has none.
 
-    A use is where source names a definition config/1st_read/imports.txt
+    A use is where source names a definition config/<region>/1st_read/imports.txt
     takes from image. tools/imports.py gives each use the stages of its
     place. The stages hold the use where it has at least one stage and
     stages() gives image for each. A row covers each use at place, or at

@@ -1,4 +1,4 @@
-"""SH4ZAM as the tree takes it, as PORTS.md#sh4zam-and-the-runtime says. The Dreamcast port's floats may differ from the
+"""SH4ZAM as the tree takes it, as GCC.md#sh4zam-and-the-runtime says. The GCC build's floats may differ from the
 retail game's (ENGINE.md#numbers), so no check holds an entry to the console's bits. A source names an entry that one
 of three lists names only where a row of ALLOWED names the source with the entry and says why the call stands, one call
 a row: DEFECTS, entries whose SH-4 code at the pin has a defect upstream hasn't fixed; COARSE, approximations whose

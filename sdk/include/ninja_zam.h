@@ -36,7 +36,7 @@
  * about an axis, end on one FRCHG, which flips FPSCR's FR. GCC's code names no
  * bank (machine.h), so a function may return with FR flipped. njMultiMatrix
  * does, whether md is null or not, and src/system/present.c's replay flips FR
- * once for each product it makes. PORTS.md#sh4zam-and-the-runtime lists each
+ * once for each product it makes. GCC.md#sh4zam-and-the-runtime lists each
  * Ninja function that does. a function kmiExCallBackFunc calls must return
  * with FR as it got it (kamui.h), and longjmp needs the bank setjmp ran
  * under (setjmp.h). so one that runs an odd count of these must flip FR
