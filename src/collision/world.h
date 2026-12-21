@@ -196,6 +196,11 @@ void world_list_all(void);
 /* leave the land out of the collects and lists, or put it back */
 void world_disable_land(void);
 void world_enable_land(void);
+#ifdef NONMATCHING
+/* the walks through all of the land keep a byte of each loaded entry's flags.
+ * code that changes an entry's flags calls this after, with the entry */
+void world_land_entry_changed(const struct land_entry *entry);
+#endif
 /* put a task's object in the world under flags, and set WORLD_TESTED on the
  * task. while tasks have 256 objects in the world, it does nothing */
 void world_add(Sint32 flags, struct task *task, NJS_OBJECT *object);
