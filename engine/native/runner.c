@@ -29,7 +29,8 @@
  * a task's records hold 32-bit pointers (marks.py). whatever they point at
  * lies in the domain's 4 GB, at NATIVE_DOMAIN. the image links there, and
  * the domain gives the game a stack and a heap. Windows maps the domain by
- * fixed address as Linux does, and catches a fault by a vectored handler */
+ * fixed address as Linux does, and catches a fault by a vectored handler. on
+ * a Mac engine/mac/loader.c reserves the domain and maps the image there */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,9 +38,12 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <signal.h>
 #include <sys/mman.h>
+#ifndef NATIVE_MAC
 #include <sys/personality.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -48,8 +52,15 @@
 #define RAM_SIZE 0x01000000
 static const unsigned long ram_mirrors[] = {0x0c000000, 0x8c000000, 0xac000000};
 #define P2_CALL 0xb0000000
-/* the bytes mapped there, a page, for the return */
+/* the bytes mapped there, a page, for the return, and the return: AArch64's
+ * RET or x86's. Apple's page is 16 KB */
+#ifdef __aarch64__
+#define P2_CALL_SIZE 16384
+static const unsigned char p2_return[] = {0xc0, 0x03, 0x5f, 0xd6};
+#else
 #define P2_CALL_SIZE 4096
+static const unsigned char p2_return[] = {0xc3};
+#endif
 #ifdef _WIN32
 /* lld takes no address for a name, so the runner places it */
 #define SPELLED(x) #x
@@ -103,6 +114,30 @@ static int code(void *at, size_t size)
     return VirtualProtect(at, size, PAGE_EXECUTE_READ, &was) != 0;
 }
 #else
+#ifdef NATIVE_MAC
+/* macOS has no map that refuses a taken place. the loader reserved the whole
+ * domain, so each map falls on the reservation. the P2 call's page turns to
+ * code, so its cache is told */
+void sys_icache_invalidate(void *at, size_t size);
+#define MAP_FIXED_NOREPLACE MAP_FIXED
+static int ram_file(void)
+{
+    char name[32];
+    int file;
+
+    /* a name of this process's own, gone once the file is open */
+    snprintf(name, sizeof name, "/sa1-ram-%d", (int)getpid());
+    file = shm_open(name, O_RDWR | O_CREAT | O_EXCL, 0600);
+    shm_unlink(name);
+    return file;
+}
+#else
+static int ram_file(void)
+{
+    return memfd_create("sa1-ram", 0);
+}
+#endif
+
 static int zeros(void *at, size_t size)
 {
     return mmap(at, size, PROT_READ | PROT_WRITE,
@@ -113,8 +148,7 @@ static int ram_view(void *at)
 {
     static int ram = -1;
 
-    if (ram < 0 && ((ram = memfd_create("sa1-ram", 0)) < 0 ||
-                    ftruncate(ram, RAM_SIZE) != 0)) {
+    if (ram < 0 && ((ram = ram_file()) < 0 || ftruncate(ram, RAM_SIZE) != 0)) {
         return 0;
     }
     return mmap(at, RAM_SIZE, PROT_READ | PROT_WRITE,
@@ -123,6 +157,9 @@ static int ram_view(void *at)
 
 static int code(void *at, size_t size)
 {
+#ifdef NATIVE_MAC
+    sys_icache_invalidate(at, size);
+#endif
     return mprotect(at, size, PROT_READ | PROT_EXEC) == 0;
 }
 #endif
@@ -160,14 +197,21 @@ static void map_domain(void)
     native_map((void *)(NATIVE_DOMAIN + GAME_STACK), GAME_STACK_SIZE,
                "the game's stack");
     native_threads_reserve();
-    /* x86's RET, which the P2 calls reach */
+    /* the host's return, which the P2 calls reach */
     native_map(ret, P2_CALL_SIZE, "the P2 calls");
-    *(unsigned char *)ret = 0xc3;
+    memcpy(ret, p2_return, sizeof p2_return);
     if (!code(ret, P2_CALL_SIZE)) {
         unmapped("the P2 calls", ret);
     }
 }
 
+#ifdef __aarch64__
+/* the game's FPSCR rounds toward zero and flushes a denormal result */
+static void set_fpu(void)
+{
+    native_fpu_game(FPCR_RMODE_ZERO | FPCR_FZ);
+}
+#else
 /* MXCSR's RC rounds toward zero with both its bits set. FTZ flushes a
  * denormal result to zero, and DAZ reads a denormal operand as zero. the x87
  * control word's PC rounds at a float's 24 bits with both its bits clear.
@@ -186,6 +230,7 @@ static void set_fpu(void)
     csr &= ~MXCSR_DAZ;
     __builtin_ia32_ldmxcsr(csr);
 }
+#endif
 
 void native_report(const char *why)
 {
@@ -344,6 +389,13 @@ static void catch_faults(void)
     sigaction(SIGFPE, &action, NULL);
 }
 
+#ifdef NATIVE_MAC
+/* the loader holds the domain, whatever the system places at random */
+static void fix_addresses(char **argv)
+{
+    (void)argv;
+}
+#else
 /* the kernel can place a library on the domain's fixed addresses. so the
  * runner turns randomizing off and runs itself again */
 static void fix_addresses(char **argv)
@@ -355,6 +407,7 @@ static void fix_addresses(char **argv)
         execv("/proc/self/exe", argv);
     }
 }
+#endif
 #endif
 
 static int take_disc(const char *name, const char *value)

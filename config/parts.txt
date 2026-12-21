@@ -79,6 +79,7 @@ engine/dc/xmtrx.c              sdk        play
 engine/dc/xmtrx.h              sdk        play
 engine/include/                contract   picture
 engine/include/sa_pc.h         backend    picture
+engine/mac/                    backend    play
 engine/native/                 backend    play
 engine/native/mesh.c           game       play
 engine/numeric/                play-math  play

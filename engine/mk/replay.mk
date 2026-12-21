@@ -16,6 +16,12 @@ GLSLANG_TAR := tools/glslang/glslang-16.5.0-linux-x86_64-release.tar.gz
 GLSLANG := tools/glslang/bin/glslang
 GLSLANG_PIN := $(call pinned,tools/glslang,$(GLSLANG_AT))
 GLSLANG_FETCHED := tools/glslang/fetched.txt
+# glslang's release for a Mac isn't pinned, so there it is the host's, as
+# Homebrew's glslang has it, and the program stands for its receipt
+ifneq ($(MACOS),)
+GLSLANG := $(or $(shell command -v glslang),$(MAC_BREW)/bin/glslang)
+GLSLANG_FETCHED := $(GLSLANG)
+endif
 $(VULKAN): $(call unfetched,tools/vulkan,$(VULKAN_PIN))
 	@$(call status,fetch,$@)
 	$(Q)rm -f $(VULKAN_FETCHED) && mkdir -p $(@D) && $(call fetch,$(VULKAN_AT)/$(@:tools/vulkan/%=%),$@)
@@ -24,6 +30,7 @@ $(VULKAN): $(call unfetched,tools/vulkan,$(VULKAN_PIN))
 $(VULKAN_FETCHED): $(VULKAN)
 	$(Q)mkdir -p $(@D) && rm -f $(filter-out $(VULKAN) $@,$(shell [ ! -d tools/vulkan ] || find tools/vulkan -type f))
 	$(Q)$(call receipt,tools/vulkan,$(VULKAN_PIN))
+ifeq ($(MACOS),)
 $(GLSLANG_TAR): $(call unfetched,tools/glslang,$(GLSLANG_PIN))
 	@$(call status,fetch,$@)
 	$(Q)rm -f $(GLSLANG_FETCHED) && mkdir -p $(@D) && $(call fetch,$(GLSLANG_AT)/$(@F),$@)
@@ -31,6 +38,7 @@ $(GLSLANG): $(GLSLANG_TAR)
 	$(Q)rm -f $(GLSLANG_FETCHED) && tar -xzf $< -C tools/glslang bin/glslang && touch $@
 $(GLSLANG_FETCHED): $(GLSLANG)
 	$(Q)$(call receipt,tools/glslang,$(GLSLANG_PIN))
+endif
 
 # Each shader becomes a header of its SPIR-V words, draw.vert's draw_vert,
 # which the raster compiles in

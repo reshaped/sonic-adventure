@@ -11,8 +11,8 @@ engine/native/stubs.txt allows each such name. A row is
 
     NAME  KIND  HOST  REASON
 
-HOST is linux or windows, the host whose objects need the name, or * for
-both. REASON says what the name is on the console, what of the game needs
+HOST is linux, windows or macos, the host whose objects need the name, or *
+for each. REASON says what the name is on the console, what of the game needs
 it, and what the game makes of the stub. KIND is what stubs.py writes, and
 whether the PC needs more:
 
@@ -79,7 +79,7 @@ TABLE = Path(__file__).parents[1] / 'native/stubs.txt'
 FUNCTION, ZEROS, ADDRESS, ENGINE, UNSUPPORTED = KINDS = ('function', 'zeros', 'address', 'engine', 'unsupported')
 # the uses of a name that each kind stands for
 FITS = {FUNCTION: {FUNCTION}, ZEROS: {ZEROS}, ADDRESS: {ADDRESS}, ENGINE: {FUNCTION}, UNSUPPORTED: {FUNCTION, ZEROS}}
-HOSTS = ('linux', 'windows')
+HOSTS = ('linux', 'windows', 'macos')
 EVERY = '*'
 # a row's kind and host, and its path:line
 Row = namedtuple('Row', 'kind host where')
@@ -94,6 +94,10 @@ HEAP_ALIGNMENT = 32
 # native.mk's link places
 LINKER = {'__executable_start', 'etext', 'edata', 'end', '__data_start', '_end',
           '_GLOBAL_OFFSET_TABLE_', 'syCacheICI_P2_'}
+# the calls' relocations, x86's and AArch64's
+CALLS = re.compile(r'R_(?:X86_64_PLT32|386_PLT32|386_PC32|AARCH64_CALL26|AARCH64_JUMP26)\s+\S+\s+(\S+)')
+# a list of names in the text a Mac's SDK holds for a library
+EXPORTS = re.compile(r'symbols:\s*\[(.*?)\]', re.S)
 
 
 def rows(path, host):
@@ -149,6 +153,21 @@ def symbols(args):
     return run.stdout.splitlines()
 
 
+def exports(path):
+    """the C names that a Mac's library gives, as its SDK's .tbd at path
+    lists its symbols and those of the libraries it stands for. Mach-O spells
+    a C name after an underscore"""
+    return {name.strip(" '\"\n")[1:] for listed in EXPORTS.findall(Path(path).read_text()) for name in listed.split(',')
+            if name.strip(" '\"\n").startswith('_')}
+
+
+def spelled(name, given):
+    """the C name that a Mac's library gives of given, its exports, for an
+    object's name. A header that names a call's symbol itself, as stdio.h
+    does fopen's, spells it as Mach-O does, after an underscore"""
+    return name[1:] if name not in given and name.startswith('_') and name[1:] in given else name
+
+
 def main(out, *args):
     defined, used = set(), set()
     explore = '--explore' in args
@@ -178,7 +197,10 @@ def main(out, *args):
     # an archive's weak name is an alias the library gives, as COFF's
     # strdup is the UCRT's _strdup. An import's __imp_ name is the word
     # that holds its address, which llvm-nm types as code
-    for library in libraries:
+    mac = [library for library in libraries if library.endswith('.tbd')]
+    for library in mac:
+        host |= exports(library)
+    for library in set(libraries) - set(mac):
         shared = '.so' in Path(library).name
         for line in symbols(['-D', '--defined-only', library] if shared else [library]):
             fields = line.split()
@@ -194,20 +216,22 @@ def main(out, *args):
             called |= calls(obj)
     else:
         for obj in objects:
-            run = subprocess.run(['readelf', '-rW', obj], capture_output=True, text=True, check=True)
-            called.update(m[1] for m in re.finditer(r'R_(?:X86_64_PLT32|386_PLT32|386_PC32)\s+\S+\s+(\w+)',
-                                                    run.stdout))
+            run = subprocess.run([os.environ.get('READELF', 'readelf'), '-rW', obj], capture_output=True, text=True,
+                                 check=True)
+            called.update(CALLS.findall(run.stdout))
     ends = {WORK[image][0]: Config(image).span()[1] for image in WORK}
     # a name the slice reads where COFF's library gives code is the game's
     # own, as SHC's _errno is a word and the UCRT's a function
     if coff:
         host -= host_code - called
-    missing = sorted(n for n in used - defined - host - LINKER if not n.startswith('__real_'))
+    missing = sorted(n for n in used - defined - host - LINKER if not n.startswith('__real_') and
+                     not (mac and n in called and spelled(n, host) in host))
     placed = places([name for name in missing if name not in called])
     use = {name: ADDRESS if name in ends or name in placed else FUNCTION if name in called else ZEROS
            for name in missing}
-    # the slice's objects are COFF for Windows alone
-    target = HOSTS[coff]
+    # the slice's objects are COFF for Windows alone, and a Mac's libraries
+    # are its SDK's
+    target = HOSTS[1 if coff else 2 if mac else 0]
     allowed = rows(TABLE, target)
     said = {FUNCTION: 'an object calls it', ZEROS: 'no object calls it and the tables place none of it',
             ADDRESS: 'the tables place it'}
@@ -223,7 +247,8 @@ def main(out, *args):
         fail(*problems)
     lines = ['/* the native slice\'s stubs, as engine/tools/stubs.py writes them */',
              'void native_stub(const char *name);',
-             '#define ZERO_FLOAT __asm__ volatile("xorps %%xmm0, %%xmm0" ::: "xmm0")', '']
+             '#define ZERO_FLOAT __asm__ volatile(' +
+             ('"movi d0, #0" ::: "v0"' if mac else '"xorps %%xmm0, %%xmm0" ::: "xmm0"') + ')', '']
     written = dict.fromkeys(KINDS, 0)
     for name in missing:
         # a row whose kind doesn't fit its name's use is one of problems, and the use decides what --explore writes

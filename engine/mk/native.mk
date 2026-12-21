@@ -18,8 +18,17 @@
 # absolute address in 32 bits, and Windows' code reaches a name by a 32-bit
 # displacement. lld links no partial object, so a program's partial link and
 # its copy are coff.py's
-NATIVE_HOST ?= linux
+#
+# NATIVE_HOST=macos, which an Apple-silicon Mac takes by itself, builds the
+# slice for Apple's processors. Mach-O keeps no address in 32 bits and no
+# program below 4 GB, so the game there is an ELF image past 0, at
+# MAC_DOMAIN, of objects Homebrew's clang compiles with Apple's calling
+# convention and headers, linked by GNU ld. play is engine/mac/loader.c's, a
+# program of the Mac's own with the backend in it, which holds the image and
+# maps it
+NATIVE_HOST ?= $(if $(and $(MACOS),$(filter arm64,$(lastword $(HOST)))),macos,linux)
 NATIVE_WINDOWS := $(filter windows,$(NATIVE_HOST))
+NATIVE_MACOS := $(filter macos,$(NATIVE_HOST))
 NATIVE    ?= build/engine/native$(if $(NATIVE_WINDOWS),-windows)
 NATIVE_EXE := $(if $(NATIVE_WINDOWS),.exe)
 LLVM_MINGW_RELEASE := 20261020
@@ -39,7 +48,13 @@ $(LLVM_MINGW)/bin/ld.lld: $(LLVM_MINGW).tar.xz
 $(LLVM_MINGW_FETCHED): $(LLVM_MINGW)/bin/ld.lld
 	$(Q)$(call receipt,tools/llvm-mingw,$(LLVM_MINGW_PIN))
 NATIVE_TOOLCHAIN := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW_FETCHED))
-NATIVE_NM := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW)/bin/llvm-nm,nm)
+# GNU's binutils for AArch64's ELF, as Homebrew's aarch64-elf-binutils has them
+MAC_BINUTILS := $(MAC_BREW)/opt/aarch64-elf-binutils/bin/aarch64-elf-
+MAC_SDK := $(if $(NATIVE_MACOS),$(shell xcrun --show-sdk-path))
+# 16 TB, which macOS leaves free, where its shared libraries take the place
+# up to 64 GB
+MAC_DOMAIN := 0x100000000000
+NATIVE_NM := $(if $(NATIVE_WINDOWS),$(LLVM_MINGW)/bin/llvm-nm,$(if $(NATIVE_MACOS),$(MAC_BINUTILS))nm)
 NATIVE_COFF := $(if $(NATIVE_WINDOWS),engine/tools/coff.py)
 ifneq ($(NATIVE_WINDOWS),)
 ifneq ($(filter-out 0,$(NATIVE_DOMAIN)),)
@@ -65,7 +80,7 @@ NATIVE_PROGRAMS := $(filter-out 1st_read advertise movie loader,$(patsubst $(CON
 NATIVE_IMAGES := 1st_read advertise $(NATIVE_PROGRAMS)
 NATIVE_GEN_C  := $(patsubst $(CONFIG)/%/data.txt,build/gen/%/content.c,$(wildcard $(NATIVE_IMAGES:%=$(CONFIG)/%/data.txt)))
 ifneq ($(filter native pc play $(NATIVE)/%,$(MAKECMDGOALS)),)
-$(call check_host,$(NATIVE_CC) readelf $(if $(NATIVE_WINDOWS),,nm))
+$(call check_host,$(NATIVE_CC) $(if $(NATIVE_MACOS),$(MAC_BINUTILS)ld,readelf $(if $(NATIVE_WINDOWS),,nm)))
 endif
 ifneq ($(filter native play $(NATIVE)/%,$(MAKECMDGOALS)),)
 ifneq ($(filter-out $(wildcard $(NATIVE_GEN_C)),$(NATIVE_GEN_C)),)
@@ -105,14 +120,16 @@ endif
 # symbols link as SHC's do. The census, not the build, keeps the warnings.
 # On Windows the game's errno, SHC's word _errno, takes another name, as the
 # UCRT's _errno is a function
-NATIVE_ARCH := $(if $(NATIVE_WINDOWS),--target=x86_64-w64-mingw32)
+# A Mac's clang takes the static code model, as the image holds all it reads
+NATIVE_ARCH := $(if $(NATIVE_WINDOWS),--target=x86_64-w64-mingw32)$(if \
+	$(NATIVE_MACOS),--target=arm64-apple-macosx14.0.0-elf -Xclang -mrelocation-model -Xclang static)
 # NATIVE_OPT, NATIVE, NATIVE_DOMAIN, NATIVE_HOST and
 # NATIVE_EXPLORE come from the environment, as make refuses a setting it
 # doesn't list, and a record holds each: the request, or NATIVE_EXPLORE's own.
 # NATIVE_DOMAIN places the game's 4 GB of addresses on the host, and the image
 # with them; NATIVE_CHECK=--check refuses a pointer outside it
 NATIVE_OPT ?= -O2
-NATIVE_DOMAIN ?= 0
+NATIVE_DOMAIN ?= $(if $(NATIVE_MACOS),$(MAC_DOMAIN),0)
 NATIVE_CHECK ?=
 NATIVE_REFS := --base $(NATIVE_DOMAIN) $(NATIVE_CHECK)
 # NATIVE_EXPLORE=1, from the environment too, builds past what the slice's
@@ -135,7 +152,7 @@ NATIVE_RESOURCE := $(shell $(NATIVE_CC) -print-resource-dir 2>/dev/null)
 NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(NATIVE_RESOURCE)/include -DNONMATCHING $(REGION_CPP) \
 	-include engine/native/prelude.h $(NATIVE_OPT) -g -fcommon \
 	-fno-strict-aliasing -fno-delete-null-pointer-checks -fwrapv -ffp-contract=off -fno-builtin -fms-extensions \
-	-Wno-error=return-mismatch -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
+	-Wno-error=return-mismatch -Wno-error=incompatible-pointer-types -w $(if $(NATIVE_WINDOWS),-D_errno=sa1_errno)
 # The game's C, its data and the SDK's pass through the float pass,
 # which gives each constant and static initializer SHC's value and wraps each
 # product SHC wouldn't fuse, so -ffp-contract=on fuses as R26 and R32 do and FMA
@@ -143,7 +160,7 @@ NATIVE_CFLAGS := $(NATIVE_ARCH) -std=gnu89 -ffreestanding -nostdinc -isystem $(N
 # a float, and so does R10's -double=float. marks.py then marks what the pass
 # has read, and refs.py lowers what the front end made of the marks, so the
 # optimizer runs on its IR
-NATIVE_PASS_CFLAGS := $(filter-out -ffp-contract=off,$(NATIVE_CFLAGS)) -mfma -frounding-math
+NATIVE_PASS_CFLAGS := $(filter-out -ffp-contract=off,$(NATIVE_CFLAGS)) $(if $(NATIVE_MACOS),,-mfma) -frounding-math
 # $(call native_pass,INCLUDES,RELEASE,SHC'S FLAGS) compiles $< to $@ through
 # both passes, under $(call native_pass_flags,RELEASE,SHC'S FLAGS). A source
 # whose double is a float calls the runtime's frexp, which takes a float, as
@@ -281,7 +298,11 @@ $(NATIVE)/obj/gen/%.o: build/gen/%.c $(NATIVE_PASSES)
 	$(Q)mkdir -p $(@D)
 	$(Q)$(call native_pass,$(addprefix -I,$(NATIVE_GEN_INC)),r32,$(GAME))
 # The runner and the shim are the host's C, against the host's headers
-NATIVE_SYSTEM := $(if $(NATIVE_WINDOWS),--sysroot=$(LLVM_MINGW))
+# A Mac's ctype.h reads a table of the C library's unless told to call it.
+# NATIVE_MAC marks the C that engine/mac/loader.c loads, which a test that
+# builds one of these sources for a Mac by itself is not
+NATIVE_SYSTEM := $(if $(NATIVE_WINDOWS),--sysroot=$(LLVM_MINGW))$(if \
+	$(NATIVE_MACOS),-DNATIVE_MAC -isysroot $(MAC_SDK) -D_DONT_USE_CTYPE_INLINE_ -idirafter engine/mac/include)
 NATIVE_HOST_CFLAGS := $(NATIVE_ARCH) $(NATIVE_SYSTEM) -std=gnu17 -O1 -g -fms-extensions -fno-strict-aliasing -ffp-contract=off -frounding-math \
 	-DNATIVE_DOMAIN=$(NATIVE_DOMAIN)ULL -Iengine/native -Iengine/sa1 -I$(ENGINE_INCLUDE) $(PLAY_MATH_INCLUDE)
 # Each object's .d file names the headers its compile read, as an object of
@@ -413,11 +434,11 @@ $(NATIVE_ANCHORS): $(NATIVE_MEMORY) $(filter config/%,$(TABLES)) engine/mk/nativ
 	$(Q)$(python_cmd) -c 'import sys; sys.path[:0] = ["tools"]; import images, memory; \
 		[print(image, name, at) for image, names in memory.contract(images.images()).anchored.items() \
 			for name, at in names.items()]' > $@.tmp && mv $@.tmp $@
-NATIVE_DEFSYM := $(if $(NATIVE_WINDOWS),--defsym ,-Wl$(comma)--defsym$(comma))
+NATIVE_DEFSYM := $(if $(NATIVE_WINDOWS)$(NATIVE_MACOS),--defsym ,-Wl$(comma)--defsym$(comma))
 native_anchors = $$(awk -v p=$1 '$$1 == p { print $$2, $$3 }' $(NATIVE_ANCHORS) | \
 	while read name at; do printf ' $(NATIVE_DEFSYM)%s=0x%x' $$name $$(($(NATIVE_DOMAIN) + at)); done)
-NATIVE_PARTIAL := $(if $(NATIVE_WINDOWS),$(python_cmd) engine/tools/coff.py -r,$(NATIVE_CC) $(NATIVE_ARCH) -r -nostdlib \
-	-Wl$(comma)-d)
+NATIVE_PARTIAL := $(if $(NATIVE_WINDOWS),$(python_cmd) engine/tools/coff.py -r,$(if $(NATIVE_MACOS),$(MAC_BINUTILS)ld \
+	-r -d,$(NATIVE_CC) $(NATIVE_ARCH) -r -nostdlib -Wl$(comma)-d))
 $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.r): $(NATIVE)/program-%.r: $(NATIVE_OBJ) $(NATIVE_ANCHORS) $(NATIVE_COFF) \
 		$(NATIVE_LINKED)
 	@$(call status,link,$@)
@@ -430,7 +451,7 @@ $(NATIVE)/programs.c: engine/tools/programs.py config/imports.txt $(CONFIG)/1st_
 # PE gives no section's bounds by name: there a program's section sorts
 # between programs.c's two marks of it, by the name after its $
 native_section = $(if $(NATIVE_WINDOWS),'.$1$$sa1_$2$$m',sa1_$1_$2)
-NATIVE_OBJCOPY := $(if $(NATIVE_WINDOWS),$(python_cmd) engine/tools/coff.py,objcopy)
+NATIVE_OBJCOPY := $(if $(NATIVE_WINDOWS),$(python_cmd) engine/tools/coff.py,$(if $(NATIVE_MACOS),$(MAC_BINUTILS))objcopy)
 $(NATIVE_PROGRAMS:%=$(NATIVE)/program-%.o): $(NATIVE)/program-%.o: $(NATIVE)/program-%.r $(NATIVE)/programs.c \
 		$(NATIVE_COFF)
 	$(Q)$(NATIVE_OBJCOPY) --redefine-syms=$(NATIVE)/rename-$*.txt --keep-global-symbols=$(NATIVE)/keep-$*.txt \
@@ -462,8 +483,10 @@ $(NATIVE)/stubs.c: $(NATIVE_LINK_OBJ) engine/tools/stubs.py engine/native/stubs.
 		$(NATIVE_MEMORY) $(CONFIG)/1st_read/symbols.txt $(CONFIG)/1st_read/imports.txt \
 		$(foreach i,advertise b_robo b_e101_r loader,$(CONFIG)/$i/splits.txt) $(NATIVE_LINKED) $(NATIVE_EXPLORED)
 	@$(call status,stubs,$@)
-	$(Q)NM=$(NATIVE_NM) $(python_cmd) engine/tools/stubs.py $@ $(NATIVE_LINK_OBJ) --aliases $(NATIVE)/aliases.txt \
-		--base $(NATIVE_DOMAIN) $(if $(NATIVE_WINDOWS),--libraries $(NATIVE_LIBRARIES)) $(NATIVE_EXPLORING)
+	$(Q)NM=$(NATIVE_NM) $(if $(NATIVE_MACOS),READELF=$(MAC_BINUTILS)readelf) $(python_cmd) engine/tools/stubs.py $@ \
+		$(NATIVE_LINK_OBJ) --aliases $(NATIVE)/aliases.txt --base $(NATIVE_DOMAIN) \
+		$(if $(NATIVE_WINDOWS),--libraries $(NATIVE_LIBRARIES))$(if $(NATIVE_MACOS),--libraries \
+		$(MAC_SDK)/usr/lib/libSystem.tbd) $(NATIVE_EXPLORING)
 # Windows' C library: the UCRT's, mingw's, its POSIX clocks' and compiler-rt's
 NATIVE_LIBRARIES = $(addprefix $(LLVM_MINGW)/x86_64-w64-mingw32/lib/,libucrt.a libmingwex.a libmingw32.a \
 	libwinpthread.a libkernel32.a) $(wildcard $(LLVM_MINGW)/lib/clang/*/lib/windows/libclang_rt.builtins-x86_64.a)
@@ -477,7 +500,7 @@ $(NATIVE)/stubs.o: $(NATIVE)/stubs.c $(NATIVE_NEEDS)
 # relax that load to a 32-bit address, which binutils 2.42 fails at above
 # 4 GB where a later one leaves the load, so the link relaxes nothing
 native_at = $(shell printf '%#x' $$(($(NATIVE_DOMAIN) + $1)))
-native_crt = $(if $(filter-out 0,$(NATIVE_DOMAIN)),$(foreach f,$1,$(shell $(NATIVE_CC) -print-file-name=$f)))
+native_crt = $(if $(NATIVE_MACOS),,$(if $(filter-out 0,$(NATIVE_DOMAIN)),$(foreach f,$1,$(shell $(NATIVE_CC) -print-file-name=$f))))
 NATIVE_LINK := $(if $(filter-out 0,$(NATIVE_DOMAIN)),-nostartfiles -Wl$(comma)-Ttext-segment=$(call native_at,0x400000) \
 	-Wl$(comma)--no-relax)
 NATIVE_LINK_FLAGS = $(NATIVE_LINK) -no-pie -Wl,--defsym,syCacheICI_P2_=$(call native_at,0xb0000000) \
@@ -507,15 +530,47 @@ $(NATIVE)/obj/engine/sa1/play.o: engine/sa1/play.c $(NATIVE_NEEDS) $(NATIVE_HEAD
 	$(Q)$(call native_reads,$(NATIVE_PLAY_CFLAGS)) && $(NATIVE_CC) $(NATIVE_PLAY_CFLAGS) -c -o $@ $<
 # The link takes the objects among its prerequisites, and waits on their
 # inventory and on what gives its command too
-NATIVE_PLAY_OBJ := $(NATIVE)/stubs.o $(NATIVE)/obj/engine/sa1/play.o $(SA1_CLIENT_OBJ) $(PC_OBJ)
+NATIVE_PLAY_OBJ := $(NATIVE)/stubs.o $(NATIVE)/obj/engine/sa1/play.o $(if $(NATIVE_MACOS),,$(SA1_CLIENT_OBJ) $(PC_OBJ))
 # As it starts, play finds some of the game's statics by name in its own
 # symbol table (symbols.c), and ends there, naming what it lacks, where the
 # table or a name is gone. So the link keeps the table, and no rule strips
 # the program: make native strips copies of it alone, and holds each to
 # that end
+ifeq ($(NATIVE_MACOS),)
 $(NATIVE)/play: $(NATIVE_LINK_OBJ) $(NATIVE_PLAY_OBJ) $(NATIVE_LINKED)
 	@$(call status,link,$@)
 	$(Q)$(NATIVE_CC) $(NATIVE_LINK_FLAGS) -o $@ $(filter %.o,$^) $(PC_LIBS) -lstdc++ -lm $(NATIVE_CRT_END)
+else
+# On a Mac the game's image takes each name it doesn't hold, the C library's
+# and the engine's, through a word mac_imports.py gives it, which the loader
+# fills by the name. play.elf keeps the image with its debug information, and
+# play holds a copy without. An Apple page is 16 KB
+MAC_IMAGE_OBJ := $(NATIVE_LINK_OBJ) $(NATIVE_PLAY_OBJ)
+$(NATIVE)/imports.S: $(MAC_IMAGE_OBJ) engine/tools/mac_imports.py engine/tools/stubs.py $(NATIVE_LINKED)
+	@$(call status,imports,$@)
+	$(Q)NM=$(NATIVE_NM) $(python_cmd) engine/tools/mac_imports.py $@ $(MAC_SDK)/usr/lib/libSystem.tbd \
+		$(MAC_IMAGE_OBJ) --aliases $(NATIVE)/aliases.txt
+$(NATIVE)/imports.o: $(NATIVE)/imports.S
+	$(Q)$(NATIVE_CC) $(NATIVE_ARCH) -Wno-unused-command-line-argument -c -o $@ $<
+$(NATIVE)/play.elf: $(MAC_IMAGE_OBJ) $(NATIVE)/imports.o $(NATIVE_LINKED)
+	@$(call status,link,$@)
+	$(Q)$(MAC_BINUTILS)ld -static -z max-page-size=0x4000 -z common-page-size=0x4000 -z noexecstack -e mac_image \
+		-Ttext-segment=$(call native_at,0x400000) --defsym syCacheICI_P2_=$(call native_at,0xb0000000) \
+		$(NATIVE_WRAPS:%=--wrap=%) $$(awk '{ printf " --defsym %s=%s", $$1, $$2 }' $(NATIVE)/aliases.txt) \
+		-o $@ $(filter %.o,$^)
+$(NATIVE)/play.image: $(NATIVE)/play.elf
+	$(Q)$(MAC_BINUTILS)objcopy --strip-debug $< $@
+$(NATIVE)/loader.o: engine/mac/loader.c engine/mac/image.h engine/mac/include/elf.h $(NATIVE_NEEDS) $(ENGINE_CC)
+	$(Q)$(CC) -std=gnu17 -O2 -g -Wall -Wextra -Werror -DNATIVE_DOMAIN=$(NATIVE_DOMAIN)ULL -Iengine/mac \
+		-Iengine/mac/include -c -o $@ $<
+MAC_PLAY_OBJ := $(NATIVE)/loader.o $(SA1_CLIENT_OBJ) $(PC_OBJ)
+# $(call mac_play,PROGRAM,IMAGE) links the loader and the backend round IMAGE
+mac_play = $(CXX) -o $1 $(MAC_PLAY_OBJ) $(PC_LIBS) -Wl,-export_dynamic -Wl,-sectcreate,__IMAGE,__elf,$2 \
+	-Wl,-sectalign,__IMAGE,__elf,0x4000
+$(NATIVE)/play: $(NATIVE)/play.image $(MAC_PLAY_OBJ)
+	@$(call status,link,$@)
+	$(Q)$(call mac_play,$@,$<)
+endif
 # On Windows the backend, SA1's client and the runtime's core are
 # llvm-mingw's C++, each in a directory of objects of its own, headless as a
 # build without SDL3 is, and play.exe holds C++'s runtime itself
@@ -606,14 +661,16 @@ $(NATIVE)/run.txt: $(NATIVE)/play $(shell $(NATIVE_REACHED) || echo FORCE)
 # play.lacking. Each copy's run on the disc keeps its log as play's does,
 # with its status as the last line. The rule fails on a log that lacks the
 # copy's words or ends otherwise, and names it. Such a log stays under its
-# .tmp name, so it is never current
+# .tmp name, so it is never current. On a Mac the table is the image's, so
+# the copies hold copies of play.elf
 NATIVE_STRIP_stripped :=
 NATIVE_SAYS_stripped  := holds no symbol table
 NATIVE_STRIP_lacking  := -N iamb
 NATIVE_SAYS_lacking   := holds no object named iamb
 $(NATIVE)/stripped.txt $(NATIVE)/lacking.txt: $(NATIVE)/%.txt: $(NATIVE)/play
 	@$(call status,strip,$@)
-	$(Q)strip $(NATIVE_STRIP_$*) -o $(NATIVE)/play.$* $<
+	$(Q)$(if $(NATIVE_MACOS),$(MAC_BINUTILS)strip $(NATIVE_STRIP_$*) -o $(NATIVE)/image.$* $(NATIVE)/play.elf && \
+		$(call mac_play,$(NATIVE)/play.$*,$(NATIVE)/image.$*),strip $(NATIVE_STRIP_$*) -o $(NATIVE)/play.$* $<)
 	$(Q)$(NATIVE)/play.$* $(NATIVE_DISC) 1 > $@.tmp 2>&1; echo "exit $$?" >> $@.tmp
 	$(Q)grep -q '$(NATIVE_SAYS_$*)' $@.tmp && tail -n 1 $@.tmp | grep -qx 'exit 2' || { \
 		echo "$@.tmp: the copy of play that strip made ended with $$(tail -n 1 $@.tmp), where one that" \

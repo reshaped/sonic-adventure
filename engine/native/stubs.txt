@@ -4,8 +4,8 @@
 # nothing needs and on a row whose kind doesn't fit its name's use, so a
 # stub the game runs on is one a row here allows.
 #
-# A row is NAME KIND HOST REASON. HOST is linux or windows, the host whose
-# objects need the name, or * for both. KIND is one of:
+# A row is NAME KIND HOST REASON. HOST is linux, windows or macos, the
+# host whose objects need the name, or * for each. KIND is one of:
 #   function     a function that reports its first call and answers 0, where the PC needs none of
 #                what the console's does
 #   zeros        64 KB of zeros, where the PC needs no more
@@ -25,6 +25,7 @@ _builtin_set_imask                   function     *        sets the SH-4's inter
 _BSG_END                             zeros        *        the word the start code keeps the end of bss in. sbInitSystem takes main memory's view from it, for the megabyte it hands syMallocInit, a stub too (src/system/sbinit.c)
 _ctype                               unsupported  *        SHC's table of character classes, whose source engine/mk/native.mk leaves out of the slice's runtime. Only sscanf's scanner reads it, for the events' path editor (events/shared/sdk/_fmtin.c, events/shared/path_editor.c), and takes no character for a space or a digit
 _errno                               zeros        linux    SHC's error word, which its float math and its scanner set (sdk/runtime/, events/shared/sdk/). The slice compiles no source that defines it, so it lies here
+_errno                               zeros        macos    SHC's error word, which its float math and its scanner set (sdk/runtime/, events/shared/sdk/). The slice compiles no source that defines it, so it lies here
 sa1_errno                            zeros        windows  _errno, by the name engine/mk/native.mk gives the game's on Windows, where the UCRT's _errno is a function
 # What starts and ends the console, as sbInitSystem and sbExitSystem call it (src/system/sbinit.c)
 syHwInit                             function     *        starts the console's hardware. A host has none of it to start

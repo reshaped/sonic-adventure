@@ -482,6 +482,16 @@ bool show(sa_engine &engine, uint32_t index)
 /* sleep to time_ns on the monotonic clock */
 void sleep_until(uint64_t time_ns)
 {
+#ifdef __APPLE__
+    /* macOS has no sleep to a time, so each sleep takes what is left */
+    for (uint64_t now = now_ns(); now < time_ns; now = now_ns()) {
+        timespec left;
+
+        left.tv_sec = static_cast<time_t>((time_ns - now) / 1000000000U);
+        left.tv_nsec = static_cast<long>((time_ns - now) % 1000000000U);
+        nanosleep(&left, nullptr);
+    }
+#else
     timespec t;
 
     t.tv_sec = static_cast<time_t>(time_ns / 1000000000U);
@@ -489,6 +499,7 @@ void sleep_until(uint64_t time_ns)
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, nullptr) ==
            EINTR) {
     }
+#endif
 }
 
 /* show what is due by until, each at its time. UINT64_MAX shows all now */

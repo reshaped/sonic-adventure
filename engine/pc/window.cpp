@@ -4,11 +4,14 @@
 #include <SDL3/SDL_vulkan.h>
 #if defined(__SSE__)
 #include <xmmintrin.h>
+#elif defined(__aarch64__)
+#include <cfenv>
 #endif
 
 #include <algorithm>
 
 #include "input.h"
+#include "library.h"
 #include "pvr.h"
 #include "sa_pc.h"
 
@@ -50,6 +53,9 @@ Window *window_open(const char *title, uint32_t width, uint32_t height,
                     uint32_t flags, const char *settings, const Image *icon,
                     std::string &why)
 {
+#ifdef __APPLE__
+    SDL_SetHint(SDL_HINT_VULKAN_LIBRARY, vulkan_file());
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         why = SDL_GetError();
         return nullptr;
@@ -202,6 +208,14 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int wanted, int)
     unsigned int mode = _mm_getcsr();
 
     _mm_setcsr(DEFAULT_MXCSR);
+#elif defined(__aarch64__)
+    /* the default environment's FPCR is the same: every exception masked,
+     * to nearest, no flush. fenv.h reaches it with every compiler, where
+     * GCC before 14 has no __arm_rsr64 */
+    std::fenv_t mode;
+
+    std::fegetenv(&mode);
+    std::fesetenv(FE_DFL_ENV);
 #endif
     while (wanted > 0) {
         /* a part of a frame asked for renders whole. bytes holds to a piece
@@ -215,6 +229,8 @@ void SDLCALL feed(void *user, SDL_AudioStream *stream, int wanted, int)
     }
 #if defined(__SSE__)
     _mm_setcsr(mode);
+#elif defined(__aarch64__)
+    std::fesetenv(&mode);
 #endif
 }
 

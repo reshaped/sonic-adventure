@@ -107,6 +107,16 @@ SITES = {
     ],
     # a repair's INFINITY, which make dc's finds through mathf.h's SH4ZAM
     'src/path/path.c': [('best = INFINITY;', 'best = __builtin_inff();')],
+    # clang has no alias on a Mac, so there the assembler gives the name
+    'src/draw/model.c': [
+        ('    __attribute__((alias("draw_colors")));\n',
+         '#ifdef __APPLE__\n'
+         '    ;\n'
+         '__asm__(".globl sa1_live_colors\\n.set sa1_live_colors, draw_colors");\n'
+         '#else\n'
+         '    __attribute__((alias("draw_colors")));\n'
+         '#endif\n'),
+    ],
     # the vsync is the host's call: each wait runs one until it's over
     'src/system/frame.c': [
         ('    while (frame_countdown > 0) {\n    }\n',

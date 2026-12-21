@@ -13,6 +13,8 @@
 #include <dlfcn.h>
 #endif
 
+#include "library.h"
+
 #include <map>
 #include <tuple>
 
@@ -47,12 +49,20 @@ void loader_close(void *loader)
 {
     FreeLibrary(static_cast<HMODULE>(loader));
 }
+#elif defined(__APPLE__)
+#define LOADER "libMoltenVK.dylib"
+void *loader_open()
+{
+    return dlopen(vulkan_file(), RTLD_NOW | RTLD_LOCAL);
+}
 #else
 #define LOADER "libvulkan.so.1"
 void *loader_open()
 {
     return dlopen(LOADER, RTLD_NOW | RTLD_LOCAL);
 }
+#endif
+#ifndef _WIN32
 void *loader_find(void *loader, const char *name)
 {
     return dlsym(loader, name);
