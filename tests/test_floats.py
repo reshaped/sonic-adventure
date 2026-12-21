@@ -3,6 +3,7 @@ import struct
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import float_edits
 import float_tokens
@@ -133,6 +134,22 @@ class Respell(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, r'\A[^\n]*: b\.c:1: 1e39F: 2\*\*128 or above'):
                 floats.main(['--shc', 'r32', '-fpu=single', 'b.i'])
             self.assertEqual((root / 'b.i').read_text(), failing)
+
+    def test_reads_the_c_it_wrote_before_only_for_the_same_c_and_flags(self):
+        ran, translate = [], floats.translate
+
+        def counted(*given):
+            ran.append(given)
+            return translate(*given)
+
+        with tree({}), mock.patch.object(floats, 'translate', counted):
+            for text, flags, runs in (('double d = 0.1;\n', [], 1), ('double d = 0.1;\n', [], 1),
+                                      ('double d = 0.1;\n', ['-fpu=single'], 2), ('double d = 0.3;\n', [], 3)):
+                Path('a.i').write_text(text)
+                floats.main(['--shc', 'r32', *flags, 'a.i'])
+                written = Path('a.i').read_text()
+                self.assertEqual(len(ran), runs)
+                self.assertEqual(written, translate(text, 'a.i', ran[-1][2])[0] or text)
 
 
 class Edits(unittest.TestCase):

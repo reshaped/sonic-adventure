@@ -10,6 +10,7 @@ image's sources in link order, and gcc_object() names the object make dc
 compiles for a placement.
 """
 
+from functools import cached_property
 from pathlib import Path
 
 from images import (ALONE, CONFIG, EVENT_CONVERSIONS, EVENT_RUNTIME, EXTENTS, FIRST, FIRST_BASE, FIRST_CODE_SECTIONS,
@@ -253,7 +254,7 @@ class Config:
         layout = self.layout()
         return min(start for _, start, _ in layout), max(end for _, _, end in layout)
 
-    @property
+    @cached_property
     def base(self):
         """The linked address of the image's first byte."""
         return self.span()[0]

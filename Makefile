@@ -31,6 +31,7 @@ SH_ELF ?= tools/sh-elf
 VERBOSE := $(filter-out 0,$(V))
 ## SEARCH=1: have dc-order search the warm rows' whole block too
 ## PACK=1: have dc-order lay the warm rows with no byte free among them
+## QUICK=1: have dc and dc-disc skip the checks of the link
 Q := $(if $(VERBOSE),,@)
 # $1 as one shell word, whatever it holds, as a person's .gdi name, PYTHON or
 # REGION may
@@ -149,10 +150,10 @@ endif
 # stamp either: the objects it changes name its file among their
 # prerequisites and its flag or its member in their commands' records
 # (dc.mk), as those AICAFLOW_REPORT and AICAFLOW_SFX_ONLY change hold
-# their flags. REGION has
-# build/region.txt, which rebuilds nothing: it stops a make of another
-# region. Change a setting in the file that sets it
-SETTINGS := CC PYTHON WIBO R10 R26 R32 V51R03 REGION SH_ELF AICAFLOW AICAFLOW_REPORT AICAFLOW_SFX_ONLY V SEARCH PACK MAKE HUNG GRACE
+# their flags. QUICK is in the link's recipe, whose record links again where
+# it changes. REGION has build/region.txt, which rebuilds nothing: it stops
+# a make of another region. Change a setting in the file that sets it
+SETTINGS := CC PYTHON WIBO R10 R26 R32 V51R03 REGION SH_ELF AICAFLOW AICAFLOW_REPORT AICAFLOW_SFX_ONLY V SEARCH PACK QUICK MAKE HUNG GRACE
 GIVEN := $(foreach v,$(.VARIABLES),$(if $(filter command line,$(origin $v)),$v))
 ifneq ($(filter-out $(SETTINGS),$(GIVEN)),)
 $(error $(filter-out $(SETTINGS),$(GIVEN)): make takes no such setting; make help lists those it takes)
