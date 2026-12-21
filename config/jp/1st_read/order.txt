@@ -96,12 +96,11 @@ searched  build/dc/src/draw/action.o                  .text.action_sample_vector
 searched  build/dc/src/collision/polygon.o            .text_last.box_walk_start                 0x61c0  0xbc
 searched  build/dc/src/draw/action.o                  .text.action_select_steps                 0x62a0  0xb4
 searched  build/dc/src/system/util.o                  .text.points_blend                        0x6380  0x24
-searched  build/dc/src/collision/collision.o          .text.list_near_and_test_reach            0x63e0  0x1b8
+searched  build/dc/src/collision/collision.o          .text.list_near_and_test_reach            0x63e0  0x1b4
 searched  build/dc/src/player/tails.o                 .text.tails_draw                          0x65c0  0x810
 searched  build/dc/sdk/ninja/njNearClippingLine.o     .text.njNearClippingLine                  0x6e00  0x220
 searched  build/dc/sdk/ninja/njGenerateFogTable3.o    .text.njGenerateFogTable3                 0x7040  0x204
 searched  build/dc/src/effect/particle.o              .text.particle_run                        0x7260  0x1b8
-searched  build/dc/src/collision/world.o              .text.world_land_list_visible             0x7440  0x1c0
 searched  build/dc/src/draw/model.o                   .text.draw_divide_light                   0x7620  0x30
 searched  build/dc/src/system/frame.o                 .text.frame_wait                          0x7680  0xdc
 searched  build/dc/src/player/player.o                .text.player_turn_to_world                0x7780  0x3c
@@ -118,7 +117,7 @@ searched  build/dc/src/collision/ground.o             .text.shadow_update       
 searched  build/dc/src/object/common.o                .text.object_clear_touch                  0x9060  0x30
 searched  build/dc/src/system/present.o               .text.present_draw                        0x90c0  0x220
 searched  build/dc/sdk/shinobi/kdapi.o                .text.publish_devices                     0x9300  0x48
-searched  build/dc/src/collision/polygon.o            .text_last.polygon_find_heights_indexed   0x9380  0x3d8
+searched  build/dc/src/collision/world.o              .text.world_land_list_visible             0x9460  0x228
 searched  build/dc/src/player/tails.o                 .text.tails_step                          0x9780  0x1c58
 searched  build/dc/src/camera/camera.o                .text.block_holds_player                  0xb400  0x124
 searched  build/dc/src/system/task.o                  .text.task_step_children                  0xb560  0x24
@@ -129,9 +128,7 @@ searched  build/dc/src/sound/sound.o                  .text.sound_send_queue    
 searched  build/dc/src/collision/polygon.o            .text.polygon_collect_near                0xbe20  0x23c
 searched  build/dc/src/system/present.o               .text.present_shadow                      0xc080  0x10c
 searched  build/dc/src/enemy/sai.o                    .text.sai_roll_treads                     0xc1c0  0xb4
-searched  build/dc/src/collision/world.o              .text.world_collect_near_players          0xc2a0  0x3b8
 searched  build/dc/src/object/common.o                .text.model_step_solid                    0xc680  0x60
-searched  build/dc/src/collision/polygon.o            .text.collision_mesh_update               0xc700  0x700
 searched  build/dc/src/system/present.o               .text.present_forget                      0xce20  0x150
 searched  build/dc/src/draw/model.o                   .text.bake_admit                          0xcfa0  0x11c
 searched  build/dc/src/collision/collision.o          .text.collision_get_shape_center          0xd0e0  0x124
@@ -162,7 +159,6 @@ searched  build/dc/src/effect/particle.o              .text.particle_draw_all   
 searched  build/dc/src/collision/ground.o             .text.shadow_draw_placed                 0x13660  0xcc
 searched  build/dc/src/enemy/spina.o                  .text.spina_c_step                       0x13760  0x67c
 searched  build/dc/sdk/runtime/memcpy.o               .text.memcpy                             0x13e00  0x13c
-searched  build/dc/src/collision/polygon.o            .text.polygon_find_model_heights         0x13f60  0x44c
 searched  build/dc/src/player/player.o                .text.ball_drop                          0x143e0  0x188
 searched  build/dc/src/player/player.o                .text.player_in_range                    0x145a0  0x60
 searched  build/dc/sdk/ninja/njDrawLine3D.o           .text.njDrawLine3D                       0x14620  0x548
@@ -172,6 +168,7 @@ searched  build/dc/src/collision/collision.o          .text.collide_object      
 searched  build/dc/src/effect/lens.o                  .text.lens_draw                          0x16640  0x2d0
 searched  build/dc/sdk/ninja/njCalcVector.o           .text.transform_by                       0x16940  0x88
 searched  build/dc/src/player/tails.o                 .text.tails_bend_points                  0x16a00  0x1d8
+searched  build/dc/src/collision/polygon.o            .text_last.polygon_find_heights_indexed  0x16c60  0x52c
 searched  build/dc/src/object/common.o                .text.model_draw                         0x17320  0xa0
 searched  build/dc/src/player/sonic.o                 .text.sonic_step                         0x173e0  0x2668
 searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ce0  0x208
@@ -181,7 +178,7 @@ searched  build/dc/src/player/tails.o                 .text.tails_sway_step     
 searched  build/dc/src/system/present.o               .text.keep_draw                          0x1a440  0x340
 searched  build/dc/sdk/ninja/njRotateX.o              .text.unlikely.turn_rows                 0x1a7a0  0xdc
 searched  build/dc/sdk/ninja/njtri_filled_with_tex.o  .text.njtri_filled_with_tex              0x1a8a0  0x1c8
-searched  build/dc/src/collision/polygon.o            .text_last.polygon_find_sides_indexed    0x1aaa0  0x3d0
+searched  build/dc/src/collision/polygon.o            .text_last.polygon_find_sides_indexed    0x1aaa0  0x3d8
 searched  build/dc/sdk/ninja/njNearClipping.o         .text.njNearClipping                     0x1aea0  0x234
 searched  build/dc/sdk/ninja/njDrawTriangle3D.o       .text.njDrawTriangle3D                   0x1b100  0x2b8
 searched  build/dc/src/enemy/saru.o                   .text.saru_step                          0x1b3e0  0x1124
@@ -209,8 +206,11 @@ searched  build/dc/src/system/util.o                  .text.tree_find_node      
 searched  build/dc/src/collision/polygon.o            .text_last.heights_visit                 0x1f980  0x58
 searched  build/dc/src/object/ring.o                  .text.ring_draw                          0x1fa00  0x138
 searched  build/dc/src/player/player.o                .text.player_collide_world               0x1fb40  0x1e70
-searched  build/dc/src/collision/world.o              .text.world_list_near                    0x219c0  0x1ec
+searched  build/dc/src/collision/world.o              .text.world_list_near                    0x219c0  0x1dc
 searched  build/dc/src/draw/action_link.o             .text.action_link_transform              0x21be0  0x124
 searched  build/dc/src/camera/camera.o                .text.camera_push_out                    0x21d40  0x2b4
 searched  build/dc/src/player/npc.o                   .text.npc_step                           0x22020  0x760
 searched  build/dc/sdk/ninja/kmvertex_kamui_lib.o     .text.kmProcessVertexRenderState         0x227a0  0x79c
+searched  build/dc/src/collision/world.o              .text.world_collect_near_players         0x233a0  0x418
+searched  build/dc/src/collision/polygon.o            .text.polygon_find_model_heights         0x237e0  0x714
+searched  build/dc/src/collision/polygon.o            .text.collision_mesh_update              0x23f20  0x7a8

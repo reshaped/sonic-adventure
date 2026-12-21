@@ -289,7 +289,6 @@ warm     src/player/tails.c        tails_draw
 warm     sdk/ninja/njNearClippingLine.c njNearClippingLine
 warm     sdk/ninja/njGenerateFogTable3.c njGenerateFogTable3
 warm     src/effect/particle.c     particle_run
-warm     src/collision/world.c     world_land_list_visible
 warm     src/draw/model.src        draw_divide_light
 warm     src/system/frame.c        frame_wait
 warm     src/player/player.c       player_turn_to_world
@@ -306,7 +305,7 @@ warm     src/collision/ground.c    shadow_update
 warm     src/object/common.c       object_clear_touch
 warm     src/system/present.c      present_draw
 warm     sdk/shinobi/kdapi.c       publish_devices
-warm     src/collision/polygon.c   polygon_find_heights_indexed
+warm     src/collision/world.c     world_land_list_visible
 warm     src/player/tails.c        tails_step
 warm     src/camera/camera.c       block_holds_player
 warm     src/system/task.c         task_step_children
@@ -317,9 +316,7 @@ warm     src/sound/sound.c         sound_send_queue
 warm     src/collision/polygon.c   polygon_collect_near
 warm     src/system/present.c      present_shadow
 warm     src/enemy/sai.c           sai_roll_treads
-warm     src/collision/world.c     world_collect_near_players
 warm     src/object/common.c       model_step_solid
-warm     src/collision/polygon.c   collision_mesh_update
 warm     src/system/present.c      present_forget
 warm     src/draw/model.src        bake_admit
 warm     src/collision/collision.c shape_get_center
@@ -350,7 +347,6 @@ warm     src/effect/particle.c     particle_draw_all
 warm     src/collision/ground.c    shadow_draw_placed
 warm     src/enemy/spina.c         spina_c_step
 warm     sdk/runtime/memcpy.c      memcpy
-warm     src/collision/polygon.c   polygon_find_model_heights
 warm     src/player/player.c       ball_drop
 warm     src/player/player.c       player_in_range
 warm     sdk/ninja/njDrawLine3D.c  njDrawLine3D
@@ -360,6 +356,7 @@ warm     src/collision/collision.c collide_object
 warm     src/effect/lens.c         lens_draw
 warm     sdk/ninja/njCalcVector.c  transform_by
 warm     src/player/tails.c        tails_bend_points
+warm     src/collision/polygon.c   polygon_find_heights_indexed
 warm     src/object/common.c       model_draw
 warm     src/player/sonic.c        sonic_step
 warm     sdk/sofdec/adx_dcda.c     ADX_DecodeSteFloat
@@ -402,6 +399,9 @@ warm     src/draw/action_link.c    action_link_transform
 warm     src/camera/camera.c       camera_push_out
 warm     src/player/npc.c          npc_step
 warm     sdk/ninja/kmvertex_kamui_lib.c kmProcessVertexRenderState
+warm     src/collision/world.c     world_collect_near_players
+warm     src/collision/polygon.c   polygon_find_model_heights
+warm     src/collision/polygon.c   collision_mesh_update
 
 # the last code: the Ninja forms E-101 mkII's blur and arm trails draw by,
 # then collision's index of the static meshes, which their sides' and
