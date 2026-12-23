@@ -14,6 +14,10 @@
 #include "object/bridge.h"
 #include "object/placement.h"
 #include "player/player.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#include "system/port.h"
+#endif
 #include "system/task.h"
 #include "system/util.h"
 
@@ -104,11 +108,37 @@ void bridge_init(struct task *task)
     task->draw = bridge_draw;
 }
 
+#ifdef NONMATCHING
+/* faster: draw the bridge only where a picture takes the step's draws and
+ * the sphere about its position that holds its planks, posts and ropes lies
+ * in view. 80 extra for the swing and Ice Cap's long bridge */
+static Bool bridge_seen(struct task_work *work)
+{
+    NJS_MODEL *model = VARS(work)->object->model;
+    NJS_VECTOR center;
+
+    if (!FRAME_DRAWS()) {
+        return FALSE;
+    }
+    center.x = model->center.x;
+    center.y = model->center.y;
+    center.z = model->center.z;
+    return draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z,
+                                 njScalor(&center) + model->r + 80.0F);
+}
+
+#endif
 void bridge_step_whole(struct task *task)
 {
     struct task_work *work = task->work;
 
+#ifdef NONMATCHING
+    if (bridge_seen(work)) {
+        bridge_draw_whole(work);
+    }
+#else
     bridge_draw_whole(work);
+#endif
     bridge_weigh_player(work);
     bridge_swing(work);
     bridge_move_points(work);
@@ -433,7 +463,13 @@ static void bridge_step(struct task *task)
     if (edit_mode) {
         bridge_edit_draw(work);
     } else {
+#ifdef NONMATCHING
+        if (bridge_seen(work)) {
+            bridge_draw_whole(work);
+        }
+#else
         bridge_draw_whole(work);
+#endif
         bridge_weigh_player(work);
         bridge_swing(work);
         bridge_move_points(work);

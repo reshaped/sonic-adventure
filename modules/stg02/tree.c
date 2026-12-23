@@ -4,8 +4,15 @@
 
 #include "debug/editor.h"
 #include "draw/draw.h"
+#ifdef NONMATCHING
+#include "draw/model.h"
+#endif
 #include "object/placement.h"
 #include "stg02/tree.h"
+#ifdef NONMATCHING
+#include "system/frame.h"
+#include "system/port.h"
+#endif
 #include "system/task.h"
 #include "system/texture.h"
 #include "system/util.h"
@@ -27,6 +34,28 @@ struct tree_vars {
 static void windy_tree_draw(struct task *task);
 static void windy_tree_destroy(struct task *task);
 
+#ifdef NONMATCHING
+/* a stage's .bss is not in its file, and nothing clears it when the stage
+ * loads. so the reach starts in .data, below zero until the first test
+ * works it out */
+static Float tree_reach = -1.0F;
+
+/* faster: whether a picture takes the step's draws and the tree lies in
+ * view. its action only turns the nodes, which draw_reach holds. the quarter
+ * more is margin */
+static Bool tree_seen(struct task_work *work)
+{
+    if (!FRAME_DRAWS()) {
+        return FALSE;
+    }
+    if (tree_reach < 0.0F) {
+        tree_reach = draw_reach(windy_tree_action.object) * 1.25F + 4.0F;
+    }
+    return draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z,
+                                 tree_reach);
+}
+#endif
+
 void windy_tree_step(struct task *task)
 {
     struct task_work *work = task->work;
@@ -45,7 +74,16 @@ void windy_tree_step(struct task *task)
             if (placement_editing(task)) {
                 njPrintC(EDITOR_LABEL(EDITOR_ROW_SCL_X), "<- MOTION_SPEED");
             }
+#ifdef NONMATCHING
+            /* a tree out of view still wraps its frame, as its draw would */
+            if (tree_seen(work)) {
+                windy_tree_draw(task);
+            } else if (VARS(work)->frame >= windy_tree_action.motion->nbFrame) {
+                VARS(work)->frame = 0.0F;
+            }
+#else
             windy_tree_draw(task);
+#endif
             break;
         case TREE_STOP:
         case TREE_END:

@@ -278,6 +278,43 @@ Bool draw_in_view(Float x, Float y, Float z, Float radius)
     return frame_step == 0 && draw_in_view_any_step(x, y, z, radius);
 }
 
+/* draw_reach of object and its siblings, their parent's origin lying base
+ * from the root's */
+static Float reach_from(NJS_OBJECT *object, Float base)
+{
+    Float most = 0.0F;
+    Float at;
+    Float far;
+    NJS_VECTOR v;
+
+    for (; object != NULL; object = object->sibling) {
+        v.x = object->pos[0];
+        v.y = object->pos[1];
+        v.z = object->pos[2];
+        at = base + njScalor(&v);
+        far = at;
+        if (object->model != NULL) {
+            v.x = object->model->center.x;
+            v.y = object->model->center.y;
+            v.z = object->model->center.z;
+            far += njScalor(&v) + object->model->r;
+        }
+        if (far > most) {
+            most = far;
+        }
+        far = reach_from(object->child, at);
+        if (far > most) {
+            most = far;
+        }
+    }
+    return most;
+}
+
+Float draw_reach(NJS_OBJECT *object)
+{
+    return reach_from(object, 0.0F);
+}
+
 void draw_set_light(Float x, Float y, Float z)
 {
     sa1_live_light.x = light_base.x = x;
