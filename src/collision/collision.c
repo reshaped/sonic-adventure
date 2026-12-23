@@ -11,11 +11,6 @@
 #include "stage/stage.h"
 #include "system/task.h"
 #include "system/util.h"
-#ifdef DREAMCAST
-#ifdef NONMATCHING
-#include <sh4zam/shz_mem.h>
-#endif
-#endif
 
 /* a sweep tests a player's shape at points this far apart, from where the
  * player was a step before to where it is now */
@@ -3377,11 +3372,12 @@ static Bool list_near_and_test_reach(struct task_work *work,
 {
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-    /* faster: prefetch other->shapes and compute squared distance with FIPR */
+    /* faster: the squared distance by FIPR. no prefetch of other->shapes:
+     * on the attract demos 0 to 19 of 55 to 374 pairs a frame reach each
+     * other, so most such lines would go unread */
     Float reach = collision->radius + other->radius;
     Float distance;
 
-    SHZ_PREFETCH(other->shapes);
     distance = shz_vec3_distance_sqr(zam_load_vec3(&work->pos),
                                      zam_load_vec3(&other_work->pos));
     collision_list_near(collision, other, distance);
