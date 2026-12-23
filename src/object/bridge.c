@@ -111,8 +111,7 @@ void bridge_init(struct task *task)
 #ifdef NONMATCHING
 /* faster: draw the bridge only where a picture takes the step's draws and
  * the sphere about its position that holds its planks, posts and ropes lies
- * in view. the model's sphere holds the bridge at rest, and the 60 more
- * holds its swing */
+ * in view. 80 extra for the swing and Ice Cap's long bridge */
 static Bool bridge_seen(struct task_work *work)
 {
     NJS_MODEL *model = VARS(work)->object->model;
@@ -125,7 +124,7 @@ static Bool bridge_seen(struct task_work *work)
     center.y = model->center.y;
     center.z = model->center.z;
     return draw_in_view_any_step(work->pos.x, work->pos.y, work->pos.z,
-                                 njScalor(&center) + model->r + 60.0F);
+                                 njScalor(&center) + model->r + 80.0F);
 }
 
 #endif
