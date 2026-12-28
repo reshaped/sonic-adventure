@@ -1,0 +1,84 @@
+# MOVIE.BIN's kernels: the video decoder's macroblock code.
+# main: within reach of movie_entry's branch. ref: I and P pictures.
+# block: every picture. bi: B pictures.
+# A row is as in config/jp/1st_read/kernel.txt.
+
+main     modules/movie/movie.c              movie_main
+
+ref      modules/movie/sdk/mpvadec.c        mpvdec_DecIpicMb
+ref      modules/movie/sdk/mpvadec.c        mpvdec_DecPpicMb
+ref      modules/movie/sdk/mpv_cmc.c        MPVCMC_IntraRt
+ref      modules/movie/sdk/mpv_cmc.c        MPVCMC_ForwardRt
+ref      modules/movie/sdk/mpv_cmc.c        MPVCMC_PpicSkipped
+ref      modules/movie/sdk/mpvacmc3.src     MPVACMC_OutputMbRfb
+ref      modules/movie/sdk/mpvacmc5.src     MPVACMC_PpicSkipBlk
+
+block    modules/movie/sdk/mpvadec.c        mpvdec_ResetMv
+block    modules/movie/sdk/mpvadec.c        mpvdec_ResetDc
+block    modules/movie/sdk/mpvadec.c        mpvdec_MotionSub
+block    modules/movie/sdk/mpv_cdec.c       MPVCDEC_IntraBlocks
+block    modules/movie/sdk/mpv_cdec.c       MPVCDEC_NintraBlocks
+block    modules/movie/sdk/mpv_cmc.c        mpvcmc_OneReadMb
+block    modules/movie/sdk/mpv_cmc.c        mpvcmc_OneMakeMbTa
+block    modules/movie/sdk/mpv_cmc.c        mpvcmc_CalcOfs
+block    modules/movie/sdk/mpv_cmc.c        MPVCMC_IntraTa
+block    modules/movie/sdk/dct_fz.c         DCT_FzTransCbp
+block    modules/movie/sdk/dctafz.src       DCTAFZ_DenseCbp
+block    modules/movie/sdk/mpvabdec.src     MPVABDEC_IntraBlock
+block    modules/movie/sdk/mpvacmc.src      MPVACMC_OutputIntra6blk
+block    modules/movie/sdk/mpvacmc2.src     MPVACMC_OneMakeMbTaSub
+block    modules/movie/sdk/mpvamc.src       MPVAMC_OneRef1
+
+bi       modules/movie/sdk/mpvadec.c        mpvdec_DecBpicMb
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_ForwardTa
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_Backward
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_BiDirect
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_BpicSkipped
+bi       modules/movie/sdk/mpvacmc4.src     MPVACMC_BiMakeMbTaSub
+
+over     ref      bi
+over     main     bi
+over     main     ref
+over     main     block
+
+# 1ST_READ.BIN's kernels needn't stay cached while a picture decodes
+over     main     rare     1st_read
+over     main     mesh     1st_read
+over     main     model    1st_read
+over     main     present  1st_read
+over     main     matrix   1st_read
+over     main     walk     1st_read
+over     main     sweep    1st_read
+over     main     land     1st_read
+over     main     clip     1st_read
+over     main     sprite   1st_read
+over     ref      rare     1st_read
+over     ref      mesh     1st_read
+over     ref      model    1st_read
+over     ref      present  1st_read
+over     ref      matrix   1st_read
+over     ref      walk     1st_read
+over     ref      sweep    1st_read
+over     ref      land     1st_read
+over     ref      clip     1st_read
+over     ref      sprite   1st_read
+over     block    rare     1st_read
+over     block    mesh     1st_read
+over     block    model    1st_read
+over     block    present  1st_read
+over     block    matrix   1st_read
+over     block    walk     1st_read
+over     block    sweep    1st_read
+over     block    land     1st_read
+over     block    clip     1st_read
+over     block    sprite   1st_read
+over     bi       rare     1st_read
+over     bi       mesh     1st_read
+over     bi       model    1st_read
+over     bi       present  1st_read
+over     bi       matrix   1st_read
+over     bi       walk     1st_read
+over     bi       sweep    1st_read
+over     bi       land     1st_read
+over     bi       clip     1st_read
+over     bi       sprite   1st_read

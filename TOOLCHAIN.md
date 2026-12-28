@@ -419,7 +419,7 @@ An image with `gen/` ranges has a `data.txt` too, which gives each definition in
 
 The two rows for `LOADER.BIN` end in `hand-off:` and a reason. Main loads the file and then hands control to it, so the two don't run together ([Coordinated link](GCC.md#coordinated-link)). Images sharing RAM can each define the same name: `B_ROBO` and `B_E101_R` each link `e101_r_land`. Main takes `B_E101_R`'s definition as `e101_r_land`, and `B_ROBO`'s as `eggmanrobo_land`.
 
-For `1ST_READ.BIN`, `make dc` reads five more files: `uses.txt`, `census.txt`, `kernel.txt`, `heat.txt` and `order.txt`. `STG01` and `EV0034` have a `kernel.txt` too ([Imports and the census](GCC.md#imports-and-the-census), [Coordinated link](GCC.md#coordinated-link)).
+For `1ST_READ.BIN`, `make dc` reads five more files: `uses.txt`, `census.txt`, `kernel.txt`, `heat.txt` and `order.txt`. `STG01`, `EV0034` and `MOVIE` have a `kernel.txt` too ([Imports and the census](GCC.md#imports-and-the-census), [Coordinated link](GCC.md#coordinated-link)).
 
 ### Sections and fill bytes
 

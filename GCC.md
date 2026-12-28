@@ -279,9 +279,9 @@ An image’s `kernel.txt` can select sections with `starts` or turn off alignmen
 
 ### Instruction cache
 
-The SH-4 has 8 KB for instructions. The Japanese build uses `kernel.txt` to place hot code in that cache. Five draw kernels at the front of [`1ST_READ.BIN`](config/jp/1st_read/kernel.txt) occupy disjoint cache sets. Other windows hold object walks, collision sweeps, land culling, near clipping and sprites. [Emerald Coast](config/jp/stg01/kernel.txt) fits the pier pieces and the orca rock around the main executable’s draw code.
+The SH-4 has 8 KB for instructions. The Japanese build uses `kernel.txt` to place hot code in that cache. Five draw kernels at the front of [`1ST_READ.BIN`](config/jp/1st_read/kernel.txt) occupy disjoint cache sets. Other windows hold object walks, collision sweeps, land culling, near clipping and sprites. [Emerald Coast](config/jp/stg01/kernel.txt) fits the pier pieces and the orca rock around the main executable’s draw code. [`MOVIE.BIN`](config/jp/movie/kernel.txt) keeps the code every picture runs clear of the I/P and B macroblock loops, which can share sets.
 
-Each kernel gets a window of cache lines with room to grow. The link checks the window bounds and looks for collisions within a kernel and between kernels that can run together. An `over` row allows a specific overlap.
+In a table with `window` rows, each kernel gets a run of cache lines with room to grow. Otherwise it has only the lines its code fills. The link checks the window bounds and looks for collisions within a kernel and between kernels that can run together. An `over` row allows a specific overlap.
 
 After the kernels, `warm` rows place frequently called functions. [`order.py`](tools/order.py) chooses positions from [profiles](config/jp/1st_read/heat.txt) of Emerald Coast, Windy Valley and Sky Deck. A `window warm` row reserves room for changes. The link checks the bounds in [`order.txt`](config/jp/1st_read/order.txt) without repeating the search.
 
