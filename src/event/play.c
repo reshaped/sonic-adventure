@@ -505,6 +505,11 @@ void event_load(int number)
     if (number < 0) {
         goto loaded;
     }
+#ifdef NONMATCHING
+    /* effects still running after a skip */
+    task_retire_range((const Uint8 *)EVENT_MODULE,
+                      (const Uint8 *)EVENT_MODULE + EVENT_MODULE_SIZE);
+#endif
     word = (int *)EVENT_MODULE;
     for (i = EVENT_MODULE_SIZE / 4; i != 0; i--) {
         *word++ = 0;

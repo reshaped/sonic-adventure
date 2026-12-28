@@ -1,6 +1,9 @@
 /* tasks: the game's objects, and the heap their records come from */
 #include <ninja.h>
 #include <sg_xpt.h>
+#ifdef NONMATCHING
+#include <stdint.h>
+#endif
 
 #include "collision/collision.h"
 #include "event/event.h"
@@ -325,6 +328,59 @@ void task_kill(struct task *task)
 {
     task->step = task_destroy;
 }
+
+#ifdef NONMATCHING
+static Bool code_in_range(void (*code)(struct task *task), const Uint8 *start,
+                          const Uint8 *end)
+{
+    return (uintptr_t)code >= (uintptr_t)start &&
+           (uintptr_t)code < (uintptr_t)end;
+}
+
+static struct task *task_in_range(struct task *task, const Uint8 *start,
+                                  const Uint8 *end)
+{
+    struct task *child;
+
+    for (; task != NULL; task = task->next) {
+        if (code_in_range(task->step, start, end) ||
+            code_in_range(task->draw, start, end) ||
+            code_in_range(task->destructor, start, end)) {
+            return task;
+        }
+        child = task_in_range(task->child, start, end);
+        if (child != NULL) {
+            return child;
+        }
+    }
+    return NULL;
+}
+
+void task_retire_range(const Uint8 *start, const Uint8 *end)
+{
+    void (*destructor)(struct task *task);
+    struct task *task;
+    int level = 0;
+
+    while (level < TASK_LEVELS) {
+        task = task_in_range(task_levels[level], start, end);
+        if (task == NULL) {
+            level++;
+            continue;
+        }
+        destructor = task->destructor;
+        task->step = task_destroy;
+        task->draw = NULL;
+        /* a null one lets the split frame replay the task's draws */
+        task->destructor = task_idle;
+        if (destructor != NULL) {
+            destructor(task);
+            /* it can change any level */
+            level = 0;
+        }
+    }
+}
+#endif
 
 void task_step_level(int level)
 {

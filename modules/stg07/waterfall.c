@@ -174,7 +174,12 @@ static void waterfall_draw(struct task *task)
     NJS_OBJECT *object = &waterfall_object;
     Uint32 slide = (Uint8)(work->timer * (waterfall_speed + SLIDE_BASE));
     NJS_MESHSET *meshset;
+#ifdef NONMATCHING
+    /* room for the second meshset's 90 uvs */
+    NJS_COLOR uvs[FALL_MESHSETS * FALL_UVS + 2];
+#else
     NJS_COLOR uvs[FALL_MESHSETS * FALL_UVS];
+#endif
     NJS_COLOR *own[FALL_MESHSETS];
     NJS_COLOR *from;
     NJS_COLOR *to;

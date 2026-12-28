@@ -1381,12 +1381,12 @@ $(BODY_C:%.c=build/gen/%/bodies.txt): build/gen/%/bodies.txt: $$(call disc_recor
 # bodies do
 write_range = $(python_cmd) tools/data.py $< $(@:build/%=%) $@
 define generate
-build/gen/$1/%.c: $(call disc_image,$1) $(call verified,$(call disc_image,$1)) $(call tables,$1) $(call image_dir,$1)/data.txt $(DATA_TOOLS) \
-		$$$$(call disc_recorded,$(call disc_image,$1),write_range)
+build/gen/$1/%.c: $(call disc_image,$1) $(call verified,$(call disc_image,$1)) $(call tables,$1) $(call image_dir,$1)/data.txt $(DATA_TOOLS)
 	@$$(call status,data,$$@)
 	$$(Q)$$(write_range)
 endef
 $(foreach conf,$(GEN_CONF),$(eval $(call generate,$(conf))))
+$(GEN:%.c=build/%.c): build/gen/%.c: $$(call disc_recorded,$$(call disc_image,$$(firstword $$(subst /, ,$$*))),write_range)
 
 $(GEN:%.c=build/%.c): build/%.c: build/%.syms build/%.c.d
 $(GEN:%.c=build/%.syms) $(GEN:%.c=build/%.c.d): ;

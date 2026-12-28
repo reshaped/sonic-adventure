@@ -89,7 +89,7 @@ static int store(int slot, void (*writer)(void))
 {
     save_slot = slot;
     writer();
-    return save_check_all(saves) ? saves[slot].flags : -1;
+    return save_check_all(saves) ? (Uint8)saves[slot].flags : -1;
 }
 
 /* hold the chord with a press of direction, then let go of it all */

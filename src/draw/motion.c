@@ -286,6 +286,16 @@ static void motion_blend_start(struct task_work *work, struct motion *motion)
  * first key instead. where neither action has keys for a factor, the blend
  * has none either */
 #ifdef NONMATCHING
+/* a factor's key count in either motion record */
+static inline Uint32 motion_key_count(const NJS_MDATA2 *data, Uint16 factors,
+                                      int factor)
+{
+    if (factors == SCALED_FACTORS) {
+        return ((const NJS_MDATA3 *)data)->nb[factor];
+    }
+    return data->nb[factor];
+}
+
 /* faster: binary-search sorted keyframes in O(log N) for motion_blend_make */
 static inline void motion_find_span(const NJS_MKEY_F *keys, Uint32 nb,
                                     Float frame, Uint32 *start_out,
@@ -394,7 +404,11 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
             key->keyframe = 0;
             if (prev_data->p[0] != NULL) {
                 NJS_MKEY_F *keys = prev_data->p[0];
+#ifdef NONMATCHING
+                Uint32 nb = motion_key_count(prev_data, prev_factors, 0);
+#else
                 Uint32 nb = prev_data->nb[0];
+#endif
                 Uint32 start = 0;
                 Uint32 end = 0;
                 Uint32 span;
@@ -485,7 +499,11 @@ static void motion_blend_make(struct task_work *work, struct motion *motion)
             key->keyframe = 0;
             if (prev_data->p[1] != NULL) {
                 NJS_MKEY_A *keys = prev_data->p[1];
+#ifdef NONMATCHING
+                Uint32 nb = motion_key_count(prev_data, prev_factors, 1);
+#else
                 Uint32 nb = prev_data->nb[1];
+#endif
                 Uint32 start = 0;
                 Uint32 end = 0;
                 Uint32 span;

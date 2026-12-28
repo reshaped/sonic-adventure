@@ -169,6 +169,11 @@ void task_destroy(struct task *task);
 /* make task_destroy task's step, so it destroys itself the next time it is
  * stepped. a child is stepped only when its parent runs its children */
 void task_kill(struct task *task);
+#ifdef NONMATCHING
+/* kill tasks with code in the range. their destructors run now, under
+ * task_destroy's limits */
+void task_retire_range(const Uint8 *start, const Uint8 *end);
+#endif
 void task_step_level(int level);
 void task_draw_level(int level);
 void task_draw_children(struct task *task);

@@ -56,8 +56,14 @@
 /* bits of a save's flags that the port keeps. each is set where its toggle,
  * 16:9 or 60 fps, was on as the save was last stored. no shipped code tests
  * or sets either bit */
+#if REGION <= REGION_JAPAN
 #define SAVE_WIDE 0x10
 #define SAVE_FAST 0x20
+#else
+/* clear of the language fields */
+#define SAVE_WIDE 0x01
+#define SAVE_FAST 0x80
+#endif
 #endif
 
 /* a time as a save keeps it. frames counts sixtieths of a second, but
