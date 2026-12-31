@@ -403,6 +403,9 @@ static void player_look_timer_step(struct task *task);
 static void player_speed_up_step(struct task *task);
 static void player_speed_up_destroy(struct task *task);
 static void player_speed_up_start(struct task *task);
+#ifdef NONMATCHING
+static void player_unbind_welds(Uint8 slot);
+#endif
 
 void player_clear_slots(void)
 {
@@ -413,6 +416,9 @@ void player_clear_slots(void)
         player_work[i] = NULL;
         player_motion[i] = NULL;
         player_records[i] = NULL;
+#ifdef NONMATCHING
+        player_unbind_welds((Uint8)i);
+#endif
     }
 }
 
@@ -440,6 +446,9 @@ void player_init(int player, struct task *task)
     player_work[player] = work;
     player_motion[player] = motion;
     player_records[player] = record;
+#ifdef NONMATCHING
+    player_unbind_welds((Uint8)player);
+#endif
     record->anim.state = PLAYER_ANIM_NEW;
     record->anim.weld_mode = PLAYER_WELD_MAKE;
     record->anim.speed = &record->speed.x;
@@ -519,6 +528,9 @@ void player_free(int player)
     player_work[player] = NULL;
     player_motion[player] = NULL;
     player_records[player] = NULL;
+#ifdef NONMATCHING
+    player_unbind_welds((Uint8)player);
+#endif
     if (record->contact != NULL) {
         heap_free(record->contact);
         record->contact = NULL;
@@ -9822,6 +9834,14 @@ static Uint8 weld_node(NJS_OBJECT *base, NJS_OBJECT *object)
     return index < 0 || index >= 0xff ? 0xff : (Uint8)index;
 }
 
+static void player_unbind_welds(Uint8 slot)
+{
+    if (slot < PLAYER_COUNT) {
+        player_weld_bindings[slot].table = NULL;
+        player_weld_bindings[slot].revision = 0;
+    }
+}
+
 void player_bind_welds(Uint8 slot, struct weld *table)
 {
     struct weld *weld;
@@ -9910,6 +9930,7 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
         if (weld_owned(weld)) {
             weld_owners[PLAYER_VARS(work)->player] = weld;
             anim->weld_mode = PLAYER_WELDING;
+            player_weld_topology_rev++;
             player_bind_welds(PLAYER_VARS(work)->player, weld);
             break;
         }
@@ -10393,6 +10414,7 @@ void player_update_welds(struct task_work *work, struct task_motion *motion,
     case PLAYER_WELD_FREE:
     default:
 #ifdef NONMATCHING
+        player_unbind_welds(PLAYER_VARS(work)->player);
         if (weld_owners[PLAYER_VARS(work)->player] != weld) {
             break;
         }
@@ -11478,6 +11500,9 @@ void player_set_heading(Sint8 player, Angle ang)
 void player_event_end(Uint8 player)
 {
     player_work[player]->event->action = 0;
+#ifdef NONMATCHING
+    player_weld_topology_rev++;
+#endif
 }
 
 void player_set_look_task(Uint8 player, struct task *task, NJS_POINT3 *offset)
@@ -11666,6 +11691,15 @@ void player_set_mode(Uint8 player, Uint8 mode)
 {
     struct task_work *work = player_work[player];
 
+#ifdef NONMATCHING
+    /* Force fresh weld bindings when an event or stage reset returns a player
+     * to gameplay, while skipping escalator steps that pair PLAYER_MODE_STILL
+     * and PLAYER_MODE_RESET on the same frame. */
+    if (mode == PLAYER_MODE_RESET && (!(work->flags & PLAYER_REQUEST) ||
+                                      work->submode != PLAYER_MODE_STILL)) {
+        player_weld_topology_rev++;
+    }
+#endif
     work->flags |= PLAYER_REQUEST;
     work->submode = mode;
 }

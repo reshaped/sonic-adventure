@@ -895,16 +895,25 @@ static Bool plane_crossed_by_player(struct camera_collision *collision)
 {
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-    /* faster: rotate both history samples into the plane's local frame with
-     * shz_vec3_rotate_*_u16 instead of building and inverting a stack matrix,
-     * rejecting same-side and coplanar segments before njDistanceL2PL */
+    /* faster: reject out-of-range planes before reading history, then rotate
+     * both samples into the plane's local frame with shz_vec3_rotate_*_u16
+     * instead of building and inverting a stack matrix */
     NJS_POINT3 before;
     NJS_POINT3 after;
     NJS_POINT3 hit;
     NJS_LINE line;
+    Float x = collision->col_pos.x;
+    Float y = collision->col_pos.y;
+    Float z = collision->col_pos.z;
     Float sx = collision->col_scl.x;
     Float sy = collision->col_scl.y;
+    Float dx = x - player_work[0]->pos.x;
+    Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
+    Float dz = z - player_work[0]->pos.z;
 
+    if ((dx * dx) + (dy * dy) + (dz * dz) > (sx * sx) + (sy * sy)) {
+        return FALSE;
+    }
     player_get_history(0, 1, &after, NULL);
     player_get_history(0, 2, &before, NULL);
     after.y += TEST_HEIGHT;
@@ -940,6 +949,8 @@ static Bool plane_crossed_by_player(struct camera_collision *collision)
     Float sx = collision->col_scl.x;
     Float sy = collision->col_scl.y;
     Float dx = x - player_work[0]->pos.x;
+    /* keep retail's + TEST_HEIGHT sphere offset so stage camera volumes and
+     * camera-relative attract demos trigger at the shipped boundaries */
     Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
     Float dz = z - player_work[0]->pos.z;
     Float distance = (dx * dx) + (dy * dy) + (dz * dz);
@@ -966,6 +977,9 @@ static Bool plane_crossed_by_player(struct camera_collision *collision)
         return FALSE;
     }
     if (before.z > 0.0F && after.z > 0.0F) {
+        return FALSE;
+    }
+    if (before.z == 0.0F && after.z == 0.0F) {
         return FALSE;
     }
     line.px = before.x;
@@ -1005,6 +1019,8 @@ static Bool plane_crossed_by_player(struct camera_collision *collision)
     /* @bug logic: dy adds 4 to the plane's height less player 0's, so
      * the range test measures from 4 below his feet, not above (FSUB at
      * 0x8c01b122, FADD at 0x8c01b12a) */
+    /* keep retail's + TEST_HEIGHT sphere offset so stage camera volumes and
+     * camera-relative attract demos trigger at the shipped boundaries */
     Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
     Float dz = z - player_work[0]->pos.z;
     Float distance = (dx * dx) + (dy * dy) + (dz * dz);
@@ -1061,8 +1077,9 @@ static Bool block_holds_player(struct camera_collision *collision)
 {
 #ifdef NONMATCHING
 #ifdef DREAMCAST
-    /* faster: rotate into the block's local frame with shz_vec3_rotate_*_u16
-     * instead of building and inverting a stack matrix */
+    /* faster: reject out-of-range blocks before reading history, then rotate
+     * into the block's local frame with shz_vec3_rotate_*_u16 instead of
+     * building and inverting a stack matrix */
     NJS_POINT3 point;
     shz_vec3_t local;
     Float x = collision->col_pos.x;
@@ -1071,22 +1088,19 @@ static Bool block_holds_player(struct camera_collision *collision)
     Float sx = collision->col_scl.x;
     Float sy = collision->col_scl.y;
     Float sz = collision->col_scl.z;
-    Float dx;
-    Float dy;
-    Float dz;
-    Float distance;
-    Float range;
+    Float dx = x - player_work[0]->pos.x;
+    /* keep retail's + TEST_HEIGHT sphere offset so stage camera volumes and
+     * camera-relative attract demos trigger at the shipped boundaries */
+    Float dy = y - player_work[0]->pos.y + TEST_HEIGHT;
+    Float dz = z - player_work[0]->pos.z;
+    Float distance = (dx * dx) + (dy * dy) + (dz * dz);
+    Float range = (sx * sx) + (sy * sy) + (sz * sz);
 
-    player_get_history(0, 1, &point, NULL);
-    point.y += TEST_HEIGHT;
-    dx = x - point.x;
-    dy = y - point.y;
-    dz = z - point.z;
-    distance = (dx * dx) + (dy * dy) + (dz * dz);
-    range = (sx * sx) + (sy * sy) + (sz * sz);
     if (distance > range) {
         return FALSE;
     }
+    player_get_history(0, 1, &point, NULL);
+    point.y += TEST_HEIGHT;
     local = camera_to_collision_local(collision, &point);
     if (local.x > sx || local.x < -sx || local.y > sy || local.y < -sy ||
         local.z > sz || local.z < -sz) {

@@ -386,8 +386,11 @@ extern Sint32 _stack_size_;
  * none */
 #ifdef DREAMCAST
 #define MIDDLE_AHEAD 1
+#define PRESENT_VSYNC_COUNTS ((Uint32)owner_vsync_counts)
 #else
 #define MIDDLE_AHEAD 2
+static Uint32 present_vsync_counts = VSYNC_COUNTS;
+#define PRESENT_VSYNC_COUNTS present_vsync_counts
 #endif
 
 /* the room in syTmrGetCount's counts that the first picture takes past step 0,
@@ -399,7 +402,7 @@ extern Sint32 _stack_size_;
  * of the layer's most where the span drew fewer: a layer that drew nothing
  * and shows again there takes its room. a first picture past its room can run
  * its frame a vsync late */
-#define FIRST_ROOM (VSYNC_COUNTS / 22)
+#define FIRST_ROOM(vsync) ((vsync) / 22)
 #define SPRITE_ROOM 8
 #define FLAT_ROOM 4
 #define CELL_ROOM 2
@@ -411,13 +414,13 @@ extern Sint32 _stack_size_;
  * intake. a pass whose shares misjudge the second half stops at its time, and
  * the first picture holds. a tail that ends past the room drops its picture.
  * so does a pass whose lists' intake outgrows the room left for it */
-#define SECOND_ROOM (VSYNC_COUNTS / 20)
+#define SECOND_ROOM(vsync) ((vsync) / 20)
 /* tail_price's room for a pass's tail past its draws: 0.17 ms. it prices each
  * draw as the first picture's room does */
-#define TAIL_ROOM (VSYNC_COUNTS / 100)
+#define TAIL_ROOM(vsync) ((vsync) / 100)
 /* the margin pvr_fits adds to the last render's length, since the next render
  * can be longer */
-#define RENDER_ROOM (VSYNC_COUNTS / 10)
+#define RENDER_ROOM(vsync) ((vsync) / 10)
 /* a whole step 0 in the shares' unit, 256ths of it */
 #define WHOLE_SHARE 256
 /* the pass's and step 1's shares of step 0 that a stage starts from.
@@ -435,7 +438,7 @@ extern Sint32 _stack_size_;
  * frames. that is a second at 30 fps. the shares and the tail age by the same
  * second, as step1_share and tail_cost say */
 #define ENGAGE_FRAMES 3
-#define ENGAGE_ROOM (VSYNC_COUNTS / 14)
+#define ENGAGE_ROOM(vsync) ((vsync) / 14)
 #define SETTLE_FRAMES 30
 /* the frames a split its records overflowed stays off: a second at 30 fps,
  * twice that at each overflow after, up to REFIT_MOST, 16 seconds. a split
@@ -3593,9 +3596,11 @@ static Uint32 held_blocks(void)
  * intake and SECOND_ROOM too */
 static int second_fits(Uint32 step0)
 {
-    return step0 * (step1_share + pass_share) / WHOLE_SHARE + SECOND_ROOM +
-               second_intake() <=
-           VSYNC_COUNTS;
+    Uint32 vsync = PRESENT_VSYNC_COUNTS;
+
+    return step0 * (step1_share + pass_share) / WHOLE_SHARE +
+               SECOND_ROOM(vsync) + second_intake() <=
+           vsync;
 }
 
 /* the room a picture takes to draw flats' 2D again, as FIRST_ROOM's comment
@@ -3619,14 +3624,15 @@ static Uint32 flats_price(const struct flats *flats)
 /* the room the pass's tail takes where tail_cost doesn't stand for it */
 static Uint32 tail_price(void)
 {
-    return TAIL_ROOM + (first_draws.count + shadows_count) * SPRITE_ROOM +
+    return TAIL_ROOM(PRESENT_VSYNC_COUNTS) +
+           (first_draws.count + shadows_count) * SPRITE_ROOM +
            flats_price(&first_flats);
 }
 
 /* the room the first picture takes past step 0, for what it will replay */
 static Uint32 first_room(void)
 {
-    return FIRST_ROOM + later_draws.count * SPRITE_ROOM +
+    return FIRST_ROOM(PRESENT_VSYNC_COUNTS) + later_draws.count * SPRITE_ROOM +
            flats_price(&later_flats);
 }
 
@@ -3640,15 +3646,17 @@ static Uint32 first_room(void)
  * is the start on syTmrGetCount's clock */
 static int pvr_fits(void)
 {
+    Uint32 vsync = PRESENT_VSYNC_COUNTS;
+    Uint32 room = RENDER_ROOM(vsync);
     Uint32 started = ~kmiIntStatisticData.render_start;
     Uint32 length = kmiIntStatisticData.render_time;
 
     if (kmiDeviceExtension.render_busy != 0 &&
-        (Sint32)(started + length - _nj_wait_vsync_out_) + RENDER_ROOM >
-            VSYNC_COUNTS) {
+        (Sint32)(started + length - _nj_wait_vsync_out_) + (Sint32)room >
+            (Sint32)vsync) {
         return FALSE;
     }
-    return length + RENDER_ROOM <= VSYNC_COUNTS;
+    return length + room <= vsync;
 }
 
 /* TRUE where this frame fits with ENGAGE_ROOM to spare. step 0's tests took
@@ -3657,9 +3665,11 @@ static int pvr_fits(void)
  * frame whose fit would engage the split is such a frame */
 static int spares(void)
 {
+    Uint32 vsync = PRESENT_VSYNC_COUNTS;
+
     return spare_fits &&
            (keeping != KEEP_LATER ||
-            step0_cost + ENGAGE_ROOM + first_room() + last_ta <= VSYNC_COUNTS);
+            step0_cost + ENGAGE_ROOM(vsync) + first_room() + last_ta <= vsync);
 }
 
 /* show the first picture. it draws the last frame's later sprites and 2D and
@@ -3696,13 +3706,15 @@ static void show_first(void)
     kmFlipFrameBuffer();
 #endif
     middle_wait = syTmrGetCount() - flip;
-    middle = _nj_wait_vsync_out_ + VSYNC_COUNTS;
+    middle = _nj_wait_vsync_out_ + PRESENT_VSYNC_COUNTS;
     TSTR = run;
 }
 
 void present_step(void)
 {
     Uint32 now = syTmrGetCount();
+    Uint32 vsync;
+    Uint32 engage;
     Uint32 room;
     Uint8 run;
 
@@ -3731,13 +3743,13 @@ void present_step(void)
     } else {
         room = first_room();
     }
-    first_fits =
-        step0_cost + room + kmiIntStatisticData.ta_time <= VSYNC_COUNTS;
+    vsync = PRESENT_VSYNC_COUNTS;
+    engage = ENGAGE_ROOM(vsync);
+    first_fits = step0_cost + room + kmiIntStatisticData.ta_time <= vsync;
     render_fits = pvr_fits();
     spare_fits =
-        step0_cost + ENGAGE_ROOM + room + kmiIntStatisticData.ta_time <=
-            VSYNC_COUNTS &&
-        render_fits && second_fits(step0_cost + ENGAGE_ROOM);
+        step0_cost + engage + room + kmiIntStatisticData.ta_time <= vsync &&
+        render_fits && second_fits(step0_cost + engage);
     second_short = first_fits && render_fits && !second_fits(step0_cost);
     bitmap_waits = texture_queue_count != 0;
     frame_split = FALSE;
@@ -3785,6 +3797,7 @@ void present_second(void)
     enum went first;
     enum went later;
     const Uint32 *mark;
+    Uint32 vsync;
     Uint32 tail;
     Uint32 tail_need;
     Uint32 intake;
@@ -3824,9 +3837,10 @@ void present_second(void)
      * pass_end, which leaves room for the tail. the tail is priced at what the
      * last pass that ended took for it, within SETTLE_FRAMES. where none did,
      * tail_price prices it */
+    vsync = PRESENT_VSYNC_COUNTS;
     tail_need = tail_age < SETTLE_FRAMES ? tail_cost : tail_price();
     intake = second_intake();
-    deadline = middle + VSYNC_COUNTS - SECOND_ROOM - intake;
+    deadline = middle + vsync - SECOND_ROOM(vsync) - intake;
     pass_end = deadline - tail_need;
     /* where frame_later_draws is FALSE, a camera that moved over the later
      * steps takes the pose halfway. a cut keeps the last step's view */

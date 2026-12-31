@@ -373,10 +373,33 @@ Sint32 ADX_DecodeSte2(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl, Sint16 *delayl,
 }
 #else
 #ifdef NONMATCHING
-/* saturate a Q16 float sample to 16-bit signed PCM before casting to int,
- * matching SH-4 FTRC saturation without undefined overflow */
+/* one code's sum, in AICAflow's adx_sh4.s order: gain * step, then
+ * += c0 * newer, then += c1 * older, as a FMUL and two FMACs */
+static inline Float adx_predict(Float gain, Float step, Float c0, Float c1,
+                                Float newer, Float older)
+{
+#ifdef DREAMCAST
+    Float x = gain * step;
+
+    x = __builtin_fmaf(c0, newer, x);
+    return __builtin_fmaf(c1, older, x);
+#else
+    return (c0 * newer) + (c1 * older) + (gain * step);
+#endif
+}
+
+/* a Q16 float sample as 16-bit signed PCM. on the Dreamcast an explicit
+ * FTRC saturates past 32-bit int without C's undefined float-to-int cast,
+ * keeping the decode inline at make dc's -Os (#13). a host saturates first,
+ * since its cast of a value past int's range is undefined */
 static inline Sint16 adx_q16_to_pcm(Float x)
 {
+#ifdef DREAMCAST
+    int sample;
+
+    __asm__("ftrc %1,fpul\n\tsts fpul,%0" : "=r"(sample) : "f"(x) : "fpul");
+    return (Sint16)(sample >> 16);
+#else
     if (x >= 2147483648.0F) {
         return 32767;
     }
@@ -384,6 +407,7 @@ static inline Sint16 adx_q16_to_pcm(Float x)
         return -32768;
     }
     return (Sint16)((int)x >> 16);
+#endif
 }
 #endif
 
@@ -423,12 +447,12 @@ Sint32 ADX_DecodeMono2(Sint8 *ibuf, Sint32 nblk, Sint16 *obuf, Sint16 *delay,
                 Uint32 code = *in++;
                 Float x;
 
-                x = (c0 * newer) + (c1 * older) + (gain * qtbl[code >> 4]);
+                x = adx_predict(gain, qtbl[code >> 4], c0, c1, newer, older);
                 older = newer;
                 newer = x;
                 *out++ = adx_q16_to_pcm(x);
 
-                x = (c0 * newer) + (c1 * older) + (gain * qtbl[code & 15]);
+                x = adx_predict(gain, qtbl[code & 15], c0, c1, newer, older);
                 older = newer;
                 newer = x;
                 *out++ = adx_q16_to_pcm(x);

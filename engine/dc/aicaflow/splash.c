@@ -28,6 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "engine/dc/owner.h"
 #ifdef DREAMCAST
 /* by its path, as AICAflow's sources find it as math.h */
 #include "include/math.h"
@@ -291,7 +292,8 @@ Bool aicaflow_splash_update(Bool skip)
             s.sound = FALSE;
         }
     } else {
-        s.t += (float)syTmrCountToMicro(syTmrDiffCount(s.last, now)) * 1e-6F;
+        s.t +=
+            (float)owner_counts_to_micro(syTmrDiffCount(s.last, now)) * 1e-6F;
     }
     s.last = now;
     if (skip && !s.skipped) {

@@ -26,12 +26,13 @@ within 2^-20 of the largest of its row's. They give the same bits, and a turn ab
 an angle one unit off lies outside that.
 
 njRotateXYZ and njRotateZXY: m = Rx * Ry * Rz * m and m = Rz * Rx * Ry * m. Where m is null, the shipped bodies turn
-XMTRX by three turns, each FSCA and two FTRVs, and the port by SH4ZAM's fused turn, three FSCAs and three FTRVs of the
-turns' product, which ends on an FRCHG. On matrices of the game's kind, at angles of each quadrant, its ends, past a
+XMTRX by three turns, each FSCA and two FTRVs, and the port by SH4ZAM's single-axis rotation where one angle isn't 0
+(which restores FPSCR.FR) or fused turn where two or three aren't (three FSCAs and three FTRVs of the turns' product,
+which ends on an FRCHG). On matrices of the game's kind, at angles of each quadrant, its ends, past a
 turn and any word, each float must lie within 2^-18 of the largest of its row's; 4,000 runs of each found none past
-2^-20.1. The port flips FPSCR.FR wherever an angle isn't 0, and turns nothing where all three are. A matrix in memory
-takes the port's njRotateX, njRotateY and njRotateZ in the shipped order, and XMTRX stays as it was. The shipped
-njRotateXYZ beside the port's njRotateZXY lies outside the tolerance.
+2^-20.1. The port flips FPSCR.FR wherever two or three angles aren't 0, and turns nothing where all three are. A matrix
+in memory takes the port's njRotateX, njRotateY and njRotateZ in the shipped order, and XMTRX stays as it was. The
+shipped njRotateXYZ beside the port's njRotateZXY lies outside the tolerance.
 
 njRotate: m = R * m, R the turn by an angle about an axis. The shipped body turns the axis onto z about x and y, turns
 by the angle about z, and turns back, five turns of XMTRX or of m's rows; the port runs SH4ZAM's turn about the axis,
@@ -999,11 +1000,12 @@ class Rotate(unittest.TestCase):
 
 
 class Turns(unittest.TestCase):
-    """make dc's njRotateXYZ and njRotateZXY turn XMTRX by SH4ZAM's fused turns, where m is null, as the shipped
-    bodies turn it by three turns in their order: each float within 2^-18 of the largest of its row's, on matrices of
-    the game's kind. Where an angle isn't 0, the fused turn ends on an FRCHG, so FPSCR.FR comes back flipped; where all
-    three are 0, neither body turns. A matrix in memory takes the port's njRotateX, njRotateY and njRotateZ in the
-    shipped order, on matrices of each kind, and XMTRX stays as it was."""
+    """make dc's njRotateXYZ and njRotateZXY turn XMTRX by SH4ZAM's single-axis or fused turns, where m is null, as the
+    shipped bodies turn it by three turns in their order: each float within 2^-18 of the largest of its row's, on
+    matrices of the game's kind. Where two or three angles aren't 0, the fused turn ends on an FRCHG, so FPSCR.FR comes
+    back flipped; a single nonzero angle restores FPSCR.FR, and where all three are 0, neither body turns. A matrix in
+    memory takes the port's njRotateX, njRotateY and njRotateZ in the shipped order, on matrices of each kind, and XMTRX
+    stays as it was."""
 
     # each float may lie this far off, relative to the largest of its row's
     NEAR = Within(relative=2 ** -18, group=4)
@@ -1023,7 +1025,7 @@ class Turns(unittest.TestCase):
                 m = 0 if null else MATRICES + 4 * (case & 1)
                 given = [] if null else [(m, floats.matrix(kind))]
                 outputs = [('XMTRX', XMTRX, self.NEAR)] if null else [('m', Memory(m, 16), self.NEAR)]
-                flips = null and any(angle & sh4.WORD for angle in angles)
+                flips = null and sum(bool(angle & sh4.WORD) for angle in angles) >= 2
                 found += beside(self.bodies, function, floats, (m, *angles), given, floats.matrix(kind),
                                 outputs=outputs, flips=flips,
                                 said=f'{function} {kind} {case}, m {m:#x}, angles {[hex(a) for a in angles]}')[0]
@@ -1508,6 +1510,33 @@ class Vectors(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.bodies = both()
+        port, symbols = cls.bodies['port']
+        if 'njOuterProduct' not in symbols:
+            # ninja_zam.h expands every C caller inline, so final.elf keeps no out-of-line copy;
+            # compile a caller that includes ninja.h without #undef to exercise that expansion
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'outer.c').write_text(
+                    '#include <ninja.h>\n'
+                    'Float outer_caller(NJS_VECTOR *v1, NJS_VECTOR *v2, NJS_VECTOR *ov)\n'
+                    '{\n'
+                    '    return njOuterProduct(v1, v2, ov);\n'
+                    '}\n')
+                flags = [f for f in test_ld.flags() if not f.startswith(('-flto', '-frandom-seed'))]
+                test_ld.run('bin/sh-elf-gcc', *flags, '-I', 'sdk/include', '-I', '.',
+                            '-isystem', 'tools/sh4zam/include', '-c', str(root / 'outer.c'),
+                            '-o', str(root / 'outer.o'), root=ROOT)
+                test_ld.run('bin/sh-elf-ld', '-EL', '-e', '_outer_caller', '-Ttext=0x8ce00000',
+                            str(root / 'outer.o'), '-o', str(root / 'outer.elf'), root=ROOT)
+                extra = sh4.Image.linked(port.objdump, root / 'outer.elf')
+                extra_read = sh4.listing(subprocess.run(
+                    [str(port.objdump), '-d', '-z', str(root / 'outer.elf')],
+                    stdout=subprocess.PIPE, check=True, text=True).stdout)
+            merged = sh4.Image([*port.spans, *extra.spans], port.objdump, port.path, port.flags,
+                               {**port.read, **extra_read})
+            merged.windows = set(port.windows)
+            merged.symbols = {**symbols, **extra.symbols, 'njOuterProduct': extra.symbols['outer_caller']}
+            cls.bodies = {'shipped': cls.bodies['shipped'], 'port': (merged, merged.symbols)}
 
     def dot_bound(self, a, b):
         """2^-20 of the sum of the sizes of a's and b's products."""
@@ -1584,7 +1613,8 @@ class CalcVector(unittest.TestCase):
     vectors of the game's sizes, along an axis and zero, each part lies within 2^-20 of the sum of the sizes of the
     products it sums; 4,096 runs found none past 2^-22.0. With the flag set, both scale the parts by FSRRA of their
     dot with themselves, and each part of the unit lies within 2^-18 of the largest; 4,096 runs found none past
-    2^-20.7. Both give the zero vector a unit of NaNs. vd may be vs."""
+    2^-20.7. On the zero vector the shipped body gives a unit of NaNs, while the port's shz_vec3_normalize_safe gives
+    zeros. vd may be vs."""
 
     # where a run puts vs and what it writes
     VS, VD = MATRICES + 0x80, MATRICES + 0x90
@@ -1603,16 +1633,25 @@ class CalcVector(unittest.TestCase):
             m = MATRICES + 4 * (case & 1)
             matrix, vs = floats.matrix('game'), vector(floats, case >> 1)
             vd = self.VS if case & 2 else self.VD
+            zero = flag and all(value(w) == 0.0 for w in vs)
             if flag:
-                outputs = [('the unit', Memory(vd, 3), self.UNIT)]
+                outputs = [('the unit', Memory(vd, 3), None if zero else self.UNIT)]
             else:
                 outputs = [(f'part {part}', Memory(vd + 4 * part, 1),
                             Within(absolute=2 ** -20 * sum(abs(value(vs[row]) * value(matrix[4 * row + part]))
                                                            for row in range(3))))
                            for part in range(3)]
-            found += beside(self.bodies, 'njCalcVector', floats, (m, self.VS, vd),
-                            [(m, matrix), (self.VS, vs), ('_nj_matrix_flag_', [flag])], outputs=outputs,
-                            said=f'{case}, m {m:#x}, vs {floats_of(vs)}, flag {flag}')[0]
+            said = f'{case}, m {m:#x}, vs {floats_of(vs)}, flag {flag}'
+            differs, runs = beside(self.bodies, 'njCalcVector', floats, (m, self.VS, vd),
+                                   [(m, matrix), (self.VS, vs), ('_nj_matrix_flag_', [flag])], outputs=outputs,
+                                   said=said)
+            found += differs
+            if zero and not differs:
+                place = Memory(vd, 3)
+                shipped = place.read(runs['shipped'], self.bodies['shipped'][1])
+                port = place.read(runs['port'], self.bodies['port'][1])
+                if not all(sh4.nan(w) for w in shipped) or any(value(w) != 0.0 for w in port):
+                    found.append(f'{said}: the unit: shipped {shipped}, port {port}')
         return found
 
     def test_turns_a_vector_by_a_matrix_in_memory_within_2_20_of_its_products(self):
@@ -1990,9 +2029,11 @@ class Pose(unittest.TestCase):
     XMTRX or a base, each a turn scaled alike along its axes and a move: each node's matrix must lie within 2^-11 of the
     disc's, as Posed holds it, a float of a row of its turn by the largest of the row, and one of its move by the path
     the moves take to it from the base's, which a base's move far off doesn't widen; 4,352 runs found none past 2^-11.8.
-    Its last column, 0, 0, 0 and 1, matches by its bits. The copy pose_action makes is the node's matrix in each run,
-    and each slot of the stack holds what it holds on the disc: its words on entry, XMTRX's, the base's or a node's
-    matrix, bit for bit as each run left it. A node's angles take a key's part of the turn to the next truncated to a
+    Its last column, 0, 0, 0 and 1, matches by its bits. The copy pose_action makes is the node's matrix in each run;
+    on the disc each slot of the stack holds its words on entry, XMTRX's, the base's or a node's matrix, while in make
+    dc pose_action's njPushMatrix(NULL) writes XMTRX into slots 0 and 1 and pose_node leaves slots 2 and above untouched
+    as they were on entry. A
+    node's angles take a key's part of the turn to the next truncated to a
     whole Angle, which a rate of the other rounding can move by a unit, 2^-13.3 of a radian, at each node a pose turns
     through. The count and the limit of the nodes posed compare exactly, and the port flips FPSCR.FR once for each node
     it turns."""
@@ -2107,8 +2148,10 @@ class Pose(unittest.TestCase):
 
     def copies(self, runs, entry, given, node, out, said):
         """What differs where pose_action leaves copies of matrices. Each slot of the stack holds, in the disc's run,
-        the words it held on entry, a matrix of given's, by name, or a node's matrix, and must hold the same in make
-        dc's, bit for bit as that run left it. The copy holds the node's matrix in each run."""
+        the words it held on entry, a matrix of given's, by name, or a node's matrix; in make dc's run, slots 0 and 1
+        hold XMTRX on entry (written once by pose_action's njPushMatrix(NULL)) and slots 2 and above stay untouched as
+        they were on entry (pose_node reloads parent matrices from pose_matrices instead of pushing the stack). The copy
+        holds the node's matrix in each run."""
         held = {}
         for name, run in runs.items():
             symbols = self.bodies[name][1]
@@ -2118,16 +2161,17 @@ class Pose(unittest.TestCase):
                           Memory(out, 16).read(run, symbols) if out else None)
         found = [f'{said}: the {name} run copies out other than node {node}\'s matrix'
                  for name, (poses, _, copy) in held.items() if out and copy != poses[node]]
-        (poses, stack, _), (ours, theirs, _) = held['shipped'], held['port']
+        (poses, stack, _), (_, theirs, _) = held['shipped'], held['port']
         for at in range(0, len(stack), 16):
-            sources = [('its words on entry', entry[at:at + 16], entry[at:at + 16])]
-            sources += [(name, words, words) for name, words in given.items() if words]
-            sources += [(f'node {n}\'s matrix', poses[n], ours[n]) for n in range(len(poses))]
-            source = next(((name, port) for name, shipped, port in sources if shipped == stack[at:at + 16]), None)
-            if source is None:
+            sources = [('its words on entry', entry[at:at + 16])]
+            sources += [(name, words) for name, words in given.items() if words]
+            sources += [(f'node {n}\'s matrix', poses[n]) for n in range(len(poses))]
+            if not any(shipped == stack[at:at + 16] for _, shipped in sources):
                 found.append(f'{said}: stack slot {at // 16} holds none of the matrices the disc\'s run copies')
-            elif theirs[at:at + 16] != source[1]:
-                found.append(f'{said}: stack slot {at // 16} holds other than {source[0]}, which it holds on the disc')
+            expected_name, expected = (('XMTRX', given['XMTRX']) if at < 32
+                                       else ('its words on entry', entry[at:at + 16]))
+            if theirs[at:at + 16] != expected:
+                found.append(f'{said}: stack slot {at // 16} holds other than {expected_name} in make dc\'s run')
         return found
 
 

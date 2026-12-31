@@ -844,6 +844,9 @@ static void add_placements(void)
 
     if (placement_entries == NULL) {
         placement_count = 0;
+#ifdef NONMATCHING
+        placement_forget_reaches();
+#endif
         return;
     }
     entry = placement_entries;
@@ -895,6 +898,9 @@ static void add_placements(void)
     int i;
 
     if (placement_entries == NULL) {
+#ifdef NONMATCHING
+        placement_forget_reaches();
+#endif
         return;
     }
     entry = placement_entries;
@@ -1000,6 +1006,9 @@ static void compact_placements(void)
         }
     }
     placement_count = kept;
+#ifdef NONMATCHING
+    placement_forget_reaches();
+#endif
 }
 #else
 /* move the held placements to the front, pointing their tasks at their new
@@ -1029,6 +1038,9 @@ static void compact_placements(void)
         }
     }
     placement_count = kept;
+#ifdef NONMATCHING
+    placement_forget_reaches();
+#endif
 }
 #endif
 
@@ -1041,6 +1053,9 @@ void placement_reset(void)
     int i;
 
     if (placement_entries == NULL) {
+#ifdef NONMATCHING
+        placement_forget_reaches();
+#endif
         return;
     }
     count = *placement_file_count;

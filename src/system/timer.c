@@ -6,6 +6,12 @@
 #include "debug/host.h"
 #include "draw/model.h"
 #include "system/timer.h"
+#ifdef DREAMCAST
+#ifdef NONMATCHING
+#include <machine.h>
+#include "../../engine/dc/owner.h"
+#endif
+#endif
 
 /* the timer unit's registers, by their SH-4 names: the start register, and
  * timer 1's constant, count and control registers */
@@ -38,6 +44,21 @@
 /* a tick, 0.08 microseconds, in thousandths of a vsync. a microsecond is
  * 0.001 milliseconds, and a millisecond 60 thousandths of a vsync */
 #define TICK (0.08F * 0.001F * 60.0F)
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+/* TMU1 runs at 16 times TMU0's rate. If k is TMU0 counts per 4 ms, TMU1 runs
+ * at 16 * 250 * k ticks per second. Snapshot k so the reload and elapsed-time
+ * scale agree for the frame. */
+static Uint32 timer_ticks_per_second = TICKS_PER_SECOND;
+static Float timer_tick = TICK;
+#define TIMER_TICKS_PER_SECOND timer_ticks_per_second
+#define TIMER_TICK timer_tick
+#else
+#define TIMER_TICKS_PER_SECOND TICKS_PER_SECOND
+#define TIMER_TICK TICK
+#endif
+static volatile Float timer_rendered_time = (Float)TICKS_PER_SECOND * TICK;
+#endif
 
 #define TIMER_COUNTS 8
 
@@ -64,8 +85,40 @@ static void timer_end_of_render(void *arg);
 void timer_start(void)
 {
     int i;
-    Uint8 tstr = TSTR;
+    Uint8 tstr;
 
+#ifdef NONMATCHING
+#ifdef DREAMCAST
+    {
+        int mask = get_imask();
+        KMDWORD k;
+
+        set_imask(IMASK_ALL);
+        tstr = TSTR;
+        TSTR = tstr & ~STR1;
+        k = owner_counts_per_4ms;
+        timer_ticks_per_second = k * 4000U;
+        timer_tick = 15.0F / (Float)k;
+        timer_marked = TIMER_TICKS_PER_SECOND;
+        TCR1 = TCR_PCLK_4;
+        TCOR1 = timer_marked;
+        TCNT1 = timer_marked;
+        tstr |= STR1;
+        TSTR = tstr;
+        set_imask(mask);
+    }
+#else
+    tstr = TSTR;
+    TSTR = tstr & ~STR1;
+    timer_marked = TIMER_TICKS_PER_SECOND;
+    TCR1 = TCR_PCLK_4;
+    TCOR1 = timer_marked;
+    TCNT1 = timer_marked;
+    tstr |= STR1;
+    TSTR = tstr;
+#endif
+#else
+    tstr = TSTR;
     TSTR = tstr & ~STR1;
     timer_marked = TICKS_PER_SECOND;
     TCR1 = TCR_PCLK_4;
@@ -73,6 +126,7 @@ void timer_start(void)
     TCNT1 = timer_marked;
     tstr |= STR1;
     TSTR = tstr;
+#endif
     /* @hack type: a plain 0 as the callback's argument, which puts TSTR's
      * address in R5 and timer_marked's in R6 (0x8c06fae0, 0x8c06fae4); as
      * NULL, the two trade and 8 of 50 words differ */
@@ -97,7 +151,11 @@ Float timer_elapsed_and_mark(void)
     Float time;
 
     timer_marked = count;
+#ifdef NONMATCHING
+    time = ((Float)TIMER_TICKS_PER_SECOND - timer_marked) * TIMER_TICK;
+#else
     time = ((Float)TICKS_PER_SECOND - timer_marked) * TICK;
+#endif
     return time;
 }
 
@@ -111,7 +169,11 @@ Float timer_lap(void)
     Float time;
 
     timer_marked = count;
+#ifdef NONMATCHING
+    time = ticks * TIMER_TICK;
+#else
     time = ticks * TICK;
+#endif
     return time;
 }
 
@@ -130,7 +192,11 @@ Float timer_render_time(void)
     /* @hack spelling: the time through a local, which SHC computes in FR4
      * and copies to FR0 in the RTS's slot (0x8c06fc10 to 0x8c06fc16);
      * without it, the time takes FR0, and 6 of 19 words differ */
+#ifdef NONMATCHING
+    Float time = timer_rendered_time;
+#else
     Float time = ((Float)TICKS_PER_SECOND - timer_rendered) * TICK;
+#endif
 
     return time;
 }
@@ -144,7 +210,11 @@ Float timer_elapsed(void)
     /* @hack spelling: the time through a local, which SHC computes in FR4
      * and copies to FR0 in the RTS's slot (0x8c06fc36 to 0x8c06fc3c);
      * without it, the time takes FR0, and 6 of 19 words differ */
+#ifdef NONMATCHING
+    Float time = ((Float)TIMER_TICKS_PER_SECOND - count) * TIMER_TICK;
+#else
     Float time = ((Float)TICKS_PER_SECOND - count) * TICK;
+#endif
 
     return time;
 }
@@ -160,6 +230,9 @@ static void timer_end_of_render(void *arg)
     Uint32 count = TCNT1;
 
     timer_rendered = count;
+#ifdef NONMATCHING
+    timer_rendered_time = ((Float)TIMER_TICKS_PER_SECOND - count) * TIMER_TICK;
+#endif
     /* @bug mismatched-call: njSetEORflag takes Kamui's callback argument, and
      * gets none: as the JSR at 0x8c06fc48 calls it, R4 holds TCNT1's count,
      * read at 0x8c06fc46, which njSetEORflag ignores */

@@ -249,16 +249,25 @@ int movie_main(int list)
                     break;
                 }
             }
+#ifdef NONMATCHING
+            /* Start skips any movie, not the opening alone */
+            if (per_info[0]->press & PDD_DGT_ST) {
+                movie_result = 0;
+                if (movie_fade_state == FADE_IN ||
+                    movie_fade_state == FADE_OUT) {
+                    movie_skipped = TRUE;
+                } else if (movie_fade_state == FADE_DONE) {
+                    break;
+                } else if (movie_fade_state == FADE_PLAY) {
+                    movie_fade_state = FADE_SKIP;
+                }
+            }
+#else
             /* @hack spelling: the Start test nested in the opening's, which
              * keeps movie_main's frame at 12 bytes (ADD #-12,R15 at
              * 0x8ceb0030); joined by &&, the frame takes 16, and 224 of 280
              * words differ */
-#ifdef NONMATCHING
-            /* Start skips any movie, not the opening alone */
-            {
-#else
             if (list == LIST_OPENING) {
-#endif
                 if (per_info[0]->press & PDD_DGT_ST) {
                     movie_result = 0;
                     if (movie_fade_state == FADE_IN) {
@@ -273,6 +282,7 @@ int movie_main(int list)
                     }
                 }
             }
+#endif
             if (movie_fade_step(list)) {
                 break;
             }
@@ -288,11 +298,12 @@ int movie_main(int list)
         }
         mwPlyStop(movie_player);
         njWaitVSync();
+        mwPlyDestroy(movie_player);
 #ifdef AICAFLOW_SOUND
-        /* the stream stops before the next movie's starts */
+        /* the closed port gives its rings and stream back before the next
+         * movie opens its own */
         aicaflow_sound_frame();
 #endif
-        mwPlyDestroy(movie_player);
         if (movie_result <= 0) {
             break;
         }
@@ -425,6 +436,20 @@ int movie_main(int list)
                     break;
                 }
             }
+#ifdef NONMATCHING
+            /* Start skips any movie, not the opening alone */
+            if (per_info[0]->press & PDD_DGT_ST) {
+                result = 0;
+                if (movie_fade_state == FADE_IN ||
+                    movie_fade_state == FADE_OUT) {
+                    movie_skipped = TRUE;
+                } else if (movie_fade_state == FADE_DONE) {
+                    break;
+                } else if (movie_fade_state == FADE_PLAY) {
+                    movie_fade_state = FADE_SKIP;
+                }
+            }
+#else
             if (list == LIST_OPENING) {
                 if (per_info[0]->press & PDD_DGT_ST) {
                     result = 0;
@@ -440,6 +465,7 @@ int movie_main(int list)
                     }
                 }
             }
+#endif
             if (movie_fade_step(list)) {
                 break;
             }
@@ -455,11 +481,12 @@ int movie_main(int list)
         }
         mwPlyStop(movie_player);
         njWaitVSync();
+        mwPlyDestroy(movie_player);
 #ifdef AICAFLOW_SOUND
-        /* the stream stops before the next movie's starts */
+        /* the closed port gives its rings and stream back before the next
+         * movie opens its own */
         aicaflow_sound_frame();
 #endif
-        mwPlyDestroy(movie_player);
         if (result <= 0) {
             break;
         }
@@ -566,6 +593,11 @@ static int movie_fade_step(int list)
                 level = 0;
             }
             mwPlySetBright(movie_player, level);
+#ifdef NONMATCHING
+            if (movie_skipped && level == 0) {
+                return 1;
+            }
+#endif
         } else {
             cast_fade =
                 (movie_frame - movie_fade_frame) * 255 / FADE_OUT_FRAMES;
@@ -573,6 +605,11 @@ static int movie_fade_step(int list)
                 cast_fade = CAST_SOLID;
                 movie_fade_state++;
             }
+#ifdef NONMATCHING
+            if (movie_skipped && cast_fade < 0) {
+                return 1;
+            }
+#endif
         }
         break;
     case FADE_SKIP:

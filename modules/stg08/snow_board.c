@@ -117,6 +117,23 @@ static void snow_board_piece(Float rise, Angle ang, Float x, Float y,
 }
 
 #if REGION <= REGION_JAPAN
+#ifdef NONMATCHING
+/* Sonic's walking mode and uncurling action in sonic.c, which US 1.005's
+ * sonic_uncurl sets so touching the stand while curled or charging a spin
+ * dash cannot launch player 0 off the cliff before ICECAP_BOARD_WALK */
+#define SONIC_WALK 2
+#define ACTION_UNCURL 29
+
+static void sonic_uncurl(struct task_work *work, struct player *record)
+{
+    if (work->flags & PLAYER_BALL) {
+        work->mode = SONIC_WALK;
+        record->anim.action = ACTION_UNCURL;
+        work->flags &= ~PLAYER_ATTACKING;
+    }
+}
+#endif
+
 /* the stand's step and its draw. the pieces move in the draw too, so they
  * fall on while the game is paused. a player's touch takes the board. the
  * run then stops player 0 and takes away its pad. it also stores
@@ -180,6 +197,9 @@ static void snow_board_run(struct task *task)
         work->flags += BOARD_TAKEN;
         pad_disable_player(0);
         player_clear_speed(player_motion[0], player_get(0));
+#ifdef NONMATCHING
+        sonic_uncurl(player_work[0], player_get(0));
+#endif
         player_work[0]->flags &= ~SONIC_CHARGED;
         stage_task->work->flags = ICECAP_BOARD_TAKEN;
         sound_play(SE_BOARD_TAKEN, 0, 0, 0);
@@ -295,9 +315,20 @@ void snow_board_step(struct task *task)
 {
     struct task_work *work = task->work;
 
-#if REGION > REGION_JAPAN
+#if REGION <= REGION_JAPAN
+#ifdef NONMATCHING
     if (stage_task->work->flags & ICECAP_BOARD_TAKEN) {
+        placement_kill(task);
+        return;
+    }
+#endif
+#else
+    if (stage_task->work->flags & ICECAP_BOARD_TAKEN) {
+#ifdef NONMATCHING
+        placement_kill(task);
+#else
         task_kill(task);
+#endif
         return;
     }
 #endif

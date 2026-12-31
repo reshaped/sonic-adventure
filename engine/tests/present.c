@@ -2163,7 +2163,7 @@ static enum present_shown frame(int steps)
         after_pass();
     }
     shown = present_shown(0);
-    clock_now = _nj_wait_vsync_out_ + 2 * VSYNC_COUNTS;
+    clock_now = _nj_wait_vsync_out_ + 2 * present_vsync_counts;
     present_end(0);
     /* a frame's end leaves no slot, watch or flag for the next, and no block
      * or way to one: a slot holds a block's address, and no task has a slot.
@@ -6518,9 +6518,9 @@ static int hud_hidden_run(void)
     CHECK(flats_seen[1][ID(hud_shown)].draws == 0);
     CHECK(later_flats.count == 2 && later_flats.flat[0].kind == FLAT_LAYER &&
           later_flats.flat[0].count == 0);
-    CHECK(first_room() ==
-          (Uint32)(FIRST_ROOM + later_draws.count * SPRITE_ROOM +
-                   (later_flats.count + HUD_MOST) * FLAT_ROOM));
+    CHECK(first_room() == (Uint32)(FIRST_ROOM(PRESENT_VSYNC_COUNTS) +
+                                   later_draws.count * SPRITE_ROOM +
+                                   (later_flats.count + HUD_MOST) * FLAT_ROOM));
     /* still hidden: the redraw draws nothing */
     redraws = hud_redraws;
     CHECK(frame(2) == SHOWN_BOTH && fault == 0);
@@ -8272,6 +8272,60 @@ static int case_welded(void)
     return 0;
 }
 
+/* a task whose step 0 and step 1 take extra TMU0 counts, simulating a 240 MHz
+ * SH-4 clock alongside 1.2x-scaled PVR render_time and ta_time */
+static Uint32 overclock_step0_extra, overclock_step1_extra;
+static void overclock_step(struct task *task)
+{
+    stepped();
+    clock_now +=
+        frame_step == 0 ? overclock_step0_extra : overclock_step1_extra;
+    gated_draw(task);
+    task->work->pos.x += 1.0F;
+}
+
+/* 67. 240 MHz overclocked TMU0 budget (present_vsync_counts = 15641): PVR
+ * render_time and ta_time measured in 1.2x faster TMU0 ticks fail pvr_fits
+ * and first_fits against hardcoded 13034, but engage the split and show both
+ * pictures once calibrated to 15641 */
+static int case_overclock(void)
+{
+    struct fake *mover;
+    Float b;
+    int f;
+
+    start();
+    mover = make(overclock_step, gated_draw, 0.0F);
+    overclock_step0_extra = 9500 - STEP_COUNTS;
+    overclock_step1_extra = 2000 - STEP_COUNTS;
+    kmiIntStatisticData.ta_time = 3100;
+    kmiIntStatisticData.render_time = 12200;
+    /* against uncalibrated 13034, both first_fits and pvr_fits refuse */
+    present_vsync_counts = VSYNC_COUNTS;
+    CHECK(frame(2) == HELD_FIRST && fault == 0);
+    overclock_step0_extra = 0;
+    CHECK(frame(2) == HELD_PVR && fault == 0);
+    /* with the calibrated 240 MHz VBlank budget (15641), both halves and PVR
+     * deadlines fit cleanly, engaging the split and showing both pictures */
+    overclock_step0_extra = 9500 - STEP_COUNTS;
+    present_vsync_counts = 15641;
+    for (f = 0; f < ENGAGE_FRAMES; f++) {
+        CHECK(frame(2) == HELD_NONE && fault == 0);
+    }
+    CHECK(engaged && planned);
+    for (f = 0; f < 3; f++) {
+        b = mover->work.pos.x;
+        CHECK(frame(2) == SHOWN_BOTH && fault == 0);
+        SHOWS(0, mover, b, 0.0F);
+        SHOWS(1, mover, b + 1.0F, 0.0F);
+    }
+    present_vsync_counts = VSYNC_COUNTS;
+    overclock_step0_extra = overclock_step1_extra = 0;
+    kmiIntStatisticData.ta_time = 0;
+    kmiIntStatisticData.render_time = 0;
+    return 0;
+}
+
 int main(void)
 {
     static const struct {
@@ -8343,6 +8397,7 @@ int main(void)
         {"fade", case_fade},
         {"destroyed", case_destroyed},
         {"welded", case_welded},
+        {"overclock", case_overclock},
     };
     int line;
     Uint32 i;

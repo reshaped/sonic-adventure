@@ -67,14 +67,24 @@ extern struct task_work *player_work_2;
 extern NJS_TEXLIST event_eggmobile_texlist;
 
 #if REGION <= REGION_JAPAN
+#ifdef NONMATCHING
+#define SET_SONIC_FINGERS(fingers)                                             \
+    player_rig_set_link(&dat_8c1e0958.sibling, &(fingers))
+#else
 /* @hack spelling: the sibling as (&dat_8c1e0958)->sibling. SHC then pools the
  * node's address for each of the two stores and stores 48 bytes past it,
  * as MOV.L R3,@(48,R2) at 0x0cb81156 does. as dat_8c1e0958.sibling, the
  * pool words hold the address of the node's sibling field, and 2 of
  * ev0026_script's 1737 words differ */
 #define SET_SONIC_FINGERS(fingers) ((&dat_8c1e0958)->sibling = &(fingers))
+#endif
+#else
+#ifdef NONMATCHING
+#define SET_SONIC_FINGERS(fingers)                                             \
+    player_rig_set_link(&dat_8c1e0958->sibling, &(fingers))
 #else
 #define SET_SONIC_FINGERS(fingers) (dat_8c1e0958->sibling = &(fingers))
+#endif
 #endif
 
 /* Sonic's run and two jumps, a key a step. A is held for the 4 keys from key 23

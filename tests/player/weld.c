@@ -2,6 +2,7 @@
  * The translation of each posed matrix is its node's number. */
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 #include "draw/pose.h"
 #include "player/player.h"
 #include "player/weld.h"
@@ -12,9 +13,12 @@ NJS_MATRIX _unit_matrix_;
 static int walks, pushes, depth, poses;
 static Uint32 available = 4;
 static Uint32 node;
+static Float current_tx;
 static struct player player;
 static struct task_work work;
 static NJS_OBJECT root, foot, shoe, toe, light, tip, mouth;
+static NJS_OBJECT *expected_root = &root;
+static Uint32 expected_limit = 3;
 static struct weld rows[35];
 static NJS_MOTION motion;
 static NJS_ACTION action;
@@ -47,18 +51,19 @@ int tree_node_index(NJS_OBJECT *base, NJS_OBJECT *object)
 Bool pose_action(NJS_MATRIX *base, NJS_ACTION *a, Float frame, Uint32 count,
                  NJS_MATRIX *out)
 {
-    assert(a->object == &root && count == 3);
+    assert(a->object == expected_root && count == expected_limit);
     poses++;
     return TRUE;
 }
 
 Bool pose_get_matrix(Uint32 index, NJS_MATRIX *out)
 {
-    assert(index < 4);
+    assert(index <= expected_limit);
     if (index >= available) {
         return FALSE;
     }
     node = index;
+    (*out)[3] = (Float)index;
     return TRUE;
 }
 
@@ -75,6 +80,9 @@ Angle angle_difference(Angle a, Angle b) { return b - a; }
 
 Bool njPushMatrix(NJS_MATRIX *m)
 {
+    if (m != NULL) {
+        current_tx = (*m)[3];
+    }
     depth++;
     pushes++;
     return TRUE;
@@ -87,9 +95,9 @@ Bool njPopMatrix(Uint32 n)
 }
 void njCalcPoint(NJS_MATRIX *m, NJS_POINT3 *p, NJS_POINT3 *out)
 {
-    assert(depth == 1);
+    assert(m != NULL || depth == 1);
     *out = *p;
-    out->x += node;
+    out->x += m != NULL ? (*m)[3] : current_tx;
 }
 void njCalcVector(NJS_MATRIX *m, NJS_VECTOR *v, NJS_VECTOR *out)
 {
@@ -127,14 +135,23 @@ void heap_free(void *mem)
 #endif
 void njSetMatrix(NJS_MATRIX *a, NJS_MATRIX *b)
 {
+    if (a != NULL && b != NULL) {
+        memcpy(a, b, sizeof(NJS_MATRIX));
+    }
 }
 void njMultiMatrix(NJS_MATRIX *a, NJS_MATRIX *b)
 {
-    abort();
+    if (a != NULL) {
+        (*a)[3] += (*b)[3];
+    } else {
+        assert(depth == 1);
+        current_tx += (*b)[3];
+    }
 }
 Bool njInvertMatrix(NJS_MATRIX *m)
 {
-    abort();
+    (*m)[3] = -(*m)[3];
+    return TRUE;
 }
 Float njUnitVector(NJS_VECTOR *v)
 {
@@ -408,6 +425,137 @@ static void sharing(int first)
     }
     assert(!allocated && points[1].x == 2 && normals[0].x == 3);
 }
+
+/* Reproduce EV0026's cutscene finger swap + mouth stop while Sonic's normal
+ * fingers are detached, then verify both SET_SONIC_FINGERS (rig link helper)
+ * and event_reset_player (PLAYER_MODE_RESET defense-in-depth) rebind the
+ * WELD_TO_A seam and WELD_MARK marker on the very next pose. */
+static void cutscene_finger_swap(void)
+{
+    NJS_POINT3 hand_pt = {10.0F, 2.0F, -1.0F};
+    NJS_VECTOR hand_nrm = {0.0F, 1.0F, 0.0F};
+    NJS_POINT3 finger_pt = {99.0F, 99.0F, 99.0F};
+    NJS_VECTOR finger_nrm = {1.0F, 0.0F, 0.0F};
+    NJS_POINT3 ring_pt = {5.0F, 5.0F, 5.0F};
+    NJS_VECTOR ring_nrm = {0.0F, 0.0F, 1.0F};
+    NJS_MODEL hand_model = {.points = &hand_pt, .normals = &hand_nrm};
+    NJS_MODEL finger_model = {.points = &finger_pt, .normals = &finger_nrm};
+    NJS_MODEL ring_model = {.points = &ring_pt, .normals = &ring_nrm};
+    NJS_OBJECT sonic_root = {0}, hand = {.model = &hand_model};
+    NJS_OBJECT mount = {0}, fingers = {.model = &finger_model};
+    NJS_OBJECT event_fingers = {0}, face = {0};
+    NJS_OBJECT sonic_mouth = {0}, mouth_blend = {0};
+    NJS_OBJECT unequipped_ring = {.model = &ring_model};
+    Uint16 pair_indices[2] = {0, 0};
+    struct weld table[5] = {
+        {&sonic_root, &hand, &fingers, 1, WELD_TO_A, 0, 0, NULL, pair_indices},
+        {&sonic_root, &fingers, NULL, 2, WELD_MARK, 0, 0, NULL, NULL},
+        {&sonic_root, &sonic_mouth, NULL, 0, WELD_MARK + 4, 0, 0, NULL, NULL},
+        {&sonic_root, &hand, &unequipped_ring, 1, WELD_TO_A, 0, 0, NULL,
+         pair_indices},
+        {NULL},
+    };
+    NJS_ACTION sonic_act = {&sonic_root, &motion};
+    struct player_action sonic_actions[1] = {{&sonic_act, 6, 0, 0, 0, 0}};
+    struct task_work slot_work = {0};
+    struct player rec = {0};
+    int bound;
+
+    /* sonic_root(0) -> hand(1) [-> mount(2) -> fingers(3)]
+     *               -> face(4) -> sonic_mouth(5) */
+    sonic_root.child = &hand;
+    hand.child = &mount;
+    mount.sibling = &fingers;
+    hand.sibling = &face;
+    face.sibling = &sonic_mouth;
+
+    expected_root = &sonic_root;
+    expected_limit = 5;
+    available = 6;
+    limit = 4;
+    PLAYER_VARS(&slot_work)->player = 0;
+    player_work[0] = &slot_work;
+    player_records[0] = &rec;
+    rec.anim.actions = sonic_actions;
+    rec.anim.welds = table;
+    rec.anim.weld_mode = PLAYER_WELD_MAKE;
+
+    /* Initial gameplay setup and first pose. */
+    player_update_welds(&slot_work, NULL, &rec);
+    assert(rec.anim.weld_mode == PLAYER_WELDING);
+    assert(table[0].node_a == 1 && table[0].node_b == 3);
+    assert(table[1].node_a == 3 && table[2].node_a == 5);
+    assert(table[3].node_a == 1 && table[3].node_b == 0xff);
+    player_update_welds(&slot_work, NULL, &rec);
+    assert(finger_pt.x == 8.0F && finger_pt.y == 2.0F && finger_pt.z == -1.0F);
+    assert(finger_nrm.x == 0.0F && finger_nrm.y == 1.0F &&
+           finger_nrm.z == 0.0F);
+    assert(rec.weld_point0.x == 3.0F);
+    assert(rec.weld_axis0.x == 0.0F && rec.weld_axis0.y == 0.0F &&
+           rec.weld_axis0.z == 1.0F);
+
+    /* EV0026: Sonic talks (mouth_blend), then event_talk_stop restores
+     * sonic_mouth via player_rig_set_link while SET_SONIC_FINGERS swaps in
+     * event_fingers. */
+    player_rig_set_link(&face.sibling, &mouth_blend);
+    player_weld(0, &sonic_root, &motion, 0);
+    assert(table[2].node_a == 0xff);
+
+    player_rig_set_link(&face.sibling, &sonic_mouth);
+    player_rig_set_link(&mount.sibling, &event_fingers);
+    finger_pt = (NJS_POINT3){55.0F, 55.0F, 55.0F};
+    finger_nrm = (NJS_VECTOR){-1.0F, 0.0F, 0.0F};
+    rec.weld_point0 = (NJS_POINT3){-7.0F, -7.0F, -7.0F};
+    rec.weld_axis0 = (NJS_VECTOR){-7.0F, -7.0F, -7.0F};
+
+    /* Posing while detached safely skips 0xff finger rows without crashing. */
+    player_weld(0, &sonic_root, &motion, 0);
+    assert(table[0].node_a == 1 && table[0].node_b == 0xff);
+    assert(table[1].node_a == 0xff && table[2].node_a == 5);
+    assert(finger_pt.x == 55.0F && finger_nrm.x == -1.0F);
+    assert(rec.weld_point0.x == -7.0F && rec.weld_axis0.z == -7.0F);
+
+    /* Layer 1: restoring fingers via SET_SONIC_FINGERS (player_rig_set_link)
+     * rebinds both WELD_TO_A and WELD_MARK on the very next player_weld. */
+    player_rig_set_link(&mount.sibling, &fingers);
+    player_weld(0, &sonic_root, &motion, 0);
+    assert(table[0].node_a == 1 && table[0].node_b == 3);
+    assert(table[1].node_a == 3);
+    assert(finger_pt.x == 8.0F && finger_pt.y == 2.0F && finger_pt.z == -1.0F);
+    assert(finger_nrm.x == 0.0F && finger_nrm.y == 1.0F &&
+           finger_nrm.z == 0.0F);
+    assert(rec.weld_point0.x == 3.0F && rec.weld_axis0.z == 1.0F);
+
+    /* Layer 2 (defense-in-depth): even if a raw rig mutation bypassed
+     * player_rig_set_link and cached 0xff on a mouth transition, resetting
+     * the player at EVENT_END (PLAYER_MODE_RESET) forces fresh bindings. */
+    mount.sibling = &event_fingers;
+    player_rig_set_link(&face.sibling, &mouth_blend);
+    player_weld(0, &sonic_root, &motion, 0);
+    assert(table[0].node_b == 0xff && table[1].node_a == 0xff);
+
+    finger_pt = (NJS_POINT3){77.0F, 77.0F, 77.0F};
+    finger_nrm = (NJS_VECTOR){-1.0F, 0.0F, 0.0F};
+    rec.weld_point0 = (NJS_POINT3){-9.0F, -9.0F, -9.0F};
+    rec.weld_axis0 = (NJS_VECTOR){-9.0F, -9.0F, -9.0F};
+    mount.sibling = &fingers;
+    player_set_mode(0, PLAYER_MODE_RESET);
+    player_weld(0, &sonic_root, &motion, 0);
+    assert(table[0].node_a == 1 && table[0].node_b == 3);
+    assert(table[1].node_a == 3);
+    assert(finger_pt.x == 8.0F && finger_nrm.y == 1.0F);
+    assert(rec.weld_point0.x == 3.0F && rec.weld_axis0.z == 1.0F);
+
+    /* Normal gameplay keeps the unequipped 0xff row cached with zero walks. */
+    bound = walks;
+    player_update_welds(&slot_work, NULL, &rec);
+    player_weld(0, &sonic_root, &motion, 0);
+    assert(walks == bound && table[3].node_b == 0xff);
+
+    rec.anim.weld_mode = PLAYER_WELD_FREE;
+    player_update_welds(&slot_work, NULL, &rec);
+    assert(!allocated && finger_pt.x == 99.0F && hand_pt.x == 10.0F);
+}
 #endif
 
 int main(void)
@@ -451,6 +599,7 @@ int main(void)
     pending_siblings();
     sharing(0);
     sharing(1);
+    cutscene_finger_swap();
 #endif
     return 0;
 }

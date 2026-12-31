@@ -21,15 +21,33 @@ static inline Uint16 adx_read_scale(const Uint8 *p)
     return (Uint16)(((unsigned)p[0] << 8) | p[1]);
 }
 
-/* a Q16 float sample as 16-bit signed PCM. on the Dreamcast FTRC saturates
- * by itself, so the cast alone gives it, and the decode keeps its speed: at
- * make dc's -Os GCC calls a function with the checks for each sample rather
- * than inline it (#13). a host saturates first, since its cast of a value
- * past int's range is undefined */
+/* one code's sum, in AICAflow's adx_sh4.s order: gain * step, then
+ * += c0 * newer, then += c1 * older, as a FMUL and two FMACs. __builtin_fmaf
+ * keeps GCC from flipping the two FMACs under -ffast-math -Os */
+static inline Float adx_predict(Float gain, Float step, Float c0, Float c1,
+                                Float newer, Float older)
+{
+#ifdef DREAMCAST
+    Float x = gain * step;
+
+    x = __builtin_fmaf(c0, newer, x);
+    return __builtin_fmaf(c1, older, x);
+#else
+    return (c0 * newer) + (c1 * older) + (gain * step);
+#endif
+}
+
+/* a Q16 float sample as 16-bit signed PCM. on the Dreamcast an explicit
+ * FTRC saturates past 32-bit int without C's undefined float-to-int cast,
+ * keeping the decode inline at make dc's -Os (#13). a host saturates first,
+ * since its cast of a value past int's range is undefined */
 static inline Sint16 adx_q16_to_pcm(Float x)
 {
 #ifdef DREAMCAST
-    return (Sint16)((int)x >> 16);
+    int sample;
+
+    __asm__("ftrc %1,fpul\n\tsts fpul,%0" : "=r"(sample) : "f"(x) : "fpul");
+    return (Sint16)(sample >> 16);
 #else
     if (x >= 2147483648.0F) {
         return 32767;
@@ -85,12 +103,14 @@ Sint32 ADX_DecodeSteFloat(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
                 Uint32 code = *in++;
                 Float x;
 
-                x = (c0 * newer_l) + (c1 * older_l) + (gain * qtbl[code >> 4]);
+                x = adx_predict(gain, qtbl[code >> 4], c0, c1, newer_l,
+                                older_l);
                 older_l = newer_l;
                 newer_l = x;
                 *outl++ = adx_q16_to_pcm(x);
 
-                x = (c0 * newer_l) + (c1 * older_l) + (gain * qtbl[code & 15]);
+                x = adx_predict(gain, qtbl[code & 15], c0, c1, newer_l,
+                                older_l);
                 older_l = newer_l;
                 newer_l = x;
                 *outl++ = adx_q16_to_pcm(x);
@@ -106,12 +126,14 @@ Sint32 ADX_DecodeSteFloat(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
                 Uint32 code = *in++;
                 Float x;
 
-                x = (c0 * newer_r) + (c1 * older_r) + (gain * qtbl[code >> 4]);
+                x = adx_predict(gain, qtbl[code >> 4], c0, c1, newer_r,
+                                older_r);
                 older_r = newer_r;
                 newer_r = x;
                 *outr++ = adx_q16_to_pcm(x);
 
-                x = (c0 * newer_r) + (c1 * older_r) + (gain * qtbl[code & 15]);
+                x = adx_predict(gain, qtbl[code & 15], c0, c1, newer_r,
+                                older_r);
                 older_r = newer_r;
                 newer_r = x;
                 *outr++ = adx_q16_to_pcm(x);
@@ -283,10 +305,10 @@ Sint32 adx_decode_ste_aicaflow(Sint8 *ibuf, Sint32 nblk, Sint16 *obufl,
     sums[4] = (Float)k0 * (1.0F / 4096.0F);
     sums[5] = (Float)k1 * (1.0F / 4096.0F);
     afx_adx_sh4_stereo(ibuf, pairs, obufl, obufr, sums);
-    delayl[0] = (int)sums[0] >> 16;
-    delayl[1] = (int)sums[1] >> 16;
-    delayr[0] = (int)sums[2] >> 16;
-    delayr[1] = (int)sums[3] >> 16;
+    delayl[0] = adx_q16_to_pcm(sums[0]);
+    delayl[1] = adx_q16_to_pcm(sums[1]);
+    delayr[0] = adx_q16_to_pcm(sums[2]);
+    delayr[1] = adx_q16_to_pcm(sums[3]);
     return nblk;
 }
 #endif

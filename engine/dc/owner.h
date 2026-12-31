@@ -28,6 +28,26 @@ void owner_discard_lists(void);
  * and the next slot's bank is free */
 KMSTATUS owner_flip_on(void);
 
+/* TMU0 counts and SH-4 cycle rates calibrated against hardware VBlank
+ * interrupts, initialized to stock 200 MHz values */
+extern volatile KMDWORD owner_vsync_counts;
+extern volatile KMDWORD owner_pal_vsync_counts;
+extern volatile KMDWORD owner_counts_per_second;
+extern volatile KMDWORD owner_counts_per_4ms;
+extern volatile KMDWORD owner_cycles_hundredth;
+
+static inline KMDWORD owner_counts_to_micro(KMDWORD counts)
+{
+    KMDWORD k = owner_counts_per_4ms;
+    KMDWORD blocks = counts / k;
+    KMDWORD rest = ((counts % k) * 4000U) / k;
+
+    if (blocks > 1073741U || (blocks == 1073741U && rest > 3280U)) {
+        return 0xfffffff0U;
+    }
+    return blocks * 4000U + rest;
+}
+
 #ifdef OWNER_PICTURES
 enum { STOP_ON_REFUSAL = 1, STOP_ON_HOLD = 2, FROZEN = 4, RESTART = 8 };
 enum { MAIN_RECORDS = 32, IRQ_RECORDS = 64 };

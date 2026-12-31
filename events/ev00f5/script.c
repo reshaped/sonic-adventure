@@ -11,6 +11,9 @@
 #include "event/play.h"
 #include "player/eggman.h"
 #include "player/knuckles.h"
+#ifdef NONMATCHING
+#include "player/player.h"
+#endif
 #include "player/tails.h"
 #include "player/textures.h"
 #include "shared/eggmobile.h"
@@ -138,14 +141,24 @@ extern NJS_ACTION ev00f5_eggman_action_0;
 extern NJS_TEXLIST event_eggmobile_texlist;
 
 #if REGION <= REGION_JAPAN
+#ifdef NONMATCHING
+#define SET_SONIC_FINGERS(fingers)                                             \
+    player_rig_set_link(&dat_8c1e0958.sibling, &(fingers))
+#else
 /* @hack spelling: the sibling as (&dat_8c1e0958)->sibling. SHC then pools the
  * node's address for each of the three stores and stores 48 bytes past it,
  * as MOV.L R2,@(48,R3) at 0x0cb80ddc does. as dat_8c1e0958.sibling, the pool
  * words hold the address of the node's sibling field, and 84 of 1557 words
  * differ */
 #define SET_SONIC_FINGERS(fingers) ((&dat_8c1e0958)->sibling = &(fingers))
+#endif
+#else
+#ifdef NONMATCHING
+#define SET_SONIC_FINGERS(fingers)                                             \
+    player_rig_set_link(&dat_8c1e0958->sibling, &(fingers))
 #else
 #define SET_SONIC_FINGERS(fingers) (dat_8c1e0958->sibling = &(fingers))
+#endif
 #endif
 
 static struct event_path_point ev00f5_light_points[123] = {

@@ -18,6 +18,7 @@
 #include <shinobi.h>
 #include <stdlib.h>
 #include <string.h>
+#include "engine/dc/owner.h"
 /* by its path, as the AICAflow sources find it under this directory */
 #include "include/malloc.h"
 
@@ -53,8 +54,10 @@ static volatile int irq_pending;
 static int polling;
 
 static Uint32 timer_last;
-static uint64_t timer_blocks; /* whole blocks of 3125 counts, 4 ms each */
-static Uint32 timer_rest; /* the counts after them, below 3125 */
+static Uint32 timer_k = 3125U; /* owner_counts_per_4ms at the last read */
+static uint64_t timer_blocks; /* whole 4 ms blocks of timer_k */
+static Uint32 timer_rest; /* the counts after them, below a block */
+static uint64_t timer_floor_ms; /* monotonic floor when a block grows */
 
 int afx_shinobi_init(void)
 {
@@ -365,35 +368,46 @@ void afx_host_thd_pass(void)
     afx_host_poll();
 }
 
-/* the milliseconds since syTmrInit(). a count is 1.28 microseconds, and the
- * 32 bits of them wrap in 91 minutes, so a longer gap between two calls
- * loses time. AICAflow measures waits of a second or less, and its streams
- * the time since they last read the sound processor's clock, which they do
- * once in 64 ms; a stream's transfer interrupt may call it too, and it masks
- * every interrupt while it reads the count. 3125 counts
- * are exactly 4 ms, so the time is kept as whole blocks of them and a rest,
- * and no 64-bit number is divided: the SH-4 does that in libgcc's
- * __udivdi3, half a kilobyte of the main image */
+/* the milliseconds since syTmrInit(). owner_counts_per_4ms gives the
+ * timer's counts in 4 ms, 3125 at the stock clock (1.28 microseconds a
+ * count, where the 32 bits of them wrap in 91 minutes) and calibrated to
+ * the vertical blank once the display runs. a gap between two calls that
+ * wraps the 32 bits loses time: AICAflow measures waits of a second or
+ * less, and its streams the time since they last read the sound processor's
+ * clock, which they do once in 64 ms; a stream's transfer interrupt may
+ * call it too, and it masks every interrupt while it reads the count. the
+ * time is kept as whole 4 ms blocks and a rest, folded if the calibrated
+ * block shrinks, and no 64-bit number is divided: the SH-4 does that in
+ * libgcc's __udivdi3, half a kilobyte of the main image */
 uint64_t afx_host_timer_ms_gettime64(void)
 {
     Sint32 mask = get_imask();
-    uint64_t blocks;
-    Uint32 now, diff, rest;
+    uint64_t ms;
+    Uint32 now, diff, k;
 
     set_imask(IMASK_ALL);
     now = syTmrGetCount();
     diff = syTmrDiffCount(timer_last, now);
+    k = owner_counts_per_4ms;
+    if (k != timer_k) {
+        timer_rest = (timer_rest * k) / timer_k;
+        timer_k = k;
+    }
     timer_last = now;
-    timer_blocks += diff / 3125;
-    timer_rest += diff % 3125;
-    if (timer_rest >= 3125) {
-        timer_rest -= 3125;
+    timer_blocks += diff / k;
+    timer_rest += diff % k;
+    while (timer_rest >= k) {
+        timer_rest -= k;
         timer_blocks++;
     }
-    blocks = timer_blocks;
-    rest = timer_rest;
+    ms = timer_blocks * 4 + timer_rest * 4 / k;
+    if (ms < timer_floor_ms) {
+        ms = timer_floor_ms;
+    } else {
+        timer_floor_ms = ms;
+    }
     set_imask(mask);
-    return blocks * 4 + rest * 4 / 3125;
+    return ms;
 }
 
 void afx_host_thd_sleep(uint32_t milliseconds)

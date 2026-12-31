@@ -171,6 +171,170 @@ static const struct list_header empty_header = {
  * make dc's kmsurfac reads it for kmSetFramebufferTexture in place of its
  * own */
 KMDWORD owner_vertex_bank;
+/* TMU0 counts and SH-4 cycles calibrated against hardware VBlanks. explicit
+ * non-zero initializers place all calibration state in .data, never common */
+#define STOCK_VSYNC_COUNTS 13034U
+#define STOCK_PAL_VSYNC_COUNTS 15625U
+#define STOCK_COUNTS_PER_SECOND 781250U
+#define STOCK_COUNTS_PER_4MS 3125U
+#define STOCK_CYCLES_HUNDREDTH 2000U
+volatile KMDWORD owner_vsync_counts = STOCK_VSYNC_COUNTS;
+volatile KMDWORD owner_pal_vsync_counts = STOCK_PAL_VSYNC_COUNTS;
+volatile KMDWORD owner_counts_per_second = STOCK_COUNTS_PER_SECOND;
+volatile KMDWORD owner_counts_per_4ms = STOCK_COUNTS_PER_4MS;
+volatile KMDWORD owner_cycles_hundredth = STOCK_CYCLES_HUNDREDTH;
+
+#ifdef DREAMCAST
+#define OWNER_CALIBRATE 1
+#else
+#ifdef OWNER_SLOTS
+#define OWNER_CALIBRATE 1
+#endif
+#endif
+
+#ifdef OWNER_CALIBRATE
+#define VSYNC_WINDOW 16U
+#define MIN_VSYNC_DELTA (STOCK_VSYNC_COUNTS / 4U)
+#define MAX_VSYNC_DELTA (STOCK_PAL_VSYNC_COUNTS * 4U)
+#define VIDEO_OUTPUT_MASK 3
+
+/* once a 16-VBlank window settles, out-of-tolerance intervals (such as
+ * repeated missed VBlanks while interrupts are masked) are rejected rather
+ * than allowed to replace the window; kmiInitInterrupt and display_mode
+ * changes reopen acquisition. at startup, timestamps alone cannot tell a
+ * faster timer apart from consistently missed VBlank interrupts before the
+ * first window settles */
+static struct {
+    KMINT32 mode;
+    KMDWORD have_tick;
+    KMDWORD settled;
+    KMDWORD last_tick;
+    KMDWORD baseline;
+    KMDWORD candidate;
+    KMDWORD sum16;
+    KMDWORD index;
+    KMDWORD count;
+    KMDWORD ring[VSYNC_WINDOW];
+} vblank_clock = {-1, 0, 0, 0, 0, 0, 0, 0, 0, {0}};
+
+static void reset_clock(void)
+{
+    vblank_clock.mode = -1;
+    vblank_clock.have_tick = 0;
+    vblank_clock.settled = 0;
+    vblank_clock.baseline = 0;
+    vblank_clock.candidate = 0;
+    vblank_clock.sum16 = 0;
+    vblank_clock.index = 0;
+    vblank_clock.count = 0;
+}
+
+static int within_eighth(KMDWORD a, KMDWORD b)
+{
+    KMDWORD diff = a > b ? a - b : b - a;
+
+    return diff <= (b >> 3);
+}
+
+static void publish_clock(KMDWORD sum16, int pal)
+{
+    KMDWORD vsync;
+    KMDWORD pal_vsync;
+    KMDWORD cps;
+    KMDWORD k4ms;
+    KMDWORD cyc;
+
+    if (pal) {
+        pal_vsync = (sum16 + 8U) >> 4;
+        if (sum16 >= VSYNC_WINDOW * STOCK_PAL_VSYNC_COUNTS - 8U &&
+            sum16 <= VSYNC_WINDOW * STOCK_PAL_VSYNC_COUNTS + 8U) {
+            cps = STOCK_COUNTS_PER_SECOND;
+            vsync = STOCK_VSYNC_COUNTS;
+            pal_vsync = STOCK_PAL_VSYNC_COUNTS;
+        } else {
+            cps = (sum16 * 25U + 4U) >> 3;
+            vsync = (cps * 1001U + 30000U) / 60000U;
+        }
+    } else {
+        vsync = (sum16 + 8U) >> 4;
+        if (sum16 >= VSYNC_WINDOW * STOCK_VSYNC_COUNTS - 8U &&
+            sum16 <= VSYNC_WINDOW * STOCK_VSYNC_COUNTS + 8U) {
+            cps = STOCK_COUNTS_PER_SECOND;
+            vsync = STOCK_VSYNC_COUNTS;
+            pal_vsync = STOCK_PAL_VSYNC_COUNTS;
+        } else {
+            cps = (sum16 * 3750U + 500U) / 1001U;
+            pal_vsync = (cps + 25U) / 50U;
+        }
+    }
+    k4ms = (cps + 125U) / 250U;
+    if (k4ms == 0) {
+        k4ms = 1;
+    }
+    cyc = (cps * 8U + 1562U) / 3125U;
+    owner_vsync_counts = vsync;
+    owner_pal_vsync_counts = pal_vsync;
+    owner_counts_per_second = cps;
+    owner_counts_per_4ms = k4ms;
+    owner_cycles_hundredth = cyc;
+}
+
+static void sample_clock(KMDWORD now)
+{
+    KMINT32 mode = DEVICE.display_mode;
+    KMDWORD delta;
+    KMDWORD slot;
+
+    if (mode != vblank_clock.mode || !vblank_clock.have_tick) {
+        reset_clock();
+        vblank_clock.mode = mode;
+        vblank_clock.have_tick = 1;
+        vblank_clock.last_tick = now;
+        return;
+    }
+    delta = now - vblank_clock.last_tick;
+    vblank_clock.last_tick = now;
+    if (delta < MIN_VSYNC_DELTA || delta > MAX_VSYNC_DELTA) {
+        vblank_clock.candidate = 0;
+        return;
+    }
+    if (vblank_clock.baseline != 0 &&
+        !within_eighth(delta, vblank_clock.baseline)) {
+        if (vblank_clock.settled) {
+            return;
+        }
+        if (vblank_clock.candidate != 0 &&
+            within_eighth(delta, vblank_clock.candidate)) {
+            vblank_clock.ring[0] = vblank_clock.candidate;
+            vblank_clock.ring[1] = delta;
+            vblank_clock.sum16 = vblank_clock.candidate + delta;
+            vblank_clock.index = 2;
+            vblank_clock.count = 2;
+            vblank_clock.baseline = delta;
+            vblank_clock.candidate = 0;
+        } else {
+            vblank_clock.candidate = delta;
+        }
+        return;
+    }
+    vblank_clock.candidate = 0;
+    vblank_clock.baseline = delta;
+    slot = vblank_clock.index;
+    if (vblank_clock.count == VSYNC_WINDOW) {
+        vblank_clock.sum16 -= vblank_clock.ring[slot];
+    } else {
+        vblank_clock.count++;
+    }
+    vblank_clock.ring[slot] = delta;
+    vblank_clock.sum16 += delta;
+    vblank_clock.index = (slot + 1U) & (VSYNC_WINDOW - 1U);
+    if (vblank_clock.count == VSYNC_WINDOW) {
+        vblank_clock.settled = 1;
+        publish_clock(vblank_clock.sum16, (mode & VIDEO_OUTPUT_MASK) == KM_PAL);
+    }
+}
+#endif
+
 /* the field the last vblank began */
 static KMDWORD field;
 static KMDWORD field_toggle = 1;
@@ -291,9 +455,9 @@ static void count_picture(KMDWORD mark, KMDWORD detail)
     }
 }
 
-static void note(volatile struct picture_record *records,
-                 volatile KMDWORD *count, KMDWORD mask, KMDWORD mark,
-                 KMDWORD serial, KMDWORD detail)
+static void note_tick(volatile struct picture_record *records,
+                      volatile KMDWORD *count, KMDWORD mask, KMDWORD mark,
+                      KMDWORD serial, KMDWORD detail, KMDWORD tick)
 {
     KMDWORD index = *count;
     volatile struct picture_record *record = &records[index & mask];
@@ -302,13 +466,23 @@ static void note(volatile struct picture_record *records,
         return;
     }
     record->sequence = index;
-    record->tick = ~TCNT0;
+    record->tick = tick;
     record->mark = mark;
     record->serial = serial;
     record->detail = detail;
     count_picture(mark, detail);
     record->sequence = index + 1;
     *count = index + 1;
+}
+
+static void note(volatile struct picture_record *records,
+                 volatile KMDWORD *count, KMDWORD mask, KMDWORD mark,
+                 KMDWORD serial, KMDWORD detail)
+{
+    if (paused || (owner_pictures.control & (FROZEN | RESTART))) {
+        return;
+    }
+    note_tick(records, count, mask, mark, serial, detail, ~TCNT0);
 }
 
 #define NOTE_MAIN(mark, serial, detail)                                        \
@@ -1085,8 +1259,18 @@ static KMINT32 handle_interrupt(void)
     }
     if (vblank) {
 #ifdef OWNER_PICTURES
+        KMDWORD tick = ~TCNT0;
+
         blank_status = status;
-        NOTE_IRQ(BLANK, selected, status);
+        note_tick(owner_pictures.irq, &owner_pictures.irq_count,
+                  IRQ_RECORDS - 1, BLANK, selected, status, tick);
+#ifdef OWNER_CALIBRATE
+        sample_clock(tick);
+#endif
+#else
+#ifdef OWNER_CALIBRATE
+        sample_clock(~TCNT0);
+#endif
 #endif
         vblank_in(status);
     }
@@ -1199,6 +1383,9 @@ void kmiInitInterrupt(void)
     STATS.ol_overflows = 0;
     STATS.isp_overflows = 0;
     slot_busy = 0;
+#ifdef OWNER_CALIBRATE
+    reset_clock();
+#endif
     for (i = 0; i < LISTS; i++) {
         STATS.list_max[i] = 0;
     }

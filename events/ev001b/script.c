@@ -10,6 +10,9 @@
 #include "event/play.h"
 #include "player/amy.h"
 #include "player/e102.h"
+#ifdef NONMATCHING
+#include "player/player.h"
+#endif
 #include "player/tails.h"
 #include "player/textures.h"
 #include "shared/lightning.h"
@@ -370,7 +373,11 @@ void ev001b_script(int phase)
          * TEXT_2 closes. dat_8c1e0958 belongs to 1ST_READ.BIN's Sonic, who
          * outlives the event, so EVENT_END puts sonic_fingers_minus_z back
          * too */
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958->sibling, &ev001b_sonic_fingers);
+#else
         dat_8c1e0958->sibling = &ev001b_sonic_fingers;
+#endif
         event_wait(25);
         event_clear_motions(event_get_player(0));
         event_play_action(event_get_player(0), &ev001b_sonic_action_4,
@@ -378,7 +385,11 @@ void ev001b_script(int phase)
         event_wait(20);
         event_message_close();
         event_talk_stop(event_get_player(0));
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958->sibling, sonic_fingers_minus_z);
+#else
         dat_8c1e0958->sibling = sonic_fingers_minus_z;
+#endif
         event_clear_motions(event_get_player(0));
         event_play_action(event_get_player(0), &sonic_jump_land_action,
                           &sonic_texlist, 0.5F, EVENT_REPEAT, 4);
@@ -661,7 +672,11 @@ void ev001b_script(int phase)
         break;
     case EVENT_END:
         event_lightning_kill();
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958->sibling, sonic_fingers_minus_z);
+#else
         dat_8c1e0958->sibling = sonic_fingers_minus_z;
+#endif
         event_reset_player(0);
         event_set_pos(event_get_player(0), -42.46F, 1525.69F, 3240.8F);
         event_set_ang(event_get_player(0), 0, 0x8d17, 0);
@@ -902,7 +917,11 @@ void ev001b_script(int phase)
          * TEXT_2 closes. dat_8c1e0958 belongs to 1ST_READ.BIN's Sonic, who
          * outlives the event, so EVENT_END puts sonic_fingers_minus_z back
          * too */
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958->sibling, &ev001b_sonic_fingers);
+#else
         dat_8c1e0958->sibling = &ev001b_sonic_fingers;
+#endif
         event_wait(25);
         event_clear_motions(event_get_player(0));
         event_play_action(event_get_player(0), &ev001b_sonic_action_4,
@@ -915,7 +934,11 @@ void ev001b_script(int phase)
         if (voice_language == VOICE_ENGLISH) {
             event_talk_stop(event_get_player(0));
         }
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958->sibling, sonic_fingers_minus_z);
+#else
         dat_8c1e0958->sibling = sonic_fingers_minus_z;
+#endif
         event_clear_motions(event_get_player(0));
         event_play_action(event_get_player(0), &sonic_jump_land_action,
                           &sonic_texlist, 0.5F, EVENT_REPEAT, 4);
@@ -1241,7 +1264,11 @@ void ev001b_script(int phase)
         break;
     case EVENT_END:
         event_lightning_kill();
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958->sibling, sonic_fingers_minus_z);
+#else
         dat_8c1e0958->sibling = sonic_fingers_minus_z;
+#endif
         event_reset_player(0);
         event_set_pos(event_get_player(0), -42.46F, 1525.69F, 3240.8F);
         event_set_ang(event_get_player(0), 0, 0x8d17, 0);

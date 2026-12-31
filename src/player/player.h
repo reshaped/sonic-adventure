@@ -1051,9 +1051,10 @@ Bool player_get_history(Uint8 player, int steps, NJS_POINT3 *pos,
                         struct angles *ang);
 
 #ifdef NONMATCHING
-/* bumped whenever any player equipment or mouth swap actually changes an
- * NJS_OBJECT child/sibling link, so player_update_welds can skip re-walking
- * absent (0xff) weld rows while the rig topology is unchanged */
+/* bumped whenever any player equipment, mouth or event rig swap changes an
+ * NJS_OBJECT child/sibling link, or when a player resets after an event, so
+ * player_bind_welds can skip re-walking absent (0xff) weld rows while the rig
+ * topology is unchanged */
 extern Uint32 player_weld_topology_rev;
 static inline void player_rig_set_link(NJS_OBJECT **slot, NJS_OBJECT *target)
 {

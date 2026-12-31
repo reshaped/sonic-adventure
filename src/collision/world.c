@@ -534,6 +534,13 @@ static void world_land_run(struct task *task)
 
 static void world_land_draw(struct task *task)
 {
+#ifdef NONMATCHING
+    /* an act that changes on a frame's last step frees its land and sets
+     * WORLD_LAND_CHANGE until the next frame loads the new act */
+    if (frame_redrawing && task->work->mode != WORLD_LAND_RUN) {
+        return;
+    }
+#endif
     draw_set_material(0.0F, world_land_material, world_land_material,
                       world_land_material);
     draw_model_init();

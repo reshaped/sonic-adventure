@@ -299,3 +299,46 @@ class Placed(unittest.TestCase):
         self.assertNotIn('_adx_decode_ste_aicaflow', plain)
         self.assertEqual(built['_adx_decode_ste_aicaflow'][0], 'U')
         self.assertNotIn('_ADX_DecodeSteFloat', built)
+
+    def test_dreamcast_q16_to_pcm_saturates_at_both_limits_in_sh4(self):
+        test_ld.toolchain(('bin/sh-elf-gcc', 'bin/sh-elf-objdump'))
+        harness = self.root / 'q16_sat.c'
+        harness.write_text(
+            '#include "sdk/sofdec/adx_dcda.c"\n'
+            'Sint16 dcda_pcm(Float x) { return adx_q16_to_pcm(x); }\n')
+        harness_us = self.root / 'q16_sat_us.c'
+        harness_us.write_text(
+            '#include "sdk/sofdec/adx_dcd2.c"\n'
+            'Sint16 dcd2_pcm(Float x) { return adx_q16_to_pcm(x); }\n')
+        qtbl = self.root / 'qtbl_sat.o'
+        test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-Isdk/include', '-Isdk', '-c',
+                    '-o', str(qtbl), 'sdk/sofdec/adx_qtbl.c', root=ROOT)
+        dcda_o = self.root / 'q16_sat.o'
+        test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-I.', '-Isdk/include', '-Isdk', '-c',
+                    '-o', str(dcda_o), str(harness), root=ROOT)
+        dcd2_o = self.root / 'q16_sat_us.o'
+        test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-UREGION', '-DREGION=3',
+                    '-I.', '-Isdk/include', '-Isdk', '-c',
+                    '-o', str(dcd2_o), str(harness_us), root=ROOT)
+        elf = self.root / 'q16_sat.elf'
+        test_ld.run('bin/sh-elf-gcc', *test_ld.flags(), '-nostdlib', '-Wl,-e,_dcda_pcm',
+                    '-o', str(elf), str(dcda_o), str(dcd2_o), str(qtbl), root=ROOT)
+        image = sh4.Image.linked(test_ld.TOOLCHAIN / 'bin/sh-elf-objdump', elf)
+        cases = (
+            (0.0, 0),
+            (32767.0 * 65536.0, 32767),
+            (2147483648.0, 32767),
+            (1.0e30, 32767),
+            (-32768.0 * 65536.0, -32768),
+            (-2147483648.0 * 2.0, -32768),
+            (-1.0e30, -32768),
+        )
+        for fn in ('dcda_pcm', 'dcd2_pcm'):
+            for sample, expected in cases:
+                with self.subTest(fn=fn, sample=sample):
+                    run = sh4.Machine(image)
+                    run.r[15] = STACK
+                    run.banks[0][4] = bits(sample)
+                    raw = run.call(image.symbols[fn])
+                    pcm = struct.unpack('<h', struct.pack('<H', raw & 0xFFFF))[0]
+                    self.assertEqual(pcm, expected)

@@ -13,9 +13,7 @@
 #include "engine/dc/crash.h"
 #include "engine/dc/dreamcast.h"
 #include "engine/dc/overlay.h"
-#ifdef OWNER_PICTURES
 #include "engine/dc/owner.h"
-#endif
 #include "sdk/ninja/njkamui.h"
 #include "rules.h"
 #include "sa1/text.h"
@@ -143,8 +141,6 @@ static int page_out = STORES;
 #define EVENT_IC_FILLS 0x21
 #define EVENT_ISSUED 0x13
 #define EVENT_PARALLEL 0x14
-/* the CPU's cycles in a hundredth of a millisecond, at 200 MHz */
-#define CYCLES_HUNDREDTH 2000
 /* the frame's zones the counters time, the perf page's first three times.
  * from holds the counts at a zone's start, and count each counter's change
  * over it. open is TRUE from the zone's start to the frame's end. done is
@@ -320,14 +316,14 @@ static Uint32 at_most(Uint32 value, Uint32 most)
  * 99.9 */
 static int counter_mean(Uint32 sum)
 {
-    return at_most(syTmrCountToMicro(sum / counter_frames) / 100, 999);
+    return at_most(owner_counts_to_micro(sum / counter_frames) / 100, 999);
 }
 
 /* a time in syTmrGetCount's counts as hundredths of a millisecond, to the
  * nearest, up to 99.99 */
 static Uint32 time_hundredths(Uint32 counts)
 {
-    return at_most((syTmrCountToMicro(counts) + 5) / 10, 9999);
+    return at_most((owner_counts_to_micro(counts) + 5) / 10, 9999);
 }
 
 /* ON where play applies a mode, HELD where only its toggle asks it, and
@@ -485,12 +481,12 @@ void overlay_mark(enum overlay_mark mark)
     }
 }
 
-/* a count's mean in hundredths of a millisecond at 5 ns a count, up to
- * 99.99 */
+/* a count's mean in hundredths of a millisecond, up to 99.99 */
 static Uint32 mean_hundredths(Uint32 sum, int frames)
 {
-    return at_most((sum / frames + CYCLES_HUNDREDTH / 2) / CYCLES_HUNDREDTH,
-                   9999);
+    Uint32 cycles = owner_cycles_hundredth;
+
+    return at_most((sum / frames + cycles / 2) / cycles, 9999);
 }
 
 /* write zone's line on the cache page: the means of its time and its two
@@ -591,7 +587,7 @@ static void perf_write(void)
     static const char *const stores[STORES] = {
         "DRAWS", "SPRITES", "2D", "MARKS", "SHAPES", "SHADOWS", "REWINDS"};
     char fullest[16] = "-";
-    Uint32 gpu = at_most(syTmrCountToMicro(counter_gpu_peak) / 100, 999);
+    Uint32 gpu = at_most(owner_counts_to_micro(counter_gpu_peak) / 100, 999);
     Uint32 overflows = kmiIntStatisticData.ol_overflows - act_start_overflows;
     int i;
 
@@ -793,6 +789,7 @@ static void page_measure(enum present_shown shown,
 static int fps_sample(Uint32 now)
 {
     Uint32 span = now - counter_start;
+    Uint32 cps = owner_counts_per_second;
     Uint32 flips;
     Uint32 between;
     Uint32 fps;
@@ -803,12 +800,12 @@ static int fps_sample(Uint32 now)
         counter_flips = _nj_vsync_count_;
         return FALSE;
     }
-    if (span < COUNTS_PER_SECOND / 2) {
+    if (span < cps / 2) {
         return FALSE;
     }
     flips = _nj_vsync_count_ - counter_flips;
     between = flips ? span / flips : 0;
-    fps = between ? (COUNTS_PER_SECOND + between / 2) / between : 0;
+    fps = between ? (cps + between / 2) / between : 0;
     string_format(fps_line, "%2u FPS", at_most(fps, 999));
     counter_start = now;
     counter_flips = _nj_vsync_count_;
@@ -829,11 +826,11 @@ static void counter_measure(Uint32 now, enum present_shown shown)
         [HELD_FIRST] = 'T',  [HELD_PVR] = 'R',     [HELD_SECOND] = 'T',
         [HELD_BITMAP] = 'B', [HELD_SPARE] = 'E'};
 #if REGION > REGION_JAPAN
-    Uint32 budget =
-        frame_interval *
-        (display_mode == DISPLAY_MODE_PAL50 ? PAL_VSYNC_COUNTS : VSYNC_COUNTS);
+    Uint32 budget = frame_interval * (display_mode == DISPLAY_MODE_PAL50
+                                          ? owner_pal_vsync_counts
+                                          : owner_vsync_counts);
 #else
-    Uint32 budget = frame_interval * VSYNC_COUNTS;
+    Uint32 budget = frame_interval * owner_vsync_counts;
 #endif
     int busy;
     int gpu;

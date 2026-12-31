@@ -6,6 +6,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include "engine/dc/dreamcast.h"
+#include "engine/dc/owner.h"
 #include "sdk/ninja/njkamui.h"
 #include "stage/stage.h"
 #include "system/chord.h"
@@ -15,6 +16,11 @@
 
 struct kmi_interrupt_statistics kmiIntStatisticData;
 volatile struct kmi_device_extension kmiDeviceExtension;
+volatile KMDWORD owner_vsync_counts = 13034;
+volatile KMDWORD owner_pal_vsync_counts = 15625;
+volatile KMDWORD owner_counts_per_second = 781250;
+volatile KMDWORD owner_counts_per_4ms = 3125;
+volatile KMDWORD owner_cycles_hundredth = 2000;
 Uint32 _nj_current_texture;
 NJS_TEXLIST *_nj_current_texlist;
 KMVERTEXCONTEXT *_nj_current_ctx_;
@@ -206,6 +212,34 @@ static int check(void)
     overlay_end(now, 100, 0);
     if (strcmp(counter, "60 FPS  0.1 GPU  0.0")) {
         return 13;
+    }
+    /* at 240 MHz, 30 flips in 937500 / 2 counts still read 60 FPS, and
+     * 4 * 3750 busy counts and 2 * 3750 render counts read 16.0 and 8.0 ms */
+    owner_vsync_counts = 15641;
+    owner_pal_vsync_counts = 18750;
+    owner_counts_per_second = 937500;
+    owner_counts_per_4ms = 3750;
+    owner_cycles_hundredth = 2400;
+    kmiIntStatisticData.render_time = 2 * 3750;
+    _nj_vsync_count_ += 30;
+    now += 937500 / 2;
+    overlay_end(now, 4 * 3750, 0);
+    if (fps != 60 || strcmp(counter, "60 FPS 16.0 GPU  8.0")) {
+        return 14;
+    }
+    kmiIntStatisticData.render_time = 0;
+    owner_vsync_counts = 13034;
+    owner_pal_vsync_counts = 15625;
+    owner_counts_per_second = 781250;
+    owner_counts_per_4ms = 3125;
+    owner_cycles_hundredth = 2000;
+    /* 3355443200 counts at stock 3125 counts/4ms represents 2^32 us and must
+     * clamp at 99.9 ms rather than wrapping to 0.0 ms */
+    _nj_vsync_count_ += 1;
+    now += COUNTS_PER_SECOND / 2;
+    overlay_end(now, 3355443200U, 0);
+    if (strcmp(counter, " 2 FPS 99.9 GPU  0.0")) {
+        return 15;
     }
     if (!cycle() || cycle() || !cycle()) {
         return 9;

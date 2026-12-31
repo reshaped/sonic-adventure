@@ -453,7 +453,11 @@ void ev006a_script(int phase)
         event_message_show(TEXT_3);
         event_look_clear(event_get_player(2));
         event_wait(10);
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958.sibling, &ev006a_sonic_fingers);
+#else
         dat_8c1e0958.sibling = &ev006a_sonic_fingers;
+#endif
         event_play_action(event_get_player(2), &ev006a_sonic_action_2,
                           &sonic_texlist, 1.0F, 0, 4);
         event_play_action(event_get_player(2), &ev006a_sonic_action_4,
@@ -461,7 +465,11 @@ void ev006a_script(int phase)
         event_voice_wait();
         event_talk_stop(event_get_player(2));
         event_message_close();
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958.sibling, &sonic_fingers_minus_z);
+#else
         dat_8c1e0958.sibling = &sonic_fingers_minus_z;
+#endif
         event_clear_motions(event_get_player(2));
         event_play_action(event_get_player(2), &sonic_jump_land_action,
                           &sonic_texlist, 1.0F, EVENT_REPEAT, 0);
@@ -936,7 +944,11 @@ void ev006a_script(int phase)
         event_camera_release();
         event_pads_on();
         EVENT_KILL(ev006a_fade);
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958.sibling, &sonic_fingers_minus_z);
+#else
         dat_8c1e0958.sibling = &sonic_fingers_minus_z;
+#endif
         event_set_flags(event_get_player(3), EVENT_GROUND);
         event_shapes_clear_firm_players(event_get_player(0));
         event_clear_paths(event_get_player(4));
@@ -1155,7 +1167,11 @@ void ev006a_script(int phase)
         event_message_show(ev006a_messages[text_language][2]);
         event_look_clear(event_get_player(2));
         event_wait(10);
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958.sibling, &ev006a_sonic_fingers);
+#else
         dat_8c1e0958.sibling = &ev006a_sonic_fingers;
+#endif
         event_play_action(event_get_player(2), &ev006a_sonic_action_2,
                           &sonic_texlist, 1.0F, 0, 4);
         event_play_action(event_get_player(2), &ev006a_sonic_action_4,
@@ -1163,7 +1179,11 @@ void ev006a_script(int phase)
         event_voice_wait();
         event_talk_stop(event_get_player(2));
         event_message_close();
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958.sibling, &sonic_fingers_minus_z);
+#else
         dat_8c1e0958.sibling = &sonic_fingers_minus_z;
+#endif
         event_clear_motions(event_get_player(2));
         event_play_action(event_get_player(2), &sonic_jump_land_action,
                           &sonic_texlist, 1.0F, EVENT_REPEAT, 0);
@@ -1638,7 +1658,11 @@ void ev006a_script(int phase)
         event_camera_release();
         event_pads_on();
         EVENT_KILL(ev006a_fade);
+#ifdef NONMATCHING
+        player_rig_set_link(&dat_8c1e0958.sibling, &sonic_fingers_minus_z);
+#else
         dat_8c1e0958.sibling = &sonic_fingers_minus_z;
+#endif
         event_set_flags(event_get_player(3), EVENT_GROUND);
         event_shapes_clear_firm_players(event_get_player(0));
         event_clear_paths(event_get_player(4));

@@ -6305,7 +6305,7 @@ Bool polygon_find_model_sides(struct sides_query *query, NJS_OBJECT *object,
  * subtracts, which the spans' widths and the point's own size bound, and the
  * room is 256 times that */
 #define SPAN_ROOM(width_x, width_z, pos)                                       \
-    (((width_x) + (width_z) + shz_fabsf((pos)->x) + shz_fabsf((pos)->z)) *     \
+    (((width_x) + (width_z) + njAbs((pos)->x) + njAbs((pos)->z)) *             \
      (1.0F / 65536.0F))
 
 /* whether the bounds low and high, in x and z, hold pos, give or take

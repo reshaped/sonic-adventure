@@ -542,7 +542,11 @@ static void icecap_act_start(struct task *task)
             stream_reset();
             music->mode = MUSIC_ICECAP3;
             sound_play_held(SE_ACT0_HELD, -1, 8, 0);
-#if REGION > REGION_JAPAN
+#if REGION <= REGION_JAPAN
+#ifdef NONMATCHING
+            work->flags |= ICECAP_BOARD_TAKEN;
+#endif
+#else
             work->flags |= ICECAP_BOARD_TAKEN;
 #endif
             return;

@@ -204,12 +204,14 @@ static uint32_t *word(uint32_t address)
     return found;
 }
 
+static int step_timer_on_read = 1;
+
 /* owner.c's WORD */
 volatile KMDWORD *owner_slots_word(KMDWORD address)
 {
 #ifdef OWNER_PICTURES
     /* Count down on every read. The scripted capture crosses zero. */
-    if (address == 0xffd8000c) {
+    if (address == 0xffd8000c && step_timer_on_read) {
         --*word(address);
     }
 #endif
@@ -972,6 +974,89 @@ static void overflow_at_a_reset(void)
     }
 }
 
+/* TMU0 VBlank calibration across 240 MHz 60 Hz, a masked-IRQ double-VBlank
+ * spike, 240 MHz PAL50, and stock 200 MHz 60 Hz */
+static void vblank_calibration(void)
+{
+    int i;
+
+    step_timer_on_read = 0;
+    set_up("240 MHz 60 Hz vblank calibration", 1);
+    for (i = 0; i < 16; i++) {
+        *word(0xffd8000c) -= 15641U;
+        event('v');
+    }
+    if (owner_vsync_counts != 15641U || owner_pal_vsync_counts != 18750U ||
+        owner_counts_per_second < 937500U ||
+        owner_counts_per_second > 937525U || owner_counts_per_4ms != 3750U ||
+        owner_cycles_hundredth != 2400U) {
+        fail("240 MHz 60 Hz calibrated vsync=%u pal=%u cps=%u k4ms=%u cyc=%u",
+             (unsigned)owner_vsync_counts, (unsigned)owner_pal_vsync_counts,
+             (unsigned)owner_counts_per_second, (unsigned)owner_counts_per_4ms,
+             (unsigned)owner_cycles_hundredth);
+    }
+    if (owner_counts_to_micro(3750U) != 4000U) {
+        fail("240 MHz 3750 counts converted to %u us",
+             (unsigned)owner_counts_to_micro(3750U));
+    }
+    /* repeated missed VBlanks (16 consecutive doubled intervals) after a
+     * settled window must be rejected rather than recalibrating to 2x */
+    for (i = 0; i < 16; i++) {
+        *word(0xffd8000c) -= 31282U;
+        event('v');
+    }
+    for (i = 0; i < 4; i++) {
+        *word(0xffd8000c) -= 15641U;
+        event('v');
+    }
+    if (owner_vsync_counts != 15641U || owner_pal_vsync_counts != 18750U ||
+        owner_counts_per_4ms != 3750U || owner_cycles_hundredth != 2400U) {
+        fail("repeated double-VBlanks perturbed vsync=%u pal=%u k4ms=%u cyc=%u",
+             (unsigned)owner_vsync_counts, (unsigned)owner_pal_vsync_counts,
+             (unsigned)owner_counts_per_4ms, (unsigned)owner_cycles_hundredth);
+    }
+    /* switching to 240 MHz PAL50 resets the window and converges on 50.00 Hz */
+    DEVICE.display_mode = KM_PAL | KM_DSPMODE_WIDTH_640 | KM_DSPMODE_HEIGHT_480;
+    *word(0xffd8000c) -= 18750U;
+    event('v');
+    for (i = 0; i < 16; i++) {
+        *word(0xffd8000c) -= 18750U;
+        event('v');
+    }
+    if (owner_pal_vsync_counts != 18750U || owner_vsync_counts != 15641U ||
+        owner_counts_per_second != 937500U || owner_counts_per_4ms != 3750U ||
+        owner_cycles_hundredth != 2400U ||
+        owner_counts_to_micro(18750U) != 20000U) {
+        fail("240 MHz PAL50 calibrated vsync=%u pal=%u cps=%u k4ms=%u cyc=%u",
+             (unsigned)owner_vsync_counts, (unsigned)owner_pal_vsync_counts,
+             (unsigned)owner_counts_per_second, (unsigned)owner_counts_per_4ms,
+             (unsigned)owner_cycles_hundredth);
+    }
+    /* returning to stock 200 MHz 60 Hz snaps back to exact stock constants */
+    DEVICE.display_mode = KM_VGA;
+    *word(0xffd8000c) -= 13034U;
+    event('v');
+    for (i = 0; i < 16; i++) {
+        *word(0xffd8000c) -= 13034U;
+        event('v');
+    }
+    if (owner_vsync_counts != 13034U || owner_pal_vsync_counts != 15625U ||
+        owner_counts_per_second != 781250U || owner_counts_per_4ms != 3125U ||
+        owner_cycles_hundredth != 2000U) {
+        fail("stock 200 MHz calibrated vsync=%u pal=%u cps=%u k4ms=%u cyc=%u",
+             (unsigned)owner_vsync_counts, (unsigned)owner_pal_vsync_counts,
+             (unsigned)owner_counts_per_second, (unsigned)owner_counts_per_4ms,
+             (unsigned)owner_cycles_hundredth);
+    }
+    /* 3355443200 counts at stock 3125 counts/4ms is 2^32 us and must clamp
+     * instead of wrapping to 0 */
+    if (owner_counts_to_micro(3355443200U) != 0xfffffff0U) {
+        fail("3355443200 counts wrapped to %u us",
+             (unsigned)owner_counts_to_micro(3355443200U));
+    }
+    step_timer_on_read = 1;
+}
+
 /* the rate a seeded run asks from here: the other, one time in sixteen */
 static int rate_seeded(int sixty)
 {
@@ -1226,6 +1311,7 @@ int main(int argc, char **argv)
     entering();
     overflow_as_sixty_starts();
     overflow_at_a_reset();
+    vblank_calibration();
     for (seed = 1; seed <= seeds; seed++) {
         seeded(seed, frames);
     }

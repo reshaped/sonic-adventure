@@ -17,6 +17,7 @@ advertise  afx_instance_activate              1st_read    afx_instance_activate 
 advertise  afx_instance_gain                  1st_read    afx_instance_gain              0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
 advertise  afx_instance_status                1st_read    afx_instance_status            0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
 advertise  afx_instance_stop                  1st_read    afx_instance_stop              0x8c  only AICAflow's library defines it, which dc.mk's AICAFLOW gives the main executable, and the tables give it no address
+advertise  owner_counts_per_4ms               1st_read    owner_counts_per_4ms           0x8c  only engine/dc/owner.c defines it, and the tables give it no address
 1st_read   aicaflow_splash_begin              advertise   aicaflow_splash_begin          0x8c  only engine/dc/aicaflow/splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
 1st_read   aicaflow_splash_update             advertise   aicaflow_splash_update         0x8c  only engine/dc/aicaflow/splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
 1st_read   aicaflow_splash_draw               advertise   aicaflow_splash_draw           0x8c  only engine/dc/aicaflow/splash.c defines it, which dc.mk's AICAFLOW gives ADVERTISE, and the tables give it no address
