@@ -85,14 +85,13 @@ const Uint32 *sa1_live_palette;
 NJS_VECTOR sa1_live_light;
 static NJS_VECTOR light_base;
 
-/* bake_entries opens .bss.sa1_live_colors on OC_SIZE (16 KB) and runs 0x6000
- * bytes, so draw_colors starts at OC_SIZE / 2 (O-cache set 256). palette p of
- * palettes 0 to 3 then takes sets 256 + 64p to 256 + 64p + 63, and
- * draw_unlit_offsets takes sets 256 to 511, disjoint from the primary draw
- * kernels' literal pools in sets 5 to 254 (rare, mesh, model, present, matrix)
- * and from the first 8 KiB of draw scratch (sets 0 to 255, up to 256 points;
- * larger models wrap into sets 256 and up, and project_points' lead line
- * writes set 511) */
+/* bake_entries opens .bss.sa1_live_colors on OC_SIZE (16 KB) and pads to
+ * 0x6000 bytes, so draw_colors starts at 0x6000 (OC_SIZE / 2 mod OC_SIZE,
+ * O-cache set 256). palette p of palettes 0 to 3 then takes sets 256 + 64p to
+ * 256 + 64p + 63, and draw_unlit_offsets takes sets 256 to 511, disjoint from
+ * the primary draw kernels' literal pools in sets 5 to 254 (rare, mesh,
+ * model, present, matrix) and from the draw scratch up to set 255 (larger
+ * models wrap into sets 256 and up) */
 #ifdef DREAMCAST
 union draw_colors draw_colors __attribute__((
     section(".bss.sa1_live_colors"), aligned(OC_LINE), no_reorder, nocommon));
@@ -108,37 +107,66 @@ extern Uint32
     __attribute__((alias("draw_colors")));
 int draw_debug_counts[DRAW_DEBUG_COUNTS];
 
+#ifdef DREAMCAST
 /* the scratch draw_model_init lays out, for DRAW_MOST_POINTS points, fits
  * in DRAW_SCRATCH_SIZE */
 _Static_assert(OC_SIZE + (DRAW_MOST_POINTS * 32) <= DRAW_SCRATCH_SIZE &&
                    DRAW_MOST_POINTS >= 4,
                "the draws' scratch may run past DRAW_SCRATCH_SIZE");
 
-/* the bytes from buffer, a buffer's start, to the line the draws' scratch
- * follows: the first line there on the cache's last set (set OC_SETS - 1), so
- * the scratch itself starts on set 0. project_points' first pass writes that
- * lead line, and a model's points and colors then have all 256 sets (0 to 255,
- * up to 256 points) before reaching palettes 0 to 3 and draw_unlit_offsets in
- * sets 256 to 511 */
-#define SCRATCH_LINE(buffer) (((OC_SIZE - OC_LINE) - (buffer)) & (OC_SIZE - 1))
+/* _nj_parameterkm_ holds four header words and five 32-bit list pointers */
+_Static_assert(sizeof(_nj_parameterkm_) == 36 &&
+                   _Alignof(_nj_parameterkm_) == 4,
+               "_nj_parameterkm_ isn't nine 32-bit words");
+
+/* the byte offset in buffer, an OC_LINE-aligned buffer, of the lead line on
+ * set lead. project_points' first pass writes that line, and the draws'
+ * scratch starts on the next set */
+#define LEAD_LINE(buffer, lead)                                                \
+    (((Uint32)(lead) * OC_LINE - (Uint32)(buffer)) & (OC_SIZE - 1))
+
+/* the set of the first line past a non-empty header ending at byte address
+ * end */
+#define PAST_HEADER(end) (((Uint32)(end) + OC_LINE - 1) / OC_LINE % OC_SETS)
+
+/* the lead line's set for a 36-byte _nj_parameterkm_ ending at end. every
+ * meshset's draw reads and writes that header, so any line of it on a model's
+ * points' sets would take turns with them in the cache. Japan's kernel.txt
+ * puts the header just past draw_colors, on the first sets (or moved on by
+ * whole lines off a kernel's pool). while PAST_HEADER(end) lies under
+ * OC_SETS / 4, the lead line takes it and the scratch starts on the next set,
+ * past the header and with at least OC_SETS / 4 sets up to 255 before
+ * palettes 0 to 3 and draw_unlit_offsets in sets 256 to 511. a link with no
+ * kernel.txt, such as US or Europe, can place the header higher, in sets 126
+ * to 510; the lead line then falls back to OC_SETS - 1 so the scratch starts
+ * on set 0, with sets 0 to 255 ahead of draw_colors and at least 126 ahead of
+ * the header */
+#define SCRATCH_LEAD(end)                                                      \
+    (PAST_HEADER(end) < OC_SETS / 4 ? PAST_HEADER(end) : OC_SETS - 1)
+#endif
 
 /* give the walk port_draw_aspect, in place of Ninja's x aspect, as it takes
- * Ninja's screen, and place its scratch in _nj_vertex_buf_ */
+ * Ninja's screen, and on the Dreamcast place its scratch in _nj_vertex_buf_ */
 void draw_model_init(void)
 {
+#ifdef DREAMCAST
     Uint32 buffer = (Uint32)_nj_vertex_buf_;
-    /* the line SCRATCH_LINE gives lies under OC_SIZE bytes in, and the
-     * walk's project_points' first pass writes it. a model's n points take 16n
-     * bytes from the next line, the scratch (set 0), and their lit and unlit
-     * colors 8n each after them. while project_points runs, its two lines of
-     * XMTRX lie past the points, which takes them past the colors' end only
-     * for n under 4, by at most 128 bytes past the scratch. so the scratch
-     * reaches DRAW_SCRATCH_SIZE bytes into the buffer at most, as the assert
-     * above holds. Ninja's draws and texture loads, which run between the
-     * draws here, take the buffer from its start */
-    void *scratch = (void *)(buffer + SCRATCH_LINE(buffer) + OC_LINE);
+    Uint32 lead = SCRATCH_LEAD(&_nj_parameterkm_ + 1);
+    /* the line LEAD_LINE gives lies under OC_SIZE bytes in, and the walk's
+     * project_points' first pass writes it. a model's n points take 16n bytes
+     * from the next line, the scratch, and their lit and unlit colors 8n each
+     * after them. while project_points runs, its two lines of XMTRX lie past
+     * the points, which takes them past the colors' end only for n under 4,
+     * by at most 128 bytes past the scratch. so the scratch reaches
+     * DRAW_SCRATCH_SIZE bytes into the buffer at most, as the assert above
+     * holds. Ninja's draws and texture loads, which run between the draws
+     * here, take the buffer from its start */
+    void *scratch = (void *)(buffer + LEAD_LINE(buffer, lead) + OC_LINE);
 
     sa1_live_screen(port_draw_aspect, scratch);
+#else
+    sa1_live_screen(port_draw_aspect, NULL);
+#endif
     sa1_live_palette = draw_colors.words;
 }
 
