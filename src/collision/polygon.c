@@ -216,14 +216,16 @@ ALWAYS_INLINE void load_normal_basis(shz_vec3_t n)
         h = h2 * inv_h;
         sa = n.x * inv_h;
         ca = n.z * inv_h;
+        r0 = shz_vec4_init(ca, 0.0F, -sa, 0.0F);
+        r1 = shz_vec4_init(n.x, n.y, n.z, 0.0F);
+        r2 = shz_vec4_init(n.y * sa, -h, n.y * ca, 0.0F);
     } else {
-        ca = 1.0F;
-        sa = 0.0F;
-        h = 0.0F;
+        Float sy = n.y >= 0.0F ? 1.0F : -1.0F;
+
+        r0 = shz_vec4_init(1.0F, 0.0F, 0.0F, 0.0F);
+        r1 = shz_vec4_init(0.0F, sy, 0.0F, 0.0F);
+        r2 = shz_vec4_init(0.0F, 0.0F, sy, 0.0F);
     }
-    r0 = shz_vec4_init(ca, 0.0F, -sa, 0.0F);
-    r1 = shz_vec4_init(n.x, n.y, n.z, 0.0F);
-    r2 = shz_vec4_init(n.y * sa, -h, n.y * ca, 0.0F);
     shz_xmtrx_load_rows_3x4(&r0, &r1, &r2);
 }
 
@@ -400,6 +402,13 @@ ALWAYS_INLINE void unit_or_y(NJS_VECTOR *v, Float y)
 #undef UNIT_VECTOR
 #define UNIT_NORMAL(normal) unit_or_y(normal, 1.0F)
 #define UNIT_VECTOR(vector) unit_or_y(vector, 0.0F)
+/* round EDGE_SIDE's two products before subtracting, as R10's FMULs do, so
+ * equal products on a shared edge cancel to 0 instead of an FMAC's negative
+ * residual */
+#undef EDGE_SIDE
+#define EDGE_SIDE(a, b, point, u, v)                                           \
+    (shz_opaquef(((b)->u - (a)->u) * ((point)->v - (a)->v)) -                  \
+     shz_opaquef(((b)->v - (a)->v) * ((point)->u - (a)->u)))
 #endif
 #endif
 /* the triangles polygon_sweep has touched */
@@ -3525,9 +3534,18 @@ static __attribute__((noinline)) void index_look(struct sides_query *query,
     Float nv;
     Float nw;
 
+#ifdef DREAMCAST
+    e1 = shz_opaquef((p1u - p0u) * (posv - p0v)) -
+         shz_opaquef((p1v - p0v) * (posu - p0u));
+    e2 = shz_opaquef((p2u - p1u) * (posv - p1v)) -
+         shz_opaquef((p2v - p1v) * (posu - p1u));
+    e3 = shz_opaquef((p0u - p2u) * (posv - p2v)) -
+         shz_opaquef((p0v - p2v) * (posu - p2u));
+#else
     e1 = ((p1u - p0u) * (posv - p0v)) - ((p1v - p0v) * (posu - p0u));
     e2 = ((p2u - p1u) * (posv - p1v)) - ((p2v - p1v) * (posu - p1u));
     e3 = ((p0u - p2u) * (posv - p2v)) - ((p0v - p2v) * (posu - p2u));
+#endif
     if (e1 * e2 < 0.0F || e2 * e3 < 0.0F || e1 * e3 < 0.0F) {
         return;
     }

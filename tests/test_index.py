@@ -394,6 +394,59 @@ class Index(unittest.TestCase):
         self.assertEqual((self.run.freed, self.run.callbacks), ([], []))
         self.assertEqual(self.run.load(self.symbols['collision_box_arena'], 4), 0)
 
+    def test_diagonal_seam_hits_on_flat_ceiling_and_sloped_quads(self):
+        # Super Sonic falls straight down onto Chaos 7's 80x80 sea_floor quad centered at (px, 0, pz), landing dead on
+        # the shared diagonal seam between its two triangles
+        near_list = QUERY + 0x400
+        for px, pz in ((0.0, 0.0), (128.5, -9061.9), (94.51, -9194.29), (4714.13, -3487.91), (49.12, 0.85)):
+            with self.subTest(kind='floor', px=px, pz=pz):
+                self.start(polygons=4)
+                self.run.store(self.symbols['debug_hidden'], 0xFF, 1)
+                self.run.put(self.symbols['_stack_size_'], [0, 0])
+                quad = [
+                    ((px - 40.0, 0.0, pz - 40.0), (px - 40.0, 0.0, pz + 40.0), (px + 40.0, 0.0, pz - 40.0)),
+                    ((px - 40.0, 0.0, pz + 40.0), (px + 40.0, 0.0, pz + 40.0), (px + 40.0, 0.0, pz - 40.0)),
+                ]
+                mesh = self.make(quad)
+                p0 = self.run.load(mesh + 16, 4)
+                p1 = self.run.load(p0, 4)
+                self.run.put(near_list, [p0, p1])
+                self.run.put(mesh + 28, [near_list, 0, 2])
+                self.run.put(QUERY, [bits(5.0), bits(px), bits(4.0), bits(pz), 0, bits(-0.62), 0] + [0] * 26)
+                self.assertEqual(self.call('polygon_sweep', QUERY, OBJECT, 0), 1)
+                self.assertAlmostEqual(word_float(self.run.load(QUERY + 0x4C, 4)), 1.0, delta=1e-5)
+                self.assertAlmostEqual(word_float(self.run.load(QUERY + 0x64, 4)), 5.0, delta=1e-4)
+                found, words = self.search('polygon_find_sides_indexed', SIDES_WORDS, (px, 4.0, pz))
+                self.assertTrue(found and words[3 + 8 * 2])
+                self.assertEqual((found, words),
+                                 self.search('polygon_find_sides_indexed', SIDES_WORDS, (px, 4.0, pz), refused=True))
+
+        # Flat ceiling quad (normal (0, -1, 0)) and sloped quad (h2 > 1e-12) swept through their shared diagonal center
+        cases = (
+            ('ceiling',
+             [((-40.0, 10.0, -40.0), (40.0, 10.0, -40.0), (-40.0, 10.0, 40.0)),
+              ((-40.0, 10.0, 40.0), (40.0, 10.0, -40.0), (40.0, 10.0, 40.0))],
+             (0.0, 6.0, 0.0), (0.0, 0.62, 0.0), -1.0),
+            ('sloped',
+             [((-40.0, -10.0, -40.0), (-40.0, 0.0, 40.0), (40.0, 0.0, -40.0)),
+              ((-40.0, 0.0, 40.0), (40.0, 10.0, 40.0), (40.0, 0.0, -40.0))],
+             (0.0, 3.5, 0.0), (0.0, -1.0, 0.0), None),
+        )
+        for kind, quad, pos, speed, want_ny in cases:
+            with self.subTest(kind=kind):
+                self.start(polygons=4)
+                self.run.store(self.symbols['debug_hidden'], 0xFF, 1)
+                self.run.put(self.symbols['_stack_size_'], [0, 0])
+                mesh = self.make(quad)
+                p0 = self.run.load(mesh + 16, 4)
+                p1 = self.run.load(p0, 4)
+                self.run.put(near_list, [p0, p1])
+                self.run.put(mesh + 28, [near_list, 0, 2])
+                self.run.put(QUERY, [bits(5.0), *(bits(v) for v in pos), *(bits(v) for v in speed)] + [0] * 26)
+                self.assertEqual(self.call('polygon_sweep', QUERY, OBJECT, 0), 1)
+                if want_ny is not None:
+                    self.assertAlmostEqual(word_float(self.run.load(QUERY + 0x4C, 4)), want_ny, delta=1e-5)
+
 
 if __name__ == '__main__':
     unittest.main()

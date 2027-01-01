@@ -70,10 +70,10 @@ searched  build/dc/src/draw/action.o                  .text.action_scale_object 
 searched  build/dc/src/system/task.o                  .text.task_step_level                     0x2388  0x88
 searched  build/dc/src/draw/tree.o                    .text.draw_nodes                          0x2410  0x198
 searched  build/dc/src/debug/editor.o                 .text.placement_editing                   0x25a8  0x6
-searched  build/dc/src/collision/polygon.o            .text.polygon_sweep                       0x2620  0x81c
-searched  build/dc/sdk/runtime/atan2f.o               .text.atan2f                              0x2e3c  0x178
-searched  build/dc/sdk/runtime/acosf.o                .text.acosf                               0x2fb4  0x88
-searched  build/dc/sdk/runtime/asinf.o                .text.asinf                               0x303c  0x88
+searched  build/dc/src/collision/polygon.o            .text.polygon_sweep                       0x2620  0x83c
+searched  build/dc/sdk/runtime/atan2f.o               .text.atan2f                              0x2e5c  0x178
+searched  build/dc/sdk/runtime/acosf.o                .text.acosf                               0x2fd4  0x88
+searched  build/dc/sdk/runtime/asinf.o                .text.asinf                               0x305c  0x88
 searched  build/dc/src/draw/model.o                   .text.points_off_screen                   0x3700  0x100
 searched  build/dc/src/draw/model.o                   .text.any_past_near                       0x3800  0x3c
 searched  build/dc/src/draw/model.o                   .text.points_above                        0x383c  0x68
@@ -119,7 +119,7 @@ searched  build/dc/src/object/common.o                .text.object_clear_touch  
 searched  build/dc/src/system/present.o               .text.present_draw                        0x90c0  0x220
 searched  build/dc/sdk/shinobi/kdapi.o                .text.publish_devices                     0x9300  0x48
 searched  build/dc/src/player/tails.o                 .text.tails_step                          0x9780  0x1c58
-searched  build/dc/src/camera/camera.o                .text.block_holds_player                  0xb400  0x124
+searched  build/dc/src/camera/camera.o                .text.block_holds_player                  0xb400  0x130
 searched  build/dc/src/system/task.o                  .text.task_step_children                  0xb560  0x24
 searched  build/dc/sdk/ninja/kmvertex_kamui_lib.o     .text.kmSetVertexRenderState              0xb5c0  0x274
 searched  build/dc/sdk/ninja/njMem.o                  .text.njMemCopy                           0xb860  0x1c
@@ -145,7 +145,7 @@ searched  build/dc/src/collision/polygon.o            .text.strip_next          
 searched  build/dc/src/draw/pose.o                    .text.pose_node                           0xdd80  0x52c
 searched  build/dc/src/player/sonic.o                 .text.sonic_sway_step                     0xe340  0x408
 searched  build/dc/src/system/present.o               .text_last.present_sprite                 0xe780  0x54
-searched  build/dc/src/player/player.o                .text.player_update_welds                 0xe800  0xf64
+searched  build/dc/src/player/player.o                .text.player_update_welds                 0xe800  0xf98
 searched  build/dc/src/collision/collision.o          .text.collision_collide_all               0xf800  0xcb0
 searched  build/dc/src/effect/dust.o                  .text.dust_step                          0x104e0  0xb4
 searched  build/dc/sdk/ninja/njInvertMatrix.o         .text.njInvertMatrix                     0x105c0  0x2d0
@@ -170,10 +170,10 @@ searched  build/dc/src/collision/collision.o          .text.collide_object      
 searched  build/dc/src/effect/lens.o                  .text.lens_draw                          0x16640  0x2d0
 searched  build/dc/sdk/ninja/njCalcVector.o           .text.transform_by                       0x16940  0x88
 searched  build/dc/src/player/tails.o                 .text.tails_bend_points                  0x16a00  0x1d8
-searched  build/dc/src/collision/polygon.o            .text.polygon_find_model_heights         0x16d20  0x57c
+searched  build/dc/src/collision/polygon.o            .text.polygon_find_model_heights         0x16d20  0x584
 searched  build/dc/src/object/common.o                .text.model_draw                         0x17320  0xa0
 searched  build/dc/src/player/sonic.o                 .text.sonic_step                         0x173e0  0x2668
-searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ce0  0x208
+searched  build/dc/sdk/sofdec/adx_dcda.o              .text.ADX_DecodeSteFloat                 0x19ce0  0x1f4
 searched  build/dc/sdk/ninja/kmglobal_kamui_lib.o     .text.kmSetFogTable                      0x1a080  0x6c
 searched  build/dc/src/system/present.o               .text.present_hold                       0x1a100  0x34
 searched  build/dc/src/player/tails.o                 .text.tails_sway_step                    0x1a160  0x2b8
