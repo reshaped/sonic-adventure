@@ -12,12 +12,6 @@
 #include "sa_pc.h"
 #include "sa_sa1.h"
 
-/* the SH-4's operand cache, which a host lacks. src/draw/model.c still
- * computes the walk's scratch by these numbers */
-#define OC_LINE 32
-#define OC_SETS 512
-#define OC_SIZE (OC_LINE * OC_SETS)
-
 /* how a draw goes, as model.h's entries take it */
 enum sa1_live_how {
     /* draw_model_nested's, in a context its caller opened, in the forms
