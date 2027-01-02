@@ -6417,6 +6417,82 @@ static Bool model_spans_xz(const NJS_OBJECT *object, const NJS_POINT3 *pos)
     }
     return span_holds(low_x, high_x, low_z, high_z, pos);
 }
+
+/* strip_next_moved, with its result in *reversed: it returns TRUE where the
+ * moved corners pass strip_spans_xz at pos, and leaves strip->points unwritten
+ * where they don't */
+static Bool strip_next_moved_spanning(struct strip *strip,
+                                      const NJS_OBJECT *object,
+                                      const NJS_POINT3 *pos, Bool *reversed)
+{
+    const NJS_POINT3 *points = strip->model->points;
+    const NJS_POINT3 *point;
+    NJS_POINT3 *out;
+    Sint16 *indices;
+    Float x = object->pos[0];
+    Float y;
+    Float z = object->pos[2];
+    Float low_x;
+    Float high_x;
+    Float low_z;
+    Float high_z;
+    Float at;
+    int count;
+    int i;
+
+    *reversed = FALSE;
+    indices = strip->indices;
+    if (strip->kind == NJD_MESHSET_N || strip->kind == NJD_MESHSET_TRIMESH) {
+        count = *indices & STRIP_COUNT;
+        if (*indices & NJD_TRIMESH_END) {
+            *reversed = TRUE;
+        }
+        if (count > STRIP_POINTS) {
+            count = STRIP_POINTS;
+            if (debug_hidden >= 0) {
+                njPrintC(NJM_LOCATION(2, 18), "WARNING: STRIP buf is FULL");
+            }
+        }
+        indices++;
+        strip->count = count;
+    } else {
+        count = strip->count;
+    }
+    strip->indices = indices + count;
+    if (count > 0) {
+        low_x = high_x = points[*indices].x + x;
+        low_z = high_z = points[*indices].z + z;
+        for (i = 1; i < count; i++) {
+            at = points[indices[i]].x + x;
+            if (at < low_x) {
+                low_x = at;
+            }
+            if (at > high_x) {
+                high_x = at;
+            }
+            at = points[indices[i]].z + z;
+            if (at < low_z) {
+                low_z = at;
+            }
+            if (at > high_z) {
+                high_z = at;
+            }
+        }
+        if (!span_holds(low_x, high_x, low_z, high_z, pos)) {
+            return FALSE;
+        }
+        y = object->pos[1];
+        out = strip->points;
+        for (i = 0; i < count; i++) {
+            point = &points[indices[i]];
+            out->x = point->x + x;
+            out->y = point->y + y;
+            out->z = point->z + z;
+            out++;
+        }
+    }
+    return TRUE;
+}
 #endif
 
 Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
@@ -6489,20 +6565,35 @@ Bool polygon_find_model_heights(struct height_query *query, NJS_OBJECT *object)
         while (strips != 0) {
             if ((object->evalflags & EVAL_UNIT) == EVAL_UNIT) {
                 reversed = strip_next_plain(&strip);
+#ifdef NONMATCHING
+                /* faster: a strip wholly to one side of the point in x or in z
+                 * holds no triangle the point stands over */
+                if (!strip_spans_xz(&strip, &query->pos)) {
+                    strips--;
+                    continue;
+                }
+#endif
             } else if ((object->evalflags & EVAL_UNTURNED) == EVAL_UNTURNED) {
+#ifdef NONMATCHING
+                /* faster: a strip whose moved corners fail strip_spans_xz takes
+                 * no copy */
+                if (!strip_next_moved_spanning(&strip, object, &query->pos,
+                                               &reversed)) {
+                    strips--;
+                    continue;
+                }
+#else
                 reversed = strip_next_moved(&strip, object);
+#endif
             } else {
                 reversed = strip_next(&strip);
-            }
 #ifdef NONMATCHING
-            /* faster: a strip whose corners all lie on one side of the point
-             * in x or in z holds no triangle the point stands over, so its
-             * edge tests are skipped */
-            if (!strip_spans_xz(&strip, &query->pos)) {
-                strips--;
-                continue;
-            }
+                if (!strip_spans_xz(&strip, &query->pos)) {
+                    strips--;
+                    continue;
+                }
 #endif
+            }
             for (i = 0, v0 = &strip.points[0], v1 = &strip.points[1],
                 v2 = &strip.points[2];
                  i < strip.count - 2; i++, v0 = v1, v1 = v2, v2++) {
