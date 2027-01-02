@@ -57,12 +57,10 @@ static void mpvcmc_BiMakeMbTa(struct mpv_obj *mpv, struct mpv_mb_param *mb);
 static void mpvcmc_CalcOfs(struct mpv_obj *mpv, Sint32 index,
                            struct mpv_mb_offset *ofs, struct mpv_frame *frame);
 #ifdef NONMATCHING
-#if REGION <= REGION_JAPAN
 /* noipa keeps its name for kernel.txt */
 static void mpvcmc_CalcOfs(struct mpv_obj *mpv, Sint32 index,
                            struct mpv_mb_offset *ofs, struct mpv_frame *frame)
     __attribute__((noipa));
-#endif
 #endif
 static void mpvcmc_CalcMv(Sint32 x, Sint32 y, Sint32 *mv);
 

@@ -1,0 +1,43 @@
+# MOVIE.BIN's kernels: the video decoder's macroblock code.
+# main: within reach of movie_entry's branch. ref: I and P pictures.
+# block: every picture. bi: B pictures.
+# A row is as in config/jp/1st_read/kernel.txt.
+
+main     modules/movie/movie.c              movie_main
+
+ref      modules/movie/sdk/mpvadec.c        mpvdec_DecIpicMb
+ref      modules/movie/sdk/mpvadec.c        mpvdec_DecPpicMb
+ref      modules/movie/sdk/mpv_cmc.c        MPVCMC_IntraRt
+ref      modules/movie/sdk/mpv_cmc.c        MPVCMC_ForwardRt
+ref      modules/movie/sdk/mpv_cmc.c        MPVCMC_PpicSkipped
+ref      modules/movie/sdk/mpvacmc3.src     MPVACMC_OutputMbRfb
+ref      modules/movie/sdk/mpvacmc5.src     MPVACMC_PpicSkipBlk
+
+block    modules/movie/sdk/mpvadec.c        mpvdec_ResetMv
+block    modules/movie/sdk/mpvadec.c        mpvdec_ResetDc
+block    modules/movie/sdk/mpvadec.c        mpvdec_MotionSub
+block    modules/movie/sdk/mpv_cdec.c       MPVCDEC_IntraBlocks
+block    modules/movie/sdk/mpv_cdec.c       MPVCDEC_NintraBlocks
+block    modules/movie/sdk/mpv_cmc.c        mpvcmc_OneReadMb
+block    modules/movie/sdk/mpv_cmc.c        mpvcmc_OneMakeMbTa
+block    modules/movie/sdk/mpv_cmc.c        mpvcmc_CalcOfs
+block    modules/movie/sdk/mpv_cmc.c        MPVCMC_IntraTa
+block    modules/movie/sdk/dct_fz.c         DCT_FzTrans6Blk
+block    modules/movie/sdk/dct_fz.c         DCT_FzTransCbp
+block    modules/movie/sdk/dctafz.src       DCTAFZ_DenseCbp
+block    modules/movie/sdk/mpvabdec.src     MPVABDEC_IntraBlock
+block    modules/movie/sdk/mpvacmc.src      MPVACMC_OutputIntra6blk
+block    modules/movie/sdk/mpvacmc2.src     MPVACMC_OneMakeMbTaSub
+block    modules/movie/sdk/mpvamc.src       MPVAMC_OneRef1
+
+bi       modules/movie/sdk/mpvadec.c        mpvdec_DecBpicMb
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_ForwardTa
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_Backward
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_BiDirect
+bi       modules/movie/sdk/mpv_cmc.c        MPVCMC_BpicSkipped
+bi       modules/movie/sdk/mpvacmc4.src     MPVACMC_BiMakeMbTaSub
+
+over     ref      bi
+over     main     bi
+over     main     ref
+over     main     block

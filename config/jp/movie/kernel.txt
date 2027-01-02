@@ -22,6 +22,7 @@ block    modules/movie/sdk/mpv_cmc.c        mpvcmc_OneReadMb
 block    modules/movie/sdk/mpv_cmc.c        mpvcmc_OneMakeMbTa
 block    modules/movie/sdk/mpv_cmc.c        mpvcmc_CalcOfs
 block    modules/movie/sdk/mpv_cmc.c        MPVCMC_IntraTa
+block    modules/movie/sdk/dct_fz.c         DCT_FzTrans6Blk
 block    modules/movie/sdk/dct_fz.c         DCT_FzTransCbp
 block    modules/movie/sdk/dctafz.src       DCTAFZ_DenseCbp
 block    modules/movie/sdk/mpvabdec.src     MPVABDEC_IntraBlock
