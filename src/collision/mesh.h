@@ -88,11 +88,11 @@ Bool polygon_find_heights(struct height_query *query, NJS_OBJECT *object,
 #ifdef DREAMCAST
 #ifdef NONMATCHING
 /* here each call outside polygon.c takes this search, which gives
- * polygon_find_heights' result and query. it skips each polygon whose box
- * gives no surface at the point. the skip needs the mesh's boxes whole and
- * the point within polygon.c's BOX_FAR of 0 on each axis. it skips none
- * in a group of polygon.c's GROUP_BOXES boxes whose centers reach the
- * window's end. the search stops there */
+ * polygon_find_heights' result and query. once the mesh's boxes are whole
+ * and the point lies within polygon.c's BOX_FAR of 0 on each axis, a
+ * polygon whose box gives no surface at the point goes unread unless the
+ * window end the walk tests lies over its center's z cut down to a whole
+ * number and under the next */
 Bool polygon_find_heights_indexed(struct height_query *query,
                                   NJS_OBJECT *object, Uint32 flags);
 #define polygon_find_heights polygon_find_heights_indexed
